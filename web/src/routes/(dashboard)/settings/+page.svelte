@@ -15,6 +15,7 @@
 	} from '$lib/api/generated/auth/auth';
 	import { createGetHealth } from '$lib/api/generated/system/system';
 	import type { APIKeyResource, CreatedAPIKeyResource, HealthOutputBody, PrincipalResource } from '$lib/api/generated/models';
+	import FieldError from '$lib/components/dashboard/field-error.svelte';
 	import ListStates from '$lib/components/dashboard/list-states.svelte';
 	import VariablesSection from '$lib/components/dashboard/variables-section.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -22,6 +23,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { PageHeader } from '$lib/components/ui/page-header';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '$lib/dashboard/cursor-page';
+	import { describedBy, focusFirstInvalid, FormErrors } from '$lib/dashboard/form-errors.svelte';
 	import { RequestGuard } from '$lib/dashboard/request-guard';
 	import * as m from '$lib/paraglide/messages.js';
 	import { formatTimestamp } from '$lib/workflow-editor/execution';
@@ -91,7 +93,8 @@
 	let createOpen = $state(false);
 	let label = $state('');
 	let creating = $state(false);
-	let createError = $state<string | null>(null);
+	const createErrors = new FormErrors(['label'] as const);
+	let createForm = $state<HTMLFormElement | null>(null);
 	let minted = $state<CreatedAPIKeyResource | null>(null);
 	let copied = $state(false);
 	let revoking = $state<APIKeyResource | null>(null);
@@ -102,12 +105,13 @@
 
 	async function submitCreate() {
 		const trimmed = label.trim();
+		createErrors.reset();
 		if (!trimmed) {
-			createError = m.settings_label_required();
+			createErrors.set('label', m.settings_label_required());
+			void focusFirstInvalid(createForm);
 			return;
 		}
 		creating = true;
-		createError = null;
 		try {
 			const response = await createApiKey({ label: trimmed });
 			if (response.status !== 201) throw new Error(m.settings_error_unexpected_key());
@@ -115,15 +119,17 @@
 			label = '';
 			await loadKeys();
 		} catch (error) {
-			createError = message(error);
+			createErrors.fail(error);
 		} finally {
 			creating = false;
 		}
+		// After `creating` is cleared: a disabled control cannot take focus.
+		if (createErrors.blocked) void focusFirstInvalid(createForm);
 	}
 
 	function closeCreate() {
 		createOpen = false;
-		createError = null;
+		createErrors.reset();
 		minted = null;
 		copied = false;
 	}
@@ -258,12 +264,21 @@
 								<Button onclick={closeCreate}>{m.settings_done()}</Button>
 							</Dialog.Footer>
 						{:else}
-							<form class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void submitCreate(); }}>
+							<form bind:this={createForm} novalidate class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void submitCreate(); }}>
 								<div class="grid gap-2">
 									<label for="api-key-label" class="text-sm font-medium">{m.settings_label()}</label>
-									<Input id="api-key-label" bind:value={label} maxlength={255} placeholder={m.settings_label_placeholder()} />
-									{#if createError}<p role="alert" class="text-sm text-destructive">{createError}</p>{/if}
+									<Input
+										id="api-key-label"
+										bind:value={label}
+										maxlength={255}
+										placeholder={m.settings_label_placeholder()}
+										aria-invalid={createErrors.of('label') ? 'true' : undefined}
+										aria-describedby={describedBy(createErrors.of('label') && 'api-key-label-error')}
+										oninput={() => createErrors.clear('label')}
+									/>
+									<FieldError id="api-key-label-error" text={createErrors.of('label')} />
 								</div>
+								{#if createErrors.form}<p role="alert" class="text-sm text-destructive">{createErrors.form}</p>{/if}
 								<Dialog.Footer>
 									<Button type="button" variant="outline" onclick={closeCreate} disabled={creating}>{m.settings_cancel()}</Button>
 									<Button type="submit" disabled={creating}>{creating ? m.settings_creating() : m.settings_create_key_action()}</Button>

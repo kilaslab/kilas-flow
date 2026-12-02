@@ -6,6 +6,7 @@ import {
 	cellHover,
 	cellText,
 	coerceValue,
+	columnNameProblem,
 	displayType,
 	gridColumns,
 	isSystemColumn,
@@ -170,5 +171,47 @@ describe('cellText and cellHover', () => {
 	it('renders an empty cell as empty text', () => {
 		expect(cellText(null, signedUp)).toBe('');
 		expect(cellText(undefined, email)).toBe('');
+	});
+});
+
+// The engine's rule (internal/datastore/idents.go), said before the request:
+// its own table of refused names is TestInvalidColumnNamesAreRefusedBeforeAnySQL.
+describe('columnNameProblem', () => {
+	const existing = ['email', 'Title'];
+
+	it.each([['score'], ['a'], ['full_name'], ['Q3_total'], ['z'.repeat(63)]])('takes %s', (name) => {
+		expect(columnNameProblem(name, existing)).toBeNull();
+	});
+
+	it('asks for a name when there is none', () => {
+		expect(columnNameProblem('', existing)).toBe('Give this column a name.');
+	});
+
+	// The part of the rule that was broken, in words: the hint under the field
+	// states the whole rule, and a pattern is not something a person can act on.
+	it.each([
+		['full name', 'Use only letters, digits and underscores, with no spaces.'],
+		['a-b', 'Use only letters, digits and underscores, with no spaces.'],
+		['a"b', 'Use only letters, digits and underscores, with no spaces.'],
+		['naïve', 'Use only letters, digits and underscores, with no spaces.'],
+		['1abc', 'Start the name with a letter.'],
+		['_abc', 'Start the name with a letter.'],
+		['z'.repeat(64), 'Use 63 characters or fewer.']
+	])('says what is wrong with %s', (name, problem) => {
+		expect(columnNameProblem(name, existing)).toBe(problem);
+	});
+
+	it.each([['id'], ['ID'], ['createdAt'], ['UPDATEDAT'], ['dryRunState']])('refuses the reserved name %s', (name) => {
+		expect(columnNameProblem(name, existing)).toContain('reserved');
+	});
+
+	// An exact repeat and a clash of case are both a name the table has; the
+	// message names the column that is in the way, as it is written.
+	it.each([['email', 'email'], ['EMAIL', 'email'], ['title', 'Title']])('refuses %s, which the table has as %s', (name, holder) => {
+		expect(columnNameProblem(name, existing)).toBe(`This table already has a column named “${holder}”. Choose another name.`);
+	});
+
+	it('lets a rename change only the case of its own column', () => {
+		expect(columnNameProblem('Email', ['Title'])).toBeNull();
 	});
 });

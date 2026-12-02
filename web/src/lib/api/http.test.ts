@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, apiDownload, apiFetch, message, setEmbedToken, setEmbedUnauthorizedListener } from './http';
+import { ApiError, apiDownload, apiFetch, fieldErrors, message, setEmbedToken, setEmbedUnauthorizedListener } from './http';
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -135,12 +135,21 @@ describe('apiFetch', () => {
 });
 
 describe('wording a failed request for a user', () => {
-	// The status is the one part of an API failure that is stable enough for a
-	// user to quote in a bug report, so it is shown. Two of the seven copies
-	// this replaced dropped it, which is why an identical 404 read differently
-	// in the workflow editor and on the list that links to it.
-	it('names the status an API failure came back with', () => {
-		expect(message(new ApiError(404, 'Workflow not found'))).toBe('404 — Workflow not found');
+	// The status used to lead the sentence ("422 — …"). In front of a message
+	// about a form field it told the person filling the form in nothing they
+	// could act on, so the server's sentence is now the whole message
+	// (FEAT-tjcr13). The status stays on the error for code that branches on it.
+	it('shows the server\'s sentence without the status in front of it', () => {
+		const refused = new ApiError(422, 'Cron expression needs 5 fields.');
+		expect(message(refused)).toBe('Cron expression needs 5 fields.');
+		expect(message(new ApiError(404, 'Workflow not found'))).toBe('Workflow not found');
+		expect(refused.status).toBe(422);
+	});
+
+	// HTTP/2 has no reason phrase, so a failure whose body was not a problem
+	// document arrives with an empty message; an empty alert says nothing.
+	it('falls back to a sentence for an API failure that carried no text', () => {
+		expect(message(new ApiError(502, ''))).toBe('The request could not be completed.');
 	});
 
 	// A local failure — a rejected fetch, a thrown guard — has no status to
@@ -156,6 +165,57 @@ describe('wording a failed request for a user', () => {
 		'falls back to a sentence rather than stringifying %o',
 		(thrown) => {
 			expect(message(thrown)).toBe('The request could not be completed.');
+		}
+	);
+});
+
+describe('placing a refusal on the field it is about', () => {
+	const problem = (errors: Array<{ message: string; location?: string }>) =>
+		new ApiError(422, 'validation failed', { title: 'Unprocessable Entity', status: 422, detail: 'validation failed', errors });
+
+	// The server locates a handler's refusal and a schema failure the same
+	// way, `body.` and the field's path, so one reader serves both.
+	it('keys each refusal by its path inside the request body', () => {
+		expect(
+			fieldErrors(
+				problem([
+					{ message: 'Cron expression needs 5 fields.', location: 'body.cron' },
+					{ message: 'Column name "a b" is not valid.', location: 'body.columns[1].name' }
+				])
+			)
+		).toEqual({ cron: 'Cron expression needs 5 fields.', 'columns[1].name': 'Column name "a b" is not valid.' });
+	});
+
+	it('keeps the first refusal of a field, which is the one that stopped it', () => {
+		expect(
+			fieldErrors(
+				problem([
+					{ message: 'expected length >= 1', location: 'body.name' },
+					{ message: 'expected string to match pattern', location: 'body.name' }
+				])
+			)
+		).toEqual({ name: 'expected length >= 1' });
+	});
+
+	// A refusal about the body as a whole, a query parameter or another
+	// resource belongs to the form's own alert, not to an input.
+	it('leaves out refusals that name no body field', () => {
+		expect(
+			fieldErrors(
+				problem([
+					{ message: 'workflow draft is invalid', location: 'body' },
+					{ message: 'limit is too large', location: 'query.limit' },
+					{ message: 'active workflow "Intake" uses it', location: 'workflows/wf_1' },
+					{ message: 'no location at all' }
+				])
+			)
+		).toEqual({});
+	});
+
+	it.each([[new ApiError(500, 'boom')], [new Error('offline')], ['nope'], [undefined]])(
+		'finds no field in %o',
+		(thrown) => {
+			expect(fieldErrors(thrown)).toEqual({});
 		}
 	);
 });

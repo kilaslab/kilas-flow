@@ -34,6 +34,9 @@
 	"datastores_error_save_response": "Unexpected response while saving the data table",
 	"datastores_detail_page_title": "{name} · KilasFlow",
 	"datastores_load_failed": "This data table could not be loaded.",
+	"datastores_not_found": "This data table does not exist",
+	"datastores_not_found_body": "It may have been deleted, or the link points at a table that was never created here.",
+	"datastores_back_to_datastores": "Back to data tables",
 	"datastores_columns_summary": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -98,6 +101,12 @@
 	"datastores_column_name_placeholder": "e.g. score",
 	"datastores_type_label": "Type",
 	"datastores_error_column_name_required": "Give this column a name.",
+	"datastores_column_name_hint": "Start with a letter, then use letters, digits and underscores. Up to 63 characters, no spaces.",
+	"datastores_error_column_name_start": "Start the name with a letter.",
+	"datastores_error_column_name_characters": "Use only letters, digits and underscores, with no spaces.",
+	"datastores_error_column_name_length": "Use 63 characters or fewer.",
+	"datastores_error_column_name_reserved": "“{name}” is a reserved name. Choose another name.",
+	"datastores_error_column_name_taken": "This table already has a column named “{name}”. Choose another name.",
 	"datastores_delete_column_title": "Delete column {column}?",
 	"datastores_delete_column_description": "Every value in this column is deleted with it. It can't be undone.",
 	"datastores_delete_column_submit": "Delete column",

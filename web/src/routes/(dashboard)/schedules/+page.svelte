@@ -7,13 +7,16 @@
 	import { createSchedule, deleteSchedule, listSchedules, updateSchedule } from '$lib/api/generated/schedules/schedules';
 	import { listWorkflows } from '$lib/api/generated/workflows/workflows';
 	import type { ScheduleResource, WorkflowSummary } from '$lib/api/generated/models';
+	import FieldError from '$lib/components/dashboard/field-error.svelte';
 	import ListStates from '$lib/components/dashboard/list-states.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
 	import { PageHeader } from '$lib/components/ui/page-header';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
+	import { cronFieldCount } from '$lib/dashboard/cron-fields';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '$lib/dashboard/cursor-page';
+	import { describedBy, focusFirstInvalid, FormErrors } from '$lib/dashboard/form-errors.svelte';
 	import { RequestGuard } from '$lib/dashboard/request-guard';
 	import * as m from '$lib/paraglide/messages.js';
 	import { formatTimestamp } from '$lib/workflow-editor/execution';
@@ -68,13 +71,21 @@
 
 	onMount(() => void loadSchedules());
 
+	// A cron expression, not prose: it reads the same in every language.
+	const ZONE_EXAMPLE = 'TZ=Asia/Jakarta 0 9 * * *';
+
 	let editorOpen = $state(false);
 	let editing = $state<ScheduleResource | null>(null);
 	let workflowID = $state('');
 	let cron = $state('0 * * * *');
 	let active = $state(true);
 	let saving = $state(false);
-	let formError = $state<string | null>(null);
+	// The form's fields by their path in the request body, which is how the
+	// server locates a refusal.
+	const errors = new FormErrors(['workflowId', 'cron'] as const);
+	let form = $state<HTMLFormElement | null>(null);
+	// A delete is refused on the page, not in the dialog: the dialog is closed.
+	let deleteError = $state<string | null>(null);
 
 	const workflowNames = $derived(new Map(workflows.map((workflow) => [workflow.id, workflow.name])));
 
@@ -83,7 +94,7 @@
 		workflowID = workflows[0]?.id ?? '';
 		cron = '0 * * * *';
 		active = true;
-		formError = null;
+		errors.reset();
 		editorOpen = true;
 	}
 
@@ -107,24 +118,28 @@
 		workflowID = schedule.workflowId;
 		cron = schedule.cron;
 		active = schedule.active;
-		formError = null;
+		errors.reset();
 		editorOpen = true;
 	}
 
 	async function save() {
+		errors.reset();
 		if (!workflowID) {
-			formError = m.schedules_error_choose_workflow();
+			errors.set('workflowId', m.schedules_error_choose_workflow());
+		} else if (!editing) {
+			const workflow = workflows.find((candidate) => candidate.id === workflowID);
+			if (workflow && !workflow.active) errors.set('workflowId', m.schedules_error_inactive_workflow());
+		}
+		// Only the field count is checked here; what each field may hold is the
+		// server parser's to say.
+		const fields = cronFieldCount(cron);
+		if (fields === 0) errors.set('cron', m.schedules_error_cron_required());
+		else if (fields < 5 || fields > 6) errors.set('cron', m.schedules_error_cron_fields({ count: fields }));
+		if (errors.blocked) {
+			void focusFirstInvalid(form);
 			return;
 		}
-		if (!editing) {
-			const workflow = workflows.find((candidate) => candidate.id === workflowID);
-			if (workflow && !workflow.active) {
-				formError = m.schedules_error_inactive_workflow();
-				return;
-			}
-		}
 		saving = true;
-		formError = null;
 		try {
 			const body = { workflowId: workflowID, cron: cron.trim(), active };
 			const response = editing ? await updateSchedule(editing.id, body) : await createSchedule(body);
@@ -132,21 +147,24 @@
 			await loadSchedules();
 			editorOpen = false;
 		} catch (error) {
-			formError = message(error);
+			errors.fail(error);
 		} finally {
 			saving = false;
 		}
+		// After `saving` is cleared: a disabled control cannot take focus.
+		if (errors.blocked) void focusFirstInvalid(form);
 	}
 
 	async function remove(schedule: ScheduleResource) {
 		if (triggerOwned(schedule)) return;
 		const name = workflowNames.get(schedule.workflowId) ?? schedule.workflowId;
 		if (!confirm(m.schedules_confirm_delete({ cron: schedule.cron, name }))) return;
+		deleteError = null;
 		try {
 			await deleteSchedule(schedule.id);
 			await loadSchedules();
 		} catch (error) {
-			formError = message(error);
+			deleteError = message(error);
 		}
 	}
 </script>
@@ -169,6 +187,10 @@
 			</Button>
 		{/snippet}
 	</PageHeader>
+
+	{#if deleteError}
+		<p role="alert" class="mt-4 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">{deleteError}</p>
+	{/if}
 
 	<div class="mt-4">
 		<ListStates
@@ -225,25 +247,52 @@
 					{m.schedules_form_description()}
 				</Dialog.Description>
 			</Dialog.Header>
-			<form class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void save(); }}>
+			<!-- novalidate: the form says what is wrong itself, under the field, in
+			     the reader's language. -->
+			<form bind:this={form} novalidate class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void save(); }}>
 				<div class="grid gap-2">
 					<label for="schedule-workflow" class="text-sm font-medium">{m.schedules_field_workflow()}</label>
-					<select id="schedule-workflow" bind:value={workflowID} disabled={Boolean(editing)} class="h-7 rounded-md border border-input bg-background px-2 text-xs disabled:opacity-60">
+					<select
+						id="schedule-workflow"
+						bind:value={workflowID}
+						disabled={Boolean(editing)}
+						aria-invalid={errors.of('workflowId') ? 'true' : undefined}
+						aria-describedby={describedBy(errors.of('workflowId') && 'schedule-workflow-error')}
+						onchange={() => errors.clear('workflowId')}
+						class="h-7 rounded-md border border-input bg-background px-2 text-xs disabled:opacity-60 aria-invalid:border-destructive"
+					>
 						{#each workflows as workflow (workflow.id)}
 							<option value={workflow.id}>{workflow.active ? workflow.name : m.schedules_option_not_activated({ name: workflow.name })}</option>
 						{/each}
 					</select>
+					<FieldError id="schedule-workflow-error" text={errors.of('workflowId')} />
 				</div>
 				<div class="grid gap-2">
 					<label for="schedule-cron" class="text-sm font-medium">{m.schedules_field_cron()}</label>
-					<Input id="schedule-cron" bind:value={cron} spellcheck={false} class="font-mono" />
-					<p class="text-xs leading-5 text-muted-foreground">{m.schedules_cron_hint_prefix()} <code class="font-mono">0 9 * * 1-5</code> {m.schedules_cron_hint_suffix()}</p>
+					<Input
+						id="schedule-cron"
+						bind:value={cron}
+						spellcheck={false}
+						autocomplete="off"
+						class="font-mono"
+						aria-invalid={errors.of('cron') ? 'true' : undefined}
+						aria-describedby={describedBy(errors.of('cron') && 'schedule-cron-error', 'schedule-cron-hint')}
+						oninput={() => errors.clear('cron')}
+					/>
+					<FieldError id="schedule-cron-error" text={errors.of('cron')} />
+					<!-- What the hint promises is what internal/scheduler's parser takes:
+					     five fields, or six with seconds first, UTC unless a TZ= prefix
+					     names a zone. -->
+					<div id="schedule-cron-hint" class="text-xs leading-5 text-muted-foreground">
+						<p>{m.schedules_cron_hint_prefix()} <code class="font-mono">0 9 * * 1-5</code> {m.schedules_cron_hint_suffix()}</p>
+						<p>{m.schedules_cron_hint_zone_prefix()} <code class="font-mono">{ZONE_EXAMPLE}</code></p>
+					</div>
 				</div>
 				<label class="flex h-7 items-center gap-2 rounded-md border border-input px-2 text-xs">
 					<input type="checkbox" bind:checked={active} />
 					<span>{m.schedules_active()}</span>
 				</label>
-				{#if formError}<p role="alert" class="text-sm text-destructive">{formError}</p>{/if}
+				{#if errors.form}<p role="alert" class="text-sm text-destructive">{errors.form}</p>{/if}
 				<Dialog.Footer>
 					<Button type="button" variant="outline" onclick={() => (editorOpen = false)} disabled={saving}>{m.schedules_cancel()}</Button>
 					<Button type="submit" disabled={saving}>{saving ? m.schedules_saving() : m.schedules_save()}</Button>
