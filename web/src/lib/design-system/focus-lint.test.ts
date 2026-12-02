@@ -137,7 +137,10 @@ describe('focus lint over web/src', () => {
 		expect(APP_CSS_URL.pathname.endsWith('/src/app.css')).toBe(true);
 	});
 
-	it('finds no outline removed without a replacement (BUG-ywbvfa criterion 4)', () => {
+	// Reads every source file under web/src synchronously: about a second alone,
+	// past the 5 s default on a machine busy with builds, where it failed by
+	// timing out rather than by finding anything.
+	it('finds no outline removed without a replacement (BUG-ywbvfa criterion 4)', { timeout: 30_000 }, () => {
 		expect(formatViolations(lintTree(SRC))).toBe('');
 	});
 });
