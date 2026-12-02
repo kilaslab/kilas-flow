@@ -270,21 +270,25 @@ test('the schedule form puts each refusal under its field and clears it on edit'
 	await page.getByRole('button', { name: 'New schedule' }).click();
 	const dialog = page.getByRole('dialog');
 	const cron = dialog.getByLabel('Cron expression');
-	const picker = dialog.getByLabel('Workflow');
+	const picker = dialog.getByRole('combobox', { name: 'Workflow', exact: true });
 
 	// The rule is on screen before anything is submitted, and it is the
-	// parser's rule: five fields, or six with seconds first, and a TZ= prefix.
+	// parser's rule: five fields, or six with seconds first. The zone has its
+	// own field (FEAT-3t112f), and a form with nothing to schedule says so
+	// before it is submitted.
 	await expect(cron).toHaveAccessibleDescription(/Five fields: minute, hour, day of month, month, day of week\. Seconds can go first as a sixth\./);
-	await expect(dialog.getByText('TZ=Asia/Jakarta 0 9 * * *')).toBeVisible();
+	await expect(dialog.getByRole('combobox', { name: 'Time zone', exact: true })).toHaveValue('UTC');
+	await expect(picker).toHaveValue('');
+	await expect(picker).toHaveAccessibleDescription(/No workflow is activated yet/);
 
-	// The audit's input. The workflow is not activated either, so two fields
-	// are refused at once, and focus lands on the first of them.
+	// The audit's input. The only workflow is not activated, so it cannot be
+	// chosen: two fields are refused at once, and focus lands on the first.
 	await cron.fill('every day at 9');
 	await dialog.getByRole('button', { name: 'Save schedule' }).click();
 	await expect(cron).toHaveAttribute('aria-invalid', 'true');
 	await expect(cron).toHaveAccessibleDescription(/^A cron expression needs 5 fields, or 6 with seconds first\. This one has 4\./);
 	await expect(picker).toHaveAttribute('aria-invalid', 'true');
-	await expect(picker).toHaveAccessibleDescription(/not activated/);
+	await expect(picker).toHaveAccessibleDescription(/^Choose the workflow this schedule runs\./);
 	await expect(picker).toBeFocused();
 	// A field's error is read with the field, so nothing is also a live region.
 	await expect(dialog.getByRole('alert')).toHaveCount(0);
@@ -302,6 +306,8 @@ test('the schedule form puts each refusal under its field and clears it on edit'
 	expect(activated.status).toBe(200);
 	await page.reload();
 	await page.getByRole('button', { name: 'New schedule' }).click();
+	// The one activated workflow is the only thing to schedule, so it is chosen.
+	await expect(picker).toHaveValue('E2E Scheduled');
 	await cron.fill('0 99 * * *');
 	await dialog.getByRole('button', { name: 'Save schedule' }).click();
 	await expect(cron).toHaveAccessibleDescription(/^Cron expression is not valid: end of range \(99\) above maximum \(23\)/);
@@ -314,6 +320,156 @@ test('the schedule form puts each refusal under its field and clears it on edit'
 	await dialog.getByRole('button', { name: 'Save schedule' }).click();
 	await expect(dialog).toBeHidden();
 	await expect(page.getByRole('list', { name: 'Schedules' }).getByText('0 9 * * 1-5')).toBeVisible();
+});
+
+// FEAT-3t112f: the picker is searched, not scrolled, and offers only what can
+// be scheduled; the expression is read back in words with its next runs, both
+// from the server's parser; and the zone is a field that writes the TZ= prefix.
+test('the schedule form searches activated workflows and previews the cron in its zone', async ({ page, server }) => {
+	for (const name of ['E2E Daily Report', 'E2E Nightly Sync']) {
+		const workflow = await createWorkflow(server.baseURL, manualWorkflowDocument(name));
+		expect((await fetch(`${server.baseURL}/api/v1/workflows/${workflow.id}/activate`, { method: 'POST' })).status).toBe(200);
+	}
+	await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Draft'));
+
+	await page.goto(`${server.baseURL}/schedules`);
+	await page.getByRole('button', { name: 'New schedule' }).click();
+	const dialog = page.getByRole('dialog');
+	const picker = dialog.getByRole('combobox', { name: 'Workflow', exact: true });
+	const zone = dialog.getByRole('combobox', { name: 'Time zone', exact: true });
+	const cron = dialog.getByLabel('Cron expression');
+	const preview = dialog.locator('[data-schedule-preview]');
+
+	// Two activated workflows: nothing is chosen for the reader. A workflow
+	// that is not activated is listed, named as such, and cannot be chosen.
+	await expect(picker).toHaveValue('');
+	await picker.fill('draft');
+	const draft = page.getByRole('option', { name: 'E2E Draft (not activated)' });
+	await expect(draft).toBeVisible();
+	await expect(draft).toBeDisabled();
+	await picker.fill('night');
+	await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(1);
+	await picker.press('ArrowDown');
+	await picker.press('Enter');
+	await expect(picker).toHaveValue('E2E Nightly Sync');
+
+	// The server's reading: the sentence, and three runs labelled with the zone.
+	await cron.fill('0 9 * * 1-5');
+	await expect(preview).toContainText('At 09:00, Monday to Friday');
+	const runs = preview.getByRole('listitem');
+	await expect(runs).toHaveCount(3);
+	await expect(runs.first()).toContainText(/09:00.*UTC$/);
+
+	await zone.fill('jakarta');
+	await page.getByRole('option', { name: 'Asia/Jakarta' }).click();
+	await expect(zone).toHaveValue('Asia/Jakarta');
+	await expect(runs.first()).toContainText(/09:00.*GMT\+7$/);
+
+	// A refusal is the parser's own sentence, shown while typing.
+	await cron.fill('0 99 * * 1-5');
+	await expect(preview).toContainText('end of range (99) above maximum (23)');
+	await expect(preview).not.toContainText('422');
+
+	// A pasted prefix moves to the zone field, so the zone lives in one place.
+	await cron.fill('TZ=Asia/Tokyo 0 9 * * 1-5');
+	await expect(cron).toHaveValue('0 9 * * 1-5');
+	await expect(zone).toHaveValue('Asia/Tokyo');
+	await zone.fill('jakarta');
+	await page.getByRole('option', { name: 'Asia/Jakarta' }).click();
+
+	await dialog.getByRole('button', { name: 'Save schedule' }).click();
+	await expect(dialog).toBeHidden();
+	const row = page.getByRole('list', { name: 'Schedules' }).getByRole('listitem').filter({ hasText: 'E2E Nightly Sync' });
+	await expect(row.getByText('TZ=Asia/Jakarta 0 9 * * 1-5')).toBeVisible();
+	// The list says whose clock its times are on.
+	await expect(row).toContainText(/Next \w{3}, .*(GMT|UTC|[A-Z]{2,5})/);
+
+	// Editing takes the stored expression apart again.
+	await row.getByRole('button', { name: 'Edit' }).click();
+	await expect(cron).toHaveValue('0 9 * * 1-5');
+	await expect(zone).toHaveValue('Asia/Jakarta');
+	await expect(picker).toBeDisabled();
+	await expect(picker).toHaveValue('E2E Nightly Sync');
+});
+
+// FEAT-a3dwj2: the Overview is the server's counts for the workspace. A new
+// install has nothing to count and is led to its first workflow instead of
+// being shown a board of zeroes.
+test('the Overview leads an empty workspace to its first workflow and counts a used one', async ({ page, server }) => {
+	await page.goto(`${server.baseURL}/overview`);
+	await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Nothing to summarise yet' })).toBeVisible();
+	await expect(page.locator('[data-overview-figures]')).toHaveCount(0);
+	await page.getByRole('link', { name: 'Go to workflows' }).click();
+	await expect(page).toHaveURL(/\/app\/workflows$/);
+	await expect(page.getByRole('heading', { name: 'Or start from a sample' })).toBeVisible();
+
+	const workflow = await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Counted'));
+	await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Counted Draft'));
+	expect((await fetch(`${server.baseURL}/api/v1/workflows/${workflow.id}/activate`, { method: 'POST' })).status).toBe(200);
+	await runWorkflow(server.baseURL, workflow.id);
+	await runWorkflow(server.baseURL, workflow.id);
+	await expect
+		.poll(async () => ((await (await fetch(`${server.baseURL}/api/v1/overview`)).json()) as { executions: { succeeded: number } }).executions.succeeded)
+		.toBe(2);
+
+	// Reached from the sidebar, where it is the current section.
+	await page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link', { name: 'Overview' }).click();
+	await expect(page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
+
+	// Every figure is text beside its label, and a link to the list it counts.
+	const runs = page.locator('[data-overview-figures="executions"]');
+	await expect(runs.getByRole('link', { name: '2 Succeeded' })).toHaveAttribute('href', '/executions?status=succeeded');
+	await expect(runs.getByRole('link', { name: '0 Failed' })).toBeVisible();
+	const workspace = page.locator('[data-overview-figures="workspace"]');
+	await expect(workspace.getByRole('link', { name: /^2 Workflows.*1 of them active$/ })).toHaveAttribute('href', '/app/workflows');
+	await expect(workspace.getByRole('link', { name: /^0 Credentials$/ })).toBeVisible();
+	await expect(page.getByText('No execution has failed in the last 24 hours.')).toBeVisible();
+});
+
+// FEAT-a3dwj2: system, light or dark from the sidebar, by keyboard, remembered
+// by the browser and on the page before its first paint.
+test('the theme choice applies at once and is already there on the next load', async ({ page, server }) => {
+	const theme = () => page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+	const pageBackground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+
+	await page.goto(`${server.baseURL}/app/workflows`);
+	// A browser that never chose is on the dark default, with no attribute.
+	expect(await theme()).toBeNull();
+	const dark = await pageBackground();
+
+	const trigger = page.locator('aside').getByRole('button', { name: 'Theme: Dark' });
+	await trigger.focus();
+	await page.keyboard.press('Enter');
+	const options = page.getByRole('menuitemradio');
+	await expect(options).toHaveText(['System', 'Light', 'Dark']);
+	await expect(page.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true');
+	await page.getByRole('menuitemradio', { name: 'Light' }).focus();
+	await page.keyboard.press('Enter');
+
+	await expect.poll(theme).toBe('light');
+	expect(await pageBackground()).not.toBe(dark);
+	await expect(page.locator('aside').getByRole('button', { name: 'Theme: Light' })).toBeVisible();
+
+	// The next load: the attribute is on <html> before any module has run.
+	await page.addInitScript(() => {
+		document.addEventListener('readystatechange', () => {
+			if (document.readyState === 'interactive') {
+				(window as unknown as { __themeAtParse: string | null }).__themeAtParse = document.documentElement.getAttribute('data-theme');
+			}
+		});
+	});
+	await page.reload();
+	expect(await page.evaluate(() => (window as unknown as { __themeAtParse: string | null }).__themeAtParse)).toBe('light');
+	await expect(page.locator('aside').getByRole('button', { name: 'Theme: Light' })).toBeVisible();
+
+	// System follows the viewer, and keeps following while the page is open.
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await page.locator('aside').getByRole('button', { name: 'Theme: Light' }).click();
+	await page.getByRole('menuitemradio', { name: 'System' }).click();
+	await expect.poll(theme).toBe('dark');
+	await page.emulateMedia({ colorScheme: 'light' });
+	await expect.poll(theme).toBe('light');
 });
 
 // A page for something that is not there offers the way back to its list: a
