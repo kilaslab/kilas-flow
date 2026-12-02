@@ -61,6 +61,8 @@
 	"canvas_menu_duplicate": "Duplikat",
 	"canvas_menu_disable": "Nonaktifkan",
 	"canvas_menu_enable": "Aktifkan",
+	"canvas_menu_pin": "Sematkan data",
+	"canvas_menu_unpin": "Lepas sematan data",
 	"canvas_menu_copy": "Salin",
 	"canvas_menu_delete": "Hapus"
 }

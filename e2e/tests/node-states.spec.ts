@@ -111,7 +111,7 @@ test('the node context menu offers the editor’s actions and is a keyboard-reac
 	await expect(menu(page)).toBeVisible();
 	await expect(menu(page)).toHaveAccessibleName('Actions for Noted Set');
 	const items = menu(page).getByRole('menuitem');
-	await expect(items).toHaveText(['Open', 'Rename', 'Duplicate', 'Disable', 'Copy', 'Delete'].map((label) => new RegExp(`^${label}`)));
+	await expect(items).toHaveText(['Open', 'Rename', 'Duplicate', 'Disable', 'Pin data', 'Copy', 'Delete'].map((label) => new RegExp(`^${label}`)));
 	// The first item has focus, and the arrows move it.
 	await expect(items.first()).toBeFocused();
 	await page.keyboard.press('ArrowDown');
@@ -131,9 +131,16 @@ test('the node context menu offers the editor’s actions and is a keyboard-reac
 	await expect(menu(page)).toBeVisible();
 	await canvas(page).click({ position: { x: 400, y: 300 } });
 	await expect(menu(page)).toHaveCount(0);
+
+	// And panning the canvas, which would leave the menu behind its node.
+	await node(page, 'noted').click({ button: 'right' });
+	await expect(menu(page)).toBeVisible();
+	await canvas(page).hover({ position: { x: 400, y: 300 } });
+	await page.mouse.wheel(0, 120);
+	await expect(menu(page)).toHaveCount(0);
 });
 
-test('Disable, Duplicate and Delete from the context menu act on the node, and an enabled-again node reads Disable', async ({ page, server }) => {
+test('Disable, Pin, Duplicate and Delete from the context menu act on the node, and an enabled-again node reads Disable', async ({ page, server }) => {
 	await open(page, server.baseURL);
 
 	await node(page, 'noted').click({ button: 'right' });
@@ -145,6 +152,15 @@ test('Disable, Duplicate and Delete from the context menu act on the node, and a
 	await node(page, 'noted').click({ button: 'right' });
 	await expect(menu(page).getByRole('menuitem', { name: /^Enable/ })).toBeVisible();
 	await page.keyboard.press('Escape');
+
+	// Pin does what the P key does, and the pinned node's menu offers to unpin.
+	await node(page, 'manual').click({ button: 'right' });
+	await menu(page).getByRole('menuitem', { name: /^Pin data/ }).click();
+	await expect(menu(page)).toHaveCount(0);
+	await expect(node(page, 'manual').locator('[data-pinned="true"]')).toHaveCount(1);
+	await node(page, 'manual').click({ button: 'right' });
+	await menu(page).getByRole('menuitem', { name: /^Unpin data/ }).click();
+	await expect(node(page, 'manual').locator('[data-pinned="true"]')).toHaveCount(0);
 
 	const nodes = canvas(page).locator('.svelte-flow__node');
 	await expect(nodes).toHaveCount(3);
@@ -167,7 +183,7 @@ test('a menu opened inside a multi-selection acts on all of it, and on its own f
 	await expect(menu(page)).toHaveAccessibleName('Actions for 3 selected nodes');
 	// Open and Rename name one node; Disable reads for what the D key would do
 	// (one of the three is enabled, so it disables).
-	await expect(menu(page).getByRole('menuitem')).toHaveText(['Duplicate', 'Disable', 'Copy', 'Delete'].map((label) => new RegExp(`^${label}`)));
+	await expect(menu(page).getByRole('menuitem')).toHaveText(['Duplicate', 'Disable', 'Pin data', 'Copy', 'Delete'].map((label) => new RegExp(`^${label}`)));
 	await menu(page).getByRole('menuitem', { name: /^Disable/ }).click();
 	await expect(canvas(page).locator('[data-disabled="true"]')).toHaveCount(3);
 

@@ -81,6 +81,7 @@
 		nextNodePosition,
 		BRANCH_COLUMN,
 		COLUMN,
+		pinnedNames,
 		positionAfter,
 		positionBelow,
 		reconcileCanvas,
@@ -446,12 +447,13 @@
 	// read from the displayed document so a label never lags the canvas.
 	const nodeMenuTargets = $derived.by(() => {
 		if (!nodeMenu) return [];
+		const pinned = pinnedNames(displayed);
 		const targets = [];
 		for (const id of menuTargetIDs(selectedNodeIDs, nodeMenu.nodeID)) {
 			const node = (displayed.nodes ?? []).find((candidate) => candidate.id === id);
 			if (!node) continue;
 			const definition = resolveDefinition(node.type, node.typeVersion, definitions);
-			targets.push({ id, annotation: Boolean(definition && isAnnotation(definition)), disabled: Boolean(node.disabled) });
+			targets.push({ id, annotation: Boolean(definition && isAnnotation(definition)), disabled: Boolean(node.disabled), pinned: pinned.has(node.name) });
 		}
 		return targets;
 	});
@@ -994,6 +996,9 @@
 				break;
 			case 'toggle-disabled':
 				toggleSelectionDisabled();
+				break;
+			case 'toggle-pinned':
+				toggleSelectionPinned();
 				break;
 			case 'copy':
 				void copySelectionToClipboard();
@@ -1755,6 +1760,10 @@
 				onnodedragstop={syncCanvas}
 				onselectionchange={onSelectionChange}
 				onnodecontextmenu={onNodeContextMenu}
+				onmovestart={() => {
+					// A pan or zoom moves the node out from under its menu.
+					if (nodeMenu) closeNodeMenu({ restoreFocus: false });
+				}}
 				ariaLabelConfig={ariaLabels}
 				onpaneclick={() => onSelectionChange({ nodes: [], edges: [] })}
 			>
