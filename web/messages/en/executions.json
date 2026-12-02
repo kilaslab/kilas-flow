@@ -106,7 +106,7 @@
   "executions_next_run": "Next run",
   "executions_started_from": "Started from",
   "executions_started_to": "Started until",
-  "executions_date_range_backwards": "This date is before the start of the range.",
+  "executions_date_range_backwards": "\"Started until\" is earlier than \"Started from\".",
   "executions_select_all": "Select every loaded execution",
   "executions_select_row": "Select execution {id}",
   "executions_selected": "{count} selected",

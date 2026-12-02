@@ -106,7 +106,7 @@
   "executions_next_run": "Run berikutnya",
   "executions_started_from": "Mulai dari",
   "executions_started_to": "Mulai sampai",
-  "executions_date_range_backwards": "Tanggal ini lebih awal dari awal rentang.",
+  "executions_date_range_backwards": "\"Mulai sampai\" lebih awal dari \"Mulai dari\".",
   "executions_select_all": "Pilih semua eksekusi yang dimuat",
   "executions_select_row": "Pilih eksekusi {id}",
   "executions_selected": "{count} dipilih",

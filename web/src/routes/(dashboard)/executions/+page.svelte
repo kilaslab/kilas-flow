@@ -135,7 +135,9 @@
 	// A retry or delete that failed, already worded; and the last one that
 	// worked, which the rows alone cannot show.
 	let actionError = $state<string | null>(null);
-	let notice = $state<{ kind: 'retry'; id: string } | { kind: 'deleted'; count: number } | null>(null);
+	// Keyed by which field is set rather than by a tag: the new run's id after
+	// a retry, or how many runs a delete removed.
+	let notice = $state<{ retryId: string } | { count: number } | null>(null);
 	// Ticked rows, by id. A row that leaves the list (deleted, or filtered
 	// away) may linger here; everything that reads the selection goes through
 	// the loaded rows, so a lingering id selects nothing.
@@ -180,8 +182,10 @@
 			void goto(`/executions${search ? `?${search}` : ''}`, { replaceState: true, keepFocus: true, noScroll: true });
 		}
 		// A different filter is a different list: rows ticked in the old one
-		// are not on screen to be seen before they are deleted.
+		// are not on screen to be seen before they are deleted, and the result
+		// of the last action is about a list that is no longer shown.
 		selected = new Set();
+		notice = null;
 		if (isBackwardsDateRange(active)) return;
 		void load(active);
 	});
@@ -324,7 +328,7 @@
 		notice = null;
 		try {
 			const queued = await retryRun(id, useCurrentRevision);
-			notice = { kind: 'retry', id: queued.id };
+			notice = { retryId: queued.id };
 			// The new run is the newest row of this workflow; re-reading is
 			// what puts it on screen without waiting for the next poll.
 			await load(filters);
@@ -357,7 +361,7 @@
 		selected = new Set([...selected].filter((id) => !gone.has(id)));
 		if (result.failed === 0) {
 			deleteOpen = false;
-			notice = { kind: 'deleted', count: result.deleted.length };
+			notice = { count: result.deleted.length };
 		} else if (result.deleted.length === 0) {
 			// Nothing went, so the dialog still describes what would: it keeps
 			// the reason and stays for another try.
@@ -437,9 +441,9 @@
 		     alone cannot show that a run was queued somewhere above the fold, or
 		     which rows used to be there. -->
 		<p role="status" class="mt-4 flex min-h-7 flex-wrap items-center gap-x-2 rounded-lg border border-border bg-muted/40 px-3 py-1 text-xs">
-			{#if notice.kind === 'retry'}
+			{#if 'retryId' in notice}
 				<span>{m.executions_retry_queued()}</span>
-				<a href={`/executions/${notice.id}`} class="rounded font-medium text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">{m.executions_open_retry()}</a>
+				<a href={`/executions/${notice.retryId}`} class="rounded font-medium text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">{m.executions_open_retry()}</a>
 			{:else}
 				<span>{notice.count === 1 ? m.executions_deleted_one() : m.executions_deleted_many({ count: notice.count })}</span>
 			{/if}
@@ -447,7 +451,7 @@
 		</p>
 	{/if}
 
-	<div class="mt-6 flex flex-wrap items-start gap-3">
+	<div class="mt-6 flex flex-wrap items-end gap-x-3 gap-y-1">
 		<div class="grid gap-1">
 			<label for="execution-status" class="text-xs font-medium text-muted-foreground">{m.executions_status()}</label>
 			<select id="execution-status" bind:value={status} class="h-7 min-w-36 rounded-md border border-input bg-background px-1 text-xs">
@@ -482,12 +486,15 @@
 		<div class="grid gap-1">
 			<label for="execution-to" class="text-xs font-medium text-muted-foreground">{m.executions_started_to()}</label>
 			<input id="execution-to" type="date" bind:value={to} min={from || undefined} aria-invalid={rangeBackwards ? 'true' : undefined} aria-describedby={rangeBackwards ? 'execution-to-error' : undefined} class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive" />
-			<FieldError id="execution-to-error" text={rangeBackwards ? m.executions_date_range_backwards() : null} />
 		</div>
 		{#if filtersActive}
-			<!-- Offset by the label's line so it sits on the controls' row; the
-			     row is top-aligned so a field error cannot shove its siblings up. -->
-			<Button variant="ghost" class="mt-5" onclick={clearFilters}>{m.executions_clear_filters()}</Button>
+			<Button variant="ghost" onclick={clearFilters}>{m.executions_clear_filters()}</Button>
+		{/if}
+		<!-- On a line of its own under the controls: inside the field's cell the
+		     sentence is wider than a date input, and would widen the field and
+		     push its neighbours along the row. -->
+		{#if rangeBackwards}
+			<div class="basis-full"><FieldError id="execution-to-error" text={m.executions_date_range_backwards()} /></div>
 		{/if}
 	</div>
 
@@ -498,7 +505,7 @@
 			failed={failure !== null}
 			error={failure}
 			count={page.items.length}
-			rowClass="h-(--kf-row-h-2line)"
+			rowClass="h-(--kf-row-h-table)"
 			onRetry={() => void load(filters)}
 			onRetryMore={() => void loadMore()}
 			emptyIcon={Activity}
@@ -546,13 +553,13 @@
 							<Table.Head scope="col" class="sticky right-0 bg-card"><span class="sr-only">{m.executions_actions()}</span></Table.Head>
 						</Table.Row>
 					</Table.Header>
-					<Table.Body>
+					<Table.Body class="[&_td]:h-(--kf-row-h-table)">
 						{#each page.items as item (item.id)}
 							{@const name = workflowNames.get(item.workflowId) ?? item.workflowId}
 							<!-- The whole row opens the run for a pointer; the workflow
 							     name is the link a keyboard and a screen reader use,
 							     so the row itself takes no role and no tab stop. -->
-							<Table.Row class="group h-(--kf-row-h-2line) cursor-pointer" data-state={selected.has(item.id) ? 'selected' : undefined} onclick={(event) => openRow(event, item.id)}>
+							<Table.Row class="group cursor-pointer data-picked:bg-muted" data-picked={selected.has(item.id) || undefined} onclick={(event) => openRow(event, item.id)}>
 								<Table.Cell class="w-9 py-0 pr-0 pl-3">
 									<input type="checkbox" checked={selected.has(item.id)} onchange={(event) => toggleSelected(item.id, event.currentTarget.checked)} aria-label={m.executions_select_row({ id: item.id })} class="block size-3.5 accent-primary" />
 								</Table.Cell>
@@ -560,17 +567,17 @@
 									<StatusBadge status={item.status} />
 								</Table.Cell>
 								<Table.Cell class="w-full max-w-0 px-3 py-0">
-									<span class="flex min-w-0 items-center gap-1">
-										<a href={`/executions/${item.id}`} title={name} class="min-w-0 truncate rounded text-(--kf-text-sm) font-medium underline-offset-4 group-hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" data-testid="open-execution">{name}</a>
+									<!-- One dense line: the name leads and keeps its width
+									     longest; the id is the secondary text beside it and
+									     is the first thing to give way when the row is tight. -->
+									<span class="flex min-w-0 items-baseline gap-2">
+										<a href={`/executions/${item.id}`} title={name} class="min-w-0 truncate rounded text-[0.8125rem] font-medium underline-offset-4 group-hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" data-testid="open-execution">{name}</a>
 										{#if isDeletedWorkflow(item.workflowId, workflowsLoaded, workflowNames)}
 											<span class="shrink-0 rounded border border-border bg-muted px-1 py-0 text-[0.625rem] font-medium text-muted-foreground">{m.executions_deleted()}</span>
 										{/if}
-									</span>
-									<span class="flex min-w-0 items-center gap-1 text-(--kf-text-2xs) text-muted-foreground">
-										<span class="min-w-0 truncate font-mono" title={item.id}>{item.id}</span>
+										<span class="min-w-10 shrink-[9999] truncate font-mono text-[0.6875rem] text-muted-foreground" title={item.id}>{item.id}</span>
 										{#if item.retryOf}
-											<span aria-hidden="true">·</span>
-											<a href={`/executions/${item.retryOf}`} class="shrink-0 rounded underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.executions_open_original({ id: item.retryOf })} data-testid="retry-of">{m.executions_retry_of()} <span class="font-mono">{tailOf(item.retryOf)}</span></a>
+											<a href={`/executions/${item.retryOf}`} class="shrink-0 rounded text-[0.6875rem] text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.executions_open_original({ id: item.retryOf })} data-testid="retry-of">{m.executions_retry_of()} <span class="hidden font-mono xl:inline">{tailOf(item.retryOf)}</span></a>
 										{/if}
 									</span>
 								</Table.Cell>
@@ -581,7 +588,7 @@
 								     the table is narrower than its columns. The fill is
 								     opaque and follows the row's own hover and selection:
 								     a translucent one would show the cells sliding under it. -->
-								<Table.Cell class="sticky right-0 bg-card py-0 pr-2 pl-3 text-right transition-colors group-hover:bg-[color-mix(in_oklch,var(--muted)_50%,var(--card))] group-data-[state=selected]:bg-muted">
+								<Table.Cell class="sticky right-0 bg-card py-0 pr-2 pl-3 text-right transition-colors group-hover:bg-[color-mix(in_oklch,var(--muted)_50%,var(--card))] group-data-picked:bg-muted">
 									<span class="inline-flex items-center justify-end gap-1">
 										{#if isStoppableStatus(item.status)}
 											<Button variant="ghost" class="px-2 text-[0.6875rem]" disabled={stoppingID !== null} onclick={() => void stop(item)} aria-label={m.executions_stop_execution({ id: item.id })}>
@@ -594,7 +601,7 @@
 												<Dropdown.Trigger class="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-expanded:bg-muted" aria-label={m.executions_actions_for({ id: item.id })} data-testid="execution-actions">
 													<Ellipsis aria-hidden="true" class="size-3.5" />
 												</Dropdown.Trigger>
-												<Dropdown.Content align="end">
+												<Dropdown.Content align="end" class="w-auto min-w-56">
 													<Dropdown.Item disabled={retryingID !== null} onclick={() => void retry(item.id, false)}>{m.executions_retry_original()}</Dropdown.Item>
 													<Dropdown.Item disabled={retryingID !== null} onclick={() => void retry(item.id, true)}>{m.executions_retry_current()}</Dropdown.Item>
 													<Dropdown.Separator />

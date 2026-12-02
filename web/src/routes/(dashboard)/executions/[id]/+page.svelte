@@ -303,7 +303,7 @@
 								{retrying ? m.executions_retrying() : m.executions_retry()}
 								<ChevronDown aria-hidden="true" class="size-3.5" />
 							</Dropdown.Trigger>
-							<Dropdown.Content align="start">
+							<Dropdown.Content align="start" class="w-auto min-w-56">
 								<Dropdown.Item onclick={() => void retry(false)}>{m.executions_retry_original()}</Dropdown.Item>
 								<Dropdown.Item onclick={() => void retry(true)}>{m.executions_retry_current()}</Dropdown.Item>
 							</Dropdown.Content>
