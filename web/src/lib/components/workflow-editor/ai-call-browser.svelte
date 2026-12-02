@@ -25,7 +25,7 @@
 	<div class={layout === 'split' ? 'min-h-0 overflow-y-auto border-b border-border py-1 md:border-r md:border-b-0' : 'max-h-56 overflow-y-auto rounded-(--kf-radius-sm) border border-border py-1'}>
 		{#each groups as group (group.key)}
 			{#if groups.length > 1}
-				<p class="truncate px-2 pt-1 pb-0.5 text-xs text-muted-foreground">{group.name}</p>
+				<p class="truncate px-2 pt-1 text-xs text-muted-foreground">{group.name}</p>
 			{/if}
 			<AiLogTree {log} roots={group.roots} flat={group.flat} label={m.executions_ai_tree_aria({ name: group.name })} bind:selected={() => selected, (id) => (picked = id)} />
 			{#if group.dropped}

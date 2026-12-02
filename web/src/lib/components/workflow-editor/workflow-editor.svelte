@@ -1938,7 +1938,7 @@
 					{/if}
 					{#if selectedAttached && selectedSubCallIds.length > 0}
 						<section data-testid="sub-node-calls" class="space-y-2">
-							<h3 class="text-xs font-medium">{selectedAttached.kind === 'model' ? m.executions_ai_calls_of_model() : m.executions_ai_calls_of_tool()}</h3>
+							<h3 class="text-xs font-medium">{selectedAttached.kind === 'tool' ? m.executions_ai_calls_of_tool() : m.executions_ai_calls_of_model()}</h3>
 							<AiCallBrowser log={aiLog} layout="stack" groups={[{ key: selectedNode.id, name: selectedNode.name, roots: selectedSubCallIds, flat: true }]} />
 						</section>
 						<details>

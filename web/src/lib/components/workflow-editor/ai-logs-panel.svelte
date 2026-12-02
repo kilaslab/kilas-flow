@@ -38,7 +38,7 @@
 	const count = $derived(log.calls.size);
 </script>
 
-<section data-testid="ai-logs-panel" aria-label={m.executions_ai_logs()} class="flex min-h-0 shrink-0 flex-col border-t border-border bg-card {open ? 'h-72' : ''}">
+<section data-testid="ai-logs-panel" aria-label={m.executions_ai_logs()} class="flex min-h-0 shrink-0 flex-col border-t border-border bg-card {open ? 'h-64' : ''}">
 	<button
 		type="button"
 		class="focus-inset flex h-7 w-full shrink-0 items-center gap-2 px-2 text-left text-xs font-medium transition-colors duration-(--kf-dur-fast) hover:bg-(--kf-hover) focus-visible:outline-2 focus-visible:outline-ring"

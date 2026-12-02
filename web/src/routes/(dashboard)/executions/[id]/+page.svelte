@@ -423,7 +423,7 @@
 						<div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" role={isCodeNode ? 'tabpanel' : undefined} id={isCodeNode ? 'run-tabpanel' : undefined} aria-labelledby={isCodeNode ? `run-tab-${activePanelTab}` : undefined}>
 							{#if attached && subNodeCallIds.length > 0}
 								<section data-testid="sub-node-calls" class="space-y-2">
-									<h3 class="text-sm font-medium">{attached.kind === 'model' ? m.executions_ai_calls_of_model() : m.executions_ai_calls_of_tool()}</h3>
+									<h3 class="text-sm font-medium">{attached.kind === 'tool' ? m.executions_ai_calls_of_tool() : m.executions_ai_calls_of_model()}</h3>
 									<AiCallBrowser log={aiLog} layout="stack" groups={[{ key: selectedNodeID, name: selectedNode?.name ?? selectedNodeID, roots: subNodeCallIds, flat: true }]} />
 								</section>
 								<details>

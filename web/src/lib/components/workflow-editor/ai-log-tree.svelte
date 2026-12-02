@@ -146,7 +146,7 @@
 			aria-selected={selected === id}
 			aria-expanded={kids.length > 0 ? open : undefined}
 			tabindex={tabStop === id ? 0 : -1}
-			class="focus-inset flex h-7 cursor-default items-center gap-1.5 pr-2 text-xs transition-colors duration-(--kf-dur-fast) hover:bg-(--kf-hover) focus-visible:outline-2 focus-visible:outline-ring aria-selected:bg-(--kf-selection-row) aria-selected:shadow-[inset_2px_0_0_var(--kf-selection)]"
+			class="focus-inset flex h-7 cursor-default items-center gap-1 pr-2 text-xs transition-colors duration-(--kf-dur-fast) hover:bg-(--kf-hover) focus-visible:outline-2 focus-visible:outline-ring aria-selected:bg-(--kf-selection-row) aria-selected:shadow-[inset_2px_0_0_var(--kf-selection)]"
 			style:padding-left="{8 + (level - 1) * 16}px"
 			onclick={() => (selected = id)}
 			onfocus={() => (selected = id)}

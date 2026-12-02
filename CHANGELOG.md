@@ -23,6 +23,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- AI logs. Every model call and tool call an AI Agent or Basic LLM Chain makes
+  is now kept with the node's run and shown in an "AI logs" panel under the
+  canvas, on the execution page and in the editor while a run is in flight.
+  The calls are a tree: a tool call sits under the model call that asked for
+  it. Each call shows its messages or input, its response or output, token
+  counts, duration and finish reason. Selecting a chat model or a tool attached
+  to an agent shows the calls made through it instead of its configuration.
+  `GET /api/v1/executions/{id}` returns the log as `aiLog` on the node run, and
+  the `ai.*` events carry each entry as `call`. The log is bounded: 8 KiB per
+  text field, 512 KiB of content and 1,000 calls per node run, and whatever is
+  cut is marked with its original size. Secret values of the credentials the
+  node resolved are replaced with `[redacted]`; request headers and image
+  contents are never recorded. Migration `000037` adds the column.
 - The node picker finds a node by other names for it. Every node has search
   aliases, including the name the same node has in n8n: "edit fields" finds
   Set, "delay" finds Wait, "dedupe" finds Remove Duplicates, "email" finds

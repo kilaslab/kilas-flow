@@ -46,7 +46,7 @@
 	{@const open = expanded.has(key)}
 	<pre
 		data-testid="ai-call-text"
-		class="overflow-auto rounded-(--kf-radius-sm) p-2 font-mono text-(--kf-text-2xs) leading-5 break-words whitespace-pre-wrap {tone === 'danger' ? 'bg-destructive/5 text-destructive' : 'bg-muted'} {long && !open ? 'max-h-28 overflow-hidden' : 'max-h-96'}">{value}</pre>
+		class="overflow-auto rounded-(--kf-radius-sm) p-2 font-mono text-[0.6875rem] leading-5 break-words whitespace-pre-wrap {tone === 'danger' ? 'bg-destructive/5 text-destructive' : 'bg-muted'} {long && !open ? 'max-h-[7.25rem] overflow-hidden' : 'max-h-96'}">{value}</pre>
 	{#if long}
 		<button type="button" class="mt-1 rounded-(--kf-radius-xs) text-xs text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-expanded={open} onclick={() => (open ? expanded.delete(key) : expanded.add(key))}>
 			{open ? m.executions_ai_show_less() : m.executions_ai_show_all()}
@@ -62,7 +62,7 @@
 {#snippet turn(key: string, message: AICallMessage)}
 	<div>
 		<p class="text-xs text-muted-foreground">
-			{(roleLabels[message.role] ?? (() => message.role))()}{#if message.name} · {message.name}{/if}
+			{(roleLabels[message.role] ?? (() => message.role))()}{message.name ? ` · ${message.name}` : ''}
 		</p>
 		<div class="mt-1 space-y-2">
 			{#if message.content}
@@ -122,7 +122,7 @@
 			{#if call.finishReason}
 				<div class="flex gap-1">
 					<dt class="text-muted-foreground">{m.executions_ai_finish_reason()}</dt>
-					<dd class="font-mono text-(--kf-text-2xs) leading-4">{call.finishReason}</dd>
+					<dd class="font-mono text-[0.6875rem] leading-4">{call.finishReason}</dd>
 				</div>
 			{/if}
 			{#if call.source}
@@ -144,7 +144,7 @@
 		</p>
 	{/if}
 
-	{#if call.kind === 'model'}
+	{#if call.kind !== 'tool'}
 		{#if call.messages?.length || call.previousMessages || call.omittedMessages}
 			<section class="space-y-2">
 				<h4 class="text-xs font-medium">{m.executions_ai_messages()}</h4>
@@ -175,7 +175,7 @@
 		{#if call.output}
 			<section>
 				<h4 class="text-xs font-medium">{m.executions_output()}</h4>
-				<div class="mt-1">{@render block('output', call.output, call.truncated?.output, 'plain')}</div>
+				<div class="mt-1">{@render block('result', call.output, call.truncated?.output, 'plain')}</div>
 			</section>
 		{/if}
 	{/if}
