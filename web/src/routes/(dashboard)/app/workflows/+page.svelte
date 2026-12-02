@@ -43,8 +43,10 @@
 	} from '$lib/dashboard/workflow-list';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '$lib/dashboard/cursor-page';
 	import { RequestGuard } from '$lib/dashboard/request-guard';
+	import type { SampleWorkflow } from '$lib/dashboard/sample-workflows';
 	import * as m from '$lib/paraglide/messages.js';
 	import ImportDialog from './import-dialog.svelte';
+	import SampleWorkflows from './sample-workflows.svelte';
 
 	// The list is paged by the server, and the search, filter, sort and page
 	// controls below work over what the page holds — so the whole list is read
@@ -101,6 +103,8 @@
 	let name = $state('');
 	let createError = $state<string | null>(null);
 	let creating = $state(false);
+	let sampleBusyKey = $state<string | null>(null);
+	let sampleError = $state<string | null>(null);
 	let togglingID = $state<string | null>(null);
 	let notices = $state<ActivationNoticeView[]>([]);
 	// Names the workflow the notices below belong to. On a list, "the trigger
@@ -183,6 +187,22 @@
 			createError = message(error);
 		} finally {
 			creating = false;
+		}
+	}
+
+	/** "Use this" on a sample: the stored document becomes the user's own draft, opened in the editor. */
+	async function useSample(sample: SampleWorkflow) {
+		if (sampleBusyKey) return;
+		sampleBusyKey = sample.key;
+		sampleError = null;
+		try {
+			const response = await createWorkflow(sample.document);
+			if (response.status !== 201) throw new Error(m.workflows_unexpected_workflow_create());
+			await goto(`/app/workflows/${response.data.id}`);
+		} catch (error) {
+			sampleError = message(error);
+		} finally {
+			sampleBusyKey = null;
 		}
 	}
 
@@ -585,6 +605,9 @@
 				</div>
 			{/if}
 		</ListStates>
+		{#if !loading && listFailure === null && allRows.length === 0}
+			<SampleWorkflows busyKey={sampleBusyKey} error={sampleError} onUse={(sample) => void useSample(sample)} />
+		{/if}
 	</div>
 
 	<Dialog.Root bind:open={renameOpen}>

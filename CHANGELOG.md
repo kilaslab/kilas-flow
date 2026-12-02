@@ -40,6 +40,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   (binary to one JSON field) and Convert to File (JSON to binary). Modes with
   no native equivalent, including its default of replacing the item's whole
   JSON with the file's, import as a placeholder that says why.
+
+- First run: an empty workflow list offers three sample workflows (a manual
+  run, a webhook that answers its caller, and a chat agent on a local Ollama
+  model). "Use this" creates the sample as your own draft and opens it in the
+  editor, with a note on the canvas saying how to run it.
+- The n8n import dialog takes a URL as well as a file or a paste. The browser
+  reads the address, so it must serve the JSON itself and allow cross-origin
+  reads (raw GitHub and gist links do).
+- The Help menu gains Documentation and shows What's new in the app: the
+  newest entries of this changelog, read when the web app is built.
 - Rename a workflow from its title in the editor, and edit its settings
   (execution timeout or no limit, error workflow, timezone) in a Workflow
   settings dialog. Both edit the draft, so they undo and save with the rest

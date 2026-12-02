@@ -13,4 +13,5 @@ config.yaml
 .env
 *.md
 !README.md
+!CHANGELOG.md
 .devbox

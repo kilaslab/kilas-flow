@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "name": "Greeting webhook",
+  "nodes": [
+    {
+      "id": "hook",
+      "name": "Webhook",
+      "type": "kilasflow.webhook",
+      "typeVersion": 1,
+      "position": { "x": 0, "y": 0 },
+      "parameters": {
+        "path": "greeting",
+        "httpMethod": "POST",
+        "responseMode": "responseNode"
+      }
+    },
+    {
+      "id": "greet",
+      "name": "Build greeting",
+      "type": "kilasflow.set",
+      "typeVersion": 1,
+      "position": { "x": 240, "y": 0 },
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "greeting",
+              "type": "string",
+              "value": { "mode": "expression", "value": "Hello {{ $json.body.name }}" }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "name": "Respond",
+      "type": "kilasflow.respondToWebhook",
+      "typeVersion": 1,
+      "position": { "x": 480, "y": 0 },
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "responseCode": 200
+      }
+    },
+    {
+      "id": "note",
+      "name": "Read me",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": { "x": 0, "y": 160 },
+      "parameters": {
+        "content": "## Answer an HTTP call\nActivate the workflow, then copy the address from the **Webhook** node and POST `{\"name\": \"Ada\"}` to it. The caller gets the greeting **Build greeting** made.",
+        "width": 420,
+        "height": 160
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": { "nodeId": "hook", "port": "main" },
+      "target": { "nodeId": "greet", "port": "main" }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": { "nodeId": "greet", "port": "main" },
+      "target": { "nodeId": "answer", "port": "main" }
+    }
+  ],
+  "settings": {}
+}

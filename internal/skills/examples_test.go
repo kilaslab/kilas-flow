@@ -640,3 +640,40 @@ func TestTheKeyCheckRefusesATypo(t *testing.T) {
 		t.Fatalf("the check refused a declared or allow-listed key:\n%s", problems)
 	}
 }
+
+// The sample workflows the editor's empty workflow list offers (FEAT-p01rcw)
+// live in web/src/lib/samples and are sent to `create-workflow` as they are, so
+// each one goes through the same gate as a skill example: the validator must
+// accept it without a warning, it may write no key its nodes do not declare,
+// and the API must create it. A sample that stops validating fails here rather
+// than in front of a first-time user.
+func TestEveryBundledSampleWorkflowIsAccepted(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "..", "web", "src", "lib", "samples", "*.json"))
+	if err != nil {
+		t.Fatalf("list the sample workflows: %v", err)
+	}
+	if len(files) < 2 {
+		t.Fatalf("found %d sample workflows in web/src/lib/samples, want at least 2", len(files))
+	}
+
+	server := newExampleServer(t)
+	for _, file := range files {
+		t.Run(filepath.Base(file), func(t *testing.T) {
+			raw, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatalf("read the sample: %v", err)
+			}
+			document := string(raw)
+
+			problems := server.validateDocument(t, document)
+			problems = append(problems, undeclaredKeys(t, server.registry, document)...)
+			for _, problem := range problems {
+				t.Error(problem)
+			}
+
+			if code, stdout, stderr := server.run(t, "workflow", "create", "--file", file); code != cli.ExitOK {
+				t.Errorf("`workflow create` exited %d: %s%s", code, strings.TrimSpace(stdout), strings.TrimSpace(stderr))
+			}
+		})
+	}
+}

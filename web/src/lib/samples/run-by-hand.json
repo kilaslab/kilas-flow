@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "name": "Run it by hand",
+  "nodes": [
+    {
+      "id": "start",
+      "name": "Manual trigger",
+      "type": "kilasflow.manual",
+      "typeVersion": 1,
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "fields",
+      "name": "Set fields",
+      "type": "kilasflow.set",
+      "typeVersion": 1,
+      "position": { "x": 240, "y": 0 },
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "a1", "name": "message", "type": "string", "value": "Hello from KilasFlow" },
+            {
+              "id": "a2",
+              "name": "ranAt",
+              "type": "string",
+              "value": { "mode": "expression", "value": "{{ $now.toISO() }}" }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Read me",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": { "x": 0, "y": 160 },
+      "parameters": {
+        "content": "## Run it by hand\nPress **Execute** to run this workflow. Select **Set fields** afterwards to see the item it produced, then change a field and run it again.",
+        "width": 420,
+        "height": 160
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": { "nodeId": "start", "port": "main" },
+      "target": { "nodeId": "fields", "port": "main" }
+    }
+  ],
+  "settings": {}
+}

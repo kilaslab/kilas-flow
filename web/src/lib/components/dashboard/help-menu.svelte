@@ -5,13 +5,15 @@
 	import { createGetHealth } from '$lib/api/generated/system/system';
 	import type { HealthOutputBody } from '$lib/api/generated/models';
 	import * as Dropdown from '$lib/components/ui/dropdown-menu';
+	import WhatsNewDialog from '$lib/components/dashboard/whats-new-dialog.svelte';
 	import { helpLinks } from '$lib/dashboard/help-links';
 	import { requestShortcuts, shortcutsBridge } from '$lib/workflow-editor/shortcuts-bridge.svelte';
 	import * as m from '$lib/paraglide/messages.js';
 
 	/**
-	 * The Help menu (FEAT-p01rcw): the API reference, the OpenAPI document, the
-	 * changelog and the running version, behind one compact trigger.
+	 * The Help menu (FEAT-p01rcw): the documentation, the API reference, the
+	 * OpenAPI document, what's new and the running version, behind one compact
+	 * trigger.
 	 *
 	 * It sits in the sidebar footer beside the language switcher, for the same
 	 * reason that control does: the dashboard header is `lg:hidden` on the
@@ -22,9 +24,13 @@
 	 * so the menu names the build the server is running, not the one the web app
 	 * was compiled with. Keyboard shortcuts appear only while a workflow editor
 	 * is open: the overlay is the editor's (also on `?`), and the menu asks for
-	 * it through shortcutsBridge.
+	 * it through shortcutsBridge. What's new opens a dialog over the page, which
+	 * is why it is rendered beside the menu and not inside it: the menu's content
+	 * is unmounted the moment an item is chosen.
 	 */
 	let { collapsed = false }: { collapsed?: boolean } = $props();
+
+	let whatsNewOpen = $state(false);
 
 	const health = createGetHealth<HealthOutputBody>(() => ({
 		query: {
@@ -70,6 +76,7 @@
 				{/snippet}
 			</Dropdown.Item>
 		{/each}
+		<Dropdown.Item onclick={() => (whatsNewOpen = true)}>{m.nav_help_whats_new()}</Dropdown.Item>
 		{#if shortcutsBridge.available}
 			<Dropdown.Item onclick={requestShortcuts}>{m.nav_help_shortcuts()}</Dropdown.Item>
 		{/if}
@@ -79,3 +86,4 @@
 		{/if}
 	</Dropdown.Content>
 </Dropdown.Root>
+<WhatsNewDialog bind:open={whatsNewOpen} />

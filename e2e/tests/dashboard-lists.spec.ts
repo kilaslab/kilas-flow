@@ -185,3 +185,76 @@ test('the workflows heading counts the workspace and the list header counts the 
 	// this string is unique on the page.
 	await expect(page.getByText('1 of 3 workflows · page 1 of 1', { exact: true })).toBeVisible();
 });
+
+// The empty workflow list is the first screen of a new instance (FEAT-p01rcw):
+// it offers the bundled samples, and "Use this" makes one the user's own draft
+// and opens it in the editor.
+test('an empty workspace offers the bundled samples and opens the one that is used', async ({ page, server }) => {
+	await page.goto(`${server.baseURL}/app/workflows`);
+
+	await expect(page.getByRole('heading', { name: 'Or start from a sample' })).toBeVisible();
+	for (const title of ['Run it by hand', 'Answer an HTTP call', 'Chat with a local model']) {
+		await expect(page.getByRole('button', { name: `Use this ${title}` })).toBeVisible();
+	}
+
+	await page.getByRole('button', { name: 'Use this Answer an HTTP call' }).click();
+
+	await page.waitForURL(/\/app\/workflows\/[^/?]+$/);
+	await expect(page.getByRole('button', { name: 'Greeting webhook' })).toBeVisible();
+
+	// The samples belong to the empty state only: a workspace that holds a
+	// workflow lists it and offers none.
+	await page.goto(`${server.baseURL}/app/workflows`);
+	await expect(page.getByText('1 in this workspace', { exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Or start from a sample' })).toHaveCount(0);
+});
+
+// Import from a URL reads the export in the browser and sends it through the
+// same import request as a file or a paste, so the address is stubbed here the
+// way a raw file host answers: the JSON, readable cross-origin.
+test('the import dialog fetches an n8n export from a URL', async ({ page, server }) => {
+	const exported = {
+		name: 'Fetched flow',
+		nodes: [
+			{ id: '1', name: 'Start', type: 'n8n-nodes-base.manualTrigger', typeVersion: 1, position: [0, 0], parameters: {} }
+		],
+		connections: {}
+	};
+	await page.route('https://exports.example.test/flow.json', (route) =>
+		route.fulfill({ json: exported, headers: { 'access-control-allow-origin': '*' } })
+	);
+	await page.route('https://exports.example.test/missing.json', (route) =>
+		route.fulfill({ status: 404, body: 'not found', headers: { 'access-control-allow-origin': '*' } })
+	);
+
+	await page.goto(`${server.baseURL}/app/workflows`);
+	await page.getByRole('button', { name: 'Import n8n' }).first().click();
+	const dialog = page.getByRole('dialog');
+	const address = dialog.getByLabel('Or fetch it from a URL');
+
+	await address.fill('https://exports.example.test/missing.json');
+	await dialog.getByRole('button', { name: 'Import workflow' }).click();
+	await expect(dialog.getByRole('alert')).toHaveText('The address answered 404. Check the link and retry.');
+
+	await address.fill('https://exports.example.test/flow.json');
+	await dialog.getByRole('button', { name: 'Import workflow' }).click();
+	await expect(dialog.getByRole('heading', { name: 'Imported Fetched flow' })).toBeVisible();
+});
+
+// The Help menu (FEAT-p01rcw): the documentation, what's new read from the
+// CHANGELOG.md the build was made with, and the version the server reports.
+test('the Help menu links the documentation, shows what is new and names the running version', async ({ page, server }) => {
+	await page.goto(`${server.baseURL}/app/workflows`);
+	const health = (await (await page.request.get(`${server.baseURL}/api/v1/health`)).json()) as { version: string };
+
+	await page.getByRole('button', { name: 'Help' }).click();
+	await expect(page.getByRole('menuitem', { name: 'Documentation' })).toHaveAttribute('href', /\/docs\/src\/content\/docs$/);
+	await expect(page.getByRole('menuitem', { name: 'API reference' })).toHaveAttribute('href', '/docs');
+	await expect(page.getByText(`Version ${health.version}`, { exact: true })).toBeVisible();
+
+	await page.getByRole('menuitem', { name: "What's new" }).click();
+	const dialog = page.getByRole('dialog', { name: "What's new" });
+	await expect(dialog.getByRole('heading', { name: 'Added' })).toBeVisible();
+	await expect(dialog.getByRole('listitem').first()).not.toBeEmpty();
+	await expect(dialog.getByRole('link', { name: 'Full changelog' }).first()).toHaveAttribute('href', /CHANGELOG\.md$/);
+});
