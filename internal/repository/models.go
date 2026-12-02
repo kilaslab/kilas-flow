@@ -410,7 +410,10 @@ type executionNodeRunModel struct {
 	// Console is what a Code node's code printed while it ran. Nullable for
 	// the same reason as Response: nearly every node run prints nothing, and
 	// an empty value would claim it printed an empty console (see 000021).
-	Console    []byte
+	Console []byte
+	// AILog is the call log of an AI node's run. Nullable for the same
+	// reason: only an agent or a chain makes model calls (see 000037).
+	AILog      []byte    `gorm:"column:ai_log"`
 	StartedAt  time.Time `gorm:"not null"`
 	FinishedAt *time.Time
 	Execution  executionModel `gorm:"foreignKey:ExecutionID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT"`

@@ -33,15 +33,23 @@ A logs panel, or an inspector tab, listing each model call with messages, respon
 The model node shows `{"$ai":{"baseUrl":"http://127.0.0.1:11434/v1","kind":"model","model":"gemma4:12b-mlx","stream":true}}` and `0 ms`, which is a config descriptor, not the calls. The only record of the loop is the agent's `intermediateSteps` and `usage` in its output JSON. Per-call data exists as `ai.model.started/completed`, `ai.tool.started/completed` and `ai.model.delta` events, but it is not persisted or shown anywhere (see UXD-18).
 
 # Acceptance Criteria
-- [ ] ai.* events, or a structured call log, are persisted on the agent's node run
-- [ ] A logs panel under the canvas (live and replay) lists the model and tool calls as a tree, with inputs, outputs, tokens and durations
-- [ ] Clicking the chat model sub-node shows its calls, not its config descriptor
+- [x] ai.* events, or a structured call log, are persisted on the agent's node run
+- [x] A logs panel under the canvas (live and replay) lists the model and tool calls as a tree, with inputs, outputs, tokens and durations
+- [x] Clicking the chat model sub-node shows its calls, not its config descriptor
 
 # Implementation Plan
 
 Persist the ai.* events (or a structured call log) on the agent's node run and render them as a timeline under the replay canvas.
 
 # Notes
+
+Progress, 2026-12-03 (branch `work-ai-logs`):
+
+- Each `ai.*` event carries one half of a call-log entry (`call`). The runner folds them into a bounded log on the node run: `execution_node_runs.ai_log`, migration 000037, served as `aiLog` on the node run resource. Types and bounds are in `internal/ai/calllog.go`.
+- Bounds: 8 KiB per text field, 64 KiB per half of a call, 512 KiB of content and 1,000 calls per node run. A cut field is named in `truncated` with its original size.
+- Secrets: the recorder scrubs with the node's resolved secret values before cutting (`engine.Request.ScrubSecrets`), and the runner scrubs each event and the stored log again. Tested with a key planted in a prompt variable and in a tool input (`TestAnAgentsCallLogIsKeptOnItsNodeRunWithoutTheSecretsItSaw`).
+- UI: `ai-logs-panel.svelte` under the canvas on the execution page and in the editor, fed by one keyed `AiLog` store. A chat model or tool sub-node shows the calls made through it.
+- Left open: the specialised chains in `nodes/ai_chains.go` pass no recorder and keep no log. A model call made by the OpenAI app node is not logged either.
 
 Related (from the audit): none
 

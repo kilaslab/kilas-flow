@@ -449,6 +449,52 @@ under the fallback name `execution.event`, with its real name in the payload's
 `type`. Nothing is ever sent unnamed, and a client must still tolerate a name it
 does not recognise.
 
+### The AI call log
+
+The `ai.*` events are live only, but what they describe is kept. Each one
+carries a `call`: one half of a call-log entry, published when a model call or a
+tool call starts and again when it ends. The runner merges the halves by `id`
+and writes the result with the node's own run, where
+`GET /api/v1/executions/{id}` returns it as `aiLog` on that node run. The
+execution page and the editor show it in the AI logs panel under the canvas.
+
+An entry is a model call or a tool call:
+
+| Field | Meaning |
+|---|---|
+| `id`, `parentId` | A tool call names the model call that asked for it. A model call a tool made itself names that tool call. |
+| `kind`, `name` | `model` or `tool`, and the model's or the tool's name. `source` is the node that provides a tool. |
+| `item`, `iteration` | The input item the call was made for, and the turn of the agent's loop. |
+| `status`, `startedAt`, `durationMs` | `running`, `completed` or `failed`. |
+| `messages`, `previousMessages` | A model call lists the messages it added to the conversation. `previousMessages` earlier ones were sent too and are on the calls before it. |
+| `response`, `usage`, `finishReason` | The model's answer, its token counts where the provider reported them, and why it stopped. |
+| `input`, `output`, `error` | A tool call's arguments and what it returned, or the failure the model was told about. |
+| `truncated` | The fields that were cut, each with its original size in bytes. |
+
+The log is bounded, because a model decides how much is in it:
+
+- A text field keeps its first 8 KiB.
+- A node run keeps at most 512 KiB of call content. A call made after that is
+  still listed with its name, status, duration and token counts, and
+  `truncated.entry` says how much was left out.
+- A node run keeps at most 1,000 calls. `droppedEntries` counts the rest.
+
+It holds no secrets and no binary data. Request headers are never recorded. The
+values of the credentials the node resolved are replaced with `[redacted]`
+wherever they appear, including in a prompt or a tool input, and a value under a
+credential-like key such as `apiKey` is redacted as it is everywhere else in a
+node run. Images sent to a model are a count on the message. One limit: a live
+event published before a tool resolves its own credential cannot be scrubbed of
+that credential's value, so the stored log is scrubbed again when the node
+finishes.
+
+The log is a column of the node run. It is read with the same scope as the
+execution, confined the same way for an embed session, and deleted with the
+execution by retention, by an explicit delete and by a tenant purge.
+
+The specialised chains (summarization, question and answer, and the others
+beside Basic LLM Chain) do not keep a log yet.
+
 ## Sub-workflows
 
 An Execute Workflow node runs another workflow of the same tenant, resolved

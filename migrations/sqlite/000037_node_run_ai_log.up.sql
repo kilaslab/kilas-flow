@@ -1,0 +1,27 @@
+-- The model and tool calls an AI node made, kept with its own run.
+--
+-- An agent's loop publishes ai.* events while it runs: each model call with
+-- the messages it sent, its response, token usage, latency and finish reason,
+-- and each tool call with its input, its output or error and its duration.
+-- Those events reach only the subscribers of the process that ran the node and
+-- only while it runs, so the calls are folded into one log by the runner and
+-- written with the node's own trace row, the same way a Code node's console
+-- output is (000021).
+--
+-- The value is the call log whole: its entries in start order, each naming
+-- its parent call, and how many calls past the per-run limit were dropped. It
+-- is bounded before it is written (internal/ai: 8 KiB per text field, 512 KiB
+-- of payload and 1,000 calls per node run), scrubbed of the secret values the
+-- node resolved, and carries no request headers and no binary data.
+--
+-- A column rather than a table, deliberately. The log belongs to exactly one
+-- node run and is read with it, so living in that row gives it the run's own
+-- tenant scope, its read authorization, its retention and deletion, and its
+-- place in a tenant purge, with nothing new to keep in step.
+--
+-- Nullable, and that is the point: only an agent or a chain calls a model,
+-- and an empty value would claim a node made an empty list of calls. Additive
+-- and unindexed — it is read by the node runs of one execution, which the
+-- existing (tenant, execution) index already covers, and never searched.
+
+ALTER TABLE `execution_node_runs` ADD COLUMN `ai_log` blob;

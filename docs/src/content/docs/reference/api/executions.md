@@ -157,6 +157,12 @@ Response (skeleton — every field, placeholder values):
   "input": null,
   "nodeRuns": [
     {
+      "aiLog": {
+        "droppedEntries": 0,
+        "entries": [
+          {}
+        ]
+      },
       "attempt": 0,
       "console": null,
       "error": null,
@@ -429,6 +435,12 @@ Response (skeleton — every field, placeholder values):
   "input": null,
   "nodeRuns": [
     {
+      "aiLog": {
+        "droppedEntries": 0,
+        "entries": [
+          {}
+        ]
+      },
       "attempt": 0,
       "console": null,
       "error": null,

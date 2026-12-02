@@ -161,6 +161,14 @@ type NodeRun struct {
 	// live event reaches only this process's subscribers, and an execution
 	// read later, or from another process, still has to show it.
 	Console json.RawMessage `json:"console,omitempty"`
+	// AILog is the model and tool calls an AI node made while it ran: each
+	// call's messages or input, its response or output, token usage and
+	// duration, bounded in size and scrubbed of the node's resolved secrets
+	// before it reaches here (see internal/ai's CallLog).
+	//
+	// It is a column of the node run's own row, so it is tenant-scoped, read,
+	// retained, deleted and purged exactly as the run is.
+	AILog json.RawMessage `json:"aiLog,omitempty"`
 	// LeaseOwner fences trace writes to the worker claim that produced them.
 	LeaseOwner string `json:"-"`
 }

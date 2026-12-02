@@ -297,7 +297,9 @@ func (tool *vectorStoreAnswerTool) Invoke(ctx context.Context, arguments json.Ra
 	prompt.WriteString("\nQuestion: ")
 	prompt.WriteString(question)
 
-	response, err := tool.model.model.Complete(ctx, ai.ModelRequest{
+	// Made through the agent's call log, so the model call this tool makes is
+	// listed under the tool call it belongs to.
+	response, err := ai.CompleteInTool(ctx, tool.model.model, ai.ModelRequest{
 		Model: tool.model.name,
 		Messages: []ai.Message{
 			{Role: ai.RoleSystem, Content: vectorAnswerSystemPrompt},

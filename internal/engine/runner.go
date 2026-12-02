@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -173,10 +175,32 @@ func (sink NodeEventSink) Emit(event NodeEvent) {
 // It collects console output the same way, from every console event the node
 // emits: a node resolved one item at a time emits one per item, and the trace
 // row shows them all, in order.
+//
+// And an AI node's call log, from the entry each of its ai.* events carries:
+// the events are the live view, and the log folded from them is what the row
+// keeps (see ai.CallLog for its bounds).
 type responseCapture struct {
 	response json.RawMessage
 	console  ConsoleDetail
 	printed  bool
+	calls    ai.CallLog
+	called   bool
+	// secrets are the credentials each attempt of the node resolved, so a
+	// logged call can be scrubbed of their values. Key-based redaction cannot
+	// see a key pasted into a prompt.
+	secrets []*resolvedSecrets
+}
+
+// aiEventPrefix is the namespace of the nested events an AI node publishes.
+const aiEventPrefix = "ai."
+
+// secretValues is every secret value the node has resolved so far.
+func (capture *responseCapture) secretValues() []string {
+	var values []string
+	for _, secrets := range capture.secrets {
+		values = append(values, secrets.snapshot()...)
+	}
+	return values
 }
 
 // sink returns the event sink the executor is handed: it records the answer and
@@ -194,8 +218,51 @@ func (capture *responseCapture) sink(next NodeEventSink) NodeEventSink {
 				capture.printed = true
 			}
 		}
+		if strings.HasPrefix(event.Name, aiEventPrefix) && len(event.Detail) > 0 {
+			// Scrubbed before it is forwarded as well as before it is kept:
+			// the live feed and the stored log show the same thing.
+			event.Detail = credentials.ScrubResolved(event.Detail, capture.secretValues())
+			var detail struct {
+				Call   *ai.CallEntry  `json:"call"`
+				Nested []ai.CallEntry `json:"nested"`
+			}
+			if json.Unmarshal(event.Detail, &detail) == nil {
+				if detail.Call != nil {
+					capture.calls.Apply(*detail.Call)
+					capture.called = true
+				}
+				for _, nested := range detail.Nested {
+					capture.calls.Apply(nested)
+				}
+			}
+		}
 		next.Emit(event)
 	}
+}
+
+// aiLogOutput is the call log for the node's trace row, or nil when the node
+// made no logged call. It is scrubbed once more with every secret the node
+// resolved by the time it finished: a tool resolves its credential when it is
+// invoked, which is after the event that carried its input.
+func (capture *responseCapture) aiLogOutput() json.RawMessage {
+	if capture == nil || !capture.called {
+		return nil
+	}
+	encoded, err := json.Marshal(capture.calls)
+	if err != nil {
+		return nil
+	}
+	return credentials.ScrubResolved(encoded, capture.secretValues())
+}
+
+// takeAILog is aiLogOutput, after which the capture starts empty again, for
+// the reason takeConsole does: each attempt's row keeps its own calls.
+func (capture *responseCapture) takeAILog() json.RawMessage {
+	output := capture.aiLogOutput()
+	if capture != nil {
+		capture.calls, capture.called = ai.CallLog{}, false
+	}
+	return output
 }
 
 // takeConsole is consoleOutput, after which the capture starts empty again:
@@ -223,6 +290,15 @@ func (capture *responseCapture) consoleOutput() json.RawMessage {
 		return nil
 	}
 	return encoded
+}
+
+// Scrub is ScrubSecrets, or the text unchanged when there is nothing to scrub
+// with.
+func (request Request) Scrub(text string) string {
+	if request.ScrubSecrets == nil {
+		return text
+	}
+	return request.ScrubSecrets(text)
 }
 
 // CredentialResolver hands an executor the decrypted fields of a credential
@@ -277,6 +353,12 @@ type Request struct {
 	Workflows WorkflowInvoker
 	// Events publishes nested progress from inside a node.
 	Events NodeEventSink
+	// ScrubSecrets withholds the secret values of the credentials this node
+	// has resolved from a piece of text. An executor that publishes text a
+	// model or a tool produced runs it through this before cutting it to a
+	// size limit, since a secret cut in half no longer matches. Nil outside a
+	// node invocation; use Scrub, which is nil-safe.
+	ScrubSecrets func(text string) string
 	// NodeRunSink is called with every trace row the moment it is appended,
 	// with its index in completion order, so a service can persist progress
 	// while the execution is still running. Nil is a no-op.
@@ -465,6 +547,9 @@ type NodeRun struct {
 	// Console is what the node's code printed, a ConsoleDetail captured from
 	// its ConsoleEventName events. Nil when it printed nothing.
 	Console json.RawMessage
+	// AILog is the model and tool calls an AI node made, an ai.CallLog
+	// captured from its ai.* events. Nil when it made none.
+	AILog json.RawMessage
 	// StartedAt and FinishedAt are when the invocation this row records began
 	// and ended, on the request's clock. The runner stamps them because it is
 	// the only place that sees the node start: the service renders the row
@@ -1314,6 +1399,9 @@ func resumedProgress(state *runState, graph preparedGraph, node workflow.IRNode,
 	if len(partial.Console) > 0 && json.Unmarshal(partial.Console, &progress.capture.console) == nil {
 		progress.capture.printed = true
 	}
+	if len(partial.AILog) > 0 && json.Unmarshal(partial.AILog, &progress.capture.calls) == nil {
+		progress.capture.called = true
+	}
 	assembled := withErrorPort(node, cloneOutput(partial.Output))
 	for len(assembled) < len(resumed) {
 		assembled = append(assembled, []workflow.Item{})
@@ -1473,7 +1561,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 			assembled := state.assembleOutcomes(node, sources, input, outcomes, policy.onError)
 			state.withEmptyItem(node, sources, input, assembled)
 			run := NodeRun{NodeID: node.ID, Input: cloneInput(input), Error: outcomes.first(), Attempt: attempt, ErrorCode: "node.partial",
-				Response: capture.response, Console: capture.consoleOutput(), StartedAt: started}
+				Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started}
 			if outcomes.failed() == len(outcomes) {
 				run.ErrorCode = "node.failed"
 			}
@@ -1484,7 +1572,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 			// The console is kept on a failure too: what the code printed
 			// before it failed is usually how its author finds out why.
 			state.record(NodeRun{NodeID: node.ID, Input: cloneInput(input), Error: cause, Attempt: attempt, ErrorCode: code,
-				Console: capture.consoleOutput(), StartedAt: started}, request)
+				Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started}, request)
 			return nil, nodeFailure(node, cause)
 		}
 		// Tolerated: the node emits error items rather than aborting, and the
@@ -1501,7 +1589,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 		state.stampProvenance(node, graph.incoming[node.ID], input, output)
 		state.complete(graph, node, input, output, NodeRun{
 			NodeID: node.ID, Input: cloneInput(input), Error: cause, Attempt: attempt, ErrorCode: code,
-			Response: capture.response, Console: capture.consoleOutput(), StartedAt: started,
+			Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started,
 		}, request)
 		return nil, nil
 	}
@@ -1518,7 +1606,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	state.stampProvenance(node, graph.incoming[node.ID], input, output)
 	state.complete(graph, node, input, output, NodeRun{
 		NodeID: node.ID, Input: cloneInput(input), Attempt: attempt,
-		Response: capture.response, Console: capture.consoleOutput(), StartedAt: started,
+		Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started,
 	}, request)
 	return nil, nil
 }
@@ -1575,6 +1663,10 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// resolvedSecrets.
 		secrets := &resolvedSecrets{}
 		execution.Credentials = secrets.recording(execution.Credentials)
+		execution.ScrubSecrets = secrets.scrubText
+		if capture != nil {
+			capture.secrets = append(capture.secrets, secrets)
+		}
 		output, err = executor.Execute(nodeCtx, node, cloneInput(input), execution)
 		cancel()
 		err = secrets.scrub(err)
@@ -1610,7 +1702,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		if attempt < policy.attempts {
 			// Each attempt's row keeps what that attempt printed.
 			state.record(NodeRun{NodeID: node.ID, Input: cloneInput(input), Error: err, Attempt: attempt, ErrorCode: code,
-				Console: capture.takeConsole(), StartedAt: attemptStarted}, request)
+				Console: capture.takeConsole(), AILog: capture.takeAILog(), StartedAt: attemptStarted}, request)
 			if !sleepBetweenAttempts(ctx, policy.wait) {
 				// The execution was cancelled while waiting; stop here rather
 				// than burning the remaining attempts.
@@ -1693,7 +1785,7 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 				partial = &PartialOutput{
 					Output: cloneOutput(assembled), Failed: failed,
 					Input: cloneInput(input), Position: position,
-					Response: capture.response, Console: capture.consoleOutput(),
+					Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(),
 				}
 				if firstCause != nil {
 					partial.Error = firstCause.Error()
@@ -1721,7 +1813,7 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 	// whose every item went to its error output still ran, and its first
 	// output is empty.
 	state.withEmptyItem(node, sources, input, assembled)
-	run := NodeRun{NodeID: node.ID, Input: cloneInput(input), Error: firstCause, Response: capture.response, Console: capture.consoleOutput(),
+	run := NodeRun{NodeID: node.ID, Input: cloneInput(input), Error: firstCause, Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(),
 		StartedAt: progress.started}
 	if firstCause != nil {
 		run.ErrorCode = "node.partial"

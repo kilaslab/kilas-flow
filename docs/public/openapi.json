@@ -89,6 +89,232 @@
         ],
         "type": "object"
       },
+      "AICall": {
+        "additionalProperties": false,
+        "properties": {
+          "durationMs": {
+            "description": "How long the call took. Absent while it runs.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finishReason": {
+            "description": "Why the model stopped, as the provider named it.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "input": {
+            "description": "A tool call's arguments: the JSON the model sent, or a string when that text was not JSON or was cut."
+          },
+          "item": {
+            "description": "The index of the input item the call was made for.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "iteration": {
+            "description": "The turn of the agent's loop the call belongs to, counting from one.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "model",
+              "tool"
+            ],
+            "type": "string"
+          },
+          "messages": {
+            "description": "The messages a model call added to the conversation. previousMessages earlier ones were sent too and are listed on the calls before this one.",
+            "items": {
+              "$ref": "#/components/schemas/AICallMessage"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The model's name, or the tool's.",
+            "type": "string"
+          },
+          "omittedMessages": {
+            "description": "How many of this call's own messages were left out because they did not fit.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "output": {
+            "description": "What a tool returned.",
+            "type": "string"
+          },
+          "parentId": {
+            "description": "The call this one happened inside: the model call that asked for a tool, or the tool call that made a model call of its own.",
+            "type": "string"
+          },
+          "previousMessages": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "response": {
+            "$ref": "#/components/schemas/AICallMessage",
+            "description": "The model's answer."
+          },
+          "source": {
+            "description": "The name of the node that provides the tool.",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "completed",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "truncated": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "The fields that were cut, each with its original size in bytes. The key entry means the whole payload was left out because the node run's log was full.",
+            "type": "object"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AICallUsage",
+            "description": "Token counts, where the provider reported them."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "item",
+          "status",
+          "startedAt"
+        ],
+        "type": "object"
+      },
+      "AICallLog": {
+        "additionalProperties": false,
+        "properties": {
+          "droppedEntries": {
+            "description": "How many calls past the 1,000-call limit were made and not recorded.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "entries": {
+            "description": "The calls, in the order they started. A call names the call it happened inside with parentId.",
+            "items": {
+              "$ref": "#/components/schemas/AICall"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "type": "object"
+      },
+      "AICallMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "images": {
+            "description": "How many images travelled with the turn. Their contents are never recorded.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "The tool that produced a tool message.",
+            "type": "string"
+          },
+          "reasoning": {
+            "description": "The thinking a reasoning model returned beside the turn.",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "system",
+              "user",
+              "assistant",
+              "tool"
+            ],
+            "type": "string"
+          },
+          "toolCallId": {
+            "type": "string"
+          },
+          "toolCalls": {
+            "description": "The tools an assistant turn asked to run.",
+            "items": {
+              "$ref": "#/components/schemas/AICallToolRequest"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "truncated": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "The fields that were cut, each with its original size in bytes.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "type": "object"
+      },
+      "AICallToolRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {},
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "AICallUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "completionTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "promptTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalTokens": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "AIModelCompletedEvent": {
         "additionalProperties": false,
         "properties": {
@@ -2298,6 +2524,10 @@
       "ExecutionNodeRunResource": {
         "additionalProperties": false,
         "properties": {
+          "aiLog": {
+            "$ref": "#/components/schemas/AICallLog",
+            "description": "The model and tool calls an AI Agent or Basic LLM Chain node made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded."
+          },
           "attempt": {
             "format": "int64",
             "type": "integer"

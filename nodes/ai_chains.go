@@ -380,7 +380,7 @@ func (executor *RootChainExecutor) executeInformationExtractor(ctx context.Conte
 			[]ai.Message{{Role: ai.RoleSystem, Content: system}, {Role: ai.RoleUser, Content: prompt.String()}},
 			ai.FormatInstructions(schema),
 		)
-		answer, err := executor.chain.completeChainItem(ctx, ir, request, model,
+		answer, err := executor.chain.completeChainItem(ctx, ir, request, nil, model,
 			chainModelRequest(model, messages), schema, ai.DefaultOutputMaxRetries, true)
 		if err != nil {
 			return nil, err
@@ -606,7 +606,7 @@ func (executor *RootChainExecutor) executeTextClassifier(ctx context.Context, ir
 			[]ai.Message{{Role: ai.RoleSystem, Content: system}, {Role: ai.RoleUser, Content: classifierPrompt(categories, text)}},
 			ai.FormatInstructions(schema),
 		)
-		answer, err := executor.chain.completeChainItem(ctx, ir, request, model,
+		answer, err := executor.chain.completeChainItem(ctx, ir, request, nil, model,
 			chainModelRequest(model, messages), schema, ai.DefaultOutputMaxRetries, true)
 		if err != nil {
 			if fallback >= 0 {
@@ -727,7 +727,7 @@ func (executor *RootChainExecutor) executeChainSummarization(ctx context.Context
 		var prompt strings.Builder
 		prompt.WriteString("Summarize the following text.\n\nText:\n")
 		prompt.WriteString(strings.Join(texts, "\n\n---\n\n"))
-		answer, err := executor.chain.completeChainItem(ctx, ir, request, model,
+		answer, err := executor.chain.completeChainItem(ctx, ir, request, nil, model,
 			chainModelRequest(model, []ai.Message{
 				{Role: ai.RoleSystem, Content: system},
 				{Role: ai.RoleUser, Content: prompt.String()},
@@ -740,7 +740,7 @@ func (executor *RootChainExecutor) executeChainSummarization(ctx context.Context
 
 	out := make([]workflow.Item, 0, len(texts))
 	for _, text := range texts {
-		answer, err := executor.chain.completeChainItem(ctx, ir, request, model,
+		answer, err := executor.chain.completeChainItem(ctx, ir, request, nil, model,
 			chainModelRequest(model, []ai.Message{
 				{Role: ai.RoleSystem, Content: system},
 				{Role: ai.RoleUser, Content: "Summarize the following text.\n\nText:\n" + text},
@@ -864,7 +864,7 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 		} else {
 			prompt.WriteString(question)
 		}
-		answer, err := executor.chain.completeChainItem(ctx, ir, request, model,
+		answer, err := executor.chain.completeChainItem(ctx, ir, request, nil, model,
 			chainModelRequest(model, []ai.Message{
 				{Role: ai.RoleSystem, Content: system},
 				{Role: ai.RoleUser, Content: prompt.String()},
@@ -960,7 +960,7 @@ func (executor *RootChainExecutor) executeSentimentAnalysis(ctx context.Context,
 			[]ai.Message{{Role: ai.RoleSystem, Content: system}, {Role: ai.RoleUser, Content: "Analyse the sentiment of the text below.\n\nText:\n" + text}},
 			ai.FormatInstructions(schema),
 		)
-		answer, err := executor.chain.completeChainItem(ctx, ir, request, model,
+		answer, err := executor.chain.completeChainItem(ctx, ir, request, nil, model,
 			chainModelRequest(model, messages), schema, ai.DefaultOutputMaxRetries, true)
 		if err != nil {
 			return nil, err

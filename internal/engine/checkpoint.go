@@ -107,6 +107,8 @@ type PartialOutput struct {
 	// items: the first answer the node produced, and what it printed.
 	Response json.RawMessage `json:"response,omitempty"`
 	Console  json.RawMessage `json:"console,omitempty"`
+	// AILog is the calls those items made, kept for the same row.
+	AILog json.RawMessage `json:"aiLog,omitempty"`
 }
 
 // PendingNode is one scheduled invocation carried across a suspension: the node

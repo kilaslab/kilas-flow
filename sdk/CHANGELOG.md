@@ -7,6 +7,10 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: the generated types gain `AICallLog`, `AICall`,
+  `AICallMessage`, `AICallToolRequest` and `AICallUsage`, and
+  `ExecutionNodeRunResource` gains `aiLog`: the model and tool calls an AI
+  node made during the run. A server without it leaves the field out.
 - **Additive**: the generated types follow the credential catalogue. `Field`
   gains `kind` (`FieldKind`: `string`, `number`, `boolean`, `options`,
   `json`, `multiline`) and `options`; `CredentialTypeResource` gains
