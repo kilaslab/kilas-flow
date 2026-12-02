@@ -412,7 +412,7 @@ type executionNodeRunModel struct {
 	// an empty value would claim it printed an empty console (see 000021).
 	Console []byte
 	// AILog is the call log of an AI node's run. Nullable for the same
-	// reason: only an agent or a chain makes model calls (see 000036).
+	// reason: only an agent or a chain makes model calls (see 000037).
 	AILog      []byte    `gorm:"column:ai_log"`
 	StartedAt  time.Time `gorm:"not null"`
 	FinishedAt *time.Time

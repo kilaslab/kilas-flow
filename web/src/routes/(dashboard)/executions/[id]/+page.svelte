@@ -11,11 +11,14 @@
 	import type { Definition, ExecutionResource, WorkflowVersionResource } from '$lib/api/generated/models';
 	import { Button } from '$lib/components/ui/button';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
+	import AiCallBrowser from '$lib/components/workflow-editor/ai-call-browser.svelte';
+	import AiLogsPanel from '$lib/components/workflow-editor/ai-logs-panel.svelte';
 	import ExecutionCanvas from '$lib/components/workflow-editor/execution-canvas.svelte';
 	import NodeConsole from '$lib/components/workflow-editor/node-console.svelte';
 	import NodeRunData from '$lib/components/workflow-editor/node-run-data.svelte';
 	import RailGrip from '$lib/components/workflow-editor/rail-grip.svelte';
 	import RunSelector from '$lib/components/workflow-editor/run-selector.svelte';
+	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '$lib/workflow-editor/ai-log.svelte';
 	import { railWidth } from '$lib/workflow-editor/rail-width.svelte';
 	import { hasStatus } from '$lib/workflow-editor/save-feedback';
 	import { actorName } from '$lib/workflow-editor/version-history';
@@ -188,6 +191,36 @@
 		untrack(() => void execution.refetch());
 	});
 
+	/**
+	 * The model and tool calls of this run's AI nodes (FEAT-ky75b5).
+	 *
+	 * One log takes both sources: the live feed while the run is in flight,
+	 * and the stored log of each node run once the trace has it, which wins.
+	 * The writes are untracked because the log is read to be written — a call
+	 * is merged into what is held — and an effect that tracked those reads
+	 * would re-run on its own writes.
+	 */
+	const aiLog = new AiLog();
+	$effect(() => {
+		void page.params.id;
+		untrack(() => aiLog.clear());
+	});
+	$effect(() => {
+		const events = live.events;
+		untrack(() => aiLog.applyFeed(events));
+	});
+	$effect(() => {
+		const nodeRuns = execution.data?.nodeRuns;
+		untrack(() => aiLog.seed(nodeRuns));
+	});
+	const showAiLogs = $derived(aiLog.calls.size > 0 || hasAiNodes(version.data?.document.connections));
+	const nodeNames = $derived(new Map((version.data?.document.nodes ?? []).map((node) => [node.id, node.name])));
+	// A chat model or tool attached to an agent ran nothing of its own: its
+	// row holds the descriptor it handed over. What it did is the agent's
+	// calls through it, so those are what the inspector shows for it.
+	const attached = $derived(selectedNodeID ? subNodeCalls(version.data?.document.connections, selectedNodeID) : null);
+	const subNodeCallIds = $derived(attached && selectedNode ? callIdsOfSubNode(aiLog, attached, selectedNode.name) : []);
+
 	let copied = $state<string | null>(null);
 
 	async function copyText(text: string, key: string) {
@@ -330,7 +363,8 @@
 		{/if}
 
 		<div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_var(--rail)]" style="--rail: {railWidth.px}px">
-			<div class="h-[26rem] overflow-hidden rounded-lg border border-border lg:h-[calc(100dvh-13rem)] lg:min-h-[26rem]">
+			<div class="flex h-[34rem] flex-col overflow-hidden rounded-lg border border-border lg:h-[calc(100dvh-13rem)] lg:min-h-[34rem]">
+				<div class="min-h-0 flex-1">
 				{#if version.isPending}
 					<p aria-live="polite" class="grid h-full place-items-center text-sm text-muted-foreground">{m.executions_loading_graph()}</p>
 				{:else if version.data && nodeTypes.data}
@@ -344,6 +378,10 @@
 					</div>
 				{:else}
 					<p aria-live="polite" class="grid h-full place-items-center text-sm text-muted-foreground">{m.executions_loading_graph()}</p>
+				{/if}
+				</div>
+				{#if showAiLogs}
+					<AiLogsPanel log={aiLog} nodeName={(id) => nodeNames.get(id) ?? id} running={!isTerminalStatus(status)} emptyText={m.executions_ai_logs_empty()} />
 				{/if}
 			</div>
 
@@ -383,7 +421,16 @@
 							</div>
 						{/if}
 						<div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" role={isCodeNode ? 'tabpanel' : undefined} id={isCodeNode ? 'run-tabpanel' : undefined} aria-labelledby={isCodeNode ? `run-tab-${activePanelTab}` : undefined}>
-							{#if !isCodeNode || activePanelTab === 'data'}
+							{#if attached && subNodeCallIds.length > 0}
+								<section data-testid="sub-node-calls" class="space-y-2">
+									<h3 class="text-sm font-medium">{attached.kind === 'model' ? m.executions_ai_calls_of_model() : m.executions_ai_calls_of_tool()}</h3>
+									<AiCallBrowser log={aiLog} layout="stack" groups={[{ key: selectedNodeID, name: selectedNode?.name ?? selectedNodeID, roots: subNodeCallIds, flat: true }]} />
+								</section>
+								<details>
+									<summary class="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline">{m.executions_ai_node_config()}</summary>
+									<div class="mt-3 space-y-4"><NodeRunData run={selectedRun} nodeKey={selectedNodeID} /></div>
+								</details>
+							{:else if !isCodeNode || activePanelTab === 'data'}
 								<NodeRunData run={selectedRun} nodeKey={selectedNodeID} />
 							{:else if selectedStatus === 'skipped'}
 								<p class="text-sm leading-6 text-muted-foreground">{m.executions_node_unreached()}</p>

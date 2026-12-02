@@ -66,6 +66,124 @@ export interface AIAgentFailedEvent {
   workflowId?: string;
 }
 
+export type AICallKind = typeof AICallKind[keyof typeof AICallKind];
+
+
+export const AICallKind = {
+  model: 'model',
+  tool: 'tool',
+} as const;
+
+export type AICallStatus = typeof AICallStatus[keyof typeof AICallStatus];
+
+
+export const AICallStatus = {
+  running: 'running',
+  completed: 'completed',
+  failed: 'failed',
+} as const;
+
+/**
+ * The fields that were cut, each with its original size in bytes. The key entry means the whole payload was left out because the node run's log was full.
+ */
+export type AICallTruncated = {[key: string]: number};
+
+export type AICallMessageRole = typeof AICallMessageRole[keyof typeof AICallMessageRole];
+
+
+export const AICallMessageRole = {
+  system: 'system',
+  user: 'user',
+  assistant: 'assistant',
+  tool: 'tool',
+} as const;
+
+export interface AICallToolRequest {
+  arguments?: unknown;
+  id: string;
+  name: string;
+}
+
+/**
+ * The fields that were cut, each with its original size in bytes.
+ */
+export type AICallMessageTruncated = {[key: string]: number};
+
+export interface AICallMessage {
+  content?: string;
+  /** How many images travelled with the turn. Their contents are never recorded. */
+  images?: number;
+  /** The tool that produced a tool message. */
+  name?: string;
+  /** The thinking a reasoning model returned beside the turn. */
+  reasoning?: string;
+  role: AICallMessageRole;
+  toolCallId?: string;
+  /**
+     * The tools an assistant turn asked to run.
+     * @nullable
+     */
+  toolCalls?: AICallToolRequest[] | null;
+  /** The fields that were cut, each with its original size in bytes. */
+  truncated?: AICallMessageTruncated;
+}
+
+export interface AICallUsage {
+  completionTokens?: number;
+  promptTokens?: number;
+  totalTokens?: number;
+}
+
+export interface AICall {
+  /** How long the call took. Absent while it runs. */
+  durationMs?: number;
+  error?: string;
+  /** Why the model stopped, as the provider named it. */
+  finishReason?: string;
+  id: string;
+  /** A tool call's arguments: the JSON the model sent, or a string when that text was not JSON or was cut. */
+  input?: unknown;
+  /** The index of the input item the call was made for. */
+  item: number;
+  /** The turn of the agent's loop the call belongs to, counting from one. */
+  iteration?: number;
+  kind: AICallKind;
+  /**
+     * The messages a model call added to the conversation. previousMessages earlier ones were sent too and are listed on the calls before this one.
+     * @nullable
+     */
+  messages?: AICallMessage[] | null;
+  /** The model's name, or the tool's. */
+  name: string;
+  /** How many of this call's own messages were left out because they did not fit. */
+  omittedMessages?: number;
+  /** What a tool returned. */
+  output?: string;
+  /** The call this one happened inside: the model call that asked for a tool, or the tool call that made a model call of its own. */
+  parentId?: string;
+  previousMessages?: number;
+  /** The model's answer. */
+  response?: AICallMessage;
+  /** The name of the node that provides the tool. */
+  source?: string;
+  startedAt: string;
+  status: AICallStatus;
+  /** The fields that were cut, each with its original size in bytes. The key entry means the whole payload was left out because the node run's log was full. */
+  truncated?: AICallTruncated;
+  /** Token counts, where the provider reported them. */
+  usage?: AICallUsage;
+}
+
+export interface AICallLog {
+  /** How many calls past the 1,000-call limit were made and not recorded. */
+  droppedEntries?: number;
+  /**
+     * The calls, in the order they started. A call names the call it happened inside with parentId.
+     * @nullable
+     */
+  entries: AICall[] | null;
+}
+
 export interface AIModelCompletedEvent {
   at: string;
   /** Redacted, type-specific detail */
@@ -1187,6 +1305,8 @@ export interface ExecutionListResource {
 }
 
 export interface ExecutionNodeRunResource {
+  /** The model and tool calls an AI Agent or Basic LLM Chain node made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded. */
+  aiLog?: AICallLog;
   attempt: number;
   /** What a Code node's code printed: {lines: [{level, text, at}], truncated}. level is log, info, warn, error or debug; truncated is true when output past the node's console limit was dropped. Absent when the node printed nothing. */
   console?: unknown;

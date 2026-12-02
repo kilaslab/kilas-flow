@@ -126,6 +126,7 @@
 	import type { CanvasValidationIssue } from '$lib/workflow-editor/validation';
 	import { runOverlayViews } from '$lib/workflow-editor/event-stream.svelte';
 	import { nodeRunsByNode, preferredNodeRun } from '$lib/workflow-editor/execution';
+	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '$lib/workflow-editor/ai-log.svelte';
 	import { createRunOverlay, setRunOverlay, syncRunViews } from '$lib/workflow-editor/run-overlay.svelte';
 	import { toast } from 'svelte-sonner';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -134,6 +135,8 @@
 	import { Toaster } from '$lib/components/ui/sonner';
 
 	import ActivationNotices from './activation-notices.svelte';
+	import AiCallBrowser from './ai-call-browser.svelte';
+	import AiLogsPanel from './ai-logs-panel.svelte';
 	import CanvasChatPanel from './canvas-chat-panel.svelte';
 	import EditorControls from './editor-controls.svelte';
 	import CanvasBridge, { type CanvasFlow } from './canvas-bridge.svelte';
@@ -1618,6 +1621,11 @@
 	let runFeed: ExecutionEvent[] = [];
 	let runGraph: Pick<Document, 'nodes' | 'connections'> = { nodes: [], connections: [] };
 	let runFrame = 0;
+	// The run's model and tool calls, for the logs panel under the canvas
+	// (FEAT-ky75b5). Keyed like the overlay: an event writes the one call it
+	// is about. The panel stays shut until a run makes its first call.
+	const aiLog = new AiLog();
+	let aiLogsOpen = $state(false);
 
 	function drawRun(nodeRuns: ExecutionResource['nodeRuns'], events: ExecutionEvent[]) {
 		const views = runOverlayViews(runGraph, definitions, nodeRuns, events);
@@ -1633,6 +1641,7 @@
 		lastRun = null;
 		runOverlay.nodes.clear();
 		runOverlay.edges.clear();
+		aiLog.clear();
 	}
 
 	// A previewed revision is another graph: the last run says nothing about it.
@@ -1650,6 +1659,11 @@
 			selection.onEvent?.(event);
 			if (session !== runSession) return;
 			runFeed.push(event);
+			if (event.type.startsWith('ai.')) {
+				const before = aiLog.calls.size;
+				aiLog.applyEvent(event);
+				if (before === 0 && aiLog.calls.size > 0) aiLogsOpen = true;
+			}
 			// A burst of events is one redraw, on the next frame.
 			runFrame ||= requestAnimationFrame(() => {
 				runFrame = 0;
@@ -1663,6 +1677,10 @@
 				runFrame = 0;
 				lastRun = execution;
 				drawRun(execution.nodeRuns, []);
+				// The stored log is the record: it replaces what the feed said,
+				// and is all there is when the host could not stream.
+				aiLog.seed(execution.nodeRuns);
+				if (aiLog.calls.size > 0) aiLogsOpen = true;
 			}
 			return execution;
 		} catch (error) {
@@ -1719,6 +1737,15 @@
 	);
 	const selectedLastRun = $derived(selectedLastRuns[lastRunIndex] ?? null);
 	let lastRunOpen = $state(true);
+	const showAiLogs = $derived(!previewing && (aiLog.calls.size > 0 || hasAiNodes(displayed.connections)));
+	// A chat model or tool attached to an agent shows the agent's calls
+	// through it rather than the descriptor its own row holds.
+	const selectedAttached = $derived(selectedNodeID ? subNodeCalls(displayed.connections, selectedNodeID) : null);
+	const selectedSubCallIds = $derived(selectedAttached && selectedNode ? callIdsOfSubNode(aiLog, selectedAttached, selectedNode.name) : []);
+
+	function runNodeName(id: string): string {
+		return (runGraph.nodes ?? []).find((node) => node.id === id)?.name ?? id;
+	}
 
 	async function run(): Promise<ExecutionResource | void> {
 		if (hideRun || dirty || running || previewing) return;
@@ -1785,7 +1812,18 @@
 					{#if selectedLastRuns.length > 1}
 						<RunSelector name={selectedNode.name} index={lastRunIndex} total={selectedLastRuns.length} onSelect={(index) => (lastRunPick = index)} />
 					{/if}
-					<NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} />
+					{#if selectedAttached && selectedSubCallIds.length > 0}
+						<section data-testid="sub-node-calls" class="space-y-2">
+							<h3 class="text-xs font-medium">{selectedAttached.kind === 'model' ? m.executions_ai_calls_of_model() : m.executions_ai_calls_of_tool()}</h3>
+							<AiCallBrowser log={aiLog} layout="stack" groups={[{ key: selectedNode.id, name: selectedNode.name, roots: selectedSubCallIds, flat: true }]} />
+						</section>
+						<details>
+							<summary class="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline">{m.executions_ai_node_config()}</summary>
+							<div class="mt-3 space-y-3"><NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} /></div>
+						</details>
+					{:else}
+						<NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} />
+					{/if}
 				</div>
 			{/if}
 		</section>
@@ -1959,6 +1997,7 @@
 	<div class="relative flex min-h-0 flex-1 flex-col lg:grid" style={showInspector || selectedUncatalogued ? `grid-template-columns: minmax(0,1fr) ${railWidth.px}px` : 'grid-template-columns: minmax(0,1fr)'}>
 		<!-- tabindex makes this a place focus can land after a node is deleted; -1
 		     keeps it out of the tab sequence. -->
+		<div class="flex min-h-0 flex-1 flex-col">
 		<div bind:this={canvasRegion} tabindex="-1" class="focus-region relative min-h-0 flex-1 overflow-hidden" data-testid="workflow-canvas">
 			<!-- Selection must not reorder the canvas: a sticky note selected with
 			     the default elevation jumped above the steps it groups and hid
@@ -2126,6 +2165,10 @@
 					</div>
 				</div>
 			{/if}
+		</div>
+		{#if showAiLogs}
+			<AiLogsPanel log={aiLog} nodeName={runNodeName} {running} emptyText={m.executions_ai_logs_empty_editor()} bind:open={aiLogsOpen} />
+		{/if}
 		</div>
 
 		{#if showInspector && selectedNode && selectedDefinition}
