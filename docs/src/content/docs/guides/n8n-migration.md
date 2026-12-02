@@ -190,19 +190,31 @@ imports as that default.
     million pixels, is refused. The size is read from the file's header before
     anything is decoded.
 - **Move Binary Data** (legacy) imports where a native node does the same job:
+  - *Binary to JSON* with **Set All Data** on, which is the legacy default,
+    becomes Extract From File's JSON operation with **Replace item data**
+    (`replaceJson`) on: the JSON object in the file becomes the item's whole
+    data. The legacy node accepted any JSON; an item's data is an object here,
+    so a file that holds an array, a string, a number, `true`, `false` or
+    `null` fails the node and says which. The import reports that as lossy.
   - *Binary to JSON* into one field (**Set All Data** off) becomes Extract From
     File, reading the file as text, or as JSON with **JSON Parse** on.
   - *JSON to binary* becomes Convert to File: the whole item as a JSON file, one
-    text field as a text file, or one base64 field decoded.
+    text field written as it is (**Use Raw Data** on), or one base64 field
+    decoded.
   - The legacy node removed what it moved unless **Keep Source** was on, and the
     native nodes keep it. The import reports that, and the other differences
     that leave the moved data right (a text file is labelled `text/plain`, a
-    byte order mark is not stripped), as lossy.
-  - *Binary to JSON* with **Set All Data** on, which is the legacy default,
-    imports as a placeholder: it replaced the item's whole JSON with the file's,
-    and Extract From File reads a file into one field. **Keep As Base64**,
-    **Use Raw Data**, encodings other than UTF-8 and a switch set by an
-    expression import as placeholders too, each with the reason.
+    byte order mark is not stripped when reading into one field), as lossy.
+  - These import as placeholders, each with the reason: one field written
+    without **Use Raw Data** (the legacy node wrote it as JSON text, so a
+    string landed in the file inside quotes), **Keep As Base64**, encodings
+    other than UTF-8, a nested destination key, and a key or a switch set by
+    an expression.
+  - An item with no file in the source field fails the native node, where the
+    legacy node dropped the item without a word.
+
+Extract From File's **Replace item data** is off unless you turn it on, so a
+workflow saved before it existed runs as it did.
 
 ### Nodes that are absent on purpose
 

@@ -78,9 +78,18 @@ Remaining: **Edit Image** (not started), and **Move Binary Data** mapping (its t
   - The import reports as lossy that text is drawn in Go Regular (a named font is dropped) and that information reports fewer fields.
 - **Move Binary Data** (`internal/interop/n8n/move_binary_data.go`), settled as follows:
   - binaryToJson with Set All Data off maps onto Extract From File (`text`, or `json` with JSON Parse), with `destinationKey` written out because the two defaults differ.
-  - jsonToBinary maps onto Convert to File: the whole item as `toJson` in `each` mode, one field as `toText`, or as `toBinary` when Data Is Base64 is on (the legacy default media type `application/json` is written out).
+  - binaryToJson with Set All Data on, the legacy default, now maps too (follow-up below).
+  - jsonToBinary maps onto Convert to File: the whole item as `toJson` in `each` mode, one field as `toText` when Use Raw Data is on, or as `toBinary` when Data Is Base64 is on (the legacy default media type `application/json` is written out).
   - Keep Source: the legacy node removed what it moved unless it was on, and the native nodes always keep it. The moved data is the same, so this imports and is reported as lossy, as are the `text/plain` label on a text file, a byte order mark that is not stripped, and a non-text field failing where the legacy node wrote JSON.
-  - No equivalent, so the placeholder with the reason: binaryToJson with Set All Data on (the legacy default: it replaces the item's whole JSON, and Extract From File writes to one field), Keep As Base64, Use Raw Data, encodings other than UTF-8, a nested destination key, a source or destination key or a switch set by an expression, and a media type other than `application/json` on the whole-item file.
-  - Open for the owner: the legacy default mode imports as a placeholder. Closing it needs Extract From File to be able to replace the item's JSON, which is a change to a shipped node and was not made here.
+  - No equivalent, so the placeholder with the reason: one field written without Use Raw Data (the legacy node wrote it as JSON text, a string inside quotes), Keep As Base64, encodings other than UTF-8, a nested destination key, a source or destination key or a switch set by an expression, and a media type other than `application/json` on the whole-item file.
 - **Spreadsheet File** was already mapped; its import tests now also compile the imported document.
 - Not regenerated: `internal/interop/n8n/corpus/baseline.json` still lists `n8n-nodes-base.editImage` as unmapped, because the corpus is not materialised here (`make corpus-check` skips). Regenerate with `KILASFLOW_N8N_REFERENCE` set.
+
+2026-12-02, follow-up on the same branch:
+
+- **The Move Binary Data default mode now maps.** Extract From File has a new boolean, `replaceJson` ("Replace item data", off by default, JSON operation only). When on, the JSON object in the file becomes the item's whole data, `destinationKey` is not used, and a leading byte order mark is skipped. A file that holds an array, a string, a number, true, false or null fails the node and names what it held, because an item's data is an object; validation refuses `replaceJson` with any other operation. binaryToJson with Set All Data on imports as `{operation: json, replaceJson: true}`.
+- **Behaviour checked against the legacy node's source at n8n 2.0.0**, read as a behaviour reference under the 2026-09-24 licensing entry and written here in my own words; no code or strings were copied:
+  - Set All Data assigns whatever the file parses to as the item's JSON, with nothing special for an array or a scalar. KilasFlow cannot hold a non-object as an item, so that case fails loudly and the import reports it as lossy.
+  - One field written to a file is JSON text unless Use Raw Data is on, so a string lands in the file inside quotes. The first pass had this the wrong way round (it mapped the quoted default onto `toText` and refused Use Raw Data); it is corrected: Use Raw Data maps onto `toText`, and the quoted default is a placeholder.
+  - An item with no file in the source field is dropped by the legacy node; the native nodes fail on it.
+- **golang.org/x/image is now v0.48.0**, the latest release, which raised golang.org/x/text to v0.44.0, golang.org/x/sys to v0.50.0 and golang.org/x/sync to v0.25.0.
