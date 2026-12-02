@@ -69,9 +69,9 @@ func TestEveryTenantTableIsPurgedOrExplicitlyExempt(t *testing.T) {
 				}
 			}
 			for _, table := range service.Tables() {
-				// SQLite carries no vector document tables: the embeddings and
-				// vector store nodes refuse to run there, and 000006 ships the
-				// catalogue alone.
+				// SQLite carries no pgvector document tables: 000006 ships the
+				// catalogue alone there, and its documents live in
+				// vector_store_documents (000035).
 				if drv.name == "sqlite" && strings.HasPrefix(table, "vector_documents_") {
 					continue
 				}

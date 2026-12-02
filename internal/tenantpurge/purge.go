@@ -219,7 +219,7 @@ func (s *Service) steps() []step {
 			name: "vectors",
 			tables: []string{
 				"vector_documents_384", "vector_documents_768", "vector_documents_1024",
-				"vector_documents_1536", "vector_collections",
+				"vector_documents_1536", "vector_store_documents", "vector_collections",
 			},
 			run: func(ctx context.Context, tenant repository.TenantScope, _ *Result) (map[string]int64, error) {
 				return s.rows.PurgeVectors(ctx, tenant)

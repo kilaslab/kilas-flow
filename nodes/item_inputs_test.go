@@ -14,8 +14,8 @@ import (
 )
 
 // sqliteCatalog is the catalogue a SQLite install compiles against, the one
-// the e2e harness runs: every built-in node plus the vector store carrying the
-// install's pgvector verdict.
+// the e2e harness runs: every built-in node plus the vector store, which a
+// SQLite install serves from its own store.
 func sqliteCatalog(t *testing.T) *node.Registry {
 	t.Helper()
 	catalog := node.NewRegistry()
@@ -105,8 +105,7 @@ func TestNodesThatNeedTheirItemsAreQueuedAndFailTheRunByName(t *testing.T) {
 		t.Fatalf("embeddings with text in the run input: error = %v, want it past the text and stopped at the missing credential", withText)
 	}
 
-	_, err = workflow.Compile(manualInto(nodes.VectorStoreNodeType, map[string]any{"operation": "insert", "collection": "coverage"}), catalog)
-	if err == nil || !strings.Contains(err.Error(), "pgvector") {
-		t.Fatalf("vector store on SQLite: Compile() error = %v, want the pgvector refusal", err)
+	if _, err = workflow.Compile(manualInto(nodes.VectorStoreNodeType, map[string]any{"operation": "insert", "collection": "coverage"}), catalog); err != nil {
+		t.Fatalf("vector store on SQLite: Compile() error = %v, want it accepted: SQLite carries its own vector store", err)
 	}
 }

@@ -668,6 +668,13 @@ func (env *purgeEnv) seedVectors(seed *tenantSeed) {
 	if err := env.db.Exec(statement, "vc-"+seed.id, seed.id, "seed", 384, "cosine", "hnsw", "", now, now).Error; err != nil {
 		env.t.Fatalf("seed the vector collection of %s: %v", seed.id, err)
 	}
+	// The SQLite store's document table ships on both dialects (000035) and
+	// holds plain bytes, so one statement seeds it everywhere.
+	statement = "INSERT INTO " + env.ident("vector_store_documents") +
+		" (tenant_id, collection_id, id, content, metadata, embedding, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+	if err := env.db.Exec(statement, seed.id, "vc-"+seed.id, "vsd-"+seed.id, seed.cell, "{}", []byte{0, 0, 128, 63}, now).Error; err != nil {
+		env.t.Fatalf("seed the stored vector document of %s: %v", seed.id, err)
+	}
 	for _, table := range env.vectorDocs {
 		dimension := strings.TrimPrefix(strings.TrimPrefix(table, env.prefix), "vector_documents_")
 		statement := "INSERT INTO " + env.ident(table) +

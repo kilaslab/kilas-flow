@@ -2197,7 +2197,7 @@ Parameters:
 
 ## kilasflow.vectorStore
 
-Inserts, deletes and similarity-searches documents in pgvector collections.
+Inserts, deletes and similarity-searches documents in this server's own vector collections: an exact scan on SQLite, pgvector on PostgreSQL.
 
 | | |
 | --- | --- |
@@ -2218,9 +2218,11 @@ Parameters:
 | `toolName` | string | no | — | Name the agent calls when mode is retrieve-as-tool. |
 | `toolDescription` | string | no | — | What the vector store tool retrieves, written for the model. |
 | `topK` | number | no | `4` | How many matches a similarity search or retrieve-as-tool call returns. |
+| `query` | string | no | — | The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used. |
+| `clearStore` | boolean | no | `false` | Empty the collection before an insert writes its documents. |
 | `collection` | string | yes | — | The caller-named collection, scoped to this tenant. Insert creates it with the dimension, distance and index type below when it does not exist yet. |
-| `distance` | options | no | `cosine` | Recorded when the collection is created; an index built for one distance does not serve another. Options: `cosine`, `l2`, `ip`. |
-| `indexType` | options | no | `hnsw` | Recorded when the collection is created. Both exist for every distance from the migration, so either choice is indexed. Options: `hnsw`, `ivfflat`. |
+| `distance` | options | no | `cosine` | Recorded when the collection is created; an index built for one distance does not serve another. A SQLite install searches by cosine only. Options: `cosine`, `l2`, `ip`. |
+| `indexType` | options | no | `hnsw` | Recorded when the collection is created. Both exist for every distance from the migration, so either choice is indexed. A SQLite install has no index and reads every vector. Options: `hnsw`, `ivfflat`. |
 | `queryVector` | json | no | — | The query embedding as a JSON array, for example {{ $json.embedding }} from an Embeddings node. |
 | `metadataFilter` | json | no | — | A JSON object every match's metadata must contain, for example {"source": "handbook"}. |
 | `ids` | json | no | — | A JSON array of document ids the delete operation removes. |
