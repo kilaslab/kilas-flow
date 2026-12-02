@@ -32,6 +32,8 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.hostEvent":              {"event", "app event", "embed", "sdk"},
 	"kilasflow.executeWorkflowTrigger": {"execute workflow trigger", "execute sub-workflow trigger", "sub-workflow", "subworkflow", "called", "input"},
 	"kilasflow.telegramTrigger":        {"bot", "chat", "message", "messenger"},
+	"kilasflow.slackTrigger":           {"chat", "message", "channel", "mention", "event", "bot"},
+	"kilasflow.whatsAppTrigger":        {"chat", "message", "messenger", "received", "wa", "meta"},
 	"kilasflow.gmailTrigger":           {"email", "mail", "inbox", "new email", "received", "google mail"},
 	"kilasflow.emailReadImap":          {"email", "mail", "imap", "inbox", "new email", "received"},
 	"kilasflow.googleDriveTrigger":     {"gdrive", "file", "folder", "upload", "new file"},
@@ -82,6 +84,9 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.mysql":     {"sql", "database", "db", "query", "mariadb"},
 	"kilasflow.sqlite":    {"sql", "database", "db", "query"},
 	"kilasflow.redis":     {"cache", "key value", "queue", "publish", "subscribe", "database"},
+	"kilasflow.slack":     {"chat", "message", "channel", "notify", "post", "team chat"},
+	"kilasflow.discord":   {"chat", "message", "channel", "notify", "bot", "webhook"},
+	"kilasflow.whatsApp":  {"chat", "message", "messenger", "wa", "template", "meta", "send message"},
 
 	// Apps
 	"kilasflow.gmail":        {"email", "mail", "google mail", "send email", "inbox"},
