@@ -151,3 +151,179 @@ func toolVectorStoreToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	return parameters, nil
 }
+
+// n8nInMemoryDefaultKey is the memory key n8n's Simple Vector Store reads and
+// writes when the node names none.
+const n8nInMemoryDefaultKey = "vector_store_key"
+
+// inMemoryCarriedKeys are the Simple Vector Store parameters that have a
+// counterpart here, by the name they take.
+var inMemoryCarriedKeys = map[string]string{
+	"clearStore": "clearStore", "prompt": "query", "topK": "topK",
+	"toolName": "toolName", "toolDescription": "toolDescription",
+}
+
+// refuseInMemoryUpdateMode keeps a store in n8n's update mode from importing
+// as a store that would do something else: this server's vector store has no
+// operation that replaces one document by id.
+func refuseInMemoryUpdateMode(node Node) string {
+	if strings.TrimSpace(stringParameter(node.Parameters, "mode")) != "update" {
+		return ""
+	}
+	return "this vector store is in update mode, which KilasFlow's vector store does not implement; " +
+		"it was imported as an unsupported placeholder so the workflow does not run a different operation than the one it was written for"
+}
+
+// vectorStoreInMemoryToKilas maps n8n's Simple Vector Store onto this
+// server's own vector store. The memory key becomes the collection, which is
+// scoped to the tenant here and kept in the database, so documents survive a
+// restart.
+//
+// n8n omits a parameter left at its default, so the two defaults that differ
+// are written out: no mode is retrieve, and no memory key is n8n's default
+// key. The key is a plain string up to version 1.1 and a resource locator
+// from 1.2; both are read.
+func vectorStoreInMemoryToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters := map[string]any{}
+	switch mode := strings.TrimSpace(stringParameter(node.Parameters, "mode")); mode {
+	case "":
+		parameters["mode"] = nodes.VectorModeRetrieve
+	case "load":
+		parameters["mode"] = nodes.VectorModeGetMany
+	default:
+		parameters["mode"] = mode
+	}
+	key := locatorName(node.Parameters["memoryKey"])
+	if strings.TrimSpace(key) == "" {
+		key = n8nInMemoryDefaultKey
+	}
+	parameters["collection"] = fromN8NValue(key)
+
+	var issues []Unsupported
+	for _, name := range sortedKeys(node.Parameters) {
+		value := node.Parameters[name]
+		if target, carried := inMemoryCarriedKeys[name]; carried {
+			parameters[target] = fromN8NValue(value)
+			continue
+		}
+		switch {
+		case name == "mode" || name == "memoryKey":
+		case name == "includeDocumentMetadata" && value == true:
+			// n8n's default, and what this store always does.
+		case name == "useReranker" && value == false:
+		case isEmptyCollection(value):
+		default:
+			issues = append(issues, Unsupported{
+				Severity: SeverityDropped, Field: name,
+				Reason: fmt.Sprintf("the %q setting has no counterpart on this server's vector store and was not carried", name),
+			})
+		}
+	}
+	return parameters, issues
+}
+
+// isEmptyCollection reports an options collection n8n saved with nothing in
+// it, which says nothing and needs no note.
+func isEmptyCollection(value any) bool {
+	collection, ok := value.(map[string]any)
+	return ok && len(collection) == 0
+}
+
+// vectorStoreToN8N writes this server's vector store back as n8n's Simple
+// Vector Store: the collection is the memory key, and Get Many is n8n's load.
+//
+// A native graph has no mode and takes its documents or its query vector on
+// main, already embedded. n8n's modes embed with an Embeddings sub-node
+// instead, so those go out in the nearest mode with a note saying what to
+// attach. What n8n's store cannot express at all is named, never dropped
+// quietly.
+func vectorStoreToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	parameters := map[string]any{"memoryKey": toN8NValue(node.Parameters["collection"])}
+	for n8nKey, kilasKey := range inMemoryCarriedKeys {
+		if value, present := node.Parameters[kilasKey]; present && value != nil && value != "" {
+			parameters[n8nKey] = toN8NValue(value)
+		}
+	}
+	var issues []Lossy
+	mode := strings.ToLower(strings.TrimSpace(stringParameter(node.Parameters, "mode")))
+	if mode == "" {
+		switch operation := strings.ToLower(strings.TrimSpace(stringParameter(node.Parameters, "operation"))); operation {
+		case "", nodes.VectorOperationInsert:
+			mode = nodes.VectorModeInsert
+			issues = append(issues, Lossy{
+				Severity: SeverityLossy, Field: "mode",
+				Reason: "this store took its documents, with their vectors, on its main input; it goes out in n8n's insert mode, " +
+					"which reads documents from a Default Data Loader and embeds them with an Embeddings sub-node, so attach both in n8n",
+			})
+		case nodes.VectorOperationSearch:
+			mode = "load"
+			issues = append(issues, Lossy{
+				Severity: SeverityLossy, Field: "mode",
+				Reason: "this store searched by a query vector; it goes out in n8n's load mode, " +
+					"which embeds a prompt with an Embeddings sub-node, so attach one and set the prompt in n8n",
+			})
+		default:
+			issues = append(issues, Lossy{
+				Severity: SeverityDropped, Field: "operation",
+				Reason: fmt.Sprintf("n8n's Simple Vector Store has no %s operation; the node goes out in n8n's default retrieve mode and does not do it there", operation),
+			})
+		}
+	}
+	switch mode {
+	case strings.ToLower(nodes.VectorModeGetMany), "get_many", "search":
+		mode = "load"
+	}
+	if mode != "" {
+		parameters["mode"] = mode
+	}
+	if filter := node.Parameters["metadataFilter"]; filter != nil && filter != "" {
+		issues = append(issues, Lossy{
+			Severity: SeverityDropped, Field: "metadataFilter",
+			Reason: "n8n's Simple Vector Store has no metadata filter; the store goes out matching documents whatever their metadata",
+		})
+	}
+	if distance := stringParameter(node.Parameters, "distance"); distance != "" && distance != nodes.VectorDistanceCosine {
+		issues = append(issues, Lossy{
+			Severity: SeverityDropped, Field: "distance",
+			Reason: fmt.Sprintf("n8n's Simple Vector Store ranks by cosine similarity only; the %s distance was not carried", distance),
+		})
+	}
+	return parameters, issues
+}
+
+// n8nOllamaDefaultModel is what n8n's Ollama nodes call when the node names
+// no model.
+const n8nOllamaDefaultModel = "llama3.2"
+
+// embeddingsOllamaToKilas maps n8n's Embeddings Ollama onto this server's
+// Embeddings node, pointed at Ollama's OpenAI-compatible API. The base URL
+// lives in n8n's credential, which does not import, so Ollama's own default
+// address is written and the note says to change it.
+func embeddingsOllamaToKilas(node Node) (map[string]any, []Unsupported) {
+	baseURL := openAICompatibleProviderFor("@n8n/n8n-nodes-langchain.lmChatOllama").baseURL
+	parameters := map[string]any{"mode": "cluster", "baseUrl": baseURL}
+	var issues []Unsupported
+	if name := locatorName(node.Parameters["model"]); strings.TrimSpace(name) != "" {
+		parameters["model"] = fromN8NValue(name)
+	} else {
+		parameters["model"] = n8nOllamaDefaultModel
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "model",
+			Reason: fmt.Sprintf("the node names no model, which n8n reads as its default, %s; "+
+				"that model was written explicitly, because vectors from another model would not match the stored ones", n8nOllamaDefaultModel),
+		})
+	}
+	options, _ := node.Parameters["options"].(map[string]any)
+	for _, key := range sortedKeys(options) {
+		issues = append(issues, Unsupported{
+			Severity: SeverityDropped, Field: "options." + key,
+			Reason: fmt.Sprintf("the %q option has no counterpart on this server's Embeddings node and was not carried", key),
+		})
+	}
+	return parameters, append(issues, Unsupported{
+		Severity: SeverityLossy, Field: "credentials",
+		Reason: fmt.Sprintf("this node's Ollama address came from an n8n credential, which does not import; the base URL was set to %s, "+
+			"Ollama's OpenAI-compatible API on its default port — point it at your Ollama server and attach a bearer credential before running "+
+			"(Ollama ignores the key, but the node needs one)", baseURL),
+	})
+}
