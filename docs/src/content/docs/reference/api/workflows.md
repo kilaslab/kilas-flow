@@ -33,7 +33,7 @@ Request fields:
 | `connections` | yes | `array or null` | — |
 | `name` | yes | `string` | — |
 | `nodes` | yes | `array or null` | — |
-| `pinData` | no | `object` | Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node |
+| `pinData` | no | `object` | Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them |
 | `schemaVersion` | yes | `integer` | — |
 | `settings` | yes | `object` | — |
 | `tags` | no | `array or null` | Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag= |
@@ -222,7 +222,7 @@ Request fields:
 | `connections` | yes | `array or null` | — |
 | `name` | yes | `string` | — |
 | `nodes` | yes | `array or null` | — |
-| `pinData` | no | `object` | Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node |
+| `pinData` | no | `object` | Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them |
 | `schemaVersion` | yes | `integer` | — |
 | `settings` | yes | `object` | — |
 | `tags` | no | `array or null` | Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag= |
@@ -616,7 +616,7 @@ Request fields:
 | `connections` | yes | `array or null` | — |
 | `name` | yes | `string` | — |
 | `nodes` | yes | `array or null` | — |
-| `pinData` | no | `object` | Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node |
+| `pinData` | no | `object` | Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them |
 | `schemaVersion` | yes | `integer` | — |
 | `settings` | yes | `object` | — |
 | `tags` | no | `array or null` | Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag= |
@@ -940,7 +940,7 @@ Request fields:
 | `document.connections` | yes | `array or null` | — |
 | `document.name` | yes | `string` | — |
 | `document.nodes` | yes | `array or null` | — |
-| `document.pinData` | no | `object` | Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node |
+| `document.pinData` | no | `object` | Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them |
 | `document.schemaVersion` | yes | `integer` | — |
 | `document.settings` | yes | `object` | — |
 | `document.tags` | no | `array or null` | Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag= |

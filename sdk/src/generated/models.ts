@@ -1885,7 +1885,7 @@ export const RunWorkflowDraftInputBodyDestinationMode = {
 } as const;
 
 /**
- * Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node
+ * Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them
  */
 export type WorkflowDocumentInputPinData = {[key: string]: Item[] | null};
 
@@ -1901,7 +1901,7 @@ export interface WorkflowDocumentInput {
   name: string;
   /** @nullable */
   nodes: Node[] | null;
-  /** Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node */
+  /** Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them */
   pinData?: WorkflowDocumentInputPinData;
   schemaVersion: number;
   settings: WorkflowDocumentInputSettings;

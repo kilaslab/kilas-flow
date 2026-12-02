@@ -5671,7 +5671,7 @@
                 "null"
               ]
             },
-            "description": "Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node",
+            "description": "Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them",
             "type": "object"
           },
           "schemaVersion": {

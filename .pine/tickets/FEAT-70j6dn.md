@@ -33,10 +33,10 @@ Pin, edit and unpin output per node, stored in the document and honoured by manu
 The import report says `{"severity":"dropped","field":"pinData","reason":"pinned test data is an n8n editor feature with no KilasFlow equivalent; it was not carried, so the nodes that had it pinned will run for real"}`, and the run calls the real endpoint and fails with a 500. The node toolbar has only rename and delete, and there are no P or D shortcuts (shortcuts.ts). The run body accepts only `input`, `triggerNodeId` and `workflowVersionId`, so there is no destination node, no start node and no pin data. The Execute button is `disabled={dirty || running || previewing}`, so every tweak must be saved as a new revision before it can be tested.
 
 # Acceptance Criteria
-- [ ] `pinData` is part of the canonical document, the importer carries it, and the exporter writes it back
-- [ ] Manual runs substitute pinned outputs; the node toolbar has pin/unpin/edit (P shortcut)
-- [ ] The run API accepts `destinationNodeId` and reuses the last run's data for Execute step and "execute previous nodes"
-- [ ] Execute works on the unsaved draft (runs the in-memory document without creating a revision)
+- [x] `pinData` is part of the canonical document, the importer carries it, and the exporter writes it back
+- [x] Manual runs substitute pinned outputs; the node toolbar has pin/unpin/edit (P shortcut)
+- [x] The run API accepts `destinationNodeId` and reuses the last run's data for Execute step and "execute previous nodes"
+- [x] Execute works on the unsaved draft (runs the in-memory document without creating a revision)
 
 # Implementation Plan
 
@@ -57,3 +57,32 @@ Related (from the audit): FEAT-56nep4 (done, item unchecked), FEAT-nbqye0
 ## Note from the 2026-12-02 UI review (tactile-design, ux-heuristics)
 
 "Pin data" (P key and the node context menu) pins an empty output on a node that has not produced data, so a later run replays nothing for it and the label does not warn about that (error prevention, severity 2). When this ticket adds view/edit for pinned items, either disable Pin on a node with no run data and say why, or open the pinned-data editor straight away.
+
+## Progress, 2026-12-03 (branch `work-pinned-data`)
+
+All four criteria are implemented and tested. Status is left for the owner.
+
+**n8n behaviour this follows (read from n8n's docs and source as a reference, written here in our own words, no code or strings copied).**
+
+- Pinned data is a development aid. n8n hands a workflow's pinned data to the engine only for a run a person starts from the editor (and for its evaluation runs). A run started by a webhook, a trigger, a schedule, a retry, a chat or a parent workflow gets no pinned data and executes every node. Its docs say data pinning is not available for production executions.
+- A workflow called as a sub-workflow does not replay its own pins.
+- Binary output cannot be pinned, only nodes with one main output can be pinned, and editing a node's output in the editor saves the edit as a pin.
+- "Execute step" runs up to one node and reuses the data of earlier nodes from the previous run. A change to a node marks its data and everything after it as stale, so those run again.
+
+**What we do.**
+
+- Pins apply only when the execution's trigger is `manual`. Every other trigger, and the retry of such a run, compiles the document without pins (`workflow.CompileUnpinned`). Activation compiles the same way, so a pinned node is validated as a node that will run.
+- Not carried over: n8n has a narrow rule for a manual run whose last node is pinned inside a sub-workflow call. We ignore pins in every sub-workflow run.
+- A partial run names `destinationNodeId` (and `destinationMode: exclusive` for "Execute previous nodes"). The engine narrows the graph to the destination and its ancestors. A node whose output is known (pinned, or reused) is a starting point and nothing above it runs.
+- Reuse comes from the workflow's most recent finished manual run in the same tenant, chosen when the run is queued (`reusedExecutionId`). A node is reused only if it ran once and succeeded there, and the node, its incoming connections and all its ancestors are unchanged between the document that ran and the one running now. Never reused: datastore nodes, output with a redacted value, output with a binary attachment, disabled nodes. A trigger is reused when the new run names no input or the same one. Reused nodes are recorded with the node-run status `reused`.
+- A draft run is `POST /workflows/{id}/run-draft`. It needs `workflow:run` and `workflow:write`, runs the embed confinement check, draft validation and a compile under the tenant's catalogue on the submitted document, and forces the document id to the path's workflow. No revision is created. The draft is stored in `execution_plans` (migration 000036) and deleted with the execution by retention and by tenant deletion. A retry of a draft run runs the same draft.
+- Review note resolved: pinning (P, context menu, toolbar) pins the node's output from the last run on the canvas. With no output, a single node opens the pinned-data editor with the reason, and in a larger selection the node is skipped with a notice. Nothing pins an empty output silently.
+- Pinned-data editor: JSON through the existing CodeMirror wrapper, 256 KB limit per node, clear errors for invalid JSON, a non-object item, binary data and size.
+
+**Left as is, on purpose.**
+
+- The embed `run` host command still saves before running, because `save-failed` is part of its documented answers. Only the toolbar's Execute runs a draft.
+- The chat panel still saves before sending.
+- No CLI flag for the destination: the generic `api` verb reaches both new operations.
+- Pinning from a run takes the node's first output only, as n8n pins single-output nodes.
+

@@ -1767,8 +1767,8 @@ func withDefaultExportSeverity(issues []ExportIssue) []ExportIssue {
 // not — `settings` and `meta` were read into the struct and then discarded
 // without a word, and `staticData` was not even a field. `pinData` left this
 // list when the document grew a pinData of its own: it is carried by
-// importPinData, and a run feeds a pinned node's items as its output instead
-// of executing the node.
+// importPinData, and a manual run feeds a pinned node's items as its output
+// instead of executing the node.
 // importSettings carries the workflow settings this product understands: the
 // timezone, the workflow's own run budget, and the error workflow.
 //

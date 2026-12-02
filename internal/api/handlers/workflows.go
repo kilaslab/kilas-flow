@@ -151,7 +151,7 @@ type workflowDocumentInput struct {
 	Connections   []workflow.Connection      `json:"connections"`
 	Settings      map[string]any             `json:"settings"`
 	Tags          []string                   `json:"tags,omitempty" maxItems:"20" doc:"Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag="`
-	PinData       map[string][]workflow.Item `json:"pinData,omitempty" doc:"Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node"`
+	PinData       map[string][]workflow.Item `json:"pinData,omitempty" doc:"Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them"`
 	BaseVersionID string                     `json:"baseVersionId,omitempty" doc:"Latest version ID the editor saved from; a save from a stale revision is refused with 409"`
 }
 
