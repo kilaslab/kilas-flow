@@ -53,3 +53,7 @@ Related (from the audit): FEAT-56nep4 (done, item unchecked), FEAT-nbqye0
 `$SP/agents/ux-debug/cli/run_p.json`, `a-04-node-click.png` (toolbar). OpenAPI RunWorkflowInputBody (`$SP/agents/ux-debug/openapi.json`). web/src/lib/workflow-editor/shortcuts.ts:84-110. workflow-editor.svelte:1036 and :1262.
 
 # Attachments
+
+## Note from the 2026-12-02 UI review (tactile-design, ux-heuristics)
+
+"Pin data" (P key and the node context menu) pins an empty output on a node that has not produced data, so a later run replays nothing for it and the label does not warn about that (error prevention, severity 2). When this ticket adds view/edit for pinned items, either disable Pin on a node with no run data and say why, or open the pinned-data editor straight away.
