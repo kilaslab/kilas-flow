@@ -28,6 +28,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Enable, Pin data or Unpin data, Copy and Delete. Each item runs the same
   action as its shortcut, a read-only canvas offers only Open and Copy, and
   the menu closes when the canvas is panned or zoomed.
+
+- An Edit Image node (`kilasflow.editImage`), and n8n's Edit Image node imports
+  onto it with its parameters unchanged. It resizes, crops, rotates, blurs,
+  borders, writes text, composites (Over), creates a picture, reports format
+  and size, and runs several operations in order, on PNG, JPEG, GIF, BMP, TIFF
+  and WebP input, with no ImageMagick on the host. Draw, shear, transparent and
+  WebP output are not supported and fail by name. Text is drawn in Go Regular.
+  A picture over 32 MiB or 40 million pixels is refused.
+- n8n import: the legacy Move Binary Data node maps onto Extract From File
+  (binary to one JSON field) and Convert to File (JSON to binary). Modes with
+  no native equivalent, including its default of replacing the item's whole
+  JSON with the file's, import as a placeholder that says why.
 - Rename a workflow from its title in the editor, and edit its settings
   (execution timeout or no limit, error workflow, timezone) in a Workflow
   settings dialog. Both edit the draft, so they undo and save with the rest

@@ -106,6 +106,7 @@ func RegisterAll(registry *node.Registry) error {
 		compressionNode(),
 		htmlNode(),
 		convertToFileNode(),
+		editImageNode(),
 		dateTimeNode(),
 		datastoreNode(),
 		datastoreToolNode(),

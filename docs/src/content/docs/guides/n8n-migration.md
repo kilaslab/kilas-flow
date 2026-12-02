@@ -121,7 +121,9 @@ would sort items onto the wrong output.
 | `n8n-nodes-base.markdown` | `kilasflow.markdown` |
 | `n8n-nodes-base.html` | `kilasflow.html` |
 | `n8n-nodes-base.compression` | `kilasflow.compression` |
+| `n8n-nodes-base.editImage` | `kilasflow.editImage` |
 | `n8n-nodes-base.spreadsheetFile` (legacy) | per operation: `kilasflow.extractFromFile` (reading) or `kilasflow.convertToFile` (writing) |
+| `n8n-nodes-base.moveBinaryData` (legacy) | per mode: `kilasflow.extractFromFile` (binary to JSON) or `kilasflow.convertToFile` (JSON to binary) |
 
 These nodes run inside the engine with no outbound traffic, and each keeps n8n's
 own parameter names, so an import copies the parameters and an export writes
@@ -164,9 +166,43 @@ imports as that default.
   automatically, or names another, imports as a placeholder that says which
   format to choose. Cells read from an XLSX file come back as text.
 
-Edit Image and Move Binary Data are not mapped yet. Move Binary Data's
-placeholder names the two nodes that cover its halves: Extract From File and
-Convert to File.
+- **Edit Image** resizes (all six of n8n's resize options), crops, rotates,
+  blurs, adds a border, writes text, lays a second picture over the first
+  (composite, with the Over operator), makes a blank picture, reports a
+  picture's format and size, and runs several of those in order (multi step).
+  It is written in Go with no ImageMagick or GraphicsMagick on the host. It
+  reads PNG, JPEG, GIF (the first frame), BMP, TIFF and WebP, and writes all of
+  them except WebP, so a WebP picture needs an output format chosen.
+  - **Not supported:** the draw, shear and transparent operations, composite
+    operators other than Over, and WebP output. A node that uses one imports as
+    a placeholder with the operation named, and the native node fails with the
+    same name rather than passing the picture through.
+  - **Text** is drawn in Go Regular, the typeface KilasFlow ships, which covers
+    Latin, Greek and Cyrillic. n8n drew in a font from its own host, so letter
+    shapes and widths differ, and a font the node named is not carried. The
+    import reports this as a lossy difference.
+  - **Get Information** reports `format`, `Geometry` and `size.width` /
+    `size.height`, not the full report n8n's image library wrote.
+  - **Colours** are hex. In an eight-digit colour the last two digits are how
+    transparent it is, `00` solid and `ff` invisible, which is how n8n's own
+    defaults read (`#ffffff00` is the solid white of a new picture).
+  - **Limits:** a picture file over 32 MiB, or a picture or result over 40
+    million pixels, is refused. The size is read from the file's header before
+    anything is decoded.
+- **Move Binary Data** (legacy) imports where a native node does the same job:
+  - *Binary to JSON* into one field (**Set All Data** off) becomes Extract From
+    File, reading the file as text, or as JSON with **JSON Parse** on.
+  - *JSON to binary* becomes Convert to File: the whole item as a JSON file, one
+    text field as a text file, or one base64 field decoded.
+  - The legacy node removed what it moved unless **Keep Source** was on, and the
+    native nodes keep it. The import reports that, and the other differences
+    that leave the moved data right (a text file is labelled `text/plain`, a
+    byte order mark is not stripped), as lossy.
+  - *Binary to JSON* with **Set All Data** on, which is the legacy default,
+    imports as a placeholder: it replaced the item's whole JSON with the file's,
+    and Extract From File reads a file into one field. **Keep As Base64**,
+    **Use Raw Data**, encodings other than UTF-8 and a switch set by an
+    expression import as placeholders too, each with the reason.
 
 ### Nodes that are absent on purpose
 

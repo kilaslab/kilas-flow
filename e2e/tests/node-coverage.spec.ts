@@ -67,6 +67,7 @@ const RUN_COVERAGE = [
 	'kilasflow.compression@1',
 	'kilasflow.html@1',
 	'kilasflow.convertToFile@1',
+	'kilasflow.editImage@1',
 	'kilasflow.dateTime@1',
 	'kilasflow.wait@1',
 	'kilasflow.executeWorkflow@1',
@@ -584,6 +585,27 @@ test('the file and format nodes convert data end to end', async ({ server }) => 
 	expect(nodeRun(files, 'csv').output[0][0].binary.data.fileName).toBe('people.csv');
 	expect(nodeRun(files, 'zip').output[0][0].binary.data.fileName).toBe('people.zip');
 	expect(nodeRun(files, 'unzip').output[0][0].binary.file_0.fileName).toBe('people.csv');
+
+	// Edit Image makes a picture, resizes it inside a square and reports the
+	// size of what it wrote.
+	const imageId = await createWorkflow(
+		server.baseURL,
+		'Coverage Edit Image',
+		[
+			manual(),
+			node('make', 'Make', 'kilasflow.editImage', 1, { operation: 'create', width: 60, height: 30, backgroundColor: '#336699' }),
+			node('shrink', 'Shrink', 'kilasflow.editImage', 1, { operation: 'resize', width: 20, height: 20 }),
+			node('measure', 'Measure', 'kilasflow.editImage', 1, { operation: 'information' })
+		],
+		[
+			conn('c1', 'manual', 'main', 'make', 'main'),
+			conn('c2', 'make', 'main', 'shrink', 'main'),
+			conn('c3', 'shrink', 'main', 'measure', 'main')
+		]
+	);
+	const pictures = await runToSuccess(server.baseURL, imageId);
+	expect(nodeRun(pictures, 'make').output[0][0].binary.data.fileName).toBe('image.png');
+	expect(itemJson(pictures, 'measure')).toEqual({ format: 'PNG', Geometry: '20x10', size: { width: 20, height: 10 } });
 });
 
 test('http, sqlite, code, calculator, date-time and wait run against the stub', async ({ server, stub }) => {

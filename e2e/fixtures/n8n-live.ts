@@ -110,6 +110,7 @@ export const STUB_EXECUTED = [
 	'kilasflow.compression@1',
 	'kilasflow.html@1',
 	'kilasflow.convertToFile@1',
+	'kilasflow.editImage@1',
 	'kilasflow.dateTime@1',
 	'kilasflow.wait@1',
 	'kilasflow.executeWorkflow@1',

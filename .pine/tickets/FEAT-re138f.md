@@ -36,8 +36,8 @@ Every one is a blocking placeholder. Convert to File is the #6 unlock and HTML t
 # Acceptance Criteria
 - [x] Convert to File (csv/xlsx/json/text/base64) and HTML (extract by CSS selector, generate a table) import and run
 - [x] Markdown↔HTML, XML↔JSON, Crypto (hash/hmac/sign/uuid) and Compression (zip/gzip) import and run
-- [ ] Edit Image resize/crop/text runs through a pure-Go imaging library
-- [ ] Legacy `spreadsheetFile` / `moveBinaryData` map onto the new nodes
+- [x] Edit Image resize/crop/text runs through a pure-Go imaging library
+- [x] Legacy `spreadsheetFile` / `moveBinaryData` map onto the new nodes
 
 # Implementation Plan
 
@@ -68,3 +68,19 @@ Related (from the audit): none
 Dependencies added (all pure Go, recorded in `.pine/memory/licensing.md`): github.com/yuin/goldmark v1.8.7 (MIT), github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.2 (MIT) with github.com/JohannesKaufmann/dom v0.3.1 (MIT), github.com/andybalholm/cascadia v1.3.4 (BSD-2-Clause); golang.org/x/net is now a direct dependency (it was already indirect).
 
 Remaining: **Edit Image** (not started), and **Move Binary Data** mapping (its two halves have different semantics for defaults and keep-source that were not settled; it still imports as a placeholder). The corpus baseline (`internal/interop/n8n/corpus/baseline.json`) still lists Convert to File as unmapped because its fixtures are not available here; regenerate it with `KILASFLOW_N8N_REFERENCE` set. The acceptance boxes for Edit Image and for `moveBinaryData` stay unticked.
+
+2026-12-02, branch `worktree-agent-a91a8f5a2770e7c40`. The two remaining criteria:
+
+- **Edit Image** (`n8n-nodes-base.editImage` / `kilasflow.editImage`, `nodes/edit_image.go`): resize (all six options), crop, text, rotate, border, blur, composite (Over), create, information and multiStep, with n8n's parameter names and defaults. Built on the standard library plus golang.org/x/image v0.45.0 (BSD-3, recorded in `.pine/memory/licensing.md`); text is drawn in the embedded Go Regular typeface. Reads PNG, JPEG, GIF (first frame), BMP, TIFF and WebP; writes all but WebP.
+  - Not supported, and refused by name at import (placeholder), at validation and at run time: draw, shear, transparent, composite operators other than Over, and WebP output.
+  - Limits: 32 MiB per file and 40 million pixels per picture or result. The pixel count is read with `image.DecodeConfig` before anything is decoded.
+  - Three things were written from n8n's documented behaviour and not checked against a running n8n: an eight-digit colour's last pair is read as transparency (00 solid, ff invisible), which is what n8n's own defaults imply; information replaces the item's JSON and reports `format`, `Geometry` and `size` only; text position is the baseline of the first line.
+  - The import reports as lossy that text is drawn in Go Regular (a named font is dropped) and that information reports fewer fields.
+- **Move Binary Data** (`internal/interop/n8n/move_binary_data.go`), settled as follows:
+  - binaryToJson with Set All Data off maps onto Extract From File (`text`, or `json` with JSON Parse), with `destinationKey` written out because the two defaults differ.
+  - jsonToBinary maps onto Convert to File: the whole item as `toJson` in `each` mode, one field as `toText`, or as `toBinary` when Data Is Base64 is on (the legacy default media type `application/json` is written out).
+  - Keep Source: the legacy node removed what it moved unless it was on, and the native nodes always keep it. The moved data is the same, so this imports and is reported as lossy, as are the `text/plain` label on a text file, a byte order mark that is not stripped, and a non-text field failing where the legacy node wrote JSON.
+  - No equivalent, so the placeholder with the reason: binaryToJson with Set All Data on (the legacy default: it replaces the item's whole JSON, and Extract From File writes to one field), Keep As Base64, Use Raw Data, encodings other than UTF-8, a nested destination key, a source or destination key or a switch set by an expression, and a media type other than `application/json` on the whole-item file.
+  - Open for the owner: the legacy default mode imports as a placeholder. Closing it needs Extract From File to be able to replace the item's JSON, which is a change to a shipped node and was not made here.
+- **Spreadsheet File** was already mapped; its import tests now also compile the imported document.
+- Not regenerated: `internal/interop/n8n/corpus/baseline.json` still lists `n8n-nodes-base.editImage` as unmapped, because the corpus is not materialised here (`make corpus-check` skips). Regenerate with `KILASFLOW_N8N_REFERENCE` set.

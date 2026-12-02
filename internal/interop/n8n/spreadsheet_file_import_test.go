@@ -28,6 +28,7 @@ func TestSpreadsheetFileWritingMapsOntoConvertToFile(t *testing.T) {
 		!reflect.DeepEqual(imported.Parameters["options"], wantOptions) {
 		t.Fatalf("parameters = %#v", imported.Parameters)
 	}
+	compileImported(t, result.Document, registry(t))
 
 	store := binaryStoreForImport(t)
 	output := executeImportedWithBinaries(t, imported, nodes.ConvertToFileExecutorID,
@@ -60,6 +61,7 @@ func TestSpreadsheetFileReadingMapsOntoExtractFromFile(t *testing.T) {
 	if blocking := blockingFor(result, "Legacy"); len(blocking) != 0 {
 		t.Fatalf("blocking issues %#v, want none", blocking)
 	}
+	compileImported(t, result.Document, registry(t))
 
 	store := binaryStoreForImport(t)
 	reference, err := store.Put("people.csv", "text/csv", bytes.NewReader([]byte("name,city\nAda,Jakarta\nGrace,NYC\n")))

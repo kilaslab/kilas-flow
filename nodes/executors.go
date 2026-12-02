@@ -113,6 +113,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		CompressionExecutorID:            engine.ExecutorFunc(executeCompression),
 		HTMLExecutorID:                   engine.ExecutorFunc(executeHTML),
 		ConvertToFileExecutorID:          engine.ExecutorFunc(executeConvertToFile),
+		EditImageExecutorID:              engine.ExecutorFunc(executeEditImage),
 		DateTimeExecutorID:               engine.ExecutorFunc(executeDateTime),
 		WaitExecutorID:                   engine.ExecutorFunc(executeWait),
 		ExecuteWorkflowExecutorID:        engine.ExecutorFunc(executeExecuteWorkflow),

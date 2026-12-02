@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **90 distinct node types** across **97 type-and-version pairs**: 86 types (91 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **91 distinct node types** across **98 type-and-version pairs**: 87 types (92 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -35,6 +35,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.datastoreTool`](#kilasflowdatastoretool) | Data table Tool | 1 | AI | builtin | — |
 | [`kilasflow.dateTime`](#kilasflowdatetime) | Date & Time | 1 | Transform | builtin | — |
 | [`kilasflow.documentLoader`](#kilasflowdocumentloader) | Default Data Loader | 1 | AI | builtin | — |
+| [`kilasflow.editImage`](#kilasfloweditimage) | Edit Image | 1 | Transform | builtin | — |
 | [`kilasflow.emailReadImap`](#kilasflowemailreadimap) | Email Trigger (IMAP) | 1 | Triggers | builtin | — |
 | [`kilasflow.emailSend`](#kilasflowemailsend) | Send Email | 1 | Communication | builtin | — |
 | [`kilasflow.embeddings`](#kilasflowembeddings) | Embeddings | 1 | AI | builtin | — |
@@ -565,6 +566,50 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `textField` | string | no | `text` | JSON field holding the document text. Also accepts pageContent and content. |
 | `metadataField` | string | no | `metadata` | JSON object copied onto every produced document as metadata. |
+
+## kilasflow.editImage
+
+Resizes, crops, rotates, blurs, borders, writes text on or layers a picture in the item's binary data, makes a blank one, or reports a picture's size. Reads PNG, JPEG, GIF, BMP, TIFF and WebP; writes all but WebP. Draw, shear and transparent are not supported.
+
+| | |
+| --- | --- |
+| Display name | Edit Image |
+| Category | Transform (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | — |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `operation` | options | yes | `border` | What to do to the picture. Multi Step runs several operations in order on one picture. Options: `blur`, `border`, `composite`, `create`, `crop`, `information`, `multiStep`, `resize`, `rotate`, `text`. |
+| `dataPropertyName` | string | no | `data` | The binary field that holds the picture, and the field the result is written to. |
+| `operations` | fixedCollection | no | — | The operations to run, top to bottom. |
+| `blur` | number | no | `5` | How many pixels the blur reaches, from 0 to 1000. 0 picks the reach from sigma. |
+| `sigma` | number | no | `2` | How strong the blur is. |
+| `borderWidth` | number | no | `10` | The width, in pixels, of the border on the left and on the right. |
+| `borderHeight` | number | no | `10` | The height, in pixels, of the border on the top and on the bottom. |
+| `borderColor` | string | no | `#000000` | The border's colour. A hex colour: #rrggbb, or #rrggbbtt where tt is how transparent it is, from 00 (solid) to ff (invisible). |
+| `dataPropertyNameComposite` | string | no | — | The binary field that holds the picture to lay over this one. |
+| `operator` | options | no | `Over` | How the two pictures combine. Over lays the second on top of the first. Options: `Over`. |
+| `backgroundColor` | string | no | — | Create: the new picture's colour, solid white (#ffffff00) when empty. Rotate: the colour of the corners a turn uncovers, transparent (#ffffffff) when empty. A hex colour: #rrggbb, or #rrggbbtt where tt is how transparent it is, from 00 (solid) to ff (invisible). |
+| `width` | number | no | — | The width in pixels, or in percent when the resize option is Percent. Empty is 50 for Create and 500 for Crop and Resize. |
+| `height` | number | no | — | The height in pixels, or in percent when the resize option is Percent. Empty is 50 for Create and 500 for Crop and Resize. |
+| `resizeOption` | options | no | `maximumArea` | Maximum Area fits the picture inside the width and height and keeps its shape. Minimum Area covers them and keeps its shape. Ignore Aspect Ratio stretches to exactly that size. Only if Larger and Only if Smaller fit the picture inside only when it is larger, or smaller, than the size given. Percent reads the width and height as percentages. Options: `ignoreAspectRatio`, `maximumArea`, `minimumArea`, `onlyIfLarger`, `onlyIfSmaller`, `percent`. |
+| `positionX` | number | no | — | Pixels from the left edge: where the crop starts, where the second picture goes, or where the text starts. Empty is 50 for Text and 0 otherwise. |
+| `positionY` | number | no | — | Pixels from the top edge: where the crop starts, where the second picture goes, or the baseline of the first line of text. Empty is 50 for Text and 0 otherwise. |
+| `rotate` | number | no | `0` | Degrees to turn the picture clockwise. A negative number turns it the other way. |
+| `text` | string | no | — | The text to write. It is drawn in the Go Regular typeface, which covers Latin, Greek and Cyrillic. |
+| `fontSize` | number | no | `18` | The text's size in pixels. |
+| `fontColor` | string | no | `#000000` | The text's colour. A hex colour: #rrggbb, or #rrggbbtt where tt is how transparent it is, from 00 (solid) to ff (invisible). |
+| `lineLength` | number | no | `80` | The most characters a line may hold before the text breaks onto the next line, at a space. |
+| `options` | collection | no | — |  |
+| `options.fileName` | string | no | — | The result's file name. Empty keeps the picture's own name. |
+| `options.format` | options | no | — | The format the result is written in. Empty keeps the picture's own format. A WebP picture needs a format chosen, because WebP is read and not written. Options: `bmp`, `gif`, `jpeg`, `png`, `tiff`. |
+| `options.quality` | number | no | — | JPEG quality from 0 to 100. Empty writes 75. The other formats are written without loss. |
 
 ## kilasflow.emailReadImap
 
