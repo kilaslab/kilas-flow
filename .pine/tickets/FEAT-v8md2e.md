@@ -1,7 +1,7 @@
 ---
 id: FEAT-v8md2e
 title: 'RAG on the default SQLite install: a SQLite-backed vector store per tenant and memoryKey, n8n vectorStoreInMemory mapped onto it'
-status: todo
+status: done
 priority: medium
 labels:
     - n8n
@@ -11,7 +11,7 @@ labels:
     - sqlite
 parent: EPIC-8rbys7
 created: "2026-10-09T11:26:08Z"
-updated: "2026-10-09T11:26:08Z"
+updated: "2026-12-02T17:02:27Z"
 ---
 
 # Description
@@ -75,3 +75,71 @@ Related tickets: FEAT-zm3wh2 (retrieve mode and Vector Store Tool, done there) a
 - internal/tenantpurge/
 - internal/interop/n8n/n8n.go — mappings
 - e2e/tests/node-coverage.spec.ts
+
+## Work Evidence
+
+Closed by `pine close --evidence` on 2026-12-02.
+
+- Base: `bf68b8c8` (last commit at or before ticket created 2026-10-09)
+- Commits (5):
+  - `4affec21` — merge: RAG on the default SQLite install, vectorStoreInMemory and embeddingsOllama imports (FEAT-v8md2e)
+  - `dbd7a1f3` — FEAT-v8md2e: docs, skills and changelog say RAG runs on SQLite
+  - `18870cca` — FEAT-v8md2e: import n8n's Simple Vector Store and Embeddings Ollama
+  - `50e4079e` — FEAT-v8md2e: a SQLite vector store, so RAG runs on the default install
+  - `8deba40d` — chore(pine): FEAT-zm3wh2 closes on retrieve mode and the Vector Store Tool; its SQLite store, Qdrant and token splitter move to FEAT-v8md2e, FEAT-bvyc0b and FEAT-gcq50s, and the canvas port gap is BUG-pc284d
+- Files changed (base → working tree):
+
+```
+ .dockerignore                 |    1 +
+ .env.example                  |    8 +-
+ .gitattributes                |    1 +
+ .github/workflows/ci.yml      |  100 +++-
+ .gitignore                    |    6 +
+ .pine/MEMORY.md               |    1 +
+ .pine/memory/docs.md          |    5 +-
+ .pine/memory/e2e.md           |    6 +-
+ .pine/memory/licensing.md     |    4 +-
+ .pine/memory/n8n-reference.md |    6 +-
+ .pine/memory/persistence.md   |    7 +-
+ .pine/memory/testing.md       |    3 +-
+ .pine/memory/web-editor.md    |    3 +
+ .pine/tickets/BUG-1vh6k6.md   |   51 ++
+ .pine/tickets/BUG-2d1pdx.md   |   49 ++
+ .pine/tickets/BUG-6gkd12.md   | 1053 ++++++++++++++++++++++++++++++++-
+ .pine/tickets/BUG-745mh2.md   |   60 ++
+ .pine/tickets/BUG-8xz9t1.md   |  511 ++++++++++++++++
+ .pine/tickets/BUG-9hf565.md   |   40 ++
+ .pine/tickets/BUG-9pmv8y.md   | 1074 +++++++++++++++++++++++++++++++++-
+ .pine/tickets/BUG-9wpy6m.md   |   59 ++
+ .pine/tickets/BUG-b4cb1c.md   | 1117 ++++++++++++++++++++++++++++++++++-
+ .pine/tickets/BUG-b8bwhw.md   | 1279 +++++++++++++++++++++++++++++++++++++++-
+ .pine/tickets/BUG-f85r5h.md   |  412 +++++++++++++
+ .pine/tickets/BUG-f8b8gh.md   |   47 ++
+ .pine/tickets/BUG-g0hp55.md   |   31 +
+ .pine/tickets/BUG-jx94q9.md   |  417 +++++++++++++
+ .pine/tickets/BUG-k4tzc8.md   |   46 ++
+ .pine/tickets/BUG-kkkrmx.md   |  158 +++++
+ .pine/tickets/BUG-n6p7qy.md   | 1177 ++++++++++++++++++++++++++++++++++++-
+ .pine/tickets/BUG-pc284d.md   |  587 +++++++++++++++++++
+ .pine/tickets/BUG-pdmkn7.md   |  419 +++++++++++++
+ .pine/tickets/BUG-ph3zcq.md   |   62 ++
+ .pine/tickets/BUG-prhxdy.md   |  423 +++++++++++++-
+ .pine/tickets/BUG-qfp7rf.md   |  122 ++++
+ .pine/tickets/BUG-vbw239.md   |  197 +++++++
+ .pine/tickets/BUG-vqghpm.md   |  329 +++++++++++
+ .pine/tickets/BUG-w1jp70.md   |  120 ++++
+ .pine/tickets/BUG-x28fsx.md   | 1217 +++++++++++++++++++++++++++++++++++++-
+ .pine/tickets/BUG-ykxfbe.md   |   89 +++
+ .pine/tickets/BUG-ywbvfa.md   | 1290 ++++++++++++++++++++++++++++++++++++++++-
+ .pine/tickets/BUG-z26b0j.md   |   39 ++
+ .pine/tickets/BUG-zw16h7.md   |   30 +
+ .pine/tickets/EPIC-brpz48.md  |    7 +-
+ .pine/tickets/FEAT-02zdcq.md  |    6 +-
+ .pine/tickets/FEAT-0xsc1s.md  |   26 +-
+ .pine/tickets/FEAT-1ge0xc.md  |   87 ++-
+ .pine/tickets/FEAT-1mxtsn.md  |   95 ++-
+ .pine/tickets/FEAT-2kx0hx.md  |   97 +++-
+ .pine/tickets/FEAT-2m4yvz.md  |    6 +-
+ ...
+ 1094 files changed, 166251 insertions(+), 5175 deletions(-)
+```
