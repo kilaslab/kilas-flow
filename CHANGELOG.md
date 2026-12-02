@@ -23,6 +23,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Running a workflow from the editor now shows the run on the canvas as it
+  happens: each node shows running, success with its item count, a warning or
+  an error, connections show how many items they carried, a node inside a loop
+  counts its runs, and a node suspended in a timer wait says when it resumes.
+  After the run, selecting a node shows its input and output from that run in
+  a "Last run" section under its parameters. An embedded editor shows the
+  finished run only.
+- A run refused by validation now answers Execute with a notification listing
+  each blocking node and the reason; clicking one opens that node.
 - Nodes on the execution replay now show their run state by shape as well as
   colour: a spinner and a ring while running, a check with the item count on
   success, a triangle for a warning, a thick outline and a × for an error, a
@@ -323,6 +332,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- A refused run no longer shows "Run failed: 422 — workflow validation failed"
+  under the list of issues that already explains it.
+- On the execution replay, a node that succeeded only by continuing past an
+  error, or that put out no items, is marked as a warning with the reason
+  under its name, and connections dash while their source node is running.
 - The execution replay no longer repaints a node's ports and icon in its run
   status colour: they keep the node's own colour, and the status is carried by
   the border, the ring and the badge. Edge item counts are set at 11 px.

@@ -862,7 +862,7 @@
 	box-shadow: 0 0 0 2px var(--kf-canvas);
 	font-family: var(--font-sans);
 	font-size: var(--kf-text-2xs);
-	font-weight: 700;
+	font-weight: 600;
 	line-height: 1;
 	font-variant-numeric: tabular-nums;
 }
@@ -930,7 +930,12 @@
 	animation: kf-run-settle var(--kf-dur-emphasis) var(--kf-ease-out) both;
 }
 
-/* How often a loop body ran, or when a timer wait resumes. */
+/* What the badge has no room for: why a node reads as a warning, how often a
+   loop body ran, when a timer wait resumes. Visible, not a tooltip. */
+.kf-run-caption::first-letter {
+	text-transform: uppercase;
+}
+
 .kf-run-caption {
 	font-size: var(--kf-text-2xs);
 	line-height: 1.25;

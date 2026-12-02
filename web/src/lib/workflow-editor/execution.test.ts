@@ -552,6 +552,10 @@ describe('the run-state language (FEAT-4bvcrb)', () => {
 	it('captions a loop body with its run count and a timer wait with when it resumes', () => {
 		expect(runCaption({ status: 'succeeded', runs: 3 })).toBe('3 runs');
 		expect(runCaption({ status: 'succeeded', runs: 1 })).toBeNull();
+		// Why a success reads as a warning is said under the node, not only
+		// in the badge's tooltip.
+		expect(runCaption({ status: 'succeeded', items: 0, runs: 1, issue: 'empty' })).toBe('no output data');
+		expect(runCaption({ status: 'succeeded', items: 2, runs: 3, issue: 'tolerated' })).toBe('continued past an error, 3 runs');
 		expect(runCaption({ status: 'waiting', resumeAt: '2026-09-05T01:00:00Z' })).toMatch(/^Resumes at /);
 		// An approval or webhook wait has no time to name.
 		expect(runCaption({ status: 'waiting' })).toBeNull();

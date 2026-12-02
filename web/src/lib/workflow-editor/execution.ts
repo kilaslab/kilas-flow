@@ -295,6 +295,36 @@ export function formatDuration(milliseconds: number | null | undefined): string 
 	return m.executions_duration_minutes_seconds({ minutes, seconds });
 }
 
+/** A recorded value as indented JSON, for a payload or an error shown whole. */
+export function prettyJSON(value: unknown): string {
+	if (value === undefined || value === null) return 'null';
+	try {
+		return JSON.stringify(value, null, 2);
+	} catch {
+		return String(value);
+	}
+}
+
+/** A wrapped error title: the message first, never a sideways-scrolling blob. */
+export function errorTitle(error: unknown): string {
+	if (typeof error === 'string') return error;
+	if (error !== null && typeof error === 'object') {
+		const record = error as Record<string, unknown>;
+		if (typeof record.message === 'string' && record.message) return record.message;
+		if (typeof record.code === 'string' && record.code) return record.code;
+	}
+	return m.executions_run_failed();
+}
+
+/** The rest of the error record, when it carries more than the title. */
+export function errorDetail(error: unknown): string | null {
+	if (error === null || typeof error !== 'object' || Array.isArray(error)) return null;
+	const record = error as Record<string, unknown>;
+	const extras = Object.entries(record).filter(([key, value]) => key !== 'message' && typeof value !== 'object' && value !== undefined && value !== null && String(value) !== '');
+	if (extras.length === 0) return null;
+	return extras.map(([key, value]) => `${key}: ${String(value)}`).join(' · ');
+}
+
 /**
  * What a waiting execution offers its reader.
  *
@@ -508,14 +538,19 @@ export function runStateLabel(view: NodeRunView): string {
 }
 
 /**
- * The line under a node's name that a badge has no room for: how often a loop
- * body ran, and when a timer wait resumes.
+ * The line under a node's name that a badge has no room for: why a success
+ * reads as a warning, how often a loop body ran, and when a timer wait
+ * resumes. The reason is here rather than only in the badge's tooltip, which
+ * a touch or keyboard user never sees.
  */
 export function runCaption(view: NodeRunView | null | undefined): string | null {
 	if (!view) return null;
 	if (view.status === 'waiting' && view.resumeAt) return m.executions_waiting_until({ time: formatTimestamp(view.resumeAt) });
-	if ((view.runs ?? 0) > 1) return m.canvas_run_count({ count: view.runs! });
-	return null;
+	const parts: string[] = [];
+	if (view.status === 'succeeded' && view.issue === 'tolerated') parts.push(m.canvas_run_issue_tolerated());
+	if (view.status === 'succeeded' && view.issue === 'empty') parts.push(m.canvas_run_issue_empty());
+	if ((view.runs ?? 0) > 1) parts.push(m.canvas_run_count({ count: view.runs! }));
+	return parts.length > 0 ? parts.join(', ') : null;
 }
 
 /** A node that keeps going past its own failure, as `onErrorMode` reads it (internal/engine/runner.go). */

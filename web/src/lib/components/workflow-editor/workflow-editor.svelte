@@ -122,6 +122,14 @@
 	import { createPortSettler } from '$lib/workflow-editor/port-settle';
 	import type { CanvasShortcut } from '$lib/workflow-editor/shortcuts';
 	import type { CanvasValidationIssue } from '$lib/workflow-editor/validation';
+	import { runOverlayViews } from '$lib/workflow-editor/event-stream.svelte';
+	import { nodeRunsByNode, preferredNodeRun } from '$lib/workflow-editor/execution';
+	import { createRunOverlay, setRunOverlay, syncRunViews } from '$lib/workflow-editor/run-overlay.svelte';
+	import { toast } from 'svelte-sonner';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
+	import { Toaster } from '$lib/components/ui/sonner';
 
 	import ActivationNotices from './activation-notices.svelte';
 	import CanvasChatPanel from './canvas-chat-panel.svelte';
@@ -131,7 +139,10 @@
 	import CanvasNode from './canvas-node.svelte';
 	import NodeContextMenu from './node-context-menu.svelte';
 	import NodePicker from './node-picker.svelte';
+	import NodeRunData from './node-run-data.svelte';
 	import PropertiesPanel from './properties-panel.svelte';
+	import RunIssuesToast from './run-issues-toast.svelte';
+	import RunSelector from './run-selector.svelte';
 	import VersionPanel from './version-panel.svelte';
 	import WorkflowSettingsDialog from './workflow-settings-dialog.svelte';
 	import WorkflowTitle from './workflow-title.svelte';
@@ -242,8 +253,8 @@
 	const ZOOM_KEYS = ['Meta', 'Control'];
 	/** ⌘ on a Mac, Ctrl everywhere else, in the shortcut overlay. */
 	const macKeys = isMacPlatform(globalThis.navigator);
-	// Registered under the built-in names so the replay canvas, which uses the
-	// same projection and registers nothing, keeps rendering plain edges.
+	// Registered under the built-in names, which is what the projection gives
+	// its edges; the replay canvas registers the same component.
 	// Typed as the library's own edge map: the component receives the built-in
 	// edge props plus `data`, which the canvas edge ignores.
 	const edgeTypes = { smoothstep: CanvasEdge, default: CanvasEdge } as unknown as EdgeTypes;
@@ -1518,6 +1529,127 @@
 		await runDraft();
 	}
 
+	/**
+	 * The run the canvas is showing (FEAT-ktasef).
+	 *
+	 * While a run is in flight its live events fold into the overlay the tiles
+	 * and wires read by key, so an event redraws only what it changed; when the
+	 * run ends the fetched trace replaces the feed, and its node runs are what
+	 * the inspector's "Last run" section shows. The fold is the replay's own
+	 * (`runOverlayViews`), so both canvases draw a run the same way. A host
+	 * that cannot stream never calls `onEvent`, and its canvas then shows the
+	 * finished run only.
+	 */
+	const runOverlay = createRunOverlay();
+	setRunOverlay(runOverlay);
+	let lastRun = $state.raw<ExecutionResource | null>(null);
+	// Plain, not state: nothing renders from these, the overlay does.
+	let runSession = 0;
+	let runFeed: ExecutionEvent[] = [];
+	let runGraph: Pick<Document, 'nodes' | 'connections'> = { nodes: [], connections: [] };
+	let runFrame = 0;
+
+	function drawRun(nodeRuns: ExecutionResource['nodeRuns'], events: ExecutionEvent[]) {
+		const views = runOverlayViews(runGraph, definitions, nodeRuns, events);
+		syncRunViews(runOverlay.nodes, views.nodes);
+		syncRunViews(runOverlay.edges, views.edges);
+	}
+
+	function clearRun() {
+		runSession += 1;
+		cancelAnimationFrame(runFrame);
+		runFrame = 0;
+		runFeed = [];
+		lastRun = null;
+		runOverlay.nodes.clear();
+		runOverlay.edges.clear();
+	}
+
+	// A previewed revision is another graph: the last run says nothing about it.
+	$effect(() => {
+		if (previewing) untrack(clearRun);
+	});
+
+	async function trackedRun(selection: RunSelection = {}): Promise<ExecutionResource | void> {
+		clearRun();
+		runRefused = false;
+		const session = runSession;
+		// A run starts from the saved revision, which is what `document` holds.
+		runGraph = document;
+		const onEvent = (event: ExecutionEvent) => {
+			selection.onEvent?.(event);
+			if (session !== runSession) return;
+			runFeed.push(event);
+			// A burst of events is one redraw, on the next frame.
+			runFrame ||= requestAnimationFrame(() => {
+				runFrame = 0;
+				if (session === runSession) drawRun(null, runFeed);
+			});
+		};
+		try {
+			const execution = await onRun({ ...selection, onEvent });
+			if (execution && session === runSession) {
+				cancelAnimationFrame(runFrame);
+				runFrame = 0;
+				lastRun = execution;
+				drawRun(execution.nodeRuns, []);
+			}
+			return execution;
+		} catch (error) {
+			// Execute answers a refusal in a toast; the Chat panel answers its
+			// own in the conversation, so a chat run does not get both.
+			if (session === runSession) void announceRefusal(!selection.onEvent);
+			throw error;
+		}
+	}
+
+	/**
+	 * A refused run answers in a toast as well as in the list under the
+	 * toolbar: each blocking diagnostic by node name and reason, and a click
+	 * opens that node. The host records the issues as it rethrows, so they are
+	 * read a tick later.
+	 */
+	let refusalToast: string | number | undefined;
+	// The issues list says why the run was refused, so the strip under it
+	// does not repeat a bare "workflow validation failed".
+	let runRefused = $state(false);
+	async function announceRefusal(withToast: boolean) {
+		await tick();
+		const blocking = hostIssues;
+		if (blocking.length === 0) return;
+		runRefused = true;
+		if (!withToast) return;
+		toast.dismiss(refusalToast);
+		refusalToast = toast.custom(RunIssuesToast, {
+			duration: 12_000,
+			componentProps: {
+				issues: blocking,
+				onFocus: (issue: CanvasValidationIssue) => {
+					focusValidationIssue(issue);
+					toast.dismiss(refusalToast);
+				},
+				onDismiss: () => toast.dismiss(refusalToast)
+			}
+		});
+	}
+
+	// The runs of the selected node in the last run, for the inspector.
+	const lastRunGroups = $derived(nodeRunsByNode(lastRun?.nodeRuns));
+	const selectedLastRuns = $derived(selectedNodeID ? (lastRunGroups.get(selectedNodeID) ?? []) : []);
+	// null = the run that decided the node; the selector pins another one
+	// until the selection or the run changes.
+	let lastRunPick = $state<number | null>(null);
+	$effect(() => {
+		void selectedNodeID;
+		void lastRun;
+		lastRunPick = null;
+	});
+	const lastRunIndex = $derived(
+		Math.min(lastRunPick ?? Math.max(0, selectedLastRuns.indexOf(preferredNodeRun(selectedLastRuns) ?? selectedLastRuns.at(-1)!)), selectedLastRuns.length - 1)
+	);
+	const selectedLastRun = $derived(selectedLastRuns[lastRunIndex] ?? null);
+	let lastRunOpen = $state(true);
+
 	async function run(): Promise<ExecutionResource | void> {
 		if (hideRun || dirty || running || previewing) return;
 		const intent = executeIntent(displayed.nodes ?? [], definitions, selectedNodeIDs);
@@ -1526,7 +1658,7 @@
 			return;
 		}
 		try {
-			return await onRun(intent.triggerNodeId ? { triggerNodeId: intent.triggerNodeId } : undefined);
+			return await trackedRun(intent.triggerNodeId ? { triggerNodeId: intent.triggerNodeId } : undefined);
 		} catch {
 			// The host records runError; Execute must not become an unhandled rejection.
 			return undefined;
@@ -1548,7 +1680,7 @@
 			await tick();
 			if (dirty) throw new Error(m.editor_chat_save_failed());
 		}
-		const execution = await onRun({ triggerNodeId: trigger.id, input: payload, onEvent });
+		const execution = await trackedRun({ triggerNodeId: trigger.id, input: payload, onEvent });
 		if (!execution) {
 			throw new Error(m.editor_chat_send_failed({ error: m.workflows_run_watch_stopped() }));
 		}
@@ -1567,6 +1699,30 @@
 </script>
 
 <svelte:window onkeydown={handleShortcut} />
+
+<!-- What the selected node recorded in the last run from this editor: the
+     execution page's own data view, under the node's parameters. -->
+{#snippet lastRunSection()}
+	{#if selectedNode && selectedLastRun}
+		<section data-testid="node-last-run" aria-label={m.editor_last_run_aria({ name: selectedNode.name })} class="flex max-h-[55%] min-h-0 shrink-0 flex-col border-t border-border">
+			<button type="button" class="flex h-7 w-full shrink-0 items-center gap-2 px-2 text-left text-xs font-medium hover:bg-muted" aria-expanded={lastRunOpen} onclick={() => (lastRunOpen = !lastRunOpen)}>
+				{#if lastRunOpen}<ChevronDown aria-hidden="true" class="size-3.5 text-muted-foreground" />{:else}<ChevronRight aria-hidden="true" class="size-3.5 text-muted-foreground" />{/if}
+				<span>{m.editor_last_run()}</span>
+				<StatusBadge status={selectedLastRun.status} />
+			</button>
+			{#if lastRunOpen}
+				<div class="min-h-0 space-y-3 overflow-y-auto px-2 pb-2">
+					{#if selectedLastRuns.length > 1}
+						<RunSelector name={selectedNode.name} index={lastRunIndex} total={selectedLastRuns.length} onSelect={(index) => (lastRunPick = index)} />
+					{/if}
+					<NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} />
+				</div>
+			{/if}
+		</section>
+	{/if}
+{/snippet}
+
+<Toaster position="bottom-center" />
 
 <section bind:this={editorSection} data-workflow-editor onpaste={onPaste} class="relative flex h-full min-h-0 flex-col bg-background" aria-label={m.editor_aria_label()}>
 	{#snippet workflowTitle()}
@@ -1690,18 +1846,18 @@
 			     issues for one node with the same code, and a duplicate key crashed
 			     the render (each_key_duplicate) rather than showing both. -->
 			{#each issues as issue, index (`${issue.code ?? ''}-${issue.nodeID ?? issue.connectionID ?? ''}-${index}`)}
-				<li><button type="button" class="w-full px-3 py-1 text-left text-xs text-destructive underline decoration-destructive/30 underline-offset-2 hover:decoration-destructive" onclick={() => focusValidationIssue(issue)}>{issue.message}{#if issue.nodeID} {m.editor_issue_node()}{:else if issue.connectionID} {m.editor_issue_connection()}{/if}</button></li>
+				<li><button type="button" class="w-full px-3 py-1 text-left text-xs text-destructive underline decoration-destructive/30 underline-offset-2 hover:decoration-destructive" onclick={() => focusValidationIssue(issue)}>{issue.message}{#if issue.nodeID}{' '}{m.editor_issue_node()}{:else if issue.connectionID}{' '}{m.editor_issue_connection()}{/if}</button></li>
 			{/each}
 		</ul>
 	{/if}
-	{#if runError}
+	{#if runError && !runRefused}
 		<p role="alert" class="shrink-0 border-b border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">
 			{m.editor_run_failed({ error: runError })}
 			{#if lastExecutionId}
 				<a class="ml-2 font-medium underline underline-offset-2" href={`/executions/${lastExecutionId}`}>{m.editor_view_execution()}</a>
 			{/if}
 		</p>
-	{:else if runMessage}
+	{:else if runMessage && !runRefused}
 		<p role="status" class="flex shrink-0 items-center gap-2 border-b border-success/25 bg-success/5 px-3 py-1 text-xs text-success">
 			<span>{runMessage}</span>
 			{#if lastExecutionId}
@@ -1909,6 +2065,7 @@
 					<div class="min-h-0 flex-1">
 						<PropertiesPanel node={selectedNode} definition={selectedDefinition} {credentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
 					</div>
+					{@render lastRunSection()}
 					{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
 						<p class="shrink-0 border-t border-border px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: selectedNode.typeVersion, resolved: selectedResolvedVersion })}</p>
 					{/if}
