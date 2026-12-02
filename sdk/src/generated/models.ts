@@ -1712,6 +1712,56 @@ export interface OtherEvent {
   workflowId?: string;
 }
 
+export interface OverviewActiveCount {
+  /** How many of them are active */
+  active: number;
+  total: number;
+}
+
+export interface OverviewCount {
+  total: number;
+}
+
+export interface OverviewFailure {
+  finishedAt?: string;
+  id: string;
+  startedAt: string;
+  trigger: string;
+  workflowId: string;
+  /** The workflow's current name. Absent when the workflow has since been deleted. */
+  workflowName?: string;
+}
+
+export interface OverviewExecutions {
+  cancelled: number;
+  failed: number;
+  /**
+     * The newest failed executions of the window, newest first, at most five
+     * @nullable
+     */
+  recentFailures: OverviewFailure[] | null;
+  /** Queued, running or cancelling: not finished yet */
+  running: number;
+  /** Start of the window: executions that started at or after this instant are counted */
+  since: string;
+  succeeded: number;
+  /** Every execution that started in the window, in any status */
+  total: number;
+  /** Paused on a wait, an approval or a form */
+  waiting: number;
+  /** Length of the window in hours */
+  windowHours: number;
+}
+
+export interface OverviewResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  credentials: OverviewCount;
+  executions: OverviewExecutions;
+  schedules: OverviewActiveCount;
+  workflows: OverviewActiveCount;
+}
+
 export interface PrincipalResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -1876,6 +1926,22 @@ export interface ScheduleBody {
   workflowId?: string;
 }
 
+export interface SchedulePreviewResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** The expression that was read, trimmed */
+  cron: string;
+  /** The expression in plain words, in the requested locale. It names no zone: timezone does. */
+  description: string;
+  /**
+     * The next times the schedule would fire, soonest first, as instants in UTC
+     * @nullable
+     */
+  nextRuns: string[] | null;
+  /** The IANA zone the expression is read in: the one its TZ= prefix names, or UTC */
+  timezone: string;
+}
+
 export interface ScheduleResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -1888,6 +1954,16 @@ export interface ScheduleResource {
   nodeId?: string;
   updatedAt: string;
   workflowId: string;
+}
+
+export interface ScheduleTimezonesResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /**
+     * IANA zone names this server can load, UTC first and the rest in alphabetical order. Any of them may follow TZ= in a cron expression.
+     * @nullable
+     */
+  timezones: string[] | null;
 }
 
 export interface SetUserPasswordInputBody {
@@ -2627,6 +2703,31 @@ limit?: number;
  */
 cursor?: string;
 };
+
+export type PreviewScheduleParams = {
+/**
+ * Cron expression to read, as create-schedule takes it: five fields, or six with a leading seconds field, optionally after a TZ=Area/City prefix
+ */
+cron: string;
+/**
+ * Language of the description
+ */
+locale?: PreviewScheduleLocale;
+/**
+ * How many upcoming fire times to return
+ * @minimum 1
+ * @maximum 10
+ */
+count?: number;
+};
+
+export type PreviewScheduleLocale = typeof PreviewScheduleLocale[keyof typeof PreviewScheduleLocale];
+
+
+export const PreviewScheduleLocale = {
+  en: 'en',
+  id: 'id',
+} as const;
 
 export type ListWorkflowsParams = {
 /**
@@ -5347,6 +5448,57 @@ export const listNotificationDeliveries = async (params?: ListNotificationDelive
 
 
 
+export type getOverviewResponse200 = {
+  data: OverviewResource
+  status: 200
+}
+
+export type getOverviewResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getOverviewResponseSuccess = (getOverviewResponse200) & {
+  headers: Headers;
+};
+export type getOverviewResponseError = (getOverviewResponseDefault) & {
+  headers: Headers;
+};
+
+export type getOverviewResponse = (getOverviewResponseSuccess | getOverviewResponseError)
+
+export const getGetOverviewUrl = () => {
+
+
+
+
+  return `/api/v1/overview`
+}
+
+/**
+ * Returns the tenant's counts in one request: workflows and schedules with how many are active, credentials, and the executions that started in the last 24 hours by outcome, with the five newest failures. The counts are aggregates over the caller's tenant only. The execution figures cover a fixed window so the request costs the same however long the instance has been running.
+ * @summary Get the workspace overview
+ */
+export const getOverview = async ( options?: RequestInit): Promise<getOverviewResponse> => {
+
+  const res = await fetch(getGetOverviewUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getOverviewResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getOverviewResponse
+}
+
+
+
 export type getReadyResponse200 = {
   data: ReadyOutputBody
   status: 200
@@ -5514,6 +5666,115 @@ const res = await fetch(getCreateScheduleUrl(),
 
   const data: createScheduleResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as createScheduleResponse
+}
+
+
+
+export type previewScheduleResponse200 = {
+  data: SchedulePreviewResource
+  status: 200
+}
+
+export type previewScheduleResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type previewScheduleResponseSuccess = (previewScheduleResponse200) & {
+  headers: Headers;
+};
+export type previewScheduleResponseError = (previewScheduleResponseDefault) & {
+  headers: Headers;
+};
+
+export type previewScheduleResponse = (previewScheduleResponseSuccess | previewScheduleResponseError)
+
+export const getPreviewScheduleUrl = (params: PreviewScheduleParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/schedules/preview?${stringifiedParams}` : `/api/v1/schedules/preview`
+}
+
+/**
+ * Reads a cron expression the way the scheduler will, without storing anything: the zone it is read in, the expression in plain words, and the next times it would fire. The times come from the same calculation that advances a stored schedule. An expression create-schedule would refuse is refused here with the same 422, located on `cron`.
+ * @summary Preview a cron expression
+ */
+export const previewSchedule = async (params: PreviewScheduleParams, options?: RequestInit): Promise<previewScheduleResponse> => {
+
+  const res = await fetch(getPreviewScheduleUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: previewScheduleResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as previewScheduleResponse
+}
+
+
+
+export type listScheduleTimezonesResponse200 = {
+  data: ScheduleTimezonesResource
+  status: 200
+}
+
+export type listScheduleTimezonesResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listScheduleTimezonesResponseSuccess = (listScheduleTimezonesResponse200) & {
+  headers: Headers;
+};
+export type listScheduleTimezonesResponseError = (listScheduleTimezonesResponseDefault) & {
+  headers: Headers;
+};
+
+export type listScheduleTimezonesResponse = (listScheduleTimezonesResponseSuccess | listScheduleTimezonesResponseError)
+
+export const getListScheduleTimezonesUrl = () => {
+
+
+
+
+  return `/api/v1/schedules/timezones`
+}
+
+/**
+ * Returns the IANA zones this server can read a schedule in, from the zone database of the host it runs on. A host without one answers UTC alone.
+ * @summary List schedule timezones
+ */
+export const listScheduleTimezones = async ( options?: RequestInit): Promise<listScheduleTimezonesResponse> => {
+
+  const res = await fetch(getListScheduleTimezonesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listScheduleTimezonesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listScheduleTimezonesResponse
 }
 
 

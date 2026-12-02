@@ -623,6 +623,33 @@ updateSchedule(scheduleId: string, schedule: ScheduleBody, signal?: AbortSignal)
 deleteSchedule(scheduleId: string, signal?: AbortSignal): Promise<void>
 ```
 
+#### `previewSchedule`
+
+```ts
+previewSchedule(params: PreviewScheduleParams, signal?: AbortSignal): Promise<SchedulePreviewResource>
+```
+
+Reads a cron expression the way the scheduler will, without storing anything: its zone, its plain-language description and its next fire times.
+
+#### `listScheduleTimezones`
+
+```ts
+listScheduleTimezones(signal?: AbortSignal): Promise<ScheduleTimezonesResource>
+```
+
+The IANA zones a `TZ=` prefix may name on this instance, UTC first.
+
+
+### Overview
+
+#### `getOverview`
+
+```ts
+getOverview(signal?: AbortSignal): Promise<OverviewResource>
+```
+
+The tenant in counts: workflows and schedules with how many are active, credentials, and the last 24 hours of executions by outcome with the five newest failures.
+
 
 ### Variables
 

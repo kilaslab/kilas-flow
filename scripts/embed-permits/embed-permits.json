@@ -1556,6 +1556,47 @@
       },
       "requires": "workflow:read"
     },
+    "get-overview": {
+      "method": "GET",
+      "path": "/api/v1/overview",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read the workspace overview."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read the workspace overview."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read the workspace overview."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read the workspace overview."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read the workspace overview."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read the workspace overview."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read the workspace overview."
+        }
+      }
+    },
     "get-ready": {
       "method": "GET",
       "path": "/api/v1/ready",
@@ -2188,6 +2229,47 @@
         }
       }
     },
+    "list-schedule-timezones": {
+      "method": "GET",
+      "path": "/api/v1/schedules/timezones",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        }
+      }
+    },
     "list-schedules": {
       "method": "GET",
       "path": "/api/v1/schedules",
@@ -2635,6 +2717,47 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
+        }
+      }
+    },
+    "preview-schedule": {
+      "method": "GET",
+      "path": "/api/v1/schedules/preview",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
         }
       }
     },

@@ -59,8 +59,12 @@ import type {
 	PublishEventResult,
 	ReadyOutputBody,
 	RowListOutputBody,
+	OverviewResource,
+	PreviewScheduleParams,
 	ScheduleBody,
+	SchedulePreviewResource,
 	ScheduleResource,
+	ScheduleTimezonesResource,
 	SetUserPasswordInputBody,
 	StreamTicketResource,
 	TenantDeletionResource,
@@ -934,6 +938,31 @@ export class KilasFlowClient {
 
 	deleteSchedule(scheduleId: string, signal?: AbortSignal): Promise<void> {
 		return this.#transport.request('DELETE', `/schedules/${encodeURIComponent(scheduleId)}`, { signal });
+	}
+
+	/**
+	 * Reads a cron expression the way the scheduler will, without storing
+	 * anything: its zone, its plain-language description and its next fire
+	 * times. An expression `createSchedule` would refuse is refused with 422.
+	 */
+	previewSchedule(params: PreviewScheduleParams, signal?: AbortSignal): Promise<SchedulePreviewResource> {
+		return this.#transport.request('GET', '/schedules/preview', { query: { ...params }, signal });
+	}
+
+	/** The IANA zones a `TZ=` prefix may name on this instance, UTC first. */
+	listScheduleTimezones(signal?: AbortSignal): Promise<ScheduleTimezonesResource> {
+		return this.#transport.request('GET', '/schedules/timezones', { signal });
+	}
+
+	// --- Overview ----------------------------------------------------------------
+
+	/**
+	 * The tenant in counts: workflows and schedules with how many are active,
+	 * credentials, and the last 24 hours of executions by outcome with the five
+	 * newest failures.
+	 */
+	getOverview(signal?: AbortSignal): Promise<OverviewResource> {
+		return this.#transport.request('GET', '/overview', { signal });
 	}
 
 	// --- Variables ---------------------------------------------------------------

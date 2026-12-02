@@ -70,6 +70,9 @@ type Deps struct {
 	// Variables is the tenant's `$vars` store. A nil store disables the
 	// endpoints.
 	Variables repository.VariableRepository
+	// Overview reads the dashboard summary. A nil store answers the endpoint
+	// with 503.
+	Overview repository.OverviewRepository
 	// NotificationLog is the tenant's outbound notification delivery log. A
 	// nil log answers the endpoint with 503.
 	NotificationLog handlers.DeliveryLog

@@ -1079,6 +1079,7 @@ func run(args []string) error {
 		Datastores:      datastoreEngine,
 		Schedules:       schedules,
 		Variables:       variables,
+		Overview:        repository.NewOverviewStore(db.DB),
 		NotificationLog: outbox,
 		Webhook:         webhookHandler,
 		Credentials:     credentialsRepo,

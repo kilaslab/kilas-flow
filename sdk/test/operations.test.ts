@@ -150,11 +150,17 @@ describe('schedules', () => {
 		await sdk.createSchedule(schedule);
 		await sdk.updateSchedule('sched-1', schedule);
 		await sdk.deleteSchedule('sched-1');
+		await sdk.previewSchedule({ cron: 'TZ=Asia/Jakarta 0 9 * * 1-5', locale: 'id' });
+		await sdk.listScheduleTimezones();
+		await sdk.getOverview();
 
 		expect(calls.map((call) => `${call.init.method} ${pathOf(call)}`)).toEqual([
 			'POST /api/v1/schedules',
 			'PUT /api/v1/schedules/sched-1',
-			'DELETE /api/v1/schedules/sched-1'
+			'DELETE /api/v1/schedules/sched-1',
+			'GET /api/v1/schedules/preview?cron=TZ%3DAsia%2FJakarta+0+9+*+*+1-5&locale=id',
+			'GET /api/v1/schedules/timezones',
+			'GET /api/v1/overview'
 		]);
 	});
 
