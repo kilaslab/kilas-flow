@@ -116,6 +116,10 @@ the type:
 | `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api` | the Google API and sign-in hosts |
 | `telegramApi` | the host of the credential's own **Base URL** — `api.telegram.org` by default, or your local Bot API server |
 | `wahaApi` | the host of the credential's own **Base URL** |
+| `slackApi` | `slack.com` only |
+| `discordBotApi` | `discord.com` only |
+| `discordWebhookApi` | `discord.com` and `discordapp.com` |
+| `whatsAppApi` | `graph.facebook.com` only |
 | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, and any pack type with no default | any host |
 
 A type whose service lives at one address declares it, and an empty list on that
@@ -353,6 +357,15 @@ Test off one it cannot probe. An optional field left empty is probed at its
 declared default, so a Telegram credential with no Base URL tests against
 `api.telegram.org`.
 
+The chat types are probed with a call that reads and sends nothing: `slackApi`
+with `POST https://slack.com/api/auth.test`, `discordBotApi` with
+`GET https://discord.com/api/v10/users/@me`, `whatsAppApi` with a read of the
+business account's phone numbers on the Graph API, and `discordWebhookApi` by
+reading the webhook back. Slack answers `200` to a revoked token and reports it
+in the body, so that test reads Slack's `ok` field and fails when it is not
+true. `whatsAppTriggerApi` has no test: it checks requests arriving at the
+WhatsApp Trigger and is never sent anywhere.
+
 The tests that exist are chosen carefully. OpenRouter is probed at `/key` rather
 than `/models`, because OpenRouter serves its model catalogue unauthenticated —
 so `/models` answers 200 for a key that is expired or revoked, and the test would
@@ -394,7 +407,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-21 credential types ship.
+26 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -418,6 +431,11 @@ those are not in this table.
 | `redis` | Redis connections from a workflow — host, port, database number, an optional user and password, and TLS; its test is a login and a `PING`, and the host goes through the same outbound guard as a database host |
 | `telegramApi` | Telegram Bot API |
 | `wahaApi` | WAHA |
+| `slackApi` | Slack: a bot token for the Slack node, and the app's signing secret, which the Slack Trigger checks every request against |
+| `discordBotApi` | Discord, as a bot: the application's bot token |
+| `discordWebhookApi` | Discord, through one channel's webhook: the webhook URL, which is the whole secret |
+| `whatsAppApi` | WhatsApp Business Cloud: a Meta access token and the business account ID |
+| `whatsAppTriggerApi` | the WhatsApp Trigger's checks on Meta's requests: the app secret that signs each delivery and the verify token of the callback handshake; never sent anywhere, so it has no test |
 | `openAiApi` | OpenAI |
 | `googleGeminiApi` | Google Gemini (the OpenAI-compatible `generativelanguage.googleapis.com/v1beta/openai` endpoint) |
 | `openRouterApi` | OpenRouter |

@@ -429,6 +429,8 @@ func RegisterTriggerKinds(registry *webhook.Registry) error {
 		WebhookNodeType:         {Shape: webhook.ShapeN8NCore},
 		FormTriggerNodeType:     FormTriggerKind(),
 		TelegramTriggerNodeType: TelegramTriggerKind(),
+		SlackTriggerNodeType:    SlackTriggerKind(),
+		WhatsAppTriggerNodeType: WhatsAppTriggerKind(),
 	} {
 		if err := registry.Register(nodeType, kind); err != nil {
 			return err

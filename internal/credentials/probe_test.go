@@ -9,6 +9,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -177,5 +178,134 @@ func TestAnOpenAICredentialProbesModelsUnderItsBaseURL(t *testing.T) {
 	if _, err := credentials.RunTest(context.Background(), openAI, record, fields, endpointPolicy(t, server.URL)); err != nil {
 		t.Fatalf("RunTest() = %v (path %q, auth %q), want the compatible endpoint's /models to answer",
 			err, recorder.path, recorder.auth)
+	}
+}
+
+// probeAt is a credential type's own probe aimed at a stand-in: the
+// descriptor is the registered one, and only the address is replaced, because
+// the chat-ops types probe a fixed vendor host no test may reach.
+func probeAt(t *testing.T, typeID, serverURL string) credentials.Type {
+	t.Helper()
+	credentialType, found := credentials.Default().Get(typeID)
+	if !found || credentialType.Test == nil {
+		t.Fatalf("%s declares no probe", typeID)
+	}
+	fixed, err := url.Parse(credentialType.Test.URL)
+	if err != nil {
+		t.Fatalf("%s probe URL: %v", typeID, err)
+	}
+	credentialType.Test.URL = serverURL + fixed.Path
+	return credentialType
+}
+
+// FEAT-wzfz3d: Slack answers 200 to auth.test for a revoked token and says so
+// in the body, so the probe reads `ok` instead of trusting the status.
+func TestASlackCredentialProbeReadsSlacksOwnVerdict(t *testing.T) {
+	t.Parallel()
+	slack, _ := credentials.Default().Get("slackApi")
+	if slack.Test == nil || slack.Test.URL != "https://slack.com/api/auth.test" || slack.Test.ExpectJSONTrue != "ok" {
+		t.Fatalf("slackApi probe = %#v, want auth.test judged by its ok field", slack.Test)
+	}
+
+	var mu sync.Mutex
+	var method, path, authorization string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		method, path, authorization = r.Method, r.URL.Path, r.Header.Get("Authorization")
+		mu.Unlock()
+		if r.Header.Get("Authorization") == "Bearer xoxb-good" {
+			_, _ = w.Write([]byte(`{"ok":true,"team":"Acme"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":false,"error":"invalid_auth"}`))
+	}))
+	t.Cleanup(server.Close)
+	probe := probeAt(t, "slackApi", server.URL)
+	host := []string{strings.Split(endpointOf(t, server.URL), ":")[0]}
+
+	good := map[string]string{"accessToken": "xoxb-good"}
+	if _, err := credentials.RunTest(context.Background(), probe,
+		credentials.Record{Type: "slackApi", Fields: good, AllowedDomains: host}, good, endpointPolicy(t, server.URL)); err != nil {
+		t.Fatalf("RunTest() = %v, want a working token to pass", err)
+	}
+	mu.Lock()
+	if method != http.MethodPost || path != "/api/auth.test" || authorization != "Bearer xoxb-good" {
+		t.Errorf("probe sent %s %s with %q, want POST /api/auth.test with the bearer token", method, path, authorization)
+	}
+	mu.Unlock()
+
+	revoked := map[string]string{"accessToken": "xoxb-revoked"}
+	_, err := credentials.RunTest(context.Background(), probe,
+		credentials.Record{Type: "slackApi", Fields: revoked, AllowedDomains: host}, revoked, endpointPolicy(t, server.URL))
+	if err == nil || !strings.Contains(err.Error(), "did not accept") {
+		t.Fatalf("RunTest() with a revoked token = %v, want a failure although Slack answered 200", err)
+	}
+	if strings.Contains(err.Error(), "xoxb-revoked") {
+		t.Errorf("the failure carries the token: %v", err)
+	}
+
+	// With no domains of its own the credential keeps its type's scope, so
+	// the probe will not carry the token to any other host.
+	if _, err := credentials.RunTest(context.Background(), probe,
+		credentials.Record{Type: "slackApi", Fields: good}, good, endpointPolicy(t, server.URL)); err == nil ||
+		!strings.Contains(err.Error(), "not allowed to reach") {
+		t.Fatalf("RunTest() outside slack.com = %v, want the default scope to refuse it", err)
+	}
+}
+
+func TestTheDiscordAndWhatsAppCredentialsProbeAReadOnlyCall(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		typeID   string
+		fixed    string
+		fields   map[string]string
+		wantPath string
+		wantAuth string
+	}{
+		{"discordBotApi", "https://discord.com/api/v10/users/@me", map[string]string{"botToken": "bot-1"}, "/api/v10/users/@me", "Bot bot-1"},
+		{"whatsAppApi", "https://graph.facebook.com/v21.0/{{ businessAccountId }}/phone_numbers",
+			map[string]string{"accessToken": "meta-1", "businessAccountId": "1029"}, "/v21.0/1029/phone_numbers", "Bearer meta-1"},
+	} {
+		t.Run(test.typeID, func(t *testing.T) {
+			t.Parallel()
+			registered, _ := credentials.Default().Get(test.typeID)
+			if registered.Test == nil || registered.Test.URL != test.fixed {
+				t.Fatalf("%s probe = %#v, want %s", test.typeID, registered.Test, test.fixed)
+			}
+			recorder := &probeRecorder{}
+			server := recorder.server(t, test.wantPath, test.wantAuth)
+			probe := registered
+			probe.Test.URL = strings.Replace(test.fixed, test.fixed[:strings.Index(test.fixed[8:], "/")+8], server.URL, 1)
+			record := credentials.Record{Type: test.typeID, Fields: test.fields, AllowedDomains: []string{strings.Split(endpointOf(t, server.URL), ":")[0]}}
+
+			if _, err := credentials.RunTest(context.Background(), probe, record, test.fields, endpointPolicy(t, server.URL)); err != nil {
+				t.Fatalf("RunTest() = %v (path %q, auth %q), want the probe to pass", err, recorder.path, recorder.auth)
+			}
+			wrong := map[string]string{}
+			for key, value := range test.fields {
+				wrong[key] = value
+			}
+			for _, secret := range registered.Secrets {
+				wrong[secret] = "revoked"
+			}
+			if _, err := credentials.RunTest(context.Background(), probe,
+				credentials.Record{Type: test.typeID, Fields: wrong, AllowedDomains: record.AllowedDomains}, wrong, endpointPolicy(t, server.URL)); err == nil ||
+				!strings.Contains(err.Error(), "401") {
+				t.Fatalf("RunTest() with a revoked token = %v, want the 401 reported", err)
+			}
+		})
+	}
+}
+
+// The trigger's credential verifies requests arriving here. It is never sent
+// anywhere, so it has no probe to run and no host to be pointed at.
+func TestTheWhatsAppTriggerCredentialIsNeverSentOut(t *testing.T) {
+	t.Parallel()
+	trigger, found := credentials.Default().Get("whatsAppTriggerApi")
+	if !found {
+		t.Fatal("whatsAppTriggerApi is not registered")
+	}
+	if trigger.Test != nil || trigger.Authenticate != nil || !trigger.NeverSentOverHTTP {
+		t.Errorf("whatsAppTriggerApi = %#v, want no probe, no placement, and never sent over HTTP", trigger)
 	}
 }

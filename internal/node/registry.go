@@ -241,6 +241,12 @@ type WebhookDeclaration struct {
 	// Method is the fixed method for a trigger that does not offer a choice —
 	// a Telegram bot always receives POST.
 	Method string `json:"method,omitempty"`
+	// HandshakeMethod is a second fixed method, bound beside Method, for a
+	// sender that checks the endpoint with one method and delivers with
+	// another: Meta verifies a callback URL with GET and posts events to it.
+	// It is not part of the catalogue document, because the editor has nothing
+	// to show for it: the address a person copies is the same.
+	HandshakeMethod string `json:"-"`
 	// StaticPath binds a node with no path parameter at all, which is what a
 	// trigger whose route is entirely minted needs.
 	StaticPath string `json:"staticPath,omitempty"`

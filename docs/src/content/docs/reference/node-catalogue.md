@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **92 distinct node types** across **99 type-and-version pairs**: 88 types (93 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **97 distinct node types** across **104 type-and-version pairs**: 93 types (98 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -34,6 +34,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.datastore`](#kilasflowdatastore) | Data table | 1 | Datastore | builtin | — |
 | [`kilasflow.datastoreTool`](#kilasflowdatastoretool) | Data table Tool | 1 | AI | builtin | — |
 | [`kilasflow.dateTime`](#kilasflowdatetime) | Date & Time | 1 | Transform | builtin | — |
+| [`kilasflow.discord`](#kilasflowdiscord) | Discord | 2 | Communication | builtin | — |
 | [`kilasflow.documentLoader`](#kilasflowdocumentloader) | Default Data Loader | 1 | AI | builtin | — |
 | [`kilasflow.editImage`](#kilasfloweditimage) | Edit Image | 1 | Transform | builtin | — |
 | [`kilasflow.emailReadImap`](#kilasflowemailreadimap) | Email Trigger (IMAP) | 1 | Triggers | builtin | — |
@@ -87,6 +88,8 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.schedule`](#kilasflowschedule) | Schedule | 1 | Triggers | builtin | `n8n-nodes-base.scheduleTrigger`, `n8n-nodes-base.cron`, `n8n-nodes-base.interval` |
 | [`kilasflow.sentimentAnalysis`](#kilasflowsentimentanalysis) | Sentiment Analysis | 1 | AI | builtin | — |
 | [`kilasflow.set`](#kilasflowset) | Set | 1 | Core | builtin | `n8n-nodes-base.set` |
+| [`kilasflow.slack`](#kilasflowslack) | Slack | 2 | Communication | builtin | — |
+| [`kilasflow.slackTrigger`](#kilasflowslacktrigger) | Slack Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.sort`](#kilasflowsort) | Sort | 1 | Transform | builtin | — |
 | [`kilasflow.splitOut`](#kilasflowsplitout) | Split Out | 1 | Transform | builtin | — |
 | [`kilasflow.sqlite`](#kilasflowsqlite) | SQLite | 1 | Database | builtin | — |
@@ -103,6 +106,8 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.vectorStoreTool`](#kilasflowvectorstoretool) | Vector Store Tool | 1 | AI | builtin | — |
 | [`kilasflow.wait`](#kilasflowwait) | Wait | 1 | Flow | builtin | — |
 | [`kilasflow.webhook`](#kilasflowwebhook) | Webhook | 1 | Triggers | builtin | `n8n-nodes-base.webhook` |
+| [`kilasflow.whatsApp`](#kilasflowwhatsapp) | WhatsApp Business Cloud | 1 | Communication | builtin | — |
+| [`kilasflow.whatsAppTrigger`](#kilasflowwhatsapptrigger) | WhatsApp Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.workflowTool`](#kilasflowworkflowtool) | Workflow Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolWorkflow` |
 | [`kilasflow.xml`](#kilasflowxml) | XML | 1 | Transform | builtin | — |
 | [`pack.telegram`](#packtelegram) | Telegram | 1 | Messaging | pack | — |
@@ -546,6 +551,40 @@ Parameters:
 | `format` | string | no | `yyyy-MM-dd'T'HH:mm:ssZZ` | Luxon format tokens, which is what n8n writes: yyyy-MM-dd, cccc for the weekday, HH:mm for the time. Text inside single quotes is kept as written. |
 | `timezone` | string | no | `UTC` | IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an offset keeps the instant it names; only a date without one is read in this zone. |
 | `outputField` | string | no | `date` | Which field on the outgoing item the result is written to. |
+
+## kilasflow.discord
+
+Sends a Discord message, as a bot or through a channel webhook. Other Discord resources are not in this slice.
+
+| | |
+| --- | --- |
+| Display name | Discord |
+| Category | Communication (output) |
+| Versions | `2` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `discordBotApi` (required), `discordWebhookApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `authentication` | options | no | `botToken` | A bot can post to any channel it has been added to; a webhook posts to the one channel it was created in. Options: `botToken`, `webhook`. |
+| `resource` | options | no | `message` |  Options: `message`. |
+| `operation` | options | no | `send` | Send is the bot's operation; a webhook connection always sends through the webhook. Options: `send`, `sendLegacy`. |
+| `guildId` | resourceLocator | no | — | The server the channel is in. Kept for imported workflows; a channel ID is enough to send. Modes: `id`. |
+| `sendTo` | options | no | `channel` |  Options: `channel`, `user`. |
+| `channelId` | resourceLocator | no | — |  Modes: `id`, `url`. |
+| `userId` | resourceLocator | no | — | The member to message directly, when Send To is User. Modes: `id`. |
+| `content` | string | no | — | Up to 2000 characters. |
+| `options` | collection | no | — |  |
+| `options.tts` | boolean | no | `false` |  |
+| `options.flags` | multiOptions | no | — |  Options: `SUPPRESS_EMBEDS`, `SUPPRESS_NOTIFICATIONS`. |
+| `options.message_reference` | string | no | — | The ID of the message this one answers. Bot connection only. |
+| `options.username` | string | no | — | Post under this name. Webhook connection only. |
+| `options.avatar_url` | string | no | — | Post with this avatar. Webhook connection only. |
+| `embeds` | json | no | — | `{"values": [...]}`, each entry either an embed's fields (title, description, url, color, timestamp, author, image, thumbnail) or `{"inputMethod": "json", "json": {…}}` with a whole embed object. |
 
 ## kilasflow.documentLoader
 
@@ -2013,6 +2052,78 @@ Parameters:
 | `options.includeBinary` | boolean | no | `true` | Carry the incoming item's attachments through. |
 | `options.stripBinary` | boolean | no | `false` | Drop the incoming item's attachments. |
 
+## kilasflow.slack
+
+Posts and updates Slack messages and reads a channel's history. Other Slack resources are not in this slice.
+
+| | |
+| --- | --- |
+| Display name | Slack |
+| Category | Communication (output) |
+| Versions | `2` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `slackApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `resource` | options | no | `message` |  Options: `message`, `channel`. |
+| `operation` | options | no | `post` | Send and Update belong to the Message resource; History belongs to Channel. Options: `post`, `update`, `history`. |
+| `select` | options | no | `channel` |  Options: `channel`, `user`. |
+| `channelId` | resourceLocator | no | — | The channel to act on. The bot must be a member of it. Modes: `id`, `name`, `url`. |
+| `user` | resourceLocator | no | — | The member to message directly. Modes: `id`, `username`. |
+| `ts` | string | no | — | The timestamp of the message to update, as Slack returned it, for example 1663233118.856619. |
+| `messageType` | options | no | `text` |  Options: `text`, `block`, `attachment`. |
+| `text` | string | no | — | The message, in Slack's mrkdwn. With blocks or attachments it is the fallback shown in notifications. |
+| `blocksUi` | json | no | — | Block Kit JSON: either a list of blocks or an object with a `blocks` list, as Slack's Block Kit Builder writes it. |
+| `attachments` | json | no | — | A list of Slack attachment objects. |
+| `otherOptions` | collection | no | — |  |
+| `otherOptions.thread_ts` | json | no | — | `{"replyValues": {"thread_ts": "…", "reply_broadcast": false}}`: the timestamp of the message to reply to, and whether the reply is also shown in the channel. |
+| `otherOptions.mrkdwn` | boolean | no | `true` |  |
+| `otherOptions.link_names` | boolean | no | `false` |  |
+| `otherOptions.unfurl_links` | boolean | no | `false` |  |
+| `otherOptions.unfurl_media` | boolean | no | `true` |  |
+| `otherOptions.sendAsUser` | string | no | — | Post under this name. It needs the chat:write.customize scope. |
+| `otherOptions.botProfile` | json | no | — | `{"imageValues": {"profilePhotoType": "emoji", "icon_emoji": ":robot_face:"}}` or the same with `"image"` and an `icon_url`. |
+| `updateFields` | collection | no | — |  |
+| `updateFields.link_names` | boolean | no | `false` |  |
+| `updateFields.parse` | options | no | `none` |  Options: `none`, `full`. |
+| `returnAll` | boolean | no | `false` |  |
+| `limit` | number | no | `100` | How many messages to return, newest first. |
+| `filters` | collection | no | — |  |
+| `filters.inclusive` | boolean | no | `false` | Include messages whose timestamp equals Latest or Oldest. |
+| `filters.latest` | string | no | — | Only messages up to this moment: a date and time, or a Slack timestamp. |
+| `filters.oldest` | string | no | — | Only messages from this moment on: a date and time, or a Slack timestamp. |
+
+## kilasflow.slackTrigger
+
+Starts a workflow when Slack's Events API delivers an event. Every request is checked against the app's signing secret.
+
+| | |
+| --- | --- |
+| Display name | Slack Trigger |
+| Category | Triggers (trigger) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `main` (main) |
+| Credentials | `slackApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `path` | string | yes | — | A label for this endpoint. The public URL uses an opaque route minted on activation. |
+| `setup` | notice | no | — | Activate the workflow, then paste its webhook URL into your Slack app's Event Subscriptions page as the Request URL and subscribe the app to the bot events you want. The credential needs the app's Signing Secret: without it every request is refused. |
+| `trigger` | multiOptions | yes | `["message"]` | Which events start the workflow. Slack only delivers the events the app is subscribed to. Options: `any_event`, `app_mention`, `file_public`, `file_share`, `message`, `channel_created`, `team_join`, `reaction_added`. |
+| `watchWorkspace` | boolean | no | `false` | Act on events from every channel the app can see. Off, only the channel below is watched. |
+| `channelId` | resourceLocator | no | — | The channel to act on. The bot must be a member of it. Modes: `id`, `name`, `url`. |
+| `options` | collection | no | — |  |
+| `options.userIds` | string | no | — | Comma-separated member IDs. An event from any of them is answered and ignored, without starting a run. |
+
 ## kilasflow.sort
 
 Reorders items by one or more fields, with a JavaScript comparator, or at random.
@@ -2424,6 +2535,65 @@ Parameters:
 | `options.ignoreBots` | boolean | no | `false` | Deliveries whose User-Agent names a crawler are acknowledged and not run. |
 | `options.rawBody` | boolean | no | `false` | Send the acknowledgement with the body exactly as configured rather than as JSON. |
 | `triggerFilter` | conditions | no | — | Conditions checked against the trigger item before a run is queued. An event that does not match is acknowledged and dropped without creating an execution. Leave empty to run for every event. |
+
+## kilasflow.whatsApp
+
+Sends WhatsApp messages through Meta's Cloud API: text, media by link or ID, a location, or an approved template with text variables. Media upload and Send and Wait are not in this slice.
+
+| | |
+| --- | --- |
+| Display name | WhatsApp Business Cloud |
+| Category | Communication (output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `whatsAppApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `resource` | options | no | `message` |  Options: `message`. |
+| `operation` | options | no | `sendTemplate` | A template can start a conversation; a free-form message is only delivered inside the 24 hours after the recipient last wrote. Options: `send`, `sendTemplate`. |
+| `phoneNumberId` | string | yes | — | The Phone number ID from the app's WhatsApp, API Setup page. It is an ID, not the phone number itself. |
+| `recipientPhoneNumber` | string | yes | — | With the country code, for example +62 812 3456 789. Spaces, dashes, brackets and the plus sign are removed before sending. |
+| `messageType` | options | no | `text` |  Options: `text`, `image`, `video`, `audio`, `document`, `location`. |
+| `textBody` | string | no | — |  |
+| `mediaPath` | options | no | `useMediaLink` |  Options: `useMediaLink`, `useMediaId`. |
+| `mediaLink` | string | no | — | A public HTTPS address Meta can fetch the media from. |
+| `mediaId` | string | no | — | The ID of media already uploaded to WhatsApp. |
+| `latitude` | number | no | — |  |
+| `longitude` | number | no | — |  |
+| `template` | string | no | — | An approved template's name and language code, joined by a bar: hello_world\|en_US. |
+| `components` | json | no | — | The template's variables, as `{"component": [{"type": "body", "bodyParameters": {"parameter": [{"type": "text", "text": "…"}]}}]}`. Body and header components with text parameters, and a header image by link, are sent. |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.previewUrl` | boolean | no | `false` | Text messages only. |
+| `additionalFields.mediaCaption` | string | no | — | Image, video and document messages. |
+| `additionalFields.mediaFilename` | string | no | — | Document messages: the name the recipient sees. |
+| `additionalFields.nameAndAddress` | json | no | — | Location messages: `{"name": "…", "address": "…"}`. |
+
+## kilasflow.whatsAppTrigger
+
+Starts a workflow when Meta delivers a WhatsApp Business Account event. Every delivery is checked against the app secret.
+
+| | |
+| --- | --- |
+| Display name | WhatsApp Trigger |
+| Category | Triggers (trigger) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `main` (main) |
+| Credentials | `whatsAppTriggerApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `path` | string | yes | — | A label for this endpoint. The public URL uses an opaque route minted on activation. |
+| `setup` | notice | no | — | Activate the workflow, then enter its webhook URL as the Callback URL in the Meta app's WhatsApp configuration, with the credential's verify token, and subscribe to the fields you want. This server does not register the subscription for you. |
+| `updates` | multiOptions | yes | `["messages"]` | Which webhook fields start the workflow. Meta only delivers the fields the app is subscribed to. Options: `account_review_update`, `account_update`, `business_capability_update`, `message_template_quality_update`, `message_template_status_update`, `messages`, `phone_number_name_update`, `phone_number_quality_update`, `security`, `template_category_update`. |
 
 ## kilasflow.workflowTool
 

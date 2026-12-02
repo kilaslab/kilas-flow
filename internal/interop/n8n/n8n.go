@@ -723,6 +723,41 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.redis", kilasType: RedisNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: packToKilas, toN8N: packToN8N,
 	},
+	// The chat-ops nodes (FEAT-wzfz3d). The native nodes read n8n's own
+	// parameter names, so the translators carry the parameters across as they
+	// are and only write down the defaults an export leaves out. What a native
+	// node does not implement never reaches it: a resource, an operation or an
+	// option outside its list makes the source node arrive as the unsupported
+	// placeholder, with the reason naming it, because a chat message sent
+	// differently from how it was written (publicly instead of to one person,
+	// without its attachment) is worse than one that is not sent.
+	{
+		n8nType: "n8n-nodes-base.slack", kilasType: SlackNodeType, kilasVersion: workflow.V(2),
+		// The version-2 implementation's versions. Version 1 has another
+		// parameter shape and is refused below.
+		exportTypeVersion: 2.3, publishedVersions: []float64{2, 2.1, 2.2, 2.3, 2.4, 2.5},
+		toKilas: slackToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedSlack,
+	},
+	{
+		n8nType: "n8n-nodes-base.slackTrigger", kilasType: SlackTriggerNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: slackTriggerToKilas, toN8N: packToN8N,
+	},
+	{
+		n8nType: "n8n-nodes-base.discord", kilasType: DiscordNodeType, kilasVersion: workflow.V(2),
+		exportTypeVersion: 2, publishedVersions: []float64{2},
+		toKilas: discordToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedDiscord,
+	},
+	{
+		n8nType: "n8n-nodes-base.whatsApp", kilasType: WhatsAppNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1, 1.1},
+		toKilas: whatsAppToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedWhatsApp,
+	},
+	{
+		n8nType: "n8n-nodes-base.whatsAppTrigger", kilasType: WhatsAppTriggerNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: whatsAppTriggerToKilas, toN8N: packToN8N,
+	},
 	// The RSS pair. Both nodes carry n8n's own keys, so the translators are
 	// thin; the read node's agent-tool form arrives through toolVariants,
 	// one line beside its entry in nodes.toolForms.

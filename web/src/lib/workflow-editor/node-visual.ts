@@ -32,6 +32,8 @@ import GitCompare from '@lucide/svelte/icons/git-compare';
 import Globe from '@lucide/svelte/icons/globe';
 import Group from '@lucide/svelte/icons/group';
 import HardDrive from '@lucide/svelte/icons/hard-drive';
+import Hash from '@lucide/svelte/icons/hash';
+import Headset from '@lucide/svelte/icons/headset';
 import ImageIcon from '@lucide/svelte/icons/image';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import Layers from '@lucide/svelte/icons/layers';
@@ -42,6 +44,7 @@ import Mail from '@lucide/svelte/icons/mail';
 import MemoryStick from '@lucide/svelte/icons/memory-stick';
 import Merge from '@lucide/svelte/icons/merge';
 import MessageCircle from '@lucide/svelte/icons/message-circle';
+import MessageCircleMore from '@lucide/svelte/icons/message-circle-more';
 import MessagesSquare from '@lucide/svelte/icons/messages-square';
 import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
 import OctagonAlert from '@lucide/svelte/icons/octagon-alert';
@@ -146,6 +149,8 @@ const GLYPHS: Record<string, Component> = {
 	globe: Globe,
 	group: Group,
 	'hard-drive': HardDrive,
+	hash: Hash,
+	headset: Headset,
 	image: ImageIcon,
 	'key-round': KeyRound,
 	layers: Layers,
@@ -153,6 +158,7 @@ const GLYPHS: Record<string, Component> = {
 	'list-end': ListEnd,
 	mail: Mail,
 	'message-circle': MessageCircle,
+	'message-circle-more': MessageCircleMore,
 	'messages-square': MessagesSquare,
 	'memory-stick': MemoryStick,
 	'mouse-pointer-click': MousePointerClick,

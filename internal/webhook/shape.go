@@ -228,6 +228,23 @@ type TriggerKind struct {
 	// Telegram to retry a message the user filtered out, or teach an attacker
 	// which chat ids a workflow watches.
 	Accept Filter
+	// Answer is optional. It lets a trigger answer a delivery itself, with no
+	// run: the endpoint check a sender makes before it delivers anything, such
+	// as Slack's `url_verification` challenge or Meta's `hub.challenge`.
+	//
+	// It runs after Verify and only when Verify passed, so a trigger whose
+	// handshake carries a secret checks that secret in Verify, like any other
+	// delivery, and Answer only writes the reply. Reporting false means the
+	// delivery is an ordinary one.
+	Answer func(Delivery) (Reply, bool)
+}
+
+// Reply is what a trigger answers a handshake with. A zero Status is 200 and
+// an empty ContentType is plain text, which is what both senders above read.
+type Reply struct {
+	Status      int
+	ContentType string
+	Body        []byte
 }
 
 // Filter reports whether a delivery is one the trigger asked for, and why not.

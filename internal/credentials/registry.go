@@ -83,6 +83,11 @@ type TestRequest struct {
 	// which for a probe that needs a scope an operator may have dropped is not a
 	// broken credential. A 401 stays a failure.
 	ForbiddenNote string `json:"forbiddenNote,omitempty"`
+	// ExpectJSONTrue names a top-level field of the JSON answer that must be
+	// true for the probe to pass. It is for a service that answers 200 to a
+	// refused credential and says so in the body, as Slack's Web API does with
+	// `ok`. Only that one verdict is read; the rest of the body is discarded.
+	ExpectJSONTrue string `json:"expectJsonTrue,omitempty"`
 }
 
 // Type is one registered credential type.
@@ -539,9 +544,10 @@ func RunTest(ctx context.Context, credentialType Type, record Record, fields map
 		return "", fmt.Errorf("the service could not be reached")
 	}
 	defer response.Body.Close()
-	// The body is drained and discarded rather than read: returning it would
-	// turn pass/fail into a general-purpose fetch.
-	_, _, _ = policy.ReadBody(response.Body)
+	// The body is drained and discarded rather than returned: returning it
+	// would turn pass/fail into a general-purpose fetch. The one thing read
+	// from it is the verdict field a type names, further down.
+	body, _, _ := policy.ReadBody(response.Body)
 
 	if response.StatusCode == http.StatusForbidden && credentialType.Test.ForbiddenNote != "" {
 		return credentialType.Test.ForbiddenNote, nil
@@ -552,6 +558,15 @@ func RunTest(ctx context.Context, credentialType Type, record Record, fields map
 	}
 	if response.StatusCode >= limit {
 		return "", fmt.Errorf("the service answered %d", response.StatusCode)
+	}
+	if field := credentialType.Test.ExpectJSONTrue; field != "" {
+		var answer map[string]any
+		if err := json.Unmarshal(body, &answer); err != nil {
+			return "", fmt.Errorf("the service answered %d with a body that is not the JSON this test reads", response.StatusCode)
+		}
+		if accepted, _ := answer[field].(bool); !accepted {
+			return "", fmt.Errorf("the service answered %d and did not accept the credential", response.StatusCode)
+		}
 	}
 	return fmt.Sprintf("the service answered %d", response.StatusCode), nil
 }

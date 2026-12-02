@@ -33,6 +33,13 @@ func TestAFixedHostCredentialIsConfinedToItsServiceByDefault(t *testing.T) {
 		{"gmail", credentials.Record{Type: credentials.GmailOAuthType}, "gmail.googleapis.com"},
 		{"google sheets", credentials.Record{Type: credentials.GoogleSheetsOAuthType}, "sheets.googleapis.com"},
 		{"google sheets trigger", credentials.Record{Type: credentials.GoogleSheetsTriggerOAuthType}, "sheets.googleapis.com"},
+		// The chat-ops tokens each have one home (FEAT-wzfz3d).
+		{"slack", credentials.Record{Type: "slackApi", Fields: map[string]string{"accessToken": "xoxb-1"}}, "slack.com"},
+		{"discord bot", credentials.Record{Type: "discordBotApi", Fields: map[string]string{"botToken": "t"}}, "discord.com"},
+		{"discord webhook", credentials.Record{Type: "discordWebhookApi", Fields: map[string]string{
+			"webhookUri": "https://discord.com/api/webhooks/1/t",
+		}}, "discord.com"},
+		{"whatsapp", credentials.Record{Type: "whatsAppApi", Fields: map[string]string{"accessToken": "t"}}, "graph.facebook.com"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -141,6 +148,7 @@ func TestUnscopedNamesTheCredentialsThatCouldBeSentAnywhere(t *testing.T) {
 		{"mysql", credentials.Record{Type: "mysql"}, false},
 		{"sqlite", credentials.Record{Type: "sqlite"}, false},
 		{"jwt", credentials.Record{Type: "jwtAuth"}, false},
+		{"whatsapp trigger", credentials.Record{Type: "whatsAppTriggerApi"}, false},
 		// A type this server does not know — a pack since uninstalled — is
 		// read the safe way: nothing says where it may go.
 		{"unknown type", credentials.Record{Type: "pack.somethingApi"}, true},
