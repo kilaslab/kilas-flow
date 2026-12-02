@@ -236,6 +236,8 @@ an `&` inside `{{ $json.query }}` no longer truncates the request line.
 | `n8n-nodes-base.googleSheetsTool` | `kilasflow.googleSheetsTool` |
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
 | `@n8n/n8n-nodes-langchain.vectorStorePGVector` | `kilasflow.vectorStorePGVector` (modes insert, load, retrieve, retrieve-as-tool) |
+| `@n8n/n8n-nodes-langchain.vectorStoreInMemory` | `kilasflow.vectorStore` (modes insert, load, retrieve, retrieve-as-tool) |
+| `@n8n/n8n-nodes-langchain.embeddingsOllama` | `kilasflow.embeddings` |
 | `@n8n/n8n-nodes-langchain.toolVectorStore` | `kilasflow.vectorStoreTool` |
 
 An AI cluster's typed edges — `ai_languageModel`, `ai_memory`, `ai_tool`,
@@ -253,6 +255,23 @@ chat model from the documents it retrieves; at n8n version 1 its tool name is th
 yet draw the ports a store's mode gives it: a retrieve store is drawn with a main
 input and output rather than its embedding input and vector-store output. The
 imported edges are there and run all the same.
+
+A Simple Vector Store imports onto the server's own vector store, which runs on
+the default SQLite install. Its memory key becomes the collection, read from
+either the plain string or the resource locator newer versions save, and a store
+that names none uses n8n's default key, `vector_store_key`. Clear Store is
+honoured. Where n8n keeps these documents in memory, KilasFlow keeps them in the
+database, per tenant, so they survive a restart and every workflow of a tenant
+that names the same key shares them. A store in update mode imports as an
+unsupported placeholder, because nothing here replaces one document by id. On
+export the store goes back as a Simple Vector Store at version 1.1.
+
+Embeddings Ollama imports onto the Embeddings node, pointed at
+`http://localhost:11434/v1`, Ollama's OpenAI-compatible API on its default port.
+The address in n8n lives in the credential, which does not import, so change the
+base URL if Ollama runs elsewhere, and attach a bearer credential: Ollama
+ignores the key, but the node needs one. An Ollama on the same host or a private
+network also has to be allowed by the outbound policy.
 
 **A node's agent-tool form imports as the same node's tool.** n8n offers a node
 to an agent as its own type with `Tool` appended, at the node's own versions,

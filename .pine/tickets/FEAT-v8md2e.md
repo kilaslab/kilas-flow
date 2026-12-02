@@ -39,12 +39,12 @@ Split out of FEAT-zm3wh2 on 2026-10-09 (its criteria "an in-memory store" and "R
 - Install docs: the RAG section says PostgreSQL + pgvector is required.
 
 # Acceptance Criteria
-- [ ] A SQLite-backed implementation of the `nodes.VectorStore` interface (tenant + collection scoped, brute-force cosine search, metadata filter), used by the internal vector store on a SQLite install instead of the pgvector refusal
-- [ ] Insert, Get Many, retrieve and retrieve-as-tool run end to end on SQLite with an embeddings sub-node, and documents ingested in one execution are found by a later one
-- [ ] Its table is tenant-scoped and covered by `internal/tenantpurge`; the migration quotes identifiers and indents with spaces
-- [ ] n8n `vectorStoreInMemory` imports onto it with `memoryKey` (string or v1.2 locator) as the collection and every mode mapped; `clearStore` is honoured or named in a lossy note; export writes it back
-- [ ] n8n `embeddingsOllama` imports onto the Embeddings node with the Ollama base URL
-- [ ] e2e node-coverage and the install docs say RAG runs on SQLite, with PostgreSQL + pgvector as the scale path
+- [x] A SQLite-backed implementation of the `nodes.VectorStore` interface (tenant + collection scoped, brute-force cosine search, metadata filter), used by the internal vector store on a SQLite install instead of the pgvector refusal
+- [x] Insert, Get Many, retrieve and retrieve-as-tool run end to end on SQLite with an embeddings sub-node, and documents ingested in one execution are found by a later one
+- [x] Its table is tenant-scoped and covered by `internal/tenantpurge`; the migration quotes identifiers and indents with spaces
+- [x] n8n `vectorStoreInMemory` imports onto it with `memoryKey` (string or v1.2 locator) as the collection and every mode mapped; `clearStore` is honoured or named in a lossy note; export writes it back
+- [x] n8n `embeddingsOllama` imports onto the Embeddings node with the Ollama base URL
+- [x] e2e node-coverage and the install docs say RAG runs on SQLite, with PostgreSQL + pgvector as the scale path
 
 # Implementation Plan
 
@@ -53,6 +53,17 @@ Split out of FEAT-zm3wh2 on 2026-10-09 (its criteria "an in-memory store" and "R
 3. The migration and its tenantpurge entry land in the same commit.
 4. Importer: `vectorStoreInMemory` → `kilasflow.vectorStore` with `collection` = memoryKey; `embeddingsOllama` → `kilasflow.embeddings`.
 5. Flip the e2e and doc expectations.
+
+# Progress
+
+2026-12-02, branch `work-sqlite-vector`. All six criteria met; status left for the orchestrator.
+
+- **Store.** `nodes/vectorstore_sqlite.go`, wired in `cmd/kilasflow/main.go` when the driver is sqlite. Embeddings are little-endian float32 BLOBs in `vector_store_documents` (migration 000035); the collection row in the existing `vector_collections` records the dimension, and insert, search and each scanned blob are checked against it. Cosine only: another distance is refused by name. Search reads the collection in keyset pages of 256 rows, keeps a top-k heap and loads content for the winners only, so memory is one page plus topK. It gives the single SQLite connection back between pages. Measured on a laptop: about 0.1 s over 10,000 vectors of 1,536 dimensions, about 0.4 s over 50,000.
+- **PostgreSQL.** The table exists there too (plain `bytea`, no extension) and is unused: both dialects must ship every migration with at least one statement, and one table list keeps the purge and its completeness test uniform. pgvector stays the store on PostgreSQL.
+- **Tenant isolation.** Every statement carries `tenant_id` in its WHERE clause, and the primary key is (tenant_id, collection_id, id). `TestSQLiteVectorStoreKeepsTenantsApart` proves tenant B cannot read, search, delete or clear tenant A's vectors under the same collection name and document ids.
+- **Clear Store.** Honoured: a new `clearStore` parameter on insert, through an optional `VectorCollectionClearer` both shipped stores implement. The node also gained a declared `query` parameter, which the executor already read for Get Many.
+- **Import and export.** `vectorStoreInMemory` maps load, insert, retrieve and retrieve-as-tool. Update mode imports as an unsupported placeholder with a reason: this store has no replace-by-id, and adding one was outside this ticket. Export writes typeVersion 1.1 with the key as a plain string. `embeddingsOllama` is import-only; an Embeddings node exports as `embeddingsOpenAi`, as before.
+- **Not verified against n8n.** The default memory key (`vector_store_key`), the Ollama default model (`llama3.2`) and that every mode exists at typeVersion 1.1 are from memory of n8n's documented behaviour, not re-read: the network was down in this session.
 
 # Notes
 

@@ -23,6 +23,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- RAG on the default SQLite install. The Vector Store node now stores and
+  searches documents in SQLite itself, per tenant and collection, where it used
+  to refuse without PostgreSQL and pgvector. A search there is an exact cosine
+  scan, suited to a few tens of thousands of chunks per collection; PostgreSQL
+  with pgvector stays the scale path. The node gains a Query field for Get
+  Many and a Clear Store switch for insert. n8n's Simple Vector Store
+  (`vectorStoreInMemory`) imports onto it with its memory key as the
+  collection, and exports back; `embeddingsOllama` imports onto the Embeddings
+  node at Ollama's OpenAI-compatible address. Migration `000035` adds the
+  `vector_store_documents` table, which tenant deletion covers.
 - Rename a workflow from its title in the editor, and edit its settings
   (execution timeout or no limit, error workflow, timezone) in a Workflow
   settings dialog. Both edit the draft, so they undo and save with the rest

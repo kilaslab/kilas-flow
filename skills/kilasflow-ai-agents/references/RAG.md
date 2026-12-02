@@ -16,19 +16,21 @@ kilasflow node describe kilasflow.vectorStoreTool
 
 ## What it needs
 
-- **PostgreSQL with the pgvector extension, for the vector store.**
-  `kilasflow.vectorStore` is registered on every install but is unavailable on
-  SQLite, and `workflow validate` reports that as a diagnostic on the vector
-  store node ("needs PostgreSQL with the pgvector extension"). The embeddings
-  node is not affected: it calls an OpenAI-compatible HTTP API and runs on either
-  database, and everything else in the graph below validates on SQLite. Do not
-  edit the graph to make the diagnostic go away, change the database. On PostgreSQL the extension has to
-  exist when the server boots (`CREATE EXTENSION vector`, or the pinned pgvector
-  image), or the same diagnostic names the missing extension.
-- **An embedding model of a supported width.** The store keeps one table per
-  width, 384, 768, 1024 and 1536 dimensions, and refuses a vector of any other
-  width at insert with a message naming those four. `text-embedding-3-small` is
-  1536 wide; a local model is usually 384 or 768.
+- **A database that carries the vector store.** `kilasflow.vectorStore` runs on
+  the default SQLite install and on PostgreSQL with the pgvector extension. On
+  SQLite a search is an exact cosine scan of the collection, which suits up to a
+  few tens of thousands of chunks; PostgreSQL with pgvector is the scale path.
+  On PostgreSQL the extension has to exist when the server boots (`CREATE
+  EXTENSION vector`, or the pinned pgvector image), or `workflow validate`
+  reports a diagnostic on the vector store node naming the missing extension.
+  Do not edit the graph to make that diagnostic go away, install the extension.
+  The embeddings node calls an OpenAI-compatible HTTP API and runs on either
+  database.
+- **An embedding model of a supported width.** On PostgreSQL the store keeps one
+  table per width, 384, 768, 1024 and 1536 dimensions, and refuses a vector of
+  any other width at insert with a message naming those four. On SQLite any
+  width works. Either way a collection keeps the width of its first insert.
+  `text-embedding-3-small` is 1536 wide; a local model is usually 384 or 768.
 - **An embeddings credential.** `kilasflow.embeddings` calls an OpenAI-compatible
   embeddings endpoint and accepts an `openAiApi`, `openRouterApi` or
   `httpBearerAuth` credential, referenced by id. Its `baseUrl` points at a
@@ -365,8 +367,8 @@ kilasflow run <workflowId> --wait --input '{"chatInput":"What is the refund wind
 kilasflow exec trace <executionId>
 ```
 
-`validate` proves the graph compiles, and on SQLite it also reports the vector
-store's missing pgvector as a diagnostic (see "What it needs"). The trace shows
+`validate` proves the graph compiles, and on a PostgreSQL without pgvector it
+also reports the missing extension as a diagnostic (see "What it needs"). The trace shows
 the agent's tool call and the answer the tool returned; a tool result of "No
 stored document matches this question." means the collection is empty or the
 embeddings do not match the ones the ingest used. The question and the retrieved
