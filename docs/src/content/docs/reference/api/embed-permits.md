@@ -36,7 +36,7 @@ What this table cannot show is what a handler adds after the gate lets a request
 | [`GET /api/v1/executions`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`GET /api/v1/executions/{id}`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`GET /api/v1/executions/{id}/document`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
-| [`POST /api/v1/executions/{id}/cancel`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
+| [`POST /api/v1/executions/{id}/cancel`](/reference/api/executions/) | — | — | Allow | — | — | — | — |
 | [`POST /api/v1/executions/{id}/retry`](/reference/api/executions/) | — | — | Allow | — | — | — | — |
 | [`POST /api/v1/executions/{id}/eval`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`GET /api/v1/executions/{id}/events`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |

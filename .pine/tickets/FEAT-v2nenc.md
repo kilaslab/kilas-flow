@@ -38,7 +38,7 @@ Integrators read raw Markdown on GitHub, where the `/start/...` root-relative li
 - [ ] `docs-publish` runs on main and the site answers publicly (GitHub Pages or Cloudflare Pages; custom domain optional)
 - [x] `site` and `base` are set; sitemap and robots.txt are served
 - [x] Starlight `editLink` points at the repo
-- [ ] The README and the in-app Help menu link to the site
+- [x] The README and the in-app Help menu link to the site
 - [x] A subpath or domain build passes link validation
 
 # Implementation Plan
@@ -69,3 +69,9 @@ Site-side done 2026-10-25: sitemap (@astrojs/sitemap), robots.txt, README link, 
 - `editLink.baseUrl` is `https://github.com/kilaslab/kilas-flow/edit/main/docs`; a built page links `edit/main/docs/src/content/docs/guides/embedding.md`.
 - The `/kilas-flow` subpath build passes link validation (73 pages, "All internal links are valid").
 - Not done, needs the repository owner: the site is not public yet. `https://kilaslab.github.io/kilas-flow/` answers 404, the Pages API answers 404 (Pages is not enabled), and the CI `docs-publish` job is skipped on main because it runs only when `vars.DOCS_PUBLISH == 'true'`. Turning Pages on (source: GitHub Actions) and setting that repository variable is an outward-facing settings change left to the owner. After it, add the README and in-app Help links (criterion 4).
+
+## Progress (2026-12-03)
+
+- The owner approved publishing. GitHub Pages is on (source: GitHub Actions) and the repository variable `DOCS_PUBLISH` is `true`, so `docs-publish` runs on the next push to main.
+- The in-app Help menu and the Settings pointers open `https://kilaslab.github.io/kilas-flow`; the README already linked it. Criterion 4 is ticked on that basis.
+- Criterion 1 stays open until the first publish has run and the site answers 200.

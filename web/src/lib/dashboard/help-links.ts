@@ -22,12 +22,10 @@ export interface HelpLink {
 }
 
 /**
- * The user documentation, as its pages are kept in the repository. The built
- * site (https://kilaslab.github.io/kilas-flow/) is not published yet and
- * answers 404, and a Help entry must not lead there; point this at the site
- * once FEAT-v2nenc turns publishing on.
+ * The user documentation: the site CI publishes from `docs/` on every push to
+ * main (FEAT-v2nenc). No trailing slash, so a page is `${DOCS_URL}/guides/x/`.
  */
-export const DOCS_URL = 'https://github.com/kilaslab/kilas-flow/tree/main/docs/src/content/docs';
+export const DOCS_URL = 'https://kilaslab.github.io/kilas-flow';
 
 /** The whole CHANGELOG.md, for the entries the What's new dialog leaves out. */
 export const CHANGELOG_URL = 'https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md';
@@ -40,9 +38,9 @@ export const CHANGELOG_URL = 'https://github.com/kilaslab/kilas-flow/blob/main/C
  * that could not save anything.
  */
 export const instanceConfigLinks: { key: string; href: string; label: () => string }[] = [
-	{ key: 'node-packs', href: `${DOCS_URL}/reference/node-packs.md`, label: m.settings_instance_link_packs },
-	{ key: 'embedding', href: `${DOCS_URL}/guides/embedding.md`, label: m.settings_instance_link_embedding },
-	{ key: 'tenants', href: `${DOCS_URL}/operate/tenants.md`, label: m.settings_instance_link_tenants }
+	{ key: 'node-packs', href: `${DOCS_URL}/reference/node-packs/`, label: m.settings_instance_link_packs },
+	{ key: 'embedding', href: `${DOCS_URL}/guides/embedding/`, label: m.settings_instance_link_embedding },
+	{ key: 'tenants', href: `${DOCS_URL}/operate/tenants/`, label: m.settings_instance_link_tenants }
 ];
 
 export const helpLinks: HelpLink[] = [
