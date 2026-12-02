@@ -1,7 +1,7 @@
 ---
 id: FEAT-6qzza1
 title: Embed quickstart and reference-host walkthrough, tested in CI against a cross-origin host
-status: todo
+status: done
 priority: high
 labels:
     - docs
@@ -11,7 +11,7 @@ deps:
     - BUG-b3p8va
 parent: EPIC-62zt4j
 created: "2026-09-23T02:04:34Z"
-updated: "2026-09-23T02:04:34Z"
+updated: "2026-12-02T16:39:52Z"
 ---
 
 # Description
@@ -69,3 +69,69 @@ the line references above.
 - The spec changes two things only: the port numbers, and the checkout is a scratch directory with `bin/` linked and `sdk/` copied, so the page's `pnpm install`, `pnpm build` and `npm install` run for real without writing into the repository.
 - The spec also checks the page's boundary table: the framing policy on `/embed/*` and on the dashboard, a blocked frame from an origin off the allowlist, the `422` at mint, the `403` texts for another origin, listing, another workflow and activation, and the `404` across tenants.
 - Found on the way: `sdk/examples/reference-host/.reference-state.json` holds webhook secrets and was not in `.gitignore`, although the README said so. It is now.
+
+## Work Evidence
+
+Closed by `pine close --evidence` on 2026-12-02.
+
+- Base: `018af94f` (last commit at or before ticket created 2026-09-23)
+- Commits (3):
+  - `86fe4117` — merge: embed quickstart and SaaS playbook run from their pages in CI (FEAT-6qzza1, FEAT-n010f0)
+  - `4ab35c45` — FEAT-6qzza1: embed quickstart, run from its own page in CI against a cross-origin host
+  - `2f8e9b16` — chore(pine): the n8n-parity and UX audit, and the plans it produced
+- Files changed (base → working tree):
+
+```
+ .dockerignore                     |    1 +
+ .env.example                      |    8 +-
+ .gitattributes                    |    1 +
+ .github/assets/editor.png         |  Bin 0 -> 119127 bytes
+ .github/workflows/ci.yml          |  125 +++-
+ .github/workflows/code-corpus.yml |   54 ++
+ .gitignore                        |   10 +
+ .pine/MEMORY.md                   |    2 +
+ .pine/memory/code-node.md         |   30 +-
+ .pine/memory/docs.md              |    5 +-
+ .pine/memory/e2e.md               |    6 +-
+ .pine/memory/licensing.md         |   16 +-
+ .pine/memory/n8n-reference.md     |   11 +-
+ .pine/memory/persistence.md       |    6 +-
+ .pine/memory/testing.md           |    4 +-
+ .pine/memory/web-editor.md        |    7 +-
+ .pine/roadmap.md                  |    8 +-
+ .pine/tickets/BUG-0592hz.md       |   62 ++
+ .pine/tickets/BUG-0bzsa1.md       |  464 +++++++++++++++
+ .pine/tickets/BUG-0grt9g.md       |  427 +++++++++++++
+ .pine/tickets/BUG-0xv7bg.md       |   68 +++
+ .pine/tickets/BUG-14gp8r.md       |  198 +++++++
+ .pine/tickets/BUG-15st2k.md       |  198 +++++++
+ .pine/tickets/BUG-1vh6k6.md       |   51 ++
+ .pine/tickets/BUG-2d1pdx.md       |   49 ++
+ .pine/tickets/BUG-2eryxn.md       |   95 +++
+ .pine/tickets/BUG-2mes2k.md       |   83 +++
+ .pine/tickets/BUG-2n4rfz.md       |   58 ++
+ .pine/tickets/BUG-2vcwjf.md       |  126 ++++
+ .pine/tickets/BUG-2xrz6c.md       |   51 ++
+ .pine/tickets/BUG-2z8geh.md       |  136 +++++
+ .pine/tickets/BUG-3k12ky.md       |  187 ++++++
+ .pine/tickets/BUG-3mem9s.md       |  105 ++++
+ .pine/tickets/BUG-3qxx0j.md       |   70 +++
+ .pine/tickets/BUG-46g75c.md       |  219 +++++++
+ .pine/tickets/BUG-49vf3j.md       |  428 ++++++++++++++
+ .pine/tickets/BUG-4ch186.md       |   85 +++
+ .pine/tickets/BUG-548bk9.md       |  179 ++++++
+ .pine/tickets/BUG-56qqgx.md       |   88 +++
+ .pine/tickets/BUG-5bgx5c.md       |   81 +++
+ .pine/tickets/BUG-5dn8hr.md       |   39 ++
+ .pine/tickets/BUG-5fhcx7.md       |   50 ++
+ .pine/tickets/BUG-5xkexq.md       |   63 ++
+ .pine/tickets/BUG-605n21.md       |  154 +++++
+ .pine/tickets/BUG-66fhea.md       |  112 ++++
+ .pine/tickets/BUG-6d6wbg.md       |  115 ++++
+ .pine/tickets/BUG-6gkd12.md       | 1183 +++++++++++++++++++++++++++++++++++++
+ .pine/tickets/BUG-719gaz.md       |  117 ++++
+ .pine/tickets/BUG-745mh2.md       |   60 ++
+ .pine/tickets/BUG-8xz9t1.md       |  511 ++++++++++++++++
+ ...
+ 1725 files changed, 287672 insertions(+), 8313 deletions(-)
+```
