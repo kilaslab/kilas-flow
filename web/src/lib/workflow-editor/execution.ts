@@ -4,6 +4,7 @@ import Ban from '@lucide/svelte/icons/ban';
 import Check from '@lucide/svelte/icons/check';
 import CircleDashed from '@lucide/svelte/icons/circle-dashed';
 import Clock from '@lucide/svelte/icons/clock';
+import History from '@lucide/svelte/icons/history';
 import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 import Minus from '@lucide/svelte/icons/minus';
 import PencilLine from '@lucide/svelte/icons/pencil-line';
@@ -382,7 +383,7 @@ export function statusToken(status: string): StatusToken {
 		case 'unpublished':
 			return 'warning';
 		default:
-			// skipped, pinned, draft, paused, the server's trigger tokens and
+			// skipped, pinned, reused, draft, paused, the server's trigger tokens and
 			// anything unknown: neutral, never the accent.
 			return 'neutral';
 	}
@@ -426,6 +427,7 @@ const STATUS_ICONS: Record<string, Component> = {
 	unpublished: Ban,
 	skipped: Minus,
 	pinned: Pin,
+	reused: History,
 	draft: PencilLine
 };
 
@@ -449,7 +451,8 @@ const STATUS_LABELS: Partial<Record<string, () => string>> = {
 	failed: m.executions_status_failed,
 	cancelled: m.executions_status_cancelled,
 	skipped: m.executions_status_skipped,
-	pinned: m.executions_status_pinned
+	pinned: m.executions_status_pinned,
+	reused: m.executions_status_reused
 };
 
 /** Human label for a status, including the client-only `skipped`. */
@@ -491,6 +494,10 @@ export function runState(view: Pick<NodeRunView, 'status' | 'issue'> | null | un
 	switch (view.status) {
 		case 'succeeded':
 			return view.issue ? 'warning' : 'success';
+		case 'reused':
+			// Fed from the last run by a partial one: it has data, so it reads
+			// as a success, and the caption says where the data came from.
+			return 'success';
 		case 'failed':
 			return 'error';
 		case 'running':
@@ -549,6 +556,9 @@ export function runCaption(view: NodeRunView | null | undefined): string | null 
 	const parts: string[] = [];
 	if (view.status === 'succeeded' && view.issue === 'tolerated') parts.push(m.canvas_run_issue_tolerated());
 	if (view.status === 'succeeded' && view.issue === 'empty') parts.push(m.canvas_run_issue_empty());
+	// A partial run fed this node's output from the last run instead of
+	// executing it: the count is real, the run is not this one's.
+	if (view.status === 'reused') parts.push(m.canvas_run_reused());
 	if ((view.runs ?? 0) > 1) parts.push(m.canvas_run_count({ count: view.runs! }));
 	return parts.length > 0 ? parts.join(', ') : null;
 }

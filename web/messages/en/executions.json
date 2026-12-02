@@ -146,5 +146,7 @@
   "executions_ai_calls_of_model": "Calls to this model",
   "executions_ai_calls_of_tool": "Calls to this tool",
   "executions_ai_sub_node_empty": "The agent made no calls through this node in this run.",
-  "executions_ai_node_config": "Node configuration"
+  "executions_ai_node_config": "Node configuration",
+  "executions_status_reused": "Reused",
+  "executions_draft_run": "unsaved draft"
 }

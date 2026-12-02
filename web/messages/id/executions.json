@@ -146,5 +146,7 @@
   "executions_ai_calls_of_model": "Panggilan ke model ini",
   "executions_ai_calls_of_tool": "Panggilan ke tool ini",
   "executions_ai_sub_node_empty": "Agent tidak membuat panggilan lewat node ini pada eksekusi ini.",
-  "executions_ai_node_config": "Konfigurasi node"
+  "executions_ai_node_config": "Konfigurasi node",
+  "executions_status_reused": "Dipakai ulang",
+  "executions_draft_run": "draf belum disimpan"
 }

@@ -1401,6 +1401,38 @@
       },
       "requires": "workflow:read"
     },
+    "get-execution-document": {
+      "method": "GET",
+      "path": "/api/v1/executions/{id}/document",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read executions."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read executions."
+        },
+        "workflow:activate": {
+          "allow": true
+        },
+        "workflow:publish": {
+          "allow": true
+        },
+        "workflow:read": {
+          "allow": true
+        },
+        "workflow:run": {
+          "allow": true
+        },
+        "workflow:write": {
+          "allow": true
+        }
+      },
+      "requires": "workflow:read"
+    },
     "get-expression-grammar": {
       "method": "GET",
       "path": "/api/v1/expression-grammar",
@@ -2964,6 +2996,47 @@
       },
       "requires": "workflow:run",
       "ownWorkflowOnly": true
+    },
+    "run-workflow-draft": {
+      "method": "POST",
+      "path": "/api/v1/workflows/{id}/run-draft",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is read-only."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        }
+      }
     },
     "set-tenant-user-password": {
       "method": "POST",

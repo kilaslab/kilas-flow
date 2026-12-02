@@ -27,6 +27,9 @@ type ExecutionStore interface {
 	ClaimNext(context.Context, string, time.Time) (execution.Record, workflow.Document, bool, error)
 	QueueTriggered(context.Context, repository.TenantScope, string, string, execution.Trigger, string, json.RawMessage) (execution.Record, error)
 	Get(context.Context, repository.TenantScope, string) (execution.Record, error)
+	// RanDocument reads the document an execution ran, which a partial run
+	// compares its own against before reusing that execution's outputs.
+	RanDocument(context.Context, repository.TenantScope, execution.Record) (workflow.Document, error)
 	UpdateRuntime(context.Context, repository.TenantScope, execution.Record) (execution.Record, error)
 	CreateNodeRun(context.Context, repository.TenantScope, execution.NodeRun) (execution.NodeRun, error)
 	// CreateNodeRuns appends a whole completed trace in one transaction,
@@ -678,6 +681,10 @@ func (service *Service) traceRows(record execution.Record, nodeTypes map[string]
 			// A pinned node never ran; its pinned items were fed as its output.
 			status = execution.StatusPinned
 		}
+		if run.Reused {
+			// Not run either: an earlier run's output was fed as this node's.
+			status = execution.StatusReused
+		}
 		var errorPayload json.RawMessage
 		if run.Error != nil {
 			status = execution.StatusFailed
@@ -697,7 +704,7 @@ func (service *Service) traceRows(record execution.Record, nodeTypes map[string]
 		// live canvas; the node-run record carries the skipped status, which is
 		// what a reader needs to tell the two apart. A pinned node never ran
 		// either, and is not a failure for the same reason.
-		if status != execution.StatusSucceeded && status != execution.StatusSkipped && status != execution.StatusPinned {
+		if status != execution.StatusSucceeded && status != execution.StatusSkipped && status != execution.StatusPinned && status != execution.StatusReused {
 			eventType = events.NodeFailed
 		}
 		rows = append(rows, traceRow{
@@ -1037,7 +1044,15 @@ func (service *Service) run(ctx context.Context, record execution.Record, docume
 // every path that reaches a run — manual, webhook, schedule, sub-workflow,
 // error workflow, resumed wait — is gated by the same question: may this
 // tenant use these nodes.
+//
+// Pinned data replays in a manual run only. Every other run — webhook,
+// schedule, poll, host event, sub-workflow, error workflow, and the retry of
+// one of those — compiles the document without its pins and executes the
+// node, which is what n8n's production executions do.
 func (service *Service) compile(record execution.Record, document workflow.Document) (workflow.IR, error) {
+	if record.Trigger != execution.TriggerManual {
+		return workflow.CompileUnpinned(document, workflow.CatalogFor(service.catalog, record.TenantID))
+	}
 	return workflow.Compile(document, workflow.CatalogFor(service.catalog, record.TenantID))
 }
 
@@ -1060,6 +1075,9 @@ func (service *Service) runWithStack(ctx context.Context, record execution.Recor
 	}
 	request.Input = item
 	request.TriggerNodeID = record.TriggerNodeID
+	if request.Partial, err = service.partialFor(ctx, record, document); err != nil {
+		return Result{}, err
+	}
 	// Left nil when this server has no binary storage, so a node can ask
 	// whether storing a payload is even possible. Boxing a nil store in the
 	// interface would make that question unanswerable, and a node that has to
@@ -1545,6 +1563,10 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 		}
 		if run.Pinned {
 			status = execution.StatusPinned
+		}
+		if run.Reused {
+			// Not run either: an earlier run's output was fed as this node's.
+			status = execution.StatusReused
 		}
 		var errorPayload json.RawMessage
 		if run.Error != nil {

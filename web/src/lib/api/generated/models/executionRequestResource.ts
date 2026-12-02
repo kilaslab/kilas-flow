@@ -5,13 +5,22 @@
  * Embeddable workflow automation engine. Every operation available in the editor is available here: the canvas is a client of this API, not the owner of workflow state.
  * OpenAPI spec version: 0.1.0-dev
  */
+import type { ExecutionRequestResourceDestinationMode } from './executionRequestResourceDestinationMode';
 
 export interface ExecutionRequestResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
   createdAt: string;
+  /** Whether a partial run executes its destination node (inclusive) or only the nodes before it (exclusive). */
+  destinationMode?: ExecutionRequestResourceDestinationMode;
+  /** The node this partial run stops at. Absent for a run of the whole graph. */
+  destinationNodeId?: string;
+  /** True when the run executes an unsaved draft rather than the revision workflowVersionId names. */
+  draft?: boolean;
   id: string;
   input?: unknown;
+  /** The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on. */
+  reusedExecutionId?: string;
   status: string;
   trigger: string;
   triggerNodeId?: string;

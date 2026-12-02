@@ -13,6 +13,20 @@ until the server surface it targets is considered stable; see `README.md`.
   `oauthRedirectUrl` for the OAuth types; `CredentialResource` gains
   `connected` for a credential of an OAuth type. A server without them
   leaves the fields out.
+- **Additive**: `runWorkflow` options accept `destinationNodeId` and
+  `destinationMode` (`inclusive`, the default, or `exclusive`), which run only
+  up to one node and feed the nodes above it from the workflow's last manual
+  run where their output still holds. New `runWorkflowDraft(workflowId,
+  document, options?)` — `POST /api/v1/workflows/{id}/run-draft` — queues a
+  manual run of an unsaved document without creating a revision; a scoped key
+  or an embed session needs both `workflow:write` and `workflow:run`. New
+  `getExecutionDocument(executionId)` —
+  `GET /api/v1/executions/{id}/document` — reads the document an execution
+  ran, which for a draft run no revision holds. The generated types gain
+  `RunWorkflowDraftInputBody`, `ExecutionDocumentResource`, and
+  `destinationNodeId`, `destinationMode`, `reusedExecutionId` and `draft` on
+  execution records. New exported type `RunWorkflowDraftOptions`. A node run
+  may now read `reused`.
 - **Additive**: `listNotificationDeliveries({ status?, limit? })` —
   `GET /api/v1/notifications/deliveries`, the caller's tenant's log of
   signed outbound notifications: each event's id, type, endpoint, `status`

@@ -404,6 +404,11 @@ func (service *Service) resumeRun(ctx context.Context, record execution.Record, 
 	}
 	request.Input = item
 	request.TriggerNodeID = record.TriggerNodeID
+	// A partial run that suspended resumes as the same partial run: the graph
+	// the checkpoint was taken in is the narrowed one.
+	if request.Partial, err = service.partialFor(ctx, record, document); err != nil {
+		return failedResume(checkpoint, err)
+	}
 	return service.runner.Resume(ctx, ir, request, checkpoint, output)
 }
 
@@ -645,6 +650,10 @@ func (service *Service) persistTraceRow(ctx context.Context, tenant repository.T
 	if run.Pinned {
 		status = execution.StatusPinned
 	}
+	if run.Reused {
+		// Not run either: an earlier run's output was fed as this node's.
+		status = execution.StatusReused
+	}
 	var errorPayload json.RawMessage
 	if run.Error != nil {
 		status = execution.StatusFailed
@@ -676,11 +685,15 @@ func (service *Service) publishTraceEvent(record execution.Record, run NodeRun, 
 	if run.Pinned {
 		status = execution.StatusPinned
 	}
+	if run.Reused {
+		// Not run either: an earlier run's output was fed as this node's.
+		status = execution.StatusReused
+	}
 	if run.Error != nil {
 		status = execution.StatusFailed
 	}
 	eventType := events.NodeCompleted
-	if status != execution.StatusSucceeded && status != execution.StatusSkipped && status != execution.StatusPinned {
+	if status != execution.StatusSucceeded && status != execution.StatusSkipped && status != execution.StatusPinned && status != execution.StatusReused {
 		eventType = events.NodeFailed
 	}
 	output, _ := json.Marshal(run.Output)

@@ -35,7 +35,7 @@
 {/if}
 
 {#if pinned}
-	<!-- The document pins this node's output, so a run feeds the pinned items
+	<!-- The document pins this node's output, so a manual run feeds the pinned items
 	     instead of executing it. One marker is the whole cue; the P key toggles it. -->
 	<span class="kf-run-badge" data-run-badge="pin" role="img" aria-label={m.canvas_node_pinned()} title={m.canvas_node_pinned_title()}>
 		<Pin class="kf-run-badge-icon" aria-hidden="true" strokeWidth={3} />

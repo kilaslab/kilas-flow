@@ -59,6 +59,8 @@ const OPERATION_COVERAGE = {
 	'cancel-execution': 'cancelExecution',
 	'retry-execution': 'retryExecution',
 	'eval-expression': 'evalExpression',
+	'get-execution-document': 'getExecutionDocument',
+	'run-workflow-draft': 'runWorkflowDraft',
 	'stream-execution-events': 'executionEventsUrl',
 	'list-credential-types': 'listCredentialTypes',
 	'test-credential-payload': 'testCredentialPayload',

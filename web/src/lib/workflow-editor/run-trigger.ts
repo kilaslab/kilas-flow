@@ -1,8 +1,9 @@
-import type { Definition, Node as WorkflowNode } from '$lib/api/generated/models';
+import type { Definition, Document, Node as WorkflowNode, RunWorkflowDraftInputBody, RunWorkflowInputBody } from '$lib/api/generated/models';
 
 import { CHAT_TRIGGER_TYPE } from './chat';
 import { resolveDefinition } from './document';
 import { isAnnotation } from './node-visual';
+import { toWorkflowInput } from './workflow-input';
 
 /**
  * Which trigger a manual run starts from.
@@ -65,4 +66,36 @@ export function isTriggerNode(node: WorkflowNode, definitions: Definition[]): bo
 	const definition = resolveDefinition(node.type, node.typeVersion, definitions);
 	if (!definition || isAnnotation(definition)) return false;
 	return (definition.group ?? []).includes('trigger');
+}
+
+/** What the editor asks of a manual run, as its hosts receive it. */
+export type RunRequestSelection = {
+	triggerNodeId?: string;
+	input?: unknown;
+	/** Run only up to this node (FEAT-70j6dn). */
+	destinationNodeId?: string;
+	/** `exclusive` runs only the nodes before the destination. */
+	destinationMode?: 'inclusive' | 'exclusive';
+	/** The canvas with its unsaved edits: the run executes it without saving it. */
+	document?: Document;
+};
+
+/**
+ * The request a run selection becomes: the draft run when the selection
+ * carries the unsaved canvas, the run of the saved revision otherwise.
+ *
+ * One function for the dashboard and the embed editor, so neither can send a
+ * destination the other forgets, or run the saved revision while the canvas
+ * shows something else.
+ */
+export function runRequest(selection: RunRequestSelection | undefined): { draft: true; body: RunWorkflowDraftInputBody } | { draft: false; body: RunWorkflowInputBody | undefined } {
+	const options = {
+		...(selection?.triggerNodeId ? { triggerNodeId: selection.triggerNodeId } : {}),
+		...(selection?.input !== undefined ? { input: selection.input } : {}),
+		...(selection?.destinationNodeId
+			? { destinationNodeId: selection.destinationNodeId, ...(selection.destinationMode ? { destinationMode: selection.destinationMode } : {}) }
+			: {})
+	};
+	if (selection?.document) return { draft: true, body: { ...options, document: toWorkflowInput(selection.document) } };
+	return { draft: false, body: Object.keys(options).length > 0 ? options : undefined };
 }

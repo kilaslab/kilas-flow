@@ -50,12 +50,15 @@ var pinnedCatalogFunctions = map[string]bool{
 	// queueManual.
 	"QueueRetry":  true,
 	"queueManual": true,
+	// QueueManualRun is the general manual run (a destination node, an unsaved
+	// draft), through queueManual like the two above.
+	"QueueManualRun": true,
 }
 
 // callersObligatedToScope are the pinned names whose call sites must pass
 // workflow.CatalogFor. `publish` is not one of them: it is unexported and its
 // callers forward the catalogue they were given.
-var callersObligatedToScope = []string{"Activate", "PublishVersion", "QueueManualLatest", "QueueManualVersion", "QueueRetry"}
+var callersObligatedToScope = []string{"Activate", "PublishVersion", "QueueManualLatest", "QueueManualVersion", "QueueManualRun", "QueueRetry"}
 
 // skippedDirectories are trees that hold no first-party Go source this rule is
 // about: generated clients, the reference checkout, build output and scratch
@@ -260,7 +263,9 @@ func TestEveryCompileSiteIsTenantScoped(t *testing.T) {
 				if !ok {
 					return true
 				}
-				if workflowName != "" && isWorkflowCall(call, workflowName, "Compile") {
+				// CompileUnpinned is the same compile for a run that ignores
+				// pinned data, and takes its catalogue the same way.
+				if workflowName != "" && (isWorkflowCall(call, workflowName, "Compile") || isWorkflowCall(call, workflowName, "CompileUnpinned")) {
 					compileSites++
 					checkCompileCatalog(t, file, call, forwarded, workflowName)
 					return true

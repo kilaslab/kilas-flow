@@ -228,8 +228,25 @@ func (errors *ValidationErrors) sort() {
 	})
 }
 
+// CompileUnpinned compiles the document as a run that ignores pinned data
+// executes it: every node is planned to run and none carries Pinned.
+//
+// Pinned data is a development aid. Only a manual run replays it; a webhook,
+// schedule, poll, host event or sub-workflow run executes the node for real,
+// as n8n's production executions do. So such a run, and the activation that
+// makes one possible, compile with this: a pinned node gets no exemption from
+// the checks a node that runs must pass, and a pin can never stand in for a
+// real call in production.
+func CompileUnpinned(document Document, catalog Catalog) (IR, error) {
+	document.PinData = nil
+	return Compile(document, catalog)
+}
+
 // Compile translates a canonical document into IR and performs all registry-
 // dependent validation. It never executes the document directly.
+//
+// It honours the document's pinData, which is what a manual run does; see
+// CompileUnpinned for every other run.
 func Compile(document Document, catalog Catalog) (IR, error) {
 	if err := ValidateDraft(document); err != nil {
 		return IR{}, err

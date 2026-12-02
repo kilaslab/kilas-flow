@@ -13,7 +13,7 @@
 	"canvas_node_attachment_add_aria": "Tambah {port} ke {name}",
 	"canvas_node_attachment_provides_aria": "{name} menyediakan {port}",
 	"canvas_node_port_required_title": "{port} (wajib)",
-	"canvas_node_pinned_title": "Disematkan: alur kerja memutar ulang data sematan node ini alih-alih mengeksekusinya (P untuk mepas)",
+	"canvas_node_pinned_title": "Disematkan: eksekusi manual memutar ulang data sematan node ini alih-alih mengeksekusinya. Eksekusi produksi tetap mengeksekusinya. Tekan P untuk melepas.",
 	"canvas_edge_insert_aria": "Sisipkan langkah ke sambungan ini",
 	"canvas_edge_delete_aria": "Hapus sambungan ini",
 	"canvas_tidy": "Rapikan",
@@ -85,5 +85,13 @@
 		}
 	],
 	"canvas_run_issue_tolerated": "lanjut setelah terjadi galat",
-	"canvas_run_issue_empty": "tanpa data keluaran"
+	"canvas_run_issue_empty": "tanpa data keluaran",
+	"canvas_menu_edit_pinned": "Edit data sematan",
+	"canvas_menu_run_step": "Jalankan langkah",
+	"canvas_menu_run_previous": "Jalankan node sebelumnya",
+	"canvas_node_run_step_aria": "Jalankan langkah {name}",
+	"canvas_node_pin_aria": "Sematkan data {name}",
+	"canvas_node_unpin_aria": "Lepas sematan data {name}",
+	"canvas_node_edit_pinned_aria": "Edit data sematan {name}",
+	"canvas_run_reused": "dari eksekusi terakhir"
 }

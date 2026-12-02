@@ -24,6 +24,35 @@ function pathOf(call: { url: string }): string {
 	return `${url.pathname}${url.search}`;
 }
 
+describe('partial and draft runs', () => {
+	it('names the destination on a run of a saved revision', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: {} });
+		const sdk = client(fetchImpl);
+
+		await sdk.runWorkflow('wf-1', undefined, { destinationNodeId: 'node-b', destinationMode: 'exclusive' });
+		// A mode without a destination says nothing, so nothing is sent.
+		await sdk.runWorkflow('wf-1', { n: 1 }, { destinationMode: 'exclusive' });
+
+		expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ destinationNodeId: 'node-b', destinationMode: 'exclusive' });
+		expect(JSON.parse(String(calls[1]!.init.body))).toEqual({ input: { n: 1 } });
+	});
+
+	it('sends an unsaved draft to the draft run and reads back the document that ran', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: {} });
+		const sdk = client(fetchImpl);
+		const document = { schemaVersion: 1, name: 'Unsaved', nodes: [], connections: [], settings: {} };
+
+		await sdk.runWorkflowDraft('wf-1', document, { destinationNodeId: 'node-b', triggerNodeId: '' });
+		await sdk.getExecutionDocument('exec-1');
+
+		expect(calls.map((call) => `${call.init.method} ${pathOf(call)}`)).toEqual([
+			'POST /api/v1/workflows/wf-1/run-draft',
+			'GET /api/v1/executions/exec-1/document'
+		]);
+		expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ document, destinationNodeId: 'node-b' });
+	});
+});
+
 describe('workflow history', () => {
 	it('targets the documented endpoints', async () => {
 		const { calls, fetchImpl } = recordingFetch({ body: {} });
