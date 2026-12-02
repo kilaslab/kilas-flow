@@ -7,42 +7,142 @@ import {
 	executionListSummary,
 	filterWorkflowOptions,
 	hasActiveFilters,
+	deletableSelection,
+	isBackwardsDateRange,
 	isDeletedWorkflow,
+	isFinishedStatus,
 	isStoppableStatus,
 	parseExecutionFilters,
-	shouldPollHead
+	shouldPollHead,
+	startBounds
 } from './execution-list';
 
 describe('parsing executions filters from the URL', () => {
 	it('reads the status and workflow id the URL carries', () => {
 		expect(parseExecutionFilters('?status=failed&workflowId=wf_1')).toEqual({
 			status: 'failed',
-			workflowId: 'wf_1'
+			workflowId: 'wf_1',
+			from: '',
+			to: ''
 		});
 	});
 
 	it('accepts a query with or without the leading question mark', () => {
-		expect(parseExecutionFilters('status=running')).toEqual({ status: 'running', workflowId: '' });
+		expect(parseExecutionFilters('status=running')).toEqual({ status: 'running', workflowId: '', from: '', to: '' });
 	});
 
 	it('drops an unknown status rather than echoing it into the filter', () => {
 		expect(parseExecutionFilters('?status=bogus').status).toBe('');
 	});
 
+	it('reads the start-date range the URL carries', () => {
+		expect(parseExecutionFilters('?from=2026-12-01&to=2026-12-03')).toMatchObject({
+			from: '2026-12-01',
+			to: '2026-12-03'
+		});
+	});
+
+	// A hand-edited or mistyped date is dropped like an unknown status: the
+	// input would show blank for it while the list silently filtered.
+	it.each([['2026-02-31'], ['2026-13-01'], ['yesterday'], ['2026-1-5']])('drops %s, which is not a calendar day', (value) => {
+		expect(parseExecutionFilters(`?from=${value}&to=${value}`)).toMatchObject({ from: '', to: '' });
+	});
+
 	it('reads an empty query as no filters', () => {
-		expect(parseExecutionFilters('')).toEqual({ status: '', workflowId: '' });
+		expect(parseExecutionFilters('')).toEqual({ status: '', workflowId: '', from: '', to: '' });
 	});
 });
 
 describe('serialising executions filters back to the URL', () => {
 	it('round-trips through the parser', () => {
-		const filters = { status: 'waiting' as const, workflowId: 'wf_9' };
+		const filters = { status: 'waiting' as const, workflowId: 'wf_9', from: '', to: '' };
+		expect(parseExecutionFilters(`?${buildExecutionSearch(filters)}`)).toEqual(filters);
+	});
+
+	it('round-trips the start-date range', () => {
+		const filters = { status: '' as const, workflowId: '', from: '2026-12-01', to: '2026-12-03' };
+		expect(buildExecutionSearch(filters)).toBe('from=2026-12-01&to=2026-12-03');
 		expect(parseExecutionFilters(`?${buildExecutionSearch(filters)}`)).toEqual(filters);
 	});
 
 	it('omits unset filters so the URL stays short', () => {
-		expect(buildExecutionSearch({ status: '', workflowId: '' })).toBe('');
-		expect(buildExecutionSearch({ status: 'failed', workflowId: '' })).toBe('status=failed');
+		expect(buildExecutionSearch({ status: '', workflowId: '', from: '', to: '' })).toBe('');
+		expect(buildExecutionSearch({ status: 'failed', workflowId: '', from: '', to: '' })).toBe('status=failed');
+	});
+});
+
+describe('bounding the list by start date', () => {
+	it('leaves both sides open when no date is set', () => {
+		expect(startBounds({ from: '', to: '' })).toEqual({});
+	});
+
+	// Local midnights, so "the 3rd" is the viewer's 3rd whatever zone the
+	// test runs in; the expectations are built the same way for that reason.
+	it('starts at the first day and ends after the whole of the last', () => {
+		expect(startBounds({ from: '2026-12-01', to: '2026-12-03' })).toEqual({
+			startedAfter: new Date(2026, 11, 1).toISOString(),
+			startedBefore: new Date(2026, 11, 4).toISOString()
+		});
+	});
+
+	it('covers one whole day when both ends name it', () => {
+		const bounds = startBounds({ from: '2026-12-31', to: '2026-12-31' });
+		expect(bounds.startedAfter).toBe(new Date(2026, 11, 31).toISOString());
+		// The day after the 31st is the 1st of the next year, not the 32nd.
+		expect(bounds.startedBefore).toBe(new Date(2027, 0, 1).toISOString());
+	});
+
+	it('bounds one side alone', () => {
+		expect(startBounds({ from: '2026-12-01', to: '' })).toEqual({ startedAfter: new Date(2026, 11, 1).toISOString() });
+		expect(startBounds({ from: '', to: '2026-12-01' })).toEqual({ startedBefore: new Date(2026, 11, 2).toISOString() });
+	});
+
+	it('flags a range that ends before it begins, and only that', () => {
+		expect(isBackwardsDateRange({ from: '2026-12-03', to: '2026-12-01' })).toBe(true);
+		expect(isBackwardsDateRange({ from: '2026-12-01', to: '2026-12-01' })).toBe(false);
+		expect(isBackwardsDateRange({ from: '2026-12-01', to: '' })).toBe(false);
+		expect(isBackwardsDateRange({ from: '', to: '' })).toBe(false);
+	});
+});
+
+describe('deciding whether a row can be retried or deleted', () => {
+	it.each([['succeeded'], ['failed'], ['cancelled']])('treats %s as finished', (status) => {
+		expect(isFinishedStatus(status)).toBe(true);
+	});
+
+	// The API answers 409 for these: work in flight, or parked on a wait.
+	it.each([['queued'], ['running'], ['cancelling'], ['waiting'], ['']])('treats %s as not finished', (status) => {
+		expect(isFinishedStatus(status)).toBe(false);
+	});
+
+	it('never offers Stop and Retry for the same status', () => {
+		for (const status of ['queued', 'running', 'cancelling', 'waiting', 'succeeded', 'failed', 'cancelled']) {
+			expect(isStoppableStatus(status)).not.toBe(isFinishedStatus(status));
+		}
+	});
+});
+
+describe('choosing what a bulk delete removes', () => {
+	const rows = [
+		{ id: 'a', status: 'succeeded' },
+		{ id: 'b', status: 'running' },
+		{ id: 'c', status: 'failed' },
+		{ id: 'd', status: 'waiting' },
+		{ id: 'e', status: 'cancelled' }
+	];
+
+	it('deletes the finished rows of the selection and counts the rest', () => {
+		expect(deletableSelection(rows, new Set(['a', 'b', 'c', 'd']))).toEqual({ ids: ['a', 'c'], unfinished: 2 });
+	});
+
+	it('ignores rows that are not selected', () => {
+		expect(deletableSelection(rows, new Set(['e']))).toEqual({ ids: ['e'], unfinished: 0 });
+	});
+
+	// A selected id whose row is no longer loaded (deleted elsewhere, or
+	// filtered away) is not something this page can vouch for.
+	it('ignores a selected id that is no longer in the list', () => {
+		expect(deletableSelection(rows, new Set(['gone']))).toEqual({ ids: [], unfinished: 0 });
 	});
 });
 
@@ -96,18 +196,20 @@ describe('searching the workflow filter', () => {
 
 describe('separating "nothing yet" from "no match"', () => {
 	it('reports no active filters on a fresh page', () => {
-		expect(hasActiveFilters({ status: '', workflowId: '' })).toBe(false);
+		expect(hasActiveFilters({ status: '', workflowId: '', from: '', to: '' })).toBe(false);
 	});
 
-	it('reports a filter as soon as either control is set', () => {
-		expect(hasActiveFilters({ status: 'failed', workflowId: '' })).toBe(true);
-		expect(hasActiveFilters({ status: '', workflowId: 'wf_1' })).toBe(true);
+	it('reports a filter as soon as any control is set', () => {
+		expect(hasActiveFilters({ status: 'failed', workflowId: '', from: '', to: '' })).toBe(true);
+		expect(hasActiveFilters({ status: '', workflowId: 'wf_1', from: '', to: '' })).toBe(true);
+		expect(hasActiveFilters({ status: '', workflowId: '', from: '2026-12-01', to: '' })).toBe(true);
+		expect(hasActiveFilters({ status: '', workflowId: '', from: '', to: '2026-12-01' })).toBe(true);
 	});
 });
 
 describe('building an executions listing request', () => {
 	it('always asks for the explicit page size', () => {
-		expect(buildListExecutionsParams({ status: '', workflowId: '' }).limit).toBe(EXECUTIONS_PAGE_LIMIT);
+		expect(buildListExecutionsParams({ status: '', workflowId: '', from: '', to: '' }).limit).toBe(EXECUTIONS_PAGE_LIMIT);
 	});
 
 	// The API rejects a limit above 100 (MaxExecutionPageSize in
@@ -119,28 +221,36 @@ describe('building an executions listing request', () => {
 	});
 
 	it('omits filters and a cursor that are not set', () => {
-		expect(buildListExecutionsParams({ status: '', workflowId: '' })).toEqual({
+		expect(buildListExecutionsParams({ status: '', workflowId: '', from: '', to: '' })).toEqual({
 			limit: EXECUTIONS_PAGE_LIMIT
 		});
 	});
 
 	// The API takes the status as a repeated query parameter, not a string.
 	it('sends the status as the array the API expects', () => {
-		expect(buildListExecutionsParams({ status: 'failed', workflowId: '' })).toEqual({
+		expect(buildListExecutionsParams({ status: 'failed', workflowId: '', from: '', to: '' })).toEqual({
 			limit: EXECUTIONS_PAGE_LIMIT,
 			status: ['failed']
 		});
 	});
 
+	it('sends the start-date range as the instants the API bounds by', () => {
+		expect(buildListExecutionsParams({ status: '', workflowId: '', from: '2026-12-01', to: '2026-12-01' })).toEqual({
+			limit: EXECUTIONS_PAGE_LIMIT,
+			startedAfter: new Date(2026, 11, 1).toISOString(),
+			startedBefore: new Date(2026, 11, 2).toISOString()
+		});
+	});
+
 	it('passes the workflow filter as a plain id', () => {
-		expect(buildListExecutionsParams({ status: '', workflowId: 'wf_9' })).toEqual({
+		expect(buildListExecutionsParams({ status: '', workflowId: 'wf_9', from: '', to: '' })).toEqual({
 			limit: EXECUTIONS_PAGE_LIMIT,
 			workflowId: 'wf_9'
 		});
 	});
 
 	it('passes the cursor through', () => {
-		expect(buildListExecutionsParams({ status: '', workflowId: '' }, 'after:run_9')).toEqual({
+		expect(buildListExecutionsParams({ status: '', workflowId: '', from: '', to: '' }, 'after:run_9')).toEqual({
 			limit: EXECUTIONS_PAGE_LIMIT,
 			cursor: 'after:run_9'
 		});

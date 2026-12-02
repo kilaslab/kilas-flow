@@ -9,7 +9,7 @@
 	"editor_saving": "Saving…",
 	"editor_running": "Running…",
 	"editor_execute": "Execute",
-	"editor_open_executions": "Open executions",
+	"editor_open_executions": "Open this workflow's executions",
 	"editor_history": "History",
 	"editor_keyboard_shortcuts": "Keyboard shortcuts",
 	"editor_delete_connection": "Delete connection",

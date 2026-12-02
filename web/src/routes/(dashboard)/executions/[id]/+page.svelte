@@ -1,16 +1,22 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 
 	import { message } from '$lib/api/http';
 	import { cancelExecution, createGetExecution } from '$lib/api/generated/executions/executions';
 	import { createListNodeTypes } from '$lib/api/generated/nodes/nodes';
 	import { createGetWorkflowVersion } from '$lib/api/generated/workflows/workflows';
 	import type { Definition, ExecutionResource, WorkflowVersionResource } from '$lib/api/generated/models';
-	import { Button } from '$lib/components/ui/button';
+	import ExecutionDeleteDialog from '$lib/components/dashboard/execution-delete-dialog.svelte';
+	import { Button, buttonVariants } from '$lib/components/ui/button';
+	import * as Dropdown from '$lib/components/ui/dropdown-menu';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
+	import { deleteRun, retryRun } from '$lib/dashboard/execution-actions';
+	import { isFinishedStatus } from '$lib/dashboard/execution-list';
 	import ExecutionCanvas from '$lib/components/workflow-editor/execution-canvas.svelte';
 	import NodeConsole from '$lib/components/workflow-editor/node-console.svelte';
 	import NodeRunData from '$lib/components/workflow-editor/node-run-data.svelte';
@@ -85,6 +91,43 @@
 			stopError = message(error);
 		} finally {
 			stopping = false;
+		}
+	}
+
+	// Retry and delete act on a finished run only; the list offers the same two
+	// under the same rule (isFinishedStatus).
+	let retrying = $state(false);
+	let actionError = $state<string | null>(null);
+	let deleteOpen = $state(false);
+	let deleting = $state(false);
+	let deleteError = $state<string | null>(null);
+
+	async function retry(useCurrentRevision: boolean) {
+		if (retrying || !execution.data) return;
+		retrying = true;
+		actionError = null;
+		try {
+			const queued = await retryRun(execution.data.id, useCurrentRevision);
+			// The retry is a run of its own: watching it is the next thing to do.
+			await goto(`/executions/${queued.id}`);
+		} catch (error) {
+			actionError = m.executions_retry_failed({ message: message(error) });
+		} finally {
+			retrying = false;
+		}
+	}
+
+	async function confirmDelete() {
+		if (deleting || !execution.data) return;
+		deleting = true;
+		deleteError = null;
+		try {
+			await deleteRun(execution.data.id);
+			await goto('/executions');
+		} catch (error) {
+			deleteError = message(error);
+		} finally {
+			deleting = false;
 		}
 	}
 
@@ -254,14 +297,33 @@
 						<Button variant="outline" onclick={() => void stop()} disabled={stopping}>
 							{stopping ? m.executions_stopping() : m.executions_stop()}
 						</Button>
+					{:else if isFinishedStatus(status)}
+						<Dropdown.Root>
+							<Dropdown.Trigger class={buttonVariants({ variant: 'outline' })} disabled={retrying} data-testid="retry-execution">
+								{retrying ? m.executions_retrying() : m.executions_retry()}
+								<ChevronDown aria-hidden="true" class="size-3.5" />
+							</Dropdown.Trigger>
+							<Dropdown.Content align="start">
+								<Dropdown.Item onclick={() => void retry(false)}>{m.executions_retry_original()}</Dropdown.Item>
+								<Dropdown.Item onclick={() => void retry(true)}>{m.executions_retry_current()}</Dropdown.Item>
+							</Dropdown.Content>
+						</Dropdown.Root>
+						<Button variant="ghost" class="text-destructive hover:text-destructive" onclick={() => { deleteError = null; deleteOpen = true; }} data-testid="delete-execution">{m.executions_delete()}</Button>
 					{/if}
 				</div>
 				<p class="mt-1 font-mono text-xs text-muted-foreground">{execution.data.id}</p>
+				{#if execution.data.retryOf}
+					<p class="mt-1 text-xs text-muted-foreground" data-testid="retry-of">
+						{m.executions_retry_of()}
+						<a class="rounded font-mono text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/executions/${execution.data.retryOf}`}>{execution.data.retryOf}</a>
+					</p>
+				{/if}
 				<p class="mt-1 text-xs">
 					<a class="rounded text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/app/workflows/${execution.data.workflowId}`}>{m.executions_open_workflow()}</a>
 					<span class="text-muted-foreground"> · {version.data?.document.name ?? execution.data.workflowId}</span>
 				</p>
 				{#if stopError}<p role="alert" class="mt-1 text-xs text-destructive">{m.executions_stop_failed({ message: stopError })}</p>{/if}
+				{#if actionError}<p role="alert" class="mt-1 text-xs text-destructive">{actionError}</p>{/if}
 			</div>
 			<dl class="grid grid-cols-3 gap-x-6 gap-y-1 text-[0.8125rem]">
 				<div>
@@ -395,5 +457,6 @@
 				{/if}
 			</aside>
 		</div>
+		<ExecutionDeleteDialog bind:open={deleteOpen} count={1} busy={deleting} error={deleteError} onConfirm={() => void confirmDelete()} />
 	{/if}
 </section>

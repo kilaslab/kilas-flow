@@ -2,10 +2,11 @@
  * Pure helpers for the executions list (BUG-6bqh51 ops slice).
  *
  * They live here rather than in `+page.svelte` so they are unit-testable
- * without a browser: URL parsing, the stoppable set, the deleted-workflow
- * marker rule, the workflow-filter search, the listing request (page size and
- * filters), the auto-refresh poll decision and the "what this list holds"
- * line. The page owns fetching, polling and navigation; this module owns the
+ * without a browser: URL parsing, the stoppable and finished sets, the
+ * deleted-workflow marker rule, the workflow-filter search, the start-date
+ * range, the listing request (page size and filters), which selected rows a
+ * bulk delete may remove, the auto-refresh poll decision and the "what this
+ * list holds" line. The page owns fetching, polling and navigation; this module owns the
  * decisions.
  */
 import type { ListExecutionsParams } from '$lib/api/generated/models';
@@ -26,7 +27,17 @@ export type ExecutionStatusFilter = (typeof EXECUTION_STATUSES)[number] | '';
 export interface ExecutionFilters {
 	status: ExecutionStatusFilter;
 	workflowId: string;
+	/**
+	 * The first and last calendar day a run may have started on, as the
+	 * `YYYY-MM-DD` a date input holds, in the viewer's own time zone. Empty
+	 * leaves that side open.
+	 */
+	from: string;
+	to: string;
 }
+
+/** No filter set: the newest executions of every workflow. */
+export const NO_EXECUTION_FILTERS: ExecutionFilters = { status: '', workflowId: '', from: '', to: '' };
 
 /**
  * Statuses a run can still be stopped from. Mirrors the detail page's
@@ -45,9 +56,79 @@ export function isStoppableStatus(status: string): boolean {
 }
 
 /**
+ * Whether a run has finished: the only state the API retries or deletes from.
+ * Mirrors `finishedExecution` in internal/api/handlers/execution_retry.go, and
+ * is the complement of the stoppable set, so a row offers Stop or Retry and
+ * Delete, never both.
+ */
+export function isFinishedStatus(status: string): boolean {
+	return status === 'succeeded' || status === 'failed' || status === 'cancelled';
+}
+
+/**
+ * Which of the selected rows a bulk delete may remove.
+ *
+ * A selection can hold runs that have not finished — the row was ticked while
+ * it ran, or "select all" swept it up — and the API refuses to delete those.
+ * They are counted rather than silently dropped, so the confirmation can say
+ * how many runs it will remove and how many it will leave.
+ */
+export function deletableSelection(
+	rows: readonly { id: string; status: string }[],
+	selected: ReadonlySet<string>
+): { ids: string[]; unfinished: number } {
+	const ids: string[] = [];
+	let unfinished = 0;
+	for (const row of rows) {
+		if (!selected.has(row.id)) continue;
+		if (isFinishedStatus(row.status)) ids.push(row.id);
+		else unfinished += 1;
+	}
+	return { ids, unfinished };
+}
+
+/** A calendar day as a date input writes it, and only if that day exists. */
+function parseDay(value: string): Date | null {
+	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+	if (!match) return null;
+	const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+	// Local midnight: "runs on the 3rd" means the viewer's 3rd, not UTC's.
+	const date = new Date(year, month - 1, day);
+	// The Date constructor rolls 02-31 over into March; a day that does not
+	// round-trip is not a day.
+	if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null;
+	return date;
+}
+
+/** Whether the start-date range ends before it begins. */
+export function isBackwardsDateRange(filters: Pick<ExecutionFilters, 'from' | 'to'>): boolean {
+	const from = parseDay(filters.from);
+	const to = parseDay(filters.to);
+	return from !== null && to !== null && to.getTime() < from.getTime();
+}
+
+/**
+ * The start-date range as the API takes it: half-open instants, from the first
+ * day's local midnight up to the local midnight after the last day, so the
+ * whole of the last day is included.
+ */
+export function startBounds(filters: Pick<ExecutionFilters, 'from' | 'to'>): {
+	startedAfter?: string;
+	startedBefore?: string;
+} {
+	const from = parseDay(filters.from);
+	const to = parseDay(filters.to);
+	const bounds: { startedAfter?: string; startedBefore?: string } = {};
+	if (from) bounds.startedAfter = from.toISOString();
+	if (to) bounds.startedBefore = new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1).toISOString();
+	return bounds;
+}
+
+/**
  * Reads the list filters from a URL query. Unknown statuses are dropped
  * rather than echoed into the select, so a bookmarked typo shows "All"
- * instead of a filter that matches nothing.
+ * instead of a filter that matches nothing. A date that is not a real
+ * calendar day is dropped the same way.
  */
 export function parseExecutionFilters(search: string): ExecutionFilters {
 	const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
@@ -55,7 +136,11 @@ export function parseExecutionFilters(search: string): ExecutionFilters {
 	const status: ExecutionStatusFilter = (EXECUTION_STATUSES as readonly string[]).includes(rawStatus)
 		? (rawStatus as ExecutionStatusFilter)
 		: '';
-	return { status, workflowId: params.get('workflowId') ?? '' };
+	const day = (key: string) => {
+		const raw = params.get(key) ?? '';
+		return parseDay(raw) ? raw : '';
+	};
+	return { status, workflowId: params.get('workflowId') ?? '', from: day('from'), to: day('to') };
 }
 
 /** Serialises filters back to a query string (without the leading `?`). */
@@ -63,6 +148,8 @@ export function buildExecutionSearch(filters: ExecutionFilters): string {
 	const params = new URLSearchParams();
 	if (filters.status) params.set('status', filters.status);
 	if (filters.workflowId) params.set('workflowId', filters.workflowId);
+	if (filters.from) params.set('from', filters.from);
+	if (filters.to) params.set('to', filters.to);
 	return params.toString();
 }
 
@@ -105,7 +192,7 @@ export function filterWorkflowOptions(
 
 /** Whether any filter is set — what separates "nothing yet" from "no match". */
 export function hasActiveFilters(filters: ExecutionFilters): boolean {
-	return filters.status !== '' || filters.workflowId !== '';
+	return filters.status !== '' || filters.workflowId !== '' || filters.from !== '' || filters.to !== '';
 }
 
 /**
@@ -125,18 +212,16 @@ export const HEAD_POLL_INTERVAL_MS = 5000;
 /**
  * The query for one executions listing request.
  *
- * Status and workflow are server-side filters, so they narrow the whole
- * history rather than the rows that happen to be loaded, and unset ones are
- * left out of the query rather than sent empty.
+ * Status, workflow and the start-date range are server-side filters, so they
+ * narrow the whole history rather than the rows that happen to be loaded, and
+ * unset ones are left out of the query rather than sent empty.
  */
-export function buildListExecutionsParams(
-	filters: { status: string; workflowId: string },
-	cursor = ''
-): ListExecutionsParams {
+export function buildListExecutionsParams(filters: ExecutionFilters, cursor = ''): ListExecutionsParams {
 	return {
 		limit: EXECUTIONS_PAGE_LIMIT,
 		...(filters.status ? { status: [filters.status] } : {}),
 		...(filters.workflowId ? { workflowId: filters.workflowId } : {}),
+		...startBounds(filters),
 		...(cursor ? { cursor } : {})
 	};
 }
