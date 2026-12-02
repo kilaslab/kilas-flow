@@ -1,7 +1,7 @@
 ---
 id: FEAT-70j6dn
 title: Execute step, partial execution, and pinned data (imported pinData is dropped today)
-status: todo
+status: done
 priority: high
 labels:
     - editor
@@ -9,7 +9,7 @@ labels:
     - pinned-data
 parent: EPIC-8rbys7
 created: "2026-09-23T01:25:27Z"
-updated: "2026-09-23T01:25:27Z"
+updated: "2026-12-02T18:01:34Z"
 ---
 
 # Description
@@ -86,3 +86,74 @@ All four criteria are implemented and tested. Status is left for the owner.
 - No CLI flag for the destination: the generic `api` verb reaches both new operations.
 - Pinning from a run takes the node's first output only, as n8n pins single-output nodes.
 
+## Work Evidence
+
+Closed by `pine close --evidence` on 2026-12-02.
+
+- Base: `018af94f` (last commit at or before ticket created 2026-09-23)
+- Commits (9):
+  - `45f6cdf7` — merge: pinned data on manual runs, Execute step, and running an unsaved draft (FEAT-70j6dn)
+  - `2a74b612` — FEAT-70j6dn: docs, changelog and ticket say how pins and partial runs behave
+  - `616491f6` — FEAT-70j6dn: pin a node's last output, edit pinned data, and run one step or the unsaved canvas
+  - `0e7b3817` — FEAT-70j6dn: the run API takes a destination node and runs an unsaved draft
+  - `aaaa67b5` — FEAT-70j6dn: only a manual run replays pinned data, and a run can stop at one node
+  - `dc701315` — FEAT-70j6dn: the round-trip test covers the ticket's pinned HTTP Request import
+  - `6e545957` — pine: close FEAT-ez6xtm and FEAT-fs3pjr, note the empty-pin gap on FEAT-70j6dn
+  - `bb2f9e28` — FEAT-ez6xtm: toggle disabled from the toolbar, a node context menu, and notes in Settings
+  - `2f8e9b16` — chore(pine): the n8n-parity and UX audit, and the plans it produced
+- Files changed (base → working tree):
+
+```
+ .dockerignore                     |    1 +
+ .env.example                      |    8 +-
+ .gitattributes                    |    1 +
+ .github/assets/editor.png         |  Bin 0 -> 119127 bytes
+ .github/workflows/ci.yml          |  125 +++-
+ .github/workflows/code-corpus.yml |   54 ++
+ .gitignore                        |   10 +
+ .pine/MEMORY.md                   |    5 +
+ .pine/memory/code-node.md         |   30 +-
+ .pine/memory/docs.md              |    5 +-
+ .pine/memory/e2e.md               |    6 +-
+ .pine/memory/licensing.md         |   16 +-
+ .pine/memory/n8n-reference.md     |   11 +-
+ .pine/memory/persistence.md       |    7 +-
+ .pine/memory/testing.md           |    4 +-
+ .pine/memory/web-editor.md        |    7 +-
+ .pine/roadmap.md                  |    8 +-
+ .pine/tickets/BUG-0592hz.md       |   62 ++
+ .pine/tickets/BUG-0bzsa1.md       |  464 +++++++++++++++
+ .pine/tickets/BUG-0grt9g.md       |  427 +++++++++++++
+ .pine/tickets/BUG-0xv7bg.md       |   68 +++
+ .pine/tickets/BUG-14gp8r.md       |  198 +++++++
+ .pine/tickets/BUG-15st2k.md       |  198 +++++++
+ .pine/tickets/BUG-1vh6k6.md       |   51 ++
+ .pine/tickets/BUG-2d1pdx.md       |   49 ++
+ .pine/tickets/BUG-2eryxn.md       |   95 +++
+ .pine/tickets/BUG-2mes2k.md       |   83 +++
+ .pine/tickets/BUG-2n4rfz.md       |   58 ++
+ .pine/tickets/BUG-2vcwjf.md       |  126 ++++
+ .pine/tickets/BUG-2xrz6c.md       |   51 ++
+ .pine/tickets/BUG-2z8geh.md       |  136 +++++
+ .pine/tickets/BUG-3k12ky.md       |  187 ++++++
+ .pine/tickets/BUG-3mem9s.md       |  105 ++++
+ .pine/tickets/BUG-3qxx0j.md       |   70 +++
+ .pine/tickets/BUG-46g75c.md       |  219 +++++++
+ .pine/tickets/BUG-49vf3j.md       |  428 ++++++++++++++
+ .pine/tickets/BUG-4ch186.md       |   85 +++
+ .pine/tickets/BUG-548bk9.md       |  179 ++++++
+ .pine/tickets/BUG-56qqgx.md       |   88 +++
+ .pine/tickets/BUG-5bgx5c.md       |   81 +++
+ .pine/tickets/BUG-5dn8hr.md       |   39 ++
+ .pine/tickets/BUG-5fhcx7.md       |   50 ++
+ .pine/tickets/BUG-5xkexq.md       |   63 ++
+ .pine/tickets/BUG-605n21.md       |  154 +++++
+ .pine/tickets/BUG-66fhea.md       |  112 ++++
+ .pine/tickets/BUG-6d6wbg.md       |  115 ++++
+ .pine/tickets/BUG-6gkd12.md       | 1183 +++++++++++++++++++++++++++++++++++++
+ .pine/tickets/BUG-719gaz.md       |  117 ++++
+ .pine/tickets/BUG-745mh2.md       |   60 ++
+ .pine/tickets/BUG-8xz9t1.md       |  511 ++++++++++++++++
+ ...
+ 1799 files changed, 307149 insertions(+), 9009 deletions(-)
+```
