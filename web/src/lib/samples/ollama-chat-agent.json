@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "name": "Local chat agent (Ollama)",
+  "nodes": [
+    {
+      "id": "chat",
+      "name": "When chat message received",
+      "type": "kilasflow.chatTrigger",
+      "typeVersion": 1,
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "agent",
+      "name": "AI Agent",
+      "type": "kilasflow.agent",
+      "typeVersion": 1,
+      "position": { "x": 320, "y": 0 },
+      "parameters": {
+        "prompt": { "mode": "expression", "value": "{{ $json.chatInput }}" },
+        "systemMessage": "You are a helpful assistant. Keep answers short, and say so when you do not know.",
+        "maxIterations": 6
+      }
+    },
+    {
+      "id": "model",
+      "name": "Ollama model",
+      "type": "kilasflow.chatModel",
+      "typeVersion": 1,
+      "position": { "x": 200, "y": 240 },
+      "parameters": {
+        "baseUrl": "http://127.0.0.1:11434/v1",
+        "model": "llama3.2"
+      }
+    },
+    {
+      "id": "memory",
+      "name": "Window memory",
+      "type": "kilasflow.memoryBuffer",
+      "typeVersion": 1,
+      "position": { "x": 360, "y": 240 },
+      "parameters": {
+        "sessionIdType": "fromInput",
+        "sessionKey": { "mode": "expression", "value": "{{ $json.sessionId }}" },
+        "maxMessages": 20
+      }
+    },
+    {
+      "id": "note",
+      "name": "Read me",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": { "x": 0, "y": 420 },
+      "parameters": {
+        "content": "## Chat with a local model\n1. Start Ollama and pull a model: `ollama pull llama3.2`.\n2. Let the server reach it: add `127.0.0.1:11434` to `outbound.allowed_private_endpoints` and restart.\n3. Open **Chat** in the editor and send a message.\n\nUsing another model? Change it on the **Ollama model** node.",
+        "width": 520,
+        "height": 220
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": { "nodeId": "chat", "port": "main" },
+      "target": { "nodeId": "agent", "port": "main" }
+    },
+    {
+      "id": "c2",
+      "kind": "ai_languageModel",
+      "source": { "nodeId": "model", "port": "model" },
+      "target": { "nodeId": "agent", "port": "model" }
+    },
+    {
+      "id": "c3",
+      "kind": "ai_memory",
+      "source": { "nodeId": "memory", "port": "memory" },
+      "target": { "nodeId": "agent", "port": "memory" }
+    }
+  ],
+  "settings": {}
+}

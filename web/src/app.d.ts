@@ -2,6 +2,8 @@
 declare global {
 	/** True only in builds made with KILASFLOW_DESIGN_HARNESS=1 (see vite.config.ts). */
 	const __KF_DESIGN_HARNESS__: boolean;
+	/** The newest release of the repository's CHANGELOG.md, read when the app is built (see vite.config.ts). */
+	const __KF_CHANGELOG__: import('$lib/dashboard/changelog').ChangelogRelease | null;
 
 	namespace App {
 		// interface Error {}

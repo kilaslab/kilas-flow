@@ -19,6 +19,8 @@ COPY web/scripts ./scripts
 RUN pnpm install --frozen-lockfile
 
 COPY web/ ./
+# vite.config.ts reads ../CHANGELOG.md for the Help menu's "What's new".
+COPY CHANGELOG.md /src/CHANGELOG.md
 RUN pnpm build
 
 

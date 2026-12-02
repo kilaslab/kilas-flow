@@ -9,13 +9,16 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
 	import { Textarea } from '$lib/components/ui/textarea';
+	import { fetchImportText, ImportUrlError } from '$lib/dashboard/import-url';
 	import * as m from '$lib/paraglide/messages.js';
 
 	import ImportReport from '$lib/components/workflow-editor/import-report.svelte';
 
 	/**
-	 * n8n import beside workflow creation: a file upload and a paste box that
-	 * send the document to the importer exactly as given. The browser parses
+	 * n8n import beside workflow creation: a file upload, a URL and a paste box
+	 * that send the document to the importer exactly as given. A URL is read by
+	 * the browser ($lib/dashboard/import-url), so it reaches the importer through
+	 * the same request as the other two. The browser parses
 	 * the text only to build the request value — it never judges the document,
 	 * because the importer is the authority on what is valid n8n JSON and it
 	 * produces good diagnostics, while a browser-side pre-check would produce
@@ -26,6 +29,7 @@
 	let open = $state(false);
 	let fileName = $state<string | null>(null);
 	let fileText = $state<string | null>(null);
+	let url = $state('');
 	let pasted = $state('');
 	let name = $state('');
 	let error = $state<string | null>(null);
@@ -51,6 +55,7 @@
 	function reset() {
 		fileName = null;
 		fileText = null;
+		url = '';
 		pasted = '';
 		name = '';
 		error = null;
@@ -90,26 +95,44 @@
 		if (fileInput) fileInput.value = '';
 	}
 
+	function urlProblem(thrown: unknown): string {
+		if (!(thrown instanceof ImportUrlError)) return message(thrown);
+		if (thrown.problem === 'invalid') return m.workflows_error_url_invalid();
+		if (thrown.problem === 'status') return m.workflows_error_url_status({ status: thrown.status ?? 0 });
+		return m.workflows_error_url_unreachable();
+	}
+
 	async function submitImport() {
-		const raw = fileText ?? pasted;
-		if (!raw.trim()) {
+		// One source is read: the chosen file, else the URL, else the paste. The
+		// form disables the later ones while an earlier one is filled.
+		const fromUrl = fileText === null && url.trim() !== '';
+		if (!fromUrl && !(fileText ?? pasted).trim()) {
 			error = m.workflows_error_choose_source();
-			return;
-		}
-		let document: unknown;
-		try {
-			document = JSON.parse(raw);
-		} catch {
-			// Syntax only: whether the parsed value *is* an n8n workflow is
-			// the importer's call, answered as a 422 with the exact reason.
-			error = fileName
-				? m.workflows_error_invalid_json_named({ name: fileName })
-				: m.workflows_error_invalid_json();
 			return;
 		}
 		importing = true;
 		error = null;
 		try {
+			let raw: string;
+			try {
+				raw = fromUrl ? await fetchImportText(url) : (fileText ?? pasted);
+			} catch (thrown) {
+				error = urlProblem(thrown);
+				return;
+			}
+			let document: unknown;
+			try {
+				document = JSON.parse(raw);
+			} catch {
+				// Syntax only: whether the parsed value *is* an n8n workflow is
+				// the importer's call, answered as a 422 with the exact reason.
+				error = fromUrl
+					? m.workflows_error_invalid_json_url()
+					: fileName
+						? m.workflows_error_invalid_json_named({ name: fileName })
+						: m.workflows_error_invalid_json();
+				return;
+			}
 			const trimmedName = name.trim();
 			const response = await importWorkflow({
 				format: 'n8n',
@@ -197,6 +220,19 @@
 					{/if}
 				</div>
 				<div class="grid gap-2">
+					<label for="import-url" class="text-sm font-medium">{m.workflows_import_url_label()}</label>
+					<Input
+						id="import-url"
+						type="url"
+						bind:value={url}
+						placeholder={'https://example.com/workflow.json'}
+						autocomplete="off"
+						disabled={fileText !== null}
+						aria-describedby="import-url-hint"
+					/>
+					<p id="import-url-hint" class="text-xs text-muted-foreground">{m.workflows_import_url_hint()}</p>
+				</div>
+				<div class="grid gap-2">
 					<label for="import-paste" class="text-sm font-medium">{m.workflows_or_paste()}</label>
 					<Textarea
 						id="import-paste"
@@ -204,10 +240,12 @@
 						placeholder={'{"name": "My workflow", "nodes": […]}'}
 						rows={6}
 						class="max-h-48 overflow-y-auto font-mono text-xs"
-						disabled={fileText !== null}
+						disabled={fileText !== null || url.trim() !== ''}
 					/>
 					{#if fileText !== null}
 						<p class="text-xs text-muted-foreground">{m.workflows_paste_disabled()}</p>
+					{:else if url.trim() !== ''}
+						<p class="text-xs text-muted-foreground">{m.workflows_paste_disabled_url()}</p>
 					{/if}
 				</div>
 				<div class="grid gap-2">
