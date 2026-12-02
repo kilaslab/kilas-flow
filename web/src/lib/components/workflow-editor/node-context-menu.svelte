@@ -98,7 +98,7 @@
 	aria-label={label}
 	aria-orientation="vertical"
 	data-testid="node-context-menu"
-	class="focus-region nodrag nopan absolute z-40 min-w-44 rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
+	class="focus-region nodrag nopan absolute z-40 min-w-44 origin-top-left rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 animate-in fade-in-0 zoom-in-95"
 	style={`left: ${position.x}px; top: ${position.y}px`}
 	onkeydown={onMenuKeydown}
 	oncontextmenu={(event) => event.preventDefault()}
@@ -112,13 +112,13 @@
 			role="menuitem"
 			tabindex="-1"
 			data-menu-action={item.action}
-			class="focus-inset flex w-full select-none items-center gap-4 rounded-md px-2 py-1 text-left text-xs active:bg-(--kf-pressed) {item.danger ? 'text-destructive hover:bg-destructive/10 focus:bg-destructive/10' : 'hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground'}"
+			class="focus-inset flex w-full select-none items-center gap-4 rounded-md px-2 py-1 text-left text-sm active:bg-(--kf-pressed) {item.danger ? 'text-destructive hover:bg-destructive/10 focus:bg-destructive/10' : 'hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground'}"
 			onpointermove={(event) => event.currentTarget.focus({ preventScroll: true })}
 			onclick={() => onSelect(item.action)}
 		>
 			<span class="flex-1">{item.label}</span>
 			{#if item.keys}
-				<kbd class="font-sans text-[0.625rem] tracking-wide text-muted-foreground">{formatKeys(item.keys, mac)}</kbd>
+				<kbd class="font-sans text-xs text-muted-foreground">{formatKeys(item.keys, mac)}</kbd>
 			{/if}
 		</button>
 	{/each}
