@@ -1098,6 +1098,15 @@ export interface ExecutionCompletedEvent {
   workflowId?: string;
 }
 
+export interface ExecutionDocumentResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** The document the execution ran */
+  document: Document;
+  /** True when the document is an unsaved draft the run was queued with, rather than a saved revision */
+  draft: boolean;
+}
+
 export interface ExecutionFailedEvent {
   at: string;
   /** Redacted, type-specific detail */
@@ -1177,12 +1186,31 @@ export interface ExecutionNodeRunResource {
   status: string;
 }
 
+/**
+ * Whether a partial run executes its destination node (inclusive) or only the nodes before it (exclusive).
+ */
+export type ExecutionRequestResourceDestinationMode = typeof ExecutionRequestResourceDestinationMode[keyof typeof ExecutionRequestResourceDestinationMode];
+
+
+export const ExecutionRequestResourceDestinationMode = {
+  inclusive: 'inclusive',
+  exclusive: 'exclusive',
+} as const;
+
 export interface ExecutionRequestResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
   createdAt: string;
+  /** Whether a partial run executes its destination node (inclusive) or only the nodes before it (exclusive). */
+  destinationMode?: ExecutionRequestResourceDestinationMode;
+  /** The node this partial run stops at. Absent for a run of the whole graph. */
+  destinationNodeId?: string;
+  /** True when the run executes an unsaved draft rather than the revision workflowVersionId names. */
+  draft?: boolean;
   id: string;
   input?: unknown;
+  /** The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on. */
+  reusedExecutionId?: string;
   status: string;
   trigger: string;
   triggerNodeId?: string;
@@ -1202,6 +1230,17 @@ export const ExecutionResourceActorKind = {
   embed: 'embed',
 } as const;
 
+/**
+ * Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive).
+ */
+export type ExecutionResourceDestinationMode = typeof ExecutionResourceDestinationMode[keyof typeof ExecutionResourceDestinationMode];
+
+
+export const ExecutionResourceDestinationMode = {
+  inclusive: 'inclusive',
+  exclusive: 'exclusive',
+} as const;
+
 export interface ExecutionResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -1216,6 +1255,12 @@ export interface ExecutionResource {
   /** The approval page, for a run waiting on an approval only */
   approvalUrl?: string;
   cancellationRequestedAt?: string;
+  /** Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive). */
+  destinationMode?: ExecutionResourceDestinationMode;
+  /** The node a partial manual run stopped at: only that node and what it needed ran. Absent for a run of the whole graph. */
+  destinationNodeId?: string;
+  /** True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran. */
+  draft?: boolean;
   error?: unknown;
   finishedAt?: string;
   id: string;
@@ -1228,6 +1273,8 @@ export interface ExecutionResource {
   /** When a run waiting on a timer resumes on its own */
   resumeAt?: string;
   resumeUrl?: string;
+  /** The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it. */
+  reusedExecutionId?: string;
   startedAt: string;
   status: string;
   trigger: string;
@@ -1826,9 +1873,79 @@ export interface RowListOutputBody {
   nextCursor?: string;
 }
 
+/**
+ * With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it.
+ */
+export type RunWorkflowDraftInputBodyDestinationMode = typeof RunWorkflowDraftInputBodyDestinationMode[keyof typeof RunWorkflowDraftInputBodyDestinationMode];
+
+
+export const RunWorkflowDraftInputBodyDestinationMode = {
+  inclusive: 'inclusive',
+  exclusive: 'exclusive',
+} as const;
+
+/**
+ * Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node
+ */
+export type WorkflowDocumentInputPinData = {[key: string]: Item[] | null};
+
+export type WorkflowDocumentInputSettings = {[key: string]: unknown};
+
+export interface WorkflowDocumentInput {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Latest version ID the editor saved from; a save from a stale revision is refused with 409 */
+  baseVersionId?: string;
+  /** @nullable */
+  connections: Connection[] | null;
+  name: string;
+  /** @nullable */
+  nodes: Node[] | null;
+  /** Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node */
+  pinData?: WorkflowDocumentInputPinData;
+  schemaVersion: number;
+  settings: WorkflowDocumentInputSettings;
+  /**
+     * Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag=
+     * @maxItems 20
+     * @nullable
+     */
+  tags?: string[] | null;
+}
+
+export interface RunWorkflowDraftInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. */
+  destinationMode?: RunWorkflowDraftInputBodyDestinationMode;
+  /** Run only up to this node, as in the run of a saved revision. */
+  destinationNodeId?: string;
+  /** The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored. */
+  document: WorkflowDocumentInput;
+  /** Optional manual-run input JSON */
+  input?: unknown;
+  /** Trigger node this manual run starts from. Omit to run every trigger. */
+  triggerNodeId?: string;
+}
+
+/**
+ * With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it.
+ */
+export type RunWorkflowInputBodyDestinationMode = typeof RunWorkflowInputBodyDestinationMode[keyof typeof RunWorkflowInputBodyDestinationMode];
+
+
+export const RunWorkflowInputBodyDestinationMode = {
+  inclusive: 'inclusive',
+  exclusive: 'exclusive',
+} as const;
+
 export interface RunWorkflowInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /** With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. */
+  destinationMode?: RunWorkflowInputBodyDestinationMode;
+  /** Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph. */
+  destinationNodeId?: string;
   /** Optional manual-run input JSON */
   input?: unknown;
   /** Trigger node this manual run starts from. Omit to run every trigger. */
@@ -2109,35 +2226,6 @@ export interface WorkflowDiagnosticsResource {
   source?: string;
   versionId: string;
   workflowId: string;
-}
-
-/**
- * Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node
- */
-export type WorkflowDocumentInputPinData = {[key: string]: Item[] | null};
-
-export type WorkflowDocumentInputSettings = {[key: string]: unknown};
-
-export interface WorkflowDocumentInput {
-  /** A URL to the JSON Schema for this object. */
-  readonly $schema?: string;
-  /** Latest version ID the editor saved from; a save from a stale revision is refused with 409 */
-  baseVersionId?: string;
-  /** @nullable */
-  connections: Connection[] | null;
-  name: string;
-  /** @nullable */
-  nodes: Node[] | null;
-  /** Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node */
-  pinData?: WorkflowDocumentInputPinData;
-  schemaVersion: number;
-  settings: WorkflowDocumentInputSettings;
-  /**
-     * Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag=
-     * @maxItems 20
-     * @nullable
-     */
-  tags?: string[] | null;
 }
 
 export type WorkflowPublishEventResourceAction = typeof WorkflowPublishEventResourceAction[keyof typeof WorkflowPublishEventResourceAction];
@@ -4765,6 +4853,57 @@ export const cancelExecution = async (id: string, options?: RequestInit): Promis
 
 
 
+export type getExecutionDocumentResponse200 = {
+  data: ExecutionDocumentResource
+  status: 200
+}
+
+export type getExecutionDocumentResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getExecutionDocumentResponseSuccess = (getExecutionDocumentResponse200) & {
+  headers: Headers;
+};
+export type getExecutionDocumentResponseError = (getExecutionDocumentResponseDefault) & {
+  headers: Headers;
+};
+
+export type getExecutionDocumentResponse = (getExecutionDocumentResponseSuccess | getExecutionDocumentResponseError)
+
+export const getGetExecutionDocumentUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/executions/${id}/document`
+}
+
+/**
+ * Returns the document the execution ran: the revision workflowVersionId names, or, for a run of an unsaved draft (draft: true), the draft itself, which no revision holds.
+ * @summary Get the workflow document an execution ran
+ */
+export const getExecutionDocument = async (id: string, options?: RequestInit): Promise<getExecutionDocumentResponse> => {
+
+  const res = await fetch(getGetExecutionDocumentUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getExecutionDocumentResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getExecutionDocumentResponse
+}
+
+
+
 export type evalExpressionResponse200 = {
   data: EvalExpressionResource
   status: 200
@@ -7332,7 +7471,7 @@ export const getRunWorkflowUrl = (id: string,) => {
 }
 
 /**
- * Validates and queues a saved revision without requiring activation. Body.workflowVersionId pins the revision to run; omit it to run the latest. Body.triggerNodeId selects the trigger to start from; omit it to run every trigger, and a node that cannot start a run is refused with 422. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
+ * Validates and queues a saved revision without requiring activation. Body.workflowVersionId pins the revision to run; omit it to run the latest. Body.triggerNodeId selects the trigger to start from; omit it to run every trigger, and a node that cannot start a run is refused with 422. Body.destinationNodeId runs only up to one node, reusing what still holds from the workflow's last manual run. Pinned data replays in a manual run only. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
  * @summary Queue a manual workflow run
  */
 export const runWorkflow = async (id: string,
@@ -7358,6 +7497,64 @@ const res = await fetch(getRunWorkflowUrl(id),
 
   const data: runWorkflowResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as runWorkflowResponse
+}
+
+
+
+export type runWorkflowDraftResponse202 = {
+  data: ExecutionRequestResource
+  status: 202
+}
+
+export type runWorkflowDraftResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 202>
+}
+
+export type runWorkflowDraftResponseSuccess = (runWorkflowDraftResponse202) & {
+  headers: Headers;
+};
+export type runWorkflowDraftResponseError = (runWorkflowDraftResponseDefault) & {
+  headers: Headers;
+};
+
+export type runWorkflowDraftResponse = (runWorkflowDraftResponseSuccess | runWorkflowDraftResponseError)
+
+export const getRunWorkflowDraftUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/run-draft`
+}
+
+/**
+ * Validates and queues the workflow document in the request body as a manual run of this workflow, without saving it: no revision is created, and the document is kept only with the execution it was queued for. The document is held to everything a save and a run are held to, so the caller needs both the write and the run scope. The execution reads draft: true, and its workflowVersionId names the revision that was the latest when it was queued. It takes no Idempotency-Key: it is the editor's test run, not an integration's.
+ * @summary Queue a manual run of an unsaved draft
+ */
+export const runWorkflowDraft = async (id: string,
+    runWorkflowDraftInputBody: NonReadonly<RunWorkflowDraftInputBody>, options?: RequestInit): Promise<runWorkflowDraftResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Array.isArray(h)) return Object.fromEntries(h);
+    return h;
+  };
+const res = await fetch(getRunWorkflowDraftUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(runWorkflowDraftInputBody)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: runWorkflowDraftResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as runWorkflowDraftResponse
 }
 
 

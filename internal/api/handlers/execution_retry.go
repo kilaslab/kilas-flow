@@ -223,14 +223,37 @@ func (handler *Executions) confinedRetryProblem(ctx context.Context, record exec
 		return huma.Error503ServiceUnavailable("workflow revisions unavailable: " + caller + " cannot retry here")
 	}
 	tenant := handler.tenants.Resolve(ctx)
-	version, err := handler.workflows.GetVersionByID(ctx, tenant, record.WorkflowID, record.WorkflowVersionID)
+	document, err := handler.documentRan(ctx, tenant, record)
 	if errors.Is(err, repository.ErrNotFound) {
 		return huma.Error404NotFound("the revision this execution ran no longer exists")
 	}
 	if err != nil {
 		return serverProblem(ctx, "execution revision lookup failed", err)
 	}
-	return confinedDocumentProblem(ctx, handler.credentials, tenant, version.Document)
+	return confinedDocumentProblem(ctx, handler.credentials, tenant, document)
+}
+
+// documentRan reads the document an execution ran: the revision it is pinned
+// to, or, for a run of an unsaved draft, the draft kept beside it.
+//
+// The draft case matters to every caller. A retry re-queues the draft, so the
+// confinement check has to read the draft; an inspector draws and evaluates
+// against the graph that ran, which for a draft run no revision holds.
+func (handler *Executions) documentRan(ctx context.Context, tenant repository.TenantScope, record execution.Record) (workflow.Document, error) {
+	if record.Draft {
+		if handler.history == nil {
+			return workflow.Document{}, errors.New("execution history is not configured")
+		}
+		return handler.history.RanDocument(ctx, tenant, record)
+	}
+	if handler.workflows == nil {
+		return workflow.Document{}, errors.New("workflow revisions are not configured")
+	}
+	version, err := handler.workflows.GetVersionByID(ctx, tenant, record.WorkflowID, record.WorkflowVersionID)
+	if err != nil {
+		return workflow.Document{}, err
+	}
+	return version.Document, nil
 }
 
 // ranDocument reads the revision an execution was pinned to.
@@ -239,12 +262,12 @@ func (handler *Executions) confinedRetryProblem(ctx context.Context, record exec
 // trace is the data under inspection, and a workflow whose revision is gone
 // leaves its nodes addressable by id rather than making the run unreadable.
 func (handler *Executions) ranDocument(ctx context.Context, record execution.Record) workflow.Document {
-	if handler.workflows == nil || record.WorkflowVersionID == "" {
+	if record.WorkflowVersionID == "" {
 		return workflow.Document{}
 	}
-	version, err := handler.workflows.GetVersionByID(ctx, handler.tenants.Resolve(ctx), record.WorkflowID, record.WorkflowVersionID)
+	document, err := handler.documentRan(ctx, handler.tenants.Resolve(ctx), record)
 	if err != nil {
 		return workflow.Document{}
 	}
-	return version.Document
+	return document
 }

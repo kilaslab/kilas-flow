@@ -58,6 +58,10 @@ type executionRequestResource struct {
 	Status            string `json:"status"`
 	Trigger           string `json:"trigger"`
 	TriggerNodeID     string `json:"triggerNodeId,omitempty"`
+	DestinationNodeID string `json:"destinationNodeId,omitempty"`
+	DestinationMode   string `json:"destinationMode,omitempty"`
+	ReusedExecutionID string `json:"reusedExecutionId,omitempty"`
+	Draft             bool   `json:"draft,omitempty"`
 }
 
 type recordingExecutionController struct {
@@ -83,7 +87,7 @@ func (controller *recordingExecutionController) Get(_ context.Context, _ reposit
 
 // saveBeforeExecutionStore simulates a draft save at the exact point a manual
 // run is about to persist. The legacy handler read revision 1, then called
-// Create, so this interleaving made it queue stale work. QueueManualLatest
+// Create, so this interleaving made it queue stale work. QueueManualRun
 // must instead select revision 2 inside its own transaction.
 type saveBeforeExecutionStore struct {
 	*repository.GORMExecutionStore
@@ -106,11 +110,11 @@ func (store *saveBeforeExecutionStore) Create(ctx context.Context, tenant reposi
 	return store.GORMExecutionStore.Create(ctx, tenant, record)
 }
 
-func (store *saveBeforeExecutionStore) QueueManualLatest(ctx context.Context, tenant repository.TenantScope, workflowID string, catalog workflow.Catalog, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
+func (store *saveBeforeExecutionStore) QueueManualRun(ctx context.Context, tenant repository.TenantScope, catalog workflow.Catalog, run repository.ManualRun) (execution.Record, error) {
 	if err := store.beforePersist(); err != nil {
 		return execution.Record{}, err
 	}
-	return store.GORMExecutionStore.QueueManualLatest(ctx, tenant, workflowID, catalog, triggerNodeID, input)
+	return store.GORMExecutionStore.QueueManualRun(ctx, tenant, catalog, run)
 }
 
 // workflowDraftRequest is the public write shape. Workflow identifiers belong
@@ -293,6 +297,125 @@ func TestWorkflowAPIRunCanChooseTheTriggerToStartFrom(t *testing.T) {
 	if got, want := problem.Errors[0].Value.Code, string(workflow.ErrorInvalidTopology); got != want {
 		t.Errorf("validation issue code = %q, want %q", got, want)
 	}
+}
+
+// TestWorkflowAPIRunCanStopAtADestinationNode is FEAT-70j6dn's API half of
+// "Execute step": the run request names the node to stop at, the queued run
+// echoes it, and a node a run cannot stop at is refused by name. Beside
+// TestWorkflowAPIRunCanChooseTheTriggerToStartFrom because it is the same
+// kind of choice, checked the same way.
+func TestWorkflowAPIRunCanStopAtADestinationNode(t *testing.T) {
+	handler, _, executions := newWorkflowAPI(t)
+	created := createWorkflow(t, handler, manualThenSet("Stops at a node"))
+	tenant := repository.TenantScope{ID: repository.DefaultTenantID}
+
+	run := requestJSON[executionRequestResource](t, handler, http.MethodPost, "/api/v1/workflows/"+created.ID+"/run",
+		map[string]any{"destinationNodeId": "work"}, http.StatusAccepted)
+	if run.DestinationNodeID != "work" || run.DestinationMode != "inclusive" || run.Draft {
+		t.Errorf("queued run = %+v, want destination work, inclusive, not a draft", run)
+	}
+	persisted, err := executions.Get(context.Background(), tenant, run.ID)
+	if err != nil {
+		t.Fatalf("load queued execution = %v", err)
+	}
+	if persisted.DestinationNodeID != "work" {
+		t.Errorf("persisted destination = %q, want the choice to reach the worker", persisted.DestinationNodeID)
+	}
+	previous := requestJSON[executionRequestResource](t, handler, http.MethodPost, "/api/v1/workflows/"+created.ID+"/run",
+		map[string]any{"destinationNodeId": "work", "destinationMode": "exclusive"}, http.StatusAccepted)
+	if previous.DestinationMode != "exclusive" {
+		t.Errorf("destination mode = %q, want exclusive echoed", previous.DestinationMode)
+	}
+
+	// The body without the new fields queues what it always has.
+	whole := requestJSON[executionRequestResource](t, handler, http.MethodPost, "/api/v1/workflows/"+created.ID+"/run", nil, http.StatusAccepted)
+	if whole.DestinationNodeID != "" || whole.DestinationMode != "" || whole.ReusedExecutionID != "" || whole.Draft {
+		t.Errorf("an ordinary run = %+v, want no partial-run fields", whole)
+	}
+
+	for _, body := range []map[string]any{
+		{"destinationNodeId": "nowhere"},
+		// Nothing delivers items to a trigger, so it has no previous nodes.
+		{"destinationNodeId": "manual", "destinationMode": "exclusive"},
+	} {
+		problem := requestValidationProblem(t, handler, http.MethodPost, "/api/v1/workflows/"+created.ID+"/run", body)
+		if got, want := problem.Errors[0].Value.NodeID, body["destinationNodeId"]; got != want {
+			t.Errorf("%v: validation issue node = %q, want %q", body, got, want)
+		}
+	}
+	requestProblem(t, handler, http.MethodPost, "/api/v1/workflows/"+created.ID+"/run",
+		map[string]any{"destinationNodeId": "work", "destinationMode": "sideways"}, http.StatusUnprocessableEntity)
+}
+
+// manualThenSet is a trigger feeding one Set node, "work".
+func manualThenSet(name string) workflow.Document {
+	document := validManualWorkflow(name)
+	document.Nodes = append(document.Nodes, workflow.Node{
+		ID: "work", Name: "Work", Type: "kilasflow.set", TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"assignments": map[string]any{"seen": "yes"}},
+	})
+	document.Connections = []workflow.Connection{{
+		ID: "c1", Kind: workflow.ConnectionMain,
+		Source: workflow.Endpoint{NodeID: "manual", Port: "main"},
+		Target: workflow.Endpoint{NodeID: "work", Port: "main"},
+	}}
+	return document
+}
+
+// TestWorkflowAPIRunsAnUnsavedDraftWithoutCreatingARevision is FEAT-70j6dn's
+// draft run: Execute on the editor's unsaved canvas. The document in the
+// request runs, no revision appears, the execution says it ran a draft and
+// answers with that draft, and a draft a save would refuse is refused here.
+func TestWorkflowAPIRunsAnUnsavedDraftWithoutCreatingARevision(t *testing.T) {
+	// The server with a runtime behind it, so the execution reads back.
+	handler, _, workflowID, executions := embedServerWithExecutions(t)
+	created := requestJSON[workflowResource](t, handler, http.MethodGet, "/api/v1/workflows/"+workflowID, nil, http.StatusOK)
+	path := "/api/v1/workflows/" + created.ID + "/run-draft"
+
+	run := requestJSON[executionRequestResource](t, handler, http.MethodPost, path,
+		map[string]any{"document": workflowDraft(manualThenSet("Unsaved")), "destinationNodeId": "work"}, http.StatusAccepted)
+	if !run.Draft || run.WorkflowVersionID != created.LatestVersion.ID || run.DestinationNodeID != "work" {
+		t.Errorf("draft run = %+v, want draft: true beside revision %s, stopping at work", run, created.LatestVersion.ID)
+	}
+	stored := requestJSON[workflowResource](t, handler, http.MethodGet, "/api/v1/workflows/"+workflowID, nil, http.StatusOK)
+	if stored.LatestVersion.ID != created.LatestVersion.ID || stored.LatestVersion.Revision != 1 || stored.Name != created.Name {
+		t.Errorf("after a draft run the workflow is %q at revision %d, want it untouched at revision 1", stored.Name, stored.LatestVersion.Revision)
+	}
+
+	// What a worker claims is the draft, not the revision beside it.
+	_, claimed, found, err := executions.ClaimNext(context.Background(), "test-worker", time.Now().Add(time.Minute))
+	if err != nil || !found {
+		t.Fatalf("ClaimNext() = %v, %v, want the draft run", found, err)
+	}
+	if len(claimed.Nodes) != 2 || claimed.ID != created.ID {
+		t.Errorf("the worker claimed %d nodes under id %q, want the draft's 2 under the workflow's own id", len(claimed.Nodes), claimed.ID)
+	}
+
+	// The execution answers with the document that ran.
+	type ranDocument struct {
+		Document workflow.Document `json:"document"`
+		Draft    bool              `json:"draft"`
+	}
+	ran := requestJSON[ranDocument](t, handler, http.MethodGet, "/api/v1/executions/"+run.ID+"/document", nil, http.StatusOK)
+	if len(ran.Document.Nodes) != 2 || ran.Document.Name != "Unsaved" || !ran.Draft {
+		t.Errorf("GET document = %q with %d nodes (draft %v), want the draft that ran", ran.Document.Name, len(ran.Document.Nodes), ran.Draft)
+	}
+	saved := requestJSON[executionRequestResource](t, handler, http.MethodPost, "/api/v1/workflows/"+created.ID+"/run", nil, http.StatusAccepted)
+	revision := requestJSON[ranDocument](t, handler, http.MethodGet, "/api/v1/executions/"+saved.ID+"/document", nil, http.StatusOK)
+	if len(revision.Document.Nodes) != 1 || revision.Draft {
+		t.Errorf("GET document of a saved run has %d nodes (draft %v), want the revision's 1", len(revision.Document.Nodes), revision.Draft)
+	}
+
+	// A draft is held to what a save and a run are held to.
+	unknown := manualThenSet("Unknown node")
+	unknown.Nodes[1].Type = "kilasflow.doesNotExist"
+	requestValidationProblem(t, handler, http.MethodPost, path, map[string]any{"document": workflowDraft(unknown)})
+	nameless := manualThenSet("")
+	requestProblem(t, handler, http.MethodPost, path, map[string]any{"document": workflowDraft(nameless)}, http.StatusUnprocessableEntity)
+	requestProblem(t, handler, http.MethodPost, path, map[string]any{}, http.StatusUnprocessableEntity)
+	// And to a workflow that exists: a draft cannot be run into being.
+	requestProblem(t, handler, http.MethodPost, "/api/v1/workflows/wf_missing/run-draft",
+		map[string]any{"document": workflowDraft(manualThenSet("Nowhere"))}, http.StatusNotFound)
 }
 
 func TestWorkflowAPIManualRunPinsRevisionCurrentAtPersistence(t *testing.T) {

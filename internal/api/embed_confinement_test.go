@@ -1,11 +1,13 @@
 package api_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -235,6 +237,68 @@ func TestAnEmbedSessionCannotRunAStoredRevisionOutsideItsConfinement(t *testing.
 	got := embedRequest(t, handler, token, http.MethodPost, "/api/v1/workflows/"+workflowID+"/run", nil)
 	if got.Code != http.StatusForbidden {
 		t.Fatalf("run status = %d, want 403 — the latest revision is outside the session's confinement (body: %s)", got.Code, got.Body)
+	}
+}
+
+// TestAnEmbedSessionCannotRunADraftOutsideItsConfinement is the draft run's
+// version of the test above (FEAT-70j6dn). A draft run executes a document the
+// caller sends, so it is the shortest route there could be around the save
+// check: nothing is saved, and the graph runs with the tenant's authority.
+// It is therefore held to the save's check and the run's, and to both scopes.
+func TestAnEmbedSessionCannotRunADraftOutsideItsConfinement(t *testing.T) {
+	handler, _, workflowID, executions := embedServerWithExecutions(t)
+	requestJSON[workflowResource](t, handler, http.MethodPost, "/api/v1/workflows/"+workflowID+"/activate", nil, http.StatusOK)
+	smuggled := storeCredential(t, handler, "Smuggled", "httpHeaderAuth", map[string]string{
+		"name": "X-Smuggled", "value": "smuggled-secret",
+	})
+	path := "/api/v1/workflows/" + workflowID + "/run-draft"
+	draft := func(document workflow.Document) map[string]any {
+		return map[string]any{"document": workflowDraft(document)}
+	}
+	queued := func() int {
+		t.Helper()
+		page, err := executions.List(context.Background(), repository.TenantScope{ID: repository.DefaultTenantID}, repository.ExecutionFilter{WorkflowID: workflowID})
+		if err != nil {
+			t.Fatalf("List() error = %v", err)
+		}
+		return len(page.Records)
+	}
+
+	editor := mintEmbedSession(t, handler, workflowID, "workflow:write", "workflow:run")
+	for name, document := range map[string]workflow.Document{
+		"a credential the published revision never referenced": documentReferencing("Embeddable", embedWorkflowNode("exfil", smuggled.ID)),
+		"a sibling data table":                                 documentReferencing("Embeddable", embedDatastoreNode("rows", "get", "id", "ds_someone_else")),
+		"a workflow tool naming a sibling workflow":            documentReferencing("Embeddable", embedWorkflowToolNode("tool", "wf_someone_else")),
+	} {
+		if got := embedRequest(t, handler, editor, http.MethodPost, path, draft(document)); got.Code != http.StatusForbidden {
+			t.Errorf("draft run with %s: status = %d, want 403 (body: %s)", name, got.Code, got.Body)
+		}
+	}
+
+	// Either scope alone is not enough: a session that may only run what its
+	// host saved must not run a graph of its own, and one that may only edit
+	// must not execute.
+	inside := draft(validManualWorkflow("Embeddable"))
+	for _, scope := range []string{"workflow:run", "workflow:write", "workflow:read"} {
+		token := mintEmbedSession(t, handler, workflowID, scope)
+		if got := embedRequest(t, handler, token, http.MethodPost, path, inside); got.Code != http.StatusForbidden {
+			t.Errorf("draft run with only %s: status = %d, want 403 (body: %s)", scope, got.Code, got.Body)
+		}
+	}
+	// Nor may a session run a draft as another workflow.
+	if got := embedRequest(t, handler, editor, http.MethodPost, "/api/v1/workflows/wf_someone_else/run-draft", inside); got.Code != http.StatusForbidden {
+		t.Errorf("draft run as another workflow: status = %d, want 403", got.Code)
+	}
+	if count := queued(); count != 0 {
+		t.Fatalf("%d executions were queued by refused draft runs, want none", count)
+	}
+
+	// A draft inside the confinement runs.
+	if got := embedRequest(t, handler, editor, http.MethodPost, path, inside); got.Code != http.StatusAccepted {
+		t.Fatalf("draft run inside the confinement: status = %d, want 202 (body: %s)", got.Code, got.Body)
+	}
+	if count := queued(); count != 1 {
+		t.Errorf("%d executions queued, want the one accepted draft run", count)
 	}
 }
 

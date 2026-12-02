@@ -821,7 +821,7 @@ Embed: Deny — `403` “This embed session cannot delete a workflow.” A sessi
 
 `POST /api/v1/workflows/{id}/run`
 
-Validates and queues a saved revision without requiring activation. Body.workflowVersionId pins the revision to run; omit it to run the latest. Body.triggerNodeId selects the trigger to start from; omit it to run every trigger, and a node that cannot start a run is refused with 422. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
+Validates and queues a saved revision without requiring activation. Body.workflowVersionId pins the revision to run; omit it to run the latest. Body.triggerNodeId selects the trigger to start from; omit it to run every trigger, and a node that cannot start a run is refused with 422. Body.destinationNodeId runs only up to one node, reusing what still holds from the workflow's last manual run. Pinned data replays in a manual run only. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
 
 Parameters:
 
@@ -836,6 +836,8 @@ Request fields:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `destinationMode` | no | `string` | With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. |
+| `destinationNodeId` | no | `string` | Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph. |
 | `input` | no |  | Optional manual-run input JSON |
 | `triggerNodeId` | no | `string` | Trigger node this manual run starts from. Omit to run every trigger. |
 | `workflowVersionId` | no | `string` | Revision to run. Omit to run the workflow's latest revision. |
@@ -852,8 +854,12 @@ Fields of the `ExecutionRequestResource` body:
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
 | `createdAt` | yes | `string` | — |
+| `destinationMode` | no | `string` | Whether a partial run executes its destination node (inclusive) or only the nodes before it (exclusive). |
+| `destinationNodeId` | no | `string` | The node this partial run stops at. Absent for a run of the whole graph. |
+| `draft` | no | `boolean` | True when the run executes an unsaved draft rather than the revision workflowVersionId names. |
 | `id` | yes | `string` | — |
 | `input` | no |  | — |
+| `reusedExecutionId` | no | `string` | The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on. |
 | `status` | yes | `string` | — |
 | `trigger` | yes | `string` | — |
 | `triggerNodeId` | no | `string` | — |
@@ -871,8 +877,12 @@ Response (skeleton — every field, placeholder values):
 ```json
 {
   "createdAt": "2026-01-02T15:04:05Z",
+  "destinationMode": "inclusive",
+  "destinationNodeId": "string",
+  "draft": false,
   "id": "string",
   "input": null,
+  "reusedExecutionId": "string",
   "status": "string",
   "trigger": "string",
   "triggerNodeId": "string",
@@ -904,6 +914,128 @@ resp, err := http.DefaultClient.Do(req) // 202: follow the execution on the even
 :::
 
 Embed: Allow with `workflow:run`, on the session’s own workflow only — the gate refuses any other workflow id. The document that would run is checked against the session’s confinement first; see [Embed sessions](/guides/embed-sessions/#confinement).
+
+## Queue a manual run of an unsaved draft (`run-workflow-draft`)
+
+`POST /api/v1/workflows/{id}/run-draft`
+
+Validates and queues the workflow document in the request body as a manual run of this workflow, without saving it: no revision is created, and the document is kept only with the execution it was queued for. The document is held to everything a save and a run are held to, so the caller needs both the write and the run scope. The execution reads draft: true, and its workflowVersionId names the revision that was the latest when it was queued. It takes no Idempotency-Key: it is the editor's test run, not an integration's.
+
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string | Workflow identifier |
+
+Request body: `application/json` — `RunWorkflowDraftInputBody` (required)
+
+Request fields:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `destinationMode` | no | `string` | With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. |
+| `destinationNodeId` | no | `string` | Run only up to this node, as in the run of a saved revision. |
+| `document` | yes | `WorkflowDocumentInput` | The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored. |
+| `document.baseVersionId` | no | `string` | Latest version ID the editor saved from; a save from a stale revision is refused with 409 |
+| `document.connections` | yes | `array or null` | — |
+| `document.name` | yes | `string` | — |
+| `document.nodes` | yes | `array or null` | — |
+| `document.pinData` | no | `object` | Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node |
+| `document.schemaVersion` | yes | `integer` | — |
+| `document.settings` | yes | `object` | — |
+| `document.tags` | no | `array or null` | Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag= |
+| `input` | no |  | Optional manual-run input JSON |
+| `triggerNodeId` | no | `string` | Trigger node this manual run starts from. Omit to run every trigger. |
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `202` | Accepted | `application/json` — `ExecutionRequestResource` |
+| `default` | Error | `application/problem+json` |
+
+Fields of the `ExecutionRequestResource` body:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `createdAt` | yes | `string` | — |
+| `destinationMode` | no | `string` | Whether a partial run executes its destination node (inclusive) or only the nodes before it (exclusive). |
+| `destinationNodeId` | no | `string` | The node this partial run stops at. Absent for a run of the whole graph. |
+| `draft` | no | `boolean` | True when the run executes an unsaved draft rather than the revision workflowVersionId names. |
+| `id` | yes | `string` | — |
+| `input` | no |  | — |
+| `reusedExecutionId` | no | `string` | The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on. |
+| `status` | yes | `string` | — |
+| `trigger` | yes | `string` | — |
+| `triggerNodeId` | no | `string` | — |
+| `workflowId` | yes | `string` | — |
+| `workflowVersionId` | yes | `string` | — |
+
+Request (minimal — required fields only):
+
+```json
+{
+  "document": {
+    "baseVersionId": "string",
+    "connections": [
+      {
+        "id": "string",
+        "kind": "string",
+        "source": {},
+        "target": {}
+      }
+    ],
+    "name": "string",
+    "nodes": [
+      {
+        "credentials": {},
+        "disabled": false,
+        "id": "string",
+        "name": "string",
+        "parameters": {},
+        "position": {},
+        "settings": {},
+        "type": "string",
+        "typeVersion": 1
+      }
+    ],
+    "pinData": {},
+    "schemaVersion": 0,
+    "settings": {},
+    "tags": [
+      "string"
+    ]
+  }
+}
+```
+
+Response (skeleton — every field, placeholder values):
+
+```json
+{
+  "createdAt": "2026-01-02T15:04:05Z",
+  "destinationMode": "inclusive",
+  "destinationNodeId": "string",
+  "draft": false,
+  "id": "string",
+  "input": null,
+  "reusedExecutionId": "string",
+  "status": "string",
+  "trigger": "string",
+  "triggerNodeId": "string",
+  "workflowId": "string",
+  "workflowVersionId": "string"
+}
+```
+
+```sh
+curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/run-draft" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{"document":{"baseVersionId":"string","connections":[{"id":"string","kind":"string","source":{},"target":{}}],"name":"string","nodes":[{"credentials":{},"disabled":false,"id":"string","name":"string","parameters":{},"position":{},"settings":{},"type":"string","typeVersion":1}],"pinData":{},"schemaVersion":0,"settings":{},"tags":["string"]}}'
+```
+
+Embed: Deny — `403` “This embed session cannot run workflows.” or `403` “This embed session is read-only.” No single scope opens this operation: a session minted with both `workflow:run` and `workflow:write` is allowed, on its own workflow only. A draft run does what a save followed by a run does without leaving a revision, so it needs what both need, and the draft is checked against the session’s confinement first; see [Embed sessions](/guides/embed-sessions/#confinement).
 
 ## Duplicate a workflow (`duplicate-workflow`)
 
