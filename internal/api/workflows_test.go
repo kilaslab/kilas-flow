@@ -180,8 +180,10 @@ func TestExecutionAPICancelsExecutionThroughRuntimeService(t *testing.T) {
 	if recorded.ID != "exec-cancel" || recorded.Status != string(execution.StatusCancelling) {
 		t.Errorf("execution response = %#v, want cancelling execution", recorded)
 	}
-	if len(controller.getCalls) != 1 || controller.getCalls[0] != "exec-cancel" {
-		t.Errorf("loaded execution IDs = %v, want [exec-cancel]", controller.getCalls)
+	// Two loads: the cancel reads the execution to settle whose it is before
+	// it cancels anything, and the GET above reads it again.
+	if len(controller.getCalls) != 2 || controller.getCalls[0] != "exec-cancel" || controller.getCalls[1] != "exec-cancel" {
+		t.Errorf("loaded execution IDs = %v, want [exec-cancel exec-cancel]", controller.getCalls)
 	}
 }
 

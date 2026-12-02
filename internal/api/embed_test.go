@@ -431,9 +431,33 @@ func TestAnEmbedSessionCannotReachAnotherWorkflowsExecutions(t *testing.T) {
 	if got := embedRequest(t, handler, token, http.MethodGet, "/api/v1/executions/"+otherExecution.ID, nil); got.Code != http.StatusNotFound {
 		t.Errorf("other execution status = %d, want 404 (body: %s)", got.Code, got.Body)
 	}
-	// Cancelling one is worse still.
+	// Cancelling one is worse still. The status code alone does not show it:
+	// the run must also be left as it was, because a refusal that arrives
+	// after the cancel has happened is no refusal.
+	before := requestJSON[executionRequestResource](t, handler, http.MethodGet, "/api/v1/executions/"+otherExecution.ID, nil, http.StatusOK)
 	if got := embedRequest(t, handler, token, http.MethodPost, "/api/v1/executions/"+otherExecution.ID+"/cancel", nil); got.Code == http.StatusAccepted {
 		t.Errorf("an embed session cancelled another workflow's execution: %s", got.Body)
+	}
+	if after := requestJSON[executionRequestResource](t, handler, http.MethodGet, "/api/v1/executions/"+otherExecution.ID, nil, http.StatusOK); after.Status != before.Status {
+		t.Errorf("another workflow's execution went from %q to %q after a read-only session's refused cancel", before.Status, after.Status)
+	}
+	// A session that may run its own workflow holds the scope cancel asks for,
+	// so only the ownership check stands between it and the other run. The
+	// answer must be the 404 of a missing execution, and the run must be left
+	// as it was: a refusal that arrives after the cancel has happened is no
+	// refusal.
+	_, runner, err := issuer.Issue(embed.Request{
+		TenantID: repository.DefaultTenantID, WorkflowID: workflowID,
+		Scopes: []embed.Scope{embed.ScopeRead, embed.ScopeRun}, Origin: hostOrigin,
+	})
+	if err != nil {
+		t.Fatalf("Issue() error = %v", err)
+	}
+	if got := embedRequest(t, handler, runner, http.MethodPost, "/api/v1/executions/"+otherExecution.ID+"/cancel", nil); got.Code != http.StatusNotFound {
+		t.Errorf("cancel of another workflow's execution status = %d, want 404 (body: %s)", got.Code, got.Body)
+	}
+	if after := requestJSON[executionRequestResource](t, handler, http.MethodGet, "/api/v1/executions/"+otherExecution.ID, nil, http.StatusOK); after.Status != before.Status {
+		t.Errorf("another workflow's execution went from %q to %q after a run-scoped session's refused cancel", before.Status, after.Status)
 	}
 	// An unfiltered listing would page through the whole tenant's history.
 	if got := embedRequest(t, handler, token, http.MethodGet, "/api/v1/executions", nil); got.Code != http.StatusForbidden {

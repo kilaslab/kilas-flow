@@ -890,15 +890,26 @@ func (handler *Executions) Cancel(ctx context.Context, input *executionPathInput
 	if handler.controller == nil {
 		return nil, huma.Error503ServiceUnavailable("execution runtime unavailable")
 	}
-	record, err := handler.controller.Cancel(ctx, handler.tenants.Resolve(ctx), input.ID)
+	tenant := handler.tenants.Resolve(ctx)
+	// Ownership is settled on a read before anything is cancelled. Checked
+	// afterwards, as it was, a caller held to one workflow stopped another
+	// workflow's run and was only then told the run did not exist.
+	current, err := handler.controller.Get(ctx, tenant, input.ID)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, huma.Error404NotFound("execution not found")
 	}
 	if err != nil {
 		return nil, serverProblem(ctx, "execution cancellation failed", err)
 	}
-	if err := handler.ownsExecution(ctx, record); err != nil {
+	if err := handler.ownsExecution(ctx, current); err != nil {
 		return nil, err
+	}
+	record, err := handler.controller.Cancel(ctx, tenant, input.ID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, huma.Error404NotFound("execution not found")
+	}
+	if err != nil {
+		return nil, serverProblem(ctx, "execution cancellation failed", err)
 	}
 	return &executionRequestOutput{Status: http.StatusAccepted, Body: executionRequestResource(record)}, nil
 }

@@ -1090,6 +1090,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- Cancelling an execution checks who it belongs to before it cancels. An embed
+  session or a workflow-bound key that named another workflow's execution was
+  answered `404`, as intended, but the run had already been cancelled. Any
+  such caller holding the read scope could stop any run in its tenant.
 - A scoped API key bound to one workflow can no longer read, cancel, evaluate
   or retry another workflow's execution by its id. The listing was already
   narrowed to the key's workflow; a single execution was not, and now answers
