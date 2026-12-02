@@ -31,6 +31,7 @@ import GitCompare from '@lucide/svelte/icons/git-compare';
 import Globe from '@lucide/svelte/icons/globe';
 import Group from '@lucide/svelte/icons/group';
 import HardDrive from '@lucide/svelte/icons/hard-drive';
+import ImageIcon from '@lucide/svelte/icons/image';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import Layers from '@lucide/svelte/icons/layers';
 import LayoutTemplate from '@lucide/svelte/icons/layout-template';
@@ -143,6 +144,7 @@ const GLYPHS: Record<string, Component> = {
 	globe: Globe,
 	group: Group,
 	'hard-drive': HardDrive,
+	image: ImageIcon,
 	'key-round': KeyRound,
 	layers: Layers,
 	link: Link,

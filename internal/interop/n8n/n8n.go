@@ -424,6 +424,11 @@ var mappings = []mapping{
 		exportTypeVersion: 1.1, toKilas: convertToFileToKilas, toN8N: convertToFileToN8N,
 		refuseKilas: refuseUnsupportedConvertToFile,
 	},
+	{
+		n8nType: "n8n-nodes-base.editImage", kilasType: EditImageNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: editImageToKilas, toN8N: editImageToN8N,
+		refuseKilas: refuseUnsupportedEditImage,
+	},
 	// The legacy Spreadsheet File node is two native nodes: reading is Extract
 	// From File and writing is Convert to File, picked from the node's own
 	// operation. The advertised pair names the writing half; importOnly,
@@ -432,6 +437,14 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.spreadsheetFile", kilasType: ConvertToFileNodeType, kilasVersion: workflow.V(1),
 		kilasTypeFor: spreadsheetFileKilasType, toKilas: spreadsheetFileToKilas,
 		refuseKilas: refuseUnsupportedSpreadsheetFile, importOnly: true,
+	},
+	// The legacy Move Binary Data node is the same split by direction: a file
+	// read into a JSON field is Extract From File, and JSON written to a file
+	// is Convert to File. The advertised pair names the default direction.
+	{
+		n8nType: "n8n-nodes-base.moveBinaryData", kilasType: ExtractFromFileNodeType, kilasVersion: workflow.V(1),
+		kilasTypeFor: moveBinaryDataKilasType, toKilas: moveBinaryDataToKilas,
+		refuseKilas: refuseUnsupportedMoveBinaryData, importOnly: true,
 	},
 	// The Item Lists node: one selector, six operations, each a native node.
 	// kilasTypeFor picks the target from the selector the way it does for the
@@ -1204,7 +1217,6 @@ func unmappedReason(nodeType string) string {
 // node genuinely does belong here — a hint that names a node that cannot do
 // the job would send the author somewhere worse than the honest absence.
 var replacementHints = map[string]string{
-	"n8n-nodes-base.moveBinaryData": "The closest native nodes are Extract From File (kilasflow.extractFromFile), which reads a file in workflow binary data into JSON, and Convert to File (kilasflow.convertToFile), which writes JSON or text to a file in binary data.",
 	"n8n-nodes-base.readBinaryFile": "The closest native node is Extract From File (kilasflow.extractFromFile), which parses every format this node read once the bytes are in the workflow; the path-reading half needs an HTTP Request node beside it.",
 	// The plural form of Read Binary File: the same node over a list of paths,
 	// and the same answer. (The disk is the part with no equivalent: see
