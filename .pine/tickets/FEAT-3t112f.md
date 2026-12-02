@@ -1,14 +1,14 @@
 ---
 id: FEAT-3t112f
 title: 'New schedule dialog: searchable active-workflow picker, cron description, next-run preview, timezone'
-status: todo
+status: done
 priority: low
 labels:
     - scheduler
     - ux
 parent: EPIC-8rbys7
 created: "2026-09-23T01:34:44Z"
-updated: "2026-09-23T01:34:44Z"
+updated: "2026-12-02T18:20:12Z"
 ---
 
 # Description
@@ -58,3 +58,70 @@ Related (from the audit): BUG-esb9sh (done) covered the inactive-workflow refusa
 agents/ux-ops/36-schedule-new.png, agents/ux-ops/37-schedule-errors.png.
 
 # Attachments
+
+## Work Evidence
+
+Closed by `pine close --evidence` on 2026-12-02.
+
+- Base: `018af94f` (last commit at or before ticket created 2026-09-23)
+- Commits (4):
+  - `2cc31aad` — merge: dashboard Overview, theme choice, schedule dialog with server-side cron preview (FEAT-a3dwj2, FEAT-3t112f)
+  - `9970c337` — FEAT-3t112f: schedule dialog with a searchable workflow picker, cron preview and time zone
+  - `6e43fe59` — FEAT-a3dwj2: API operations for the overview and the schedule preview
+  - `2f8e9b16` — chore(pine): the n8n-parity and UX audit, and the plans it produced
+- Files changed (base → working tree):
+
+```
+ .dockerignore                     |    1 +
+ .env.example                      |    8 +-
+ .gitattributes                    |    1 +
+ .github/assets/editor.png         |  Bin 0 -> 119127 bytes
+ .github/workflows/ci.yml          |  125 +++-
+ .github/workflows/code-corpus.yml |   54 ++
+ .gitignore                        |   10 +
+ .pine/MEMORY.md                   |    6 +
+ .pine/memory/code-node.md         |   30 +-
+ .pine/memory/docs.md              |    5 +-
+ .pine/memory/e2e.md               |    6 +-
+ .pine/memory/licensing.md         |   16 +-
+ .pine/memory/n8n-reference.md     |   11 +-
+ .pine/memory/persistence.md       |    7 +-
+ .pine/memory/testing.md           |    4 +-
+ .pine/memory/web-editor.md        |    7 +-
+ .pine/roadmap.md                  |    8 +-
+ .pine/tickets/BUG-0592hz.md       |   62 ++
+ .pine/tickets/BUG-0bzsa1.md       |  464 +++++++++++++++
+ .pine/tickets/BUG-0grt9g.md       |  427 +++++++++++++
+ .pine/tickets/BUG-0xv7bg.md       |   68 +++
+ .pine/tickets/BUG-14gp8r.md       |  198 +++++++
+ .pine/tickets/BUG-15st2k.md       |  198 +++++++
+ .pine/tickets/BUG-1vh6k6.md       |   51 ++
+ .pine/tickets/BUG-2d1pdx.md       |   49 ++
+ .pine/tickets/BUG-2eryxn.md       |   95 +++
+ .pine/tickets/BUG-2mes2k.md       |   83 +++
+ .pine/tickets/BUG-2n4rfz.md       |   58 ++
+ .pine/tickets/BUG-2vcwjf.md       |  126 ++++
+ .pine/tickets/BUG-2xrz6c.md       |   51 ++
+ .pine/tickets/BUG-2z8geh.md       |  136 +++++
+ .pine/tickets/BUG-3k12ky.md       |  187 ++++++
+ .pine/tickets/BUG-3mem9s.md       |  105 ++++
+ .pine/tickets/BUG-3qxx0j.md       |   70 +++
+ .pine/tickets/BUG-46g75c.md       |  219 +++++++
+ .pine/tickets/BUG-49vf3j.md       |  428 ++++++++++++++
+ .pine/tickets/BUG-4ch186.md       |   85 +++
+ .pine/tickets/BUG-548bk9.md       |  179 ++++++
+ .pine/tickets/BUG-56qqgx.md       |   88 +++
+ .pine/tickets/BUG-5bgx5c.md       |   81 +++
+ .pine/tickets/BUG-5dn8hr.md       |   39 ++
+ .pine/tickets/BUG-5fhcx7.md       |   50 ++
+ .pine/tickets/BUG-5xkexq.md       |   63 ++
+ .pine/tickets/BUG-605n21.md       |  154 +++++
+ .pine/tickets/BUG-66fhea.md       |  112 ++++
+ .pine/tickets/BUG-6d6wbg.md       |  115 ++++
+ .pine/tickets/BUG-6gkd12.md       | 1183 +++++++++++++++++++++++++++++++++++++
+ .pine/tickets/BUG-719gaz.md       |  117 ++++
+ .pine/tickets/BUG-745mh2.md       |   60 ++
+ .pine/tickets/BUG-8xz9t1.md       |  511 ++++++++++++++++
+ ...
+ 1851 files changed, 316794 insertions(+), 10131 deletions(-)
+```
