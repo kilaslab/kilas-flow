@@ -453,6 +453,7 @@ func (credentialType Type) Fields() []Field {
 			Key: declared.Key, Label: declared.Label, Description: declared.Description,
 			Kind: fieldKind(declared), Options: append([]property.PropertyOption(nil), declared.Options...),
 			Required: declared.Required, Default: fallback, Secret: withheld, Masked: masked,
+			VisibleWhen: append([]property.VisibilityCondition(nil), declared.VisibleWhen...),
 		})
 	}
 	return fields

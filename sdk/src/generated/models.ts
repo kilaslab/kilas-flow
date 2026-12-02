@@ -650,6 +650,8 @@ export interface CredentialResource {
   allowedDomains: string[] | null;
   /** For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth. */
   connected?: boolean;
+  /** Email address of the connected account, recorded when Connect finished. Left out for a credential that is not connected, one connected before the address was recorded, and one whose provider did not name the account. */
+  connectedAs?: string;
   createdAt: string;
   fields: CredentialResourceFields;
   id: string;
@@ -699,6 +701,11 @@ export interface Field {
   options?: PropertyOption[] | null;
   required: boolean;
   secret: boolean;
+  /**
+     * Show the field only while other fields hold these values: entries for the same key are alternatives, and every key named must match. Absent for a field that is always shown.
+     * @nullable
+     */
+  visibleWhen?: VisibilityCondition[] | null;
 }
 
 export interface CredentialTypeResource {

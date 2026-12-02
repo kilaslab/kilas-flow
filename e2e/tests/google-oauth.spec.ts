@@ -100,6 +100,38 @@ test('Connect with Google opens a popup, not an iframe', async ({ page, server }
 	} finally {
 		await stranger.close();
 	}
+
+	// FEAT-fqmh01: "Connected as …". The suite cannot sign in to Google, so
+	// the listing is answered here the way the server answers it after a
+	// Connect (internal/api/oauth_test.go covers that end): one credential
+	// with an account, one connected before accounts were recorded.
+	await page.route('**/api/v1/credentials?*', async (route) => {
+		const response = await route.fetch();
+		const rows = (await response.json()) as Record<string, unknown>[];
+		const drive = rows.find((row) => row.name === 'E2E Drive');
+		if (drive) {
+			drive.connected = true;
+			drive.connectedAs = 'ada.lovelace.marketing-operations@example-company.test';
+			rows.push({ ...drive, id: 'cred_legacy', name: 'E2E Legacy Drive', connectedAs: undefined });
+		}
+		await route.fulfill({ response, json: rows });
+	});
+	await page.reload();
+	const named = page.getByRole('listitem').filter({ hasText: 'E2E Drive' });
+	await expect(named.getByText('Connected', { exact: true })).toBeVisible();
+	await expect(named.getByTestId('credential-account')).toHaveText('as ada.lovelace.marketing-operations@example-company.test');
+	const legacy = page.getByRole('listitem').filter({ hasText: 'E2E Legacy Drive' });
+	await expect(legacy.getByText('Connected', { exact: true })).toBeVisible();
+	await expect(legacy.getByTestId('credential-account')).toHaveCount(0);
+	await named.getByRole('button', { name: 'Edit' }).click();
+	const account = page.getByRole('dialog').getByRole('group', { name: 'Google account' });
+	await expect(account.getByText('Connected', { exact: true })).toBeVisible();
+	await expect(account.getByTestId('credential-account')).toHaveText('as ada.lovelace.marketing-operations@example-company.test');
+	await expect(account.getByRole('button', { name: 'Reconnect with Google' })).toBeVisible();
+	// An address is one unbroken line; it is cut short, not allowed to widen the form.
+	expect(await page.getByRole('dialog').evaluate((panel) => panel.scrollWidth <= panel.clientWidth)).toBe(true);
+	// The address Connect recorded is not a field anyone types.
+	await expect(page.getByRole('dialog').locator('[data-credential-field="account"]')).toHaveCount(0);
 });
 
 test('the node picker offers Drive, Gmail, and PGVector', async ({ page, server }) => {

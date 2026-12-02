@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/fielderr"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -77,7 +78,7 @@ func (store *GORMCredentialStore) Create(ctx context.Context, tenant TenantScope
 	if err != nil {
 		return credentials.Record{}, err
 	}
-	if err := rejectPlaceholders(record.Fields); err != nil {
+	if err := rejectPlaceholders(record.Type, record.Fields); err != nil {
 		return credentials.Record{}, err
 	}
 	sealed, publicFields, err := store.seal(tenant.ID, id, record.Type, record.Fields)
@@ -118,7 +119,7 @@ func (store *GORMCredentialStore) Update(ctx context.Context, tenant TenantScope
 		return credentials.Record{}, mapNotFound(err, "credential")
 	}
 	if record.Type != "" && record.Type != model.Type {
-		return credentials.Record{}, fmt.Errorf("credential type cannot be changed")
+		return credentials.Record{}, fielderr.New("type", "Type cannot be changed after a credential is created.")
 	}
 	record.Type = model.Type
 
@@ -147,6 +148,8 @@ func (store *GORMCredentialStore) Update(ctx context.Context, tenant TenantScope
 		}
 		merged[key] = value
 	}
+	// An account recorded for a sign-in this update ends is not carried over.
+	credentials.ForgetStaleGoogleAccount(record.Type, previous.Fields, merged)
 	record.Fields = merged
 	if err := validateCredential(record); err != nil {
 		return credentials.Record{}, err
@@ -388,7 +391,7 @@ func (store *GORMCredentialStore) ready(tenant TenantScope) error {
 // only for a secret that is set without decrypting the payload to find out.
 func (store *GORMCredentialStore) seal(tenantID, credentialID, typeID string, fields map[string]string) ([]byte, []byte, error) {
 	secret, public := credentials.Split(typeID, fields)
-	if err := rejectPublicReferences(public); err != nil {
+	if err := rejectPublicReferences(typeID, public); err != nil {
 		return nil, nil, err
 	}
 	sealed, err := store.cipher.Seal(secret, credentials.CredentialAAD(tenantID, credentialID, typeID))
@@ -414,7 +417,7 @@ func (store *GORMCredentialStore) seal(tenantID, credentialID, typeID string, fi
 // as a value. On create there is no stored value for it to stand for, so the
 // only thing it could become is the literal secret — eight bullets that
 // authenticate nothing and read back, forever, exactly like a real value.
-func rejectPlaceholders(fields map[string]string) error {
+func rejectPlaceholders(typeID string, fields map[string]string) error {
 	keys := make([]string, 0, len(fields))
 	for key, value := range fields {
 		if value == credentials.RedactedValue {
@@ -425,12 +428,14 @@ func rejectPlaceholders(fields map[string]string) error {
 		return nil
 	}
 	sort.Strings(keys)
-	return fmt.Errorf("credential field %q holds the redaction placeholder, which stands for a stored value, and a new credential has none: send the real value", keys[0])
+	return fielderr.New(credentials.FieldPath(keys[0]),
+		"%s holds the redaction placeholder, which stands for a stored value, and a new credential has none. Send the real value.",
+		credentials.FieldLabel(typeID, keys[0]))
 }
 
 func validateCredential(record credentials.Record) error {
 	if strings.TrimSpace(record.Name) == "" {
-		return fmt.Errorf("credential name is required")
+		return fielderr.New("name", "Name is required.")
 	}
 	return credentials.Validate(record.Type, record.Fields)
 }
@@ -646,10 +651,12 @@ func (store *GORMCredentialStore) resolveExternal(ctx context.Context, tenant Te
 // fields are stored in plaintext, so a reference there would disclose the
 // binding path to any reader — and a secret reachable without the Resolve
 // path is not a secret at all.
-func rejectPublicReferences(public map[string]string) error {
+func rejectPublicReferences(typeID string, public map[string]string) error {
 	for key, value := range public {
 		if credentials.IsReference(value) {
-			return fmt.Errorf("credential field %q is not secret: an external reference needs a secret field", key)
+			return fielderr.New(credentials.FieldPath(key),
+				"%s is not a secret field, so it cannot hold an external reference. Put the reference in a secret field.",
+				credentials.FieldLabel(typeID, key))
 		}
 	}
 	return nil

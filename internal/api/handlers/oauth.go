@@ -336,6 +336,17 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 			writeOAuthResult(w, false, err.Error(), state.Origin)
 			return
 		}
+		// Who signed in, asked with the token just issued and under the scopes
+		// the credential already has. It is a label and nothing depends on
+		// it, so a failed call does not fail the connection; it is always
+		// written, empty included, so a reconnect as another account never
+		// keeps the previous one's address.
+		account, err := credentials.FetchGoogleAccount(r.Context(), handler.oauthHTTP, record.Type, handler.oauthIdentityURL, token["access_token"])
+		if err != nil {
+			slog.WarnContext(r.Context(), "reading the connected Google account failed",
+				slog.String("credential", record.ID), slog.String("error", err.Error()))
+		}
+		token[credentials.GoogleAccountField] = account
 		// Only what Google returned is written: Update merges it over the
 		// stored payload, so a client secret held as an ext:// reference stays
 		// a reference instead of being sealed as the value it resolved to.
@@ -405,6 +416,13 @@ func jsonString(value string) string {
 		return `""`
 	}
 	return string(encoded)
+}
+
+// WithOAuthIdentityURL overrides the Google call that names the connected
+// account. Empty, as in production, means the call each type declares.
+func (handler *Credentials) WithOAuthIdentityURL(endpoint string) *Credentials {
+	handler.oauthIdentityURL = endpoint
+	return handler
 }
 
 // WithOAuthStateLedger sets where used Connect states are recorded. The server

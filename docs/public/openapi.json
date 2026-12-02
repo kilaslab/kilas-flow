@@ -1213,6 +1213,10 @@
             "description": "For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth.",
             "type": "boolean"
           },
+          "connectedAs": {
+            "description": "Email address of the connected account, recorded when Connect finished. Left out for a credential that is not connected, one connected before the address was recorded, and one whose provider did not name the account.",
+            "type": "string"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -2775,6 +2779,16 @@
           },
           "secret": {
             "type": "boolean"
+          },
+          "visibleWhen": {
+            "description": "Show the field only while other fields hold these values: entries for the same key are alternatives, and every key named must match. Absent for a field that is always shown.",
+            "items": {
+              "$ref": "#/components/schemas/VisibilityCondition"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [

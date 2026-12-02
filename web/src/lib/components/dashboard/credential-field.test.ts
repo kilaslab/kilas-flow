@@ -103,7 +103,17 @@ describe('a credential field renders the control its kind names (FEAT-wcr6en)', 
 			{ error: 'Enter Host.' }
 		);
 		expect(markup).toMatch(/<input[^>]*aria-invalid="true"/);
-		expect(markup).toMatch(/aria-describedby="credential-field-host-description credential-field-host-error"/);
-		expect(markup).toMatch(/<p id="credential-field-host-error" role="alert"[^>]*>Enter Host\.<\/p>/);
+		// FEAT-tjcr13: the dashboard's one recipe. The refusal is read before
+		// the hint, and it is not a live region: the field takes focus and
+		// names it, which reads it once.
+		expect(markup).toMatch(/aria-describedby="credential-field-host-error credential-field-host-description"/);
+		expect(markup).toMatch(/<p id="credential-field-host-error" data-field-error[^>]*>.*Enter Host\.<\/span><\/p>/s);
+		expect(markup).not.toContain('role="alert"');
+	});
+
+	it('shows no error line, and no invalid state, for a field that is not refused', () => {
+		const markup = html({ ...base, key: 'host', label: 'Host', kind: 'string', required: true }, 'db.example.test');
+		expect(markup).not.toContain('data-field-error');
+		expect(markup).not.toContain('aria-invalid="');
 	});
 });

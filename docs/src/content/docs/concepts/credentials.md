@@ -626,6 +626,24 @@ for the Connect popup (`window.open`, never an iframe). The browser lands on
 `/oauth/callback`, which stores the tokens and posts a message to the opener.
 See the [HTTP API reference](/reference/api/).
 
+A Google credential reads back with `connected`, and with `connectedAs` when
+KilasFlow knows which account signed in. After the code exchange the callback
+asks Google for the account's email address, using only the scopes the
+credential already has: the Gmail profile for `gmailOAuth2`, and Drive's
+`about` call for `googleDriveOAuth2Api` and both Sheets types (their default
+scope includes `drive.metadata.readonly`). No profile scope is added. The
+address is stored as the non-secret field `account`. If the call fails, for
+example because the Drive scope was removed from a Sheets credential or
+`outbound.allowed_hosts` does not admit the Google API host, the credential
+is still connected and `connectedAs` is left out. The address is cleared when
+the refresh token is cleared or the client ID changes. Only Connect writes
+it: an `account` sent on create or update is ignored.
+
+A refused credential answers `422` with `errors[].location` naming the body
+field: `body.name`, `body.type`, `body.allowedDomains` or `body.fields.<key>`.
+The message names the field by its label, for example `Header name is
+required.`.
+
 ### A credential in use
 
 `GET /api/v1/credentials/{id}` answers with `usedBy`: the workflows whose

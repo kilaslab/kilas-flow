@@ -169,6 +169,7 @@ Fields of the `CredentialResource` body:
 | --- | --- | --- | --- |
 | `allowedDomains` | yes | `array or null` | Hosts this credential may be sent to, including its type's default when none were saved. Empty means any host. |
 | `connected` | no | `boolean` | For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth. |
+| `connectedAs` | no | `string` | Email address of the connected account, recorded when Connect finished. Left out for a credential that is not connected, one connected before the address was recorded, and one whose provider did not name the account. |
 | `createdAt` | yes | `string` | — |
 | `fields` | yes | `object` | — |
 | `id` | yes | `string` | — |
@@ -194,6 +195,7 @@ Response (skeleton — every field, placeholder values):
     "string"
   ],
   "connected": false,
+  "connectedAs": "string",
   "createdAt": "2026-01-02T15:04:05Z",
   "fields": {},
   "id": "string",
@@ -264,6 +266,7 @@ Fields of the `CredentialResource` body:
 | --- | --- | --- | --- |
 | `allowedDomains` | yes | `array or null` | Hosts this credential may be sent to, including its type's default when none were saved. Empty means any host. |
 | `connected` | no | `boolean` | For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth. |
+| `connectedAs` | no | `string` | Email address of the connected account, recorded when Connect finished. Left out for a credential that is not connected, one connected before the address was recorded, and one whose provider did not name the account. |
 | `createdAt` | yes | `string` | — |
 | `fields` | yes | `object` | — |
 | `id` | yes | `string` | — |
@@ -280,6 +283,7 @@ Response (skeleton — every field, placeholder values):
     "string"
   ],
   "connected": false,
+  "connectedAs": "string",
   "createdAt": "2026-01-02T15:04:05Z",
   "fields": {},
   "id": "string",
@@ -342,6 +346,7 @@ Fields of the `CredentialResource` body:
 | --- | --- | --- | --- |
 | `allowedDomains` | yes | `array or null` | Hosts this credential may be sent to, including its type's default when none were saved. Empty means any host. |
 | `connected` | no | `boolean` | For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth. |
+| `connectedAs` | no | `string` | Email address of the connected account, recorded when Connect finished. Left out for a credential that is not connected, one connected before the address was recorded, and one whose provider did not name the account. |
 | `createdAt` | yes | `string` | — |
 | `fields` | yes | `object` | — |
 | `id` | yes | `string` | — |
@@ -367,6 +372,7 @@ Response (skeleton — every field, placeholder values):
     "string"
   ],
   "connected": false,
+  "connectedAs": "string",
   "createdAt": "2026-01-02T15:04:05Z",
   "fields": {},
   "id": "string",

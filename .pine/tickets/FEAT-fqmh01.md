@@ -82,7 +82,7 @@ none
 
 # Acceptance Criteria
 - [x] The OAuth types show a read-only "OAuth redirect URL" with a copy button, plus a hint when it is a loopback or private address
-- [ ] The list and the dialog show "Connected as … / Not connected" (a `connected` flag on CredentialResource)
+- [x] The list and the dialog show "Connected as … / Not connected" (a `connected` flag on CredentialResource)
 - [x] `Redacted` returns empty for optional secrets that are absent
 - [x] The Google credential dialog content fits its panel (wider dialog, or a wrapping footer)
 
@@ -100,6 +100,15 @@ See each finding's suggested fix above.
 - The list and the dialog show "Connected" or "Not connected". **Criterion 2 is left open:** there is no "Connected as <account>", because no account identity is stored. Showing one needs a new non-secret field and an identity call to Google after the code exchange (the Gmail profile or Drive about endpoint, by type). That is a product decision.
 - `Redacted` now treats its input as the whole payload: an optional secret that is absent or empty reads as empty. `RedactedRecord`, its only caller and the one the API uses, no longer depends on it for secrets; a row with no set-secrets record still masks every secret. The API case in OPS-9 (c) was already fixed for saved rows by BUG-49vf3j.
 - The credential dialog is `sm:max-w-lg`, the footer wraps, and Connect with Google moved into the form beside the connection state. No control leaves the panel at 1280 or 390 px in either theme.
+
+## Progress 2026-12-03 (branch work-credential-finish): criterion 2
+
+- After the code exchange the callback asks Google which account signed in, with the scopes each type already has and no new one: Gmail `users/me/profile` for `gmailOAuth2`; Drive `about?fields=user(emailAddress)` for `googleDriveOAuth2Api`, `googleSheetsOAuth2Api` and `googleSheetsTriggerOAuth2Api` (the Sheets defaults include `drive.metadata.readonly`). All four types can yield an identity under their default scope. One whose scope was edited to drop the Gmail or Drive scope cannot, and stays at "Connected".
+- The address is stored as the non-secret field `account` and returned as `connectedAs`. The call goes through the same guarded client as the token exchange, held to the host it is sent to, with a 5 second limit. A failed call does not fail the connection: it stores an empty account, so a reconnect never keeps the previous address.
+- Only Connect writes `account`: create and update drop a value a client sends. The store clears it when the refresh token is cleared or the client ID changes.
+- The list and the dialog show the badge "Connected" followed by "as <address>", cut short with the full address in the title when it does not fit; "Connected" alone for a row with no address; "Not connected" otherwise.
+- Not verified against Google itself: the two identity endpoints are exercised against a stub (`internal/api/oauth_test.go`, `internal/credentials/oauth_test.go`), and the e2e check of the label answers the listing from the test, because the suite cannot sign in to Google.
+- Also from the review: the JWT form shows Secret for a passphrase and the two PEM fields for a PEM key. `Field.visibleWhen` carries the rule the type already declared.
 
 # Related Files
 

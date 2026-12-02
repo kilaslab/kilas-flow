@@ -3,6 +3,7 @@ package credentials_test
 import (
 	"bytes"
 	"errors"
+	"github.com/kilaslab/kilas-flow/internal/fielderr"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"net/http"
 	"net/http/httptest"
@@ -198,6 +199,28 @@ func TestValidateRejectsMissingRequiredFieldsAndUnknownKeys(t *testing.T) {
 	}
 	if err := credentials.Validate("httpBasicAuth", map[string]string{"user": "ada", "password": "x"}); err != nil {
 		t.Errorf("a complete basic-auth credential was rejected: %v", err)
+	}
+
+	// FEAT-tjcr13: each refusal says which request field it is about and
+	// names it by its label. `credential field "name" is required` was read
+	// as the credential's own Name by people who had filled that in.
+	for name, testCase := range map[string]struct {
+		typeID  string
+		fields  map[string]string
+		field   string
+		message string
+	}{
+		"required": {"httpHeaderAuth", map[string]string{"value": "v"}, "fields.name", "Header name is required."},
+		"blank":    {"httpHeaderAuth", map[string]string{"name": "  ", "value": "v"}, "fields.name", "Header name is required."},
+		"unknown":  {"httpBasicAuth", map[string]string{"user": "ada", "password": "x", "extra": "y"}, "fields.extra", `HTTP Basic Auth has no field "extra".`},
+		"type":     {"nope", map[string]string{}, "type", `Credential type "nope" is not supported.`},
+	} {
+		var located *fielderr.Error
+		if err := credentials.Validate(testCase.typeID, testCase.fields); !errors.As(err, &located) {
+			t.Errorf("%s: Validate() error = %v, want a located refusal", name, err)
+		} else if located.Field != testCase.field || located.Message != testCase.message {
+			t.Errorf("%s: refusal = %q at %q, want %q at %q", name, located.Message, located.Field, testCase.message, testCase.field)
+		}
 	}
 }
 
@@ -508,13 +531,13 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 		"googleGeminiApi":      {"apiKey"},
 		"smtp":                 {"user", "password", "host", "port", "secure", "disableStartTls"},
 		"imap":                 {"user", "password", "host", "port", "secure", "allowUnauthorizedCerts"},
-		"googleDriveOAuth2Api": {"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope"},
-		"gmailOAuth2":          {"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope"},
+		"googleDriveOAuth2Api": {"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"},
+		"gmailOAuth2":          {"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"},
 	}
 	// Added one by one rather than inside the literal: a longer key would make
 	// gofmt realign every line above, for no change to them.
 	for _, id := range []string{"googleSheetsOAuth2Api", "googleSheetsTriggerOAuth2Api"} {
-		want[id] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope"}
+		want[id] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"}
 	}
 	want["redis"] = []string{"password", "user", "host", "port", "database", "ssl", "disableTlsVerification"}
 	// The chat-ops types (FEAT-wzfz3d), under n8n's IDs and field keys.
@@ -798,5 +821,25 @@ func TestMaskingAndNonDisclosureAreSeparateFlags(t *testing.T) {
 	}
 	if !byKey["token"] {
 		t.Error("a declared secret was not marked non-disclosable")
+	}
+
+	// A third flag the flat shape carries from the property language: when a
+	// field is shown. The JWT type's three key fields each belong to one key
+	// type, and a form that showed all of them asked for a passphrase and a
+	// PEM key at once.
+	jwt, _ := credentials.Lookup("jwtAuth")
+	shownFor := map[string]any{}
+	for _, field := range jwt.Fields {
+		if len(field.VisibleWhen) == 1 && field.VisibleWhen[0].Key == "keyType" {
+			shownFor[field.Key] = field.VisibleWhen[0].Equals
+		} else if len(field.VisibleWhen) != 0 {
+			t.Errorf("jwtAuth %s visibleWhen = %+v, want one keyType condition or none", field.Key, field.VisibleWhen)
+		}
+	}
+	if len(shownFor) != 3 || shownFor["secret"] != "passphrase" || shownFor["publicKey"] != "pemKey" || shownFor["privateKey"] != "pemKey" {
+		t.Errorf("jwtAuth conditional fields = %v, want secret for a passphrase and both keys for a PEM key", shownFor)
+	}
+	if len(fields[0].VisibleWhen) != 0 {
+		t.Errorf("a field with no rule carries visibleWhen = %+v", fields[0].VisibleWhen)
 	}
 }

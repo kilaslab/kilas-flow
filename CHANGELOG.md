@@ -73,6 +73,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `GET /api/v1/credential-types` reports `oauthRedirectUrl` for the OAuth
   types, and a credential of such a type carries `connected`: true when a
   refresh token is stored. No token or part of one is returned.
+- A connected Google credential says which account it is: "Connected as
+  ada@example.com" in the credential list and form. After a sign-in KilasFlow
+  asks Google for the account's email address with the scopes the credential
+  already has (Gmail's profile for Gmail, Drive's "about" for Drive and both
+  Sheets types), so the consent screen is unchanged. A credential reads back
+  with `connectedAs` when the address is known. One connected before this
+  change, or whose scopes do not answer that call, still says "Connected".
+  The address is forgotten when the credential is disconnected or its client
+  ID changes, and a value a client sends for it is ignored.
+- The JWT credential form shows the Secret field for a passphrase and the
+  Public Key and Private Key fields for a PEM key, instead of all three.
+  `GET /api/v1/credential-types` reports the rule as `visibleWhen` on a field.
 
 - Slack, Discord and WhatsApp Business Cloud nodes, and the Slack and WhatsApp
   triggers, with n8n's parameter names, so `n8n-nodes-base.slack`, `discord`,
@@ -458,6 +470,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   not valid. Start with a letter, then use only letters, digits and
   underscores, up to 63 characters.` in place of the pattern. Status codes
   and the other fields are unchanged.
+- The credential form follows the same rule. A refused credential shows each
+  message under the field it is about, named by the field's label, and the
+  message goes away when that field is edited. Saving HTTP Header Auth with
+  only a name used to say `422 — credential field "name" is required` at the
+  foot of the dialog, about the Header name field.
+- API: a refused credential now answers with `errors[].location` naming the
+  body field (`body.name`, `body.type`, `body.allowedDomains`,
+  `body.fields.<key>`), on create, update and the unsaved test. `detail` names
+  the field by its label: `Header name is required.` in place of `credential
+  field "name" is required`, `Credential type "x" is not supported.`,
+  `HTTP Bearer Auth has no field "extra".`. Status codes are unchanged. A
+  script that matched the old `detail` text needs the new one.
 - The node picker matches a search at the start of a word instead of anywhere
   in the text, so "date" no longer lists MySQL and "if" no longer lists Date &
   Time. Error Trigger is filed under Triggers with the other triggers, and the

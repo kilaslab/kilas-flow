@@ -62,6 +62,8 @@ func googleOAuthType(id, display, description, scope string) Type {
 			{Key: "expiry", Label: "Token expiry", Kind: property.KindString,
 				Description: "RFC3339 timestamp written by Connect."},
 			{Key: "scope", Label: "Scope", Kind: property.KindString, Default: scope},
+			{Key: GoogleAccountField, Label: "Connected account", Kind: property.KindString,
+				Description: "Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored."},
 		},
 		Secrets:        []string{"clientSecret", "access_token", "refresh_token"},
 		Authenticate:   &Authentication{Placement: PlacementBearer, Value: "{{ access_token }}"},
@@ -388,4 +390,128 @@ func postGoogleToken(client *http.Client, tokenURL string, values url.Values) (m
 		fields["scope"] = decoded.Scope
 	}
 	return fields, nil
+}
+
+// GoogleAccountField is the non-secret field Connect records the signed-in
+// account's email address in. The server writes it; a client never does.
+const GoogleAccountField = "account"
+
+// googleIdentityTimeout bounds the identity call. A person is waiting on the
+// Connect popup, and the answer is a label, not something worth waiting for.
+const googleIdentityTimeout = 5 * time.Second
+
+// googleIdentityURL is the call that names the signed-in account under the
+// scopes a credential type already asks for, so no profile scope has to be
+// added to the consent screen: Gmail's own profile for a Gmail credential, and
+// Drive's "about" for the types that hold a Drive scope (the Sheets types ask
+// for drive.metadata.readonly, which answers it).
+func googleIdentityURL(typeID string) string {
+	switch typeID {
+	case GmailOAuthType:
+		return "https://gmail.googleapis.com/gmail/v1/users/me/profile"
+	case GoogleDriveOAuthType, GoogleSheetsOAuthType, GoogleSheetsTriggerOAuthType:
+		return "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)"
+	}
+	return ""
+}
+
+// FetchGoogleAccount asks Google which account a fresh access token belongs
+// to and returns its email address.
+//
+// endpoint is empty in production and a stub's URL in tests. The request is
+// held to the host it is sent to: a redirect elsewhere stops the chain rather
+// than carrying the token along. Nothing but the address is read from the
+// answer, and an error never includes the token or the response body.
+func FetchGoogleAccount(ctx context.Context, client *http.Client, typeID, endpoint, accessToken string) (string, error) {
+	if client == nil {
+		return "", fmt.Errorf("google identity http client is not configured")
+	}
+	if strings.TrimSpace(endpoint) == "" {
+		endpoint = googleIdentityURL(typeID)
+	}
+	if endpoint == "" {
+		return "", fmt.Errorf("credential type %q has no identity call", typeID)
+	}
+	ctx, cancel := context.WithTimeout(ctx, googleIdentityTimeout)
+	defer cancel()
+	request, err := http.NewRequestWithContext(
+		safehttp.WithCredentialScope(ctx, safehttp.CredentialScope{Unbounded: true}),
+		http.MethodGet, endpoint, nil)
+	if err != nil {
+		return "", fmt.Errorf("google identity request could not be built")
+	}
+	request.Header.Set("Authorization", "Bearer "+accessToken)
+	response, err := client.Do(request)
+	if err != nil {
+		return "", fmt.Errorf("google identity request failed")
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(response.Body, 64<<10))
+	if err != nil {
+		return "", fmt.Errorf("google identity response could not be read")
+	}
+	if response.StatusCode >= 300 {
+		return "", fmt.Errorf("google identity request answered %d", response.StatusCode)
+	}
+	// Gmail answers {"emailAddress": …}; Drive answers {"user": {"emailAddress": …}}.
+	var decoded struct {
+		EmailAddress string `json:"emailAddress"`
+		User         struct {
+			EmailAddress string `json:"emailAddress"`
+		} `json:"user"`
+	}
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		return "", fmt.Errorf("google identity response is not JSON")
+	}
+	address := strings.TrimSpace(decoded.EmailAddress)
+	if address == "" {
+		address = strings.TrimSpace(decoded.User.EmailAddress)
+	}
+	if !plausibleAddress(address) {
+		return "", fmt.Errorf("google identity response names no account")
+	}
+	return address, nil
+}
+
+// plausibleAddress is a shape check on what will be stored and shown as an
+// account label: an address of sane length with no control characters.
+func plausibleAddress(address string) bool {
+	if len(address) < 3 || len(address) > 320 || !strings.Contains(address, "@") {
+		return false
+	}
+	for _, char := range address {
+		if char < 0x20 || char == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+// OAuthAccount is the account an OAuth credential is connected as, or empty:
+// for a credential that is not connected, one connected before the account was
+// recorded, and one whose identity call failed.
+func OAuthAccount(record Record) string {
+	if connected, _ := OAuthConnected(record); !connected {
+		return ""
+	}
+	return strings.TrimSpace(record.Fields[GoogleAccountField])
+}
+
+// ForgetStaleGoogleAccount empties the recorded account in merged, the payload
+// an update is about to store, when it no longer describes the credential: the
+// refresh token is gone (disconnected), or the OAuth client changed, and a
+// sign-in made through another client says nothing about this one. stored is
+// the payload before the update.
+func ForgetStaleGoogleAccount(typeID string, stored, merged map[string]string) {
+	if !IsGoogleOAuth(typeID) {
+		return
+	}
+	if _, recorded := merged[GoogleAccountField]; !recorded {
+		return
+	}
+	disconnected := strings.TrimSpace(merged["refresh_token"]) == ""
+	clientChanged := strings.TrimSpace(merged["clientId"]) != strings.TrimSpace(stored["clientId"])
+	if disconnected || clientChanged {
+		merged[GoogleAccountField] = ""
+	}
 }

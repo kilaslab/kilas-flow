@@ -33,6 +33,25 @@ describe('FormErrors', () => {
 		expect(errors.form).toBeNull();
 	});
 
+	// The credential form: its inputs follow the chosen type, and a field of
+	// the payload is `fields.<key>`, which must not be taken for the whole
+	// of `fields` or for the credential's own `name`.
+	it('reads the fields of a form whose inputs change, each time a failure is placed', () => {
+		let shown = ['name', 'fields.name', 'fields.value'];
+		const errors = new FormErrors<string>(() => shown);
+		const sentence = 'Header name is required.';
+		errors.fail(refused(422, sentence, [{ message: sentence, location: 'body.fields.name' }]));
+		expect(errors.of('fields.name')).toBe(sentence);
+		expect(errors.of('name')).toBeUndefined();
+		expect(errors.form).toBeNull();
+
+		// The type changed and that input is gone: the refusal is the form's.
+		shown = ['name', 'fields.token'];
+		errors.fail(refused(422, sentence, [{ message: sentence, location: 'body.fields.name' }]));
+		expect(errors.blocked).toBe(false);
+		expect(errors.form).toBe(sentence);
+	});
+
 	// A field called "name" must not claim a refusal about "nameServer".
 	it('does not match a field by a shared prefix alone', () => {
 		const errors = new FormErrors(['name'] as const);
