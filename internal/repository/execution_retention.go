@@ -171,6 +171,13 @@ func (store *GORMExecutionStore) deleteExecutions(ctx context.Context, cutoff ti
 			return fmt.Errorf("prune executions: %w", result.Error)
 		}
 		removed = result.RowsAffected
+		// A plan goes with its execution, and the unsaved draft it may hold
+		// with it. Deleted after, and only for the ids whose execution is now
+		// gone, so a run the statement above left alone keeps its plan.
+		gone := tx.Model(&executionModel{}).Select("id").Where("id IN ?", ids)
+		if err := tx.Where("execution_id IN ? AND execution_id NOT IN (?)", ids, gone).Delete(&executionPlanModel{}).Error; err != nil {
+			return fmt.Errorf("prune execution plans: %w", err)
+		}
 		return nil
 	})
 	if err != nil {

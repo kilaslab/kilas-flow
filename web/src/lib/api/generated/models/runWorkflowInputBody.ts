@@ -5,10 +5,15 @@
  * Embeddable workflow automation engine. Every operation available in the editor is available here: the canvas is a client of this API, not the owner of workflow state.
  * OpenAPI spec version: 0.1.0-dev
  */
+import type { RunWorkflowInputBodyDestinationMode } from './runWorkflowInputBodyDestinationMode';
 
 export interface RunWorkflowInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /** With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. */
+  destinationMode?: RunWorkflowInputBodyDestinationMode;
+  /** Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph. */
+  destinationNodeId?: string;
   /** Optional manual-run input JSON */
   input?: unknown;
   /** Trigger node this manual run starts from. Omit to run every trigger. */

@@ -122,9 +122,14 @@ type ExecutionRequestResource struct {
 	// TriggerNodeID is the trigger this run starts from. It echoes the run
 	// request's choice, so a client can tell which branch it queued without
 	// reading the execution back; empty means every trigger runs.
-	TriggerNodeID string          `json:"triggerNodeId,omitempty"`
-	Input         json.RawMessage `json:"input,omitempty"`
-	CreatedAt     time.Time       `json:"createdAt"`
+	TriggerNodeID string `json:"triggerNodeId,omitempty"`
+	// The partial-run and draft-run facts, echoed like the trigger choice.
+	DestinationNodeID string          `json:"destinationNodeId,omitempty" doc:"The node this partial run stops at. Absent for a run of the whole graph."`
+	DestinationMode   string          `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"Whether a partial run executes its destination node (inclusive) or only the nodes before it (exclusive)."`
+	ReusedExecutionID string          `json:"reusedExecutionId,omitempty" doc:"The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on."`
+	Draft             bool            `json:"draft,omitempty" doc:"True when the run executes an unsaved draft rather than the revision workflowVersionId names."`
+	Input             json.RawMessage `json:"input,omitempty"`
+	CreatedAt         time.Time       `json:"createdAt"`
 }
 
 // WorkflowValidationIssue is attached to an RFC 9457 error detail's value so
@@ -146,7 +151,7 @@ type workflowDocumentInput struct {
 	Connections   []workflow.Connection      `json:"connections"`
 	Settings      map[string]any             `json:"settings"`
 	Tags          []string                   `json:"tags,omitempty" maxItems:"20" doc:"Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag="`
-	PinData       map[string][]workflow.Item `json:"pinData,omitempty" doc:"Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node"`
+	PinData       map[string][]workflow.Item `json:"pinData,omitempty" doc:"Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them"`
 	BaseVersionID string                     `json:"baseVersionId,omitempty" doc:"Latest version ID the editor saved from; a save from a stale revision is refused with 409"`
 }
 
@@ -285,6 +290,24 @@ type runWorkflowInput struct {
 		// so an agent can reproduce a run against the exact graph it was
 		// reading. A version that is not this workflow's reads as 404.
 		WorkflowVersionID string `json:"workflowVersionId,omitempty" doc:"Revision to run. Omit to run the workflow's latest revision."`
+		// DestinationNodeID makes the run partial: the editor's "Execute
+		// step". Only the named node and the nodes it needs run.
+		DestinationNodeID string `json:"destinationNodeId,omitempty" doc:"Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph."`
+		// DestinationMode says whether the destination itself runs.
+		DestinationMode string `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it."`
+	}
+}
+
+// runWorkflowDraftInput is a manual run of a document the caller sends, not of
+// a saved revision: the editor's unsaved canvas.
+type runWorkflowDraftInput struct {
+	ID   string `path:"id" minLength:"1" doc:"Workflow identifier"`
+	Body struct {
+		Document          workflowDocumentInput `json:"document" doc:"The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored."`
+		Input             json.RawMessage       `json:"input,omitempty" doc:"Optional manual-run input JSON"`
+		TriggerNodeID     string                `json:"triggerNodeId,omitempty" doc:"Trigger node this manual run starts from. Omit to run every trigger."`
+		DestinationNodeID string                `json:"destinationNodeId,omitempty" doc:"Run only up to this node, as in the run of a saved revision."`
+		DestinationMode   string                `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it."`
 	}
 }
 
@@ -366,6 +389,10 @@ type ExecutionResource struct {
 	Trigger                 execution.Trigger `json:"trigger"`
 	TriggerNodeID           string            `json:"triggerNodeId,omitempty" doc:"The trigger node this run started from, when one workflow declares several"`
 	ParentExecutionID       string            `json:"parentExecutionId,omitempty" doc:"The execution that called this one, for a sub-workflow run"`
+	DestinationNodeID       string            `json:"destinationNodeId,omitempty" doc:"The node a partial manual run stopped at: only that node and what it needed ran. Absent for a run of the whole graph."`
+	DestinationMode         string            `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive)."`
+	ReusedExecutionID       string            `json:"reusedExecutionId,omitempty" doc:"The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it."`
+	Draft                   bool              `json:"draft,omitempty" doc:"True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran."`
 	Input                   json.RawMessage   `json:"input,omitempty"`
 	Output                  json.RawMessage   `json:"output,omitempty"`
 	Error                   json.RawMessage   `json:"error,omitempty"`
@@ -461,8 +488,16 @@ func (handler *Workflows) Register(api huma.API) {
 	}, handler.Deactivate)
 	huma.Register(api, huma.Operation{
 		OperationID: "run-workflow", Method: http.MethodPost, Path: "/workflows/{id}/run", DefaultStatus: http.StatusAccepted,
-		Summary: "Queue a manual workflow run", Description: "Validates and queues a saved revision without requiring activation. Body.workflowVersionId pins the revision to run; omit it to run the latest. Body.triggerNodeId selects the trigger to start from; omit it to run every trigger, and a node that cannot start a run is refused with 422. Send Idempotency-Key to make a retry safe: " + idempotencyKeyDoc, Tags: []string{"Workflow lifecycle"},
+		Summary: "Queue a manual workflow run", Description: "Validates and queues a saved revision without requiring activation. Body.workflowVersionId pins the revision to run; omit it to run the latest. Body.triggerNodeId selects the trigger to start from; omit it to run every trigger, and a node that cannot start a run is refused with 422. Body.destinationNodeId runs only up to one node, reusing what still holds from the workflow's last manual run. Pinned data replays in a manual run only. Send Idempotency-Key to make a retry safe: " + idempotencyKeyDoc, Tags: []string{"Workflow lifecycle"},
 	}, handler.Run)
+	huma.Register(api, huma.Operation{
+		OperationID: "run-workflow-draft", Method: http.MethodPost, Path: "/workflows/{id}/run-draft", DefaultStatus: http.StatusAccepted,
+		Summary: "Queue a manual run of an unsaved draft",
+		Description: "Validates and queues the workflow document in the request body as a manual run of this workflow, without saving it: no revision is created, and the document is kept only with the execution it was queued for. " +
+			"The document is held to everything a save and a run are held to, so the caller needs both the write and the run scope. " +
+			"The execution reads draft: true, and its workflowVersionId names the revision that was the latest when it was queued. It takes no Idempotency-Key: it is the editor's test run, not an integration's.",
+		Tags: []string{"Workflow lifecycle"},
+	}, handler.RunDraft)
 	huma.Register(api, huma.Operation{
 		OperationID: "validate-workflow-document", Method: http.MethodPost, Path: "/workflows/validate",
 		Summary: "Validate a workflow document",
@@ -906,6 +941,48 @@ func (handler *Workflows) lifecycleIDs() map[string]string {
 // instead of a second queued run. The confinement check runs before the key is
 // read, so a replay is held to the same rules as the request it replays.
 func (handler *Workflows) Run(ctx context.Context, input *runWorkflowInput) (*runWorkflowOutput, error) {
+	run := repository.ManualRun{WorkflowID: input.ID}
+	if input.Body != nil {
+		run.Input = input.Body.Input
+		run.TriggerNodeID = strings.TrimSpace(input.Body.TriggerNodeID)
+		run.VersionID = strings.TrimSpace(input.Body.WorkflowVersionID)
+		run.DestinationNodeID = strings.TrimSpace(input.Body.DestinationNodeID)
+		run.Exclusive = input.Body.DestinationMode == execution.DestinationExclusive
+	}
+	return handler.queueRun(ctx, input.IdempotencyKey, run)
+}
+
+// RunDraft queues a manual run of the document in the request instead of a
+// saved revision: Execute on the editor's unsaved canvas.
+//
+// Nothing is saved, so nothing a save checks may be skipped: the routing
+// middleware requires the write scope beside the run scope for this path, and
+// the document goes through the same confinement check, the same draft
+// validation and the same compile under the tenant's catalogue that a save
+// followed by a run would put it through. It takes the workflow's id from the
+// path, as a save does, so a request cannot run a document as another
+// workflow.
+func (handler *Workflows) RunDraft(ctx context.Context, input *runWorkflowDraftInput) (*runWorkflowOutput, error) {
+	document := input.Body.Document.document(input.ID)
+	return handler.queueRun(ctx, "", repository.ManualRun{
+		WorkflowID:        input.ID,
+		Input:             input.Body.Input,
+		TriggerNodeID:     strings.TrimSpace(input.Body.TriggerNodeID),
+		DestinationNodeID: strings.TrimSpace(input.Body.DestinationNodeID),
+		Exclusive:         input.Body.DestinationMode == execution.DestinationExclusive,
+		Draft:             &document,
+	})
+}
+
+// queueRun is the one body of a manual run, of a saved revision or of a draft.
+//
+// Every check is here, in one order, so the two operations cannot drift into
+// holding a run to different rules: the rate limit, the confinement of the
+// document that would execute, the draft's own validation, the idempotency
+// key, then the queue transaction that compiles the document under the
+// tenant's catalogue. An empty idempotencyKey means no idempotency, which is
+// all a draft run offers.
+func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, run repository.ManualRun) (*runWorkflowOutput, error) {
 	if err := handler.available(true); err != nil {
 		return nil, err
 	}
@@ -921,40 +998,38 @@ func (handler *Workflows) Run(ctx context.Context, input *runWorkflowInput) (*ru
 			return nil, rateLimitedProblem(retryAfter)
 		}
 	}
-	var payload json.RawMessage
-	triggerNodeID, versionID := "", ""
-	if input.Body != nil {
-		payload = input.Body.Input
-		triggerNodeID = strings.TrimSpace(input.Body.TriggerNodeID)
-		versionID = strings.TrimSpace(input.Body.WorkflowVersionID)
-	}
 	// The confinement check is about the document this call would execute, so
-	// it follows the revision the call names: a pinned run is checked against
-	// that revision, an ordinary one against the latest.
-	if versionID == "" {
-		if err := handler.confinedStoredProblem(ctx, input.ID); err != nil {
+	// it follows the document the call names: a draft is checked itself, a
+	// pinned run against its revision, an ordinary one against the latest.
+	switch {
+	case run.Draft != nil:
+		if err := handler.confinedDocumentProblem(ctx, *run.Draft); err != nil {
 			return nil, err
 		}
-	} else if err := handler.confinedVersionProblem(ctx, input.ID, versionID); err != nil {
-		return nil, err
+		// What a save answers for a malformed draft, before anything is queued.
+		if err := workflow.ValidateDraft(*run.Draft); err != nil {
+			return nil, draftProblem(err)
+		}
+	case run.VersionID == "":
+		if err := handler.confinedStoredProblem(ctx, run.WorkflowID); err != nil {
+			return nil, err
+		}
+	default:
+		if err := handler.confinedVersionProblem(ctx, run.WorkflowID, run.VersionID); err != nil {
+			return nil, err
+		}
 	}
 	// queue is the side effect, and it wakes a worker exactly once: a replay
 	// returns the recorded outcome without running this.
 	queue := func(ctx context.Context) (idempotency.Response, error) {
 		tenant := handler.tenant(ctx)
-		var created execution.Record
-		var err error
 		// The catalogue is narrowed at the call site rather than into a local
 		// first: the guardrail that holds every queue path to a tenant-scoped
 		// catalogue reads the argument, and a variable it cannot follow would
 		// be an obligation it cannot check.
 		// The run records who queued it. The actor is not part of the
 		// idempotency fingerprint: a replay returns the run as first recorded.
-		if versionID == "" {
-			created, err = handler.executions.QueueManualLatest(audited(ctx, ""), tenant, input.ID, workflow.CatalogFor(handler.catalog, tenant.ID), triggerNodeID, payload)
-		} else {
-			created, err = handler.executions.QueueManualVersion(audited(ctx, ""), tenant, input.ID, versionID, workflow.CatalogFor(handler.catalog, tenant.ID), triggerNodeID, payload)
-		}
+		created, err := handler.executions.QueueManualRun(audited(ctx, ""), tenant, workflow.CatalogFor(handler.catalog, tenant.ID), run)
 		if err != nil {
 			return idempotency.Response{}, err
 		}
@@ -970,7 +1045,7 @@ func (handler *Workflows) Run(ctx context.Context, input *runWorkflowInput) (*ru
 		return idempotency.Response{Status: http.StatusAccepted, Body: resource, Record: replay}, nil
 	}
 
-	if input.IdempotencyKey == "" {
+	if idempotencyKey == "" {
 		response, err := queue(ctx)
 		if err != nil {
 			return nil, handler.problem(ctx, err)
@@ -980,14 +1055,24 @@ func (handler *Workflows) Run(ctx context.Context, input *runWorkflowInput) (*ru
 	if handler.idempotency == nil {
 		return nil, idempotencyUnavailable()
 	}
-	result, err := handler.idempotency.Do(ctx, handler.tenant(ctx).ID, input.IdempotencyKey, idempotency.Request{
+	// The fingerprint keeps the three fields it has always had, in the order
+	// it has always had them, and adds the new ones only when a request names
+	// them: a key recorded before they existed still matches its retry. Only
+	// the run of a saved revision takes a key, so no draft is fingerprinted.
+	fingerprint := struct {
+		Input             json.RawMessage `json:"input"`
+		TriggerNodeID     string          `json:"triggerNodeId"`
+		WorkflowVersionID string          `json:"workflowVersionId"`
+		DestinationNodeID string          `json:"destinationNodeId,omitempty"`
+		Exclusive         bool            `json:"exclusive,omitempty"`
+	}{
+		Input: run.Input, TriggerNodeID: run.TriggerNodeID, WorkflowVersionID: run.VersionID,
+		DestinationNodeID: run.DestinationNodeID, Exclusive: run.Exclusive,
+	}
+	result, err := handler.idempotency.Do(ctx, handler.tenant(ctx).ID, idempotencyKey, idempotency.Request{
 		Operation: "run-workflow",
-		Target:    input.ID,
-		Body: struct {
-			Input             json.RawMessage `json:"input"`
-			TriggerNodeID     string          `json:"triggerNodeId"`
-			WorkflowVersionID string          `json:"workflowVersionId"`
-		}{Input: payload, TriggerNodeID: triggerNodeID, WorkflowVersionID: versionID},
+		Target:    run.WorkflowID,
+		Body:      fingerprint,
 	}, queue)
 	if err != nil {
 		if problem, ok := idempotencyProblem(ctx, err); ok {
@@ -1144,6 +1229,8 @@ func executionRequestResource(record execution.Record) ExecutionRequestResource 
 	return ExecutionRequestResource{
 		ID: record.ID, WorkflowID: record.WorkflowID, WorkflowVersionID: record.WorkflowVersionID,
 		Status: record.Status, Trigger: record.Trigger, TriggerNodeID: record.TriggerNodeID,
+		DestinationNodeID: record.DestinationNodeID, DestinationMode: record.DestinationMode,
+		ReusedExecutionID: record.ReusedExecutionID, Draft: record.Draft,
 		Input: execution.Redact(record.Input), CreatedAt: record.StartedAt,
 	}
 }
@@ -1172,6 +1259,8 @@ func executionResource(record execution.Record) ExecutionResource {
 		ID: record.ID, WorkflowID: record.WorkflowID, WorkflowVersionID: record.WorkflowVersionID,
 		Status: record.Status, Trigger: record.Trigger, TriggerNodeID: record.TriggerNodeID,
 		ParentExecutionID: record.ParentExecutionID,
+		DestinationNodeID: record.DestinationNodeID, DestinationMode: record.DestinationMode,
+		ReusedExecutionID: record.ReusedExecutionID, Draft: record.Draft,
 		// Redacting again on the way out keeps the guarantee even for records
 		// written before this boundary existed, or by a future in-memory path
 		// that never touched durable storage.

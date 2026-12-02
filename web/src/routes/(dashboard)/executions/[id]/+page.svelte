@@ -5,10 +5,9 @@
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
 	import { message } from '$lib/api/http';
-	import { cancelExecution, createGetExecution } from '$lib/api/generated/executions/executions';
+	import { cancelExecution, createGetExecution, createGetExecutionDocument } from '$lib/api/generated/executions/executions';
 	import { createListNodeTypes } from '$lib/api/generated/nodes/nodes';
-	import { createGetWorkflowVersion } from '$lib/api/generated/workflows/workflows';
-	import type { Definition, ExecutionResource, WorkflowVersionResource } from '$lib/api/generated/models';
+	import type { Definition, ExecutionDocumentResource, ExecutionResource } from '$lib/api/generated/models';
 	import { Button } from '$lib/components/ui/button';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import ExecutionCanvas from '$lib/components/workflow-editor/execution-canvas.svelte';
@@ -53,11 +52,12 @@
 			}
 		}
 	}));
-	// Replay the revision this execution pinned, not the workflow's current
-	// draft: the graph may have changed many times since the run.
-	const version = createGetWorkflowVersion<WorkflowVersionResource>(
-		() => execution.data?.workflowId ?? '',
-		() => execution.data?.workflowVersionId ?? '',
+	// Replay the document this execution ran, not the workflow's current
+	// draft: the graph may have changed many times since the run. The server
+	// answers with the revision the execution pinned, or, for a run of an
+	// unsaved draft, with that draft, which no revision holds.
+	const version = createGetExecutionDocument<ExecutionDocumentResource>(
+		() => execution.data?.id ?? '',
 		() => ({
 			query: {
 				enabled: Boolean(execution.data),
@@ -259,7 +259,7 @@
 				<p class="mt-1 font-mono text-xs text-muted-foreground">{execution.data.id}</p>
 				<p class="mt-1 text-xs">
 					<a class="rounded text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/app/workflows/${execution.data.workflowId}`}>{m.executions_open_workflow()}</a>
-					<span class="text-muted-foreground"> · {version.data?.document.name ?? execution.data.workflowId}</span>
+					<span class="text-muted-foreground"> · {version.data?.document.name ?? execution.data.workflowId}{#if execution.data.draft} · {m.executions_draft_run()}{/if}</span>
 				</p>
 				{#if stopError}<p role="alert" class="mt-1 text-xs text-destructive">{m.executions_stop_failed({ message: stopError })}</p>{/if}
 			</div>

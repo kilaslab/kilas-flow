@@ -40,6 +40,27 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   connection: a node with several inputs or several connected outputs is
   removed with all its connections, and connections from an error output or to
   a model, memory or tool are never carried over.
+- "Execute step" on a node's toolbar and context menu runs that node and what
+  it needs, and nothing after it; "Execute previous nodes" stops before it. A
+  node above it whose output from the last manual run still holds is fed from
+  that run and marked "from the last run" instead of executing again. On the
+  API this is `destinationNodeId` and `destinationMode` on
+  `POST /api/v1/workflows/{id}/run`; the record names the run it built on as
+  `reusedExecutionId`, and a fed node's run reads `reused`.
+- Execute now runs the canvas as it is, unsaved edits included, without saving
+  it and without creating a revision. The new
+  `POST /api/v1/workflows/{id}/run-draft` runs a document sent in the request.
+  It needs `workflow:write` and `workflow:run` together and applies every check
+  a save does. `GET /api/v1/executions/{id}/document` returns the document an
+  execution ran, and the execution page replays a draft run from it. Draft runs
+  are stored in the new `execution_plans` table (migration `000036`), which
+  execution retention and tenant deletion remove with the executions.
+- Pinned data can be edited: the node toolbar and context menu open a JSON
+  editor for a node's pinned items, which refuses text that is not a list of
+  objects, binary attachments, and more than 256 KB, each with the reason. The
+  node toolbar gains pin and unpin buttons.
+- The SDK gains `runWorkflowDraft`, `getExecutionDocument`, and
+  `destinationNodeId` / `destinationMode` on `runWorkflow`.
 - Running a workflow from the editor now shows the run on the canvas as it
   happens: each node shows running, success with its item count, a warning or
   an error, connections show how many items they carried, a node inside a loop
@@ -469,6 +490,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   in a free spot instead of on top of a node at the centre of the view.
 - The fit-view shortcut (`1`) and Tidy up no longer zoom in past 100%, the same
   as the fit button.
+- **Pinned data is replayed by manual runs only.** A run started by a webhook,
+  a schedule, a poll, a host event or another workflow, and the retry of one,
+  now ignores `pinData` and executes the node, as n8n's production executions
+  do. Before, an active workflow with a pinned node replayed the pin on every
+  trigger and never called the real service. Activation now validates pinned
+  nodes too, so a workflow whose pinned node is misconfigured is refused at
+  activation instead of failing on its first production run.
+- Pinning a node (the `P` key, the context menu, the toolbar) pins its output
+  from the last run on the canvas. A node with no output to pin is no longer
+  pinned with an empty output: the pinned-data editor opens for it instead,
+  and in a larger selection it is skipped with a notice.
+- The embed `run` host command still saves unsaved edits before running. Only
+  the toolbar's Execute runs them as a draft.
+
 - CLI: every error ends with what to do next. `error.message`, and the line
   printed on a terminal, is the reason followed by a command to run or a flag
   to pass: a `401` names `kilasflow auth login`, a `404` the listing of what

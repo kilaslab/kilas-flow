@@ -2189,6 +2189,33 @@
         ],
         "type": "object"
       },
+      "ExecutionDocumentResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/ExecutionDocumentResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "document": {
+            "$ref": "#/components/schemas/Document",
+            "description": "The document the execution ran"
+          },
+          "draft": {
+            "description": "True when the document is an unsaved draft the run was queued with, rather than a saved revision",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "document",
+          "draft"
+        ],
+        "type": "object"
+      },
       "ExecutionFailedEvent": {
         "additionalProperties": false,
         "properties": {
@@ -2328,10 +2355,30 @@
             "format": "date-time",
             "type": "string"
           },
+          "destinationMode": {
+            "description": "Whether a partial run executes its destination node (inclusive) or only the nodes before it (exclusive).",
+            "enum": [
+              "inclusive",
+              "exclusive"
+            ],
+            "type": "string"
+          },
+          "destinationNodeId": {
+            "description": "The node this partial run stops at. Absent for a run of the whole graph.",
+            "type": "string"
+          },
+          "draft": {
+            "description": "True when the run executes an unsaved draft rather than the revision workflowVersionId names.",
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
           "input": {},
+          "reusedExecutionId": {
+            "description": "The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on.",
+            "type": "string"
+          },
           "status": {
             "type": "string"
           },
@@ -2399,6 +2446,22 @@
             "format": "date-time",
             "type": "string"
           },
+          "destinationMode": {
+            "description": "Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive).",
+            "enum": [
+              "inclusive",
+              "exclusive"
+            ],
+            "type": "string"
+          },
+          "destinationNodeId": {
+            "description": "The node a partial manual run stopped at: only that node and what it needed ran. Absent for a run of the whole graph.",
+            "type": "string"
+          },
+          "draft": {
+            "description": "True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran.",
+            "type": "boolean"
+          },
           "error": {},
           "finishedAt": {
             "format": "date-time",
@@ -2428,6 +2491,10 @@
             "type": "string"
           },
           "resumeUrl": {
+            "type": "string"
+          },
+          "reusedExecutionId": {
+            "description": "The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it.",
             "type": "string"
           },
           "startedAt": {
@@ -4556,6 +4623,47 @@
         ],
         "type": "object"
       },
+      "RunWorkflowDraftInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/RunWorkflowDraftInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "destinationMode": {
+            "description": "With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it.",
+            "enum": [
+              "inclusive",
+              "exclusive"
+            ],
+            "type": "string"
+          },
+          "destinationNodeId": {
+            "description": "Run only up to this node, as in the run of a saved revision.",
+            "type": "string"
+          },
+          "document": {
+            "$ref": "#/components/schemas/WorkflowDocumentInput",
+            "description": "The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored."
+          },
+          "input": {
+            "description": "Optional manual-run input JSON"
+          },
+          "triggerNodeId": {
+            "description": "Trigger node this manual run starts from. Omit to run every trigger.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document"
+        ],
+        "type": "object"
+      },
       "RunWorkflowInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -4566,6 +4674,18 @@
             ],
             "format": "uri",
             "readOnly": true,
+            "type": "string"
+          },
+          "destinationMode": {
+            "description": "With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it.",
+            "enum": [
+              "inclusive",
+              "exclusive"
+            ],
+            "type": "string"
+          },
+          "destinationNodeId": {
+            "description": "Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph.",
             "type": "string"
           },
           "input": {
@@ -5582,7 +5702,7 @@
                 "null"
               ]
             },
-            "description": "Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node",
+            "description": "Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them",
             "type": "object"
           },
           "schemaVersion": {
@@ -8055,6 +8175,51 @@
           }
         },
         "summary": "Cancel a workflow execution",
+        "tags": [
+          "Executions"
+        ]
+      }
+    },
+    "/api/v1/executions/{id}/document": {
+      "get": {
+        "description": "Returns the document the execution ran: the revision workflowVersionId names, or, for a run of an unsaved draft (draft: true), the draft itself, which no revision holds.",
+        "operationId": "get-execution-document",
+        "parameters": [
+          {
+            "description": "Execution identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Execution identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionDocumentResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get the workflow document an execution ran",
         "tags": [
           "Executions"
         ]
@@ -10985,7 +11150,7 @@
     },
     "/api/v1/workflows/{id}/run": {
       "post": {
-        "description": "Validates and queues a saved revision without requiring activation. Body.workflowVersionId pins the revision to run; omit it to run the latest. Body.triggerNodeId selects the trigger to start from; omit it to run every trigger, and a node that cannot start a run is refused with 422. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.",
+        "description": "Validates and queues a saved revision without requiring activation. Body.workflowVersionId pins the revision to run; omit it to run the latest. Body.triggerNodeId selects the trigger to start from; omit it to run every trigger, and a node that cannot start a run is refused with 422. Body.destinationNodeId runs only up to one node, reusing what still holds from the workflow's last manual run. Pinned data replays in a manual run only. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.",
         "operationId": "run-workflow",
         "parameters": [
           {
@@ -11052,6 +11217,69 @@
           }
         },
         "summary": "Queue a manual workflow run",
+        "tags": [
+          "Workflow lifecycle"
+        ]
+      }
+    },
+    "/api/v1/workflows/{id}/run-draft": {
+      "post": {
+        "description": "Validates and queues the workflow document in the request body as a manual run of this workflow, without saving it: no revision is created, and the document is kept only with the execution it was queued for. The document is held to everything a save and a run are held to, so the caller needs both the write and the run scope. The execution reads draft: true, and its workflowVersionId names the revision that was the latest when it was queued. It takes no Idempotency-Key: it is the editor's test run, not an integration's.",
+        "operationId": "run-workflow-draft",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunWorkflowDraftInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionRequestResource"
+                }
+              }
+            },
+            "description": "Accepted",
+            "headers": {
+              "Idempotent-Replayed": {
+                "schema": {
+                  "description": "true when this response replays an earlier request with the same Idempotency-Key",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Queue a manual run of an unsaved draft",
         "tags": [
           "Workflow lifecycle"
         ]

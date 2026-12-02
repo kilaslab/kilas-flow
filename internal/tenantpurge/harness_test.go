@@ -555,6 +555,7 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	seed.executionID = queued.ID
 	env.insertNodeRun(seed)
 	env.insertWait(seed)
+	env.insertPlan(seed)
 
 	if _, _, err := env.workflows.ClaimDelivery(ctx, id, seed.route, "delivery-"+id, seed.executionID, repository.DefaultDeliveryWindow); err != nil {
 		env.t.Fatalf("ClaimDelivery(%s) error = %v", id, err)
@@ -653,6 +654,19 @@ func (env *purgeEnv) insertWait(seed *tenantSeed) {
 		"hash-"+seed.id, "token-"+seed.id, []byte(`{"checkpoint":true}`), 1, now.Add(time.Hour), "", now, now).Error
 	if err != nil {
 		env.t.Fatalf("insert the wait of %s: %v", seed.id, err)
+	}
+}
+
+// insertPlan writes the plan of a draft run: the row that holds an unsaved
+// workflow document beside the execution it was queued for.
+func (env *purgeEnv) insertPlan(seed *tenantSeed) {
+	env.t.Helper()
+	statement := "INSERT INTO " + env.ident("execution_plans") +
+		" (execution_id, tenant_id, destination_node_id, destination_mode, reuse_execution_id, draft_definition)" +
+		" VALUES (?, ?, ?, ?, ?, ?)"
+	err := env.db.Exec(statement, seed.executionID, seed.id, "", "", "", []byte(`{"name":"draft of `+seed.id+`"}`)).Error
+	if err != nil {
+		env.t.Fatalf("insert the execution plan of %s: %v", seed.id, err)
 	}
 }
 

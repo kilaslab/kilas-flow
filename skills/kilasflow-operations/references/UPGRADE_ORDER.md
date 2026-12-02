@@ -178,7 +178,7 @@ triggers and by the fact that a filesystem has no transaction to join:
 | `stop-triggers` | — | remote registrations are unregistered while their credentials still exist |
 | `triggers` | `schedules`, `webhook_deliveries`, `webhook_routes`, `webhook_bindings` | intake closes before the definitions go |
 | `binaries` | — | the payload directory precedes the rows that name its payloads |
-| `runs` | `execution_node_runs`, `execution_waits`, `executions`, `idempotency_keys` | waits are deleted before executions (`RESTRICT`) |
+| `runs` | `execution_node_runs`, `execution_waits`, `execution_plans`, `executions`, `idempotency_keys` | waits are deleted before executions (`RESTRICT`) |
 | `definitions` | `secret_bindings`, `credentials`, `workflow_versions`, `workflow_publish_events`, `workflows` | versions before workflows (`RESTRICT`) |
 | `sessions` | — | the process's in-memory agent sessions, best effort |
 | `datastores` | `datastore_columns`, `datastores` | catalogue rows and their physical tables together |

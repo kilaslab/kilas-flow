@@ -85,7 +85,9 @@ import type {
 	WorkflowVersionListResource,
 	WorkflowVersionResource,
 	ValidateWorkflowResource,
-	EvalExpressionResource
+	EvalExpressionResource,
+	ExecutionDocumentResource,
+	ExecutionRequestResource
 } from './generated/models.js';
 
 export type { TransportOptions } from './http.js';
@@ -355,6 +357,25 @@ export interface RunWorkflowOptions extends IdempotentWriteOptions {
 	 * this workflow's reads as missing (404) rather than being ignored.
 	 */
 	workflowVersionId?: string;
+	/**
+	 * Runs only up to this node: the node and the nodes it needs. A node above
+	 * it whose output from the workflow's last manual run still holds is fed
+	 * from that run instead of executing again.
+	 */
+	destinationNodeId?: string;
+	/** With `destinationNodeId`: `exclusive` runs only the nodes before it. Defaults to `inclusive`. */
+	destinationMode?: 'inclusive' | 'exclusive';
+}
+
+/** What a run of an unsaved draft may name beside the document itself. */
+export interface RunWorkflowDraftOptions {
+	input?: unknown;
+	/** The trigger to start from; omitted runs every trigger. */
+	triggerNodeId?: string;
+	/** Runs only up to this node, as in {@link RunWorkflowOptions}. */
+	destinationNodeId?: string;
+	destinationMode?: 'inclusive' | 'exclusive';
+	signal?: AbortSignal;
 }
 
 /**
@@ -577,7 +598,7 @@ export class KilasFlowClient {
 		options?: AbortSignal | RunWorkflowOptions
 	): Promise<{ id: string; status: string }> {
 		const { signal, headers } = idempotentWrite(options, 'runWorkflow');
-		const body: { input?: unknown; workflowVersionId?: string } = {};
+		const body: { input?: unknown; workflowVersionId?: string; destinationNodeId?: string; destinationMode?: string } = {};
 		if (input !== undefined) body.input = input;
 		// Duck-typed like the options above: a bare AbortSignal is what this
 		// method took before either option existed, and it still works.
@@ -585,11 +606,40 @@ export class KilasFlowClient {
 			const revision = options.workflowVersionId;
 			if (revision !== undefined && revision !== '') body.workflowVersionId = revision;
 		}
+		if (options !== undefined && typeof options === 'object' && 'destinationNodeId' in options) {
+			const destination = options.destinationNodeId;
+			if (destination !== undefined && destination !== '') {
+				body.destinationNodeId = destination;
+				if (options.destinationMode !== undefined) body.destinationMode = options.destinationMode;
+			}
+		}
 		return this.#transport.request('POST', `/workflows/${encodeURIComponent(workflowId)}/run`, {
 			body,
 			signal,
 			headers
 		});
+	}
+
+	/**
+	 * Queues a manual run of a document that is not saved: the workflow as an
+	 * editor holds it, with its unsaved edits. No revision is created, and the
+	 * document is kept only with the execution it was queued for.
+	 *
+	 * The document is validated and checked exactly as a save of it would be,
+	 * so a scoped key or an embed session needs both `workflow:write` and
+	 * `workflow:run`. The returned record reads `draft: true`.
+	 */
+	runWorkflowDraft(
+		workflowId: string,
+		document: WorkflowDocumentInput,
+		options: RunWorkflowDraftOptions = {}
+	): Promise<ExecutionRequestResource> {
+		const { signal, ...rest } = options;
+		const body: Record<string, unknown> = { document };
+		for (const [key, value] of Object.entries(rest)) {
+			if (value !== undefined && value !== '') body[key] = value;
+		}
+		return this.#transport.request('POST', `/workflows/${encodeURIComponent(workflowId)}/run-draft`, { body, signal });
 	}
 
 	/**
@@ -653,6 +703,15 @@ export class KilasFlowClient {
 
 	getExecution(executionId: string, signal?: AbortSignal): Promise<ExecutionResource> {
 		return this.#transport.request('GET', `/executions/${encodeURIComponent(executionId)}`, { signal });
+	}
+
+	/**
+	 * Reads the workflow document an execution ran: the revision its
+	 * `workflowVersionId` names, or, for a run of an unsaved draft
+	 * (`draft: true`), the draft itself, which no revision holds.
+	 */
+	getExecutionDocument(executionId: string, signal?: AbortSignal): Promise<ExecutionDocumentResource> {
+		return this.#transport.request('GET', `/executions/${encodeURIComponent(executionId)}/document`, { signal });
 	}
 
 	cancelExecution(executionId: string, signal?: AbortSignal): Promise<{ id: string; status: string }> {

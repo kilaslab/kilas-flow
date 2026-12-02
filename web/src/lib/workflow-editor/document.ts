@@ -1,6 +1,6 @@
 import { MarkerType, type Edge as FlowEdge, type Node as FlowNode } from '@xyflow/svelte';
 
-import type { Connection, Definition, Document, Node as WorkflowNode } from '$lib/api/generated/models';
+import type { Connection, Definition, Document, Item, Node as WorkflowNode } from '$lib/api/generated/models';
 import * as m from '$lib/paraglide/messages.js';
 import { isAnnotation } from './node-visual';
 import type { CanvasValidationIssue } from './validation';
@@ -11,8 +11,8 @@ export type EditorNodeData = {
 	definition: Definition;
 	workflowNode: WorkflowNode;
 	validationMessage?: string;
-	// Whether the document pins this node's output, by its name: a run feeds
-	// the pinned items instead of executing the node. The P key writes it.
+	// Whether the document pins this node's output, by its name: a manual run
+	// feeds the pinned items instead of executing the node. The P key writes it.
 	pinned?: boolean;
 };
 
@@ -594,25 +594,24 @@ export function toggleNodesDisabled(document: Document, nodeIDs: readonly string
 }
 
 /**
- * n8n's P: pins the named nodes' output, or unpins them when every one of
- * them is already pinned. A pin is the node's entry in the document's
- * pinData, keyed by name; the editor has no run data of its own to record,
- * so a node pinned here pins an empty output — a run replays no items for it
- * instead of executing it, which is also what n8n's editor pins for a node
- * that has not produced data. Unpinning drops the entry, so a node toggled
- * twice saves exactly as it was; a map left empty is dropped whole.
+ * Writes pins into the document: for each node ID, the items to pin as its
+ * output, or null to unpin it.
+ *
+ * A pin is the node's entry in the document's pinData, keyed by name. What is
+ * pinned is always given by the caller (a run's output, or what a person
+ * typed), so nothing here can pin an empty output nobody asked for
+ * (FEAT-70j6dn). Unpinning drops the entry, so a node pinned and unpinned
+ * saves exactly as it was; a map left empty is dropped whole.
  */
-export function toggleNodesPinned(document: Document, nodeIDs: readonly string[]): Document {
-	const named = new Set(nodeIDs);
-	const targets = (document.nodes ?? []).filter((node) => named.has(node.id));
+export function setPinnedData(document: Document, pins: ReadonlyMap<string, Item[] | null>): Document {
+	const targets = (document.nodes ?? []).filter((node) => pins.has(node.id));
 	if (targets.length === 0) return document;
-	const pins = document.pinData ?? {};
-	const pin = targets.some((node) => pins[node.name] === undefined);
 	// eslint-disable-next-line @typescript-eslint/no-unused-vars
 	const { pinData: _previous, ...rest } = document;
-	const entries = { ...pins };
+	const entries = { ...(document.pinData ?? {}) };
 	for (const node of targets) {
-		if (pin) entries[node.name] = entries[node.name] ?? [];
+		const items = pins.get(node.id);
+		if (items) entries[node.name] = items;
 		else delete entries[node.name];
 	}
 	if (Object.keys(entries).length === 0) return rest;

@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { Handle, NodeResizer, NodeToolbar, Position, useNodeConnections, type NodeProps } from '@xyflow/svelte';
+	import Braces from '@lucide/svelte/icons/braces';
 	import Pencil from '@lucide/svelte/icons/pencil';
+	import Pin from '@lucide/svelte/icons/pin';
+	import PinOff from '@lucide/svelte/icons/pin-off';
+	import Play from '@lucide/svelte/icons/play';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Power from '@lucide/svelte/icons/power';
 	import PowerOff from '@lucide/svelte/icons/power-off';
@@ -207,6 +211,46 @@
 		{#if editable}
 			<NodeToolbar position={Position.Top} offset={8}>
 				<div class="nodrag flex items-center gap-1 rounded-lg border border-border bg-popover p-0 shadow-md">
+					{#if actions?.canRun()}
+						<button
+							type="button"
+							class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+							aria-label={m.canvas_node_run_step_aria({ name: node.name })}
+							title={m.canvas_menu_run_step()}
+							data-run-step={node.id}
+							onclick={() => actions?.runStep(node.id)}
+						>
+							<Play aria-hidden="true" class="size-3.5" />
+						</button>
+					{/if}
+					<button
+						type="button"
+						class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+						aria-label={data.pinned ? m.canvas_node_unpin_aria({ name: node.name }) : m.canvas_node_pin_aria({ name: node.name })}
+						title={data.pinned ? m.canvas_menu_unpin() : m.canvas_menu_pin()}
+						aria-pressed={Boolean(data.pinned)}
+						data-toggle-pinned={node.id}
+						onclick={() => actions?.togglePinned(node.id)}
+					>
+						{#if data.pinned}
+							<PinOff aria-hidden="true" class="size-3.5" />
+						{:else}
+							<Pin aria-hidden="true" class="size-3.5" />
+						{/if}
+					</button>
+					{#if data.pinned}
+						<button
+							type="button"
+							class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+							aria-label={m.canvas_node_edit_pinned_aria({ name: node.name })}
+							title={m.canvas_menu_edit_pinned()}
+							data-edit-pinned={node.id}
+							onclick={() => actions?.editPinned(node.id)}
+						>
+							<Braces aria-hidden="true" class="size-3.5" />
+						</button>
+					{/if}
+					<span aria-hidden="true" class="h-4 w-px bg-border"></span>
 					<button
 						type="button"
 						class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"

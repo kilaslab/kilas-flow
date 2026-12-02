@@ -26,6 +26,7 @@ import type {
   ErrorModel,
   ExecutionRequestResource,
   PublishVersionInputBody,
+  RunWorkflowDraftInputBody,
   RunWorkflowInputBody,
   WorkflowPublishEventResource,
   WorkflowResource
@@ -383,7 +384,7 @@ export const getRunWorkflowUrl = (id: string,) => {
 }
 
 /**
- * Validates and queues a saved revision without requiring activation. Body.workflowVersionId pins the revision to run; omit it to run the latest. Body.triggerNodeId selects the trigger to start from; omit it to run every trigger, and a node that cannot start a run is refused with 422. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
+ * Validates and queues a saved revision without requiring activation. Body.workflowVersionId pins the revision to run; omit it to run the latest. Body.triggerNodeId selects the trigger to start from; omit it to run every trigger, and a node that cannot start a run is refused with 422. Body.destinationNodeId runs only up to one node, reusing what still holds from the workflow's last manual run. Pinned data replays in a manual run only. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
  * @summary Queue a manual workflow run
  */
 export const runWorkflow = async (id: string,
@@ -454,6 +455,106 @@ export const createRunWorkflow = <TError = ErrorType<ErrorModel>,
         TContext
       > => {
       return createMutation(() => ({ ...getRunWorkflowMutationOptions(options?.()) }), queryClient);
+    }
+    export type runWorkflowDraftResponse202 = {
+  data: ExecutionRequestResource
+  status: 202
+}
+
+export type runWorkflowDraftResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 202>
+}
+
+export type runWorkflowDraftResponseSuccess = (runWorkflowDraftResponse202) & {
+  headers: Headers;
+};
+export type runWorkflowDraftResponseError = (runWorkflowDraftResponseDefault) & {
+  headers: Headers;
+};
+
+export type runWorkflowDraftResponse = (runWorkflowDraftResponseSuccess | runWorkflowDraftResponseError)
+
+export const getRunWorkflowDraftUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/run-draft`
+}
+
+/**
+ * Validates and queues the workflow document in the request body as a manual run of this workflow, without saving it: no revision is created, and the document is kept only with the execution it was queued for. The document is held to everything a save and a run are held to, so the caller needs both the write and the run scope. The execution reads draft: true, and its workflowVersionId names the revision that was the latest when it was queued. It takes no Idempotency-Key: it is the editor's test run, not an integration's.
+ * @summary Queue a manual run of an unsaved draft
+ */
+export const runWorkflowDraft = async (id: string,
+    runWorkflowDraftInputBody: NonReadonly<RunWorkflowDraftInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<runWorkflowDraftResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Array.isArray(h)) return Object.fromEntries(h);
+    return h;
+  };
+return apiFetch<runWorkflowDraftResponse>(getRunWorkflowDraftUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(runWorkflowDraftInputBody)
+  }
+);}
+
+
+
+
+
+export const getRunWorkflowDraftMutationKey = () => ['runWorkflowDraft'] as const;
+
+export const getRunWorkflowDraftMutationOptions = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof runWorkflowDraft>>, TError,RunWorkflowDraftMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): CreateMutationOptions<Awaited<ReturnType<typeof runWorkflowDraft>>, TError,RunWorkflowDraftMutationVariables, TContext> => {
+
+const mutationKey = getRunWorkflowDraftMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof runWorkflowDraft>>, RunWorkflowDraftMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  runWorkflowDraft(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RunWorkflowDraftMutationResult = NonNullable<Awaited<ReturnType<typeof runWorkflowDraft>>>
+    export type RunWorkflowDraftMutationBody = NonReadonly<RunWorkflowDraftInputBody>
+    export type RunWorkflowDraftMutationError = ErrorType<ErrorModel>
+    export type RunWorkflowDraftMutationVariables = {id: string;data: NonReadonly<RunWorkflowDraftInputBody>}
+
+    /**
+ * @summary Queue a manual run of an unsaved draft
+ */
+export const createRunWorkflowDraft = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof runWorkflowDraft>>, TError,RunWorkflowDraftMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient): CreateMutationResult<
+        Awaited<ReturnType<typeof runWorkflowDraft>>,
+        TError,
+        RunWorkflowDraftMutationVariables,
+        TContext
+      > => {
+      return createMutation(() => ({ ...getRunWorkflowDraftMutationOptions(options?.()) }), queryClient);
     }
     export type publishWorkflowVersionResponse200 = {
   data: WorkflowResource
