@@ -100,5 +100,7 @@
   "executions_run_of": "Run {n} of {total}",
   "executions_run_selector_aria": "Runs of {name}",
   "executions_previous_run": "Previous run",
-  "executions_next_run": "Next run"
+  "executions_next_run": "Next run",
+  "executions_status_reused": "Reused",
+  "executions_draft_run": "unsaved draft"
 }

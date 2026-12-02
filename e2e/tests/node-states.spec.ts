@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
-import { createWorkflow, runWorkflow, waitForExecution } from '../helpers/seed';
+import { createWorkflow, listExecutionIds, runWorkflow, waitForExecution } from '../helpers/seed';
 
 // FEAT-ez6xtm: a disabled node looks disabled and can be switched back on, a
 // node has a context menu that reuses the editor's own actions, and a node's
@@ -111,7 +111,9 @@ test('the node context menu offers the editor’s actions and is a keyboard-reac
 	await expect(menu(page)).toBeVisible();
 	await expect(menu(page)).toHaveAccessibleName('Actions for Noted Set');
 	const items = menu(page).getByRole('menuitem');
-	await expect(items).toHaveText(['Open', 'Rename', 'Duplicate', 'Disable', 'Pin data', 'Copy', 'Delete'].map((label) => new RegExp(`^${label}`)));
+	await expect(items).toHaveText(
+		['Open', 'Rename', 'Duplicate', 'Disable', 'Pin data', 'Edit pinned data', 'Execute step', 'Execute previous nodes', 'Copy', 'Delete'].map((label) => new RegExp(`^${label}`))
+	);
 	// The first item has focus, and the arrows move it.
 	await expect(items.first()).toBeFocused();
 	await page.keyboard.press('ArrowDown');
@@ -153,10 +155,24 @@ test('Disable, Pin, Duplicate and Delete from the context menu act on the node, 
 	await expect(menu(page).getByRole('menuitem', { name: /^Enable/ })).toBeVisible();
 	await page.keyboard.press('Escape');
 
-	// Pin does what the P key does, and the pinned node's menu offers to unpin.
+	// Pin does what the P key does. Nothing has run, so there is no output to
+	// pin: the node is not pinned empty, the pinned-data editor opens instead
+	// and says why, and leaving it pins nothing (FEAT-70j6dn).
 	await node(page, 'manual').click({ button: 'right' });
 	await menu(page).getByRole('menuitem', { name: /^Pin data/ }).click();
 	await expect(menu(page)).toHaveCount(0);
+	const pinEditor = page.getByTestId('pinned-data-dialog');
+	await expect(pinEditor).toBeVisible();
+	await expect(pinEditor.getByTestId('pinned-data-note')).toContainText('no output from a run yet');
+	await pinEditor.getByRole('button', { name: 'Cancel' }).click();
+	await expect(pinEditor).toHaveCount(0);
+	await expect(node(page, 'manual').locator('[data-pinned="true"]')).toHaveCount(0);
+	// The P key follows the same rule, and saving the editor is what pins.
+	await node(page, 'manual').click();
+	await page.keyboard.press('p');
+	await expect(pinEditor).toBeVisible();
+	await pinEditor.getByTestId('pinned-data-save').click();
+	await expect(pinEditor).toHaveCount(0);
 	await expect(node(page, 'manual').locator('[data-pinned="true"]')).toHaveCount(1);
 	await node(page, 'manual').click({ button: 'right' });
 	await menu(page).getByRole('menuitem', { name: /^Unpin data/ }).click();
@@ -364,6 +380,99 @@ test('Execute draws the run on the editor canvas, and a node opens with its data
 	// A node with no run in it has no such section.
 	await node(page, 'after').click();
 	await expect(page.getByTestId('node-last-run')).toHaveCount(0);
+});
+
+// FEAT-70j6dn: pin a node's output from the last run, edit it as JSON, and run
+// one step of the unsaved canvas without a revision being created for it.
+const STEP_DOCUMENT = {
+	schemaVersion: 1,
+	name: 'Step runs',
+	nodes: [
+		{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+		code('prepare', 'Prepare', 240, 'return [1, 2, 3].map((n) => ({ json: { n } }))'),
+		code('shape', 'Shape', 480, 'return items.map((item) => ({ json: { doubled: item.json.n * 2 } }))'),
+		code('after', 'After', 720, 'return items')
+	],
+	connections: [
+		{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'prepare', port: 'main' } },
+		{ id: 'c2', kind: 'main', source: { nodeId: 'prepare', port: 'main' }, target: { nodeId: 'shape', port: 'main' } },
+		{ id: 'c3', kind: 'main', source: { nodeId: 'shape', port: 'main' }, target: { nodeId: 'after', port: 'main' } }
+	],
+	settings: {}
+};
+
+/** Replaces the text of the pinned-data editor, as a paste over a select-all. */
+async function typePinnedData(page: Page, text: string): Promise<void> {
+	const editor = page.getByTestId('pinned-data-dialog').getByRole('textbox', { name: 'Items (JSON)' });
+	await editor.click();
+	await page.keyboard.press('ControlOrMeta+A');
+	await editor.evaluate((element, pasted) => {
+		const data = new DataTransfer();
+		data.setData('text/plain', pasted);
+		element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+	}, text);
+}
+
+test('a step runs alone on the last run’s data, P pins that data, and the edited pin runs unsaved', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, STEP_DOCUMENT);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(node(page, 'after')).toBeVisible();
+	const revision = async () => (await (await fetch(`${server.baseURL}/api/v1/workflows/${workflow.id}`)).json()).latestVersion.id;
+	const saved = await revision();
+
+	await execute(page);
+	await expect(runState(canvas(page), 'after')).toHaveAttribute('data-run-state', 'success');
+
+	// Execute step runs Shape and nothing after it, and feeds what is above it
+	// from the run just made instead of executing it again.
+	await node(page, 'shape').click();
+	await page.getByRole('button', { name: 'Execute step Shape' }).click();
+	await expect(runState(canvas(page), 'shape')).toHaveAttribute('data-run-status', 'succeeded');
+	await expect(runState(canvas(page), 'prepare')).toHaveAttribute('data-run-status', 'reused');
+	await expect(canvas(page).locator('[data-run-caption="prepare"]')).toHaveText('from the last run');
+	await expect(node(page, 'after').locator('[data-run-state]')).toHaveCount(0);
+
+	// P pins what Prepare put out, not an empty output.
+	await node(page, 'prepare').click();
+	await page.keyboard.press('p');
+	await expect(page.getByTestId('pinned-data-dialog')).toHaveCount(0);
+	await expect(node(page, 'prepare').locator('[data-pinned="true"]')).toHaveCount(1);
+	await page.getByRole('button', { name: 'Edit pinned data of Prepare' }).click();
+	const pinEditor = page.getByTestId('pinned-data-dialog');
+	await expect(pinEditor.getByRole('textbox', { name: 'Items (JSON)' })).toContainText('"n": 3');
+
+	// Text that is not a list of items is refused with the reason, and the pin stays.
+	await typePinnedData(page, '[{"n": 21}, 5]');
+	await pinEditor.getByTestId('pinned-data-save').click();
+	await expect(pinEditor.getByTestId('pinned-data-error')).toContainText('Item 2 is not an object');
+	await typePinnedData(page, '[{"n": 21}');
+	await pinEditor.getByTestId('pinned-data-save').click();
+	await expect(pinEditor.getByTestId('pinned-data-error')).toContainText('not valid JSON');
+	await typePinnedData(page, '[{"n": 21}]');
+	await pinEditor.getByTestId('pinned-data-save').click();
+	await expect(pinEditor).toHaveCount(0);
+
+	// The canvas is unsaved, and the step still runs: on the canvas as it is,
+	// with the edited pin replayed in place of Prepare.
+	await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+	await node(page, 'shape').click();
+	await page.getByRole('button', { name: 'Execute step Shape' }).click();
+	await expect(runState(canvas(page), 'shape')).toHaveAttribute('data-run-status', 'succeeded');
+	await expect(page.getByRole('region', { name: 'Last run of Shape' }).locator('[data-run-payload="out"]')).toContainText('"doubled": 42');
+
+	// Nothing was saved for it: the workflow's latest revision is the one it
+	// had, and the execution says it ran a draft.
+	expect(await revision()).toBe(saved);
+	expect((await stored(server.baseURL, workflow.id)).pinData).toBeUndefined();
+	const [latest] = await listExecutionIds(server.baseURL, workflow.id);
+	const record = await waitForExecution(server.baseURL, latest);
+	expect(record.draft).toBe(true);
+	expect(record.destinationNodeId).toBe('shape');
+
+	// The execution page replays that draft, pin included, though no revision holds it.
+	await page.goto(`${server.baseURL}/executions/${latest}`);
+	await expect(page.locator('.svelte-flow__node[data-id="prepare"] [data-pinned="true"]')).toHaveCount(1);
+	await expect(page.getByText('unsaved draft')).toBeVisible();
 });
 
 test('a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts', async ({ page, server }) => {

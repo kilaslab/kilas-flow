@@ -13,7 +13,7 @@
 	"canvas_node_attachment_add_aria": "Add a {port} to {name}",
 	"canvas_node_attachment_provides_aria": "{name} provides {port}",
 	"canvas_node_port_required_title": "{port} (required)",
-	"canvas_node_pinned_title": "Pinned: a run replays this node's pinned data instead of executing it (P to unpin)",
+	"canvas_node_pinned_title": "Pinned: a manual run replays this node's pinned data instead of executing it. Production runs execute it. Press P to unpin.",
 	"canvas_edge_insert_aria": "Insert a step into this connection",
 	"canvas_edge_delete_aria": "Delete this connection",
 	"canvas_tidy": "Tidy up",
@@ -82,5 +82,13 @@
 		}
 	],
 	"canvas_run_issue_tolerated": "continued past an error",
-	"canvas_run_issue_empty": "no output data"
+	"canvas_run_issue_empty": "no output data",
+	"canvas_menu_edit_pinned": "Edit pinned data",
+	"canvas_menu_run_step": "Execute step",
+	"canvas_menu_run_previous": "Execute previous nodes",
+	"canvas_node_run_step_aria": "Execute step {name}",
+	"canvas_node_pin_aria": "Pin data of {name}",
+	"canvas_node_unpin_aria": "Unpin data of {name}",
+	"canvas_node_edit_pinned_aria": "Edit pinned data of {name}",
+	"canvas_run_reused": "from the last run"
 }

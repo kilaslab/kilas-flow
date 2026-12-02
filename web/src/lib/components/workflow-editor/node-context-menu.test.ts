@@ -43,9 +43,9 @@ describe('the node context menu markup', () => {
 		const markup = html();
 		const actions = [...markup.matchAll(/data-menu-action="([^"]+)"/g)].map((match) => match[1]);
 
-		expect(actions).toEqual(['open', 'rename', 'duplicate', 'toggle-disabled', 'toggle-pinned', 'copy', 'delete']);
-		expect(markup.match(/role="menuitem"/g)).toHaveLength(7);
-		expect(markup.match(/role="menuitem" tabindex="-1"/g)).toHaveLength(7);
+		expect(actions).toEqual(['open', 'rename', 'duplicate', 'toggle-disabled', 'toggle-pinned', 'edit-pinned', 'copy', 'delete']);
+		expect(markup.match(/role="menuitem"/g)).toHaveLength(8);
+		expect(markup.match(/role="menuitem" tabindex="-1"/g)).toHaveLength(8);
 		expect(markup).not.toContain('role="menuitem" tabindex="0"');
 	});
 

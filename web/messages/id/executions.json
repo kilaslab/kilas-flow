@@ -100,5 +100,7 @@
   "executions_run_of": "Run {n} dari {total}",
   "executions_run_selector_aria": "Run dari {name}",
   "executions_previous_run": "Run sebelumnya",
-  "executions_next_run": "Run berikutnya"
+  "executions_next_run": "Run berikutnya",
+  "executions_status_reused": "Dipakai ulang",
+  "executions_draft_run": "draf belum disimpan"
 }

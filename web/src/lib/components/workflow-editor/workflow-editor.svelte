@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { WorkflowResource, WorkflowVersionSummaryResource } from '$lib/api/generated/models';
+	import type { Document, WorkflowResource, WorkflowVersionSummaryResource } from '$lib/api/generated/models';
 	import type { ExecutionEvent } from '$lib/workflow-editor/event-stream.svelte';
 
 	/**
@@ -20,6 +20,18 @@
 		triggerNodeId?: string;
 		/** Item the named trigger emits. The Chat panel sends `{action, sessionId, chatInput}`. */
 		input?: unknown;
+		/**
+		 * Run only up to this node ("Execute step"): the server runs it and what
+		 * it needs, and feeds what still holds from the workflow's last run.
+		 */
+		destinationNodeId?: string;
+		/** `exclusive` runs only the nodes before the destination ("Execute previous nodes"). */
+		destinationMode?: 'inclusive' | 'exclusive';
+		/**
+		 * The canvas with its unsaved edits, set when there are any. The host
+		 * runs it as a draft: executed as it is, with no revision created.
+		 */
+		document?: Document;
 		/**
 		 * Live events of the queued run, for a host that can stream them. The
 		 * Chat panel uses them to show the reply being written and the tools
@@ -68,7 +80,7 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import X from '@lucide/svelte/icons/x';
 
-	import type { CredentialResource, Definition, Document, ExecutionResource, ImportIssue, Node as WorkflowNode, WorkflowDocumentInput } from '$lib/api/generated/models';
+	import type { CredentialResource, Definition, ExecutionResource, ImportIssue, Item, Node as WorkflowNode, WorkflowDocumentInput } from '$lib/api/generated/models';
 	import * as m from '$lib/paraglide/messages.js';
 	import type { ActivationNoticeView } from '$lib/workflow-editor/activation';
 	import { setCanvasActions } from '$lib/workflow-editor/canvas-actions';
@@ -88,7 +100,7 @@
 		renameNode,
 		resolveDefinition,
 		toggleNodesDisabled,
-		toggleNodesPinned,
+		setPinnedData,
 		toWorkflowInput,
 		uniqueNodeName,
 		updateNodeCredential,
@@ -124,6 +136,7 @@
 	import type { CanvasValidationIssue } from '$lib/workflow-editor/validation';
 	import { runOverlayViews } from '$lib/workflow-editor/event-stream.svelte';
 	import { nodeRunsByNode, preferredNodeRun } from '$lib/workflow-editor/execution';
+	import { pinnableOutput, pinnedDataLimitLabel } from '$lib/workflow-editor/pinned-data';
 	import { createRunOverlay, setRunOverlay, syncRunViews } from '$lib/workflow-editor/run-overlay.svelte';
 	import { toast } from 'svelte-sonner';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -144,6 +157,7 @@
 	import RunIssuesToast from './run-issues-toast.svelte';
 	import RunSelector from './run-selector.svelte';
 	import VersionPanel from './version-panel.svelte';
+	import PinnedDataDialog from './pinned-data-dialog.svelte';
 	import WorkflowSettingsDialog from './workflow-settings-dialog.svelte';
 	import WorkflowTitle from './workflow-title.svelte';
 	import { applySettingsForm, readSettingsForm, renameWorkflow, type RenameProblem, type SettingsProblem, type WorkflowSettingsForm } from '$lib/workflow-editor/workflow-settings';
@@ -448,10 +462,16 @@
 			: null
 	);
 	const showInspector = $derived(!narrow.current && Boolean(selectedNode && selectedDefinition));
+	// The node whose pinned data is being edited, and what the editor opens on.
+	let pinEditor = $state<{ nodeID: string; name: string; items: Item[]; pinned: boolean; note: string | null } | null>(null);
 	// A surface that owns the keyboard while it is open. The canvas shortcuts
 	// must not act behind a dialog, and on a narrow screen the inspector *is* a
 	// modal.
-	const overlayOpen = $derived(shortcutsOpen || settingsOpen || pickerOpen || historyOpen || nodeMenu !== null || (narrow.current && propertyPanelOpen));
+	const overlayOpen = $derived(shortcutsOpen || settingsOpen || pickerOpen || historyOpen || pinEditor !== null || nodeMenu !== null || (narrow.current && propertyPanelOpen));
+
+	// Whether a step can be run from a node now. A locked canvas can still run:
+	// a read-only session with the run scope executes the saved revision.
+	const canRunStep = $derived(!hideRun && !running && !previewing);
 
 	// What the open context menu acts on: the whole selection when the node it
 	// was asked on is part of it (the editor selects the node first when not),
@@ -468,7 +488,7 @@
 		}
 		return targets;
 	});
-	const nodeMenuEntries = $derived(nodeMenuItems(nodeMenuTargets, locked));
+	const nodeMenuEntries = $derived(nodeMenuItems(nodeMenuTargets, locked, canRunStep));
 	// A menu with nothing left to offer (its node was removed, or the canvas
 	// locked under it) is not rendered, and must not stay "open": it would keep
 	// every canvas shortcut switched off behind an invisible overlay.
@@ -491,6 +511,10 @@
 			const node = (draft.nodes ?? []).find((candidate) => candidate.id === nodeID);
 			if (node) replaceDraft(setNodeDisabled(draft, nodeID, !node.disabled));
 		},
+		canRun: () => canRunStep,
+		runStep: (nodeID) => void runStep(nodeID, 'inclusive'),
+		togglePinned: (nodeID) => togglePinned([nodeID]),
+		editPinned: (nodeID) => openPinEditor(nodeID),
 		resize: (nodeID, width, height) => {
 			if (locked) return;
 			replaceDraft(updateNodeSize(draft, nodeID, width, height));
@@ -930,8 +954,78 @@
 			return node !== undefined && !(definition && isAnnotation(definition));
 		});
 		if (steps.length === 0) return false;
-		replaceDraft(toggleNodesPinned(draft, steps));
+		togglePinned(steps);
 		return true;
+	}
+
+	/**
+	 * Pins or unpins `nodeIDs`: the one rule behind the P key, the context
+	 * menu and the node toolbar (FEAT-70j6dn).
+	 *
+	 * Unpins when every one of them is pinned. Otherwise each unpinned node is
+	 * pinned with its output from the last run on this canvas. A node with no
+	 * such output is never pinned empty behind the user's back: a single node
+	 * opens the pinned-data editor so the items can be typed, and in a larger
+	 * selection it is left alone and counted in a notice.
+	 */
+	function togglePinned(nodeIDs: readonly string[]) {
+		if (locked) return;
+		const pinned = pinnedNames(draft);
+		const nodes = (draft.nodes ?? []).filter((node) => nodeIDs.includes(node.id));
+		if (nodes.length === 0) return;
+		if (nodes.every((node) => pinned.has(node.name))) {
+			replaceDraft(setPinnedData(draft, new Map(nodes.map((node) => [node.id, null]))));
+			return;
+		}
+		const pins = new Map<string, Item[]>();
+		const without: string[] = [];
+		for (const node of nodes) {
+			if (pinned.has(node.name)) continue;
+			const output = lastOutput(node.id);
+			if (output.items) pins.set(node.id, output.items);
+			else without.push(node.id);
+		}
+		if (pins.size > 0) replaceDraft(setPinnedData(draft, pins));
+		if (without.length === 0) return;
+		if (nodes.length === 1) openPinEditor(without[0]);
+		else toast.message(m.editor_pinned_skipped({ count: without.length }));
+	}
+
+	/** What pinning this node from the last run would pin. */
+	function lastOutput(nodeID: string) {
+		return pinnableOutput(preferredNodeRun(lastRunGroups.get(nodeID) ?? []));
+	}
+
+	/**
+	 * Opens the pinned-data editor on a node: on its pin when it has one, else
+	 * on its output from the last run, else empty with the reason said.
+	 */
+	function openPinEditor(nodeID: string) {
+		if (locked) return;
+		const node = (draft.nodes ?? []).find((candidate) => candidate.id === nodeID);
+		if (!node) return;
+		const existing = draft.pinData?.[node.name];
+		if (existing) {
+			pinEditor = { nodeID, name: node.name, items: existing, pinned: true, note: null };
+			return;
+		}
+		const output = lastOutput(nodeID);
+		const note =
+			output.blocked === 'binary'
+				? m.editor_pinned_binary_output()
+				: output.blocked === 'too-large'
+					? m.editor_pinned_large_output({ limit: pinnedDataLimitLabel() })
+					: output.blocked === 'none'
+						? m.editor_pinned_no_output()
+						: null;
+		pinEditor = { nodeID, name: node.name, items: output.items ?? [], pinned: false, note };
+	}
+
+	function savePinEditor(items: Item[] | null) {
+		const editing = pinEditor;
+		pinEditor = null;
+		if (!editing || locked) return;
+		replaceDraft(setPinnedData(draft, new Map([[editing.nodeID, items]])));
 	}
 
 	/** Disables or enables the node open in the inspector, from its Settings tab. */
@@ -1010,6 +1104,17 @@
 				break;
 			case 'toggle-pinned':
 				toggleSelectionPinned();
+				// With nothing to pin the pinned-data editor opened: it takes the focus.
+				if (pinEditor) return;
+				break;
+			case 'edit-pinned':
+				openPinEditor(menu.nodeID);
+				return;
+			case 'run-step':
+				void runStep(menu.nodeID, 'inclusive');
+				break;
+			case 'run-previous':
+				void runStep(menu.nodeID, 'exclusive');
 				break;
 			case 'copy':
 				void copySelectionToClipboard();
@@ -1477,10 +1582,11 @@
 
 	/**
 	 * Runs what is on the canvas for a host outside the component — the embed
-	 * protocol's `run` command. Exactly the toolbar's Execute: unsaved edits
-	 * are saved first, and the returned execution is the run's terminal state
-	 * (undefined when the button would have opened Chat instead, or the save
-	 * it needed did not take).
+	 * protocol's `run` command. Unlike the toolbar's Execute, which runs
+	 * unsaved edits as a draft, this saves them first: that is the contract
+	 * hosts were given (`save-failed` is one of its answers). The returned
+	 * execution is the run's terminal state (undefined when the button would
+	 * have opened Chat instead, or the save it needed did not take).
 	 */
 	export async function runDraft(): Promise<ExecutionResource | void> {
 		if (dirty) {
@@ -1574,8 +1680,11 @@
 		clearRun();
 		runRefused = false;
 		const session = runSession;
-		// A run starts from the saved revision, which is what `document` holds.
-		runGraph = document;
+		// A run executes what is on the canvas. With unsaved edits that is the
+		// draft, which the host runs without saving it; otherwise it is the
+		// saved revision, which is what `document` holds.
+		if (dirty) selection = { ...selection, document: draft };
+		runGraph = selection.document ?? document;
 		const onEvent = (event: ExecutionEvent) => {
 			selection.onEvent?.(event);
 			if (session !== runSession) return;
@@ -1650,8 +1759,23 @@
 	const selectedLastRun = $derived(selectedLastRuns[lastRunIndex] ?? null);
 	let lastRunOpen = $state(true);
 
+	/**
+	 * n8n's "Execute step" and "Execute previous nodes": runs up to one node.
+	 * It starts the way the last run did, so the server can feed that run's
+	 * outputs where they still hold and execute only what changed.
+	 */
+	async function runStep(nodeID: string, mode: 'inclusive' | 'exclusive'): Promise<void> {
+		if (!canRunStep) return;
+		const triggerNodeId = lastRun?.triggerNodeId || undefined;
+		try {
+			await trackedRun({ destinationNodeId: nodeID, destinationMode: mode, ...(triggerNodeId ? { triggerNodeId } : {}) });
+		} catch {
+			// The host records runError; a step run must not become an unhandled rejection.
+		}
+	}
+
 	async function run(): Promise<ExecutionResource | void> {
-		if (hideRun || dirty || running || previewing) return;
+		if (hideRun || running || previewing) return;
 		const intent = executeIntent(displayed.nodes ?? [], definitions, selectedNodeIDs);
 		if (intent.action === 'open-chat') {
 			chatOpen = true;
@@ -1763,7 +1887,7 @@
 			     would execute the saved draft, not the graph being looked at,
 			     which is the one thing a preview must never be mistaken for.
 			     Primary brand CTA — n8n-style prominence without orange. -->
-			<button type="button" data-testid="toolbar-run" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-primary px-2 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary" disabled={dirty || running || previewing} aria-describedby={dirty ? 'save-first-hint' : undefined} onclick={() => void run()}>
+			<button type="button" data-testid="toolbar-run" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-primary px-2 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary" disabled={running || previewing} aria-describedby={dirty ? 'run-unsaved-hint' : undefined} onclick={() => void run()}>
 				<Play aria-hidden="true" class="size-3.5" />{running ? m.editor_running() : m.editor_execute()}
 			</button>
 		{/if}
@@ -1809,7 +1933,7 @@
 			<span class="hidden whitespace-nowrap sm:inline">{canvasStatus}</span>
 			<span class="sr-only sm:hidden">{canvasStatus}</span>
 		</span>
-		{#if dirty}<span id="save-first-hint" class="sr-only">{m.editor_save_first_hint()}</span>{/if}
+		{#if dirty}<span id="save-first-hint" class="sr-only">{m.editor_save_first_hint()}</span><span id="run-unsaved-hint" class="sr-only">{m.editor_run_unsaved_hint()}</span>{/if}
 	</header>
 
 	{#if saveConflict}
@@ -2035,12 +2159,12 @@
 						type="button"
 						data-testid="canvas-execute"
 						class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-lg shadow-black/40 transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
-						disabled={dirty || running || previewing}
-						aria-describedby={dirty ? 'save-first-hint' : undefined}
+						disabled={running || previewing}
+						aria-describedby={dirty ? 'run-unsaved-hint' : undefined}
 						onclick={() => void run()}
 					>
 						<Play aria-hidden="true" class="size-4" />
-						{running ? m.editor_running() : dirty ? m.editor_save_to_execute() : m.editor_execute_workflow()}
+						{running ? m.editor_running() : m.editor_execute_workflow()}
 					</button>
 				</div>
 			{/if}
@@ -2148,6 +2272,17 @@
 
 	{#if header && !locked}
 		<WorkflowSettingsDialog bind:open={settingsOpen} {workflowId} initial={readSettingsForm(draft)} onApply={applyDraftSettings} />
+		{#if pinEditor}
+			<PinnedDataDialog
+				bind:open={() => true, (next) => { if (!next) pinEditor = null; }}
+				name={pinEditor.name}
+				items={pinEditor.items}
+				pinned={pinEditor.pinned}
+				note={pinEditor.note}
+				onSave={(items) => savePinEditor(items)}
+				onUnpin={() => savePinEditor(null)}
+			/>
+		{/if}
 	{/if}
 
 	{#if shortcutsOpen}
