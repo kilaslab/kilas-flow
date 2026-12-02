@@ -702,6 +702,14 @@ var mappings = []mapping{
 		exportTypeVersion: 2.2, publishedVersions: []float64{1, 2, 2.1, 2.2},
 		toKilas: emailReadImapToKilas, toN8N: emailReadImapToN8N,
 	},
+	// Redis. The node reads n8n's own operations and parameter keys, and an
+	// export leaves a parameter out when it is at its default, which the node
+	// reads the same way, so the parameters cross as they are. n8n publishes
+	// one version of it.
+	{
+		n8nType: "n8n-nodes-base.redis", kilasType: RedisNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: packToKilas, toN8N: packToN8N,
+	},
 	// The RSS pair. Both nodes carry n8n's own keys, so the translators are
 	// thin; the read node's agent-tool form arrives through toolVariants,
 	// one line beside its entry in nodes.toolForms.
@@ -896,6 +904,8 @@ const (
 const (
 	EmailSendNodeType     = "kilasflow.emailSend"
 	EmailReadImapNodeType = "kilasflow.emailReadImap"
+
+	RedisNodeType = "kilasflow.redis"
 
 	RssFeedReadNodeType        = "kilasflow.rssFeedRead"
 	RssFeedReadTriggerNodeType = "kilasflow.rssFeedReadTrigger"

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/mail"
+	"github.com/kilaslab/kilas-flow/internal/redisclient"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
 
@@ -20,7 +21,8 @@ import (
 // equivalent through internal/sqlnode's driver table; the mail types have no
 // driver, so their probe is declared here and executed by RunDialTest.
 type DialTest struct {
-	// Protocol is the wire protocol the handshake speaks: "smtp" or "imap".
+	// Protocol is the wire protocol the handshake speaks: "smtp", "imap" or
+	// "redis".
 	Protocol string `json:"protocol"`
 }
 
@@ -32,7 +34,8 @@ type DialTest struct {
 // The probe writes nothing: SMTP sends EHLO, AUTH and QUIT — no message is
 // submitted; IMAP logs in and logs out — no mailbox is read. Proving the
 // credential is the whole of the job, the same line internal/sqlnode.Test
-// draws at "opens a connection and closes it again".
+// draws at "opens a connection and closes it again". Redis logs in, selects
+// the credential's database and sends PING — no key is read or written.
 func RunDialTest(ctx context.Context, credentialType Type, record Record, fields map[string]string, policy safehttp.Policy) (string, error) {
 	if credentialType.Dial == nil {
 		return "", fmt.Errorf("this credential type has no dial test defined")
@@ -66,6 +69,21 @@ func RunDialTest(ctx context.Context, credentialType Type, record Record, fields
 			return "", err
 		}
 		client.Close()
+	case "redis":
+		client, err := redisclient.Dial(ctx, redisclient.Settings{
+			Host: fields["host"], Port: fields["port"], Database: fields["database"],
+			User: fields["user"], Password: fields["password"],
+			TLS: boolField(fields["ssl"]), InsecureCerts: boolField(fields["disableTlsVerification"]),
+			Policy: policy, AllowedHost: allowed, CommandTimeout: policy.Timeout,
+		})
+		if err != nil {
+			return "", err
+		}
+		defer client.Close()
+		if _, err := client.Do(ctx, "PING"); err != nil {
+			return "", err
+		}
+		return "the redis server accepted the connection", nil
 	default:
 		return "", fmt.Errorf("credential type %q declares unsupported dial protocol %q", credentialType.ID, credentialType.Dial.Protocol)
 	}

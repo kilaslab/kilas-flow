@@ -20,6 +20,7 @@ import CopyMinus from '@lucide/svelte/icons/copy-minus';
 import CornerDownLeft from '@lucide/svelte/icons/corner-down-left';
 import Database from '@lucide/svelte/icons/database';
 import DatabaseSearch from '@lucide/svelte/icons/database-search';
+import DatabaseZap from '@lucide/svelte/icons/database-zap';
 import FileArchive from '@lucide/svelte/icons/file-archive';
 import FileCode from '@lucide/svelte/icons/file-code';
 import FileDown from '@lucide/svelte/icons/file-down';
@@ -133,6 +134,7 @@ const GLYPHS: Record<string, Component> = {
 	'clipboard-list': ClipboardList,
 	database: Database,
 	'database-search': DatabaseSearch,
+	'database-zap': DatabaseZap,
 	'file-output': FileOutput,
 	filter: Filter,
 	folder: Folder,

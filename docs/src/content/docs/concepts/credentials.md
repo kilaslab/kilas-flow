@@ -394,7 +394,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-20 credential types ship.
+21 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -415,6 +415,7 @@ those are not in this table.
 | `sqlite` | a SQLite file in the tenant's own directory (see [SQLite files](#sqlite-files)) |
 | `smtp` | sending email from a workflow over SMTP — host, port, SSL/TLS or STARTTLS, and a login when the relay wants one |
 | `imap` | the IMAP Email Trigger's mailbox login — host, port, SSL/TLS, user and password; its test is the login itself |
+| `redis` | Redis connections from a workflow — host, port, database number, an optional user and password, and TLS; its test is a login and a `PING`, and the host goes through the same outbound guard as a database host |
 | `telegramApi` | Telegram Bot API |
 | `wahaApi` | WAHA |
 | `openAiApi` | OpenAI |

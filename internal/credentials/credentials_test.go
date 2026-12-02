@@ -410,6 +410,7 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	for _, id := range []string{"googleSheetsOAuth2Api", "googleSheetsTriggerOAuth2Api"} {
 		want[id] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope"}
 	}
+	want["redis"] = []string{"password", "user", "host", "port", "database", "ssl", "disableTlsVerification"}
 
 	registry := credentials.NewRegistry()
 	if err := credentials.RegisterAll(registry); err != nil {

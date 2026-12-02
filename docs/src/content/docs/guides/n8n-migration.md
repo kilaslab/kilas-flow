@@ -187,6 +187,7 @@ for records that need to persist.
 | `n8n-nodes-base.respondToWebhook` | `kilasflow.respondToWebhook` |
 | `n8n-nodes-base.postgres` | `kilasflow.postgres` |
 | `n8n-nodes-base.mySql` | `kilasflow.mysql` |
+| `n8n-nodes-base.redis` | `kilasflow.redis` |
 | `n8n-nodes-base.telegram` | `pack.telegram` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
@@ -220,6 +221,42 @@ rather than as the template that produced it; it is sent as JSON for
 `rawContentType` (default `text/plain; charset=utf-8`). An interpolated value in
 the URL's query string is percent-encoded after resolution as well, so a space or
 an `&` inside `{{ $json.query }}` no longer truncates the request line.
+
+**Redis** imports with n8n's own operations and parameter names, so the node's
+parameters cross as written, and it attaches a `redis` credential whose fields
+are n8n's too (host, port, database number, user, password, SSL). It runs every
+operation n8n's node has: Delete, Get, Increment, Info, Keys, List Length, Pop,
+Publish, Push and Set, with the string, hash, list and sets key types. An
+operation outside that list fails with its name. Redis Trigger is not mapped and
+imports as a placeholder.
+
+- **The host is guarded like a database host.** The node resolves the
+  credential's host itself and refuses a loopback, private or link-local address
+  before it connects, on every connection. To reach a Redis you run beside the
+  instance, name its exact `host:port` in `outbound.allowed_private_endpoints`.
+- **Keys is bounded.** The node walks the keyspace with `SCAN` instead of
+  sending `KEYS`, returns at most 10,000 key names in name order, and adds an
+  item of `{"$truncated": true, "maxKeys": 10000}` when the pattern matched
+  more. With Get Values on, the values it gathers into the one item are bounded
+  by `outbound.max_response_bytes`, and a larger match fails with that reason. A
+  single reply larger than that bound fails too, so a very large list or hash is
+  refused instead of read whole.
+- **Each command has a deadline**: `outbound.timeout`, or 30 seconds when that is
+  unset. A command that times out ends the node; it does not reconnect.
+- **Set on a list rewrites by position**, as n8n's does: element N of the value
+  replaces element N of the list, and Redis refuses a position the list does not
+  have. Use Push to create or grow a list. A list or a set takes a JSON array; a
+  hash takes a JSON object, or field and value pairs separated by spaces when
+  Value Is JSON is off. A value that does not fit its key type fails with the
+  reason, where n8n would store it character by character.
+- **Set with Expire on a string is one command**, so the key never exists
+  without its time to live. For a hash, a list or a set the expiry follows the
+  write.
+- **Get returns null** for a key that does not exist and for a key of a type the
+  node does not read, such as a sorted set or a stream.
+- **Info** drops the section headings and keeps a value after its first colon
+  whole. A plain decimal becomes a number and a version such as `7.2.4` stays
+  text.
 
 ### AI
 
