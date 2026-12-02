@@ -1,7 +1,7 @@
 ---
 id: FEAT-re138f
 title: 'File & format utility nodes: Convert to File, HTML, Markdown, XML, Crypto, Compression, Edit Image'
-status: doing
+status: done
 priority: high
 labels:
     - n8n
@@ -10,7 +10,7 @@ labels:
     - binary
 parent: EPIC-8rbys7
 created: "2026-09-23T01:17:54Z"
-updated: "2026-11-27T08:51:29Z"
+updated: "2026-12-02T16:45:57Z"
 ---
 
 # Description
@@ -93,3 +93,83 @@ Remaining: **Edit Image** (not started), and **Move Binary Data** mapping (its t
   - One field written to a file is JSON text unless Use Raw Data is on, so a string lands in the file inside quotes. The first pass had this the wrong way round (it mapped the quoted default onto `toText` and refused Use Raw Data); it is corrected: Use Raw Data maps onto `toText`, and the quoted default is a placeholder.
   - An item with no file in the source field is dropped by the legacy node; the native nodes fail on it.
 - **golang.org/x/image is now v0.48.0**, the latest release, which raised golang.org/x/text to v0.44.0, golang.org/x/sys to v0.50.0 and golang.org/x/sync to v0.25.0.
+
+## Work Evidence
+
+Closed by `pine close --evidence` on 2026-12-02.
+
+- Base: `018af94f` (last commit at or before ticket created 2026-09-23)
+- Commits (17):
+  - `0e466274` — merge: Move Binary Data default mode maps onto Extract From File; x/image v0.48.0 (FEAT-re138f)
+  - `8ae0e664` — FEAT-re138f: Move Binary Data's default mode maps onto Extract From File, and x/image at v0.48.0
+  - `5363644a` — merge: Edit Image node and legacy Move Binary Data import (FEAT-re138f)
+  - `3ccaaee1` — FEAT-re138f: Edit Image node and the Move Binary Data import mapping
+  - `f861f3ba` — close the delivered tickets with their work evidence
+  - `b191dd65` — merge: file and format nodes, legacy Spreadsheet File mapping (FEAT-re138f)
+  - `11dffd6d` — FEAT-re138f: gzip a file whose name is not Latin-1
+  - `0a26ffc5` — chore(pine): FEAT-re138f progress and the dependencies' licence record
+  - `b53c8210` — FEAT-re138f: regenerate the node catalogue, cover the nodes in the e2e matrix and document the pairs
+  - `3b0b8ae4` — FEAT-re138f: map the legacy Spreadsheet File node onto Extract From File and Convert to File
+  - `7ffd8efa` — FEAT-re138f: add the Convert to File node
+  - `df75bc79` — FEAT-re138f: add the HTML node
+  - `f567d83a` — FEAT-re138f: add the Compression node
+  - `ff11fd61` — FEAT-re138f: add the Markdown node
+  - `d0463c55` — FEAT-re138f: add the XML node
+  - `c6072112` — FEAT-re138f: add the Crypto node
+  - `2f8e9b16` — chore(pine): the n8n-parity and UX audit, and the plans it produced
+- Files changed (base → working tree):
+
+```
+ .dockerignore                     |    1 +
+ .env.example                      |    8 +-
+ .gitattributes                    |    1 +
+ .github/assets/editor.png         |  Bin 0 -> 119127 bytes
+ .github/workflows/ci.yml          |  125 +++-
+ .github/workflows/code-corpus.yml |   54 ++
+ .gitignore                        |   10 +
+ .pine/MEMORY.md                   |    2 +
+ .pine/memory/code-node.md         |   30 +-
+ .pine/memory/docs.md              |    5 +-
+ .pine/memory/e2e.md               |    6 +-
+ .pine/memory/licensing.md         |   16 +-
+ .pine/memory/n8n-reference.md     |   11 +-
+ .pine/memory/persistence.md       |    6 +-
+ .pine/memory/testing.md           |    4 +-
+ .pine/memory/web-editor.md        |    7 +-
+ .pine/roadmap.md                  |    8 +-
+ .pine/tickets/BUG-0592hz.md       |   62 ++
+ .pine/tickets/BUG-0bzsa1.md       |  464 +++++++++++++++
+ .pine/tickets/BUG-0grt9g.md       |  427 +++++++++++++
+ .pine/tickets/BUG-0xv7bg.md       |   68 +++
+ .pine/tickets/BUG-14gp8r.md       |  198 +++++++
+ .pine/tickets/BUG-15st2k.md       |  198 +++++++
+ .pine/tickets/BUG-1vh6k6.md       |   51 ++
+ .pine/tickets/BUG-2d1pdx.md       |   49 ++
+ .pine/tickets/BUG-2eryxn.md       |   95 +++
+ .pine/tickets/BUG-2mes2k.md       |   83 +++
+ .pine/tickets/BUG-2n4rfz.md       |   58 ++
+ .pine/tickets/BUG-2vcwjf.md       |  126 ++++
+ .pine/tickets/BUG-2xrz6c.md       |   51 ++
+ .pine/tickets/BUG-2z8geh.md       |  136 +++++
+ .pine/tickets/BUG-3k12ky.md       |  187 ++++++
+ .pine/tickets/BUG-3mem9s.md       |  105 ++++
+ .pine/tickets/BUG-3qxx0j.md       |   70 +++
+ .pine/tickets/BUG-46g75c.md       |  219 +++++++
+ .pine/tickets/BUG-49vf3j.md       |  428 ++++++++++++++
+ .pine/tickets/BUG-4ch186.md       |   85 +++
+ .pine/tickets/BUG-548bk9.md       |  179 ++++++
+ .pine/tickets/BUG-56qqgx.md       |   88 +++
+ .pine/tickets/BUG-5bgx5c.md       |   81 +++
+ .pine/tickets/BUG-5dn8hr.md       |   39 ++
+ .pine/tickets/BUG-5fhcx7.md       |   50 ++
+ .pine/tickets/BUG-5xkexq.md       |   63 ++
+ .pine/tickets/BUG-605n21.md       |  154 +++++
+ .pine/tickets/BUG-66fhea.md       |  112 ++++
+ .pine/tickets/BUG-6d6wbg.md       |  115 ++++
+ .pine/tickets/BUG-6gkd12.md       | 1183 +++++++++++++++++++++++++++++++++++++
+ .pine/tickets/BUG-719gaz.md       |  117 ++++
+ .pine/tickets/BUG-745mh2.md       |   60 ++
+ .pine/tickets/BUG-8xz9t1.md       |  511 ++++++++++++++++
+ ...
+ 1731 files changed, 290885 insertions(+), 8321 deletions(-)
+```
