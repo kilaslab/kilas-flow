@@ -306,6 +306,20 @@ jobs:
         if: always()
         run: make generate-docs-facts-check
 
+      # The documentation's code blocks, held to the product the same way: the
+      # SDK calls on the embed quickstart and the SaaS playbook are type-checked
+      # against the SDK's sources, the blocks quoted from the reference host are
+      # compared with it, and every other page's blocks must parse. It needs
+      # the SDK's TypeScript, which this job installed above, and no binary.
+      # The commands on those two pages are run by the e2e job
+      # (embed-quickstart.spec.ts, saas-playbook.spec.ts). It is not in the
+      # Host SDK job because that job's targets are held equal to
+      # `sdk-release-check` (sdk/test/release-workflow.test.mjs), and a
+      # documentation page should not gate an SDK release.
+      - name: Docs code blocks
+        if: always()
+        run: make docs-snippets-check
+
   sdk:
     name: Host SDK
     runs-on: ubuntu-latest
@@ -470,6 +484,9 @@ jobs:
       # dependencies that fails with "tsc: command not found" and the
       # external-consumer proof is red for a reason that has nothing to do with
       # the code under test.
+      # embed-quickstart.spec.ts also runs the quickstart's own `pnpm install`
+      # and `pnpm build` in a scratch copy of sdk/, which this install makes a
+      # matter of linking from the store it filled.
       - name: Install SDK dependencies
         working-directory: sdk
         run: pnpm install --frozen-lockfile

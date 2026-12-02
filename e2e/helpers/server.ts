@@ -112,7 +112,7 @@ export async function startServer(options: E2EServerOptions = {}): Promise<E2ESe
 // Reserves a free loopback port by opening and closing a listener, the same
 // pattern scripts/openapi-spec.mjs uses: parallel workers that picked ports
 // blind would collide.
-async function freePort(): Promise<number> {
+export async function freePort(): Promise<number> {
 	const listener = net.createServer();
 	listener.listen(0, '127.0.0.1');
 	await once(listener, 'listening');
