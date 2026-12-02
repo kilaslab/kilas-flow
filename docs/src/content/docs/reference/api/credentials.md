@@ -168,6 +168,7 @@ Fields of the `CredentialResource` body:
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
 | `allowedDomains` | yes | `array or null` | Hosts this credential may be sent to, including its type's default when none were saved. Empty means any host. |
+| `connected` | no | `boolean` | For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth. |
 | `createdAt` | yes | `string` | — |
 | `fields` | yes | `object` | — |
 | `id` | yes | `string` | — |
@@ -192,6 +193,7 @@ Response (skeleton — every field, placeholder values):
   "allowedDomains": [
     "string"
   ],
+  "connected": false,
   "createdAt": "2026-01-02T15:04:05Z",
   "fields": {},
   "id": "string",
@@ -261,6 +263,7 @@ Fields of the `CredentialResource` body:
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
 | `allowedDomains` | yes | `array or null` | Hosts this credential may be sent to, including its type's default when none were saved. Empty means any host. |
+| `connected` | no | `boolean` | For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth. |
 | `createdAt` | yes | `string` | — |
 | `fields` | yes | `object` | — |
 | `id` | yes | `string` | — |
@@ -276,6 +279,7 @@ Response (skeleton — every field, placeholder values):
   "allowedDomains": [
     "string"
   ],
+  "connected": false,
   "createdAt": "2026-01-02T15:04:05Z",
   "fields": {},
   "id": "string",
@@ -337,6 +341,7 @@ Fields of the `CredentialResource` body:
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
 | `allowedDomains` | yes | `array or null` | Hosts this credential may be sent to, including its type's default when none were saved. Empty means any host. |
+| `connected` | no | `boolean` | For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth. |
 | `createdAt` | yes | `string` | — |
 | `fields` | yes | `object` | — |
 | `id` | yes | `string` | — |
@@ -361,6 +366,7 @@ Response (skeleton — every field, placeholder values):
   "allowedDomains": [
     "string"
   ],
+  "connected": false,
   "createdAt": "2026-01-02T15:04:05Z",
   "fields": {},
   "id": "string",
@@ -477,8 +483,6 @@ Parameters:
 | `id` | path | yes | string | Credential identifier |
 | `Origin` | header | no | string |  |
 | `Referer` | header | no | string |  |
-| `Host` | header | no | string |  |
-| `X-Forwarded-Proto` | header | no | string |  |
 
 Responses:
 

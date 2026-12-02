@@ -136,6 +136,36 @@ func finishConnect(t *testing.T, handler http.Handler, state string, cookies []*
 	return recorder
 }
 
+// oauthRedirectURLs lists the catalogue as a request arriving at host and
+// returns the redirect URL of every type that carries one.
+func oauthRedirectURLs(t *testing.T, handler http.Handler, host string, forwardedProto ...string) map[string]string {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/credential-types", nil)
+	request.Host = host
+	for _, proto := range forwardedProto {
+		request.Header.Set("X-Forwarded-Proto", proto)
+	}
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("credential types status = %d, want 200 (body: %s)", recorder.Code, recorder.Body)
+	}
+	var listed []struct {
+		ID               string `json:"id"`
+		OAuthRedirectURL string `json:"oauthRedirectUrl"`
+	}
+	if err := json.NewDecoder(recorder.Body).Decode(&listed); err != nil {
+		t.Fatal(err)
+	}
+	urls := map[string]string{}
+	for _, entry := range listed {
+		if entry.OAuthRedirectURL != "" {
+			urls[entry.ID] = entry.OAuthRedirectURL
+		}
+	}
+	return urls
+}
+
 func connected(recorder *httptest.ResponseRecorder) bool {
 	return strings.Contains(recorder.Body.String(), `"ok":true`)
 }
@@ -159,6 +189,17 @@ func TestGoogleConnectPopupExchangesACodeAndNeverListsTheToken(t *testing.T) {
 	if len(created.AllowedDomains) == 0 {
 		t.Fatal("Google credentials must default to googleapis hosts")
 	}
+	// FEAT-fqmh01: before Connect the credential says it is not connected, and
+	// the tokens it never held read as empty rather than as stored.
+	if created.Connected == nil || *created.Connected {
+		t.Fatalf("connected = %v before Connect, want false", created.Connected)
+	}
+	if created.Fields["clientSecret"] != credentials.RedactedValue || created.Fields["access_token"] != "" || created.Fields["refresh_token"] != "" {
+		t.Fatalf("fields before Connect = %#v, want only the client secret masked", created.Fields)
+	}
+	if bearer := storeCredential(t, handler, "Key", "httpBearerAuth", map[string]string{"token": "abc"}); bearer.Connected != nil {
+		t.Fatalf("connected = %v on a type that does not sign in through OAuth, want it left out", *bearer.Connected)
+	}
 
 	start := startConnect(t, handler, fake, created.ID)
 	query := start.authorize.Query()
@@ -170,6 +211,11 @@ func TestGoogleConnectPopupExchangesACodeAndNeverListsTheToken(t *testing.T) {
 	}
 	if got := query.Get("redirect_uri"); got != "https://app.test"+handlers.OAuthCallbackPath {
 		t.Fatalf("redirect_uri = %q", got)
+	}
+	// The catalogue shows the redirect URL Connect sends, for the OAuth types
+	// only, so what an owner registers with Google is what Google is given.
+	if got := oauthRedirectURLs(t, handler, "flow.internal:8080"); len(got) != 4 || got[credentials.GoogleDriveOAuthType] != query.Get("redirect_uri") {
+		t.Fatalf("catalogue redirect URLs = %v, want %q on the four Google types alone", got, query.Get("redirect_uri"))
 	}
 	if query.Get("code_challenge") == "" || query.Get("code_challenge_method") != "S256" {
 		t.Fatalf("authorize URL = %s, want an S256 PKCE challenge", start.authorize)
@@ -196,6 +242,29 @@ func TestGoogleConnectPopupExchangesACodeAndNeverListsTheToken(t *testing.T) {
 	}
 	if strings.Contains(listed.Fields["access_token"], "ya29") || strings.Contains(listed.Fields["refresh_token"], "refresh") {
 		t.Fatalf("Get leaked a google token: %#v", listed.Fields)
+	}
+	if listed.Connected == nil || !*listed.Connected {
+		t.Fatalf("connected = %v after Connect, want true", listed.Connected)
+	}
+
+	// With no public URL the redirect is the address the request arrived at,
+	// which is what the form has to show for the owner to register it.
+	local, _ := oauthAPI(t, "", fake)
+	if got := oauthRedirectURLs(t, local, "127.0.0.1:18080")[credentials.GmailOAuthType]; got != "http://127.0.0.1:18080"+handlers.OAuthCallbackPath {
+		t.Fatalf("redirect URL without a public URL = %q, want the request host", got)
+	}
+	// Behind a proxy that terminates TLS the scheme is the proxy's.
+	if got := oauthRedirectURLs(t, local, "flow.example.test", "https")[credentials.GmailOAuthType]; got != "https://flow.example.test"+handlers.OAuthCallbackPath {
+		t.Fatalf("redirect URL behind a TLS proxy = %q, want https", got)
+	}
+	// Connect sends that same address, port included: the host is read from
+	// the request, where the server puts it, and not from a Host header
+	// parameter, which is always empty and used to yield http://localhost.
+	localDrive := storeCredential(t, local, "Local Drive", credentials.GoogleDriveOAuthType, map[string]string{
+		"clientId": "tenant-cid", "clientSecret": "tenant-csec",
+	})
+	if got := startConnect(t, local, fake, localDrive.ID).authorize.Query().Get("redirect_uri"); got != "http://example.com"+handlers.OAuthCallbackPath {
+		t.Fatalf("redirect_uri without a public URL = %q, want the request host", got)
 	}
 
 	fields := storedGoogleTokens(t, store, created.ID)

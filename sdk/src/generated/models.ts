@@ -648,6 +648,8 @@ export interface CredentialResource {
      * @nullable
      */
   allowedDomains: string[] | null;
+  /** For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth. */
+  connected?: boolean;
   createdAt: string;
   fields: CredentialResourceFields;
   id: string;
@@ -661,13 +663,40 @@ export interface CredentialResource {
   usedBy?: CredentialUsageResource[] | null;
 }
 
+/**
+ * Control the field is edited with. The value is a string whatever the kind: a number as its digits, a boolean as true or false, JSON as its text.
+ */
+export type FieldKind = typeof FieldKind[keyof typeof FieldKind];
+
+
+export const FieldKind = {
+  string: 'string',
+  number: 'number',
+  boolean: 'boolean',
+  options: 'options',
+  json: 'json',
+  multiline: 'multiline',
+} as const;
+
+export interface PropertyOption {
+  label: string;
+  value: string;
+}
+
 export interface Field {
   default?: string;
   description?: string;
   key: string;
+  /** Control the field is edited with. The value is a string whatever the kind: a number as its digits, a boolean as true or false, JSON as its text. */
+  kind: FieldKind;
   label: string;
   /** Hidden on screen while typed; true for every secret field and for a readable field the type masks */
   masked?: boolean;
+  /**
+     * Choices of an options field
+     * @nullable
+     */
+  options?: PropertyOption[] | null;
   required: boolean;
   secret: boolean;
 }
@@ -685,6 +714,8 @@ export interface CredentialTypeResource {
   /** @nullable */
   fields: Field[] | null;
   id: string;
+  /** Redirect URI to register with the OAuth provider for this type: server.public_url when set, otherwise the address this request arrived at. Present only for an OAuth type. */
+  oauthRedirectUrl?: string;
   /** Whether this server can test a credential of this type; one that cannot is answered untestable */
   testable: boolean;
 }
@@ -796,11 +827,6 @@ export interface PropertyMode {
   pattern?: string;
   patternHint?: string;
   placeholder?: string;
-}
-
-export interface PropertyOption {
-  label: string;
-  value: string;
 }
 
 export type TypeOptionsEditor = typeof TypeOptionsEditor[keyof typeof TypeOptionsEditor];

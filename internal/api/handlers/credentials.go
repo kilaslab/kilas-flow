@@ -39,6 +39,11 @@ type CredentialTypeResource struct {
 	// knows in advance can leave the Test action off instead of offering one
 	// that cannot pass.
 	Testable bool `json:"testable" doc:"Whether this server can test a credential of this type; one that cannot is answered untestable"`
+	// OAuthRedirectURL is the redirect URI an OAuth type's sign-in returns to,
+	// the one its owner registers with the provider. It is the URL Connect
+	// itself sends, so the two cannot disagree. Absent for a type that does
+	// not sign in through OAuth.
+	OAuthRedirectURL string `json:"oauthRedirectUrl,omitempty" doc:"Redirect URI to register with the OAuth provider for this type: server.public_url when set, otherwise the address this request arrived at. Present only for an OAuth type."`
 }
 
 // CredentialResource is one stored credential.
@@ -59,6 +64,10 @@ type CredentialResource struct {
 	AllowedDomains []string          `json:"allowedDomains" doc:"Hosts this credential may be sent to, including its type's default when none were saved. Empty means any host."`
 	CreatedAt      time.Time         `json:"createdAt"`
 	UpdatedAt      time.Time         `json:"updatedAt"`
+	// Connected says whether an OAuth credential has an account signed in. It
+	// is read from the store's record of which secrets are set, so answering
+	// it decrypts nothing and returns no part of a token.
+	Connected *bool `json:"connected,omitempty" doc:"For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth."`
 	// UsedBy is filled only by a single read, and only for a caller that is
 	// not confined to some workflows: a listing would scan every workflow
 	// once per credential, and a scoped key must not learn the names of
@@ -184,6 +193,12 @@ type credentialListOutput struct {
 	Body       []CredentialResource `json:"body"`
 }
 
+// credentialTypeListInput carries where the request arrived, which is what an
+// OAuth type's redirect URL is built from when no public URL is configured.
+type credentialTypeListInput struct {
+	requestAddress
+}
+
 type credentialTypeListOutput struct {
 	Body []CredentialTypeResource
 }
@@ -262,16 +277,22 @@ func (handler *Credentials) WithOAuth(signingKey []byte, publicURL, clientID, cl
 }
 
 // ListTypes returns the credential catalogue.
-func (handler *Credentials) ListTypes(context.Context, *struct{}) (*credentialTypeListOutput, error) {
+func (handler *Credentials) ListTypes(_ context.Context, input *credentialTypeListInput) (*credentialTypeListOutput, error) {
 	definitions := credentials.List()
 	resources := make([]CredentialTypeResource, 0, len(definitions))
 	for _, definition := range definitions {
-		resources = append(resources, CredentialTypeResource{
+		resource := CredentialTypeResource{
 			ID: definition.ID, DisplayName: definition.DisplayName,
 			Description: definition.Description, Fields: definition.Fields,
 			DefaultDomains: definition.DefaultDomains, DefaultDomainsFrom: definition.DefaultDomainsFrom,
 			Testable: testable(definition.ID),
-		})
+		}
+		if credentials.IsGoogleOAuth(definition.ID) {
+			// Built by the function StartOAuth sends to Google with, from the
+			// same two headers, so what the form shows is what is sent.
+			resource.OAuthRedirectURL = handler.oauthRedirectURL(input.Proto, input.Host, input.TLS)
+		}
+		resources = append(resources, resource)
 	}
 	return &credentialTypeListOutput{Body: resources}, nil
 }
@@ -625,12 +646,16 @@ func credentialResource(record credentials.Record) CredentialResource {
 	if domains == nil {
 		domains = []string{}
 	}
-	return CredentialResource{
+	resource := CredentialResource{
 		ID: record.ID, Name: record.Name, Type: record.Type,
 		Fields:         credentials.RedactedRecord(record),
 		AllowedDomains: domains,
 		CreatedAt:      record.CreatedAt, UpdatedAt: record.UpdatedAt,
 	}
+	if connected, isOAuth := credentials.OAuthConnected(record); isOAuth {
+		resource.Connected = &connected
+	}
+	return resource
 }
 
 // testCredentialInput identifies the credential to probe.

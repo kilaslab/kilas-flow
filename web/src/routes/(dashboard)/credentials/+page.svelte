@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
+	import Check from '@lucide/svelte/icons/check';
+	import Copy from '@lucide/svelte/icons/copy';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 
@@ -14,12 +16,15 @@
 		updateCredential,
 		startCredentialOauth
 	} from '$lib/api/generated/credentials/credentials';
-	import type { CredentialResource, CredentialTypeResource } from '$lib/api/generated/models';
+	import type { CredentialResource, CredentialTypeResource, Field } from '$lib/api/generated/models';
+	import CredentialField from '$lib/components/dashboard/credential-field.svelte';
 	import ListStates from '$lib/components/dashboard/list-states.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
 	import { PageHeader } from '$lib/components/ui/page-header';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
+	import { connectionState, fieldProblems, redirectReach, type FieldProblem } from '$lib/dashboard/credential-form';
 	import { defaultScope } from '$lib/dashboard/credential-scope';
 	import { canTest, testVerdict, type TestVerdict } from '$lib/dashboard/credential-test';
 	import { deleteParams, isInUseConflict, usageOf, type CredentialUsage } from '$lib/dashboard/credential-usage';
@@ -78,6 +83,8 @@
 	let domains = $state('');
 	let saving = $state(false);
 	let formError = $state<string | null>(null);
+	// Why each field keeps the form from saving, shown under the field itself.
+	let fieldErrors = $state<Record<string, FieldProblem>>({});
 	let deleteOpen = $state(false);
 	let pendingDelete = $state<CredentialResource | null>(null);
 	let deleting = $state(false);
@@ -104,6 +111,58 @@
 	const GOOGLE_HIDDEN_FIELDS = new Set(['access_token', 'refresh_token', 'expiry']);
 
 	const definition = $derived((types.data ?? []).find((candidate) => candidate.id === typeID) ?? null);
+	// The fields the form shows: the tokens Connect writes are never typed.
+	const visibleFields = $derived(
+		(definition?.fields ?? []).filter((field) => !(GOOGLE_TYPES.has(typeID) && GOOGLE_HIDDEN_FIELDS.has(field.key)))
+	);
+	// The redirect URL an OAuth type's owner registers with the provider, and
+	// who can reach it: an address only this machine or this network resolves
+	// is worth saying before Google refuses it.
+	const redirectUrl = $derived(definition?.oauthRedirectUrl ?? '');
+	const reach = $derived(redirectReach(redirectUrl));
+	// A credential that is not saved yet has no account behind it.
+	const connection = $derived(connectionState(editing) ?? 'not-connected');
+
+	let copied = $state(false);
+	let copyFailed = $state(false);
+	let copyTimer: ReturnType<typeof setTimeout> | undefined;
+	onDestroy(() => clearTimeout(copyTimer));
+
+	async function copyRedirectUrl() {
+		clearTimeout(copyTimer);
+		// The tick answers the click, not the clipboard: a confirmation that
+		// waits for the promise reads as a button that did nothing.
+		copyFailed = false;
+		copied = true;
+		try {
+			await navigator.clipboard.writeText(redirectUrl);
+		} catch {
+			// A page served over plain HTTP has no clipboard API. The address is
+			// in a selectable field beside the button for exactly that case.
+			copyFailed = true;
+			copied = false;
+		}
+		copyTimer = setTimeout(() => {
+			copied = false;
+			copyFailed = false;
+		}, 2500);
+	}
+
+	function problemText(field: Field, problem: FieldProblem): string {
+		return problem.kind === 'required'
+			? m.credentials_error_field_required({ field: field.label })
+			: m.credentials_error_field_json({ detail: problem.detail });
+	}
+
+	function setField(field: Field, value: string) {
+		fields = { ...fields, [field.key]: value };
+		if (field.secret) markTouched(field.key);
+		if (fieldErrors[field.key]) {
+			const { [field.key]: _cleared, ...rest } = fieldErrors;
+			fieldErrors = rest;
+		}
+		testResult = null;
+	}
 	// What leaving the allowed hosts empty means for the chosen type: a
 	// provider key is confined to its provider even then.
 	const scope = $derived(defaultScope(definition));
@@ -141,6 +200,7 @@
 	function onTypeChange(next: string) {
 		typeID = next;
 		if (!editing) fields = defaultsFor(next);
+		fieldErrors = {};
 		testResult = null;
 		connectResult = null;
 	}
@@ -176,6 +236,7 @@
 		touchedSecrets = new Set();
 		domains = '';
 		formError = null;
+		fieldErrors = {};
 		deleteError = null;
 		connectResult = null;
 		editorOpen = true;
@@ -193,6 +254,7 @@
 		touchedSecrets = new Set();
 		domains = (credential.allowedDomains ?? []).join(', ');
 		formError = null;
+		fieldErrors = {};
 		deleteError = null;
 		connectResult = null;
 		editorOpen = true;
@@ -210,6 +272,19 @@
 	async function persist(): Promise<CredentialResource | null> {
 		if (!name.trim()) {
 			formError = m.credentials_error_name_required();
+			return null;
+		}
+		// Checked here so the reason sits under the field it is about, and the
+		// field takes focus, instead of a refusal from the server at the foot
+		// of the form.
+		fieldErrors = fieldProblems(visibleFields, fields, (key) =>
+			visibleFields.some((field) => field.key === key && isSecretStored(field))
+		);
+		const firstInvalid = visibleFields.find((field) => fieldErrors[field.key]);
+		if (firstInvalid) {
+			formError = null;
+			await tick();
+			document.getElementById(`credential-field-${firstInvalid.key}`)?.focus();
 			return null;
 		}
 		saving = true;
@@ -263,7 +338,12 @@
 				connectResult = payload.ok
 					? { ok: true, detail: '' }
 					: { ok: false, detail: payload.error ?? '' };
-				void loadCredentials();
+				// The row is read again so the dialog says "Connected" from what
+				// the server stored, not from the popup's word for it.
+				void loadCredentials().then(() => {
+					const refreshed = rows.find((row) => row.id === stored.id);
+					if (refreshed && editing?.id === refreshed.id) editing = refreshed;
+				});
 			};
 			const timer = window.setInterval(() => {
 				if (popup.closed) stopConnectListener();
@@ -385,9 +465,19 @@
 			<ul aria-label={m.nav_credentials()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
 				{#each rows as credential (credential.id)}
 					{@const typeName = (types.data ?? []).find((candidate) => candidate.id === credential.type)?.displayName ?? credential.type}
+					{@const account = connectionState(credential)}
 					<li class="flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-1">
 						<div class="min-w-0 flex-1">
-							<p class="truncate text-sm font-medium">{credential.name}</p>
+							<p class="flex items-center gap-2">
+								<span class="truncate text-sm font-medium">{credential.name}</span>
+								{#if account}
+									<StatusBadge
+										class="shrink-0"
+										status={account === 'connected' ? 'active' : 'not-connected'}
+										label={account === 'connected' ? m.credentials_connected() : m.credentials_not_connected()}
+									/>
+								{/if}
+							</p>
 							<p class="truncate text-xs text-muted-foreground" title={`${typeName} · ${(credential.allowedDomains ?? []).length > 0 ? (credential.allowedDomains ?? []).join(', ') : m.credentials_any_host()}`}>
 								{typeName}
 								· {(credential.allowedDomains ?? []).length > 0 ? (credential.allowedDomains ?? []).join(', ') : m.credentials_any_host()}
@@ -404,14 +494,16 @@
 	</div>
 
 	<Dialog.Root bind:open={editorOpen}>
-		<Dialog.Content aria-describedby="credential-form-description">
+		<!-- Wider than the default dialog: an OAuth type carries a redirect URL
+		     and a JSON type an editor, and both overflowed 384px. -->
+		<Dialog.Content aria-describedby="credential-form-description" class="sm:max-w-lg">
 			<Dialog.Header>
 				<Dialog.Title>{editing ? m.credentials_edit_title() : m.credentials_new()}</Dialog.Title>
 				<Dialog.Description id="credential-form-description">
 					{editing ? m.credentials_form_description_edit() : m.credentials_form_description_new()}
 				</Dialog.Description>
 			</Dialog.Header>
-			<form class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void save(); }}>
+			<form class="grid min-w-0 gap-4" novalidate onsubmit={(event) => { event.preventDefault(); void save(); }}>
 				<div class="grid gap-2">
 					<label for="credential-name" class="text-sm font-medium">{m.credentials_name()}</label>
 					<Input id="credential-name" bind:value={name} placeholder={m.credentials_name_placeholder()} />
@@ -425,28 +517,68 @@
 					</select>
 					{#if definition?.description}<p class="text-xs leading-5 text-muted-foreground">{definition.description}</p>{/if}
 				</div>
-				{#each (definition?.fields ?? []).filter((field) => !(GOOGLE_TYPES.has(typeID) && GOOGLE_HIDDEN_FIELDS.has(field.key))) as field (field.key)}
-					<div class="grid gap-2">
-						<label for={`credential-field-${field.key}`} class="text-sm font-medium">
-							{field.label}{#if field.required}<span aria-hidden="true" class="text-destructive"> *</span>{/if}
-						</label>
-						<Input
-							id={`credential-field-${field.key}`}
-							type={field.secret || field.masked ? 'password' : 'text'}
-							value={fields[field.key] ?? ''}
-							placeholder={isSecretStored(field) ? m.credentials_stored_placeholder() : field.default ? m.credentials_default_placeholder({ value: field.default }) : undefined}
-							autocomplete="off"
-							oninput={(event) => {
-								fields = { ...fields, [field.key]: event.currentTarget.value };
-								if (field.secret) markTouched(field.key);
-								testResult = null;
-							}}
-						/>
-						{#if field.description}<p class="text-xs leading-5 text-muted-foreground">{field.description}</p>{/if}
+				{#if redirectUrl}
+					<div
+						class="grid gap-2"
+						role="group"
+						aria-labelledby="credential-oauth-redirect-label"
+						aria-describedby={reach === 'public' ? 'credential-oauth-redirect-help' : 'credential-oauth-redirect-help credential-oauth-redirect-reach'}
+					>
+						<p id="credential-oauth-redirect-label" class="text-sm font-medium">{m.credentials_oauth_redirect_label()}</p>
+						<div class="flex items-start gap-2">
+							<!-- Wrapped rather than cut off, as the webhook address is: an
+							     address registered one character short is refused. -->
+							<code
+								data-testid="oauth-redirect-url"
+								class="min-w-0 flex-1 break-all rounded-lg border border-border bg-muted/40 px-2 py-1 font-mono text-xs leading-5 select-all"
+							>{redirectUrl}</code>
+							<Button type="button" variant="outline" class="shrink-0" aria-label={m.credentials_copy_redirect_aria()} onclick={() => void copyRedirectUrl()}>
+								{#if copied}
+									<Check aria-hidden="true" />{m.credentials_copied()}
+								{:else}
+									<Copy aria-hidden="true" />{m.credentials_copy()}
+								{/if}
+							</Button>
+							<span role="status" class="sr-only">{copied ? m.credentials_copied() : ''}</span>
+						</div>
+						<p id="credential-oauth-redirect-help" class="text-xs leading-5 text-muted-foreground">{m.credentials_oauth_redirect_help()}</p>
+						{#if reach !== 'public'}
+							<p id="credential-oauth-redirect-reach" class="rounded-lg border border-(--kf-warning)/30 bg-(--kf-warning-subtle) px-3 py-1 text-xs leading-5 text-(--kf-warning)">
+								{reach === 'loopback' ? m.credentials_oauth_redirect_loopback() : m.credentials_oauth_redirect_private()}
+							</p>
+						{/if}
+						{#if copyFailed}<p role="alert" class="text-xs leading-5 text-destructive">{m.credentials_copy_failed()}</p>{/if}
 					</div>
+				{/if}
+				{#each visibleFields as field (field.key)}
+					{@const problem = fieldErrors[field.key]}
+					<CredentialField
+						{field}
+						value={fields[field.key] ?? ''}
+						stored={isSecretStored(field)}
+						error={problem ? problemText(field, problem) : null}
+						onChange={(value) => setField(field, value)}
+					/>
 				{/each}
 				{#if GOOGLE_TYPES.has(typeID)}
-					<p class="text-xs leading-5 text-muted-foreground">{m.credentials_connect_hint()}</p>
+					<div class="grid gap-2 rounded-lg border border-border p-3" role="group" aria-labelledby="credential-account-label">
+						<div class="flex flex-wrap items-center justify-between gap-2">
+							<p class="flex items-center gap-2">
+								<span id="credential-account-label" class="text-sm font-medium">{m.credentials_account()}</span>
+								<StatusBadge
+									status={connection === 'connected' ? 'active' : 'not-connected'}
+									label={connection === 'connected' ? m.credentials_connected() : m.credentials_not_connected()}
+								/>
+							</p>
+							<Button type="button" variant="outline" onclick={() => void connectGoogle()} disabled={saving || connecting}>
+								{connecting ? m.credentials_connecting() : connection === 'connected' ? m.credentials_reconnect() : m.credentials_connect()}
+							</Button>
+						</div>
+						<p class="text-xs leading-5 text-muted-foreground">{m.credentials_connect_hint()}</p>
+						{#if connectResult}
+							<p role="status" class={`text-sm ${connectResult.ok ? 'text-success' : 'text-destructive'}`}>{connectResult.ok ? m.credentials_connect_ok() : m.credentials_connect_failed({ detail: connectResult.detail })}</p>
+						{/if}
+					</div>
 				{/if}
 				<div class="grid gap-2">
 					<label for="credential-domains" class="text-sm font-medium">{m.credentials_allowed_hosts()}</label>
@@ -466,14 +598,8 @@
 						<p role="status" class="text-sm text-destructive">{m.credentials_test_failed({ detail: testResult.detail })}</p>
 					{/if}
 				{/if}
-				{#if connectResult}
-					<p role="status" class={`text-sm ${connectResult.ok ? 'text-success' : 'text-destructive'}`}>{connectResult.ok ? m.credentials_connect_ok() : m.credentials_connect_failed({ detail: connectResult.detail })}</p>
-				{/if}
 				{#if formError}<p role="alert" class="text-sm text-destructive">{formError}</p>{/if}
-				<Dialog.Footer>
-					{#if GOOGLE_TYPES.has(typeID)}
-						<Button type="button" variant="outline" onclick={() => void connectGoogle()} disabled={saving || connecting}>{connecting ? m.credentials_connecting() : m.credentials_connect()}</Button>
-					{/if}
+				<Dialog.Footer class="sm:flex-wrap">
 					{#if canTest(definition)}
 						<Button type="button" variant="outline" onclick={() => void testCurrent()} disabled={saving || testing}>{testing ? m.credentials_testing() : m.credentials_test()}</Button>
 					{/if}

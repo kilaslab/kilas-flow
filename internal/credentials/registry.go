@@ -446,10 +446,38 @@ func (credentialType Type) Fields() []Field {
 		masked := withheld || (declared.TypeOptions != nil && declared.TypeOptions.Password)
 		fields = append(fields, Field{
 			Key: declared.Key, Label: declared.Label, Description: declared.Description,
+			Kind: fieldKind(declared), Options: append([]property.PropertyOption(nil), declared.Options...),
 			Required: declared.Required, Default: fallback, Secret: withheld, Masked: masked,
 		})
 	}
 	return fields
+}
+
+// fieldKind is the control a credential field is edited with, read from the
+// shared property language: a string with rows is multi-line, a string asking
+// for a JSON code editor is JSON, and a kind a credential cannot hold as a
+// string falls back to a text input.
+func fieldKind(declared property.PropertyDefinition) FieldKind {
+	switch declared.Kind {
+	case property.KindNumber:
+		return FieldKindNumber
+	case property.KindBoolean:
+		return FieldKindBoolean
+	case property.KindOptions:
+		return FieldKindOptions
+	case property.KindJSON:
+		return FieldKindJSON
+	case property.KindString:
+		if options := declared.TypeOptions; options != nil {
+			if options.Editor == property.EditorCode && options.EditorLanguage == property.EditorLanguageJSON {
+				return FieldKindJSON
+			}
+			if options.Rows > 0 {
+				return FieldKindMultiline
+			}
+		}
+	}
+	return FieldKindString
 }
 
 // Definition renders a type in the shape the existing API returns.
