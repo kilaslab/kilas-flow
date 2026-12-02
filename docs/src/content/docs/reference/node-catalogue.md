@@ -77,6 +77,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.outputParser`](#kilasflowoutputparser) | Structured Output Parser | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.outputParserStructured` |
 | [`kilasflow.postgres`](#kilasflowpostgres) | PostgreSQL | 1, 2 | Database | builtin | `n8n-nodes-base.postgres` |
 | [`kilasflow.postgresTool`](#kilasflowpostgrestool) | PostgreSQL Tool | 2 | AI | builtin | — |
+| [`kilasflow.redis`](#kilasflowredis) | Redis | 1 | Database | builtin | — |
 | [`kilasflow.removeDuplicates`](#kilasflowremoveduplicates) | Remove Duplicates | 1 | Transform | builtin | — |
 | [`kilasflow.renameKeys`](#kilasflowrenamekeys) | Rename Keys | 1 | Transform | builtin | — |
 | [`kilasflow.respondToWebhook`](#kilasflowrespondtowebhook) | Respond to Webhook | 1 | Core | builtin | `n8n-nodes-base.respondToWebhook` |
@@ -1765,6 +1766,41 @@ Parameters:
 | `options.largeNumbersOutput` | options | no | `text` | A bigint or a numeric column holds more digits than a JSON number carries exactly. Text keeps every digit; Numbers is easier to do arithmetic on and starts losing the low digits somewhere past sixteen of them. Options: `text`, `numbers`. |
 | `options.skipOnConflict` | boolean | no | `false` | Pass over a row that violates a unique constraint instead of failing the node. |
 | `options.replaceEmptyStrings` | boolean | no | `false` | Useful when the data came from a spreadsheet, where a blank cell arrives as an empty string rather than as nothing at all. |
+
+## kilasflow.redis
+
+Reads and writes keys, lists and channels on a Redis server you configure with a credential.
+
+| | |
+| --- | --- |
+| Display name | Redis |
+| Category | Database (input) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `redis` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `operation` | options | no | `info` |  Options: `delete`, `get`, `incr`, `info`, `keys`, `llen`, `pop`, `publish`, `push`, `set`. |
+| `key` | string | no | — | The key to act on. |
+| `propertyName` | string | no | `propertyName` | The output field the value is written to. Dot notation reaches into nested objects unless the option below turns it off. |
+| `keyType` | options | no | `automatic` | Automatic asks Redis for the key's type on a read, and takes it from the value on a write: text is a string, an array a list, an object a hash. Options: `automatic`, `hash`, `list`, `sets`, `string`. |
+| `value` | string | no | — | The value to store. A list and a set take a JSON array; a hash takes a JSON object. |
+| `valueIsJSON` | boolean | no | `true` | On, a hash value is a JSON object. Off, it is field and value pairs separated by spaces. |
+| `expire` | boolean | no | `false` | Give the key a time to live. |
+| `ttl` | number | no | `60` | Seconds until the key expires, when Expire is on. |
+| `keyPattern` | string | no | — | A Redis glob such as user:* that the returned keys match. |
+| `getValues` | boolean | no | `true` | Return each key with its value. Off returns the key names only. |
+| `list` | string | no | — | The name of the list. |
+| `channel` | string | no | — | The channel to publish to. |
+| `messageData` | string | no | — | The message to publish, or the element to push. |
+| `tail` | boolean | no | `false` | Push to, or pop from, the end of the list instead of the start. |
+| `options` | collection | no | — |  |
+| `options.dotNotation` | boolean | no | `true` | On, a name of a.b writes the value at b inside a. Off, the name is used as it is written. |
 
 ## kilasflow.removeDuplicates
 

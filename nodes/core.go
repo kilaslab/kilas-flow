@@ -80,6 +80,9 @@ func RegisterAll(registry *node.Registry) error {
 		// leased poll framework. n8n's names, so an import maps by type.
 		emailSendNode(),
 		emailReadImapNode(),
+		// Redis, under n8n's name and operations, behind the same guarded
+		// dial the SQL and email nodes connect through.
+		redisNode(),
 		// The RSS pair: the read node and its feed trigger, both under n8n's
 		// names so an import maps by type. The tool form registers with the
 		// other tool forms, after the bases.

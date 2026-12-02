@@ -38,7 +38,7 @@ Either a tenant-scoped implementation, or a placeholder that states the node is 
 
 # Acceptance Criteria
 - [x] Rename Keys and Compare Datasets (4 outputs) import and run
-- [ ] Redis, behind a `redis` credential with the same host guard as SQL
+- [x] Redis, behind a `redis` credential with the same host guard as SQL
 - [x] Placeholders for deliberately unsupported nodes say why, and point to the alternative (Drive, HTTP, Datastore)
 
 # Implementation Plan
@@ -74,3 +74,24 @@ Remaining:
 - Rename Keys regular-expression replacements, if wanted (currently a blocking import issue).
 - Compare Datasets: fuzzy comparison, all matches, and a mix of versions per field (currently refused on import).
 - The Same output carries Input A's item as-is; if real n8n workflows read a `keys`/`same`/`different` shape from the Same branch, that needs a check against a live n8n instance.
+
+2026-12-02. Redis landed; acceptance criterion 2 is ticked.
+
+Client decision: a small RESP2 client written here (`internal/redisclient`), not a module. `go.mod` held no Redis client. The node needs about twenty commands over one connection, and a client that owns its only dial keeps the guard airtight: there is no pool, no reconnect and no second dial path for a library to take around it. It follows the precedent of `internal/mail` (SMTP and IMAP on the standard library). No dependency was added, so `.pine/memory/licensing.md` has no new entry.
+
+Host guard: `redisclient.Dial` is the only place a socket is opened. It checks the credential's own domain scope and `outbound.allowed_hosts`, resolves the host once, refuses when any resolved address fails `safehttp.Policy.CheckEndpointAddress` (so a private or loopback address needs its exact `host:port` in `outbound.allowed_private_endpoints`), and dials a checked IP, never the name. The check and the socket use one lookup's answer, and a connection that fails is closed for good, so a "reconnect" is another `Dial` through the same checks. Tests reach the loopback fake through one `allowed_private_endpoints` entry and never turn `allow_private_networks` on; `127.0.0.2`, the allowed address on another port, `localhost`, a name resolving to loopback, a name with one private answer and the metadata address are all refused before the server sees a byte.
+
+Landed:
+
+- Node `kilasflow.redis` (`nodes/redis.go`), n8n's operations and parameter names: delete, get, incr, info, keys, llen, pop, publish, push, set; key types automatic, string, hash, list, sets. An operation outside the list fails with its name, at save and at run, before anything connects.
+- Credential type `redis` with n8n's field keys (`password`, `user`, `host`, `port`, `database`, `ssl`, `disableTlsVerification`); the password is the one secret, the type is never sent over HTTP, and its connection test is a dial test: login, select, PING.
+- Bounds: each command runs under `outbound.timeout` (30 seconds when unset) and the run's context; one reply is bounded by `outbound.max_response_bytes`; Keys walks with SCAN, returns at most 10,000 names and appends a `$truncated` item; Keys with values bounds the gathered values by the same byte limit.
+- Importer mapping `n8n-nodes-base.redis` and export at typeVersion 1; a new `database-zap` glyph; node catalogue, credential types page and catalogue-size facts regenerated; migration guide and changelog updated; e2e coverage tiers list the node as unit-covered.
+
+n8n behaviour this was written from (read as a reference on 2026-12-02, described here in my own words, nothing copied): Info is the default operation and is asked once however many items arrive. Get and Pop start a new item holding only the value under `propertyName`, nested by dot notation unless `options.dotNotation` is false. Delete, Set, Push and Publish pass the input item through. Increment and List Length answer `{<name>: number}`. Keys answers one item: `{keys: [...]}`, or one field per key when `getValues` is on (the default). Automatic key type asks Redis on a read and goes by the value's shape on a write (text, array, object). Set on a list writes by position with LSET; on a set it adds members; on a hash it sets fields, from a JSON object or from space-separated pairs when `valueIsJSON` is off. Pop decodes an element that is JSON. Push goes to the head unless `tail` is on.
+
+Where this node differs from n8n, on purpose: Keys uses SCAN and a cap where n8n sends KEYS; Set on a string with Expire is one `SET … EX`; a value that does not fit its key type (text that is not a JSON array for a list, not a JSON object for a hash) fails with the reason where n8n writes it character by character; Info keeps a value after its first colon whole and leaves a version like `7.2.4` as text.
+
+Not verified here: behaviour against a real Redis server or a live n8n instance (the tests run against the in-process fake in `internal/redisclient/redistest`); the Playwright e2e suites; `make corpus-check` beyond what runs without the fetched corpus. Under continue-on-fail the runner calls the node once per item, so Info then answers once per item instead of once.
+
+Remaining (not in this ticket's criteria): Redis Trigger, and the Redis agent-tool form (`n8n-nodes-base.redisTool`).

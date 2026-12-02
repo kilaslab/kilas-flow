@@ -790,6 +790,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.noOp ↔ kilasflow.noOp",
 		"n8n-nodes-base.postgres ↔ kilasflow.postgres",
 		"n8n-nodes-base.postgresTool ↔ kilasflow.postgresTool",
+		"n8n-nodes-base.redis ↔ kilasflow.redis",
 		"n8n-nodes-base.removeDuplicates ↔ kilasflow.removeDuplicates",
 		"n8n-nodes-base.renameKeys ↔ kilasflow.renameKeys",
 		"n8n-nodes-base.respondToWebhook ↔ kilasflow.respondToWebhook",

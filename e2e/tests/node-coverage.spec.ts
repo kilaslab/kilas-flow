@@ -159,6 +159,9 @@ const EXCLUDED: Record<string, string> = {
 	// the MIME assembly and the UID watermark.
 	'kilasflow.emailSend@1': 'needs a live SMTP server; unit-covered in nodes/email_test.go and internal/mail',
 	'kilasflow.emailReadImap@1': 'needs a live IMAP server; unit-covered in nodes/email_test.go and internal/mail',
+	// Redis dials a Redis server through the outbound guard, which no HTTP stub
+	// can stand in for; unit-covered against an in-process server.
+	'kilasflow.redis@1': 'needs a live Redis server; unit-covered in nodes/redis_test.go and internal/redisclient',
 	// The host-event trigger starts from an event a host publishes through the
 	// tenant-authenticated events API; no item a run can hand it exercises
 	// the node, so the coverage lives where the surface does: the fan-out and

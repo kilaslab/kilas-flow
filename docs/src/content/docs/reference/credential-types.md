@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**20 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**21 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -29,6 +29,7 @@ sidebar:
 | [`openAiApi`](#openaiapi) | OpenAI | `apiKey`, `url` | yes |
 | [`openRouterApi`](#openrouterapi) | OpenRouter | `apiKey` | yes |
 | [`postgres`](#postgres) | PostgreSQL | `host`, `port`, `database`, `user`, `password`, `sslMode` | yes |
+| [`redis`](#redis) | Redis | `password`, `user`, `host`, `port`, `database`, `ssl`, `disableTlsVerification` | yes |
 | [`smtp`](#smtp) | SMTP | `user`, `password`, `host`, `port`, `secure`, `disableStartTls` | yes |
 | [`sqlite`](#sqlite) | SQLite file | `path` | yes |
 | [`telegramApi`](#telegramapi) | Telegram | `accessToken`, `baseUrl` | yes |
@@ -264,6 +265,24 @@ Connects to a PostgreSQL database you own.
 | `user` | yes | no | — |  |
 | `password` | yes | yes | — |  |
 | `sslMode` | no | no | `verify-full` | verify-full (the default) checks the server's certificate and host name; verify-ca checks the certificate only; require encrypts without checking either; disable sends everything in the clear. |
+
+An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## redis
+
+Connects to a Redis server you own. The field keys are n8n's own, so an imported workflow's credential shape survives the mapping.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `password` | no | yes | — | Leave user and password empty for a server that does not authenticate. |
+| `user` | no | no | — | The ACL user. Leave it empty to log in with the password alone. |
+| `host` | yes | no | — |  |
+| `port` | no | no | `6379` |  |
+| `database` | no | no | `0` |  |
+| `ssl` | no | no | `false` | Connect with TLS and check the server's certificate and host name. |
+| `disableTlsVerification` | no | no | `false` | Connect even when the server's certificate cannot be verified. Only read when SSL is on. |
 
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
 

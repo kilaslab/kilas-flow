@@ -89,6 +89,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		GoogleSheetsTriggerExecutorID:    GoogleSheetsTriggerExecutor{},
 		EmailSendExecutorID:              NewEmailSendExecutor(httpPolicy),
 		EmailReadImapExecutorID:          EmailReadImapTriggerExecutor{},
+		RedisExecutorID:                  NewRedisExecutor(httpPolicy),
 		RssFeedReadExecutorID:            NewRSSFeedReadExecutor(httpPolicy),
 		RssFeedReadTriggerExecutorID:     RSSFeedTriggerExecutor{},
 		MCPClientToolExecutorID:          NewMCPClientToolExecutor(httpPolicy),

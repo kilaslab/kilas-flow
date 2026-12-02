@@ -355,6 +355,36 @@ func RegisterAll(registry *Registry) error {
 			NeverSentOverHTTP: true,
 			Dial:              &DialTest{Protocol: "imap"},
 		},
+		{
+			ID: "redis", DisplayName: "Redis",
+			Description: "Connects to a Redis server you own. The field keys are n8n's own, so an imported workflow's credential shape survives the mapping.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "password", Label: "Password", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "Leave user and password empty for a server that does not authenticate.",
+				},
+				{Key: "user", Label: "User", Kind: property.KindString,
+					Description: "The ACL user. Leave it empty to log in with the password alone."},
+				{Key: "host", Label: "Host", Kind: property.KindString, Required: true},
+				{Key: "port", Label: "Port", Kind: property.KindString, Default: "6379"},
+				{Key: "database", Label: "Database Number", Kind: property.KindString, Default: "0"},
+				{
+					Key: "ssl", Label: "SSL", Kind: property.KindBoolean, Default: "false",
+					Description: "Connect with TLS and check the server's certificate and host name.",
+				},
+				{
+					Key: "disableTlsVerification", Label: "Disable TLS Verification (insecure)", Kind: property.KindBoolean, Default: "false",
+					Description: "Connect even when the server's certificate cannot be verified. Only read when SSL is on.",
+				},
+			},
+			Secrets: []string{"password"},
+			// No Authenticate descriptor and no HTTP probe, for the reason the
+			// mail types have none: this credential dials the host its own
+			// fields name and speaks Redis. Its test is the dial kind.
+			NeverSentOverHTTP: true,
+			Dial:              &DialTest{Protocol: "redis"},
+		},
 		googleOAuthType("googleDriveOAuth2Api", "Google Drive OAuth2",
 			"Connects to Google Drive. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/drive"),

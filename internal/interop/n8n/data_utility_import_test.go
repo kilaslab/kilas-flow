@@ -43,6 +43,9 @@ func executeImported(t *testing.T, imported workflow.Node, executorID string, in
 func TestTheDataUtilityTypesMatchTheNodePack(t *testing.T) {
 	t.Parallel()
 
+	if n8n.RedisNodeType != nodes.RedisNodeType {
+		t.Fatalf("the adapter's mirrored Redis type %s differs from the node pack's %s", n8n.RedisNodeType, nodes.RedisNodeType)
+	}
 	if n8n.RenameKeysNodeType != nodes.RenameKeysNodeType || n8n.CompareDatasetsNodeType != nodes.CompareDatasetsNodeType {
 		t.Fatalf("the adapter's mirrored types (%s, %s) differ from the node pack's (%s, %s)",
 			n8n.RenameKeysNodeType, n8n.CompareDatasetsNodeType, nodes.RenameKeysNodeType, nodes.CompareDatasetsNodeType)
@@ -93,6 +96,58 @@ func TestRenameKeysImportsRunsAndRoundTrips(t *testing.T) {
 	}}
 	if !reflect.DeepEqual(returned.Parameters["keys"], wantKeys) {
 		t.Fatalf("exported keys = %#v, want %#v", returned.Parameters["keys"], wantKeys)
+	}
+}
+
+// --- Redis -----------------------------------------------------------------------
+
+// The Redis node imports by type with its parameters as n8n wrote them, keeps
+// its credential reference under n8n's own type name, and goes back out at the
+// one version n8n publishes. Its operations are run against a server in
+// nodes/redis_test.go; this is the mapping.
+func TestRedisImportsItsParametersAndCredentialAndRoundTrips(t *testing.T) {
+	t.Parallel()
+
+	fixture := strings.Replace(
+		legacyNodeFixture("n8n-nodes-base.redis", 1,
+			`{"operation":"set","key":"=session:{{ $json.id }}","value":"open","expire":true,"ttl":120}`),
+		`"position":[220,0],`, `"position":[220,0],"credentials":{"redis":{"id":"9","name":"Cache"}},`, 1)
+	result := importFixture(t, fixture)
+	imported := nodeByName(result.Document, "Legacy")
+	if imported.Type != n8n.RedisNodeType {
+		t.Fatalf("imported as %q, want %q", imported.Type, n8n.RedisNodeType)
+	}
+	// The one thing left to do is the one every credentialed import leaves:
+	// n8n's credential id means nothing here, so the node arrives unbound and
+	// says which redis credential it used.
+	blocking := blockingFor(result, "Legacy")
+	if len(blocking) != 1 || blocking[0].Field != "credentials" || !strings.Contains(blocking[0].Reason, `redis "Cache"`) {
+		t.Fatalf("blocking issues %#v, want only the unbound redis credential", blocking)
+	}
+	for key, want := range map[string]any{"operation": "set", "value": "open", "expire": true, "ttl": float64(120)} {
+		if !reflect.DeepEqual(imported.Parameters[key], want) {
+			t.Errorf("imported %s = %#v, want %#v", key, imported.Parameters[key], want)
+		}
+	}
+	if text, plain := imported.Parameters["key"].(string); plain && strings.HasPrefix(text, "=") {
+		t.Errorf("imported key = %q, want n8n's expression translated", text)
+	}
+
+	exported, err := n8n.Export(result.Document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	var returned n8n.Node
+	for _, candidate := range exported.Document.Nodes {
+		if candidate.Name == "Legacy" {
+			returned = candidate
+		}
+	}
+	if returned.Type != "n8n-nodes-base.redis" || returned.TypeVersion != 1 {
+		t.Fatalf("exported as %s v%v, want n8n-nodes-base.redis v1", returned.Type, returned.TypeVersion)
+	}
+	if returned.Parameters["key"] != "=session:{{ $json.id }}" || returned.Parameters["ttl"] != float64(120) {
+		t.Fatalf("exported parameters = %#v, want the key expression and ttl back", returned.Parameters)
 	}
 }
 

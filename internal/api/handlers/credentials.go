@@ -951,7 +951,7 @@ func (handler *Credentials) probe(ctx context.Context, tenant repository.TenantS
 	}
 
 	if credentialType.Dial != nil {
-		// A dial credential (SMTP, IMAP) is tested by the same handshake its
+		// A dial credential (SMTP, IMAP, Redis) is tested by the same handshake its
 		// node's send performs: the type declares the protocol and the host
 		// fields, and RunDialTest speaks it. The credential's own scope
 		// applies, exactly as it does for the send.

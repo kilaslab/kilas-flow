@@ -59,6 +59,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   authentication on (`e2e/tests/saas-playbook.spec.ts`). `make
   docs-snippets-check` type-checks those pages' SDK calls against the SDK and
   checks that every other page's `js`/`ts` blocks parse.
+- A Redis node (`kilasflow.redis`) and a `redis` credential type, with n8n's
+  operations and parameter names, so `n8n-nodes-base.redis` imports and runs:
+  Delete, Get, Increment, Info, Keys, List Length, Pop, Publish, Push and Set
+  over strings, hashes, lists and sets. The credential's host goes through
+  the outbound guard on every connection, like a database host: a loopback or
+  private address is refused unless its exact `host:port` is in
+  `outbound.allowed_private_endpoints`. Keys returns at most 10,000 names and
+  says when it stopped there, a reply is bounded by
+  `outbound.max_response_bytes`, and each command by `outbound.timeout`.
 - Rename a workflow from its title in the editor, and edit its settings
   (execution timeout or no limit, error workflow, timezone) in a Workflow
   settings dialog. Both edit the draft, so they undo and save with the rest
