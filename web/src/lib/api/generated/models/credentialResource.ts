@@ -16,6 +16,8 @@ export interface CredentialResource {
      * @nullable
      */
   allowedDomains: string[] | null;
+  /** For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth. */
+  connected?: boolean;
   createdAt: string;
   fields: CredentialResourceFields;
   id: string;

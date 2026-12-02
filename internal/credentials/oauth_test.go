@@ -180,6 +180,42 @@ func TestExchangeGoogleCodeRefusesANilClient(t *testing.T) {
 	}
 }
 
+// Standalone: the closest test, TestTokenNeedsRefresh, reads a decrypted
+// payload, and this answers from a record that has none.
+func TestOAuthConnectedReadsTheStoresRecordOfSetSecrets(t *testing.T) {
+	t.Parallel()
+
+	for name, testCase := range map[string]struct {
+		record             credentials.Record
+		connected, isOAuth bool
+	}{
+		"refresh token stored": {
+			credentials.Record{Type: credentials.GmailOAuthType, SetSecrets: []string{"access_token", "clientSecret", "refresh_token"}}, true, true,
+		},
+		"client secret only": {
+			credentials.Record{Type: credentials.GoogleDriveOAuthType, SetSecrets: []string{"clientSecret"}}, false, true,
+		},
+		"nothing set": {
+			credentials.Record{Type: credentials.GoogleSheetsOAuthType, SetSecrets: []string{}}, false, true,
+		},
+		// A row from before the store kept the record: Connect's expiry says.
+		"legacy row, connected": {
+			credentials.Record{Type: credentials.GmailOAuthType, Fields: map[string]string{"expiry": "2026-01-01T00:00:00Z"}}, true, true,
+		},
+		"legacy row, never connected": {
+			credentials.Record{Type: credentials.GmailOAuthType, Fields: map[string]string{"clientId": "cid"}}, false, true,
+		},
+		"not an OAuth type": {
+			credentials.Record{Type: "httpBearerAuth", SetSecrets: []string{"token"}}, false, false,
+		},
+	} {
+		connected, isOAuth := credentials.OAuthConnected(testCase.record)
+		if connected != testCase.connected || isOAuth != testCase.isOAuth {
+			t.Errorf("%s: OAuthConnected() = (%v, %v), want (%v, %v)", name, connected, isOAuth, testCase.connected, testCase.isOAuth)
+		}
+	}
+}
+
 func TestGoogleDefaultsFillAnEmptyAllowlist(t *testing.T) {
 	t.Parallel()
 	record := credentials.Record{Type: credentials.GoogleDriveOAuthType}

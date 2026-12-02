@@ -20,6 +20,8 @@ export interface CredentialTypeResource {
   /** @nullable */
   fields: Field[] | null;
   id: string;
+  /** Redirect URI to register with the OAuth provider for this type: server.public_url when set, otherwise the address this request arrived at. Present only for an OAuth type. */
+  oauthRedirectUrl?: string;
   /** Whether this server can test a credential of this type; one that cannot is answered untestable */
   testable: boolean;
 }

@@ -26,11 +26,37 @@ test('Connect with Google opens a popup, not an iframe', async ({ page, server }
 	await page.goto(`${server.baseURL}/credentials`);
 	await expect(page.getByRole('heading', { name: 'Credentials' })).toBeVisible();
 	await expect(page.getByText('E2E Drive')).toBeVisible();
+	// FEAT-fqmh01: a credential nobody has signed in to says so in the list.
+	await expect(page.getByRole('listitem').filter({ hasText: 'E2E Drive' }).getByText('Not connected')).toBeVisible();
 	await page.getByRole('button', { name: 'Edit' }).click();
 
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByText('Google blocks sign-in inside an iframe')).toBeVisible();
 	await expect(dialog.locator('iframe')).toHaveCount(0);
+
+	// The redirect URL to register with Google is on the form, with a copy
+	// button and a note that this one is a loopback address.
+	await expect(dialog.getByText('OAuth redirect URL', { exact: true })).toBeVisible();
+	await expect(dialog.getByTestId('oauth-redirect-url')).toHaveText(`${server.baseURL}/oauth/callback`);
+	await expect(dialog.getByText('This is a loopback address')).toBeVisible();
+	await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+	await dialog.getByRole('button', { name: 'Copy the OAuth redirect URL' }).click();
+	await expect(dialog.getByRole('button', { name: 'Copy the OAuth redirect URL' })).toContainText('Copied');
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${server.baseURL}/oauth/callback`);
+	// The dialog says the same as the list, and only the secret that was set
+	// reads as stored: the tokens Connect has not written are not on the form.
+	await expect(dialog.getByRole('group', { name: 'Google account' }).getByText('Not connected')).toBeVisible();
+	await expect(dialog.getByLabel('Client secret')).toHaveAttribute('placeholder', 'Stored — type to replace');
+	// Nothing sticks out past the panel (OPS-10).
+	const overflow = await dialog.evaluate((panel) => {
+		const frame = panel.getBoundingClientRect();
+		return [...panel.querySelectorAll('input, select, button, textarea')].filter((control) => {
+			const box = control.getBoundingClientRect();
+			return box.width > 0 && (box.left < frame.left - 0.5 || box.right > frame.right + 0.5);
+		}).length;
+	});
+	expect(overflow).toBe(0);
+	expect(await dialog.evaluate((panel) => panel.scrollWidth <= panel.clientWidth)).toBe(true);
 	await dialog.getByRole('button', { name: 'Connect with Google' }).click();
 
 	await expect
@@ -49,6 +75,8 @@ test('Connect with Google opens a popup, not an iframe', async ({ page, server }
 	// response left an HttpOnly, SameSite=Lax nonce cookie that only the
 	// callback path receives, and the nonce is not in the URL.
 	const authorize = new URL(opened.url);
+	// What the form showed is what Google is sent.
+	expect(authorize.searchParams.get('redirect_uri')).toBe(`${server.baseURL}/oauth/callback`);
 	expect(authorize.searchParams.get('code_challenge_method')).toBe('S256');
 	expect(authorize.searchParams.get('code_challenge')).toBeTruthy();
 	const nonceCookies = (await page.context().cookies()).filter((cookie) =>

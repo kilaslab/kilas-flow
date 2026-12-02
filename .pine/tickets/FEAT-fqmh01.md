@@ -81,16 +81,25 @@ none
 
 
 # Acceptance Criteria
-- [ ] The OAuth types show a read-only "OAuth redirect URL" with a copy button, plus a hint when it is a loopback or private address
+- [x] The OAuth types show a read-only "OAuth redirect URL" with a copy button, plus a hint when it is a loopback or private address
 - [ ] The list and the dialog show "Connected as … / Not connected" (a `connected` flag on CredentialResource)
-- [ ] `Redacted` returns empty for optional secrets that are absent
-- [ ] The Google credential dialog content fits its panel (wider dialog, or a wrapping footer)
+- [x] `Redacted` returns empty for optional secrets that are absent
+- [x] The Google credential dialog content fits its panel (wider dialog, or a wrapping footer)
 
 # Implementation Plan
 
 See each finding's suggested fix above.
 
 # Notes
+
+## Progress 2026-12-03 (branch work-credential-form)
+
+- `GET /credential-types` reports `oauthRedirectUrl` for the four Google types, built by the function Connect sends to Google with. The form shows it with a copy button and a note for a loopback or private address.
+- Found on the way: without `server.public_url`, Connect always sent `redirect_uri=http://localhost/oauth/callback` (no port). The start input read the host from a `header:"Host"` parameter, which is always empty because the server moves Host out of the header map. Both the catalogue and Connect now read the request's own host and TLS state, as the callback does. Checked against a running binary before and after.
+- `CredentialResource.connected` (OAuth types only): true when the store recorded a refresh token as set. It reads the set-secrets record, decrypts nothing and returns no token. A row from before that record existed falls back to the non-secret `expiry` Connect writes.
+- The list and the dialog show "Connected" or "Not connected". **Criterion 2 is left open:** there is no "Connected as <account>", because no account identity is stored. Showing one needs a new non-secret field and an identity call to Google after the code exchange (the Gmail profile or Drive about endpoint, by type). That is a product decision.
+- `Redacted` now treats its input as the whole payload: an optional secret that is absent or empty reads as empty. `RedactedRecord`, its only caller and the one the API uses, no longer depends on it for secrets; a row with no set-secrets record still masks every secret. The API case in OPS-9 (c) was already fixed for saved rows by BUG-49vf3j.
+- The credential dialog is `sm:max-w-lg`, the footer wraps, and Connect with Google moved into the form beside the connection state. No control leaves the panel at 1280 or 390 px in either theme.
 
 # Related Files
 

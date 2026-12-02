@@ -76,6 +76,7 @@ func RegisterAll(registry *Registry) error {
 				},
 				{
 					Key: "publicKey", Label: "Public Key", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Rows: 6},
 					VisibleWhen: []property.VisibilityCondition{{Key: "keyType", Equals: "pemKey"}},
 					Description: "PEM-encoded public key (RSA or ECDSA) the token signature is checked against.",
 				},
@@ -118,7 +119,7 @@ func RegisterAll(registry *Registry) error {
 			Description: "Sends several headers and query parameters described by a JSON template, for example {\"headers\":{\"X-Api-Key\":\"abc\"},\"qs\":{\"tenant\":\"acme\"}}.",
 			Properties: []property.PropertyDefinition{
 				{
-					Key: "json", Label: "JSON", Kind: property.KindString, Required: true,
+					Key: "json", Label: "JSON", Kind: property.KindJSON, Required: true,
 					TypeOptions: &property.TypeOptions{Password: true},
 					Description: "An object with optional headers and qs objects. Every value is sent as written; the body is not modifiable from here.",
 				},
@@ -131,7 +132,7 @@ func RegisterAll(registry *Registry) error {
 			Description: "Connects to a PostgreSQL database you own.",
 			Properties: []property.PropertyDefinition{
 				{Key: "host", Label: "Host", Kind: property.KindString, Required: true},
-				{Key: "port", Label: "Port", Kind: property.KindString, Description: "Defaults to 5432."},
+				{Key: "port", Label: "Port", Kind: property.KindNumber, Description: "Defaults to 5432."},
 				{Key: "database", Label: "Database", Kind: property.KindString, Required: true},
 				{Key: "user", Label: "User", Kind: property.KindString, Required: true},
 				{
@@ -139,7 +140,13 @@ func RegisterAll(registry *Registry) error {
 					TypeOptions: &property.TypeOptions{Password: true},
 				},
 				{
-					Key: "sslMode", Label: "SSL mode", Kind: property.KindString, Default: "verify-full",
+					Key: "sslMode", Label: "SSL mode", Kind: property.KindOptions, Default: "verify-full",
+					Options: []property.PropertyOption{
+						{Label: "Verify certificate and host (verify-full)", Value: "verify-full"},
+						{Label: "Verify certificate (verify-ca)", Value: "verify-ca"},
+						{Label: "Encrypt without verifying (require)", Value: "require"},
+						{Label: "Off (disable)", Value: "disable"},
+					},
 					Description: "verify-full (the default) checks the server's certificate and host name; verify-ca checks the certificate only; require encrypts without checking either; disable sends everything in the clear.",
 				},
 			},
@@ -154,7 +161,7 @@ func RegisterAll(registry *Registry) error {
 			Description: "Connects to a MySQL or MariaDB database you own.",
 			Properties: []property.PropertyDefinition{
 				{Key: "host", Label: "Host", Kind: property.KindString, Required: true},
-				{Key: "port", Label: "Port", Kind: property.KindString, Description: "Defaults to 3306."},
+				{Key: "port", Label: "Port", Kind: property.KindNumber, Description: "Defaults to 3306."},
 				{Key: "database", Label: "Database", Kind: property.KindString, Required: true},
 				{Key: "user", Label: "User", Kind: property.KindString, Required: true},
 				{
@@ -162,7 +169,13 @@ func RegisterAll(registry *Registry) error {
 					TypeOptions: &property.TypeOptions{Password: true},
 				},
 				{
-					Key: "tls", Label: "TLS", Kind: property.KindString, Default: "true",
+					Key: "tls", Label: "TLS", Kind: property.KindOptions, Default: "true",
+					Options: []property.PropertyOption{
+						{Label: "Verify certificate and host (true)", Value: "true"},
+						{Label: "Encrypt without verifying (skip-verify)", Value: "skip-verify"},
+						{Label: "Encrypt if the server offers it (preferred)", Value: "preferred"},
+						{Label: "Off (false)", Value: "false"},
+					},
 					Description: "true (the default) checks the server's certificate and host name; skip-verify encrypts without checking; preferred encrypts only when the server offers it, without checking; false sends everything in the clear.",
 				},
 			},
@@ -312,7 +325,7 @@ func RegisterAll(registry *Registry) error {
 					Description: "Leave user and password empty for an internal relay that does not authenticate.",
 				},
 				{Key: "host", Label: "Host", Kind: property.KindString, Required: true},
-				{Key: "port", Label: "Port", Kind: property.KindString, Default: "465",
+				{Key: "port", Label: "Port", Kind: property.KindNumber, Default: "465",
 					Description: "Defaults to 465, the implicit-TLS port."},
 				{
 					Key: "secure", Label: "SSL/TLS", Kind: property.KindBoolean, Default: "true",
@@ -341,7 +354,7 @@ func RegisterAll(registry *Registry) error {
 					TypeOptions: &property.TypeOptions{Password: true},
 				},
 				{Key: "host", Label: "Host", Kind: property.KindString, Required: true},
-				{Key: "port", Label: "Port", Kind: property.KindString, Default: "993"},
+				{Key: "port", Label: "Port", Kind: property.KindNumber, Default: "993"},
 				{
 					Key: "secure", Label: "SSL/TLS", Kind: property.KindBoolean, Default: "true",
 					Description: "On (the default) connects with TLS from the start. Off connects in clear and upgrades with STARTTLS when the server offers it.",
@@ -367,8 +380,8 @@ func RegisterAll(registry *Registry) error {
 				{Key: "user", Label: "User", Kind: property.KindString,
 					Description: "The ACL user. Leave it empty to log in with the password alone."},
 				{Key: "host", Label: "Host", Kind: property.KindString, Required: true},
-				{Key: "port", Label: "Port", Kind: property.KindString, Default: "6379"},
-				{Key: "database", Label: "Database Number", Kind: property.KindString, Default: "0"},
+				{Key: "port", Label: "Port", Kind: property.KindNumber, Default: "6379"},
+				{Key: "database", Label: "Database Number", Kind: property.KindNumber, Default: "0"},
 				{
 					Key: "ssl", Label: "SSL", Kind: property.KindBoolean, Default: "false",
 					Description: "Connect with TLS and check the server's certificate and host name.",

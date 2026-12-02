@@ -777,6 +777,7 @@ type credentialResource struct {
 	Type           string            `json:"type"`
 	Fields         map[string]string `json:"fields"`
 	AllowedDomains []string          `json:"allowedDomains"`
+	Connected      *bool             `json:"connected"`
 }
 
 type credentialTypeResource struct {

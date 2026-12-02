@@ -124,6 +124,64 @@ func TestTypesDescribeTheirFieldsForAGenericEditor(t *testing.T) {
 	if _, found := credentials.Lookup("nope"); found {
 		t.Error("an unknown credential type resolved")
 	}
+
+	// FEAT-wcr6en: each field names the control it is edited with, and an
+	// options field lists its choices, its own default among them.
+	for id, kinds := range map[string]map[string]credentials.FieldKind{
+		"httpBasicAuth":  {"user": credentials.FieldKindString, "password": credentials.FieldKindString},
+		"httpCustomAuth": {"json": credentials.FieldKindJSON},
+		"jwtAuth": {
+			"keyType": credentials.FieldKindOptions, "algorithm": credentials.FieldKindOptions,
+			"publicKey": credentials.FieldKindMultiline, "secret": credentials.FieldKindString,
+		},
+		"postgres": {"port": credentials.FieldKindNumber, "sslMode": credentials.FieldKindOptions, "host": credentials.FieldKindString},
+		"mysql":    {"port": credentials.FieldKindNumber, "tls": credentials.FieldKindOptions},
+		"smtp":     {"port": credentials.FieldKindNumber, "secure": credentials.FieldKindBoolean, "disableStartTls": credentials.FieldKindBoolean},
+		"imap":     {"port": credentials.FieldKindNumber, "secure": credentials.FieldKindBoolean, "allowUnauthorizedCerts": credentials.FieldKindBoolean},
+		"redis": {
+			"port": credentials.FieldKindNumber, "database": credentials.FieldKindNumber,
+			"ssl": credentials.FieldKindBoolean, "disableTlsVerification": credentials.FieldKindBoolean,
+		},
+	} {
+		definition, _ := credentials.Lookup(id)
+		seen := map[string]bool{}
+		for _, field := range definition.Fields {
+			want, pinned := kinds[field.Key]
+			if !pinned {
+				continue
+			}
+			seen[field.Key] = true
+			if field.Kind != want {
+				t.Errorf("%s %s kind = %q, want %q", id, field.Key, field.Kind, want)
+			}
+			if field.Kind != credentials.FieldKindOptions {
+				if len(field.Options) != 0 {
+					t.Errorf("%s %s lists options without being an options field", id, field.Key)
+				}
+				continue
+			}
+			offered := false
+			for _, option := range field.Options {
+				offered = offered || option.Value == field.Default
+			}
+			if !offered {
+				t.Errorf("%s %s options %v do not offer its default %q", id, field.Key, field.Options, field.Default)
+			}
+		}
+		for key := range kinds {
+			if !seen[key] {
+				t.Errorf("%s has no %s field", id, key)
+			}
+		}
+	}
+	// No field is left without a kind, a pack's or a built-in's.
+	for _, definition := range credentials.List() {
+		for _, field := range definition.Fields {
+			if field.Kind == "" {
+				t.Errorf("%s %s has no kind", definition.ID, field.Key)
+			}
+		}
+	}
 }
 
 func TestValidateRejectsMissingRequiredFieldsAndUnknownKeys(t *testing.T) {
@@ -268,6 +326,24 @@ func TestRedactedRemovesEverySecretFieldValue(t *testing.T) {
 	}
 	if fields["password"] == "" {
 		t.Error("a set secret must still be reported as set")
+	}
+
+	// FEAT-fqmh01: an optional secret the payload does not hold is not set, so
+	// it reads as empty instead of as stored, absent and empty alike.
+	google := credentials.Redacted(credentials.GoogleDriveOAuthType, map[string]string{
+		"clientId": "tenant-cid", "clientSecret": "tenant-csec", "refresh_token": "",
+	})
+	if google["clientSecret"] != credentials.RedactedValue {
+		t.Errorf("clientSecret = %q, want the mask for a secret that is set", google["clientSecret"])
+	}
+	for _, key := range []string{"access_token", "refresh_token"} {
+		if value, present := google[key]; !present || value != "" {
+			t.Errorf("%s = %q (present %v), want empty for a secret that was never set", key, value, present)
+		}
+	}
+	// A required secret is always set on a stored credential.
+	if basic := credentials.Redacted("httpBasicAuth", map[string]string{"user": "ada"}); basic["password"] != credentials.RedactedValue {
+		t.Errorf("password = %q, want the mask for a required secret", basic["password"])
 	}
 }
 

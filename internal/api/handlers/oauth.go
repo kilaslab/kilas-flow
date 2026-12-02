@@ -79,12 +79,34 @@ func (ledger *memoryOAuthLedger) ConsumeOnce(_ context.Context, tenantID, key st
 	return true, nil
 }
 
+// requestAddress is where a request arrived, read the way the OAuth callback
+// reads its own, so a redirect URL built from one equals the callback's.
+//
+// All three come from the request itself, not from header parameters. The
+// server lifts the Host header out of the header map into the request, so a
+// `header:"Host"` parameter was always empty and the redirect URL fell back
+// to http://localhost, with no port, which no callback matched. And a
+// parameter tag on an embedded struct is not read at all, so the proxy's
+// scheme is read here beside the host.
+type requestAddress struct {
+	Proto string
+	Host  string
+	TLS   bool
+}
+
+// Resolve fills the address from the request.
+func (address *requestAddress) Resolve(ctx huma.Context) []error {
+	address.Proto = ctx.Header("X-Forwarded-Proto")
+	address.Host = ctx.Host()
+	address.TLS = ctx.TLS() != nil
+	return nil
+}
+
 type oauthStartInput struct {
 	ID      string `path:"id" minLength:"1" doc:"Credential identifier"`
 	Origin  string `header:"Origin"`
 	Referer string `header:"Referer"`
-	Host    string `header:"Host"`
-	Proto   string `header:"X-Forwarded-Proto"`
+	requestAddress
 }
 
 type oauthStartOutput struct {
@@ -144,7 +166,7 @@ func (handler *Credentials) StartOAuth(ctx context.Context, input *oauthStartInp
 		// Sheets credential saved without a scope must not ask for Drive.
 		scope = credentials.GoogleDefaultScope(record.Type)
 	}
-	redirect := handler.oauthRedirectURL(input.Proto, input.Host, false)
+	redirect := handler.oauthRedirectURL(input.Proto, input.Host, input.TLS)
 	origin := strings.TrimSpace(input.Origin)
 	if origin == "" {
 		origin = originOf(input.Referer)

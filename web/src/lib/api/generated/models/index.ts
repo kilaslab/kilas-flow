@@ -88,6 +88,7 @@ export * from './exportIssueSeverity';
 export * from './exportWorkflowParams';
 export * from './expressionGrammar';
 export * from './field';
+export * from './fieldKind';
 export * from './filter';
 export * from './filterCondition';
 export * from './getDatastoreRow200';

@@ -1,0 +1,161 @@
+<script lang="ts">
+	import type { Component } from 'svelte';
+	import { onMount } from 'svelte';
+
+	import type { Field } from '$lib/api/generated/models';
+	import { Input } from '$lib/components/ui/input';
+	import { Switch } from '$lib/components/ui/switch';
+	import { Textarea } from '$lib/components/ui/textarea';
+	import { booleanValue, fieldControl, selectOptions } from '$lib/dashboard/credential-form';
+	import * as m from '$lib/paraglide/messages.js';
+
+	/**
+	 * One credential field, rendered as the control its kind names
+	 * (FEAT-wcr6en): a select for an enumeration, a number input for a port, a
+	 * switch for a flag, a JSON editor or a multi-line box for text that has
+	 * to be read to be checked.
+	 *
+	 * Whatever the control, the value handed back is a string: a credential's
+	 * fields are strings at rest and every consumer parses them itself.
+	 */
+	let {
+		field,
+		value,
+		stored = false,
+		error = null,
+		onChange
+	}: {
+		field: Field;
+		value: string;
+		/** A secret that holds a stored value the server did not send back. */
+		stored?: boolean;
+		/** Why the form cannot be saved with this field as it is. */
+		error?: string | null;
+		onChange: (value: string) => void;
+	} = $props();
+
+	const control = $derived(fieldControl(field));
+	const id = $derived(`credential-field-${field.key}`);
+	const describedBy = $derived(
+		[field.description ? `${id}-description` : '', stored && control === 'json' ? `${id}-stored` : '', error ? `${id}-error` : '']
+			.filter(Boolean)
+			.join(' ') || undefined
+	);
+	const placeholder = $derived(
+		stored ? m.credentials_stored_placeholder() : field.default ? m.credentials_default_placeholder({ value: field.default }) : undefined
+	);
+	// A switch or a select always shows some value, so an empty field shows
+	// the default the server reads an empty field as, not "off" or the first
+	// choice. Nothing is written until the user changes it.
+	const effective = $derived(value === '' ? (field.default ?? '') : value);
+	const choices = $derived(selectOptions(field, effective));
+
+	// The JSON editor is the workflow editor's CodeMirror wrapper. It is loaded
+	// when a JSON field is first shown, so the credentials page does not carry
+	// CodeMirror for the types that have no such field; the text box below is
+	// what is shown until it arrives, and it edits the same value.
+	type CodeEditorComponent = Component<{
+		value: string;
+		language: 'json';
+		label: string;
+		id?: string;
+		rows?: number;
+		onChange: (text: string) => void;
+	}>;
+	let CodeEditor = $state<CodeEditorComponent | null>(null);
+	onMount(() => {
+		if (control !== 'json') return;
+		void import('$lib/components/workflow-editor/code-editor.svelte').then((module) => {
+			CodeEditor = module.default as unknown as CodeEditorComponent;
+		});
+	});
+</script>
+
+<div class="grid gap-2" data-credential-field={field.key} data-credential-control={control}>
+	{#if control === 'switch'}
+		<div class="flex min-h-7 items-center justify-between gap-3">
+			<span id={`${id}-label`} class="text-sm font-medium">{field.label}</span>
+			<Switch
+				{id}
+				checked={booleanValue(effective)}
+				aria-labelledby={`${id}-label`}
+				aria-describedby={describedBy}
+				onCheckedChange={(checked) => onChange(checked ? 'true' : 'false')}
+			/>
+		</div>
+	{:else}
+		<label id={`${id}-label`} for={id} class="text-sm font-medium">
+			{field.label}{#if field.required}<span aria-hidden="true" class="text-destructive"> *</span>{/if}
+		</label>
+		{#if control === 'select'}
+			<select
+				{id}
+				value={effective}
+				aria-required={field.required ? 'true' : undefined}
+				aria-invalid={error ? 'true' : undefined}
+				aria-describedby={describedBy}
+				class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive"
+				onchange={(event) => onChange(event.currentTarget.value)}
+			>
+				{#if effective === ''}<option value="">{m.credentials_option_choose()}</option>{/if}
+				{#each choices.options as option (option.value)}
+					<option value={option.value}>{option.label}</option>
+				{/each}
+				{#if choices.unlisted !== null}
+					<option value={choices.unlisted}>{m.credentials_option_unlisted({ value: choices.unlisted })}</option>
+				{/if}
+			</select>
+		{:else if control === 'json'}
+			<!-- The group carries the description and the error for both editors:
+			     CodeMirror's content element takes a label but no description. -->
+			<div role="group" aria-labelledby={`${id}-label`} aria-describedby={describedBy} class={error ? 'rounded-md ring-1 ring-destructive' : ''}>
+				{#if CodeEditor}
+					<CodeEditor {value} language="json" label={field.label} {id} rows={6} onChange={(text) => onChange(text)} />
+				{:else}
+					<!-- The height the code editor takes for six rows, so the field
+					     does not jump when the editor replaces this box. -->
+					<Textarea
+						{id}
+						{value}
+						spellcheck={false}
+						autocomplete="off"
+						aria-required={field.required ? 'true' : undefined}
+						aria-invalid={error ? 'true' : undefined}
+						class="field-sizing-fixed h-[calc(6*1.25rem+0.75rem+2px)] resize-y font-mono text-xs leading-5 md:text-xs"
+						oninput={(event) => onChange(event.currentTarget.value)}
+					/>
+				{/if}
+			</div>
+			{#if stored}<p id={`${id}-stored`} class="text-xs leading-5 text-muted-foreground">{m.credentials_stored_hint()}</p>{/if}
+		{:else if control === 'textarea'}
+			<Textarea
+				{id}
+				{value}
+				rows={5}
+				{placeholder}
+				spellcheck={false}
+				autocomplete="off"
+				aria-required={field.required ? 'true' : undefined}
+				aria-invalid={error ? 'true' : undefined}
+				aria-describedby={describedBy}
+				class="font-mono text-xs md:text-xs"
+				oninput={(event) => onChange(event.currentTarget.value)}
+			/>
+		{:else}
+			<Input
+				{id}
+				type={control}
+				inputmode={control === 'number' ? 'numeric' : undefined}
+				{value}
+				{placeholder}
+				autocomplete="off"
+				aria-required={field.required ? 'true' : undefined}
+				aria-invalid={error ? 'true' : undefined}
+				aria-describedby={describedBy}
+				oninput={(event) => onChange(event.currentTarget.value)}
+			/>
+		{/if}
+	{/if}
+	{#if field.description}<p id={`${id}-description`} class="text-xs leading-5 text-muted-foreground">{field.description}</p>{/if}
+	{#if error}<p id={`${id}-error`} role="alert" class="text-xs leading-5 text-destructive">{error}</p>{/if}
+</div>

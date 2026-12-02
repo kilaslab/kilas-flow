@@ -1209,6 +1209,10 @@
               "null"
             ]
           },
+          "connected": {
+            "description": "For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth.",
+            "type": "boolean"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -1287,6 +1291,10 @@
             ]
           },
           "id": {
+            "type": "string"
+          },
+          "oauthRedirectUrl": {
+            "description": "Redirect URI to register with the OAuth provider for this type: server.public_url when set, otherwise the address this request arrived at. Present only for an OAuth type.",
             "type": "string"
           },
           "testable": {
@@ -2733,12 +2741,34 @@
           "key": {
             "type": "string"
           },
+          "kind": {
+            "description": "Control the field is edited with. The value is a string whatever the kind: a number as its digits, a boolean as true or false, JSON as its text.",
+            "enum": [
+              "string",
+              "number",
+              "boolean",
+              "options",
+              "json",
+              "multiline"
+            ],
+            "type": "string"
+          },
           "label": {
             "type": "string"
           },
           "masked": {
             "description": "Hidden on screen while typed; true for every secret field and for a readable field the type masks",
             "type": "boolean"
+          },
+          "options": {
+            "description": "Choices of an options field",
+            "items": {
+              "$ref": "#/components/schemas/PropertyOption"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "required": {
             "type": "boolean"
@@ -2750,6 +2780,7 @@
         "required": [
           "key",
           "label",
+          "kind",
           "required",
           "secret"
         ],
@@ -6589,20 +6620,6 @@
           {
             "in": "header",
             "name": "Referer",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "Host",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-Forwarded-Proto",
             "schema": {
               "type": "string"
             }

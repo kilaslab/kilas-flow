@@ -96,6 +96,29 @@ func IsGoogleOAuth(typeID string) bool {
 	}
 }
 
+// OAuthConnected reports whether an OAuth credential has an account signed in,
+// and whether the question applies to its type at all.
+//
+// It is answered from a record read without its payload: connected means the
+// store recorded a refresh token as set, which is what lets the credential
+// keep working after the first access token expires. A row written before the
+// store kept that record cannot say, so it is read from the token expiry
+// Connect writes beside the tokens, which is not secret.
+func OAuthConnected(record Record) (connected, isOAuth bool) {
+	if !IsGoogleOAuth(record.Type) {
+		return false, false
+	}
+	if record.SetSecrets == nil {
+		return strings.TrimSpace(record.Fields["expiry"]) != "", true
+	}
+	for _, key := range record.SetSecrets {
+		if key == "refresh_token" {
+			return true, true
+		}
+	}
+	return false, true
+}
+
 // GoogleDefaultScope is the scope list Connect asks for when a credential was
 // saved with none: the default its own type declares. It is empty for a type
 // that is not a Google one.

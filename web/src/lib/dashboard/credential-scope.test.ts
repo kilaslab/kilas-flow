@@ -17,7 +17,7 @@ describe('what an empty allowed-hosts list means', () => {
 		expect(
 			defaultScope({
 				defaultDomainsFrom: 'baseUrl',
-				fields: [{ key: 'baseUrl', label: 'Base URL', required: true, secret: false }]
+				fields: [{ key: 'baseUrl', label: 'Base URL', kind: 'string', required: true, secret: false }]
 			})
 		).toEqual({ kind: 'derived', field: 'Base URL' });
 	});

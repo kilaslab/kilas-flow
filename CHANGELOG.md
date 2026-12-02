@@ -39,6 +39,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   struck through, and a pinned node carries a pin. The states stay apart in
   greyscale, their animations stop under reduced motion, and each one has an
   accessible name.
+- The credential form renders each field as the control it calls for:
+  PostgreSQL's SSL mode, MySQL's TLS and JWT's key type and algorithm are
+  selects, ports and the Redis database number are number inputs, the SMTP,
+  IMAP and Redis flags are switches, a JWT public key is a multi-line box and
+  HTTP Custom Auth's JSON is a code editor you can read while you type, which
+  refuses to save JSON that does not parse. A required field left empty is
+  named under the field. `GET /api/v1/credential-types` reports a `kind`
+  (`string`, `number`, `boolean`, `options`, `json`, `multiline`) and, for an
+  options field, its `options`, for every field, a node pack's included.
+  Values are sent and stored as strings exactly as before, and a stored value
+  an options list does not name is kept.
+- Google credentials show the OAuth redirect URL to register in Google Cloud,
+  with a copy button and a note when it is a loopback or private address, and
+  the credential list and form say whether a Google account is connected.
+  `GET /api/v1/credential-types` reports `oauthRedirectUrl` for the OAuth
+  types, and a credential of such a type carries `connected`: true when a
+  refresh token is stored. No token or part of one is returned.
+
 - Right-click a node on the canvas (or press Shift+F10 or the context-menu
   key on a focused node) for a menu with Open, Rename, Duplicate, Disable or
   Enable, Pin data or Unpin data, Copy and Delete. Each item runs the same
@@ -614,6 +632,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 
 ### Fixed
+
+- Connect with Google works without `server.public_url`. The redirect URI
+  sent to Google was always `http://localhost/oauth/callback`, with no port,
+  because the request's host was read from a header parameter that is always
+  empty, so Google returned to an address that did not match the callback.
+  It is now the address the request arrived at, the same one the callback
+  uses.
+- The Google credential form no longer overflows its dialog: the dialog is
+  wider, and Connect with Google sits in the form beside the connection state
+  instead of in a footer of four buttons.
+- `credentials.Redacted` reports an optional secret that a complete payload
+  does not hold as empty instead of as stored. The API already answered that
+  way for a saved credential; the two now agree.
 
 - Documentation: two code samples that did not parse (the import call in
   Embedding and multi-tenancy, and the editor mount in the SDK README) are
