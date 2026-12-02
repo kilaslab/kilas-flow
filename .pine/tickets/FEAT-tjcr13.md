@@ -34,12 +34,23 @@ Labels instead of keys, no status codes, rules shown before submit, errors attac
 # Acceptance Criteria
 - [ ] problem+json `errors[].location` maps to form fields on the client, and the server names field labels
 - [ ] The "NNN —" prefix is stripped, and errors clear when the field is edited
-- [ ] Rules are shown before submit (column name rules, cron hint consistent with the parser)
-- [ ] 404 pages offer a "Back to …" action instead of "Try again"
+- [x] Rules are shown before submit (column name rules, cron hint consistent with the parser)
+- [x] 404 pages offer a "Back to …" action instead of "Try again"
 
 # Implementation Plan
 
 Map problem+json `errors[].location` to fields on the client, and have the server name the field label. Strip the "NNN —" prefix in message(), clear formError on input, and give 404s a back action.
+
+# Progress
+
+2026-12-03, branch `work-validation-errors`:
+
+- Server: `internal/fielderr` marks a refusal with its body field; `fieldProblem` / `invalidProblem` in `internal/api/handlers/problem.go` answer it with `errors[].location` (`body.cron`, `body.name`, `body.columns[i].name`, `body.type`, `body.key`). Cron, column name and type, data table name and variable key refusals are reworded as sentences that start with the field's label. Status codes unchanged.
+- Client: `message()` no longer prints the status; `fieldErrors()` reads the locations; `FormErrors`, `describedBy`, `focusFirstInvalid` (`web/src/lib/dashboard/form-errors.svelte.ts`) and `field-error.svelte` are the shared recipe. Applied to schedules, data table create/rename, add column, inline column rename, variables add/edit, workflow create/rename and the API key label.
+- Rules before submit: column name hint and client check (`columnNameProblem`), cron hint checked against the real parser (5 fields, or 6 with seconds first, `TZ=`/`CRON_TZ=` prefix, no `@hourly` descriptors).
+- 404: execution and data table pages offer "Back to …"; the workflow editor already did (BUG-hmp85t).
+
+Criteria 1 and 2 stay open for one surface: the credential form and `internal/credentials` belong to another ticket's owner in this sweep. `credential field "name" is required` still names the key, and the credential dialog still keeps one alert until the next submit. It needs a `fielderr.New("fields.<key>", "<Label> is required")` from `internal/credentials` and `FormErrors` in the credential dialog; both helpers are exported for that.
 
 # Notes
 
