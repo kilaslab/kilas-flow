@@ -1,12 +1,15 @@
 <script lang="ts">
 
-	import { Background, BackgroundVariant, Controls, SvelteFlow } from '@xyflow/svelte';
+	import { Background, BackgroundVariant, Controls, SvelteFlow, type EdgeTypes } from '@xyflow/svelte';
 
 	import type { Definition, Document, ExecutionNodeRunResource } from '$lib/api/generated/models';
 	import * as m from '$lib/paraglide/messages.js';
 	import { documentFromCanvas, type EditorFlowEdge, type EditorFlowNode } from '$lib/workflow-editor/document';
-	import { edgeItemCounts, nodeRunStatus, statusLabel } from '$lib/workflow-editor/execution';
+	import { runOverlayViews, type ExecutionEvent } from '$lib/workflow-editor/event-stream.svelte';
+	import { nodeRunStatus, runStateLabel } from '$lib/workflow-editor/execution';
+	import { createRunOverlay, setRunOverlay, syncRunViews } from '$lib/workflow-editor/run-overlay.svelte';
 
+	import CanvasEdge from './canvas-edge.svelte';
 	import ExecutionCanvasNode from './execution-canvas-node.svelte';
 
 	let {
@@ -17,6 +20,7 @@
 		     across a loop node's iterations rather than reading the last one. */
 		nodeRuns = null,
 		statuses,
+		events = [],
 		selectedNodeID = $bindable(null)
 	}: {
 		document: Document;
@@ -26,11 +30,25 @@
 		// Node statuses folded from the durable trace plus any live events, so
 		// the canvas has one source rather than two that can disagree.
 		statuses?: Map<string, string>;
+		/** The live feed since the trace was fetched: what is running or waiting now. */
+		events?: ExecutionEvent[];
 		selectedNodeID?: string | null;
 	} = $props();
 
 	const nodeTypes = { workflow: ExecutionCanvasNode };
-	const counts = $derived(edgeItemCounts(document.connections, document.nodes, definitions, nodeRuns));
+	// The editor's own wire, which draws the item count and the running dash
+	// off the overlay; with no canvas actions in context it offers no edits.
+	const edgeTypes = { smoothstep: CanvasEdge, default: CanvasEdge } as unknown as EdgeTypes;
+	// One fold of trace and feed, shared with the editor canvas. The nodes and
+	// wires read it by key through the overlay, so a live event redraws only
+	// what it changed.
+	const views = $derived(runOverlayViews(document, definitions, nodeRuns, events));
+	const overlay = createRunOverlay();
+	setRunOverlay(overlay);
+	$effect(() => {
+		syncRunViews(overlay.nodes, views.nodes);
+		syncRunViews(overlay.edges, views.edges);
+	});
 	const projection = $derived(documentFromCanvas(document, definitions));
 
 	// Svelte Flow needs to own these arrays, but the execution view never writes
@@ -50,12 +68,11 @@
 				selected: node.id === selectedNodeID,
 				// Status is the reason this view exists, so it goes in the name the
 				// node announces rather than only in a badge and a `title`.
-				ariaLabel: `${node.ariaLabel}: ${statusLabel(runStatus)}`,
-				data: { ...node.data, runStatus }
+				ariaLabel: `${node.ariaLabel}: ${runStateLabel(views.nodes.get(node.id) ?? { status: runStatus })}`
 			};
 		});
 		edges = projection.edges.map((edge) => {
-			const count = counts.get(edge.id);
+			const count = views.edges.get(edge.id)?.items;
 			// A source that recorded no output has nothing to count, and that is
 			// not the same as an edge that carried zero items: only the first
 			// gets no label at all. The count itself is the catalog's one item
@@ -65,10 +82,8 @@
 				...edge,
 				deletable: false,
 				selectable: false,
-				animated: false,
-				...(items === null ? {} : { label: items }),
 				// The name the edge announces carries the same count as the label
-				// it draws, from the one message, so the two cannot drift.
+				// the wire draws, from the one message, so the two cannot drift.
 				ariaLabel: `${edge.ariaLabel}${items === null ? '' : `, ${items}`}`
 			};
 		});
@@ -99,6 +114,7 @@
 		bind:nodes
 		bind:edges
 		{nodeTypes}
+		{edgeTypes}
 		fitView
 		fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
 		minZoom={0.3}

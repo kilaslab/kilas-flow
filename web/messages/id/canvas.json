@@ -64,5 +64,23 @@
 	"canvas_menu_pin": "Sematkan data",
 	"canvas_menu_unpin": "Lepas sematan data",
 	"canvas_menu_copy": "Salin",
-	"canvas_menu_delete": "Hapus"
+	"canvas_menu_delete": "Hapus",
+	"canvas_node_pinned": "disematkan",
+	"canvas_run_count": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} run",
+				"countPlural=other": "{count} run"
+			}
+		}
+	],
+	"canvas_run_issue_tolerated": "lanjut setelah terjadi galat",
+	"canvas_run_issue_empty": "tanpa data keluaran"
 }

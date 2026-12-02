@@ -209,24 +209,25 @@ export const TILE: Record<NodeShape, string> = {
 /** Glyph size per silhouette. A hub and an attachment carry a smaller icon. */
 
 /**
- * Selection / validation / run cues for a canvas tile. Shared by the editor and
+ * Selection and validation cues for a canvas tile. Shared by the editor and
  * the replay node so both surfaces paint the same chrome from the same rules.
+ *
+ * Run state is not here: it is drawn by the `data-run-state` rules in app.css
+ * (FEAT-4bvcrb), which override the border through `--run-border` and
+ * widen the selection halo past their ring through `--run-ring-reach`.
  */
 export type NodeChromeState = {
 	selected?: boolean;
 	invalid?: boolean;
-	/** Live or replayed run status when the surface knows one. */
-	runStatus?: string | null;
 };
 
-/** Border colour for the tile given selection, validation, and run state. */
+/** Border colour for the tile given selection and validation; a run state overrides it. */
 export function nodeChromeBorder(state: NodeChromeState): string {
-	// Run state speaks in the state hues (FEAT-r8ph93): running is info,
-	// cancelling and cancelled are warning, never the brand accent.
-	if (state.invalid || state.runStatus === 'failed') return 'var(--kf-run-error)';
-	if (state.runStatus === 'running') return 'var(--kf-run-running)';
-	if (state.runStatus === 'cancelling' || state.runStatus === 'cancelled') return 'var(--kf-run-warning)';
-	if (state.runStatus === 'succeeded') return 'var(--kf-run-success)';
+	return `var(--run-border, ${restingBorder(state)})`;
+}
+
+function restingBorder(state: NodeChromeState): string {
+	if (state.invalid) return 'var(--kf-run-error)';
 	// One selection colour on every tile, whatever its category or brand colour
 	// (BUG-ywbvfa); it follows an embed host's accent through --kf-accent-src.
 	if (state.selected) return 'var(--kf-selection)';
@@ -236,16 +237,12 @@ export function nodeChromeBorder(state: NodeChromeState): string {
 
 /** Elevation and focus ring for the tile. */
 export function nodeChromeShadow(state: NodeChromeState): string {
-	if (state.invalid || state.runStatus === 'failed') {
+	if (state.invalid) {
 		return '0 0 0 2px color-mix(in oklch, var(--kf-run-error) 42%, transparent), 0 2px 8px oklch(0 0 0 / 40%)';
 	}
-	if (state.runStatus === 'running') {
-		return '0 0 0 2px color-mix(in oklch, var(--kf-run-running) 45%, transparent), 0 2px 10px oklch(0 0 0 / 42%)';
-	}
-	if (state.runStatus === 'cancelling' || state.runStatus === 'cancelled') {
-		return '0 0 0 2px color-mix(in oklch, var(--kf-run-warning) 45%, transparent), 0 2px 10px oklch(0 0 0 / 42%)';
-	}
-	if (state.selected) return '0 0 0 2px var(--kf-selection-halo), var(--kf-shadow-1)';
+	// The halo starts where a run ring ends, so selecting a running or failed
+	// node shows both.
+	if (state.selected) return '0 0 0 calc(2px + var(--run-ring-reach, 0px)) var(--kf-selection-halo), var(--kf-shadow-1)';
 	// Soft card lift so nodes read as tiles rather than flat glyphs when zoomed out.
 	return '0 1px 3px oklch(0 0 0 / 38%), 0 0 0 1px oklch(0 0 0 / 14%)';
 }

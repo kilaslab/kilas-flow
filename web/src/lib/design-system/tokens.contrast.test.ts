@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { appTokenSheet } from './app-css';
 import { composite, contrast, deltaEOK } from './color';
-import { ALIAS_PAIRS, HOST_ACCENTS, STATE_PAIRS, TOKEN_PAIRS, type ContrastPair } from './contrast-pairs';
+import { ALIAS_PAIRS, HOST_ACCENTS, RUN_STATE_PAIRS, STATE_PAIRS, TOKEN_PAIRS, type ContrastPair } from './contrast-pairs';
 import { tokenEnv, type Theme, type TokenEnv } from './css-tokens';
 
 // FEAT-p75n7j criterion 2: every token pair in contrast-pairs.ts clears its
@@ -45,6 +45,13 @@ describe('token contrast (FEAT-p75n7j criterion 2)', () => {
 	it.each(THEMES)('every token pair clears its minimum in %s', (theme) => {
 		const env = tokenEnv(sheet, theme);
 		const rows = TOKEN_PAIRS.map((pair) => measure(env, theme, pair));
+		expect(failures(rows)).toBe('');
+	});
+
+	// FEAT-4bvcrb criterion 3: badge against canvas, and the count inside it.
+	it.each(THEMES)('the run-state badges and their counts read on the canvas in %s', (theme) => {
+		const env = tokenEnv(sheet, theme);
+		const rows = RUN_STATE_PAIRS.map((pair) => measure(env, theme, pair));
 		expect(failures(rows)).toBe('');
 	});
 

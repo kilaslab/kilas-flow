@@ -1,5 +1,6 @@
-import type { ExecutionNodeRunResource } from '$lib/api/generated/models';
-import { parseConsole, type ConsoleDetail } from './execution';
+import type { Definition, Document, ExecutionNodeRunResource } from '$lib/api/generated/models';
+import { edgeItemCounts, nodeRunViews, parseConsole, type ConsoleDetail, type NodeRunView } from './execution';
+import type { EdgeRunView } from './run-overlay.svelte';
 
 /** One standardized execution event as it arrives on the live feed. */
 export type ExecutionEvent = {
@@ -199,4 +200,94 @@ export function latestExecutionStatus(events: ExecutionEvent[]): string | null {
 		if (event.type.startsWith('execution.') && event.status) return event.status;
 	}
 	return null;
+}
+
+/** The wait modes that end on their own at a known time (internal/engine/approval.go). */
+const TIMER_WAIT_MODES: Record<string, true> = { interval: true, until: true };
+
+/**
+ * The node-run rows the live feed has delivered that the fetched trace does
+ * not hold yet.
+ *
+ * A `node.completed` or `node.failed` event is published after its row is
+ * durable and carries the same sequence, status and projected output, so it
+ * stands in for the row until the trace is fetched again. A row the trace
+ * already has wins: it is the record, and the event is its announcement.
+ */
+function liveRows(nodeRuns: ExecutionNodeRunResource[] | null | undefined, events: ExecutionEvent[]): ExecutionNodeRunResource[] {
+	const rows = [...(nodeRuns ?? [])];
+	const held = new Set(rows.map((row) => `${row.nodeId}\u0000${row.sequence}`));
+	const announced = new Map<string, ExecutionNodeRunResource>();
+	for (const event of events) {
+		if ((event.type !== 'node.completed' && event.type !== 'node.failed') || !event.nodeId || !event.status || !event.sequence) continue;
+		const key = `${event.nodeId}\u0000${event.sequence}`;
+		if (held.has(key)) continue;
+		announced.set(key, { nodeId: event.nodeId, sequence: event.sequence, attempt: 1, runIndex: 0, status: event.status, output: event.data, startedAt: event.at });
+	}
+	return [...rows, ...announced.values()];
+}
+
+/**
+ * What a canvas shows for a run: one view per node and per connection.
+ *
+ * The fetched trace and the live feed fold into the same picture, so the
+ * editor canvas (events only, then the finished trace) and the replay (trace,
+ * then events) read one function. Counts come from the rows; the feed adds
+ * what no row can say yet — that a node is running, or suspended in a wait and
+ * until when.
+ */
+export function runOverlayViews(
+	document: Pick<Document, 'nodes' | 'connections'>,
+	definitions: Definition[],
+	nodeRuns: ExecutionNodeRunResource[] | null | undefined,
+	events: ExecutionEvent[] = []
+): { nodes: Map<string, NodeRunView>; edges: Map<string, EdgeRunView> } {
+	const rows = liveRows(nodeRuns, events);
+	const nodes = nodeRunViews(document.nodes, definitions, rows);
+
+	// The last thing the feed said about each node, in order: a node that
+	// started again after finishing is running, and one that finished after
+	// waiting is no longer waiting.
+	const live = new Map<string, { status: string; resumeAt?: string }>();
+	for (const event of events) {
+		if (event.type === 'execution.cancelled') {
+			for (const [nodeID, state] of live) {
+				if (state.status === 'waiting' || state.status === 'running') live.set(nodeID, { status: 'cancelled' });
+			}
+			continue;
+		}
+		if (!event.nodeId) continue;
+		if (event.type === 'execution.waiting') {
+			const detail = (event.data ?? {}) as { mode?: unknown; expiresAt?: unknown };
+			const timer = typeof detail.mode === 'string' && TIMER_WAIT_MODES[detail.mode] === true && typeof detail.expiresAt === 'string';
+			live.set(event.nodeId, timer ? { status: 'waiting', resumeAt: detail.expiresAt as string } : { status: 'waiting' });
+			continue;
+		}
+		if (event.type.startsWith('node.') && event.status) live.set(event.nodeId, { status: event.status });
+	}
+	for (const [nodeID, state] of live) {
+		// A finished node's status is the rows' to decide (a pruned tail row
+		// must not unseat the run that has data); the feed only speaks for a
+		// node still in flight, or stopped where it stood.
+		if (state.status !== 'running' && state.status !== 'waiting' && state.status !== 'cancelled') continue;
+		const view = nodes.get(nodeID);
+		if (state.status === 'cancelled' && view && view.status !== 'running' && view.status !== 'waiting') continue;
+		const next: NodeRunView = { ...view, status: state.status };
+		delete next.issue;
+		if (state.resumeAt) next.resumeAt = state.resumeAt;
+		nodes.set(nodeID, next);
+	}
+
+	const edges = new Map<string, EdgeRunView>();
+	const counts = edgeItemCounts(document.connections, document.nodes, definitions, rows);
+	for (const connection of document.connections ?? []) {
+		const items = counts.get(connection.id);
+		const running = connection.kind === 'main' && nodes.get(connection.source.nodeId)?.status === 'running';
+		if (items === undefined && !running) continue;
+		const view: EdgeRunView = {};
+		if (items !== undefined) view.items = items;
+		if (running) view.running = true;
+		edges.set(connection.id, view);
+	}
+	return { nodes, edges };
 }

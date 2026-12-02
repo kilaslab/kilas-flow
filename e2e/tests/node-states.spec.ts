@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
-import { createWorkflow } from '../helpers/seed';
+import { createWorkflow, runWorkflow, waitForExecution } from '../helpers/seed';
 
 // FEAT-ez6xtm: a disabled node looks disabled and can be switched back on, a
 // node has a context menu that reuses the editor's own actions, and a node's
@@ -242,4 +242,86 @@ test('Settings edits the disabled flag, the note and whether it shows in the flo
 	await save(page);
 	const cleared = (await stored(server.baseURL, workflow.id)).nodes.find((candidate: any) => candidate.id === 'off');
 	expect(cleared.settings).toBeUndefined();
+});
+
+// FEAT-4bvcrb and FEAT-ktasef: the run-state language on the replay and, live,
+// on the editor canvas. One workflow serves both: a step that puts out three
+// items, a step that fails, and a step the run never reaches.
+const code = (id: string, name: string, x: number, jsCode: string) => ({ id, name, type: 'kilasflow.jsCode', typeVersion: 1, position: { x, y: 0 }, parameters: { mode: 'runOnceForAllItems', jsCode } });
+const FAILING_DOCUMENT = {
+	schemaVersion: 1,
+	name: 'Run states',
+	nodes: [
+		{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+		code('prepare', 'Prepare', 240, 'return [1, 2, 3].map((n) => ({ json: { n } }))'),
+		code('call', 'Call API', 480, "throw new Error('request failed with status 500')"),
+		code('after', 'After', 720, 'return items')
+	],
+	connections: [
+		{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'prepare', port: 'main' } },
+		{ id: 'c2', kind: 'main', source: { nodeId: 'prepare', port: 'main' }, target: { nodeId: 'call', port: 'main' } },
+		{ id: 'c3', kind: 'main', source: { nodeId: 'call', port: 'main' }, target: { nodeId: 'after', port: 'main' } }
+	],
+	settings: {}
+};
+
+const runState = (scope: Locator, id: string) => scope.locator(`.svelte-flow__node[data-id="${id}"] [data-run-status]`);
+
+/** The colours a run state paints a node with: its border, its ring and its badge. */
+function statePaint(wrapper: Locator): Promise<string[]> {
+	return wrapper.evaluate((element) => {
+		const tile = element.querySelector('.kf-node-tile')!;
+		const badge = element.querySelector('.kf-run-badge');
+		return [getComputedStyle(tile).borderTopColor, getComputedStyle(tile, '::after').outlineColor, badge ? getComputedStyle(badge).backgroundColor : ''].filter(Boolean);
+	});
+}
+
+/** The hue of a computed colour, or null for a grey: the canvas tokens are declared in oklch and computed in it. */
+function hueOf(color: string): number | null {
+	const match = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)/.exec(color);
+	if (!match) throw new Error(`not an oklch colour: ${color}`);
+	return Number(match[2]) < 0.03 ? null : Number(match[3]);
+}
+
+test('a failed replay draws success, error and not-reached three ways, none of them in the accent', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, FAILING_DOCUMENT);
+	const execution = await waitForExecution(server.baseURL, await runWorkflow(server.baseURL, workflow.id));
+	expect(execution.status).toBe('failed');
+
+	await page.goto(`${server.baseURL}/executions/${execution.id}`);
+	const replay = page.locator('[data-testid="execution-canvas"]');
+	await expect(runState(replay, 'prepare')).toHaveAttribute('data-run-state', 'success');
+	await expect(runState(replay, 'call')).toHaveAttribute('data-run-state', 'error');
+	await expect(runState(replay, 'after')).toHaveAttribute('data-run-state', 'skipped');
+
+	// Each state says what it is, not only shows it.
+	await expect(runState(replay, 'prepare').getByRole('img', { name: 'Succeeded, 3 items' })).toBeVisible();
+	await expect(runState(replay, 'prepare').locator('.kf-run-badge-count')).toHaveText('3');
+	await expect(runState(replay, 'call').getByRole('img', { name: 'Failed' })).toBeVisible();
+	await expect(runState(replay, 'after').locator('.kf-run-badge')).toHaveCount(0);
+	await expect(replay.locator('.svelte-flow__edge-label')).toHaveText(['1 item', '3 items']);
+
+	// Three treatments, told apart by shape: a check pill, a square × on a
+	// thick outline, and a dimmed tile with no badge.
+	const shape = (id: string) =>
+		runState(replay, id).evaluate((element) => {
+			const tile = element.querySelector('.kf-node-tile')!;
+			const badge = element.querySelector('.kf-run-badge');
+			return [getComputedStyle(tile, '::after').content === 'none' ? 'no ring' : 'ring', getComputedStyle(tile).opacity, badge ? getComputedStyle(badge).borderTopLeftRadius : 'no badge'].join(' / ');
+		});
+	const shapes = [await shape('prepare'), await shape('call'), await shape('after')];
+	expect(new Set(shapes).size, shapes.join(' | ')).toBe(3);
+
+	// None of it in the turmeric accent (hue 90 to 100): success, error and
+	// the neutral not-reached each speak in a hue of their own.
+	for (const id of ['prepare', 'call', 'after']) {
+		for (const color of await statePaint(runState(replay, id))) {
+			const hue = hueOf(color);
+			if (hue !== null) expect(hue < 85 || hue > 105, `${id} paints ${color}`).toBe(true);
+		}
+	}
+	// A status no longer repaints a port: reached or not, the three Code
+	// nodes keep the one colour their type has.
+	const ports = await replay.locator('.svelte-flow__node:not([data-id="manual"]) .kf-port').evaluateAll((elements) => [...new Set(elements.map((element) => getComputedStyle(element).borderTopColor))]);
+	expect(ports).toHaveLength(1);
 });

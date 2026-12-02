@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { Handle, NodeResizer, NodeToolbar, Position, useNodeConnections, type NodeProps } from '@xyflow/svelte';
 	import Pencil from '@lucide/svelte/icons/pencil';
-	import Pin from '@lucide/svelte/icons/pin';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Power from '@lucide/svelte/icons/power';
 	import PowerOff from '@lucide/svelte/icons/power-off';
@@ -11,6 +10,7 @@
 	import * as m from '$lib/paraglide/messages.js';
 	import type { EditorFlowNode } from '$lib/workflow-editor/document';
 	import { getCanvasActions } from '$lib/workflow-editor/canvas-actions';
+	import { runCaption, runState, runStateIcon } from '$lib/workflow-editor/execution';
 	import {
 		DIAGNOSTIC_SEVERITY_LABELS,
 		diagnosticSummaryLabel,
@@ -36,7 +36,10 @@
 	} from '$lib/workflow-editor/node-visual';
 	import { noteShownInFlow } from '$lib/workflow-editor/node-state';
 	import { portLabel, resolvedPorts } from '$lib/workflow-editor/ports';
+	import { getRunOverlay } from '$lib/workflow-editor/run-overlay.svelte';
 	import { markdownRuns, stickyPalette } from '$lib/workflow-editor/sticky';
+
+	import RunStateDecoration from './run-state-decoration.svelte';
 
 	let { id, data, selected }: NodeProps<EditorFlowNode> = $props();
 
@@ -90,7 +93,13 @@
 	// The note the author asked to see under the node (n8n's "Display note in
 	// flow"); null when the flag is off or the note is empty.
 	const flowNote = $derived(noteShownInFlow(node));
-	const runStatus = $derived(data.runStatus ?? null);
+	// What the run on screen says about this node, read by key from the
+	// overlay the host keeps: a live event wakes this tile only when its own
+	// view changed (see run-overlay.svelte.ts).
+	const overlay = getRunOverlay();
+	const run = $derived(overlay?.nodes.get(id) ?? null);
+	const runVisual = $derived(runState(run));
+	const runNote = $derived(runCaption(run));
 	const annotation = $derived(isAnnotation(data.definition));
 	const palette = $derived(stickyPalette(node.parameters?.color));
 	const runs = $derived(markdownRuns(node.parameters?.content));
@@ -112,7 +121,7 @@
 	// printing over the first one.
 	const attachmentRows = $derived(attachmentLabelRows(attachmentInputs.length));
 
-	const chrome = $derived({ selected: Boolean(selected), invalid, runStatus });
+	const chrome = $derived({ selected: Boolean(selected), invalid });
 	const border = $derived(nodeChromeBorder(chrome));
 	const shadow = $derived(nodeChromeShadow(chrome));
 
@@ -192,7 +201,8 @@
 		data-disabled={node.disabled ? 'true' : undefined}
 		data-pinned={data.pinned ? 'true' : undefined}
 		data-invalid={invalid ? 'true' : undefined}
-		data-run-status={runStatus ?? undefined}
+		data-run-status={run?.status}
+		data-run-state={runVisual ?? undefined}
 	>
 		{#if editable}
 			<NodeToolbar position={Position.Top} offset={8}>
@@ -251,7 +261,7 @@
 			{/if}
 		</div>
 
-		{#if invalid}
+		{#if invalid && !runStateIcon(runVisual)}
 			<!-- The message itself reaches assistive technology through the node's
 			     accessible name, which Svelte Flow owns; this is the visible cue. -->
 			<span
@@ -281,18 +291,7 @@
 			</button>
 		{/if}
 
-		{#if data.pinned}
-			<!-- The document pins this node's output, so a run feeds the pinned
-			     items instead of executing it. One marker is the whole cue; the P
-			     key toggles it. -->
-			<span
-				aria-hidden="true"
-				class="absolute -left-1 -top-1 grid size-4 place-items-center rounded-full border-2 border-background bg-primary text-primary-foreground"
-				title={m.canvas_node_pinned_title()}
-			>
-				<Pin aria-hidden="true" class="size-2.5" strokeWidth={3} />
-			</span>
-		{/if}
+		<RunStateDecoration view={run} pinned={Boolean(data.pinned)} />
 
 		<!-- Name and the one parameter worth reading at a glance. The hub carries its
 		     name inside the tile, so it only needs the subtitle here. Compact band
@@ -306,6 +305,9 @@
 			{/if}
 			{#if subtitle}
 				<p class="truncate pt-0 font-mono text-[0.625rem] leading-tight text-muted-foreground">{subtitle}</p>
+			{/if}
+			{#if runNote}
+				<p class="kf-run-caption" data-run-caption={node.id}>{runNote}</p>
 			{/if}
 			{#if flowNote}
 				<!-- The author's note, as plain text: it is documentation typed into

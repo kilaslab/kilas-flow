@@ -12,8 +12,12 @@ import {
 	formatTimestamp,
 	latestNodeRuns,
 	nodeRunStatus,
+	nodeRunViews,
 	parseConsole,
-	statusAccent,
+	runCaption,
+	runState,
+	runStateIcon,
+	runStateLabel,
 	statusIcon,
 	statusLabel,
 	statusToken,
@@ -417,18 +421,6 @@ describe('the status→token map (FEAT-r8ph93)', () => {
 		expect(statusTone('skipped')).toBe('bg-muted text-muted-foreground border-border');
 	});
 
-	it('paints the canvas in the run-state tokens, never the brand accent', () => {
-		expect(statusAccent('succeeded')).toBe('var(--kf-run-success)');
-		expect(statusAccent('failed')).toBe('var(--kf-run-error)');
-		expect(statusAccent('running')).toBe('var(--kf-run-running)');
-		expect(statusAccent('waiting')).toBe('var(--kf-run-waiting)');
-		expect(statusAccent('cancelled')).toBe('var(--kf-run-warning)');
-		expect(statusAccent('skipped')).toBe('var(--kf-run-disabled)');
-		for (const status of ['succeeded', 'failed', 'running', 'waiting', 'cancelled']) {
-			expect(statusAccent(status), status).not.toContain('primary');
-		}
-	});
-
 	it('pairs a status with a glyph so colour is never the only carrier', () => {
 		for (const status of [
 			'succeeded', 'failed', 'running', 'queued', 'waiting', 'cancelled', 'cancelling', 'skipped', 'pinned', 'draft'
@@ -465,5 +457,104 @@ describe('the Indonesian catalog', () => {
 		expect(formatDuration(null)).toBe('—');
 		expect(formatBytes(undefined)).toBe('ukuran tidak diketahui');
 		expect(formatTimestamp(undefined)).toBe('—');
+	});
+});
+
+// FEAT-4bvcrb: the run-state language both canvases draw from.
+describe('the run-state language (FEAT-4bvcrb)', () => {
+	const set: Definition = {
+		type: 'kilasflow.set',
+		version: 1,
+		displayName: 'Set',
+		category: 'Core',
+		group: ['transform'],
+		source: 'builtin',
+		description: '',
+		inputs: [{ name: 'main', kind: 'main' }],
+		outputs: [{ name: 'main', kind: 'main' }],
+		parameters: [],
+		sharedSettings: []
+	};
+	const node = (id: string, settings?: Node['settings']): Node => ({ id, name: id, type: 'kilasflow.set', typeVersion: 1, position: { x: 0, y: 0 }, settings });
+	const items = (count: number, json: Record<string, unknown> = {}) => Array.from({ length: count }, () => ({ json }));
+
+	it('folds every status onto one of the states, and a run that never happened onto none', () => {
+		expect(runState({ status: 'running' })).toBe('running');
+		expect(runState({ status: 'succeeded' })).toBe('success');
+		expect(runState({ status: 'succeeded', issue: 'tolerated' })).toBe('warning');
+		expect(runState({ status: 'cancelled' })).toBe('warning');
+		expect(runState({ status: 'failed' })).toBe('error');
+		expect(runState({ status: 'waiting' })).toBe('waiting');
+		expect(runState({ status: 'skipped' })).toBe('skipped');
+		// A pinned node never ran: the pin badge is its whole cue.
+		expect(runState({ status: 'pinned' })).toBeNull();
+		expect(runState(null)).toBeNull();
+	});
+
+	it('gives every state that has a badge a glyph of its own', () => {
+		const glyphs = (['running', 'success', 'warning', 'error', 'waiting'] as const).map((state) => runStateIcon(state));
+		expect(new Set(glyphs).size).toBe(5);
+		expect(glyphs).not.toContain(null);
+		expect(runStateIcon('skipped')).toBeNull();
+		expect(runStateIcon(null)).toBeNull();
+	});
+
+	it('counts a node’s items over its ports and its runs, and how often it ran', () => {
+		const views = nodeRunViews([node('loop-body')], [set], [
+			nodeRun({ nodeId: 'loop-body', sequence: 2, runIndex: 0, output: [items(2)] }),
+			nodeRun({ nodeId: 'loop-body', sequence: 4, runIndex: 1, output: [items(3)] }),
+			// A retry replaces its attempt, and a pruned tail row counts nothing.
+			nodeRun({ nodeId: 'loop-body', sequence: 4, runIndex: 1, attempt: 2, output: [items(1)] }),
+			nodeRun({ nodeId: 'loop-body', sequence: 6, status: 'skipped' })
+		]);
+		expect(views.get('loop-body')).toEqual({ status: 'succeeded', items: 3, runs: 2 });
+	});
+
+	it('marks a node that only succeeded by continuing past a failure', () => {
+		const views = nodeRunViews(
+			[node('regular', { onError: 'continueRegularOutput' }), node('branch', { onError: 'continueErrorOutput' }), node('legacy', { continueOnFail: true }), node('strict')],
+			[set],
+			[
+				nodeRun({ nodeId: 'regular', sequence: 1, output: [items(2, { error: { message: 'boom' } })] }),
+				nodeRun({ nodeId: 'branch', sequence: 2, output: [items(1), items(1, { error: { message: 'boom' } })] }),
+				nodeRun({ nodeId: 'legacy', sequence: 3, output: [items(1, { error: 'boom' })] }),
+				// A field named `error` on a node that stops on failure is data.
+				nodeRun({ nodeId: 'strict', sequence: 4, output: [items(1, { error: 'just a field' })] })
+			]
+		);
+		expect(views.get('regular')?.issue).toBe('tolerated');
+		expect(views.get('branch')?.issue).toBe('tolerated');
+		expect(views.get('legacy')?.issue).toBe('tolerated');
+		expect(views.get('strict')?.issue).toBeUndefined();
+		expect(runState(views.get('regular'))).toBe('warning');
+	});
+
+	it('marks a node that put out nothing, but not one that failed or recorded no output', () => {
+		const views = nodeRunViews([node('empty'), node('failed'), node('unrecorded')], [set], [
+			nodeRun({ nodeId: 'empty', sequence: 1, output: [[]] }),
+			nodeRun({ nodeId: 'failed', sequence: 2, status: 'failed', output: [[]] }),
+			nodeRun({ nodeId: 'unrecorded', sequence: 3 })
+		]);
+		expect(views.get('empty')).toEqual({ status: 'succeeded', items: 0, runs: 1, issue: 'empty' });
+		expect(views.get('failed')?.issue).toBeUndefined();
+		expect(views.get('unrecorded')).toEqual({ status: 'succeeded', runs: 1 });
+	});
+
+	it('says the state in words, with the count, the runs and the resume time', () => {
+		expect(runStateLabel({ status: 'succeeded', items: 3, runs: 2 })).toBe('Succeeded, 3 items, 2 runs');
+		expect(runStateLabel({ status: 'succeeded', items: 1, runs: 1 })).toBe('Succeeded, 1 item');
+		expect(runStateLabel({ status: 'succeeded', items: 0, issue: 'empty' })).toBe('Succeeded, no output data');
+		expect(runStateLabel({ status: 'succeeded', items: 2, issue: 'tolerated' })).toBe('Succeeded, continued past an error, 2 items');
+		expect(runStateLabel({ status: 'failed' })).toBe('Failed');
+		expect(runStateLabel({ status: 'waiting', resumeAt: '2026-09-05T01:00:00Z' })).toMatch(/^Waiting, Resumes at /);
+	});
+
+	it('captions a loop body with its run count and a timer wait with when it resumes', () => {
+		expect(runCaption({ status: 'succeeded', runs: 3 })).toBe('3 runs');
+		expect(runCaption({ status: 'succeeded', runs: 1 })).toBeNull();
+		expect(runCaption({ status: 'waiting', resumeAt: '2026-09-05T01:00:00Z' })).toMatch(/^Resumes at /);
+		// An approval or webhook wait has no time to name.
+		expect(runCaption({ status: 'waiting' })).toBeNull();
+		expect(runCaption(null)).toBeNull();
 	});
 });

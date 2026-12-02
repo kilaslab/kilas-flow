@@ -378,7 +378,7 @@
 				{#if version.isPending}
 					<p aria-live="polite" class="grid h-full place-items-center text-sm text-muted-foreground">{m.executions_loading_graph()}</p>
 				{:else if version.data && nodeTypes.data}
-					<ExecutionCanvas document={version.data.document} definitions={nodeTypes.data} {runs} nodeRuns={execution.data?.nodeRuns} statuses={nodeStatuses} bind:selectedNodeID />
+					<ExecutionCanvas document={version.data.document} definitions={nodeTypes.data} {runs} nodeRuns={execution.data?.nodeRuns} statuses={nodeStatuses} events={live.events} bind:selectedNodeID />
 				{:else if version.isError || nodeTypes.isError}
 					<div class="grid h-full place-items-center p-6 text-center">
 						<div class="max-w-sm">
