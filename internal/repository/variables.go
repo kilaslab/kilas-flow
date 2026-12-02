@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/schema"
 
+	"github.com/kilaslab/kilas-flow/internal/fielderr"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -92,20 +93,28 @@ func variableFromModel(model variableModel) Variable {
 
 // ValidateVariable checks a key and value the way the store will, so the API
 // can answer a field-level 422 before writing anything.
+//
+// Each refusal names the field it is about ("key", "value") and starts with
+// that field's label, so the settings form can put it under the right input.
 func ValidateVariable(key, value string) error {
 	switch {
 	case key == "":
-		return fmt.Errorf("%w: key is required", ErrVariableInvalid)
+		return invalidVariable("key", "Key is required.")
 	case len(key) > VariableKeyMaxLength:
-		return fmt.Errorf("%w: key is longer than %d characters", ErrVariableInvalid, VariableKeyMaxLength)
+		return invalidVariable("key", "Key is longer than %d characters.", VariableKeyMaxLength)
 	case !variableKey.MatchString(key):
-		return fmt.Errorf("%w: key must start with a letter or underscore and contain only letters, digits and underscores", ErrVariableInvalid)
+		return invalidVariable("key", "Key must start with a letter or underscore and contain only letters, digits and underscores.")
 	case !utf8.ValidString(value):
-		return fmt.Errorf("%w: value is not valid UTF-8", ErrVariableInvalid)
+		return invalidVariable("value", "Value is not valid UTF-8 text.")
 	case len(value) > VariableValueMaxLength:
-		return fmt.Errorf("%w: value is longer than %d bytes", ErrVariableInvalid, VariableValueMaxLength)
+		return invalidVariable("value", "Value is longer than %d bytes.", VariableValueMaxLength)
 	}
 	return nil
+}
+
+// invalidVariable is an ErrVariableInvalid that also carries its field.
+func invalidVariable(field, format string, args ...any) error {
+	return fmt.Errorf("%w: %w", ErrVariableInvalid, fielderr.New(field, format, args...))
 }
 
 // ListVariables returns every variable in the tenant, ordered by key.

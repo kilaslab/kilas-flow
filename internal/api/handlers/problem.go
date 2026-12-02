@@ -2,13 +2,16 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"net/http"
 	"reflect"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
+	"github.com/kilaslab/kilas-flow/internal/fielderr"
 )
 
 // serverProblem logs the cause of an internal failure and answers with the
@@ -47,6 +50,35 @@ func unavailableProblem(ctx context.Context, detail string, err error) error {
 		slog.String("error", err.Error()),
 	)
 	return huma.Error503ServiceUnavailable(detail)
+}
+
+// fieldProblem refuses one field of the request body.
+//
+// The sentence is both the detail and the one entry of errors[], whose location
+// is the field's path in the notation huma's own validator uses ("body.cron"),
+// so a form places a handler's refusal on its field exactly the way it places a
+// schema failure. A client that reads only the detail (the CLI envelope, an MCP
+// tool result) loses nothing, and no value is echoed: on a secret-bearing
+// operation the value could be the secret.
+func fieldProblem(status int, field, message string) error {
+	return &huma.ErrorModel{
+		Status: status,
+		Title:  http.StatusText(status),
+		Detail: message,
+		Errors: []*huma.ErrorDetail{{Message: message, Location: "body." + field}},
+	}
+}
+
+// invalidProblem is the 422 for a request this process refused. A refusal that
+// names its field (a fielderr.Error anywhere in the chain) is located on it;
+// any other keeps the plain 422 it always had, with detail as the caller's
+// sentence where the handler has a better one than err's own text.
+func invalidProblem(err error, detail string) error {
+	var failure *fielderr.Error
+	if errors.As(err, &failure) {
+		return fieldProblem(http.StatusUnprocessableEntity, failure.Field, failure.Message)
+	}
+	return huma.Error422UnprocessableEntity(detail)
 }
 
 // SensitiveBodyKey is the operation Metadata key that marks a request body as

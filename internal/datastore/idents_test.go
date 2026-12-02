@@ -1,12 +1,14 @@
 package datastore
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"gorm.io/gorm/schema"
 
 	"github.com/kilaslab/kilas-flow/internal/config"
+	"github.com/kilaslab/kilas-flow/internal/fielderr"
 )
 
 // The reserved words refuse every case permutation, and the error names the
@@ -48,25 +50,53 @@ func TestInvalidColumnNamesAreRefusedBeforeAnySQL(t *testing.T) {
 	t.Parallel()
 
 	long := strings.Repeat("a", 64)
+	// field is where the refusal belongs in a request that carries the list,
+	// and says is what the sentence must tell the person who typed the name.
 	cases := []struct {
-		name string
-		cols []ColumnInput
+		name  string
+		cols  []ColumnInput
+		field string
+		says  string
 	}{
-		{"embedded double quote", []ColumnInput{{Name: `a"b`, Type: "string"}}},
-		{"leading digit", []ColumnInput{{Name: "1abc", Type: "string"}}},
-		{"leading underscore", []ColumnInput{{Name: "_abc", Type: "string"}}},
-		{"empty", []ColumnInput{{Name: "", Type: "string"}}},
-		{"with space", []ColumnInput{{Name: "a b", Type: "string"}}},
-		{"with dash", []ColumnInput{{Name: "a-b", Type: "string"}}},
-		{"past 63 bytes", []ColumnInput{{Name: long, Type: "string"}}},
-		{"differing only in case", []ColumnInput{{Name: "Title", Type: "string"}, {Name: "TITLE", Type: "number"}}},
-		{"reserved id", []ColumnInput{{Name: "id", Type: "string"}}},
-		{"unknown type", []ColumnInput{{Name: "ok", Type: "object"}}},
-		{"empty type", []ColumnInput{{Name: "ok", Type: ""}}},
+		{"embedded double quote", []ColumnInput{{Name: `a"b`, Type: "string"}}, "columns[0].name", "Start with a letter"},
+		{"leading digit", []ColumnInput{{Name: "1abc", Type: "string"}}, "columns[0].name", "Start with a letter"},
+		{"leading underscore", []ColumnInput{{Name: "_abc", Type: "string"}}, "columns[0].name", "Start with a letter"},
+		{"empty", []ColumnInput{{Name: "", Type: "string"}}, "columns[0].name", "Start with a letter"},
+		{"with space", []ColumnInput{{Name: "a b", Type: "string"}}, "columns[0].name", "letters, digits and underscores"},
+		{"with dash", []ColumnInput{{Name: "a-b", Type: "string"}}, "columns[0].name", "letters, digits and underscores"},
+		{"past 63 bytes", []ColumnInput{{Name: long, Type: "string"}}, "columns[0].name", "up to 63 characters"},
+		{"differing only in case", []ColumnInput{{Name: "Title", Type: "string"}, {Name: "TITLE", Type: "number"}}, "columns[1].name", "upper and lower case"},
+		// An exact repeat is not a clash of case, and used to be reported as one.
+		{"repeated exactly", []ColumnInput{{Name: "email", Type: "string"}, {Name: "email", Type: "string"}}, "columns[1].name", "already used in this table"},
+		{"reserved id", []ColumnInput{{Name: "id", Type: "string"}}, "columns[0].name", "is reserved"},
+		{"unknown type", []ColumnInput{{Name: "ok", Type: "object"}}, "columns[0].type", "string, number, boolean or date"},
+		{"empty type", []ColumnInput{{Name: "ok", Type: ""}}, "columns[0].type", "string, number, boolean or date"},
 	}
 	for _, c := range cases {
-		if _, err := normalizeColumns(c.cols); err == nil {
+		_, err := normalizeColumns(c.cols)
+		if err == nil {
 			t.Errorf("%s: normalizeColumns = nil, want refusal", c.name)
+			continue
+		}
+		var failure *fielderr.Error
+		if !errors.As(err, &failure) {
+			t.Errorf("%s: refusal %q names no field", c.name, err)
+			continue
+		}
+		if failure.Field != c.field {
+			t.Errorf("%s: field = %q, want %q", c.name, failure.Field, c.field)
+		}
+		if !strings.Contains(failure.Message, c.says) {
+			t.Errorf("%s: message %q does not say %q", c.name, failure.Message, c.says)
+		}
+		// A pattern is the rule as the engine reads it, not as a person does.
+		if strings.ContainsAny(failure.Message, "^$[]") || strings.Contains(failure.Message, "datastore:") {
+			t.Errorf("%s: message %q shows a pattern or a package prefix", c.name, failure.Message)
+		}
+		// A request that carries one column calls its fields "name" and "type".
+		single := columnRequestError(err).(*fielderr.Error).Field
+		if want := c.field[strings.LastIndex(c.field, ".")+1:]; single != want {
+			t.Errorf("%s: one-column field = %q, want %q", c.name, single, want)
 		}
 	}
 

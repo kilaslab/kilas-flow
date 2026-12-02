@@ -3,7 +3,9 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -183,16 +185,39 @@ func (handler *Schedules) Delete(ctx context.Context, input *schedulePathInput) 
 // leave a stale row that fires the moment it is reactivated.
 func (handler *Schedules) nextRun(expression string, active bool) (*time.Time, error) {
 	if err := scheduler.Validate(expression); err != nil {
-		return nil, huma.Error422UnprocessableEntity(err.Error())
+		return nil, cronProblem(expression, err)
 	}
 	if !active {
 		return nil, nil
 	}
 	next, err := scheduler.Next(expression, time.Now().UTC())
 	if err != nil {
-		return nil, huma.Error422UnprocessableEntity(err.Error())
+		return nil, cronProblem(expression, err)
 	}
 	return &next, nil
+}
+
+// cronProblem refuses a cron expression on the cron field, in words.
+//
+// The parser's own text is written for whoever reads a log: "expected 5 to 6
+// fields, found 4: [every day at 9]" prints a Go slice at a person who typed a
+// sentence. The two refusals a person actually meets get their own wording —
+// the wrong number of fields, and an expression that never comes due — and
+// every other one keeps the parser's reason behind the field's label, because
+// that reason names the value that is out of range.
+func cronProblem(expression string, err error) error {
+	const fields = "Cron expression needs 5 fields (minute, hour, day of month, month, day of week), or 6 with seconds first"
+	if errors.Is(err, scheduler.ErrNeverFires) {
+		return fieldProblem(http.StatusUnprocessableEntity, "cron",
+			"Cron expression never comes due: no date matches it, such as the 31st of February. Change the day or the month.")
+	}
+	if count := scheduler.FieldCount(expression); count == 0 {
+		return fieldProblem(http.StatusUnprocessableEntity, "cron", fields+".")
+	} else if count < 5 || count > 6 {
+		return fieldProblem(http.StatusUnprocessableEntity, "cron", fmt.Sprintf("%s. This one has %d.", fields, count))
+	}
+	reason := strings.TrimPrefix(err.Error(), "invalid cron expression: ")
+	return fieldProblem(http.StatusUnprocessableEntity, "cron", fmt.Sprintf("Cron expression is not valid: %s.", reason))
 }
 
 func (handler *Schedules) problem(ctx context.Context, err error) error {
@@ -206,7 +231,7 @@ func (handler *Schedules) problem(ctx context.Context, err error) error {
 	if internalFailure(err) {
 		return serverProblem(ctx, "schedule operation failed", err)
 	}
-	return huma.Error422UnprocessableEntity(err.Error())
+	return invalidProblem(err, err.Error())
 }
 
 func scheduleResource(schedule repository.Schedule) ScheduleResource {

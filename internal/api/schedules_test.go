@@ -3,6 +3,7 @@ package api_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -25,6 +26,48 @@ func TestCreatingAScheduleWithAnImpossibleCronIsRefused(t *testing.T) {
 		})
 		if recorder.Code != http.StatusUnprocessableEntity {
 			t.Errorf("active=%v: status = %d, want 422 (body: %s)", active, recorder.Code, recorder.Body)
+		}
+	}
+}
+
+// A refused cron expression is the cron field's problem and is worded for the
+// person who typed it (FEAT-tjcr13): the schedule form puts errors[].location
+// on its field, and the parser's own text — "expected 5 to 6 fields, found 4:
+// [every day at 9]" — prints a Go slice at someone who wrote a sentence.
+func TestARefusedCronIsLocatedOnTheCronFieldInWords(t *testing.T) {
+	server, keys := newAuthenticatedAPI(t, "acme")
+	workflowID := server.createWorkflowAs(t, keys["acme"], "Worded schedule")
+
+	for _, testCase := range []struct {
+		cron string
+		says string
+	}{
+		{"every day at 9", "needs 5 fields (minute, hour, day of month, month, day of week), or 6 with seconds first. This one has 4."},
+		// The zone prefix is not a field, so it is not counted as one.
+		{"TZ=Asia/Jakarta 0 9 * *", "This one has 4."},
+		{"0 0 31 2 *", "never comes due"},
+		{"0 99 * * *", "Cron expression is not valid: end of range (99) above maximum (23)"},
+	} {
+		recorder := server.call(t, http.MethodPost, "/api/v1/schedules", keys["acme"], map[string]any{
+			"workflowId": workflowID, "nodeId": "manual", "cron": testCase.cron, "active": true,
+		})
+		if recorder.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("%q: status = %d, want 422 (body: %s)", testCase.cron, recorder.Code, recorder.Body)
+		}
+		problem := decodeProblem(t, recorder)
+		if len(problem.Errors) != 1 || problem.Errors[0].Location != "body.cron" {
+			t.Fatalf("%q: errors = %+v, want one located at body.cron", testCase.cron, problem.Errors)
+		}
+		// The detail is the same sentence, so a client that reads only the
+		// headline (the CLI envelope, an MCP tool result) is told as much.
+		if problem.Errors[0].Message != problem.Detail {
+			t.Errorf("%q: errors[0].message = %q, detail = %q, want one sentence", testCase.cron, problem.Errors[0].Message, problem.Detail)
+		}
+		if !strings.HasPrefix(problem.Detail, "Cron expression ") || !strings.Contains(problem.Detail, testCase.says) {
+			t.Errorf("%q: detail = %q, want the field's label and %q", testCase.cron, problem.Detail, testCase.says)
+		}
+		if strings.Contains(problem.Detail, "[") {
+			t.Errorf("%q: detail %q prints the parser's field list", testCase.cron, problem.Detail)
 		}
 	}
 }

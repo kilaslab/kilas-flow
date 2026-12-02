@@ -129,8 +129,14 @@ func TestADuplicateDatastoreNameIsAConflictNamingTheTableInTheWay(t *testing.T) 
 		if recorder.Code != http.StatusConflict {
 			t.Fatalf("creating %q = %d, want 409 (body: %s)", name, recorder.Code, recorder.Body)
 		}
-		if got := decodeProblem(t, recorder).Detail; got != want {
+		problem := decodeProblem(t, recorder)
+		if got := problem.Detail; got != want {
 			t.Errorf("creating %q: detail = %q, want %q", name, got, want)
+		}
+		// The dialog puts the refusal under its Name input, which it finds
+		// by this location.
+		if len(problem.Errors) != 1 || problem.Errors[0].Location != "body.name" {
+			t.Errorf("creating %q: errors = %+v, want one located at body.name", name, problem.Errors)
 		}
 	}
 
@@ -353,6 +359,46 @@ func TestRowValidationNamesTheColumn(t *testing.T) {
 	}
 	if !strings.Contains(recorder.Body.String(), "nope") {
 		t.Fatalf("refusal %q does not name the column", recorder.Body)
+	}
+
+	// A refused column name belongs to the Add column and rename dialogs' Name
+	// field, and reads as a sentence: the two the audit quoted were a pattern
+	// ("want 1-63 bytes matching ^[a-zA-Z]…") and an exact repeat described as
+	// "differing only in case" (FEAT-tjcr13).
+	columns := "/api/v1/datastores/" + created.ID + "/columns"
+	for _, testCase := range []struct {
+		name   string
+		method string
+		path   string
+		body   map[string]any
+		field  string
+		says   string
+	}{
+		{"a space", http.MethodPost, columns, map[string]any{"name": "full name", "type": "string"}, "body.name", "Start with a letter, then use only letters, digits and underscores"},
+		{"an exact repeat", http.MethodPost, columns, map[string]any{"name": "title", "type": "string"}, "body.name", "already used in this table"},
+		{"a clash of case", http.MethodPost, columns, map[string]any{"name": "Title", "type": "string"}, "body.name", "upper and lower case"},
+		{"a reserved word", http.MethodPost, columns, map[string]any{"name": "createdAt", "type": "string"}, "body.name", "is reserved"},
+		{"an unknown type", http.MethodPost, columns, map[string]any{"name": "score", "type": "object"}, "body.type", "string, number, boolean or date"},
+		{"a rename to a space", http.MethodPut, columns + "/title", map[string]any{"name": "the title"}, "body.name", "Start with a letter"},
+		{"a column in a new table", http.MethodPost, "/api/v1/datastores",
+			map[string]any{"name": "Fresh", "columns": []map[string]any{{"name": "ok", "type": "string"}, {"name": "not ok", "type": "string"}}},
+			"body.columns[1].name", "Start with a letter"},
+	} {
+		recorder := doJSON(t, handler, testCase.method, testCase.path, testCase.body)
+		if recorder.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("%s: status = %d, want 422 (body: %s)", testCase.name, recorder.Code, recorder.Body)
+		}
+		problem := decodeProblem(t, recorder)
+		if len(problem.Errors) != 1 || problem.Errors[0].Location != testCase.field {
+			t.Fatalf("%s: errors = %+v, want one located at %s", testCase.name, problem.Errors, testCase.field)
+		}
+		if !strings.HasPrefix(problem.Detail, "Column ") || !strings.Contains(problem.Detail, testCase.says) || problem.Errors[0].Message != problem.Detail {
+			t.Errorf("%s: detail = %q, errors[0].message = %q, want one sentence that starts with the label and says %q",
+				testCase.name, problem.Detail, problem.Errors[0].Message, testCase.says)
+		}
+		if strings.Contains(problem.Detail, "^") || strings.Contains(problem.Detail, "datastore:") {
+			t.Errorf("%s: detail %q shows a pattern or a package prefix", testCase.name, problem.Detail)
+		}
 	}
 }
 
