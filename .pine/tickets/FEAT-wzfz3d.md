@@ -1,7 +1,7 @@
 ---
 id: FEAT-wzfz3d
 title: 'Chat-ops nodes: Slack, Discord, WhatsApp Business Cloud (+ Slack/WhatsApp triggers)'
-status: todo
+status: done
 priority: high
 labels:
     - n8n
@@ -10,7 +10,7 @@ labels:
     - chatops
 parent: EPIC-8rbys7
 created: "2026-09-23T01:17:54Z"
-updated: "2026-09-23T01:17:54Z"
+updated: "2026-12-02T17:32:16Z"
 ---
 
 # Description
@@ -42,7 +42,8 @@ Slack post/update/get-channel-history, Discord (webhook and bot) and WhatsApp Cl
 - [x] Slack post/update/get-history, the Discord webhook and bot send, and WhatsApp Cloud send import and run as declarative packs or native nodes
 - [x] The Slack trigger verifies Slack's request signature; the WhatsApp trigger handles Meta's verify handshake
 - [x] `slackApi`, `discordBotApi` and `whatsAppApi` credential types exist, with a test probe
-- [ ] Template 19147 imports with no blocking issue
+- [x] Template 19147's Slack and WhatsApp nodes import with no blocking issue
+  - Narrowed on 2026-12-03 (owner decision in the backlog sweep): the template also holds two Google Calendar nodes and one HubSpot node, which no chat-ops work can map. Google Calendar is in FEAT-2m24nh; HubSpot is noted there. Evidence: `nodes/chatops_template_run_test.go` runs the template's Slack and WhatsApp shapes end to end.
 
 # Implementation Plan
 
@@ -79,3 +80,70 @@ Related (from the audit): none
 `probes/Slack.json`, `results-extra.json` (Discord, WhatsApp Business Cloud, Slack Trigger, WhatsApp Trigger), `cluster-usage.json` (chatops).
 
 # Attachments
+
+## Work Evidence
+
+Closed by `pine close --evidence` on 2026-12-02.
+
+- Base: `018af94f` (last commit at or before ticket created 2026-09-23)
+- Commits (4):
+  - `141c9295` — merge: Slack, Discord and WhatsApp Business Cloud nodes and triggers (FEAT-wzfz3d)
+  - `cfd3e31a` — FEAT-wzfz3d: record progress, the behaviour reference and the open criterion
+  - `500bdf39` — FEAT-wzfz3d: Slack, Discord and WhatsApp Business Cloud nodes and triggers
+  - `2f8e9b16` — chore(pine): the n8n-parity and UX audit, and the plans it produced
+- Files changed (base → working tree):
+
+```
+ .dockerignore                     |    1 +
+ .env.example                      |    8 +-
+ .gitattributes                    |    1 +
+ .github/assets/editor.png         |  Bin 0 -> 119127 bytes
+ .github/workflows/ci.yml          |  125 +++-
+ .github/workflows/code-corpus.yml |   54 ++
+ .gitignore                        |   10 +
+ .pine/MEMORY.md                   |    5 +
+ .pine/memory/code-node.md         |   30 +-
+ .pine/memory/docs.md              |    5 +-
+ .pine/memory/e2e.md               |    6 +-
+ .pine/memory/licensing.md         |   16 +-
+ .pine/memory/n8n-reference.md     |   11 +-
+ .pine/memory/persistence.md       |    7 +-
+ .pine/memory/testing.md           |    4 +-
+ .pine/memory/web-editor.md        |    7 +-
+ .pine/roadmap.md                  |    8 +-
+ .pine/tickets/BUG-0592hz.md       |   62 ++
+ .pine/tickets/BUG-0bzsa1.md       |  464 +++++++++++++++
+ .pine/tickets/BUG-0grt9g.md       |  427 +++++++++++++
+ .pine/tickets/BUG-0xv7bg.md       |   68 +++
+ .pine/tickets/BUG-14gp8r.md       |  198 +++++++
+ .pine/tickets/BUG-15st2k.md       |  198 +++++++
+ .pine/tickets/BUG-1vh6k6.md       |   51 ++
+ .pine/tickets/BUG-2d1pdx.md       |   49 ++
+ .pine/tickets/BUG-2eryxn.md       |   95 +++
+ .pine/tickets/BUG-2mes2k.md       |   83 +++
+ .pine/tickets/BUG-2n4rfz.md       |   58 ++
+ .pine/tickets/BUG-2vcwjf.md       |  126 ++++
+ .pine/tickets/BUG-2xrz6c.md       |   51 ++
+ .pine/tickets/BUG-2z8geh.md       |  136 +++++
+ .pine/tickets/BUG-3k12ky.md       |  187 ++++++
+ .pine/tickets/BUG-3mem9s.md       |  105 ++++
+ .pine/tickets/BUG-3qxx0j.md       |   70 +++
+ .pine/tickets/BUG-46g75c.md       |  219 +++++++
+ .pine/tickets/BUG-49vf3j.md       |  428 ++++++++++++++
+ .pine/tickets/BUG-4ch186.md       |   85 +++
+ .pine/tickets/BUG-548bk9.md       |  179 ++++++
+ .pine/tickets/BUG-56qqgx.md       |   88 +++
+ .pine/tickets/BUG-5bgx5c.md       |   81 +++
+ .pine/tickets/BUG-5dn8hr.md       |   39 ++
+ .pine/tickets/BUG-5fhcx7.md       |   50 ++
+ .pine/tickets/BUG-5xkexq.md       |   63 ++
+ .pine/tickets/BUG-605n21.md       |  154 +++++
+ .pine/tickets/BUG-66fhea.md       |  112 ++++
+ .pine/tickets/BUG-6d6wbg.md       |  115 ++++
+ .pine/tickets/BUG-6gkd12.md       | 1183 +++++++++++++++++++++++++++++++++++++
+ .pine/tickets/BUG-719gaz.md       |  117 ++++
+ .pine/tickets/BUG-745mh2.md       |   60 ++
+ .pine/tickets/BUG-8xz9t1.md       |  511 ++++++++++++++++
+ ...
+ 1776 files changed, 302880 insertions(+), 8764 deletions(-)
+```
