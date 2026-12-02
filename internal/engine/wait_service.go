@@ -659,7 +659,7 @@ func (service *Service) persistTraceRow(ctx context.Context, tenant repository.T
 	startedAt, finishedAt := service.runTimes(run)
 	if _, err := service.executions.CreateNodeRun(ctx, tenant, execution.NodeRun{
 		TenantID: record.TenantID, ExecutionID: record.ID, NodeID: run.NodeID, Attempt: attemptOf(run), RunIndex: run.RunIndex, Sequence: sequence,
-		Status: status, Input: input, Output: output, Error: errorPayload, Response: run.Response, Console: run.Console, StartedAt: startedAt, FinishedAt: finishedAt, LeaseOwner: record.LeaseOwner,
+		Status: status, Input: input, Output: output, Error: errorPayload, Response: run.Response, Console: run.Console, AILog: run.AILog, StartedAt: startedAt, FinishedAt: finishedAt, LeaseOwner: record.LeaseOwner,
 	}); err != nil {
 		return fmt.Errorf("persist node %q run: %w", run.NodeID, err)
 	}

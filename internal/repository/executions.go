@@ -1242,6 +1242,14 @@ func nodeRunModel(tenant TenantScope, nodeRun execution.NodeRun) (executionNodeR
 			return executionNodeRunModel{}, fmt.Errorf("node run console: %w", err)
 		}
 	}
+	// The call log likewise: NULL for a node that called no model.
+	var aiLog []byte
+	if len(nodeRun.AILog) > 0 {
+		aiLog, err = payload(nodeRun.AILog)
+		if err != nil {
+			return executionNodeRunModel{}, fmt.Errorf("node run AI log: %w", err)
+		}
+	}
 	return executionNodeRunModel{
 		ID:          nodeRun.ID,
 		TenantID:    tenant.ID,
@@ -1256,6 +1264,7 @@ func nodeRunModel(tenant TenantScope, nodeRun execution.NodeRun) (executionNodeR
 		Error:       errorPayload,
 		Response:    response,
 		Console:     console,
+		AILog:       aiLog,
 		StartedAt:   nodeRun.StartedAt,
 		FinishedAt:  nodeRun.FinishedAt,
 	}, nil
@@ -1587,6 +1596,7 @@ func nodeRunFromModel(model executionNodeRunModel) execution.NodeRun {
 		Error:       append(json.RawMessage(nil), model.Error...),
 		Response:    append(json.RawMessage(nil), model.Response...),
 		Console:     append(json.RawMessage(nil), model.Console...),
+		AILog:       append(json.RawMessage(nil), model.AILog...),
 		StartedAt:   model.StartedAt,
 		FinishedAt:  model.FinishedAt,
 	}

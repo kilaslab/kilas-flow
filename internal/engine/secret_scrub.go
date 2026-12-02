@@ -64,6 +64,11 @@ func (resolver recordingResolver) ResolveCredential(ctx context.Context, credent
 	return credential, err
 }
 
+// scrubText returns text with the secret values collected so far withheld.
+func (secrets *resolvedSecrets) scrubText(text string) string {
+	return credentials.ScrubText(text, secrets.snapshot())
+}
+
 // scrub returns err with the collected secret values withheld from its text,
 // or err itself when nothing was resolved.
 func (secrets *resolvedSecrets) scrub(err error) error {

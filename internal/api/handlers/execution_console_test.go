@@ -16,7 +16,10 @@ func TestTheNodeRunResourceExposesWhatTheNodePrinted(t *testing.T) {
 		ID: "exec-console", WorkflowID: "wf-1", WorkflowVersionID: "wfv-1",
 		Status: execution.StatusSucceeded, Trigger: execution.TriggerManual,
 		NodeRuns: []execution.NodeRun{
-			{NodeID: "code", Attempt: 1, Sequence: 1, Status: execution.StatusSucceeded, Console: console},
+			{NodeID: "code", Attempt: 1, Sequence: 1, Status: execution.StatusSucceeded, Console: console, AILog: json.RawMessage(`{"entries":[` +
+				`{"id":"a-1","kind":"model","name":"gpt-test","item":0,"status":"completed","startedAt":"2026-12-03T10:00:00Z","durationMs":12,"messages":[{"role":"user","content":"hi","truncated":{"content":90000}}],"response":{"role":"assistant","content":"hello"},"usage":{"promptTokens":3,"completionTokens":2,"totalTokens":5},"finishReason":"stop"},` +
+				`{"id":"a-2","parentId":"a-1","kind":"tool","name":"fetch","source":"Fetch","item":0,"status":"failed","startedAt":"2026-12-03T10:00:01Z","input":{"q":"x","password":"hunter2"},"error":"refused"}` +
+				`],"droppedEntries":4}`)},
 			{NodeID: "set", Attempt: 1, Sequence: 2, Status: execution.StatusSucceeded},
 		},
 	})
@@ -58,5 +61,30 @@ func TestTheNodeRunResourceExposesWhatTheNodePrinted(t *testing.T) {
 
 	if silent, ok := body.NodeRuns[1]["console"]; ok {
 		t.Errorf("set run console = %s, want the field absent: it printed nothing", silent)
+	}
+
+	// The same run's call log is served under `aiLog`, typed, and redacted on
+	// the way out like the rest of the run.
+	var log AICallLog
+	if err := json.Unmarshal(body.NodeRuns[0]["aiLog"], &log); err != nil {
+		t.Fatalf("aiLog %s is not a call log: %v", body.NodeRuns[0]["aiLog"], err)
+	}
+	if len(log.Entries) != 2 || log.DroppedEntries != 4 {
+		t.Fatalf("aiLog = %+v, want both calls and the dropped count", log)
+	}
+	model, tool := log.Entries[0], log.Entries[1]
+	if model.Kind != "model" || model.Name != "gpt-test" || model.DurationMs == nil || *model.DurationMs != 12 || model.FinishReason != "stop" ||
+		model.Usage == nil || model.Usage.TotalTokens != 5 || model.Response == nil || model.Response.Content != "hello" ||
+		len(model.Messages) != 1 || model.Messages[0].Truncated["content"] != 90000 {
+		t.Errorf("model call = %+v, want its messages, truncation marker, response, usage, finish reason and duration", model)
+	}
+	if tool.ParentID != "a-1" || tool.Source != "Fetch" || tool.Status != "failed" || tool.Error != "refused" {
+		t.Errorf("tool call = %+v, want it under the model call with its error", tool)
+	}
+	if string(tool.Input) != `{"password":"[redacted]","q":"x"}` {
+		t.Errorf("tool input = %s, want the value under a credential key withheld", tool.Input)
+	}
+	if silent, ok := body.NodeRuns[1]["aiLog"]; ok {
+		t.Errorf("set run aiLog = %s, want the field absent: it called no model", silent)
 	}
 }

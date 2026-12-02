@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -102,8 +103,101 @@ func TestConsoleLinesAreKeptWithTheNodeRun(t *testing.T) {
 			if run.Console != nil {
 				t.Errorf("%s console = %s, want nil: the node printed nothing", run.NodeID, run.Console)
 			}
+			if run.AILog != nil {
+				t.Errorf("%s AI log = %s, want nil: the node called no model", run.NodeID, run.AILog)
+			}
 		}
 	})
+
+	// The call log an AI node's events carry is captured the same way and by
+	// the same wrapper, so its cases sit with the console's.
+	t.Run("the calls an AI node publishes are folded into its run, each attempt keeping its own", func(t *testing.T) {
+		attempt := 0
+		executors := consoleExecutors(t, func(request engine.Request, nodeID string) error {
+			attempt++
+			id := "call-" + string(rune('0'+attempt))
+			emitCall(t, request, nodeID, ai.EventModelStarted, ai.CallEntry{ID: id, Kind: ai.CallModel, Name: "m", Status: ai.CallRunning,
+				Messages: []ai.CallMessage{{Role: ai.RoleUser, Content: "hello"}}})
+			if attempt == 1 {
+				emitCall(t, request, nodeID, ai.EventAgentFailed, ai.CallEntry{ID: id, Kind: ai.CallModel, Name: "m", Status: ai.CallFailed, Error: "the provider said no"})
+				return errors.New("the provider said no")
+			}
+			emitCall(t, request, nodeID, ai.EventModelCompleted, ai.CallEntry{ID: id, Kind: ai.CallModel, Name: "m", Status: ai.CallCompleted,
+				Response: &ai.CallMessage{Role: ai.RoleAssistant, Content: "hi"}})
+			return nil
+		})
+		result, err := engine.NewRunner(executors).Run(context.Background(),
+			consoleIR(t, map[string]any{"retryOnFail": true, "maxTries": 2, "waitBetweenTries": 0}), engine.Request{})
+		if err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+		var logs []ai.CallLog
+		for _, run := range result.NodeRuns {
+			if run.NodeID != "code" {
+				continue
+			}
+			var log ai.CallLog
+			if err := json.Unmarshal(run.AILog, &log); err != nil {
+				t.Fatalf("attempt %d AI log %s: %v", run.Attempt, run.AILog, err)
+			}
+			logs = append(logs, log)
+		}
+		if len(logs) != 2 || len(logs[0].Entries) != 1 || len(logs[1].Entries) != 1 {
+			t.Fatalf("AI logs = %+v, want one call on each attempt's row", logs)
+		}
+		failed, succeeded := logs[0].Entries[0], logs[1].Entries[0]
+		// The two halves of a call are one entry: what went in and how it ended.
+		if failed.ID != "call-1" || failed.Status != ai.CallFailed || failed.Error == "" || len(failed.Messages) != 1 {
+			t.Errorf("first attempt's call = %+v, want the failed call with its messages", failed)
+		}
+		if succeeded.ID != "call-2" || succeeded.Status != ai.CallCompleted || succeeded.Response == nil || len(succeeded.Messages) != 1 {
+			t.Errorf("second attempt's call = %+v, want the completed call with its messages and response", succeeded)
+		}
+	})
+
+	t.Run("a secret the node resolves is withheld from its calls, live and stored, even when resolved afterwards", func(t *testing.T) {
+		const secret = "late-resolved-secret"
+		executors := consoleExecutors(t, func(request engine.Request, nodeID string) error {
+			// Published before the credential is resolved, as a tool's input
+			// is: the tool resolves its credential when it is invoked.
+			emitCall(t, request, nodeID, ai.EventToolStarted, ai.CallEntry{ID: "t1", Kind: ai.CallTool, Name: "fetch", Status: ai.CallRunning,
+				Input: json.RawMessage(`{"q":"` + secret + `"}`)})
+			if _, err := request.Credentials.ResolveCredential(context.Background(), "cred"); err != nil {
+				return err
+			}
+			emitCall(t, request, nodeID, ai.EventToolCompleted, ai.CallEntry{ID: "t1", Kind: ai.CallTool, Name: "fetch", Status: ai.CallCompleted,
+				Output: "the service echoed " + secret})
+			if got := request.Scrub("text with " + secret); got != "text with "+execution.RedactedValue {
+				t.Errorf("request.Scrub() = %q, want the resolved secret withheld", got)
+			}
+			return nil
+		})
+		var forwarded []string
+		result, err := engine.NewRunner(executors).Run(context.Background(), consoleIR(t, nil), engine.Request{
+			Credentials: stubCredentials{credential: engine.Credential{ID: "cred", Type: "httpBearerAuth", Fields: map[string]string{"token": secret}}},
+			Events:      func(event engine.NodeEvent) { forwarded = append(forwarded, string(event.Detail)) },
+		})
+		if err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+		stored := string(nodeRunNamed(t, result.NodeRuns, "code").AILog)
+		if stored == "" || strings.Contains(stored, secret) || strings.Count(stored, execution.RedactedValue) != 2 {
+			t.Errorf("stored AI log = %s, want the secret withheld from the input and the output", stored)
+		}
+		// The event that follows the resolution never carried it to a subscriber.
+		if len(forwarded) != 2 || strings.Contains(forwarded[1], secret) {
+			t.Errorf("forwarded events = %v, want the completed event scrubbed", forwarded)
+		}
+	})
+}
+
+func emitCall(t *testing.T, request engine.Request, nodeID string, kind ai.EventKind, call ai.CallEntry) {
+	t.Helper()
+	encoded, err := json.Marshal(ai.Event{Kind: kind, Call: &call})
+	if err != nil {
+		t.Fatalf("marshal AI event: %v", err)
+	}
+	request.Events.Emit(engine.NodeEvent{NodeID: nodeID, Name: string(kind), Detail: encoded})
 }
 
 // The live console event reaches an execution's subscribers under its own

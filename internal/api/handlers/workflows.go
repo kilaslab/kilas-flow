@@ -351,9 +351,81 @@ type ExecutionNodeRunResource struct {
 	Response json.RawMessage `json:"response,omitempty"`
 	// Console is what the node's code printed, persisted with the run so an
 	// execution read later, or from another process, still shows it.
-	Console    json.RawMessage `json:"console,omitempty" doc:"What a Code node's code printed: {lines: [{level, text, at}], truncated}. level is log, info, warn, error or debug; truncated is true when output past the node's console limit was dropped. Absent when the node printed nothing."`
-	StartedAt  time.Time       `json:"startedAt"`
-	FinishedAt *time.Time      `json:"finishedAt,omitempty"`
+	Console json.RawMessage `json:"console,omitempty" doc:"What a Code node's code printed: {lines: [{level, text, at}], truncated}. level is log, info, warn, error or debug; truncated is true when output past the node's console limit was dropped. Absent when the node printed nothing."`
+	// AILog is the model and tool calls an AI node made, persisted with the
+	// run. It is served wherever the run is, under the same authorization.
+	AILog      *AICallLog `json:"aiLog,omitempty" doc:"The model and tool calls an AI Agent or Basic LLM Chain node made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded."`
+	StartedAt  time.Time  `json:"startedAt"`
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+}
+
+// AICallLog is the call log of one node run.
+type AICallLog struct {
+	Entries        []AICall `json:"entries" doc:"The calls, in the order they started. A call names the call it happened inside with parentId."`
+	DroppedEntries int      `json:"droppedEntries,omitempty" doc:"How many calls past the 1,000-call limit were made and not recorded."`
+}
+
+// AICall is one model call or one tool call of an AI node.
+type AICall struct {
+	ID               string          `json:"id"`
+	ParentID         string          `json:"parentId,omitempty" doc:"The call this one happened inside: the model call that asked for a tool, or the tool call that made a model call of its own."`
+	Kind             string          `json:"kind" enum:"model,tool"`
+	Name             string          `json:"name" doc:"The model's name, or the tool's."`
+	Source           string          `json:"source,omitempty" doc:"The name of the node that provides the tool."`
+	Item             int             `json:"item" doc:"The index of the input item the call was made for."`
+	Iteration        int             `json:"iteration,omitempty" doc:"The turn of the agent's loop the call belongs to, counting from one."`
+	Status           string          `json:"status" enum:"running,completed,failed"`
+	StartedAt        time.Time       `json:"startedAt"`
+	DurationMs       *int64          `json:"durationMs,omitempty" doc:"How long the call took. Absent while it runs."`
+	Messages         []AICallMessage `json:"messages,omitempty" doc:"The messages a model call added to the conversation. previousMessages earlier ones were sent too and are listed on the calls before this one."`
+	PreviousMessages int             `json:"previousMessages,omitempty"`
+	OmittedMessages  int             `json:"omittedMessages,omitempty" doc:"How many of this call's own messages were left out because they did not fit."`
+	Response         *AICallMessage  `json:"response,omitempty" doc:"The model's answer."`
+	Usage            *AICallUsage    `json:"usage,omitempty" doc:"Token counts, where the provider reported them."`
+	FinishReason     string          `json:"finishReason,omitempty" doc:"Why the model stopped, as the provider named it."`
+	Input            json.RawMessage `json:"input,omitempty" doc:"A tool call's arguments: the JSON the model sent, or a string when that text was not JSON or was cut."`
+	Output           string          `json:"output,omitempty" doc:"What a tool returned."`
+	Error            string          `json:"error,omitempty"`
+	Truncated        map[string]int  `json:"truncated,omitempty" doc:"The fields that were cut, each with its original size in bytes. The key entry means the whole payload was left out because the node run's log was full."`
+}
+
+// AICallMessage is one conversation turn in a call log.
+type AICallMessage struct {
+	Role       string              `json:"role" enum:"system,user,assistant,tool"`
+	Content    string              `json:"content,omitempty"`
+	Reasoning  string              `json:"reasoning,omitempty" doc:"The thinking a reasoning model returned beside the turn."`
+	ToolCalls  []AICallToolRequest `json:"toolCalls,omitempty" doc:"The tools an assistant turn asked to run."`
+	ToolCallID string              `json:"toolCallId,omitempty"`
+	Name       string              `json:"name,omitempty" doc:"The tool that produced a tool message."`
+	Images     int                 `json:"images,omitempty" doc:"How many images travelled with the turn. Their contents are never recorded."`
+	Truncated  map[string]int      `json:"truncated,omitempty" doc:"The fields that were cut, each with its original size in bytes."`
+}
+
+// AICallToolRequest is one tool a model asked to run.
+type AICallToolRequest struct {
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments,omitempty"`
+}
+
+// AICallUsage is the token accounting of one model call.
+type AICallUsage struct {
+	PromptTokens     int `json:"promptTokens,omitempty"`
+	CompletionTokens int `json:"completionTokens,omitempty"`
+	TotalTokens      int `json:"totalTokens,omitempty"`
+}
+
+// aiCallLog decodes a stored call log for the API. The stored bytes are
+// redacted again on the way out, as every other part of a node run is.
+func aiCallLog(stored json.RawMessage) *AICallLog {
+	if len(stored) == 0 {
+		return nil
+	}
+	var log AICallLog
+	if err := json.Unmarshal(execution.Redact(stored), &log); err != nil || len(log.Entries) == 0 {
+		return nil
+	}
+	return &log
 }
 
 // ExecutionResource surfaces the durable execution state, result, structured
@@ -1188,6 +1260,7 @@ func executionResource(record execution.Record) ExecutionResource {
 			Status: nodeRun.Status, Input: execution.Redact(nodeRun.Input),
 			Output: execution.Redact(nodeRun.Output), Error: execution.Redact(nodeRun.Error),
 			Response: execution.Redact(nodeRun.Response), Console: execution.Redact(nodeRun.Console),
+			AILog:     aiCallLog(nodeRun.AILog),
 			StartedAt: nodeRun.StartedAt, FinishedAt: nodeRun.FinishedAt,
 		})
 	}
