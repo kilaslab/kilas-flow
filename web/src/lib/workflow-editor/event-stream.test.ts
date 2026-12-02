@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ExecutionNodeRunResource } from '$lib/api/generated/models';
-import { applyEvents, isTerminal, isTerminalStatus, latestExecutionStatus, liveConsole, type ExecutionEvent } from './event-stream.svelte';
+import type { Connection, Definition, ExecutionNodeRunResource, Node } from '$lib/api/generated/models';
+import { applyEvents, isTerminal, isTerminalStatus, latestExecutionStatus, liveConsole, runOverlayViews, type ExecutionEvent } from './event-stream.svelte';
+import { syncRunViews } from './run-overlay.svelte';
 
 function event(overrides: Partial<ExecutionEvent> & { type: string }): ExecutionEvent {
 	return { id: 1, executionId: 'exec-1', at: '2026-09-05T01:00:00Z', ...overrides };
@@ -133,5 +134,126 @@ describe('latestExecutionStatus', () => {
 	it('has nothing to report before any execution event', () => {
 		expect(latestExecutionStatus([])).toBeNull();
 		expect(latestExecutionStatus([event({ type: 'node.started', nodeId: 'a', status: 'running' })])).toBeNull();
+	});
+});
+
+// FEAT-ktasef: one fold of trace and feed for the editor canvas and the replay.
+describe('runOverlayViews', () => {
+	const definitions: Definition[] = [
+		{
+			type: 'kilasflow.set',
+			version: 1,
+			displayName: 'Set',
+			category: 'Core',
+			group: ['transform'],
+			source: 'builtin',
+			description: '',
+			inputs: [{ name: 'main', kind: 'main' }],
+			outputs: [{ name: 'main', kind: 'main' }],
+			parameters: [],
+			sharedSettings: []
+		}
+	];
+	const nodes: Node[] = ['a', 'b', 'c'].map((id) => ({ id, name: id, type: 'kilasflow.set', typeVersion: 1, position: { x: 0, y: 0 } }));
+	const connections: Connection[] = [
+		{ id: 'a-b', kind: 'main', source: { nodeId: 'a', port: 'main' }, target: { nodeId: 'b', port: 'main' } },
+		{ id: 'b-c', kind: 'main', source: { nodeId: 'b', port: 'main' }, target: { nodeId: 'c', port: 'main' } }
+	];
+	const document = { nodes, connections };
+	const items = (count: number) => Array.from({ length: count }, () => ({ json: {} }));
+
+	it('shows nothing for a run that has said nothing yet', () => {
+		const views = runOverlayViews(document, definitions, null, []);
+		expect(views.nodes.size).toBe(0);
+		expect(views.edges.size).toBe(0);
+	});
+
+	it('follows the feed alone: running with a marching wire, then the count the node put out', () => {
+		const started = [event({ id: 1, type: 'node.started', nodeId: 'a', status: 'running' })];
+		let views = runOverlayViews(document, definitions, null, started);
+		expect(views.nodes.get('a')).toEqual({ status: 'running' });
+		expect(views.edges.get('a-b')).toEqual({ running: true });
+
+		const completed = [...started, event({ id: 2, type: 'node.completed', nodeId: 'a', status: 'succeeded', sequence: 1, data: [items(4)] }), event({ id: 3, type: 'node.started', nodeId: 'b', status: 'running' })];
+		views = runOverlayViews(document, definitions, null, completed);
+		expect(views.nodes.get('a')).toEqual({ status: 'succeeded', items: 4, runs: 1 });
+		expect(views.edges.get('a-b')).toEqual({ items: 4 });
+		expect(views.nodes.get('b')).toEqual({ status: 'running' });
+		expect(views.edges.get('b-c')).toEqual({ running: true });
+	});
+
+	it('counts a loop body’s runs and sums its wire as the iterations arrive', () => {
+		const feed = [
+			event({ id: 1, type: 'node.completed', nodeId: 'b', status: 'succeeded', sequence: 2, data: [items(1)] }),
+			event({ id: 2, type: 'node.completed', nodeId: 'b', status: 'succeeded', sequence: 5, data: [items(2)] }),
+			event({ id: 3, type: 'node.started', nodeId: 'b', status: 'running' })
+		];
+		const views = runOverlayViews(document, definitions, null, feed);
+		// Running again, with what the earlier iterations already carried.
+		expect(views.nodes.get('b')).toEqual({ status: 'running', items: 3, runs: 2 });
+		expect(views.edges.get('b-c')).toEqual({ items: 3, running: true });
+	});
+
+	it('lets the fetched trace win over the event that announced the same row', () => {
+		const trace: ExecutionNodeRunResource[] = [{ ...run('a', 'succeeded'), sequence: 1, output: [items(2)] }];
+		const feed = [event({ id: 1, type: 'node.completed', nodeId: 'a', status: 'succeeded', sequence: 1, data: [items(2)] })];
+		expect(runOverlayViews(document, definitions, trace, feed).nodes.get('a')).toEqual({ status: 'succeeded', items: 2, runs: 1 });
+	});
+
+	it('marks the failing node, and stops its wire marching', () => {
+		const feed = [event({ id: 1, type: 'node.started', nodeId: 'a', status: 'running' }), event({ id: 2, type: 'node.failed', nodeId: 'a', status: 'failed', sequence: 1 })];
+		const views = runOverlayViews(document, definitions, null, feed);
+		expect(views.nodes.get('a')).toEqual({ status: 'failed', runs: 1 });
+		expect(views.edges.has('a-b')).toBe(false);
+	});
+
+	it('shows a timer wait with when it resumes, and an approval wait with no time', () => {
+		const timer = [event({ id: 1, type: 'execution.waiting', nodeId: 'b', status: 'waiting', data: { nodeId: 'b', mode: 'interval', expiresAt: '2026-09-05T02:00:00Z' } })];
+		expect(runOverlayViews(document, definitions, null, timer).nodes.get('b')).toEqual({ status: 'waiting', resumeAt: '2026-09-05T02:00:00Z' });
+		// The approval registry publishes the event without a status.
+		const approval = [event({ id: 1, type: 'execution.waiting', nodeId: 'b', data: { nodeId: 'b', mode: 'approval', expiresAt: '2026-09-05T02:00:00Z' } })];
+		expect(runOverlayViews(document, definitions, null, approval).nodes.get('b')).toEqual({ status: 'waiting' });
+	});
+
+	it('ends a wait when the node finishes, and settles it as cancelled when the run is stopped there', () => {
+		const waiting = event({ id: 1, type: 'execution.waiting', nodeId: 'b', status: 'waiting', data: { mode: 'until', expiresAt: '2026-09-05T02:00:00Z' } });
+		const resumed = [waiting, event({ id: 2, type: 'node.completed', nodeId: 'b', status: 'succeeded', sequence: 2, data: [items(1)] })];
+		expect(runOverlayViews(document, definitions, null, resumed).nodes.get('b')).toEqual({ status: 'succeeded', items: 1, runs: 1 });
+		const stopped = [waiting, event({ id: 2, type: 'execution.cancelled', status: 'cancelled' })];
+		expect(runOverlayViews(document, definitions, null, stopped).nodes.get('b')).toEqual({ status: 'cancelled' });
+	});
+});
+
+// FEAT-ktasef: the canvas reads run views by key from a reactive map, so the
+// sync must write only what changed — a write wakes that key's tile.
+describe('syncRunViews', () => {
+	it('writes only the keys whose view changed, and removes the ones that went away', () => {
+		const held = new Map<string, { status: string; items?: number }>([
+			['a', { status: 'succeeded', items: 2 }],
+			['b', { status: 'running' }],
+			['gone', { status: 'failed' }]
+		]);
+		const kept = held.get('a');
+		const writes = syncRunViews(
+			held,
+			new Map([
+				['a', { status: 'succeeded', items: 2 }],
+				['b', { status: 'succeeded', items: 1 }],
+				['c', { status: 'running' }]
+			])
+		);
+		expect(writes).toBe(3);
+		// The unchanged view is the very object that was held.
+		expect(held.get('a')).toBe(kept);
+		expect(held.get('b')).toEqual({ status: 'succeeded', items: 1 });
+		expect(held.has('gone')).toBe(false);
+		expect(held.get('c')).toEqual({ status: 'running' });
+	});
+
+	it('writes nothing for one event on a 200-node canvas beyond the node and wires it is about', () => {
+		const views = (running: number) => new Map(Array.from({ length: 200 }, (_, index) => [`n${index}`, { status: index === running ? 'running' : 'succeeded', items: 1 }] as const));
+		const held = new Map(views(10));
+		expect(syncRunViews(held, views(10))).toBe(0);
+		expect(syncRunViews(held, views(11))).toBe(2);
 	});
 });

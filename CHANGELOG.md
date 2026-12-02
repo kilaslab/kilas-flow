@@ -23,6 +23,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Running a workflow from the editor now shows the run on the canvas as it
+  happens: each node shows running, success with its item count, a warning or
+  an error, connections show how many items they carried, a node inside a loop
+  counts its runs, and a node suspended in a timer wait says when it resumes.
+  After the run, selecting a node shows its input and output from that run in
+  a "Last run" section under its parameters. An embedded editor shows the
+  finished run only.
+- A run refused by validation now answers Execute with a notification listing
+  each blocking node and the reason; clicking one opens that node.
+- Nodes on the execution replay now show their run state by shape as well as
+  colour: a spinner and a ring while running, a check with the item count on
+  success, a triangle for a warning, a thick outline and a × for an error, a
+  dashed ring and a clock while waiting. A disabled node is dimmed, dashed and
+  struck through, and a pinned node carries a pin. The states stay apart in
+  greyscale, their animations stop under reduced motion, and each one has an
+  accessible name.
 - Right-click a node on the canvas (or press Shift+F10 or the context-menu
   key on a focused node) for a menu with Open, Rename, Duplicate, Disable or
   Enable, Pin data or Unpin data, Copy and Delete. Each item runs the same
@@ -379,6 +395,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   and `approximate` on each listing, which marks a `count` that is only the
   first page. With authentication off, `identity` is `{"authDisabled": true}`
   instead of a `401` error.
+- A refused run no longer shows "Run failed: 422 — workflow validation failed"
+  under the list of issues that already explains it.
+- On the execution replay, a node that succeeded only by continuing past an
+  error, or that put out no items, is marked as a warning with the reason
+  under its name, and connections dash while their source node is running.
+- The execution replay no longer repaints a node's ports and icon in its run
+  status colour: they keep the node's own colour, and the status is carried by
+  the border, the ring and the badge. Edge item counts are set at 11 px.
 - Credentials and captured trigger values are sealed in a new, versioned
   format (key id, HKDF-derived key, bound to their tenant, id and type). A
   binary from before this release cannot open it: upgrade every replica

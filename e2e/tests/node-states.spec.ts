@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
-import { createWorkflow } from '../helpers/seed';
+import { createWorkflow, runWorkflow, waitForExecution } from '../helpers/seed';
 
 // FEAT-ez6xtm: a disabled node looks disabled and can be switched back on, a
 // node has a context menu that reuses the editor's own actions, and a node's
@@ -242,4 +242,290 @@ test('Settings edits the disabled flag, the note and whether it shows in the flo
 	await save(page);
 	const cleared = (await stored(server.baseURL, workflow.id)).nodes.find((candidate: any) => candidate.id === 'off');
 	expect(cleared.settings).toBeUndefined();
+});
+
+// FEAT-4bvcrb and FEAT-ktasef: the run-state language on the replay and, live,
+// on the editor canvas. One workflow serves both: a step that puts out three
+// items, a step that fails, and a step the run never reaches.
+const code = (id: string, name: string, x: number, jsCode: string) => ({ id, name, type: 'kilasflow.jsCode', typeVersion: 1, position: { x, y: 0 }, parameters: { mode: 'runOnceForAllItems', jsCode } });
+const FAILING_DOCUMENT = {
+	schemaVersion: 1,
+	name: 'Run states',
+	nodes: [
+		{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+		code('prepare', 'Prepare', 240, 'return [1, 2, 3].map((n) => ({ json: { n } }))'),
+		code('call', 'Call API', 480, "throw new Error('request failed with status 500')"),
+		code('after', 'After', 720, 'return items')
+	],
+	connections: [
+		{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'prepare', port: 'main' } },
+		{ id: 'c2', kind: 'main', source: { nodeId: 'prepare', port: 'main' }, target: { nodeId: 'call', port: 'main' } },
+		{ id: 'c3', kind: 'main', source: { nodeId: 'call', port: 'main' }, target: { nodeId: 'after', port: 'main' } }
+	],
+	settings: {}
+};
+
+const runState = (scope: Locator, id: string) => scope.locator(`.svelte-flow__node[data-id="${id}"] [data-run-status]`);
+
+/** The colours a run state paints a node with: its border, its ring and its badge. */
+function statePaint(wrapper: Locator): Promise<string[]> {
+	return wrapper.evaluate((element) => {
+		const tile = element.querySelector('.kf-node-tile')!;
+		const badge = element.querySelector('.kf-run-badge');
+		return [getComputedStyle(tile).borderTopColor, getComputedStyle(tile, '::after').outlineColor, badge ? getComputedStyle(badge).backgroundColor : ''].filter(Boolean);
+	});
+}
+
+/** The hue of a computed colour, or null for a grey: the canvas tokens are declared in oklch and computed in it. */
+function hueOf(color: string): number | null {
+	const match = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)/.exec(color);
+	if (!match) throw new Error(`not an oklch colour: ${color}`);
+	return Number(match[2]) < 0.03 ? null : Number(match[3]);
+}
+
+test('a failed replay draws success, error and not-reached three ways, none of them in the accent', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, FAILING_DOCUMENT);
+	const execution = await waitForExecution(server.baseURL, await runWorkflow(server.baseURL, workflow.id));
+	expect(execution.status).toBe('failed');
+
+	await page.goto(`${server.baseURL}/executions/${execution.id}`);
+	const replay = page.locator('[data-testid="execution-canvas"]');
+	await expect(runState(replay, 'prepare')).toHaveAttribute('data-run-state', 'success');
+	await expect(runState(replay, 'call')).toHaveAttribute('data-run-state', 'error');
+	await expect(runState(replay, 'after')).toHaveAttribute('data-run-state', 'skipped');
+
+	// Each state says what it is, not only shows it.
+	await expect(runState(replay, 'prepare').getByRole('img', { name: 'Succeeded, 3 items' })).toBeVisible();
+	await expect(runState(replay, 'prepare').locator('.kf-run-badge-count')).toHaveText('3');
+	await expect(runState(replay, 'call').getByRole('img', { name: 'Failed' })).toBeVisible();
+	await expect(runState(replay, 'after').locator('.kf-run-badge')).toHaveCount(0);
+	await expect(replay.locator('.svelte-flow__edge-label')).toHaveText(['1 item', '3 items']);
+
+	// Three treatments, told apart by shape: a check pill, a square × on a
+	// thick outline, and a dimmed tile with no badge.
+	const shape = (id: string) =>
+		runState(replay, id).evaluate((element) => {
+			const tile = element.querySelector('.kf-node-tile')!;
+			const badge = element.querySelector('.kf-run-badge');
+			return [getComputedStyle(tile, '::after').content === 'none' ? 'no ring' : 'ring', getComputedStyle(tile).opacity, badge ? getComputedStyle(badge).borderTopLeftRadius : 'no badge'].join(' / ');
+		});
+	const shapes = [await shape('prepare'), await shape('call'), await shape('after')];
+	expect(new Set(shapes).size, shapes.join(' | ')).toBe(3);
+
+	// None of it in the turmeric accent (hue 90 to 100): success, error and
+	// the neutral not-reached each speak in a hue of their own.
+	for (const id of ['prepare', 'call', 'after']) {
+		for (const color of await statePaint(runState(replay, id))) {
+			const hue = hueOf(color);
+			if (hue !== null) expect(hue < 85 || hue > 105, `${id} paints ${color}`).toBe(true);
+		}
+	}
+	// A status no longer repaints a port: reached or not, the three Code
+	// nodes keep the one colour their type has.
+	const ports = await replay.locator('.svelte-flow__node:not([data-id="manual"]) .kf-port').evaluateAll((elements) => [...new Set(elements.map((element) => getComputedStyle(element).borderTopColor))]);
+	expect(ports).toHaveLength(1);
+});
+
+const execute = (page: Page) => page.getByTestId('toolbar-run').click();
+
+async function openDocument(page: Page, baseURL: string, document: Record<string, unknown>): Promise<void> {
+	const workflow = await createWorkflow(baseURL, document);
+	await page.goto(`${baseURL}/app/workflows/${workflow.id}`);
+	await expect(canvas(page)).toBeVisible();
+	await expect(canvas(page).locator('.svelte-flow__node').first()).toBeVisible();
+}
+
+test('Execute draws the run on the editor canvas, and a node opens with its data from that run', async ({ page, server }) => {
+	await openDocument(page, server.baseURL, FAILING_DOCUMENT);
+	// Nothing has run: no node says anything about a run.
+	await expect(canvas(page).locator('[data-run-state]')).toHaveCount(0);
+
+	await execute(page);
+	await expect(runState(canvas(page), 'call')).toHaveAttribute('data-run-state', 'error');
+	await expect(runState(canvas(page), 'prepare')).toHaveAttribute('data-run-state', 'success');
+	await expect(runState(canvas(page), 'prepare').getByRole('img', { name: 'Succeeded, 3 items' })).toBeVisible();
+	await expect(runState(canvas(page), 'call').getByRole('img', { name: 'Failed' })).toBeVisible();
+	// The node the run never reached stays as it was.
+	await expect(node(page, 'after').locator('[data-run-state]')).toHaveCount(0);
+	// The wires carry what the run sent down them.
+	await expect(canvas(page).locator('[data-edge-items="c2"]')).toHaveText('3 items');
+	await expect(canvas(page).locator('[data-edge-items="c3"]')).toHaveCount(0);
+	// The end of the run is announced once, in the status strip, by node name.
+	await expect(page.getByRole('alert').filter({ hasText: 'Call API' })).toHaveCount(1);
+
+	// Clicking a node shows what it took in and put out in that run.
+	await node(page, 'prepare').click();
+	const lastRun = page.getByRole('region', { name: 'Last run of Prepare' });
+	await expect(lastRun).toBeVisible();
+	await expect(lastRun.locator('[data-run-payload="out"]')).toContainText('"n": 3');
+	await expect(lastRun.locator('[data-run-payload="in"]')).toBeVisible();
+	await node(page, 'call').click();
+	await expect(page.getByRole('region', { name: 'Last run of Call API' })).toContainText('request failed with status 500');
+	// A node with no run in it has no such section.
+	await node(page, 'after').click();
+	await expect(page.getByTestId('node-last-run')).toHaveCount(0);
+});
+
+test('a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts', async ({ page, server }) => {
+	await openDocument(page, server.baseURL, {
+		...FAILING_DOCUMENT,
+		name: 'Run states: slow and waiting',
+		nodes: [
+			FAILING_DOCUMENT.nodes[0],
+			code('prepare', 'Prepare', 240, 'const end = Date.now() + 2500; while (Date.now() < end) {} return [1, 2].map((n) => ({ json: { n } }))'),
+			{ id: 'call', name: 'Pause', type: 'kilasflow.wait', typeVersion: 1, position: { x: 480, y: 0 }, parameters: { resume: 'timeInterval', amount: 3, unit: 'seconds' } },
+			code('after', 'After', 720, 'return items')
+		]
+	});
+	await execute(page);
+
+	// Running: the state, its name, and the dash on the wire that leaves it.
+	await expect(runState(canvas(page), 'prepare')).toHaveAttribute('data-run-state', 'running');
+	await expect(runState(canvas(page), 'prepare').getByRole('img', { name: 'Running' })).toBeVisible();
+	await expect(canvas(page).locator('.svelte-flow__edge[data-id="c2"] .kf-edge-running')).toHaveCount(1);
+	await expect(canvas(page).locator('.svelte-flow__edge[data-id="c3"] .kf-edge-running')).toHaveCount(0);
+
+	// Waiting is its own state, and a timer says when it resumes.
+	await expect(runState(canvas(page), 'call')).toHaveAttribute('data-run-state', 'waiting');
+	await expect(canvas(page).locator('[data-run-caption="call"]')).toHaveText(/^Resumes at /);
+	await expect(runState(canvas(page), 'call').getByRole('img', { name: /^Waiting, Resumes at / })).toBeVisible();
+	await expect(runState(canvas(page), 'prepare')).toHaveAttribute('data-run-state', 'success');
+	await expect(canvas(page).locator('.kf-edge-running')).toHaveCount(0);
+
+	// The wait ends on its own and the run finishes behind it.
+	await expect(runState(canvas(page), 'after')).toHaveAttribute('data-run-state', 'success', { timeout: 30_000 });
+	await expect(runState(canvas(page), 'call')).toHaveAttribute('data-run-state', 'success');
+	await expect(canvas(page).locator('[data-run-caption="call"]')).toHaveCount(0);
+	await expect(canvas(page).locator('[data-edge-items="c3"]')).toHaveText('2 items');
+});
+
+test('a loop body counts its runs and its wires sum the iterations', async ({ page, server }) => {
+	const step = (id: string, name: string, type: string, x: number, parameters: Record<string, unknown> = {}) => ({ id, name, type, typeVersion: 1, position: { x, y: 0 }, parameters });
+	await openDocument(page, server.baseURL, {
+		schemaVersion: 1,
+		name: 'Run states: loop',
+		nodes: [
+			FAILING_DOCUMENT.nodes[0],
+			code('emit', 'Emit', 200, 'return [1, 2, 3, 4, 5].map((n) => ({ json: { n } }))'),
+			step('loop', 'Loop', 'kilasflow.loop', 400, { batchSize: 2 }),
+			step('body', 'Body', 'kilasflow.noOp', 600),
+			step('done', 'Done', 'kilasflow.noOp', 800)
+		],
+		connections: [
+			{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'emit', port: 'main' } },
+			{ id: 'c2', kind: 'main', source: { nodeId: 'emit', port: 'main' }, target: { nodeId: 'loop', port: 'main' } },
+			{ id: 'c3', kind: 'main', source: { nodeId: 'loop', port: 'loop' }, target: { nodeId: 'body', port: 'main' } },
+			{ id: 'c4', kind: 'main', source: { nodeId: 'body', port: 'main' }, target: { nodeId: 'loop', port: 'main' } },
+			{ id: 'c5', kind: 'main', source: { nodeId: 'loop', port: 'done' }, target: { nodeId: 'done', port: 'main' } }
+		],
+		settings: {}
+	});
+	await execute(page);
+
+	// Five items in batches of two: the body ran three times.
+	await expect(canvas(page).locator('[data-run-caption="body"]')).toHaveText('3 runs');
+	await expect(runState(canvas(page), 'body').getByRole('img', { name: 'Succeeded, 5 items, 3 runs' })).toBeVisible();
+	// Cumulative, not the last iteration's one item.
+	await expect(canvas(page).locator('[data-edge-items="c3"]')).toHaveText('5 items');
+	await expect(canvas(page).locator('[data-edge-items="c4"]')).toHaveText('5 items');
+	await expect(runState(canvas(page), 'done')).toHaveAttribute('data-run-state', 'success');
+
+	// Each iteration stays reachable from the inspector. The trace holds a
+	// fourth, pruned row for the body, which the selector counts as the
+	// execution page's does; the default is the last run that has data.
+	await node(page, 'body').click();
+	const lastRun = page.getByRole('region', { name: 'Last run of Body' });
+	await expect(lastRun.getByText('Run 3 of 4')).toBeVisible();
+	await lastRun.getByRole('button', { name: 'Previous run' }).click();
+	await expect(lastRun.getByText('Run 2 of 4')).toBeVisible();
+});
+
+test('a run refused by validation names each blocking node in the toast and the list, badges it, and opens it', async ({ page, server }) => {
+	await openDocument(page, server.baseURL, {
+		schemaVersion: 1,
+		name: 'Run states: refused',
+		nodes: [
+			FAILING_DOCUMENT.nodes[0],
+			{ id: 'call', name: 'Call CRM', type: 'kilasflow.httpRequest', typeVersion: 1, position: { x: 240, y: 0 }, parameters: {} }
+		],
+		connections: [{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'call', port: 'main' } }],
+		settings: {}
+	});
+	await execute(page);
+
+	// The toast: the node by its name with the reason, never the bare refusal.
+	const toast = page.getByTestId('run-issues-toast');
+	await expect(toast).toBeVisible();
+	const toastIssue = toast.getByRole('button', { name: /Call CRM/ }).first();
+	await expect(toastIssue).toBeVisible();
+	await expect(toast).not.toContainText('"call"');
+	// The list under the toolbar says the same and stays.
+	const listed = page.getByRole('list', { name: 'Workflow validation issues' }).getByRole('button', { name: /Call CRM/ }).first();
+	await expect(listed).toBeVisible();
+	// The reasons are the answer: the bare refusal is not repeated under them.
+	await expect(page.getByText('workflow validation failed')).toHaveCount(0);
+	// The offending node is badged, and no node pretends to have run.
+	await expect(node(page, 'call').locator('[data-invalid="true"]')).toHaveCount(1);
+	await expect(canvas(page).locator('[data-run-state]')).toHaveCount(0);
+
+	// Either one opens the node.
+	await toastIssue.click();
+	await expect(page.getByRole('region', { name: 'Call CRM properties' })).toBeVisible();
+	await expect(toast).toHaveCount(0);
+	await canvas(page).locator('.svelte-flow__pane').click({ position: { x: 20, y: 20 } });
+	await expect(page.getByRole('region', { name: 'Call CRM properties' })).toHaveCount(0);
+	await listed.click();
+	await expect(page.getByRole('region', { name: 'Call CRM properties' })).toBeVisible();
+});
+
+test('a run on a 200-node canvas redraws only the nodes its events are about', async ({ page, server }) => {
+	const COUNT = 200;
+	const steps = Array.from({ length: COUNT }, (_, index) => ({ id: `n${index}`, name: `Step ${index}`, type: 'kilasflow.noOp', typeVersion: 1, position: { x: 200 * ((index % 20) + 1), y: 140 * Math.floor(index / 20) }, parameters: {} }));
+	await openDocument(page, server.baseURL, {
+		schemaVersion: 1,
+		name: 'Run states: 200 nodes',
+		nodes: [FAILING_DOCUMENT.nodes[0], ...steps],
+		connections: steps.map((step, index) => ({ id: `e${index}`, kind: 'main', source: { nodeId: index === 0 ? 'manual' : `n${index - 1}`, port: 'main' }, target: { nodeId: step.id, port: 'main' } })),
+		settings: {}
+	});
+	await expect(canvas(page).locator('.svelte-flow__node')).toHaveCount(COUNT + 1);
+
+	// Count, per node, the animation frames in which anything inside it was
+	// touched. The feed delivers about two events per node (started,
+	// completed), folded once per frame; a canvas that re-rendered every node
+	// on each fold would touch every node in every one of those frames.
+	await page.evaluate(() => {
+		const touched = new Map<string, number>();
+		let frames = 0;
+		let pending = new Set<string>();
+		const flush = () => {
+			if (pending.size > 0) {
+				frames += 1;
+				for (const id of pending) touched.set(id, (touched.get(id) ?? 0) + 1);
+				pending = new Set();
+			}
+			requestAnimationFrame(flush);
+		};
+		requestAnimationFrame(flush);
+		new MutationObserver((records) => {
+			for (const record of records) {
+				const target = record.target instanceof Element ? record.target : record.target.parentElement;
+				const id = target?.closest('.svelte-flow__node')?.getAttribute('data-id');
+				if (id) pending.add(id);
+			}
+		}).observe(document.querySelector('[data-testid="workflow-canvas"]')!, { subtree: true, childList: true, attributes: true, characterData: true });
+		(window as unknown as { __runRedraws: () => { frames: number; perNode: number[] } }).__runRedraws = () => ({ frames, perNode: [...touched.values()] });
+	});
+
+	await execute(page);
+	await expect(runState(canvas(page), `n${COUNT - 1}`)).toHaveAttribute('data-run-state', 'success', { timeout: 60_000 });
+	await expect(canvas(page).locator('[data-run-state="success"]')).toHaveCount(COUNT + 1);
+
+	const { frames, perNode } = await page.evaluate(() => (window as unknown as { __runRedraws: () => { frames: number; perNode: number[] } }).__runRedraws());
+	const worst = Math.max(...perNode);
+	const total = perNode.reduce((sum, count) => sum + count, 0);
+	// A node is touched when it starts, when it finishes, and when the trace
+	// replaces the feed at the end: a handful of frames, however long the run.
+	expect(worst, `${frames} frames redrew something; the busiest node was touched in ${worst}`).toBeLessThanOrEqual(6);
+	expect(total).toBeLessThanOrEqual((COUNT + 1) * 4);
 });

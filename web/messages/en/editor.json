@@ -206,5 +206,8 @@
 	"editor_settings_timezone_default": "Server default",
 	"editor_settings_timezone_hint": "The zone schedules and date nodes use when they name none.",
 	"editor_settings_apply": "Apply",
-	"editor_settings_unexpected_list": "The server returned an unexpected workflow list."
+	"editor_settings_unexpected_list": "The server returned an unexpected workflow list.",
+	"editor_run_blocked_more": "{count} more in the list under the toolbar",
+	"editor_last_run": "Last run",
+	"editor_last_run_aria": "Last run of {name}"
 }

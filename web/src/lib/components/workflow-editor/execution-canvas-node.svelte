@@ -1,22 +1,16 @@
 <script lang="ts">
-	import type { Component } from 'svelte';
 	import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/svelte';
-	import Ban from '@lucide/svelte/icons/ban';
-	import Check from '@lucide/svelte/icons/check';
-	import CircleDashed from '@lucide/svelte/icons/circle-dashed';
-	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-	import Minus from '@lucide/svelte/icons/minus';
-	import X from '@lucide/svelte/icons/x';
 
 	import * as m from '$lib/paraglide/messages.js';
 	import type { EditorFlowNode } from '$lib/workflow-editor/document';
-	import { statusAccent, statusLabel } from '$lib/workflow-editor/execution';
+	import { runCaption, runState } from '$lib/workflow-editor/execution';
 	import {
 		TILE,
 		attachmentPorts,
 		friendlyOriginalType,
 		glyphClass,
 		mainPorts,
+		nodeChromeBorder,
 		nodeChromeShadow,
 		nodeIconBadgeClass,
 		nodeSubtitle,
@@ -25,15 +19,19 @@
 		portOffset
 	} from '$lib/workflow-editor/node-visual';
 	import { portLabel, resolvedPorts } from '$lib/workflow-editor/ports';
+	import { getRunOverlay } from '$lib/workflow-editor/run-overlay.svelte';
+
+	import RunStateDecoration from './run-state-decoration.svelte';
 
 	/**
 	 * The replay node keeps the editor node's geometry and ports so a graph reads
 	 * the same in both views — both import the same tile table, so that holds by
-	 * construction. What changes is what the border means: here it carries the
-	 * recorded run status rather than the node's category, because that is the
-	 * one thing a reader came to this view for.
+	 * construction. The run it replays is drawn by the same decoration and the
+	 * same `data-run-state` rules the editor uses (FEAT-4bvcrb); the ports and
+	 * the glyph keep the node's own category colour, so a status never repaints
+	 * them.
 	 */
-	let { data, selected }: NodeProps<EditorFlowNode> = $props();
+	let { id, data, selected }: NodeProps<EditorFlowNode> = $props();
 
 	const sourceConnections = useNodeConnections({ handleType: 'source' });
 	const targetConnections = useNodeConnections({ handleType: 'target' });
@@ -56,9 +54,12 @@
 			? friendlyOriginalType(typeof node.parameters?.originalType === 'string' ? node.parameters.originalType : null)
 			: nodeSubtitle(node, data.definition)
 	);
-	const status = $derived(data.runStatus ?? 'skipped');
-	const accent = $derived(statusAccent(status));
-	const reached = $derived(status !== 'skipped');
+	// A node with no run record was never reached, which reads as skipped.
+	const overlay = getRunOverlay();
+	const run = $derived(overlay?.nodes.get(id) ?? { status: 'skipped' });
+	const runVisual = $derived(runState(run));
+	const runNote = $derived(runCaption(run));
+	const reached = $derived(runVisual !== 'skipped');
 
 	// Resolved, not declared: the ports a configuration adds — a Switch's
 	// rules, a Merge's inputs, the Error output of a node on "continue using
@@ -73,67 +74,47 @@
 	const attachmentOutputs = $derived(attachmentPorts(ports.outputs));
 	const showOutputLabels = $derived(mainOutputs.length > 1);
 
-	// A distinct glyph per status: hue alone cannot separate failed from
-	// cancelled for a reader who does not see colour, and `title` is hover-only.
-	const BADGE: Record<string, Component> = {
-		succeeded: Check,
-		failed: X,
-		running: LoaderCircle,
-		cancelled: Ban,
-		cancelling: CircleDashed
-	};
-	const badge = $derived(BADGE[status] ?? Minus);
-
-	const shadow = $derived(
-		nodeChromeShadow({
-			selected: Boolean(selected),
-			invalid: status === 'failed',
-			runStatus: reached ? status : null
-		})
-	);
+	const chrome = $derived({ selected: Boolean(selected) });
+	const border = $derived(nodeChromeBorder(chrome));
+	const shadow = $derived(nodeChromeShadow(chrome));
 </script>
 
-<div class="relative" style={`--node-accent: ${accent}`} data-run-status={status} data-selected={selected ? 'true' : undefined}>
-	<div
-		class="kf-node-tile flex items-center justify-center gap-3 border bg-card {TILE[visual.shape]}"
-		class:opacity-60={!reached}
-		style={`border-color: ${reached ? 'var(--node-accent)' : 'var(--border)'}; box-shadow: ${
-			reached || selected ? shadow : '0 1px 3px oklch(0 0 0 / 30%)'
-		}`}
-	>
+<div
+	class="relative {node.disabled ? 'opacity-45 grayscale' : ''}"
+	style={`--node-accent: ${visual.accent}`}
+	data-run-status={run.status}
+	data-run-state={runVisual ?? undefined}
+	data-selected={selected ? 'true' : undefined}
+	data-disabled={node.disabled ? 'true' : undefined}
+	data-pinned={data.pinned ? 'true' : undefined}
+>
+	<div class="kf-node-tile flex items-center justify-center gap-3 border bg-card {TILE[visual.shape]}" style={`border-color: ${border}; box-shadow: ${shadow}`}>
 		<span
 			class={nodeIconBadgeClass(visual.shape)}
-			style="border-color: color-mix(in oklch, var(--node-accent) 32%, transparent); background: color-mix(in oklch, var(--node-accent) {reached ? 16 : 8}%, transparent)"
+			style="border-color: color-mix(in oklch, var(--node-accent) 32%, transparent); background: color-mix(in oklch, var(--node-accent) 16%, transparent)"
 		>
-			<visual.icon
-				class={glyphClass(visual.shape)}
-				style={`color: ${reached ? 'var(--node-accent)' : 'var(--muted-foreground)'}`}
-				aria-hidden="true"
-			/>
+			{#if visual.iconURL}
+				<img src={visual.iconURL} alt="" loading="lazy" decoding="async" class={glyphClass(visual.shape)} />
+			{:else}
+				<visual.icon class={glyphClass(visual.shape)} style="color: var(--node-accent)" aria-hidden="true" />
+			{/if}
 		</span>
 		{#if visual.shape === 'hub'}
-			<span class="truncate text-xs font-semibold leading-tight">{node.name}</span>
+			<span class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}">{node.name}</span>
 		{/if}
 	</div>
 
-	{#if reached}
-		{@const Badge = badge}
-		<span
-			aria-hidden="true"
-			class="absolute -bottom-1 -right-1 grid size-4.5 place-items-center rounded-full border-2 border-background"
-			style="background: var(--node-accent)"
-			title={statusLabel(status)}
-		>
-			<Badge class="size-2.5 text-background {status === 'running' ? 'animate-spin' : ''}" />
-		</span>
-	{/if}
+	<RunStateDecoration view={run} pinned={Boolean(data.pinned)} />
 
 	<div class="pointer-events-none absolute left-1/2 top-full w-32 -translate-x-1/2 pt-1 text-center">
 		{#if visual.shape !== 'hub'}
-			<p class="truncate text-xs font-semibold leading-tight" class:text-muted-foreground={!reached}>{node.name}</p>
+			<p class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}" class:text-muted-foreground={!reached}>{node.name}</p>
 		{/if}
 		{#if subtitle}
 			<p class="truncate pt-0 font-mono text-[0.625rem] leading-tight text-muted-foreground">{subtitle}</p>
+		{/if}
+		{#if runNote}
+			<p class="kf-run-caption" data-run-caption={node.id}>{runNote}</p>
 		{/if}
 	</div>
 

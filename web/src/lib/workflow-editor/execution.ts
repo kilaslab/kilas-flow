@@ -8,6 +8,7 @@ import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 import Minus from '@lucide/svelte/icons/minus';
 import PencilLine from '@lucide/svelte/icons/pencil-line';
 import Pin from '@lucide/svelte/icons/pin';
+import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 import X from '@lucide/svelte/icons/x';
 
 import * as m from '$lib/paraglide/messages.js';
@@ -294,6 +295,36 @@ export function formatDuration(milliseconds: number | null | undefined): string 
 	return m.executions_duration_minutes_seconds({ minutes, seconds });
 }
 
+/** A recorded value as indented JSON, for a payload or an error shown whole. */
+export function prettyJSON(value: unknown): string {
+	if (value === undefined || value === null) return 'null';
+	try {
+		return JSON.stringify(value, null, 2);
+	} catch {
+		return String(value);
+	}
+}
+
+/** A wrapped error title: the message first, never a sideways-scrolling blob. */
+export function errorTitle(error: unknown): string {
+	if (typeof error === 'string') return error;
+	if (error !== null && typeof error === 'object') {
+		const record = error as Record<string, unknown>;
+		if (typeof record.message === 'string' && record.message) return record.message;
+		if (typeof record.code === 'string' && record.code) return record.code;
+	}
+	return m.executions_run_failed();
+}
+
+/** The rest of the error record, when it carries more than the title. */
+export function errorDetail(error: unknown): string | null {
+	if (error === null || typeof error !== 'object' || Array.isArray(error)) return null;
+	const record = error as Record<string, unknown>;
+	const extras = Object.entries(record).filter(([key, value]) => key !== 'message' && typeof value !== 'object' && value !== undefined && value !== null && String(value) !== '');
+	if (extras.length === 0) return null;
+	return extras.map(([key, value]) => `${key}: ${String(value)}`).join(' · ');
+}
+
 /**
  * What a waiting execution offers its reader.
  *
@@ -379,26 +410,6 @@ export function statusTone(status: string): string {
 }
 
 /**
- * The status as a colour the canvas can paint a node's border with, straight
- * off the run-state tokens so the replay reads in state hues rather than the
- * brand accent.
- */
-export function statusAccent(status: string): string {
-	switch (statusToken(status)) {
-		case 'success':
-			return 'var(--kf-run-success)';
-		case 'danger':
-			return 'var(--kf-run-error)';
-		case 'warning':
-			return 'var(--kf-run-warning)';
-		case 'info':
-			return status === 'waiting' ? 'var(--kf-run-waiting)' : 'var(--kf-run-running)';
-		default:
-			return 'var(--kf-run-disabled)';
-	}
-}
-
-/**
  * The glyph a status renders with, or null for one this map does not know
  * (the caller draws a dot). A status never travels on colour alone.
  */
@@ -444,4 +455,166 @@ const STATUS_LABELS: Partial<Record<string, () => string>> = {
 /** Human label for a status, including the client-only `skipped`. */
 export function statusLabel(status: string): string {
 	return STATUS_LABELS[status]?.() ?? status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+/**
+ * The run-state visual language (FEAT-4bvcrb): the handful of treatments a
+ * node tile can wear for a run, on the editor canvas and on the replay alike.
+ *
+ * A raw status folds into one of these so the two canvases cannot drift: each
+ * state is drawn by `run-state-decoration.svelte` plus the `data-run-state`
+ * rules in app.css, and carries a shape of its own (badge silhouette, ring,
+ * border style) so it never travels on hue alone. `disabled` and `pinned` are
+ * the other two states of the language; they belong to the document rather
+ * than to a run, so they ride `data-disabled` and the pin badge instead.
+ */
+export type RunState = 'running' | 'success' | 'warning' | 'error' | 'waiting' | 'skipped';
+
+/** Why a node that succeeded still reads as a warning. */
+export type RunIssue = 'tolerated' | 'empty';
+
+/** What one node shows for a run. */
+export type NodeRunView = {
+	/** The raw status: a server node-run status, or `waiting`/`running` off the live feed. */
+	status: string;
+	/** Items the node put out, summed over its ports and its runs. */
+	items?: number;
+	/** How many times the node ran; a loop body runs once per iteration. */
+	runs?: number;
+	/** When a timer wait resumes (RFC 3339). */
+	resumeAt?: string;
+	issue?: RunIssue;
+};
+
+export function runState(view: Pick<NodeRunView, 'status' | 'issue'> | null | undefined): RunState | null {
+	if (!view) return null;
+	switch (view.status) {
+		case 'succeeded':
+			return view.issue ? 'warning' : 'success';
+		case 'failed':
+			return 'error';
+		case 'running':
+		case 'queued':
+			return 'running';
+		case 'waiting':
+			return 'waiting';
+		case 'cancelled':
+		case 'cancelling':
+			return 'warning';
+		case 'skipped':
+			return 'skipped';
+		default:
+			// `pinned` (the node never ran; its pin was fed) and anything
+			// unknown: no run treatment. The pin badge speaks for the first.
+			return null;
+	}
+}
+
+const RUN_STATE_ICONS: Record<Exclude<RunState, 'skipped'>, Component> = {
+	running: LoaderCircle,
+	success: Check,
+	warning: TriangleAlert,
+	error: X,
+	waiting: Clock
+};
+
+/** The badge glyph of a run state; `skipped` has no badge. */
+export function runStateIcon(state: RunState | null): Component | null {
+	return state && state !== 'skipped' ? RUN_STATE_ICONS[state] : null;
+}
+
+/**
+ * The state in words, for assistive technology and the badge's tooltip:
+ * "Succeeded, 3 items, 2 runs". The same parts the badge and the caption draw.
+ */
+export function runStateLabel(view: NodeRunView): string {
+	const parts = [statusLabel(view.status)];
+	if (view.issue === 'tolerated') parts.push(m.canvas_run_issue_tolerated());
+	if (view.issue === 'empty') parts.push(m.canvas_run_issue_empty());
+	else if (view.items !== undefined) parts.push(m.common_item_count({ count: view.items }));
+	if ((view.runs ?? 0) > 1) parts.push(m.canvas_run_count({ count: view.runs! }));
+	if (view.resumeAt) parts.push(m.executions_waiting_until({ time: formatTimestamp(view.resumeAt) }));
+	return parts.join(', ');
+}
+
+/**
+ * The line under a node's name that a badge has no room for: why a success
+ * reads as a warning, how often a loop body ran, and when a timer wait
+ * resumes. The reason is here rather than only in the badge's tooltip, which
+ * a touch or keyboard user never sees.
+ */
+export function runCaption(view: NodeRunView | null | undefined): string | null {
+	if (!view) return null;
+	if (view.status === 'waiting' && view.resumeAt) return m.executions_waiting_until({ time: formatTimestamp(view.resumeAt) });
+	const parts: string[] = [];
+	if (view.status === 'succeeded' && view.issue === 'tolerated') parts.push(m.canvas_run_issue_tolerated());
+	if (view.status === 'succeeded' && view.issue === 'empty') parts.push(m.canvas_run_issue_empty());
+	if ((view.runs ?? 0) > 1) parts.push(m.canvas_run_count({ count: view.runs! }));
+	return parts.length > 0 ? parts.join(', ') : null;
+}
+
+/** A node that keeps going past its own failure, as `onErrorMode` reads it (internal/engine/runner.go). */
+function toleratesFailure(node: Node): 'branch' | 'regular' | null {
+	const settings = (node.settings ?? {}) as Record<string, unknown>;
+	if (settings['onError'] === 'continueErrorOutput') return 'branch';
+	if (settings['onError'] === 'continueRegularOutput') return 'regular';
+	if (settings['onError'] === undefined && settings['continueOnFail'] === true) return 'regular';
+	return null;
+}
+
+/**
+ * Folds a node-run trace into what each node shows.
+ *
+ * The status is the run that decided the node (`preferredNodeRun`); the item
+ * count sums every port of every run, the latest attempt of each sequence, the
+ * way `edgeItemCounts` sums an edge; and a node that succeeded only because it
+ * was told to continue past a failure, or that put out nothing at all on ports
+ * something could have read, is marked so it reads as a warning rather than a
+ * clean success.
+ */
+export function nodeRunViews(nodes: Node[] | null | undefined, definitions: Definition[], nodeRuns: ExecutionNodeRunResource[] | null | undefined): Map<string, NodeRunView> {
+	const nodeByID = new Map((nodes ?? []).map((node) => [node.id, node]));
+	const views = new Map<string, NodeRunView>();
+	for (const [nodeId, group] of nodeRunsByNode(nodeRuns)) {
+		const decided = preferredNodeRun(group);
+		if (!decided) continue;
+		const view: NodeRunView = { status: decided.status };
+
+		const latestBySequence = new Map<number, ExecutionNodeRunResource>();
+		for (const run of group) {
+			if (run.status === 'skipped') continue;
+			const current = latestBySequence.get(run.sequence);
+			if (!current || run.attempt >= current.attempt) latestBySequence.set(run.sequence, run);
+		}
+		if (latestBySequence.size > 0) view.runs = latestBySequence.size;
+
+		const node = nodeByID.get(nodeId);
+		const definition = node ? resolveDefinition(node.type, node.typeVersion, definitions) : null;
+		const ports = node && definition ? resolvedPorts(node, definition).outputs : [];
+		const tolerance = node ? toleratesFailure(node) : null;
+		let items = 0;
+		let recorded = false;
+		let tolerated = false;
+		for (const run of latestBySequence.values()) {
+			if (!Array.isArray(run.output)) continue;
+			recorded = true;
+			(run.output as unknown[]).forEach((slot, index) => {
+				if (!Array.isArray(slot)) return;
+				items += slot.length;
+				if (tolerance === 'branch' && ports[index]?.name === 'error' && slot.length > 0) tolerated = true;
+				if (tolerance === 'regular' && (slot as OutputItem[]).some((item) => isRecord(item?.json) && item.json.error !== undefined)) tolerated = true;
+			});
+		}
+		if (recorded) view.items = items;
+		if (decided.status === 'succeeded') {
+			if (tolerated) view.issue = 'tolerated';
+			else if (recorded && items === 0 && ports.some((port) => port.kind === 'main')) view.issue = 'empty';
+		}
+		views.set(nodeId, view);
+	}
+	return views;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

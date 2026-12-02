@@ -14,9 +14,6 @@ export type EditorNodeData = {
 	// Whether the document pins this node's output, by its name: a run feeds
 	// the pinned items instead of executing the node. The P key writes it.
 	pinned?: boolean;
-	// Set only by the read-only execution replay, which annotates the same
-	// projection with each node's recorded outcome.
-	runStatus?: string;
 };
 
 export type EditorFlowNode = FlowNode<EditorNodeData, 'workflow'>;

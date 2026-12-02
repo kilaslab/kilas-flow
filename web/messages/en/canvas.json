@@ -64,5 +64,23 @@
 	"canvas_menu_pin": "Pin data",
 	"canvas_menu_unpin": "Unpin data",
 	"canvas_menu_copy": "Copy",
-	"canvas_menu_delete": "Delete"
+	"canvas_menu_delete": "Delete",
+	"canvas_node_pinned": "pinned",
+	"canvas_run_count": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 run",
+				"countPlural=other": "{count} runs"
+			}
+		}
+	],
+	"canvas_run_issue_tolerated": "continued past an error",
+	"canvas_run_issue_empty": "no output data"
 }

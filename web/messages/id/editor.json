@@ -206,5 +206,8 @@
 	"editor_settings_timezone_default": "Bawaan server",
 	"editor_settings_timezone_hint": "Zona yang dipakai jadwal dan node tanggal bila tidak menyebutkan zona sendiri.",
 	"editor_settings_apply": "Terapkan",
-	"editor_settings_unexpected_list": "Server mengembalikan daftar alur kerja yang tidak terduga."
+	"editor_settings_unexpected_list": "Server mengembalikan daftar alur kerja yang tidak terduga.",
+	"editor_run_blocked_more": "{count} lagi di daftar di bawah bilah alat",
+	"editor_last_run": "Proses terakhir",
+	"editor_last_run_aria": "Proses terakhir {name}"
 }

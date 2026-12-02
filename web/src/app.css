@@ -755,14 +755,229 @@
 	height: 0.625rem;
 }
 
-/* v1.6 renders an edge label as an HTML element, not SVG text. */
+/* v1.6 renders an edge label as an HTML element, not SVG text. The item count
+   of a run is read off this pill, so it is set at the canvas micro size. */
 .svelte-flow__edge-label {
 	font-family: var(--font-mono);
-	font-size: 0.625rem;
+	font-size: var(--kf-text-2xs);
+	font-variant-numeric: tabular-nums;
 	color: var(--muted-foreground);
 	background: var(--card);
 	padding: 0 0.25rem;
 	border-radius: 0.25rem;
+}
+
+/* The run-state language (FEAT-4bvcrb), one rule set for the editor canvas
+   and the execution replay: a node's wrapper carries `data-run-state`, its
+   badges come from run-state-decoration.svelte, and a wire whose source is
+   running carries `kf-edge-running`. Every state has a shape of its own, so
+   none of them travels on hue alone:
+
+     running   solid ring standing off the tile, spinner disc, marching wire
+     success   check pill with the item count
+     warning   filled triangle
+     error     thick outline flush with the tile, square × badge
+     waiting   dashed ring and dashed border, clock disc
+     skipped   dimmed tile, no badge
+     disabled  dimmed, dashed border, name struck through (data-disabled)
+     pinned    pin disc in the opposite corner
+
+   The tile reads `--run-border` for its border colour (node-visual.ts) and
+   the selection halo starts at `--run-ring-reach`, so a selected node shows
+   its run ring and its selection together. The ring is an outline on a
+   pseudo-element, not on the tile: the tile's own outline is the focus ring. */
+.kf-node-tile {
+	position: relative;
+}
+
+[data-run-state='running'] {
+	--run-border: var(--kf-run-running);
+	--run-ring-reach: 6px;
+}
+
+[data-run-state='waiting'] {
+	--run-border: var(--kf-run-waiting);
+	--run-ring-reach: 6px;
+}
+
+[data-run-state='success'] {
+	--run-border: var(--kf-run-success);
+}
+
+[data-run-state='warning'] {
+	--run-border: var(--kf-run-warning);
+}
+
+[data-run-state='error'] {
+	--run-border: var(--kf-run-error);
+	--run-ring-reach: 2px;
+}
+
+[data-run-state='running'] > .kf-node-tile::after,
+[data-run-state='waiting'] > .kf-node-tile::after,
+[data-run-state='error'] > .kf-node-tile::after {
+	content: '';
+	position: absolute;
+	inset: -1px;
+	border-radius: inherit;
+	outline: 2px solid var(--run-border);
+	outline-offset: 3px;
+	pointer-events: none;
+}
+
+[data-run-state='error'] > .kf-node-tile::after {
+	outline-offset: 0;
+}
+
+[data-run-state='waiting'] > .kf-node-tile,
+[data-disabled='true'] > .kf-node-tile {
+	border-style: dashed;
+}
+
+[data-run-state='waiting'] > .kf-node-tile::after {
+	outline-style: dashed;
+}
+
+[data-run-state='skipped'] > .kf-node-tile {
+	opacity: 0.6;
+}
+
+.kf-run-badge {
+	position: absolute;
+	right: -0.375rem;
+	bottom: -0.375rem;
+	z-index: 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.125rem;
+	min-width: 1.125rem;
+	height: 1.125rem;
+	padding: 0 0.1875rem;
+	border-radius: 9999px;
+	background: var(--run-badge);
+	/* The glyph and the count are cut out of the badge in the canvas colour:
+	   the pair tokens.contrast.test.ts holds at 4.5:1 in both themes. */
+	color: var(--kf-canvas);
+	box-shadow: 0 0 0 2px var(--kf-canvas);
+	font-family: var(--font-sans);
+	font-size: var(--kf-text-2xs);
+	font-weight: 600;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+}
+
+.kf-run-badge-icon {
+	flex: none;
+	width: 0.6875rem;
+	height: 0.6875rem;
+}
+
+.kf-run-badge-count {
+	padding-right: 0.0625rem;
+}
+
+[data-run-badge='running'] {
+	--run-badge: var(--kf-run-running);
+}
+
+[data-run-badge='running'] > .kf-run-badge-icon {
+	animation: kf-run-spin var(--kf-march) linear infinite;
+}
+
+[data-run-badge='success'] {
+	--run-badge: var(--kf-run-success);
+}
+
+[data-run-badge='error'] {
+	--run-badge: var(--kf-run-error);
+	border-radius: 0.1875rem;
+}
+
+[data-run-badge='waiting'] {
+	--run-badge: var(--kf-run-waiting);
+}
+
+/* The warning badge is the triangle itself, filled, with the mark cut out. */
+[data-run-badge='warning'] {
+	min-width: 1.25rem;
+	height: 1.25rem;
+	padding: 0;
+	background: none;
+	box-shadow: none;
+}
+
+[data-run-badge='warning'] > .kf-run-badge-icon {
+	width: 1.25rem;
+	height: 1.25rem;
+	fill: var(--kf-run-warning);
+	stroke: var(--kf-canvas);
+	stroke-width: 2;
+}
+
+[data-run-badge='pin'] {
+	--run-badge: var(--kf-run-pinned);
+	top: -0.375rem;
+	right: auto;
+	bottom: auto;
+	left: -0.375rem;
+}
+
+/* A finished state arrives once, on the emphasis token. */
+[data-run-badge='success'],
+[data-run-badge='warning'],
+[data-run-badge='error'] {
+	animation: kf-run-settle var(--kf-dur-emphasis) var(--kf-ease-out) both;
+}
+
+/* What the badge has no room for: why a node reads as a warning, how often a
+   loop body ran, when a timer wait resumes. Visible, not a tooltip. */
+.kf-run-caption::first-letter {
+	text-transform: uppercase;
+}
+
+.kf-run-caption {
+	font-size: var(--kf-text-2xs);
+	line-height: 1.25;
+	font-variant-numeric: tabular-nums;
+	color: var(--muted-foreground);
+}
+
+.kf-edge-running .svelte-flow__edge-path,
+.svelte-flow__edge-path.kf-edge-running {
+	stroke: var(--kf-edge-running);
+	stroke-dasharray: 6 4;
+	animation: kf-run-march var(--kf-march) linear infinite;
+}
+
+@keyframes kf-run-march {
+	to {
+		stroke-dashoffset: -20;
+	}
+}
+
+@keyframes kf-run-spin {
+	to {
+		rotate: 360deg;
+	}
+}
+
+@keyframes kf-run-settle {
+	from {
+		opacity: 0;
+		scale: 0.5;
+	}
+}
+
+/* Without motion the same states stand still: the ring, the dashed wire and
+   the spinner's arc are the indicator, and nothing arrives animated. */
+@media (prefers-reduced-motion: reduce) {
+	.kf-run-badge,
+	.kf-run-badge-icon,
+	.kf-edge-running .svelte-flow__edge-path,
+	.svelte-flow__edge-path.kf-edge-running {
+		animation: none !important;
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {
