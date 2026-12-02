@@ -84,6 +84,7 @@
 		}
 	],
 	"editor_renamed_taken": "Renamed to “{name}” — that name was taken.",
+	"editor_reconnected": "Reconnected {source} to {target}.",
 	"editor_connections_removed": [
 		{
 			"declarations": [

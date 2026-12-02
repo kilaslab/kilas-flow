@@ -85,6 +85,49 @@ export function positionAfter(source: { x: number; y: number }, occupied: { x: n
 }
 
 /**
+ * Where a node added with nothing to continue from belongs: at `preferred`
+ * (the middle of what the user can see), pushed down a row at a time until it
+ * lands somewhere empty.
+ *
+ * Every such node used to land on the exact centre of the view, so three in a
+ * row were one visible tile with two hidden under it. Down rather than across:
+ * a chain runs left to right through the middle of the view, and the row under
+ * it is the nearest place that is both empty and still on screen.
+ *
+ * `clear` is how far, on each axis, another node's corner has to be for the
+ * spot to count as empty. The default is a tile under its name; a sticky note
+ * passes its own size, so it does not land over the steps it would cover.
+ */
+export function positionFree(
+	preferred: { x: number; y: number },
+	occupied: { x: number; y: number }[],
+	clear: { x: number; y: number } = { x: 128, y: 120 }
+): { x: number; y: number } {
+	const candidate = { ...preferred };
+	while (occupied.some((node) => Math.abs(node.x - candidate.x) < clear.x && Math.abs(node.y - candidate.y) < clear.y)) {
+		candidate.y += ROW;
+	}
+	return candidate;
+}
+
+/**
+ * The offset a pasted fragment lands at: `offset`, moved down a row at a time
+ * until none of its nodes sits on a node already on the canvas. The fragment
+ * moves as one piece, so its own layout is kept.
+ */
+export function freeOffset(
+	fragment: { x: number; y: number }[],
+	offset: { x: number; y: number },
+	occupied: { x: number; y: number }[]
+): { x: number; y: number } {
+	const next = { ...offset };
+	const blocked = () =>
+		fragment.some((node) => occupied.some((other) => Math.abs(other.x - (node.x + next.x)) < 128 && Math.abs(other.y - (node.y + next.y)) < 120));
+	while (blocked()) next.y += ROW;
+	return next;
+}
+
+/**
  * Where a node added for an attachment slot belongs: directly under the node
  * that owns the slot, where the slot's handle and its dashed "+" are, and pushed
  * one column to the right at a time until nothing is in the way.

@@ -78,12 +78,14 @@
 		documentFromCanvas,
 		documentFromFlow,
 		duplicateNodes,
+		freeOffset,
 		nextNodePosition,
 		BRANCH_COLUMN,
 		COLUMN,
 		pinnedNames,
 		positionAfter,
 		positionBelow,
+		positionFree,
 		reconcileCanvas,
 		renameNode,
 		resolveDefinition,
@@ -118,7 +120,7 @@
 	import { isAnnotation } from '$lib/workflow-editor/node-visual';
 	import { chatHasMemory, chatTriggerIn, type ChatSendPayload } from '$lib/workflow-editor/chat';
 	import { executeIntent } from '$lib/workflow-editor/run-trigger';
-	import { canConnect, connectionForPickedNode, connectionFromCanvas, describeConnections, resolvedPorts, staleConnections } from '$lib/workflow-editor/ports';
+	import { canConnect, connectionForPickedNode, connectionFromCanvas, describeConnections, removeNodesReconnecting, resolvedPorts, staleConnections } from '$lib/workflow-editor/ports';
 	import { createPortSettler } from '$lib/workflow-editor/port-settle';
 	import type { CanvasShortcut } from '$lib/workflow-editor/shortcuts';
 	import type { CanvasValidationIssue } from '$lib/workflow-editor/validation';
@@ -636,6 +638,22 @@
 		pickerOpen = true;
 	}
 
+	/**
+	 * Tab, N and the toolbar's Add step. With exactly one step selected the
+	 * new node continues it: wired to its first main output and placed after
+	 * it, which is how a chain is built from the keyboard. With nothing to
+	 * continue from (no selection, several nodes, a sticky note, a sub-node
+	 * with no main output) the picker offers every node and the choice lands
+	 * in a free spot.
+	 */
+	function openPickerForSelection() {
+		const node = selectedNodeIDs.length === 1 ? (draft.nodes ?? []).find((candidate) => candidate.id === selectedNodeIDs[0]) : undefined;
+		const definition = node ? resolveDefinition(node.type, node.typeVersion, definitions) : null;
+		const output = node && definition ? resolvedPorts(node, definition).outputs.find((port) => port.kind === 'main') : undefined;
+		if (node && output) openPickerFrom(node.id, output.name, null);
+		else openPicker(false);
+	}
+
 	function openPickerFrom(nodeID: string, port: string, kind: string | null) {
 		if (locked) return;
 		pendingSource = { nodeID, port };
@@ -710,7 +728,7 @@
 								// the right of the tile; the ordinary column lands inside them.
 								hasLabelledOutputs(source, definitions) ? BRANCH_COLUMN : COLUMN
 							)
-						: viewportPlacement(existing.length),
+						: viewportPlacement(existing, isAnnotation(definition)),
 			undefined,
 			existing.map((candidate) => candidate.name)
 		);
@@ -746,6 +764,11 @@
 		pendingKind = null;
 		pendingSplice = null;
 		pendingPosition = null;
+		// The canvas still holds the node the step was added from as selected,
+		// and reports it once more after this write. Announcing the new
+		// selection first is what stops that stale report taking it back, which
+		// left the inspector on the source node (UXE-6).
+		selectFromEditor([node.id]);
 		selectedNodeIDs = [node.id];
 		selectedNodeID = node.id;
 		selectedEdgeIDs = [];
@@ -754,9 +777,12 @@
 		// The inspector for the new node is the natural next stop, and on a wide
 		// screen nothing else moves focus there.
 		restoreFocus(inspectorRegion);
-		// Pan only when the node did not land in front of the user: a step placed
-		// by hand on the canvas is already where they are looking.
-		if (!dropped && !source) void flow?.setCenter(node.position.x + TILE_CENTRE, node.position.y + TILE_CENTRE, { duration: 250 });
+		// Selecting the node is what brings it into view: the reveal effect pans
+		// just far enough for it to sit inside the canvas beside the inspector,
+		// and leaves the view alone when it is already there. It is asked again
+		// here because that effect only runs when the selection changes while the
+		// inspector is shown, and on a narrow screen there is no inspector column.
+		void revealNode(node.id);
 	}
 
 	function syncCanvas() {
@@ -874,13 +900,22 @@
 		}
 	}
 
+	/**
+	 * Writes a removal as one draft, so it is one undo step, and says which
+	 * nodes were joined across the gap: the new wire is easy to miss, and a
+	 * screen reader would not learn of it at all.
+	 */
+	function commitRemoval(base: Document, nodeIDs: readonly string[]) {
+		const { document: next, bridged } = removeNodesReconnecting(base, nodeIDs, definitions);
+		replaceDraft(next);
+		const names = new Map((next.nodes ?? []).map((node) => [node.id, node.name]));
+		if (bridged.length === 0) return;
+		canvasMessage = bridged.map((connection) => m.editor_reconnected({ source: names.get(connection.source.nodeId) ?? '', target: names.get(connection.target.nodeId) ?? '' })).join(' ');
+	}
+
 	function removeNode(nodeID: string) {
 		if (locked) return;
-		replaceDraft({
-			...draft,
-			nodes: (draft.nodes ?? []).filter((node) => node.id !== nodeID),
-			connections: (draft.connections ?? []).filter((connection) => connection.source.nodeId !== nodeID && connection.target.nodeId !== nodeID)
-		});
+		commitRemoval(draft, [nodeID]);
 		if (selectedNodeID === nodeID) {
 			selectedNodeID = null;
 			selectedNodeIDs = selectedNodeIDs.filter((id) => id !== nodeID);
@@ -893,11 +928,7 @@
 	function removeNodes(nodeIDs: readonly string[]) {
 		if (locked || nodeIDs.length === 0) return;
 		const gone = new Set(nodeIDs);
-		replaceDraft({
-			...draft,
-			nodes: (draft.nodes ?? []).filter((node) => !gone.has(node.id)),
-			connections: (draft.connections ?? []).filter((connection) => !gone.has(connection.source.nodeId) && !gone.has(connection.target.nodeId))
-		});
+		commitRemoval(draft, nodeIDs);
 		selectedNodeIDs = selectedNodeIDs.filter((id) => !gone.has(id));
 		selectedNodeID = selectedNodeIDs[0] ?? null;
 		propertyPanelOpen = selectedNodeIDs.length > 0;
@@ -907,7 +938,12 @@
 	/** n8n's Cmd+X: the selection goes to the clipboard and off the canvas. */
 	async function cutSelection() {
 		const ids = [...selectedNodeIDs];
-		if (await copySelectionToClipboard()) removeNodes(ids);
+		if (!(await copySelectionToClipboard())) return;
+		// The removal may add its own notice (two nodes joined across the gap);
+		// it follows the one that says what was copied instead of replacing it.
+		const copied = canvasMessage;
+		removeNodes(ids);
+		if (copied && canvasMessage !== copied) canvasMessage = `${copied} ${canvasMessage}`;
 	}
 
 	/** n8n's D. Sticky notes take no part in a run, so there is nothing to disable. */
@@ -1048,8 +1084,26 @@
 		restoreFocus();
 	}
 
+	/**
+	 * The canvas's own Delete. Svelte Flow has already taken the nodes and
+	 * wires out of its arrays; what it removed is read back from them and
+	 * applied to the draft through the same removal every other delete uses,
+	 * so a node deleted from the keyboard closes its gap like one deleted from
+	 * the toolbar or the menu.
+	 */
 	function onDelete() {
-		syncCanvas();
+		if (!locked) {
+			const keptNodes = new Set(nodes.map((node) => node.id));
+			const keptEdges = new Set(edges.map((edge) => edge.id));
+			const gone = (draft.nodes ?? []).filter((node) => !keptNodes.has(node.id)).map((node) => node.id);
+			const goneSet = new Set(gone);
+			// A wire the user selected and deleted along with a node is gone for
+			// good: it is dropped first, so the gap it leaves is not bridged.
+			const connections = (draft.connections ?? []).filter(
+				(connection) => keptEdges.has(connection.id) || goneSet.has(connection.source.nodeId) || goneSet.has(connection.target.nodeId)
+			);
+			commitRemoval({ ...draft, connections }, gone);
+		}
 		selectedNodeID = null;
 		selectedNodeIDs = [];
 		selectedEdgeIDs = [];
@@ -1167,19 +1221,31 @@
 		// Both Tidy buttons have to land the user on the result, and the toolbar
 		// one used to leave the view where it was.
 		await tick();
-		await flow?.fitView({ padding: 0.15, duration: 300 });
+		await flow?.fitView({ padding: 0.15, maxZoom: 1, duration: 300 });
 	}
 
 	/** Half a 68px tile: the offset that centres a tile on a point. */
 	const TILE_CENTRE = 34;
 
-	/** Where a node added with no source belongs: the middle of what the user can see. */
-	function viewportPlacement(index: number): { x: number; y: number } {
+	/**
+	 * Where a node added with no source belongs: the middle of what the user can
+	 * see, or the nearest free spot under it when something is already there.
+	 */
+	function viewportPlacement(existing: WorkflowNode[], sticky: boolean): { x: number; y: number } {
 		const rect = canvasRegion?.getBoundingClientRect();
-		if (!flow || !rect) return nextNodePosition(index);
+		if (!flow || !rect) return nextNodePosition(existing.length);
 		const centre = flow.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
-		return { x: Math.round(centre.x - TILE_CENTRE), y: Math.round(centre.y - TILE_CENTRE) };
+		return positionFree(
+			{ x: Math.round(centre.x - TILE_CENTRE), y: Math.round(centre.y - TILE_CENTRE) },
+			existing.map((candidate) => candidate.position),
+			// A sticky note is a 240 by 160 sheet, not a tile: it needs that much
+			// room to itself or it lands over the steps around the centre.
+			sticky ? STICKY_CLEARANCE : undefined
+		);
 	}
+
+	/** How far a new sticky note keeps from every node: its default size plus a gap. */
+	const STICKY_CLEARANCE = { x: 264, y: 184 };
 
 	function undo() {
 		if (locked) return;
@@ -1269,10 +1335,14 @@
 		const rect = canvasRegion?.getBoundingClientRect();
 		if (!flow || !rect || nodes.length === 0) return { x: 40, y: 40 };
 		const centre = flow.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
-		return {
-			x: Math.round(centre.x - Math.min(...nodes.map((node) => node.position.x))),
-			y: Math.round(centre.y - Math.min(...nodes.map((node) => node.position.y)))
-		};
+		return freeOffset(
+			nodes.map((node) => node.position),
+			{
+				x: Math.round(centre.x - Math.min(...nodes.map((node) => node.position.x))),
+				y: Math.round(centre.y - Math.min(...nodes.map((node) => node.position.y)))
+			},
+			(draft.nodes ?? []).map((node) => node.position)
+		);
 	}
 
 	function onPaste(event: ClipboardEvent) {
@@ -1433,7 +1503,7 @@
 				return true;
 			case 'add-step':
 				if (locked) return false;
-				openPicker(false);
+				openPickerForSelection();
 				return true;
 			case 'tidy':
 				if (locked) return false;
@@ -1441,7 +1511,7 @@
 				return true;
 			case 'fit-view':
 				if (!flow) return false;
-				void flow.fitView({ padding: 0.15, duration: 200 });
+				void flow.fitView({ padding: 0.15, maxZoom: 1, duration: 200 });
 				return true;
 			case 'reset-zoom':
 				if (!flow) return false;
@@ -1734,7 +1804,7 @@
 			<span aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-border"></span>
 		{/if}
 		{#if !locked}
-			<button type="button" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-primary px-2 text-xs font-medium text-primary-foreground transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2" onclick={() => openPicker(false)}>
+			<button type="button" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-primary px-2 text-xs font-medium text-primary-foreground transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2" onclick={openPickerForSelection}>
 				<Plus aria-hidden="true" class="size-3.5" />{m.editor_add_step()}
 			</button>
 		{/if}

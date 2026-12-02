@@ -114,15 +114,26 @@ none
 
 
 # Acceptance Criteria
-- [ ] Tab with a node selected connects the new node to it and places it after it (`positionAfter`); otherwise the new node goes in a free slot
-- [ ] Adding from "+" selects the new node, opens its inspector, and pans it into view beside the panel
-- [ ] Deleting a middle node reconnects its single predecessor and successor
+- [x] Tab with a node selected connects the new node to it and places it after it (`positionAfter`); otherwise the new node goes in a free slot
+- [x] Adding from "+" selects the new node, opens its inspector, and pans it into view beside the panel
+- [x] Deleting a middle node reconnects its single predecessor and successor
 
 # Implementation Plan
 
 See each finding's suggested fix above.
 
 # Notes
+
+## Progress (2026-12-03)
+
+All three criteria are met on branch `work-placement-picker`.
+
+- Tab, N and Add step with exactly one step selected open the picker from that step's first main output, so the new node is wired to it and placed with `positionAfter`. With no selection, several nodes, a sticky note or a sub-node, the node goes to the view centre or the first free row under it (`positionFree`). A new sticky note and a pasted fragment use the same check (`freeOffset`).
+- `addNode` announces the new selection to the canvas before writing the draft and asks for the reveal pan, so the new node is selected, its inspector opens and it is in view beside the panel.
+- Reconnect on delete is `removeNodesReconnecting` in `web/src/lib/workflow-editor/ports.ts`, used by Delete/Backspace, the node toolbar, the context menu and cut. Rule: bridge only when the node has exactly one incoming main connection and exactly one outgoing main connection that is not on its error output. Several inputs, several connected outputs or a fan-out: no bridge. Error-output and attachment connections are never carried over and do not block the bridge. The bridge keeps the neighbours' ports and is refused where a dragged wire would be (duplicate, full port, self-loop). One draft write, so one undo step. A status line says which nodes were joined.
+- `1` (fit view) and Tidy up now cap at 100% zoom like the fit button (UXE-6).
+- Not done from the findings: the reveal pan centres the node on the axis it was off, which can push the first node of a long chain to the edge of the view. That is how `viewportRevealing` already worked.
+- Tests: `document.test.ts`, `ports.test.ts`, `e2e/tests/editor-placement-picker.spec.ts`.
 
 Related tickets: FEAT-jvembs
 

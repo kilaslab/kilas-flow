@@ -23,6 +23,23 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- The node picker finds a node by other names for it. Every node has search
+  aliases, including the name the same node has in n8n: "edit fields" finds
+  Set, "delay" finds Wait, "dedupe" finds Remove Duplicates, "email" finds
+  Gmail and Send Email, "csv" finds Convert to File. A row found this way says
+  which name matched. The aliases are part of each node's definition, so
+  `GET /api/v1/node-types` and `kilasflow node describe` return them too
+  (`codex.aliases`, an existing field that was always empty).
+- When a search in the node picker finds nothing, it offers "Use HTTP Request"
+  as a row you can add with Enter, for a service that has an API but no node.
+- Pressing Tab or N, or clicking Add step, with one step selected adds the new
+  node connected to that step and placed after it.
+- Deleting a node in the middle of a chain reconnects the node before it to the
+  node after it, and one undo brings the node and both connections back. This
+  happens only when the node has exactly one incoming and one outgoing main
+  connection: a node with several inputs or several connected outputs is
+  removed with all its connections, and connections from an error output or to
+  a model, memory or tool are never carried over.
 - Running a workflow from the editor now shows the run on the canvas as it
   happens: each node shows running, success with its item count, a warning or
   an error, connections show how many items they carried, a node inside a loop
@@ -389,6 +406,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- The node picker matches a search at the start of a word instead of anywhere
+  in the text, so "date" no longer lists MySQL and "if" no longer lists Date &
+  Time. Error Trigger is filed under Triggers with the other triggers, and the
+  list of triggers starts with Manual Trigger.
+- Several node descriptions were rewritten in plain words, without notes on how
+  the node is built (for example the Gmail, email, Google Sheets, Google Drive
+  and RSS triggers, Wait, Code and Embeddings).
+- A node added with nothing selected, a new sticky note and pasted nodes land
+  in a free spot instead of on top of a node at the centre of the view.
+- The fit-view shortcut (`1`) and Tidy up no longer zoom in past 100%, the same
+  as the fit button.
 - CLI: every error ends with what to do next. `error.message`, and the line
   printed on a terminal, is the reason followed by a command to run or a flag
   to pass: a `401` names `kilasflow auth login`, a `404` the listing of what
@@ -615,6 +643,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- A node added from a "+" or the picker is now the selected node, its settings
+  open, and the canvas moves so the node is visible beside the panel. The
+  selection could stay on the node it was added from.
 - Documentation: two code samples that did not parse (the import call in
   Embedding and multi-tenancy, and the editor mount in the SDK README) are
   closed, the playbook's contract example shows a real version id (`wfv_…`),

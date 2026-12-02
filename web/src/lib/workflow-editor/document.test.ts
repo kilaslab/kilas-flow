@@ -8,6 +8,8 @@ import {
 	nextNodePosition,
 	positionAfter,
 	positionBelow,
+	positionFree,
+	freeOffset,
 	documentFromCanvas,
 	duplicateNodes,
 	renameNode,
@@ -127,6 +129,46 @@ describe('workflow editor document helpers', () => {
 		expect(positionAfter({ x: 60, y: 60 }, [dragged]).y).toBeGreaterThan(dragged.y);
 		// A node in the next column over is not in the way.
 		expect(positionAfter({ x: 60, y: 60 }, [{ x: 500, y: 60 }])).toEqual({ x: 212, y: 60 });
+	});
+
+	// FEAT-w7n7x6: nodes added with nothing selected all landed on the exact
+	// centre of the view, one on top of the other.
+	it('puts a node added with no source at the preferred spot, or the first free row under it', () => {
+		const centre = { x: 400, y: 300 };
+		const first = positionFree(centre, []);
+		expect(first).toEqual(centre);
+
+		const second = positionFree(centre, [first]);
+		expect(second.x).toBe(centre.x);
+		expect(second.y).toBeGreaterThan(first.y + 100);
+
+		const third = positionFree(centre, [first, second]);
+		expect(third.y).toBeGreaterThan(second.y + 100);
+		// A node a column away is not in the way.
+		expect(positionFree(centre, [{ x: 400 + 152, y: 300 }])).toEqual(centre);
+	});
+
+	it('keeps a new sticky note clear of the steps it would cover', () => {
+		const centre = { x: 400, y: 300 };
+		// A tile a column to the right is clear of a tile, but under a 240px note.
+		const neighbour = { x: 400 + 152, y: 300 };
+		const note = positionFree(centre, [neighbour], { x: 264, y: 184 });
+		expect(note.x).toBe(centre.x);
+		expect(note.y - neighbour.y).toBeGreaterThanOrEqual(184);
+	});
+
+	it('moves a pasted fragment as one piece until none of it sits on an existing node', () => {
+		const fragment = [
+			{ x: 0, y: 0 },
+			{ x: 152, y: 0 }
+		];
+		const offset = { x: 400, y: 300 };
+		expect(freeOffset(fragment, offset, [])).toEqual(offset);
+		// Only the fragment's second node collides; the whole fragment moves.
+		const moved = freeOffset(fragment, offset, [{ x: 552, y: 300 }]);
+		expect(moved.x).toBe(400);
+		expect(moved.y).toBeGreaterThan(300 + 100);
+		expect(offset).toEqual({ x: 400, y: 300 });
 	});
 
 	// BUG-w1jp70: a sub-node picked for an attachment slot belongs under the
