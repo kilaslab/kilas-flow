@@ -88,6 +88,14 @@ func RegisterAll(registry *node.Registry) error {
 		// other tool forms, after the bases.
 		rssFeedReadNode(),
 		rssFeedReadTriggerNode(),
+		// The chat-ops nodes, under n8n's parameter names so an import runs
+		// unchanged: Slack, Discord, WhatsApp Business Cloud, and the two
+		// triggers that verify their sender before anything runs.
+		slackNode(),
+		slackTrigger(),
+		discordNode(),
+		whatsAppNode(),
+		whatsAppTrigger(),
 		codeNode(),
 		stickyNoteNode(),
 		loopNode(),

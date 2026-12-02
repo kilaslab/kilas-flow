@@ -9,10 +9,12 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**21 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**26 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
+| [`discordBotApi`](#discordbotapi) | Discord Bot | `botToken` | yes |
+| [`discordWebhookApi`](#discordwebhookapi) | Discord Webhook | `webhookUri` | yes |
 | [`gmailOAuth2`](#gmailoauth2) | Gmail OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope` | yes |
 | [`googleDriveOAuth2Api`](#googledriveoauth2api) | Google Drive OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope` | yes |
 | [`googleGeminiApi`](#googlegeminiapi) | Google Gemini | `apiKey` | yes |
@@ -30,10 +32,37 @@ sidebar:
 | [`openRouterApi`](#openrouterapi) | OpenRouter | `apiKey` | yes |
 | [`postgres`](#postgres) | PostgreSQL | `host`, `port`, `database`, `user`, `password`, `sslMode` | yes |
 | [`redis`](#redis) | Redis | `password`, `user`, `host`, `port`, `database`, `ssl`, `disableTlsVerification` | yes |
+| [`slackApi`](#slackapi) | Slack | `accessToken`, `signatureSecret` | yes |
 | [`smtp`](#smtp) | SMTP | `user`, `password`, `host`, `port`, `secure`, `disableStartTls` | yes |
 | [`sqlite`](#sqlite) | SQLite file | `path` | yes |
 | [`telegramApi`](#telegramapi) | Telegram | `accessToken`, `baseUrl` | yes |
 | [`wahaApi`](#wahaapi) | WAHA | `baseUrl`, `apiKey` | no |
+| [`whatsAppApi`](#whatsappapi) | WhatsApp Business Cloud | `accessToken`, `businessAccountId` | yes |
+| [`whatsAppTriggerApi`](#whatsapptriggerapi) | WhatsApp Trigger | `clientId`, `clientSecret`, `verifyToken` | no |
+
+## discordBotApi
+
+A Discord application's bot token.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `botToken` | yes | yes | — | The token from your application's Bot page in the Discord developer portal. |
+
+An empty allowed-domains list means **`discord.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## discordWebhookApi
+
+A Discord channel webhook. The URL is the whole secret: anyone holding it can post to the channel.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `webhookUri` | yes | yes | — | The URL Discord shows under Channel settings, Integrations, Webhooks, in the form https://discord.com/api/webhooks/ID/TOKEN. |
+
+An empty allowed-domains list means **`discord.com`, `discordapp.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
 ## gmailOAuth2
 
@@ -288,6 +317,19 @@ An empty allowed-domains list means **any host** for this type: scope it before 
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
+## slackApi
+
+A Slack app's bot token, and the signing secret the Slack Trigger verifies requests with.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `accessToken` | yes | yes | — | The Bot User OAuth Token from your Slack app's OAuth & Permissions page, in the form xoxb-… |
+| `signatureSecret` | no | yes | — | The Signing Secret from your Slack app's Basic Information page. The Slack Trigger refuses every request without it; the Slack node does not use it. |
+
+An empty allowed-domains list means **`slack.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
 ## smtp
 
 Sends email through an SMTP server. The field keys are n8n's own, so an imported workflow's credential shape survives the mapping.
@@ -340,6 +382,33 @@ A self-hosted WAHA instance: its base URL and its API key.
 | `apiKey` | yes | yes | — |  |
 
 An empty allowed-domains list means **the host of `baseUrl`** for this type — the address its owner set.
+
+This type answers `untestable` on the test endpoints — there is no probe that proves it.
+
+## whatsAppApi
+
+A Meta access token for the WhatsApp Business Cloud API, and the business account it belongs to.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `accessToken` | yes | yes | — | A system-user or app access token with the whatsapp_business_messaging permission. |
+| `businessAccountId` | yes | no | — | The WhatsApp Business Account ID from the app's WhatsApp, API Setup page. |
+
+An empty allowed-domains list means **`graph.facebook.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## whatsAppTriggerApi
+
+What the WhatsApp Trigger checks Meta's requests with: the app secret that signs every delivery, and the verify token of the callback handshake.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `clientId` | no | no | — | The Meta app's ID. Kept for reference; nothing is sent with it. |
+| `clientSecret` | yes | yes | — | The App Secret from the Meta app's Basic settings. Meta signs every delivery with it. |
+| `verifyToken` | yes | yes | — | A value you choose and type into the Verify token box when you set the callback URL in the Meta app's WhatsApp configuration. |
+
+An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
 
 This type answers `untestable` on the test endpoints — there is no probe that proves it.
 

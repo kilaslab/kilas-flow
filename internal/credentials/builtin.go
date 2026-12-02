@@ -418,6 +418,113 @@ func RegisterAll(registry *Registry) error {
 		googleSheetsOAuthType(GoogleSheetsTriggerOAuthType, "Google Sheets Trigger OAuth2",
 			"Connects the Google Sheets Trigger. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly"),
+		// The chat-ops types (FEAT-wzfz3d), under n8n's own IDs and field keys so
+		// an imported workflow asks for a credential of exactly the name it was
+		// authored against. Each is confined to its vendor's API host by
+		// default: a bot token has one legitimate destination.
+		{
+			ID: "slackApi", DisplayName: "Slack",
+			Description: "A Slack app's bot token, and the signing secret the Slack Trigger verifies requests with.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "accessToken", Label: "Access token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The Bot User OAuth Token from your Slack app's OAuth & Permissions page, in the form xoxb-…",
+				},
+				{
+					Key: "signatureSecret", Label: "Signing secret", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The Signing Secret from your Slack app's Basic Information page. The Slack Trigger refuses every request without it; the Slack node does not use it.",
+				},
+			},
+			Secrets:      []string{"accessToken", "signatureSecret"},
+			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ accessToken }}"},
+			// auth.test is the Web API's own "who am I". Slack answers 200 to a
+			// revoked token and says so in the body, so the status alone would
+			// pass a credential that cannot post anything.
+			Test:           &TestRequest{Method: "POST", URL: "https://slack.com/api/auth.test", ExpectJSONTrue: "ok"},
+			DefaultDomains: []string{"slack.com"},
+		},
+		{
+			ID: "discordBotApi", DisplayName: "Discord Bot",
+			Description: "A Discord application's bot token.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "botToken", Label: "Bot token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The token from your application's Bot page in the Discord developer portal.",
+				},
+			},
+			Secrets: []string{"botToken"},
+			// Discord's own scheme word, not Bearer: a bot token sent as a
+			// bearer token is refused.
+			Authenticate:   &Authentication{Placement: PlacementHeader, Name: "Authorization", Value: "Bot {{ botToken }}"},
+			Test:           &TestRequest{URL: "https://discord.com/api/v10/users/@me"},
+			DefaultDomains: []string{"discord.com"},
+		},
+		{
+			ID: "discordWebhookApi", DisplayName: "Discord Webhook",
+			Description: "A Discord channel webhook. The URL is the whole secret: anyone holding it can post to the channel.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "webhookUri", Label: "Webhook URL", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The URL Discord shows under Channel settings, Integrations, Webhooks, in the form https://discord.com/api/webhooks/ID/TOKEN.",
+				},
+			},
+			Secrets: []string{"webhookUri"},
+			// No Authenticate descriptor: the URL itself authenticates, and the
+			// Discord node posts to it only after checking that it is a webhook
+			// address on Discord's own host. Reading the webhook back is
+			// Discord's documented way to check one, and changes nothing.
+			Test:           &TestRequest{URL: "{{ webhookUri }}"},
+			DefaultDomains: []string{"discord.com", "discordapp.com"},
+		},
+		{
+			ID: "whatsAppApi", DisplayName: "WhatsApp Business Cloud",
+			Description: "A Meta access token for the WhatsApp Business Cloud API, and the business account it belongs to.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "accessToken", Label: "Access token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A system-user or app access token with the whatsapp_business_messaging permission.",
+				},
+				{
+					Key: "businessAccountId", Label: "Business account ID", Kind: property.KindString, Required: true,
+					Description: "The WhatsApp Business Account ID from the app's WhatsApp, API Setup page.",
+				},
+			},
+			Secrets:      []string{"accessToken"},
+			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ accessToken }}"},
+			// A read of the account's own phone numbers: it needs the token and
+			// the account to belong together, and sends nothing to anyone.
+			Test:           &TestRequest{URL: "https://graph.facebook.com/v21.0/{{ businessAccountId }}/phone_numbers"},
+			DefaultDomains: []string{"graph.facebook.com"},
+		},
+		{
+			ID: "whatsAppTriggerApi", DisplayName: "WhatsApp Trigger",
+			Description: "What the WhatsApp Trigger checks Meta's requests with: the app secret that signs every delivery, and the verify token of the callback handshake.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "clientId", Label: "App ID", Kind: property.KindString,
+					Description: "The Meta app's ID. Kept for reference; nothing is sent with it.",
+				},
+				{
+					Key: "clientSecret", Label: "App secret", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The App Secret from the Meta app's Basic settings. Meta signs every delivery with it.",
+				},
+				{
+					Key: "verifyToken", Label: "Verify token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A value you choose and type into the Verify token box when you set the callback URL in the Meta app's WhatsApp configuration.",
+				},
+			},
+			Secrets: []string{"clientSecret", "verifyToken"},
+			// It verifies requests arriving here and is never placed on an
+			// outbound one, so there is nothing to probe and nowhere to re-point.
+			NeverSentOverHTTP: true,
+		},
 		{
 			ID: "sqlite", DisplayName: "SQLite file",
 			Description: "Opens a SQLite file in this tenant's own directory on the server. The file is created on first use if it does not exist.",

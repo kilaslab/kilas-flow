@@ -347,6 +347,36 @@ func TestRedactedRemovesEverySecretFieldValue(t *testing.T) {
 	}
 }
 
+// The chat-ops types are redacted like every other: each token, signing
+// secret and webhook URL is withheld, and the one identifier that is not a
+// secret is kept.
+func TestRedactedWithholdsTheChatOpsSecrets(t *testing.T) {
+	t.Parallel()
+
+	for typeID, fields := range map[string]map[string]string{
+		"slackApi":           {"accessToken": "SECRET-a", "signatureSecret": "SECRET-b"},
+		"discordBotApi":      {"botToken": "SECRET-a"},
+		"discordWebhookApi":  {"webhookUri": "https://discord.com/api/webhooks/1/SECRET-a"},
+		"whatsAppApi":        {"accessToken": "SECRET-a", "businessAccountId": "1029384756"},
+		"whatsAppTriggerApi": {"clientId": "44556677", "clientSecret": "SECRET-a", "verifyToken": "SECRET-b"},
+	} {
+		redacted := credentials.Redacted(typeID, fields)
+		for key, value := range redacted {
+			if strings.Contains(value, "SECRET") {
+				t.Errorf("%s.%s leaked through redaction: %q", typeID, key, value)
+			}
+			if value == "" {
+				t.Errorf("%s.%s is reported as unset, want a set secret reported as set", typeID, key)
+			}
+		}
+		for _, public := range []string{"businessAccountId", "clientId"} {
+			if original, present := fields[public]; present && redacted[public] != original {
+				t.Errorf("%s.%s = %q, want the non-secret identifier preserved", typeID, public, redacted[public])
+			}
+		}
+	}
+}
+
 func TestRedactedRecordMasksOnlyTheSecretsTheStoreRecordedAsSet(t *testing.T) {
 	t.Parallel()
 
@@ -487,6 +517,12 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 		want[id] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope"}
 	}
 	want["redis"] = []string{"password", "user", "host", "port", "database", "ssl", "disableTlsVerification"}
+	// The chat-ops types (FEAT-wzfz3d), under n8n's IDs and field keys.
+	want["slackApi"] = []string{"accessToken", "signatureSecret"}
+	want["discordBotApi"] = []string{"botToken"}
+	want["discordWebhookApi"] = []string{"webhookUri"}
+	want["whatsAppApi"] = []string{"accessToken", "businessAccountId"}
+	want["whatsAppTriggerApi"] = []string{"clientId", "clientSecret", "verifyToken"}
 
 	registry := credentials.NewRegistry()
 	if err := credentials.RegisterAll(registry); err != nil {

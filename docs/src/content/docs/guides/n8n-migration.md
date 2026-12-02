@@ -51,6 +51,8 @@ curl -s -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 | `n8n-nodes-base.interval` (legacy) | `kilasflow.schedule` |
 | `n8n-nodes-base.executeWorkflowTrigger` | `kilasflow.executeWorkflowTrigger` |
 | `n8n-nodes-base.telegramTrigger` | `kilasflow.telegramTrigger` |
+| `n8n-nodes-base.slackTrigger` | `kilasflow.slackTrigger` |
+| `n8n-nodes-base.whatsAppTrigger` | `kilasflow.whatsAppTrigger` |
 | `@devlikeapro/n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 
@@ -237,6 +239,9 @@ for records that need to persist.
 | `n8n-nodes-base.mySql` | `kilasflow.mysql` |
 | `n8n-nodes-base.redis` | `kilasflow.redis` |
 | `n8n-nodes-base.telegram` | `pack.telegram` |
+| `n8n-nodes-base.slack` | `kilasflow.slack` |
+| `n8n-nodes-base.discord` | `kilasflow.discord` |
+| `n8n-nodes-base.whatsApp` | `kilasflow.whatsApp` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
 
@@ -305,6 +310,63 @@ imports as a placeholder.
 - **Info** drops the section headings and keeps a value after its first colon
   whole. A plain decimal becomes a number and a version such as `7.2.4` stays
   text.
+
+**Slack, Discord and WhatsApp Business Cloud** import with n8n's own parameter
+names, so a node these cover runs as it was written: the channel and user
+locators, the options collections and the expressions inside them cross
+unchanged. Each node runs part of what n8n's does, and the rest is never run
+as something else. A resource, an operation or an option outside the lists
+below makes the node import as a placeholder whose reason names it, and a
+workflow written by hand that asks for one fails on that node with its name.
+
+| Node | Runs | Imports as a placeholder |
+| --- | --- | --- |
+| Slack (versions 2 to 2.5) | Message: Send (`post`) to a channel or a user, as text, blocks or attachments, with thread reply, markdown, link and unfurl switches, a custom bot name and a custom bot photo. Message: Update. Channel: History, with Return All, a limit and the Oldest, Latest and Inclusive filters. | Version 1. OAuth2 sign-in. Message: Delete, Get Permalink, Search, Send and Wait. Every other Channel operation. The File, Reaction, Star, User and User Group resources. Any other option, such as an ephemeral message. |
+| Discord (version 2) | Message: Send as a bot, to a channel or as a direct message to a user, with embeds, text-to-speech, flags and a reply reference. Send through a webhook, with a custom name and avatar. | Version 1. OAuth2 sign-in. Message: Delete, Get, Get Many, React, Send and Wait. The Channel and Member resources. A message with attached files. |
+| WhatsApp Business Cloud (versions 1 and 1.1) | Message: Send, as text, an image, video, audio or document by link or by media ID, or a location. Message: Send Template, with text variables in the body and header and an image link in the header. | Send and Wait. The Media resource. A contacts message. Media uploaded from the workflow's own files. A template with a button component, or with a currency or date and time variable. |
+
+- **Slack reports a refused call with status 200.** The node reads Slack's `ok`
+  field and fails with Slack's reason, for example `channel_not_found` or the
+  scope the token is missing. It does not pass the refusal on as a result.
+- **No attribution line is added.** n8n appends a line crediting the workflow to
+  a Slack message unless that option is off. This server sends the message as
+  written, and the import says so once per node.
+- **A Discord webhook's URL lives in a credential.** Version 1 of n8n's node
+  keeps it in the workflow, which is why that version is not imported. The
+  node posts only to a webhook address on `discord.com` or `discordapp.com`,
+  over HTTPS, whatever the credential holds.
+- **Each token is held to its vendor's host**: `slack.com`, `discord.com` and
+  `graph.facebook.com`. The nodes call those addresses and no parameter can
+  change the host. The WhatsApp node calls Graph API version `v21.0`.
+- **History is bounded.** Return All stops with an error after 500 pages of 200
+  messages. Narrow a longer history with Oldest and Latest.
+
+**The Slack Trigger** receives Slack's Events API. Activate the workflow, paste
+its webhook URL into the Slack app's Event Subscriptions page, and put the app's
+Signing Secret in the `slackApi` credential. Every request is checked against
+that secret before anything reads it: the signature is an HMAC-SHA256 over the
+version, the timestamp and the exact bytes of the body, a timestamp more than
+five minutes old or ahead is refused as a replay, and a trigger whose credential
+has no signing secret refuses every request. Slack's `url_verification`
+challenge is answered, but only when it is signed. The item is the event
+itself, so `$json.text` and `$json.channel` read as they do in n8n. Trigger On,
+Watch Whole Workspace, the channel and the users to ignore are applied; an
+event outside them is acknowledged and not run. Downloading files and resolving
+IDs to names are not done, and the import names each.
+
+**The WhatsApp Trigger** receives a WhatsApp Business Account's webhook. Its
+`whatsAppTriggerApi` credential holds the Meta app's App Secret and a verify
+token you choose. Meta's callback check, a `GET` carrying `hub.mode`,
+`hub.verify_token` and `hub.challenge`, is answered with the challenge only when
+the token matches. Every delivery must carry `X-Hub-Signature-256`, an
+HMAC-SHA256 of the exact body under the App Secret, and one without it, or with
+another signature, is refused and starts nothing. n8n subscribes the app to the
+callback when the workflow is activated; this server does not, so you enter the
+webhook URL and the verify token in the Meta app's WhatsApp configuration
+yourself, which the import says. Each selected change in a delivery becomes one
+item: the change's value with its `field` beside it. The message status option
+is not applied, so status updates arrive with the `messages` field; filter them
+with an If node.
 
 ### AI
 

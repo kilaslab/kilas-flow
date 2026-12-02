@@ -57,6 +57,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   types, and a credential of such a type carries `connected`: true when a
   refresh token is stored. No token or part of one is returned.
 
+- Slack, Discord and WhatsApp Business Cloud nodes, and the Slack and WhatsApp
+  triggers, with n8n's parameter names, so `n8n-nodes-base.slack`, `discord`,
+  `whatsApp`, `slackTrigger` and `whatsAppTrigger` import and run. Slack sends
+  and updates messages and reads a channel's history; Discord sends as a bot
+  or through a webhook; WhatsApp sends text, media by link or ID, a location
+  and templates with text variables. Anything else those n8n nodes do imports
+  as a placeholder that names it; the list is in the n8n migration guide. The
+  Slack Trigger checks Slack's request signature and refuses a timestamp more
+  than five minutes off, and the WhatsApp Trigger answers Meta's callback
+  check only for the right verify token and checks `X-Hub-Signature-256` on
+  every delivery; a request that fails either never starts a run. New
+  credential types `slackApi`, `discordBotApi`, `discordWebhookApi`,
+  `whatsAppApi` and `whatsAppTriggerApi`, each held to its vendor's host, with
+  a connection test for the four that are sent anywhere. The WhatsApp
+  Trigger's callback is entered in the Meta app by hand: it is not registered
+  for you.
 - Right-click a node on the canvas (or press Shift+F10 or the context-menu
   key on a focused node) for a menu with Open, Rename, Duplicate, Disable or
   Enable, Pin data or Unpin data, Copy and Delete. Each item runs the same

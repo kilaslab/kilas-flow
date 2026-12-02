@@ -164,6 +164,17 @@ const EXCLUDED: Record<string, string> = {
 	// Redis dials a Redis server through the outbound guard, which no HTTP stub
 	// can stand in for; unit-covered against an in-process server.
 	'kilasflow.redis@1': 'needs a live Redis server; unit-covered in nodes/redis_test.go and internal/redisclient',
+	// The chat-ops nodes call one fixed vendor address each (slack.com,
+	// discord.com, graph.facebook.com), which the harness's loopback stub
+	// cannot stand in for; their triggers start from a request the vendor
+	// signed. Unit-covered against in-process stand-ins, the triggers through
+	// the real webhook handler.
+	'kilasflow.slack@2': 'calls slack.com only; unit-covered in nodes/chatops_test.go and nodes/chatops_template_run_test.go',
+	'kilasflow.discord@2': 'calls discord.com only; unit-covered in nodes/chatops_test.go',
+	'kilasflow.whatsApp@1':
+		'calls graph.facebook.com only; unit-covered in nodes/chatops_test.go and nodes/chatops_template_run_test.go',
+	'kilasflow.slackTrigger@1': 'needs a request Slack signed; covered in internal/webhook/chatops_trigger_test.go',
+	'kilasflow.whatsAppTrigger@1': 'needs a request Meta signed; covered in internal/webhook/chatops_trigger_test.go',
 	// The host-event trigger starts from an event a host publishes through the
 	// tenant-authenticated events API; no item a run can hand it exercises
 	// the node, so the coverage lives where the surface does: the fan-out and

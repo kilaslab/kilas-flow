@@ -50,6 +50,7 @@ var perItemNodes = map[string]bool{
 	nodes.CryptoNodeType: true, nodes.XMLNodeType: true, nodes.MarkdownNodeType: true, nodes.CompressionNodeType: true,
 	nodes.EditImageNodeType: true,
 	nodes.RedisNodeType:     true,
+	nodes.SlackNodeType:     true, nodes.DiscordNodeType: true, nodes.WhatsAppNodeType: true,
 }
 
 // Every native node the runner could split into one-item calls is classified,

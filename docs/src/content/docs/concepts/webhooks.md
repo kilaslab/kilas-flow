@@ -292,8 +292,9 @@ With it on, a delivery to a trigger whose authentication mode is `none` is a
 > credential, then activate the workflow again.
 
 A trigger that checks its own senders counts as authenticated without an
-`authentication` mode: Telegram's secret-token header, and a pack trigger's HMAC
-over the raw body — but only while that pack trigger actually holds a secret to
+`authentication` mode: Telegram's secret-token header, the Slack and WhatsApp
+triggers' signatures (which have no unverified mode at all), and a pack
+trigger's HMAC over the raw body — but only while that pack trigger actually holds a secret to
 check against, since one with no secret verifies nothing. An IP allow-list does
 **not** count: it restricts by network address rather than by credential, and
 the peer address is a proxy's wherever one sits in front. A caller outside the
