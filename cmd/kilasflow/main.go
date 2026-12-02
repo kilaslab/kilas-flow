@@ -235,13 +235,24 @@ func run(args []string) error {
 		return fmt.Errorf("register built-in nodes: %w", err)
 	}
 
-	// The vector store lives in the installation's own PostgreSQL: the same
-	// database the guard below refuses to workflow credentials. Absence only
-	// costs vector runs — every other node validates and executes unchanged —
-	// so a missing extension warns rather than refusing to boot.
+	// The vector store lives in the installation's own database: the same
+	// database the guard below refuses to workflow credentials. SQLite carries
+	// an exact-scan store sized for the default install; PostgreSQL uses
+	// pgvector. Absence only costs vector runs — every other node validates
+	// and executes unchanged — so a missing extension warns rather than
+	// refusing to boot.
 	vectorReason := nodes.VectorUnavailableReason(cfg.Database.Driver)
 	var vectorStore nodes.VectorStore = nodes.NewDisabledVectorStore(vectorReason)
-	if cfg.Database.Driver == "postgres" {
+	switch cfg.Database.Driver {
+	case "sqlite":
+		if sqldb, err := db.DB.DB(); err != nil {
+			log.Warn("vector store unavailable", "reason", err)
+			vectorReason = err.Error()
+			vectorStore = nodes.NewDisabledVectorStore(vectorReason)
+		} else {
+			vectorStore = nodes.NewSQLiteVectorStore(sqldb, cfg.Database.TablePrefix)
+		}
+	case "postgres":
 		if sqldb, err := db.DB.DB(); err != nil {
 			log.Warn("vector store unavailable", "reason", err)
 		} else if err := nodes.ProbeVectorExtension(ctx, sqldb); err != nil {

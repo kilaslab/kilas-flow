@@ -159,9 +159,11 @@ func (purger *GORMTenantPurger) PurgeDefinitions(ctx context.Context, tenant Ten
 
 // PurgeVectors deletes the tenant's vector collections and their documents.
 //
-// The document tables are optional infrastructure: SQLite has none of them,
-// and a PostgreSQL where migration 6 was skipped for a missing pgvector
-// extension has none of the five, so every one is guarded. An unguarded
+// The pgvector tables are optional infrastructure: SQLite has none of the
+// four document tables, and a PostgreSQL where migration 6 was skipped for a
+// missing pgvector extension has none of the five, so every one is guarded.
+// vector_store_documents, where the SQLite store keeps its documents, ships
+// on both dialects and goes through the same guard. An unguarded
 // DELETE against a table that is not there aborts the transaction, which would
 // make the tenant undeletable on exactly the installations that never used
 // vectors.
@@ -175,7 +177,7 @@ func (purger *GORMTenantPurger) PurgeDefinitions(ctx context.Context, tenant Ten
 func (purger *GORMTenantPurger) PurgeVectors(ctx context.Context, tenant TenantScope) (map[string]int64, error) {
 	names := []string{
 		"vector_documents_384", "vector_documents_768", "vector_documents_1024", "vector_documents_1536",
-		"vector_collections",
+		"vector_store_documents", "vector_collections",
 	}
 	removed := zeroed(names)
 	err := purger.transaction(ctx, tenant, func(tx *gorm.DB, tenantID string) error {

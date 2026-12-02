@@ -77,6 +77,9 @@ const RUN_COVERAGE = [
 	'kilasflow.rssFeedRead@1',
 	'kilasflow.rssFeedReadTrigger@1',
 	'kilasflow.datastore@1',
+	// The internal vector store runs on SQLite: one run inserts a document
+	// and a later run of another workflow finds it.
+	'kilasflow.vectorStore@1',
 	'kilasflow.documentLoader@1',
 	'kilasflow.textSplitter@1',
 	// The error pair and the hosted form are exercised end-to-end by
@@ -111,7 +114,6 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.workflowTool@1',
 	'kilasflow.outputParser@1',
 	'kilasflow.mcpClientTool@1',
-	'kilasflow.vectorStore@1',
 	'kilasflow.vectorStorePGVector@1',
 	'kilasflow.vectorStoreTool@1',
 	'kilasflow.googleDrive@1',
@@ -1174,7 +1176,7 @@ test('datastore rows insert and read back headless', async ({ server }) => {
 	expect(nodeRun(record, 'read').output.datastore).toMatchObject({ rows: 1 });
 });
 
-test('embeddings refuse without text; the internal vector store still needs pgvector', async ({ server }) => {
+test('embeddings refuse without text; the internal vector store runs on SQLite', async ({ server }) => {
 	const embeddingsId = await createWorkflow(
 		server.baseURL,
 		'Coverage Embeddings',
@@ -1188,17 +1190,32 @@ test('embeddings refuse without text; the internal vector store still needs pgve
 	const embeddingsRecord = await runToFailure(server.baseURL, embeddingsId);
 	expect(JSON.stringify(nodeRun(embeddingsRecord, 'emb').error)).toContain('no text to embed');
 
-	// The internal vector store has nowhere to write on SQLite, which the
-	// document alone shows, so that one is still refused before the run.
-	const storeId = await createWorkflow(
+	// The internal vector store keeps its documents in SQLite itself, so RAG
+	// runs on the default install; PostgreSQL with pgvector is the scale path.
+	// One run stores a document with its vector, and a run of a second
+	// workflow finds it: the store outlives the execution that wrote it.
+	const ingestId = await createWorkflow(
 		server.baseURL,
-		'Coverage Vector Store',
-		[manual(), node('store', 'Store', 'kilasflow.vectorStore', 1, { operation: 'insert', collection: 'coverage' })],
+		'Coverage Vector Store Ingest',
+		[
+			manual(),
+			node('doc', 'Document', 'kilasflow.set', 1, { assignments: { text: 'Paid leave is 20 days.', embedding: '[1,0,0,0]' } }),
+			node('store', 'Store', 'kilasflow.vectorStore', 1, { operation: 'insert', collection: 'coverage' })
+		],
+		[conn('c1', 'manual', 'main', 'doc', 'main'), conn('c2', 'doc', 'main', 'store', 'main')]
+	);
+	const ingested = await runToSuccess(server.baseURL, ingestId);
+	expect(itemJson(ingested, 'store').collection).toBe('coverage');
+
+	const searchId = await createWorkflow(
+		server.baseURL,
+		'Coverage Vector Store Search',
+		[manual(), node('store', 'Store', 'kilasflow.vectorStore', 1, { operation: 'search', collection: 'coverage', queryVector: [1, 0, 0, 0], topK: 1 })],
 		[conn('c1', 'manual', 'main', 'store', 'main')]
 	);
-	const storeAttempt = await startRun(server.baseURL, storeId);
-	expect(storeAttempt.status).toBe(422);
-	expect(errorText(storeAttempt.body)).toContain('pgvector');
+	const found = await runToSuccess(server.baseURL, searchId);
+	expect(itemJson(found, 'store').matches).toHaveLength(1);
+	expect(itemJson(found, 'store').matches[0].text).toBe('Paid leave is 20 days.');
 });
 
 test('document loader and text splitter run as a cluster', async ({ server }) => {

@@ -103,11 +103,11 @@ func TestVectorStoreValidateAcceptsRetrieveMode(t *testing.T) {
 	if err := nodes.VectorStoreNode("").Validate(workflow.Node{Parameters: map[string]any{"mode": "retrieve", "collection": "docs"}}); err != nil {
 		t.Fatalf("Validate(retrieve) = %v, want nil", err)
 	}
-	// The tier gate still applies: retrieving from the internal store needs
-	// pgvector exactly as inserting into it does.
-	reason := nodes.VectorUnavailableReason("sqlite")
+	// The tier gate still applies: on an install with no store, retrieving
+	// refuses exactly as inserting does.
+	reason := nodes.VectorUnavailableReason("")
 	if err := nodes.VectorStoreNode(reason).Validate(workflow.Node{Parameters: map[string]any{"mode": "retrieve", "collection": "docs"}}); err == nil || !strings.Contains(err.Error(), "pgvector") {
-		t.Fatalf("Validate(retrieve) on sqlite = %v, want the install message", err)
+		t.Fatalf("Validate(retrieve) without a store = %v, want the install message", err)
 	}
 }
 

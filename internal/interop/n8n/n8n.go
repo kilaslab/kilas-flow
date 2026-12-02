@@ -655,6 +655,17 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-langchain.toolVectorStore", kilasType: VectorStoreToolNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: toolVectorStoreToKilas, toN8N: toolVectorStoreToN8N,
 	},
+	// n8n's Simple Vector Store, onto this server's own store. The version
+	// written on export is the last one whose memory key is a plain string.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.vectorStoreInMemory", kilasType: VectorStoreNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, toKilas: vectorStoreInMemoryToKilas, toN8N: vectorStoreToN8N,
+		refuseKilas: refuseInMemoryUpdateMode,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.embeddingsOllama", kilasType: EmbeddingsNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, importOnly: true, toKilas: embeddingsOllamaToKilas,
+	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.documentDefaultDataLoader", kilasType: DocumentLoaderNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.1, toKilas: packToKilas, toN8N: packToN8N,
@@ -901,6 +912,7 @@ const ChatTriggerNodeType = "kilasflow.chatTrigger"
 
 const (
 	EmbeddingsNodeType          = "kilasflow.embeddings"
+	VectorStoreNodeType         = "kilasflow.vectorStore"
 	VectorStorePGVectorNodeType = "kilasflow.vectorStorePGVector"
 	DocumentLoaderNodeType      = "kilasflow.documentLoader"
 	TextSplitterNodeType        = "kilasflow.textSplitter"

@@ -948,9 +948,14 @@ test('the editor-validated tier refuses with user-facing diagnostics', async ({ 
 		[manual(), node('node', 'Vector Store', 'kilasflow.vectorStore', 1, { operation: 'insert', collection: 'compare' })],
 		[conn('c1', 'manual', 'main', 'node', 'main')]
 	);
+	// Not a refusal on SQLite any more: the install carries its own vector
+	// store, so the run is accepted and the store fails it by name for the
+	// document its item does not carry.
 	const storeAttempt = await startRun(server.baseURL, storeId);
-	expect(storeAttempt.status).toBe(422);
-	expect(errorText(storeAttempt.body)).toContain('pgvector');
+	expect(storeAttempt.status).toBe(202);
+	const storeRecord = await waitForExecution(server.baseURL, storeAttempt.body.id);
+	expect(storeRecord.status).toBe('failed');
+	expect(JSON.stringify(nodeRun(storeRecord, 'node').error)).toContain('carrying text and an embedding');
 
 	for (const remote of [
 		{ type: 'kilasflow.postgres', version: 1, credential: 'postgres' },

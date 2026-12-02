@@ -36,7 +36,7 @@ filesystem has no transaction to join.
 | `definitions` | `secret_bindings`, `variables`, `credentials`, `credential_events`, `workflow_versions`, `workflow_publish_events`, `workflow_static_data`, `workflow_tags`, `workflows`, `outbound_events` | Versions before workflows (also `RESTRICT`). Workflows are hard-deleted, not soft-deleted. The credential audit trail goes with the credentials it describes. `variables` are the tenant's `$vars` key/value pairs. `workflow_tags` is the per-tenant index of each workflow's tags; the tags themselves live in the version documents. The tenant's outbound notification events go last, queued or delivered: a deleted tenant is owed no notification, and once its executions and workflows are gone nothing can write another. |
 | `sessions` | — | The in-process agent conversation memory of this process. Best effort by construction: it is not in a database. |
 | `datastores` | `datastore_columns`, `datastores` | The catalogue rows and the physical tables they name, together, so no table is left with no row describing it and no row is left describing a table that is gone. |
-| `vectors` | `vector_documents_384`, `vector_documents_768`, `vector_documents_1024`, `vector_documents_1536`, `vector_collections` | Each one is guarded, because a SQLite install and a PostgreSQL install without the `vector` extension have none of them. |
+| `vectors` | `vector_documents_384`, `vector_documents_768`, `vector_documents_1024`, `vector_documents_1536`, `vector_store_documents`, `vector_collections` | Each one is guarded, because a SQLite install and a PostgreSQL install without the `vector` extension have no `vector_documents_*` table. `vector_store_documents` is where a SQLite install keeps its vector documents. |
 | `identity` | `api_keys`, `users`, `tenants` | Forced by both foreign keys. `users` and `api_keys` reference `tenants(id)` `ON DELETE RESTRICT`, so an identity cannot outlive its tenant and the tenant row goes last. It is also the record that the deletion finished. |
 
 ## Transactional behaviour
@@ -128,6 +128,7 @@ operation refuses every caller, exactly like any other operator route.
     "vector_documents_1536": 0,
     "vector_documents_384": 0,
     "vector_documents_768": 0,
+    "vector_store_documents": 0,
     "webhook_bindings": 1,
     "webhook_deliveries": 9,
     "webhook_routes": 1,

@@ -47,18 +47,22 @@ func vectorTenantRequest(resolver engine.CredentialResolver) engine.Request {
 func TestVectorNodesRefuseWithoutTheTier(t *testing.T) {
 	t.Parallel()
 
-	reason := nodes.VectorUnavailableReason("sqlite")
+	// A driver with no store of its own. SQLite and PostgreSQL both carry
+	// one, so neither has a reason to refuse at wiring time.
+	reason := nodes.VectorUnavailableReason("mysql")
 	if !strings.Contains(reason, "pgvector") {
-		t.Fatalf("sqlite reason = %q, want the pgvector install message", reason)
+		t.Fatalf("mysql reason = %q, want the pgvector install message", reason)
 	}
-	if got := nodes.VectorUnavailableReason("postgres"); got != "" {
-		t.Fatalf("postgres reason = %q, want empty", got)
+	for _, driver := range []string{"postgres", "sqlite"} {
+		if got := nodes.VectorUnavailableReason(driver); got != "" {
+			t.Fatalf("%s reason = %q, want empty", driver, got)
+		}
 	}
 	// Only the vector store needs the extension: the embeddings node calls an
 	// OpenAI-compatible HTTP API and runs on any driver, so a message that said
 	// it was unavailable would send an operator to install pgvector for a node
 	// that never needed it.
-	for _, driver := range []string{"sqlite", ""} {
+	for _, driver := range []string{"mysql", ""} {
 		if got := nodes.VectorUnavailableReason(driver); strings.Contains(got, "embeddings") || !strings.Contains(got, "vector store node") {
 			t.Fatalf("reason for driver %q = %q, want a message about the vector store node alone", driver, got)
 		}
@@ -69,11 +73,11 @@ func TestVectorNodesRefuseWithoutTheTier(t *testing.T) {
 	// directly rather than through a registration the wiring owns.
 	embeddings := nodes.EmbeddingsNode(reason)
 	if err := embeddings.Validate(workflow.Node{Parameters: map[string]any{"model": "text-embedding-3-small"}, Credentials: map[string]string{"openAiApi": "c"}}); err != nil {
-		t.Fatalf("embeddings validate on sqlite = %v, want nil now that embeddings do not need pgvector", err)
+		t.Fatalf("embeddings validate without a store = %v, want nil now that embeddings do not need pgvector", err)
 	}
 	store := nodes.VectorStoreNode(reason)
 	if err := store.Validate(workflow.Node{Parameters: map[string]any{"operation": "search", "collection": "docs"}}); err == nil || !strings.Contains(err.Error(), "pgvector") {
-		t.Fatalf("vector store validate on sqlite = %v, want the install message", err)
+		t.Fatalf("vector store validate without a store = %v, want the install message", err)
 	}
 }
 
@@ -312,6 +316,20 @@ func openVectorPostgres(t *testing.T) (*nodes.PostgresVectorStore, *sql.DB) {
 
 func TestVectorStoreRoundTripOnPostgres(t *testing.T) {
 	store, _ := openVectorPostgres(t)
+	vectorStoreRoundTrip(t, store)
+}
+
+// clearableVectorStore is what both shipped stores are: a VectorStore that
+// can also empty a collection.
+type clearableVectorStore interface {
+	nodes.VectorStore
+	nodes.VectorCollectionClearer
+}
+
+// vectorStoreRoundTrip is the contract both shipped stores keep, run against
+// PostgreSQL above and against SQLite in vectorstore_sqlite_test.go.
+func vectorStoreRoundTrip(t *testing.T, store clearableVectorStore) {
+	t.Helper()
 	ctx := context.Background()
 	tenant := "tenant-vector"
 
@@ -387,6 +405,21 @@ func TestVectorStoreRoundTripOnPostgres(t *testing.T) {
 	}
 	if len(remaining) != 1 || remaining[0].ID != "doc-handbook" {
 		t.Fatalf("Search after delete = %+v, want only doc-handbook", remaining)
+	}
+
+	// Clearing removes the documents and the recorded shape with them, so the
+	// name is free to hold another width.
+	if err := store.ClearCollection(ctx, tenant, "handbook"); err != nil {
+		t.Fatalf("ClearCollection = %v", err)
+	}
+	if _, err := store.Search(ctx, tenant, "handbook", handbook, 4, nil); err == nil || !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("Search after clear = %v, want the collection gone", err)
+	}
+	if _, err := store.EnsureCollection(ctx, tenant, "handbook", 768, "cosine", "hnsw"); err != nil {
+		t.Fatalf("EnsureCollection at a new width after clear = %v", err)
+	}
+	if err := store.ClearCollection(ctx, tenant, "never-created"); err != nil {
+		t.Fatalf("ClearCollection of a collection that does not exist = %v, want nil", err)
 	}
 }
 
