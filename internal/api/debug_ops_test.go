@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -188,7 +189,61 @@ func TestRetryExecutionQueuesTheSameRevision(t *testing.T) {
 	if retried["status"] != string(execution.StatusQueued) || retried["trigger"] != string(execution.TriggerManual) {
 		t.Errorf("retry status/trigger = %#v/%#v, want a queued manual run", retried["status"], retried["trigger"])
 	}
-	server.callJSON(t, http.MethodGet, "/api/v1/executions/"+retried["id"].(string), key, nil, http.StatusOK)
+	// The retry names the run it retries, on the response, on a read and in
+	// the listing; a run nobody retried names nothing.
+	read := server.callJSON(t, http.MethodGet, "/api/v1/executions/"+retried["id"].(string), key, nil, http.StatusOK)
+	if retried["retryOf"] != finished.ID || read["retryOf"] != finished.ID {
+		t.Errorf("retryOf = %#v on the response and %#v on a read, want %q", retried["retryOf"], read["retryOf"], finished.ID)
+	}
+	listed := server.callJSON(t, http.MethodGet, "/api/v1/executions?workflowId="+workflowID, key, nil, http.StatusOK)
+	for _, item := range listed["items"].([]any) {
+		row := item.(map[string]any)
+		want := any(nil)
+		if row["id"] == retried["id"] {
+			want = finished.ID
+		}
+		if row["retryOf"] != want {
+			t.Errorf("listed execution %v retryOf = %#v, want %#v", row["id"], row["retryOf"], want)
+		}
+	}
+
+	// A retry on the current revision runs the workflow as it stands now: the
+	// same input and trigger, the newest graph.
+	edited := validManualWorkflow("Retryable, fixed")
+	saved := server.callJSON(t, http.MethodPut, "/api/v1/workflows/"+workflowID, key, workflowDraft(edited), http.StatusOK)
+	latest := saved["latestVersion"].(map[string]any)["id"]
+	if latest == finished.WorkflowVersionID {
+		t.Fatalf("the edit did not create a new revision: %#v", saved)
+	}
+	current := server.callJSON(t, http.MethodPost, "/api/v1/executions/"+finished.ID+"/retry", key,
+		map[string]any{"useCurrentRevision": true}, http.StatusCreated)
+	if current["workflowVersionId"] != latest || current["retryOf"] != finished.ID {
+		t.Errorf("retry on the current revision = revision %#v, retryOf %#v; want %#v and %q",
+			current["workflowVersionId"], current["retryOf"], latest, finished.ID)
+	}
+	// Without the flag, and with it false, the original's revision still runs.
+	original := server.callJSON(t, http.MethodPost, "/api/v1/executions/"+finished.ID+"/retry", key,
+		map[string]any{"useCurrentRevision": false}, http.StatusCreated)
+	if original["workflowVersionId"] != finished.WorkflowVersionID {
+		t.Errorf("retry on the original revision ran %#v, want %q", original["workflowVersionId"], finished.WorkflowVersionID)
+	}
+
+	// The listing's start bounds are half-open: from the first, up to the
+	// second. Every run above started after the seed, so a window that opens
+	// just after the seed holds the retries and not the original.
+	afterSeed := url.QueryEscape(finished.StartedAt.Add(time.Second).Format(time.RFC3339Nano))
+	window := server.callJSON(t, http.MethodGet, "/api/v1/executions?workflowId="+workflowID+"&startedAfter="+afterSeed, key, nil, http.StatusOK)
+	if got := len(window["items"].([]any)); got != 3 {
+		t.Errorf("executions started after the seed = %d, want the 3 retries", got)
+	}
+	before := server.callJSON(t, http.MethodGet, "/api/v1/executions?workflowId="+workflowID+"&startedBefore="+afterSeed, key, nil, http.StatusOK)
+	if items := before["items"].([]any); len(items) != 1 || items[0].(map[string]any)["id"] != finished.ID {
+		t.Errorf("executions started before the retries = %#v, want the seed alone", items)
+	}
+	backwards := server.call(t, http.MethodGet, "/api/v1/executions?startedAfter="+afterSeed+"&startedBefore="+afterSeed, key, nil)
+	if backwards.Code != http.StatusUnprocessableEntity || !strings.Contains(backwards.Body.String(), "query.startedBefore") {
+		t.Errorf("an empty start range = %d %s, want 422 located on query.startedBefore", backwards.Code, backwards.Body)
+	}
 
 	// A retry keeps the trigger its original ran under: a retried webhook run
 	// is a production run, not a test from the editor.
@@ -239,6 +294,70 @@ func TestRetryExecutionQueuesTheSameRevision(t *testing.T) {
 	// Another tenant's execution is not there to retry.
 	if recorder := server.call(t, http.MethodPost, "/api/v1/executions/"+finished.ID+"/retry", keys["globex"], nil); recorder.Code != http.StatusNotFound {
 		t.Errorf("cross-tenant retry status = %d, want 404 (body: %s)", recorder.Code, recorder.Body)
+	}
+
+	// A workflow the caller can no longer run cannot be run through a retry
+	// either: once it is deleted, its history stays readable and neither
+	// revision of it starts again.
+	server.call(t, http.MethodPost, "/api/v1/executions/"+running.ID+"/cancel", key, nil)
+	if recorder := server.call(t, http.MethodDelete, "/api/v1/workflows/"+workflowID, key, nil); recorder.Code != http.StatusNoContent {
+		t.Fatalf("delete the workflow = %d, want 204 (body: %s)", recorder.Code, recorder.Body)
+	}
+	server.callJSON(t, http.MethodGet, "/api/v1/executions/"+finished.ID, key, nil, http.StatusOK)
+	for _, body := range []any{nil, map[string]any{"useCurrentRevision": true}} {
+		if recorder := server.call(t, http.MethodPost, "/api/v1/executions/"+finished.ID+"/retry", key, body); recorder.Code != http.StatusNotFound {
+			t.Errorf("retry (%v) of a deleted workflow's execution = %d, want 404 (body: %s)", body, recorder.Code, recorder.Body)
+		}
+	}
+}
+
+// Deleting an execution is the tenant's own act: it removes a finished run and
+// its trace for good, refuses work that has not finished, and is not something
+// any scoped token may do, whatever scopes it holds.
+func TestDeleteExecutionRemovesAFinishedRunAndRefusesEveryConfinedCaller(t *testing.T) {
+	server, keys := newAuthenticatedAPI(t, "acme")
+	key := keys["acme"]
+	workflowID := server.createWorkflowAs(t, key, "Deletable")
+	record := seedTrace(t, server, key, workflowID)
+
+	// No scope grants it: history is the evidence of what a token did.
+	for _, scopes := range [][]string{{"workflow:read"}, {"workflow:run"}, {"workflow:read", "workflow:write", "workflow:run"}} {
+		scoped := mintScopedKey(t, server, key, strings.Join(scopes, "+"), map[string]any{"scopes": scopes})
+		refused := server.call(t, http.MethodDelete, "/api/v1/executions/"+record.ID, scoped, nil)
+		if refused.Code != http.StatusForbidden || !strings.Contains(refused.Body.String(), "cannot delete an execution") {
+			t.Errorf("delete with %v = %d %s, want 403 naming the refusal", scopes, refused.Code, refused.Body)
+		}
+	}
+
+	// Work that has not finished is refused until it is cancelled.
+	for _, status := range []execution.Status{execution.StatusQueued, execution.StatusRunning, execution.StatusWaiting} {
+		active, err := server.executions.Create(context.Background(), repository.TenantScope{ID: "acme"}, execution.Record{
+			WorkflowID: workflowID, WorkflowVersionID: record.WorkflowVersionID,
+			Status: status, Trigger: execution.TriggerManual, StartedAt: time.Now().UTC(),
+		})
+		if err != nil {
+			t.Fatalf("seed a %s execution: %v", status, err)
+		}
+		conflict := server.call(t, http.MethodDelete, "/api/v1/executions/"+active.ID, key, nil)
+		if conflict.Code != http.StatusConflict || !strings.Contains(conflict.Body.String(), "still "+string(status)) {
+			t.Errorf("delete of a %s execution = %d %s, want 409 naming the status", status, conflict.Code, conflict.Body)
+		}
+		server.callJSON(t, http.MethodGet, "/api/v1/executions/"+active.ID, key, nil, http.StatusOK)
+	}
+
+	// The tenant's own key deletes it, trace and all, and it stays deleted.
+	read := server.callJSON(t, http.MethodGet, "/api/v1/executions/"+record.ID, key, nil, http.StatusOK)
+	if runs, _ := read["nodeRuns"].([]any); len(runs) == 0 {
+		t.Fatal("the seeded execution has no trace, so its removal proves nothing")
+	}
+	if recorder := server.call(t, http.MethodDelete, "/api/v1/executions/"+record.ID, key, nil); recorder.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d, want 204 (body: %s)", recorder.Code, recorder.Body)
+	}
+	if recorder := server.call(t, http.MethodGet, "/api/v1/executions/"+record.ID, key, nil); recorder.Code != http.StatusNotFound {
+		t.Errorf("read after delete = %d, want 404", recorder.Code)
+	}
+	if recorder := server.call(t, http.MethodDelete, "/api/v1/executions/"+record.ID, key, nil); recorder.Code != http.StatusNotFound {
+		t.Errorf("second delete = %d, want 404", recorder.Code)
 	}
 }
 
@@ -426,6 +545,24 @@ func TestTheDebugPrimitivesRespectScopedTokenAuthority(t *testing.T) {
 	}
 	server.callJSON(t, http.MethodPost, "/api/v1/executions/"+record.ID+"/retry", runner, nil, http.StatusCreated)
 
+	// A key bound to one workflow may run that workflow and no other, and an
+	// execution id is not a way around it: another workflow's run does not
+	// exist to it, whether it reads, retries or cancels.
+	otherID := server.createWorkflowAs(t, tenantKey, "Not granted")
+	bound := mintScopedKey(t, server, tenantKey, "bound runner", map[string]any{
+		"scopes": []string{"workflow:read", "workflow:run"}, "workflowId": otherID,
+	})
+	for _, attempt := range []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/executions/" + record.ID},
+		{http.MethodPost, "/api/v1/executions/" + record.ID + "/retry"},
+	} {
+		if recorder := server.call(t, attempt.method, attempt.path, bound, nil); recorder.Code != http.StatusNotFound {
+			t.Errorf("bound key %s %s = %d, want 404 (body: %s)", attempt.method, attempt.path, recorder.Code, recorder.Body)
+		}
+	}
+	own := server.seedExecution(t, "acme", tenantKey, otherID)
+	server.callJSON(t, http.MethodPost, "/api/v1/executions/"+own.ID+"/retry", bound, nil, http.StatusCreated)
+
 	// A copy is a create, so it takes the write scope and nothing less.
 	copied := server.callJSON(t, http.MethodPost, "/api/v1/workflows/"+workflowID+"/duplicate", writer, nil, http.StatusCreated)
 	if copied["id"] == workflowID || copied["id"] == nil {
@@ -494,6 +631,10 @@ func TestEmbedSessionsReachTheDebugPrimitivesWithinTheirConfinement(t *testing.T
 	}
 	if got := embedRequest(t, handler, token, http.MethodPost, "/api/v1/executions/"+own.ID+"/retry", nil); got.Code != http.StatusCreated {
 		t.Errorf("embed retry of its own execution = %d, want 201 (body: %s)", got.Code, got.Body)
+	}
+	// Reading and retrying its own run does not extend to erasing it.
+	if got := embedRequest(t, handler, token, http.MethodDelete, "/api/v1/executions/"+own.ID, nil); got.Code != http.StatusForbidden {
+		t.Errorf("embed delete of its own execution = %d, want 403 (body: %s)", got.Code, got.Body)
 	}
 }
 

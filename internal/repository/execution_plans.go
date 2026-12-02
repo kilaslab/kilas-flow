@@ -40,6 +40,9 @@ type ManualRun struct {
 	// retryOf is the plan of the execution being retried, whose choice of an
 	// earlier run to build on the retry keeps rather than resolving again.
 	retryOf *executionPlanModel
+	// retryOfExecution is the execution this run retries, recorded on the new
+	// execution as RetryOf. Empty for every run that is not a retry.
+	retryOfExecution string
 }
 
 // executionPlanModel is how one manual run departs from "run the revision

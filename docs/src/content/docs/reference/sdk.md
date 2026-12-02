@@ -64,6 +64,14 @@ The host-declared half of an embed session's confinement.
 export interface ExecutionListQuery
 ```
 
+#### `RetryExecutionOptions`
+
+```ts
+export interface RetryExecutionOptions
+```
+
+Options for retrying an execution.
+
 #### `WorkflowVersionListQuery`
 
 ```ts
@@ -394,10 +402,18 @@ cancelExecution(executionId: string, signal?: AbortSignal): Promise<{ id: string
 #### `retryExecution`
 
 ```ts
-retryExecution(executionId: string, signal?: AbortSignal): Promise<ExecutionResource>
+retryExecution(executionId: string, options?: AbortSignal | RetryExecutionOptions): Promise<ExecutionResource>
 ```
 
 Queues a finished execution again, carrying its workflow, its revision and its input — the same queue path a manual run takes, with the revision named instead of resolved.
+
+#### `deleteExecution`
+
+```ts
+deleteExecution(executionId: string, signal?: AbortSignal): Promise<void>
+```
+
+Permanently deletes a finished execution, with its node-run trace and the binary payloads it stored.
 
 #### `evalExpression`
 

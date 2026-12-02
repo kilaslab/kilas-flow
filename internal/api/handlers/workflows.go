@@ -461,6 +461,7 @@ type ExecutionResource struct {
 	Trigger                 execution.Trigger `json:"trigger"`
 	TriggerNodeID           string            `json:"triggerNodeId,omitempty" doc:"The trigger node this run started from, when one workflow declares several"`
 	ParentExecutionID       string            `json:"parentExecutionId,omitempty" doc:"The execution that called this one, for a sub-workflow run"`
+	RetryOf                 string            `json:"retryOf,omitempty" doc:"The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists."`
 	DestinationNodeID       string            `json:"destinationNodeId,omitempty" doc:"The node a partial manual run stopped at: only that node and what it needed ran. Absent for a run of the whole graph."`
 	DestinationMode         string            `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive)."`
 	ReusedExecutionID       string            `json:"reusedExecutionId,omitempty" doc:"The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it."`
@@ -1314,8 +1315,8 @@ func executionSummaryResource(record execution.Record) ExecutionSummary {
 	summary := ExecutionSummary{
 		ID: record.ID, WorkflowID: record.WorkflowID, WorkflowVersionID: record.WorkflowVersionID,
 		Status: record.Status, Trigger: record.Trigger, TriggerNodeID: record.TriggerNodeID,
-		ParentExecutionID: record.ParentExecutionID,
-		StartedAt:         record.StartedAt, FinishedAt: record.FinishedAt,
+		ParentExecutionID: record.ParentExecutionID, RetryOf: record.RetryOf,
+		StartedAt: record.StartedAt, FinishedAt: record.FinishedAt,
 		ActorKind: record.ActorKind, ActorLabel: record.ActorLabel,
 		ActorKeyID: record.ActorKeyID, ActorID: record.ActorID,
 	}
@@ -1330,7 +1331,7 @@ func executionResource(record execution.Record) ExecutionResource {
 	resource := ExecutionResource{
 		ID: record.ID, WorkflowID: record.WorkflowID, WorkflowVersionID: record.WorkflowVersionID,
 		Status: record.Status, Trigger: record.Trigger, TriggerNodeID: record.TriggerNodeID,
-		ParentExecutionID: record.ParentExecutionID,
+		ParentExecutionID: record.ParentExecutionID, RetryOf: record.RetryOf,
 		DestinationNodeID: record.DestinationNodeID, DestinationMode: record.DestinationMode,
 		ReusedExecutionID: record.ReusedExecutionID, Draft: record.Draft,
 		// Redacting again on the way out keeps the guarantee even for records

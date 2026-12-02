@@ -413,7 +413,7 @@ func TestOnlyAManualRunReplaysPinnedData(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get() error = %v", err)
 	}
-	retried, err := executions.QueueRetry(ctx, tenant, original, catalog)
+	retried, err := executions.QueueRetry(ctx, tenant, original, repository.RetryOptions{}, catalog)
 	if err != nil {
 		t.Fatalf("QueueRetry() error = %v", err)
 	}
@@ -538,7 +538,7 @@ func TestAPartialRunReusesWhatStillHoldsFromTheLastRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get() error = %v", err)
 	}
-	retried, err := executions.QueueRetry(ctx, tenant, finished, catalog)
+	retried, err := executions.QueueRetry(ctx, tenant, finished, repository.RetryOptions{}, catalog)
 	if err != nil {
 		t.Fatalf("QueueRetry() error = %v", err)
 	}
@@ -547,6 +547,20 @@ func TestAPartialRunReusesWhatStillHoldsFromTheLastRun(t *testing.T) {
 	}
 	if _, outputs = ranAs(t, service, executions, tenant, retried.ID); outputs["c"]["b"] != "edited" {
 		t.Errorf("the retried draft run's node c produced %v, want the draft's edit", outputs["c"])
+	}
+	// Retried on the current revision, the same run is the saved workflow's:
+	// the draft is exactly what must not run, the earlier run it built on is
+	// resolved afresh, and it is still a run of that one step. It names the
+	// run it retries either way.
+	current, err := executions.QueueRetry(ctx, tenant, finished, repository.RetryOptions{CurrentRevision: true}, catalog)
+	if err != nil {
+		t.Fatalf("QueueRetry(current revision) error = %v", err)
+	}
+	if current.Draft || current.DestinationNodeID != "c" || current.RetryOf != finished.ID || retried.RetryOf != finished.ID {
+		t.Errorf("retry on the current revision = %+v, want the saved revision, the same destination and retryOf %q", current, finished.ID)
+	}
+	if _, outputs = ranAs(t, service, executions, tenant, current.ID); outputs["c"]["b"] != "ran" {
+		t.Errorf("the current-revision retry's node c produced %v, want the saved revision's value", outputs["c"])
 	}
 
 	// A destination the graph cannot stop at is refused when it is queued.

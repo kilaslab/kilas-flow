@@ -23,6 +23,16 @@ until the server surface it targets is considered stable; see `README.md`.
   `GET /api/v1/schedules/timezones`, the IANA zones a `TZ=` prefix may name
   on that instance. The generated types gain `SchedulePreviewResource`,
   `PreviewScheduleParams` and `ScheduleTimezonesResource`.
+- **Additive**: `deleteExecution(executionId)` — `DELETE
+  /api/v1/executions/{id}`, which permanently removes a finished execution
+  (`409` for one that has not finished, `403` for an embed session or a scoped
+  key). `retryExecution` accepts `{ useCurrentRevision?, signal? }` in place of
+  the bare `AbortSignal`, which still works; new exported type
+  `RetryExecutionOptions`. `ExecutionListQuery` gains `startedAfter` and
+  `startedBefore`. The generated types gain `retryOf` on `ExecutionResource`
+  and `ExecutionSummary`, `RetryExecutionInputBody`, and the two start bounds
+  on `ListExecutionsParams`. A server without them ignores the body and the
+  bounds and answers `404`/`405` for the delete.
 - **Additive**: the generated types follow the credential catalogue. `Field`
   gains `kind` (`FieldKind`: `string`, `number`, `boolean`, `options`,
   `json`, `multiline`) and `options`; `CredentialTypeResource` gains

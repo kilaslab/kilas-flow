@@ -34,9 +34,11 @@ type ExecutionRepository interface {
 	// RanDocument reads the document an execution ran: its revision's, or
 	// the unsaved draft it was queued with.
 	RanDocument(context.Context, TenantScope, execution.Record) (workflow.Document, error)
-	// QueueRetry queues a finished execution again: its workflow, revision,
-	// trigger node and input, under the trigger it ran under.
-	QueueRetry(context.Context, TenantScope, execution.Record, workflow.Catalog) (execution.Record, error)
+	// QueueRetry queues a finished execution again: its workflow, trigger
+	// node and input, under the trigger it ran under, and records which
+	// execution it retries. The revision is the one the original ran, or the
+	// workflow's latest when the options ask for it.
+	QueueRetry(context.Context, TenantScope, execution.Record, RetryOptions, workflow.Catalog) (execution.Record, error)
 	QueueTriggered(context.Context, TenantScope, string, string, execution.Trigger, string, json.RawMessage) (execution.Record, error)
 	Get(context.Context, TenantScope, string) (execution.Record, error)
 	List(context.Context, TenantScope, ExecutionFilter) (ExecutionPage, error)
@@ -88,7 +90,12 @@ type ExecutionFilter struct {
 	WorkflowID string
 	Statuses   []execution.Status
 	Trigger    execution.Trigger
-	Limit      int
+	// StartedAfter and StartedBefore bound the listing by when a run started:
+	// at or after the first, strictly before the second. A zero time leaves
+	// that side open.
+	StartedAfter  time.Time
+	StartedBefore time.Time
+	Limit         int
 	// Cursor continues a previous listing. It is opaque to callers; only List
 	// may construct one.
 	Cursor string
@@ -205,8 +212,19 @@ func (store *GORMExecutionStore) QueueManualRun(ctx context.Context, tenant Tena
 // data; a retry of a manual run is still a manual one, and so is a retry of
 // a sub-workflow run, which has no parent to have called it. It shares
 // queueManual's transaction and checks, as QueueManualVersion does.
-func (store *GORMExecutionStore) QueueRetry(ctx context.Context, tenant TenantScope, original execution.Record, catalog workflow.Catalog) (execution.Record, error) {
-	if strings.TrimSpace(original.WorkflowVersionID) == "" {
+//
+// With RetryOptions.CurrentRevision the same input runs on the workflow's
+// latest revision instead — the retry a person makes after fixing the workflow.
+// The latest revision is resolved inside queueManual's transaction, exactly as
+// a manual run resolves it, and the original's trigger node must still be able
+// to start a run there or the retry is refused rather than started elsewhere.
+//
+// Either way the new execution records the one it retries (RetryOf).
+func (store *GORMExecutionStore) QueueRetry(ctx context.Context, tenant TenantScope, original execution.Record, options RetryOptions, catalog workflow.Catalog) (execution.Record, error) {
+	versionID := original.WorkflowVersionID
+	if options.CurrentRevision {
+		versionID = ""
+	} else if strings.TrimSpace(versionID) == "" {
 		return execution.Record{}, fmt.Errorf("workflow version ID is required")
 	}
 	trigger := original.Trigger
@@ -221,14 +239,26 @@ func (store *GORMExecutionStore) QueueRetry(ctx context.Context, tenant TenantSc
 	// document. Without this a retry of a draft would run the saved revision
 	// beside it, which is a different graph.
 	run := ManualRun{
-		WorkflowID: original.WorkflowID, VersionID: original.WorkflowVersionID,
+		WorkflowID: original.WorkflowID, VersionID: versionID,
 		TriggerNodeID: original.TriggerNodeID, Input: original.Input,
+		retryOfExecution: original.ID,
 	}
 	plan, err := findExecutionPlan(store.db.WithContext(ctx), tenant.ID, original.ID)
 	if err != nil {
 		return execution.Record{}, err
 	}
-	if plan != nil {
+	switch {
+	case plan == nil:
+	case options.CurrentRevision:
+		// The caller asked for the saved workflow as it stands now, so the
+		// original's unsaved draft is exactly what must not run, and the
+		// earlier run it built on belongs to another graph. The destination
+		// is kept: a retry of "execute this step" stays that step, resolved
+		// afresh against the current revision, and is refused there if the
+		// node is gone rather than widened into a whole run.
+		run.DestinationNodeID = plan.DestinationNodeID
+		run.Exclusive = plan.DestinationMode == execution.DestinationExclusive
+	default:
 		if run.Draft, err = plan.draftDocument(); err != nil {
 			return execution.Record{}, err
 		}
@@ -237,6 +267,13 @@ func (store *GORMExecutionStore) QueueRetry(ctx context.Context, tenant TenantSc
 		run.retryOf = plan
 	}
 	return store.queueManual(ctx, tenant, trigger, catalog, run)
+}
+
+// RetryOptions chooses what a retry runs.
+type RetryOptions struct {
+	// CurrentRevision runs the workflow's latest revision instead of the one
+	// the original execution ran.
+	CurrentRevision bool
 }
 
 // queueManual is the one manual-run body: it holds the workflow row lock, pins
@@ -345,6 +382,7 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 			Status:            string(execution.StatusQueued),
 			Trigger:           string(trigger),
 			TriggerNodeID:     triggerNodeID,
+			RetryOf:           run.retryOfExecution,
 			Input:             inputPayload,
 			Output:            []byte("null"),
 			Error:             []byte("null"),
@@ -608,6 +646,12 @@ func (store *GORMExecutionStore) List(ctx context.Context, tenant TenantScope, f
 	}
 	if filter.Trigger != "" {
 		query = query.Where("trigger = ?", string(filter.Trigger))
+	}
+	if !filter.StartedAfter.IsZero() {
+		query = query.Where("started_at >= ?", filter.StartedAfter.UTC())
+	}
+	if !filter.StartedBefore.IsZero() {
+		query = query.Where("started_at < ?", filter.StartedBefore.UTC())
 	}
 	if filter.Cursor != "" {
 		startedAt, id, err := decodeExecutionCursor(filter.Cursor)
@@ -1651,6 +1695,7 @@ func executionFromModel(model executionModel) execution.Record {
 		Trigger:                 execution.Trigger(model.Trigger),
 		TriggerNodeID:           model.TriggerNodeID,
 		ParentExecutionID:       model.ParentExecutionID,
+		RetryOf:                 model.RetryOf,
 		Input:                   append(json.RawMessage(nil), model.Input...),
 		Output:                  append(json.RawMessage(nil), model.Output...),
 		Error:                   append(json.RawMessage(nil), model.Error...),

@@ -2001,7 +2001,7 @@
 		{/if}
 		{#if header}
 			<!-- Dashboard-only: embed hosts own execution UX via host events. -->
-			<a href="/executions" data-testid="open-executions" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={m.editor_open_executions()} aria-label={m.editor_open_executions()}>
+			<a href={workflowId ? `/executions?workflowId=${encodeURIComponent(workflowId)}` : '/executions'} data-testid="open-executions" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={m.editor_open_executions()} aria-label={m.editor_open_executions()}>
 				<Activity aria-hidden="true" class="size-3.5" />
 			</a>
 		{/if}

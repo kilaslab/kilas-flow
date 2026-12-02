@@ -95,6 +95,7 @@ token outright — see [Guardrails](#guardrails).
 | `kilasflow exec tail` | `stream-execution-events` | available |
 | `kilasflow exec cancel` | `cancel-execution` | available |
 | `kilasflow exec retry` | `retry-execution` | available |
+| `kilasflow exec delete` | `delete-execution` | available, *guarded* |
 | `kilasflow debug eval` | `eval-expression` | available |
 | `kilasflow node list` | `list-node-types` | available |
 | `kilasflow node describe` | `list-node-types` (the catalogue, reduced to one entry) | available |
@@ -201,7 +202,8 @@ kilasflow api not-an-operation                  # exit 2: refused before anythin
   refusal makes is the `/api/openapi.json` read that makes the refusal possible.
 - **A guarded operation is guarded by id, not only by name.** If the operation
   id names one of the operations a guarded verb wraps (`activate-workflow`,
-  `deactivate-workflow`, `delete-workflow`, `create/update/delete-credential`,
+  `deactivate-workflow`, `delete-workflow`, `delete-execution`,
+  `create/update/delete-credential`,
   `create/rename/delete/clear-datastore`, the column operations,
   `delete-tenant`), `api` asks for the same `--yes` and the same tenant-wide
   key that verb would, before `/api/openapi.json` is even read: without
@@ -451,10 +453,13 @@ kilasflow exec cancel "$EXECUTION_ID"
 kilasflow exec retry "$EXECUTION_ID" --quiet            # the new execution id
 kilasflow exec trace "$EXECUTION_ID" --json
 kilasflow exec tail "$EXECUTION_ID"
+kilasflow exec delete "$EXECUTION_ID" --yes
 ```
 
 - `exec list` takes `--workflow`, `--status` (repeatable), `--trigger`,
-  `--limit` and `--cursor`.
+  `--started-after`, `--started-before`, `--limit` and `--cursor`. The two
+  start bounds are RFC 3339 times and half-open: from `--started-after`, up to
+  but not including `--started-before`.
 - `exec get` on a terminal prints the run's lines, then for a failed run its
   `error` and the `failed node` with what that node said, then a table of every
   node run: `node`, `run`, `attempt`, `status`, `duration` and `error`. The
@@ -466,8 +471,18 @@ kilasflow exec tail "$EXECUTION_ID"
 - `exec retry <executionId>` starts a fresh execution of the same workflow, with
   the same input and the same trigger, from a finished one. It sends **no body**
   — the operation copies the execution it reads — and answers `201` with the new
-  execution, whose id `--quiet` prints. A retry of an execution that is still
-  running is a `409`, which exits 5 (`conflict`): re-read, then decide.
+  execution, whose id `--quiet` prints and whose `retryOf` names the execution
+  it retries. It runs the revision the original ran; `--current-revision` runs
+  the workflow's newest revision instead, which is the retry to make after
+  fixing the workflow. A retry is held to what a run is held to: the run scope,
+  the tenant's run rate limit, and a workflow that still exists. A retry of an
+  execution that is still running is a `409`, which exits 5 (`conflict`):
+  re-read, then decide.
+- `exec delete <executionId>` is **guarded**: it removes a finished execution
+  for good, with its node-run trace and the binary payloads it stored, so it
+  refuses without `--yes` and refuses a scoped agent token. An execution that
+  is still queued, running or waiting is a `409` (exit 5): cancel it with
+  `exec cancel`, wait for it to stop, then delete.
 - `exec trace` collects the feed into one envelope:
   `{executionId, events: [{id, event, data}], terminal, lastEventId, truncated}`.
   It stops at the run's outcome rather than waiting for the server to close the

@@ -25,7 +25,7 @@ func execVerbs() []Verb {
 			Path:      "exec list",
 			Example:   `kilasflow exec list --workflow "$WORKFLOW_ID" --status failed --limit 10`,
 			Operation: "list-executions",
-			Summary:   "list executions, newest first (`--workflow`, `--status`, `--trigger`, `--limit`, `--cursor`)",
+			Summary:   "list executions, newest first (`--workflow`, `--status`, `--trigger`, `--started-after`, `--started-before`, `--limit`, `--cursor`)",
 			Flags:     registerExecListFlags,
 			Run:       runExecList,
 			Human:     humanResourceList("id", "status", "workflowId", "startedAt", "durationMs"),
@@ -52,10 +52,22 @@ func execVerbs() []Verb {
 			Path:      "exec retry",
 			Example:   `kilasflow exec retry "$EXECUTION_ID" --quiet`,
 			Operation: "retry-execution",
-			Summary:   "start a fresh execution of the same workflow, input and trigger as one that finished",
+			Summary:   "start a fresh execution of the same workflow, input and trigger as one that finished (`--current-revision` runs the workflow's newest revision)",
 			Args:      []Arg{arg("execution id")},
+			Flags:     registerExecRetryFlags,
 			Run:       runExecRetry,
 			Human:     humanExecution,
+		},
+		{
+			Path:      "exec delete",
+			Example:   `kilasflow exec delete "$EXECUTION_ID" --yes`,
+			Operation: "delete-execution",
+			Summary:   "delete a finished execution with its trace and stored payloads (guarded)",
+			Args:      []Arg{arg("execution id")},
+			Guarded:   true,
+			Refusal:   "deletes an execution and its trace for good",
+			Run:       runExecDelete,
+			Human:     humanDeletion,
 		},
 		{
 			Path:      "exec trace",
@@ -84,8 +96,13 @@ type execListFlags struct {
 	workflow string
 	statuses stringListFlag
 	trigger  string
-	limit    int
-	cursor   string
+	// startedAfter and startedBefore are RFC 3339 times, passed through as
+	// written: the server parses them and names the flag's query parameter in
+	// its refusal.
+	startedAfter  string
+	startedBefore string
+	limit         int
+	cursor        string
 }
 
 // registerExecListFlags attaches the listing's filters.
@@ -94,6 +111,8 @@ func registerExecListFlags(fs *flag.FlagSet) any {
 	fs.StringVar(&flags.workflow, "workflow", "", "only executions of this workflow")
 	fs.Var(&flags.statuses, "status", "only executions in this status (repeatable)")
 	fs.StringVar(&flags.trigger, "trigger", "", "only executions started by this trigger")
+	fs.StringVar(&flags.startedAfter, "started-after", "", "only executions that started at or after this RFC 3339 time")
+	fs.StringVar(&flags.startedBefore, "started-before", "", "only executions that started before this RFC 3339 time")
 	fs.IntVar(&flags.limit, "limit", 0, "maximum executions to return (server default when 0)")
 	fs.StringVar(&flags.cursor, "cursor", "", "opaque cursor from a previous page")
 
@@ -112,6 +131,12 @@ func (f *execListFlags) query() url.Values {
 	if strings.TrimSpace(f.trigger) != "" {
 		query.Set("trigger", f.trigger)
 	}
+	if strings.TrimSpace(f.startedAfter) != "" {
+		query.Set("startedAfter", strings.TrimSpace(f.startedAfter))
+	}
+	if strings.TrimSpace(f.startedBefore) != "" {
+		query.Set("startedBefore", strings.TrimSpace(f.startedBefore))
+	}
 	if f.limit > 0 {
 		query.Set("limit", strconv.Itoa(f.limit))
 	}
@@ -120,6 +145,19 @@ func (f *execListFlags) query() url.Values {
 	}
 
 	return query
+}
+
+// execRetryFlags choose which revision a retry runs.
+type execRetryFlags struct {
+	currentRevision bool
+}
+
+// registerExecRetryFlags attaches --current-revision.
+func registerExecRetryFlags(fs *flag.FlagSet) any {
+	flags := &execRetryFlags{}
+	fs.BoolVar(&flags.currentRevision, "current-revision", false, "run the workflow's newest revision instead of the one the execution ran")
+
+	return flags
 }
 
 // streamFlags are what both streaming verbs take.
@@ -205,10 +243,20 @@ func runExecRetry(ctx *Context, args []string) error {
 		return err
 	}
 
-	// No body: the operation reads the workflow, the input and the trigger from
-	// the execution it copies, and anything sent here would be ignored.
+	flags, ok := ctx.VerbFlags.(*execRetryFlags)
+	if !ok {
+		return usageError("the exec retry verb was registered without its flags")
+	}
+
+	// No body by default: the operation reads the workflow, the input and the
+	// trigger from the execution it copies. The one thing a caller chooses is
+	// the revision, and only that choice is sent.
+	var body []byte
+	if flags.currentRevision {
+		body = []byte(`{"useCurrentRevision":true}`)
+	}
 	resp, err := ctx.Client.Do(ctx.Ctx, http.MethodPost,
-		apiPath("/executions/"+url.PathEscape(id)+"/retry"), nil, nil, nil)
+		apiPath("/executions/"+url.PathEscape(id)+"/retry"), nil, nil, body)
 	if err != nil {
 		return err
 	}
@@ -222,6 +270,20 @@ func runExecRetry(ctx *Context, args []string) error {
 	}
 
 	return nil
+}
+
+// runExecDelete removes one finished execution.
+//
+// It is a guarded verb: the trace and the payloads the run stored are gone for
+// good, and nothing reads them back. The server refuses a run that has not
+// finished with 409 — cancel it first — and refuses every scoped token.
+func runExecDelete(ctx *Context, args []string) error {
+	id, err := requireOneID(args, "execution id")
+	if err != nil {
+		return err
+	}
+
+	return ctx.deleteResource("/executions/"+url.PathEscape(id), id)
 }
 
 // tracePayload is one collected trace.

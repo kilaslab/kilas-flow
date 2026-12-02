@@ -60,6 +60,28 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Indonesian.
 - Settings has a "Node packs, embedding and tenants" section that says these
   are set by the instance's operator and links to the pages that explain how.
+- Executions can be retried and deleted from the dashboard. A finished run's
+  row menu, and its own page, offer "Retry with original workflow" and "Retry
+  with current workflow"; the new run links the one it retries. Finished runs
+  can be deleted one at a time or as a selection, behind a confirmation that
+  says how many runs go and how many stay because they have not finished. The
+  list gains a start-date range, keeps a row's controls in view at every width,
+  opens a run from anywhere on its row (or from the workflow name with the
+  keyboard), and shows the execution id as secondary text instead of a column
+  that needed sideways scrolling. The editor's executions button opens that
+  workflow's own executions.
+- `DELETE /api/v1/executions/{id}` removes a finished execution with its
+  node-run trace, waits, partial-run plan and stored binary payloads. A run
+  that is queued, running, cancelling or waiting answers `409`; an embed
+  session and a scoped API key are refused with `403` whatever scopes they
+  hold. `kilasflow exec delete <id> --yes` drives it.
+- `POST /api/v1/executions/{id}/retry` accepts `{"useCurrentRevision": true}`
+  to run the workflow's newest revision (`kilasflow exec retry
+  --current-revision`), and every retry records the execution it retries as
+  `retryOf` on the execution and in the listing.
+- `GET /api/v1/executions` takes `startedAfter` and `startedBefore` (RFC 3339,
+  half-open); `kilasflow exec list` gains `--started-after` and
+  `--started-before`.
 
 - The node picker finds a node by other names for it. Every node has search
   aliases, including the name the same node has in n8n: "edit fields" finds
@@ -797,6 +819,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- Execution retention no longer stops on a run that once waited. A run that
+  paused on an approval or a timer keeps its wait row after it finishes, and
+  the sweep deleted the execution without it, so the database refused the
+  whole batch and nothing older than that run was ever pruned. The sweep now
+  removes the wait with the run.
 - Connect with Google works without `server.public_url`. The redirect URI
   sent to Google was always `http://localhost/oauth/callback`, with no port,
   because the request's host was read from a header parameter that is always
@@ -1063,6 +1090,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- A scoped API key bound to one workflow can no longer read, cancel, evaluate
+  or retry another workflow's execution by its id. The listing was already
+  narrowed to the key's workflow; a single execution was not, and now answers
+  `404` the way it does for an embed session.
+- A retry spends the tenant's run rate limit, as a run does.
 - A stored credential's sealed payload opens only in the row it was written
   for: copied into another tenant's credential, another credential, or a
   credential of another type, it no longer opens. The credential master key no

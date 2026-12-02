@@ -232,6 +232,7 @@ func TestPhaseOneCommandTree(t *testing.T) {
 		"exec tail":                "stream-execution-events",
 		"exec cancel":              "cancel-execution",
 		"exec retry":               "retry-execution",
+		"exec delete":              "delete-execution",
 		"debug eval":               "eval-expression",
 		"node list":                "list-node-types",
 		"node describe":            "list-node-types",

@@ -41,6 +41,8 @@ export interface ExecutionResource {
   /** When a run waiting on a timer resumes on its own */
   resumeAt?: string;
   resumeUrl?: string;
+  /** The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. */
+  retryOf?: string;
   /** The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it. */
   reusedExecutionId?: string;
   startedAt: string;

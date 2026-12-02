@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures';
-import { createWorkflow, manualWorkflowDocument, runWorkflow } from '../helpers/seed';
+import { createWorkflow, manualWorkflowDocument, runWorkflow, waitForExecution } from '../helpers/seed';
 
 // The dashboard's list surfaces, end to end. The executions page reads its
 // listing lazily by cursor, says how much of it is loaded, and keeps
@@ -13,9 +13,10 @@ import { createWorkflow, manualWorkflowDocument, runWorkflow } from '../helpers/
 // seeded history is derived from it rather than hard-coded.
 const PAGE = 50;
 
-// One link per rendered row. The nav entry is exactly '/executions', so the
-// trailing slash keeps it out of the count.
-const rowLink = 'a[href^="/executions/"]';
+// One link per rendered row: the workflow name that opens the run. A row of a
+// retry carries a second link to the run it retries, so the rows are counted by
+// the link's own name rather than by where it points.
+const rowLink = '[data-testid="open-execution"]';
 
 /** One manual workflow plus `count` queued runs of it, seeded over the API. */
 async function seedRuns(baseURL: string, count: number): Promise<void> {
@@ -39,6 +40,110 @@ test('the executions list pages by cursor and says what it holds', async ({ page
 	await expect(page.getByText(`Showing all ${PAGE + 10} executions.`, { exact: true })).toBeVisible();
 	await expect(links).toHaveCount(PAGE + 10);
 	await expect(page.getByRole('button', { name: /Load more|Loading/ })).toHaveCount(0);
+});
+
+test('a run is opened from its row, retried, filtered by start date and deleted', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Row Actions'));
+	const ids: string[] = [];
+	for (let i = 0; i < 3; i += 1) {
+		const id = await runWorkflow(server.baseURL, workflow.id);
+		await waitForExecution(server.baseURL, id);
+		ids.push(id);
+	}
+
+	// The narrowest desktop width: every column fits, so nothing scrolls
+	// sideways and the id no longer needs a column of its own.
+	await page.setViewportSize({ width: 1024, height: 800 });
+	await page.goto(`${server.baseURL}/executions?workflowId=${workflow.id}`);
+	const links = page.locator(rowLink);
+	await expect(links).toHaveCount(3);
+	const frame = page.locator('[data-slot="table-container"]');
+	expect(await frame.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+	await expect(page.getByText(ids[2], { exact: true })).toBeVisible();
+
+	// The row's controls stay inside the frame at the widths the audit named.
+	for (const width of [1280, 1600]) {
+		await page.setViewportSize({ width, height: 900 });
+		const menu = page.getByTestId('execution-actions').first();
+		await expect(menu).toBeInViewport({ ratio: 1 });
+		const [box, bounds] = [await menu.boundingBox(), await frame.boundingBox()];
+		expect(box!.x + box!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width);
+	}
+
+	// The workflow name is the keyboard's way in; the rest of the row is the
+	// pointer's.
+	await links.first().focus();
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(new RegExp(`/executions/${ids[2]}$`));
+	await page.goBack();
+	await page.getByRole('cell', { name: 'Manual' }).first().click();
+	await expect(page).toHaveURL(new RegExp(`/executions/${ids[2]}$`));
+	await page.goBack();
+
+	// A retry is queued from the row's menu and names the run it retries.
+	await page.getByTestId('execution-actions').first().click();
+	await page.getByRole('menuitem', { name: 'Retry with current workflow' }).click();
+	await expect(page.getByText('Retry queued.')).toBeVisible();
+	await expect(links).toHaveCount(4);
+	await expect(page.getByTestId('retry-of')).toHaveCount(1);
+	await expect(page.getByTestId('retry-of')).toHaveAttribute('href', `/executions/${ids[2]}`);
+
+	// The start-date filter is in the URL and narrows on the server: nothing
+	// started tomorrow, and a range that runs backwards is refused in place.
+	const day = (offset: number) => {
+		const date = new Date();
+		date.setDate(date.getDate() + offset);
+		return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+	};
+	await page.getByLabel('Started from').fill(day(1));
+	await expect(page).toHaveURL(new RegExp(`from=${day(1)}`));
+	await expect(page.getByText('No executions match these filters')).toBeVisible();
+	await page.getByLabel('Started until').fill(day(-1));
+	await expect(page.getByText('"Started until" is earlier than "Started from".')).toBeVisible();
+	await page.getByLabel('Started from').fill(day(0));
+	await page.getByLabel('Started until').fill(day(0));
+	await expect(links).toHaveCount(4);
+
+	// Bulk delete says how many runs it removes before it removes them.
+	await page.getByLabel('Select every loaded execution').check();
+	await expect(page.getByText('4 selected')).toBeVisible();
+	await page.getByTestId('delete-selected-executions').click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByRole('heading', { name: 'Delete 4 executions?' })).toBeVisible();
+	await dialog.getByRole('button', { name: 'Delete 4 executions' }).click();
+	await expect(page.getByText('4 executions deleted.')).toBeVisible();
+	await expect(links).toHaveCount(0);
+	const remaining = await fetch(`${server.baseURL}/api/v1/executions?workflowId=${workflow.id}`).then((response) => response.json());
+	expect(remaining.items).toEqual([]);
+});
+
+test('the execution page retries on either revision, links the run it retries and deletes', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Detail Actions'));
+	const original = await runWorkflow(server.baseURL, workflow.id);
+	await waitForExecution(server.baseURL, original);
+
+	await page.goto(`${server.baseURL}/executions/${original}`);
+	await page.getByTestId('retry-execution').click();
+	await page.getByRole('menuitem', { name: 'Retry with original workflow' }).click();
+
+	// The retry is a run of its own, opened as soon as it is queued.
+	await expect(page).not.toHaveURL(new RegExp(`/executions/${original}$`));
+	await expect(page.getByTestId('retry-of').getByRole('link')).toHaveAttribute('href', `/executions/${original}`);
+	const retry = page.url().split('/').pop()!;
+	await waitForExecution(server.baseURL, retry);
+	await page.reload();
+
+	await page.getByTestId('delete-execution').click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete execution' }).click();
+	await expect(page).toHaveURL(/\/executions$/);
+	const gone = await fetch(`${server.baseURL}/api/v1/executions/${retry}`);
+	expect(gone.status).toBe(404);
+});
+
+test('the editor links to its own workflow\'s executions', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Editor Link'));
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(page.getByTestId('open-executions')).toHaveAttribute('href', `/executions?workflowId=${workflow.id}`);
 });
 
 test('auto-refresh keeps working while more pages exist', async ({ page, server }) => {

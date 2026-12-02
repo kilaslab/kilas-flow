@@ -83,12 +83,12 @@ none
 
 
 # Acceptance Criteria
-- [ ] Retry buttons for the original and the current revision, with `retryOf` stored and shown
-- [ ] `DELETE /executions/{id}`, plus bulk delete in the list
+- [x] Retry buttons for the original and the current revision, with `retryOf` stored and shown
+- [x] `DELETE /executions/{id}`, plus bulk delete in the list
 - [ ] "Debug in editor" loads the run's data into the canvas as pinned data (depends on the pinned-data ticket)
-- [ ] A start-date filter; the editor links to `/executions?workflowId=…`
-- [ ] The row actions column stays visible (sticky) at 1280–1600 px widths
-- [ ] The whole row, or the workflow name, opens the execution with keyboard support; the id becomes secondary text and no longer requires horizontal scroll at 1024 px (audit finding OPS-24)
+- [x] A start-date filter; the editor links to `/executions?workflowId=…`
+- [x] The row actions column stays visible (sticky) at 1280–1600 px widths
+- [x] The whole row, or the workflow name, opens the execution with keyboard support; the id becomes secondary text and no longer requires horizontal scroll at 1024 px (audit finding OPS-24)
 
 # Implementation Plan
 
@@ -97,6 +97,22 @@ See each finding's suggested fix above.
 # Notes
 
 Related tickets: BUG-6bqh51
+
+## Progress 2026-12-03 (branch `work-executions-ui`)
+
+Five of six criteria are met; "Debug in editor" is the one left open.
+
+- **Retry.** `POST /executions/{id}/retry` takes an optional `{"useCurrentRevision": true}`. Every retry records `retryOf` (migration 000037), shown in the list row and on the execution page. A retry spends the tenant's run rate limit, a confined caller's document check follows the revision that would run, and a key bound to one workflow is now held to that workflow's executions (`ownsExecution`). A retry on the current revision of a partial or draft run keeps the destination node and drops the draft.
+- **Delete.** `DELETE /executions/{id}` goes through `deleteExecutionRows`, the row removal the retention sweep now uses too: node runs, waits, plans, then the execution, after the binary payloads. Unfinished runs answer 409. Embed sessions and scoped keys are refused at the gate with 403 for every scope (the embed permit table is regenerated). Bulk delete in the list calls it once per run and the confirmation states how many go and how many stay.
+- **Found on the way.** Retention failed on any run that once waited, because its consumed wait row blocked the delete; the shared path fixes it (`TestRetentionRemovesAFinishedExecutionThatOnceWaited`).
+- **List.** Start-date range in the URL (`from`, `to`, local days) sent as `startedAfter`/`startedBefore`; sticky actions column; the row opens the run for a pointer and the workflow name is the keyboard link; the id is secondary text on the same 36 px row.
+- **CLI and SDK.** `exec delete` (guarded), `exec retry --current-revision`, `exec list --started-after/--started-before`; `deleteExecution`, `RetryExecutionOptions`.
+
+Left open:
+
+- **Debug in editor** is not built. The pinned-data work it depends on merged while this ticket was in verification; the remaining piece is loading a run's node outputs into the canvas with `setPinnedData`, within the 256 KB per-node limit and without pinning redacted or binary output.
+- `Cancel` in `internal/api/handlers/executions.go` cancels before it checks `ownsExecution`, so a confined caller can cancel another workflow's run and only then gets the 404. Not changed here.
+- Events the AI-logs work persists per execution must be deleted in `deleteExecutionRows` when that table lands.
 
 # Related Files
 

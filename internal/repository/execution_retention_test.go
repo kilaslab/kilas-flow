@@ -3,6 +3,7 @@ package repository_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -435,4 +436,144 @@ func countFiles(t *testing.T, root string) int {
 		t.Fatalf("walk %s: %v", root, err)
 	}
 	return count
+}
+
+// waitCount counts the wait rows still attached to an execution.
+func waitCount(t *testing.T, db *database.DB, executionID string) int64 {
+	t.Helper()
+	var count int64
+	if err := db.Table("execution_waits").
+		Where("execution_id = ?", executionID).Count(&count).Error; err != nil {
+		t.Fatalf("count waits: %v", err)
+	}
+	return count
+}
+
+// cancelledAfterWaiting leaves one execution that paused on a wait and was then
+// cancelled: a finished run that still owns a wait row, which is what makes
+// its deletion a three-table matter.
+func cancelledAfterWaiting(t *testing.T, db *database.DB, tenantID, workflowID string) (repository.TenantScope, *repository.GORMExecutionStore, execution.Record) {
+	t.Helper()
+	tenant, store, claimed := queueAndClaimWaitFixture(t, db, tenantID, workflowID)
+	suspendWaitFixture(t, store, tenant, claimed, time.Now().UTC().Add(time.Hour))
+	cancelled, err := store.Cancel(context.Background(), tenant, claimed.ID)
+	if err != nil {
+		t.Fatalf("Cancel() error = %v", err)
+	}
+	if cancelled.Status != execution.StatusCancelled {
+		t.Fatalf("cancelled status = %q, want cancelled", cancelled.Status)
+	}
+	if waitCount(t, db, claimed.ID) == 0 {
+		t.Fatal("the cancelled run kept no wait row, so its removal proves nothing")
+	}
+	return tenant, store, cancelled
+}
+
+// A run that paused on a wait keeps the wait row after it finishes, and
+// execution_waits' foreign key is ON DELETE RESTRICT like the node runs' one:
+// the sweep has to remove the wait too, or every execution that ever waited
+// fails its whole batch.
+func TestRetentionRemovesAFinishedExecutionThatOnceWaited(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		_, store, cancelled := cancelledAfterWaiting(t, db, "drv-retention-wait", "drv_retain_wait")
+
+		pruned, err := store.PruneExpired(context.Background(), repository.ExecutionRetention{MaxAge: time.Nanosecond}, nil)
+		if err != nil {
+			t.Fatalf("PruneExpired() error = %v", err)
+		}
+		if pruned != 1 {
+			t.Fatalf("PruneExpired() = %d, want 1", pruned)
+		}
+		if waits, runs := waitCount(t, db, cancelled.ID), nodeRunCount(t, db, cancelled.ID); waits != 0 || runs != 0 {
+			t.Errorf("after the prune: %d waits and %d node runs remain, want none", waits, runs)
+		}
+	})
+}
+
+// A caller's delete removes what the sweep removes — the execution, its node
+// runs, its waits and its stored payloads — for a finished run of its own
+// tenant, and nothing else.
+func TestDeleteFinishedRemovesEverythingTheExecutionOwns(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		tenant, store, cancelled := cancelledAfterWaiting(t, db, "drv-delete", "drv_delete")
+
+		root := t.TempDir()
+		payloads, err := binary.NewFileStore(root, 1<<20)
+		if err != nil {
+			t.Fatalf("NewFileStore() error = %v", err)
+		}
+		scope := binary.Scope{TenantID: tenant.ID, ExecutionID: cancelled.ID}
+		if _, err := payloads.Put(scope, "report.txt", "text/plain", strings.NewReader("attachment")); err != nil {
+			t.Fatalf("Put() error = %v", err)
+		}
+		discard := func(tenantID, executionID string) error {
+			return payloads.DeleteExecution(binary.Scope{TenantID: tenantID, ExecutionID: executionID})
+		}
+
+		// Another tenant naming the id gets the answer a missing id gets, and
+		// removes nothing — not the rows, and not the payloads either.
+		foreign := store.DeleteFinished(ctx, repository.TenantScope{ID: "drv-delete-other"}, cancelled.ID, discard)
+		missing := store.DeleteFinished(ctx, tenant, "exec_does_not_exist", discard)
+		if !errors.Is(foreign, repository.ErrNotFound) || !errors.Is(missing, repository.ErrNotFound) {
+			t.Fatalf("foreign delete = %v, missing delete = %v; want ErrNotFound for both", foreign, missing)
+		}
+		if foreign.Error() != missing.Error() {
+			t.Errorf("foreign delete says %q and a missing id says %q; the two must be indistinguishable", foreign, missing)
+		}
+		if nodeRunCount(t, db, cancelled.ID) == 0 || countFiles(t, root) == 0 {
+			t.Fatal("another tenant's delete removed the execution's trace or payloads")
+		}
+
+		if err := store.DeleteFinished(ctx, tenant, cancelled.ID, discard); err != nil {
+			t.Fatalf("DeleteFinished() error = %v", err)
+		}
+		if _, err := store.Get(ctx, tenant, cancelled.ID); !errors.Is(err, repository.ErrNotFound) {
+			t.Errorf("Get() after delete error = %v, want ErrNotFound", err)
+		}
+		if waits, runs, files := waitCount(t, db, cancelled.ID), nodeRunCount(t, db, cancelled.ID), countFiles(t, root); waits != 0 || runs != 0 || files != 0 {
+			t.Errorf("after the delete: %d waits, %d node runs and %d payload files remain, want none", waits, runs, files)
+		}
+		// Deleting it again is a missing id, not a second success.
+		if err := store.DeleteFinished(ctx, tenant, cancelled.ID, discard); !errors.Is(err, repository.ErrNotFound) {
+			t.Errorf("second DeleteFinished() error = %v, want ErrNotFound", err)
+		}
+	})
+}
+
+// Work that has not finished is refused, whichever unfinished status it is in:
+// deleting it would take a run out of the queue nobody cancelled, or strand a
+// wait whose approval link is still out there.
+func TestDeleteFinishedRefusesAnExecutionThatHasNotFinished(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		tenant, store, claimed := queueAndClaimWaitFixture(t, db, "drv-delete-active", "drv_delete_active")
+		payloadsTouched := false
+		discard := func(string, string) error { payloadsTouched = true; return nil }
+
+		// Running, on a worker.
+		if err := store.DeleteFinished(ctx, tenant, claimed.ID, discard); !errors.Is(err, repository.ErrExecutionActive) {
+			t.Errorf("delete of a running execution = %v, want ErrExecutionActive", err)
+		}
+		// Waiting, on an approval.
+		suspendWaitFixture(t, store, tenant, claimed, time.Now().UTC().Add(time.Hour))
+		if err := store.DeleteFinished(ctx, tenant, claimed.ID, discard); !errors.Is(err, repository.ErrExecutionActive) {
+			t.Errorf("delete of a waiting execution = %v, want ErrExecutionActive", err)
+		}
+		// Queued, on nobody yet.
+		queued, err := store.QueueManualLatest(ctx, tenant, claimed.WorkflowID, driverCatalog(), "", nil)
+		if err != nil {
+			t.Fatalf("QueueManualLatest() error = %v", err)
+		}
+		if err := store.DeleteFinished(ctx, tenant, queued.ID, discard); !errors.Is(err, repository.ErrExecutionActive) {
+			t.Errorf("delete of a queued execution = %v, want ErrExecutionActive", err)
+		}
+
+		if payloadsTouched {
+			t.Error("a refused delete discarded payloads")
+		}
+		if nodeRunCount(t, db, claimed.ID) == 0 || waitCount(t, db, claimed.ID) == 0 {
+			t.Error("a refused delete removed the waiting execution's trace or wait")
+		}
+	})
 }

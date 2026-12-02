@@ -366,6 +366,18 @@ func TestTwoTenantsCannotReachEachOthersData(t *testing.T) {
 		if recorder := server.call(t, http.MethodGet, "/api/v1/executions/"+run.ID, globex, nil); recorder.Code != http.StatusNotFound {
 			t.Errorf("globex reading acme's execution = %d, want 404", recorder.Code)
 		}
+		// Deleting it answers exactly what deleting an id that exists nowhere
+		// answers — status and body — so the refusal confirms nothing about
+		// acme's history, and the run is still there afterwards.
+		foreign := server.call(t, http.MethodDelete, "/api/v1/executions/"+run.ID, globex, nil)
+		missing := server.call(t, http.MethodDelete, "/api/v1/executions/exec_does_not_exist", globex, nil)
+		if foreign.Code != http.StatusNotFound || missing.Code != http.StatusNotFound {
+			t.Fatalf("globex deleting acme's execution = %d, a missing one = %d; want 404 for both", foreign.Code, missing.Code)
+		}
+		if foreign.Body.String() != missing.Body.String() {
+			t.Errorf("globex deleting acme's execution answers %s, a missing id answers %s; want the same body", foreign.Body, missing.Body)
+		}
+		server.callJSON(t, http.MethodGet, "/api/v1/executions/"+run.ID, acme, nil, http.StatusOK)
 	})
 
 	t.Run("a schedule", func(t *testing.T) {

@@ -167,6 +167,9 @@ func TestAScopedKeyCannotSaveOrRunAnUnscopedCredential(t *testing.T) {
 		t.Fatalf("update status = %d, want 403 (body: %s)", updated.Code, updated.Body)
 	}
 
+	// A run of the first, harmless revision, for the retry checks below.
+	clean := server.seedExecution(t, "tenant-a", tenantKey, workflowID)
+
 	// A revision the tenant saved is the tenant's business, but the token may
 	// not run it: the run is where the secret would leave.
 	server.callJSON(t, http.MethodPut, "/api/v1/workflows/"+workflowID, tenantKey, workflowDraft(hostile), http.StatusOK)
@@ -181,6 +184,15 @@ func TestAScopedKeyCannotSaveOrRunAnUnscopedCredential(t *testing.T) {
 	retry := server.call(t, http.MethodPost, "/api/v1/executions/"+finished.ID+"/retry", bound, nil)
 	if retry.Code != http.StatusForbidden {
 		t.Fatalf("retry status = %d, want 403 for a revision attaching an unscoped credential (body: %s)", retry.Code, retry.Body)
+	}
+	// The check follows the revision the retry would execute. The old run's
+	// own revision is harmless and retries; the same run retried on the
+	// current revision would execute the hostile one, and is refused as a run
+	// of it is.
+	server.callJSON(t, http.MethodPost, "/api/v1/executions/"+clean.ID+"/retry", bound, nil, http.StatusCreated)
+	current := server.call(t, http.MethodPost, "/api/v1/executions/"+clean.ID+"/retry", bound, map[string]any{"useCurrentRevision": true})
+	if current.Code != http.StatusForbidden {
+		t.Fatalf("retry on the current revision = %d, want 403 for a revision attaching an unscoped credential (body: %s)", current.Code, current.Body)
 	}
 
 	// The tenant's own key is not confined, and keeps working exactly as before.

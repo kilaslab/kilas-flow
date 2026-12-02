@@ -199,6 +199,53 @@ describe('schedules', () => {
 	});
 });
 
+// Closest existing tests are the schedules ones above; executions had no
+// request-shape test of their own to extend.
+describe('executions', () => {
+	it('retries on the original revision with no body, and on the current one by name', async () => {
+		const { calls, fetchImpl } = recordingFetch({ status: 201, body: { id: 'exec-2', retryOf: 'exec-1' } });
+		const sdk = client(fetchImpl);
+		const controller = new AbortController();
+
+		await sdk.retryExecution('exec-1');
+		await sdk.retryExecution('exec-1', controller.signal);
+		await sdk.retryExecution('exec-1', { useCurrentRevision: true, signal: controller.signal });
+		await sdk.retryExecution('exec-1', { useCurrentRevision: false });
+
+		expect(calls.map((call) => `${call.init.method} ${pathOf(call)}`)).toEqual(
+			Array(4).fill('POST /api/v1/executions/exec-1/retry')
+		);
+		expect(calls.map((call) => call.init.body)).toEqual([
+			undefined,
+			undefined,
+			JSON.stringify({ useCurrentRevision: true }),
+			undefined
+		]);
+		// The transport composes the caller's signal with its own timeout, so
+		// the signal is checked by what it does: aborting the caller's aborts
+		// the request made with it, in either position.
+		controller.abort();
+		expect(calls.map((call) => call.init.signal?.aborted)).toEqual([false, true, true, false]);
+	});
+
+	it('deletes one execution and returns nothing', async () => {
+		const { calls, fetchImpl } = recordingFetch({ status: 204 });
+		await expect(client(fetchImpl).deleteExecution('exec/1')).resolves.toBeUndefined();
+		expect(`${calls[0]!.init.method} ${pathOf(calls[0]!)}`).toBe('DELETE /api/v1/executions/exec%2F1');
+	});
+
+	it('passes the start bounds of a listing through as written', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: { items: [] } });
+		await client(fetchImpl).listExecutions({
+			startedAfter: '2026-12-01T00:00:00Z',
+			startedBefore: '2026-12-02T00:00:00Z'
+		});
+		const url = new URL(calls[0]!.url);
+		expect(url.searchParams.get('startedAfter')).toBe('2026-12-01T00:00:00Z');
+		expect(url.searchParams.get('startedBefore')).toBe('2026-12-02T00:00:00Z');
+	});
+});
+
 describe('node catalogue', () => {
 	it('targets the documented endpoints', async () => {
 		const { calls, fetchImpl } = recordingFetch({ body: {} });

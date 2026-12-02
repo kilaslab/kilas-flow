@@ -104,7 +104,13 @@ type Record struct {
 	// Empty for every other kind. It is what makes a chain of calls readable
 	// in history: without it a sub-workflow execution is an orphan that appears
 	// beside its parent with nothing saying they belong together.
-	ParentExecutionID       string          `json:"parentExecutionId,omitempty"`
+	ParentExecutionID string `json:"parentExecutionId,omitempty"`
+	// RetryOf is the execution this one retries.
+	//
+	// Empty for every run nobody asked to retry. It is an identifier and not a
+	// foreign key: deleting the original must not take its retries with it,
+	// so a retry may name a run that is no longer there.
+	RetryOf                 string          `json:"retryOf,omitempty"`
 	Input                   json.RawMessage `json:"input,omitempty"`
 	Output                  json.RawMessage `json:"output,omitempty"`
 	Error                   json.RawMessage `json:"error,omitempty"`
