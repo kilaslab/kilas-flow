@@ -183,7 +183,7 @@ func resolveOperation(index map[string]Operation, id string, pathParams map[stri
 // unknownOperationError is the one refusal an unknown operation id produces,
 // so the message names the id and the way to enumerate the real ones.
 func unknownOperationError(id string) *ExitError {
-	return usageError("unknown operation id %q; run `kilasflow api --list` to see what this server serves", id)
+	return usageError("unknown operation id %q", id).withNext("run `kilasflow api --list` to see what this server serves")
 }
 
 // fillPath substitutes every {name} placeholder in a template from params.

@@ -7,6 +7,9 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
+
+	"github.com/kilaslab/kilas-flow/internal/skills"
 )
 
 // contextBulletinLimit caps each listing the briefing carries. An agent's first
@@ -16,7 +19,7 @@ const contextBulletinLimit = 20
 
 // contextVerbs is the verb an agent runs first.
 //
-// It is local: it reads six operations rather than driving one, so it names no
+// It is local: it reads seven operations rather than driving one, so it names no
 // operation id — the same rule the other local verbs follow — and meta.operation
 // falls back to the verb path "context".
 func contextVerbs() []Verb {
@@ -24,7 +27,7 @@ func contextVerbs() []Verb {
 		{
 			Path:    "context",
 			Example: `kilasflow context`,
-			Summary: "read-only briefing for a first turn: server, identity, workflows, datastores, node types",
+			Summary: "read-only briefing for a first turn: server, identity, workflows, datastores, credentials, node types, skills",
 			Run:     runContext,
 			Human:   humanContext,
 		},
@@ -43,7 +46,10 @@ type contextPayload struct {
 	Identity   contextIdentity `json:"identity"`
 	Workflows  contextListing  `json:"workflows"`
 	Datastores contextListing  `json:"datastores"`
-	NodeTypes  contextCount    `json:"nodeTypes"`
+	// Credentials lists names and types only; no listing carries a secret.
+	Credentials contextListing `json:"credentials"`
+	NodeTypes   contextCount   `json:"nodeTypes"`
+	Skills      contextSkills  `json:"skills"`
 }
 
 // contextCLI is what the binary itself is.
@@ -65,10 +71,40 @@ type contextServer struct {
 
 // contextListing is one capped, paged listing.
 type contextListing struct {
+	// Count is how many items this section lists, not how many exist: the API
+	// has no total, so a listing that was cut short says so twice over.
 	Count     int              `json:"count"`
 	Items     []map[string]any `json:"items"`
 	Truncated bool             `json:"truncated"`
-	Error     *contextError    `json:"error,omitempty"`
+	// Approximate says Count is a lower bound: the server had more than the
+	// page this section read. False means Count is the total.
+	Approximate bool          `json:"approximate"`
+	Error       *contextError `json:"error,omitempty"`
+}
+
+// contextSkills is whether the skills bundle this binary ships is installed
+// where a harness reads it, and whether an installed copy has drifted.
+type contextSkills struct {
+	// BundleVersion is the version of the bundle inside this binary.
+	BundleVersion int `json:"bundleVersion"`
+	// Installed is whether any harness directory holds the bundle.
+	Installed bool `json:"installed"`
+	// Drift is whether any installed copy differs from this binary's bundle.
+	Drift bool `json:"drift"`
+	// Installations is every harness directory that holds the bundle.
+	Installations []contextSkillsInstallation `json:"installations"`
+	Error         *contextError               `json:"error,omitempty"`
+}
+
+// contextSkillsInstallation is one installed copy of the bundle.
+type contextSkillsInstallation struct {
+	Target string `json:"target"`
+	Scope  string `json:"scope"`
+	Path   string `json:"path"`
+	// OK is `skills check`'s verdict for this copy.
+	OK bool `json:"ok"`
+	// Differences is how many files differ; `skills check` names each.
+	Differences int `json:"differences"`
 }
 
 // contextCount is a listing only the size of which matters.
@@ -92,6 +128,9 @@ type contextIdentity struct {
 	Label    string `json:"label,omitempty"`
 	KeyID    string `json:"keyId,omitempty"`
 	UserID   string `json:"userId,omitempty"`
+	// AuthDisabled is set when the instance runs with authentication off:
+	// there is no caller to describe, and no login would produce one.
+	AuthDisabled bool `json:"authDisabled,omitempty"`
 	// Scopes are the caller's permissions when it is a scoped key; empty
 	// means a tenant-wide key or a signed-in user, which hold every scope.
 	Scopes []string `json:"scopes,omitempty"`
@@ -100,7 +139,8 @@ type contextIdentity struct {
 	Error      *contextError `json:"error,omitempty"`
 }
 
-// runContext composes the briefing from six read operations.
+// runContext composes the briefing from seven read operations and a look at the
+// directories a harness reads skills from.
 //
 // Readiness is the one section that fails the verb: every other answer is about
 // a server that is serving, and reporting a briefing full of section errors for
@@ -133,6 +173,11 @@ func runContext(ctx *Context, _ []string) error {
 	// unreadable principal is a section failure and not a failure of the
 	// briefing.
 	switch {
+	case err != nil && payload.Server.AuthEnabled != nil && !*payload.Server.AuthEnabled:
+		// The refusal is what an instance with authentication off answers to
+		// everyone. Reporting it as an error reads as "sign in", which nothing
+		// can do here, so the section says what is true instead.
+		payload.Identity = contextIdentity{AuthDisabled: true}
 	case err != nil:
 		payload.Identity = contextIdentity{Error: sectionError(err)}
 	default:
@@ -163,6 +208,17 @@ func runContext(ctx *Context, _ []string) error {
 
 		return project(page.Items, "id", "name"), nil
 	})
+
+	payload.Credentials = ctx.listSection("/credentials", func(body []byte) ([]map[string]any, error) {
+		var items []map[string]any
+		if err := json.Unmarshal(body, &items); err != nil {
+			return nil, fmt.Errorf("credential list is not an array: %w", err)
+		}
+
+		return project(items, "id", "name", "type"), nil
+	})
+
+	payload.Skills = installedSkills(ctx)
 
 	nodeTypes, err := ctx.get(apiPath("/node-types"))
 	if err != nil {
@@ -224,13 +280,73 @@ func (ctx *Context) listSection(path string, collect func([]byte) ([]map[string]
 		items = []map[string]any{}
 	}
 
-	return contextListing{
-		Count: len(items),
-		Items: items,
-		// The cursor is what the server sends to say "there is another page";
-		// counting the page instead would call a full final page truncated.
-		Truncated: resp.Header.Get("X-Next-Cursor") != "",
+	// The cursor is what the server sends to say "there is another page";
+	// counting the page instead would call a full final page truncated.
+	more := resp.Header.Get("X-Next-Cursor") != ""
+
+	return contextListing{Count: len(items), Items: items, Truncated: more, Approximate: more}
+}
+
+// installedSkills looks in every directory a harness reads skills from, under
+// the checkout and under the home directory, and reports each that holds this
+// bundle with `skills check`'s verdict for it.
+//
+// `skills check` answers for one destination the caller names; a first-turn
+// briefing has none to name, so it looks in all of them. A directory that does
+// not exist, or that holds only other tools' skills, is not an installation:
+// reporting it as drift would tell an agent to repair something nobody
+// installed.
+func installedSkills(ctx *Context) contextSkills {
+	section := contextSkills{BundleVersion: skills.SkillsVersion, Installations: []contextSkillsInstallation{}}
+
+	for _, scope := range []string{skillsScopeProject, skillsScopeUser} {
+		for _, target := range []string{skillsTargetClaude, skillsTargetCodex, skillsTargetAgents} {
+			destination, err := resolveSkillsDestination(ctx, target, scope)
+			if err != nil {
+				// No HOME means no user scope to look in, which is a place
+				// without an installation rather than a failure.
+				continue
+			}
+
+			report, err := inspectSkills(destination)
+			if err != nil {
+				section.Error = sectionError(err)
+
+				return section
+			}
+			if !holdsBundle(report) {
+				continue
+			}
+
+			section.Installed = true
+			section.Drift = section.Drift || !report.OK
+			section.Installations = append(section.Installations, contextSkillsInstallation{
+				Target: destination.Target, Scope: destination.Scope, Path: destination.Dir,
+				OK: report.OK, Differences: len(report.Drift),
+			})
+		}
 	}
+
+	return section
+}
+
+// holdsBundle reports whether a checked directory holds any of the bundle: it
+// does unless the directory is absent, or every one of the bundle's files is
+// missing from it and nothing of KilasFlow's is there instead.
+func holdsBundle(report skillsCheck) bool {
+	if report.Files == 0 {
+		return false
+	}
+	if len(report.Drift) != report.Files {
+		return true
+	}
+	for _, drift := range report.Drift {
+		if drift.Kind != "missing" {
+			return true
+		}
+	}
+
+	return false
 }
 
 // projectIdentity keeps the fields an agent can act on out of the principal
@@ -295,40 +411,105 @@ func humanContext(w io.Writer, data any) {
 		return
 	}
 
-	printKV(w, [][2]string{
+	pairs := [][2]string{
 		{"cli", payload.CLI.Version},
 		{"server", payload.Server.URL},
 		{"ready", strconv.FormatBool(payload.Server.Ready)},
-	})
-
-	if payload.Identity.Error != nil {
-		printKV(w, [][2]string{{"identity", payload.Identity.Error.Code + ": " + payload.Identity.Error.Message}})
-	} else {
-		printKV(w, [][2]string{
-			{"identity", payload.Identity.Kind + " " + payload.Identity.Label},
-			{"tenant", payload.Identity.TenantID},
-		})
+	}
+	if payload.Server.AuthEnabled != nil {
+		pairs = append(pairs, [2]string{"auth", map[bool]string{true: "on", false: "off"}[*payload.Server.AuthEnabled]})
 	}
 
-	printKV(w, [][2]string{
-		{"workflows", listingSummary(payload.Workflows)},
-		{"datastores", listingSummary(payload.Datastores)},
-		{"nodeTypes", countSummary(payload.NodeTypes.Count, payload.NodeTypes.Error)},
-	})
+	switch {
+	case payload.Identity.AuthDisabled:
+		pairs = append(pairs, [2]string{"identity", "none: authentication is off, so every call is served without a key"})
+	case payload.Identity.Error != nil:
+		pairs = append(pairs, [2]string{"identity", payload.Identity.Error.Code + ": " + payload.Identity.Error.Message})
+	default:
+		pairs = append(pairs,
+			[2]string{"identity", payload.Identity.Kind + " " + payload.Identity.Label},
+			[2]string{"tenant", payload.Identity.TenantID},
+		)
+		if len(payload.Identity.Scopes) > 0 {
+			pairs = append(pairs, [2]string{"scopes", strings.Join(payload.Identity.Scopes, ", ")})
+		}
+		if payload.Identity.WorkflowID != "" {
+			pairs = append(pairs, [2]string{"bound to", payload.Identity.WorkflowID})
+		}
+	}
+
+	pairs = append(pairs,
+		[2]string{"workflows", listingSummary(payload.Workflows, "workflow list")},
+		[2]string{"datastores", listingSummary(payload.Datastores, "datastore list")},
+		[2]string{"credentials", listingSummary(payload.Credentials, "credential list")},
+		[2]string{"nodeTypes", countSummary(payload.NodeTypes.Count, payload.NodeTypes.Error)},
+		[2]string{"skills", skillsSummary(payload.Skills)},
+	)
+	printKV(w, pairs)
+
+	printListing(w, "workflows", payload.Workflows, "id", "name", "active")
+	printListing(w, "datastores", payload.Datastores, "id", "name")
+	printListing(w, "credentials", payload.Credentials, "id", "name", "type")
 }
 
-// listingSummary renders one listing for a terminal.
-func listingSummary(listing contextListing) string {
-	if listing.Error != nil {
-		return listing.Error.Code + ": " + listing.Error.Message
+// printListing prints one listing's items under its name, so the briefing
+// names what exists rather than only counting it.
+func printListing(w io.Writer, title string, listing contextListing, fields ...string) {
+	if len(listing.Items) == 0 {
+		return
 	}
 
-	summary := strconv.Itoa(listing.Count) + " listed"
-	if listing.Truncated {
-		summary += " (more available)"
+	rows := make([][]string, 0, len(listing.Items))
+	for _, item := range listing.Items {
+		row := make([]string, 0, len(fields))
+		for _, field := range fields {
+			row = append(row, cellText(item[field]))
+		}
+		rows = append(rows, row)
+	}
+
+	fmt.Fprintf(w, "\n%s\n", title)
+	printTable(w, fields, rows)
+}
+
+// skillsSummary renders the skills section for a terminal.
+func skillsSummary(section contextSkills) string {
+	bundle := bundleStamp(section.BundleVersion)
+	switch {
+	case section.Error != nil:
+		return section.Error.Code + ": " + section.Error.Message
+	case !section.Installed:
+		return bundle + " not installed; install it with `kilasflow skills install`"
+	}
+
+	places := make([]string, 0, len(section.Installations))
+	for _, installation := range section.Installations {
+		place := installation.Path
+		if !installation.OK {
+			place += " (" + strconv.Itoa(installation.Differences) + " differences)"
+		}
+		places = append(places, place)
+	}
+	summary := bundle + " installed at " + strings.Join(places, ", ")
+	if section.Drift {
+		summary += "; an installed copy differs from this binary's, see `kilasflow skills check`"
 	}
 
 	return summary
+}
+
+// listingSummary renders one listing for a terminal: the total when the
+// section holds it, and otherwise a lower bound with the verb that pages on.
+func listingSummary(listing contextListing, pager string) string {
+	if listing.Error != nil {
+		return listing.Error.Code + ": " + listing.Error.Message
+	}
+	if listing.Approximate {
+		return "at least " + strconv.Itoa(listing.Count) + "; the first " + strconv.Itoa(listing.Count) +
+			" are below, `kilasflow " + pager + "` pages through the rest"
+	}
+
+	return strconv.Itoa(listing.Count)
 }
 
 // countSummary renders a count-only section for a terminal.

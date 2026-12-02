@@ -256,8 +256,8 @@ func resolveNodeType(items []json.RawMessage, want string) (string, error) {
 	return "", &ExitError{
 		Code:    ExitNotFound,
 		ErrCode: "not_found",
-		Message: "no node type " + strconv.Quote(want) + " in the catalogue" + nodeTypeHints(types, bare) +
-			"; run `kilasflow node list` for the catalogue",
+		Message: "no node type " + strconv.Quote(want) + " in the catalogue" + nodeTypeHints(types, bare),
+		Next:    "run `kilasflow node list` for the catalogue",
 	}
 }
 

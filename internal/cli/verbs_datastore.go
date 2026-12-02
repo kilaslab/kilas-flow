@@ -3,10 +3,12 @@ package cli
 import (
 	"encoding/json"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -59,7 +61,7 @@ func datastoreVerbs() []Verb {
 			Args:      []Arg{arg("datastore id")},
 			Flags:     registerPageFlags,
 			Run:       runDatastoreRows,
-			Human:     humanResourceList("id", "createdAt", "updatedAt"),
+			Human:     humanDatastoreRows,
 		},
 		{
 			Path:      "datastore export",
@@ -499,4 +501,77 @@ func humanDatastoreColumn(w io.Writer, data any) {
 	}
 
 	printKV(w, [][2]string{{"column", column.Name}, {"type", column.Type}})
+}
+
+// rowReservedFields are the fields every row carries beside its own columns.
+var rowReservedFields = map[string]bool{"id": true, "createdAt": true, "updatedAt": true}
+
+// humanDatastoreRows prints a page of rows as a table of the row id, every
+// column the page's rows carry, and the two timestamps.
+//
+// The columns are read from the rows themselves, because a row is its columns:
+// a table of id and timestamps alone shows that rows exist and nothing of what
+// they hold. They are listed in name order, which is the order the API writes
+// a row's fields in.
+func humanDatastoreRows(w io.Writer, data any) {
+	list, ok := data.(resourceList)
+	if !ok {
+		printJSONValue(w, data)
+
+		return
+	}
+
+	rows := make([]map[string]any, 0, len(list.Items))
+	seen := map[string]bool{}
+	var columns []string
+	for _, item := range list.Items {
+		var row map[string]any
+		if err := json.Unmarshal(item, &row); err != nil {
+			printJSONValue(w, data)
+
+			return
+		}
+		rows = append(rows, row)
+		for name := range row {
+			if !rowReservedFields[name] && !seen[name] {
+				seen[name] = true
+				columns = append(columns, name)
+			}
+		}
+	}
+	sort.Strings(columns)
+
+	header := append(append([]string{"id"}, columns...), "createdAt", "updatedAt")
+	table := make([][]string, 0, len(rows))
+	for _, row := range rows {
+		line := make([]string, 0, len(header))
+		for _, name := range header {
+			line = append(line, cellText(row[name]))
+		}
+		table = append(table, line)
+	}
+
+	printTable(w, header, table)
+	if list.NextCursor != "" {
+		fmt.Fprintf(w, "nextCursor: %s\n", list.NextCursor)
+	}
+}
+
+// cellText renders one cell: a string as it is, an absent or null value as
+// empty, and anything else as compact JSON, so a number keeps its digits and an
+// object stays on one line.
+func cellText(value any) string {
+	switch typed := value.(type) {
+	case nil:
+		return ""
+	case string:
+		return typed
+	}
+
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return fmt.Sprint(value)
+	}
+
+	return string(encoded)
 }

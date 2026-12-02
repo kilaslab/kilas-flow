@@ -2,18 +2,24 @@ package cli
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/kilaslab/kilas-flow/internal/skills"
 )
 
 // contextStub is the read surface `context` briefs from, with every section's
 // answer overridable so one test can fail a single section.
 type contextStub struct {
-	ready      http.HandlerFunc
-	health     http.HandlerFunc
-	me         http.HandlerFunc
-	workflows  http.HandlerFunc
-	datastores http.HandlerFunc
-	nodeTypes  http.HandlerFunc
+	ready       http.HandlerFunc
+	health      http.HandlerFunc
+	me          http.HandlerFunc
+	workflows   http.HandlerFunc
+	datastores  http.HandlerFunc
+	credentials http.HandlerFunc
+	nodeTypes   http.HandlerFunc
 	// limits records the limit each listing was asked for.
 	limits map[string]string
 }
@@ -25,8 +31,10 @@ func newContextStub() *contextStub {
 		me:         jsonBody(http.StatusOK, `{"tenantId":"t_1","kind":"api_key","label":"agent","keyId":"k_1"}`),
 		workflows:  jsonBody(http.StatusOK, `[{"id":"wf_1","name":"Manual","active":true,"latestRevision":1}]`),
 		datastores: jsonBody(http.StatusOK, `{"items":[{"id":"ds_1","name":"Orders","columns":[]}]}`),
-		nodeTypes:  jsonBody(http.StatusOK, `[{},{},{}]`),
-		limits:     map[string]string{},
+		credentials: jsonBody(http.StatusOK,
+			`[{"id":"cred_1","name":"Stripe","type":"httpHeaderAuth","fields":{"name":"Authorization","value":"[redacted]"}}]`),
+		nodeTypes: jsonBody(http.StatusOK, `[{},{},{}]`),
+		limits:    map[string]string{},
 	}
 }
 
@@ -42,12 +50,13 @@ func (s *contextStub) routes(t *testing.T) map[string]http.HandlerFunc {
 	}
 
 	return map[string]http.HandlerFunc{
-		apiPrefix + "/ready":      s.ready,
-		apiPrefix + "/health":     s.health,
-		apiPrefix + "/auth/me":    s.me,
-		apiPrefix + "/workflows":  record("workflows", s.workflows),
-		apiPrefix + "/datastores": record("datastores", s.datastores),
-		apiPrefix + "/node-types": s.nodeTypes,
+		apiPrefix + "/ready":       s.ready,
+		apiPrefix + "/health":      s.health,
+		apiPrefix + "/auth/me":     s.me,
+		apiPrefix + "/workflows":   record("workflows", s.workflows),
+		apiPrefix + "/datastores":  record("datastores", s.datastores),
+		apiPrefix + "/credentials": record("credentials", s.credentials),
+		apiPrefix + "/node-types":  s.nodeTypes,
 	}
 }
 
@@ -106,9 +115,11 @@ func TestContextBriefsAnAgentFromTheReadOperations(t *testing.T) {
 		t.Errorf("data.identity = %v, want no error section", identity)
 	}
 
+	// A listing the server cut short says its count is a lower bound, so the
+	// page size is not read as the total (CLI-13).
 	workflows, _ := data["workflows"].(map[string]any)
-	if workflows["count"] != float64(1) || workflows["truncated"] != true {
-		t.Fatalf("data.workflows = %v, want one item and truncated true", workflows)
+	if workflows["count"] != float64(1) || workflows["truncated"] != true || workflows["approximate"] != true {
+		t.Fatalf("data.workflows = %v, want one item, truncated and approximate", workflows)
 	}
 	items, _ := workflows["items"].([]any)
 	first, _ := items[0].(map[string]any)
@@ -120,16 +131,28 @@ func TestContextBriefsAnAgentFromTheReadOperations(t *testing.T) {
 	}
 
 	datastores, _ := data["datastores"].(map[string]any)
-	if datastores["count"] != float64(1) || datastores["truncated"] != false {
-		t.Fatalf("data.datastores = %v, want one item and truncated false", datastores)
+	if datastores["count"] != float64(1) || datastores["truncated"] != false || datastores["approximate"] != false {
+		t.Fatalf("data.datastores = %v, want one item, the whole listing", datastores)
+	}
+
+	// Credentials are named so a node can be wired to one, and nothing of
+	// what one holds is carried.
+	credentials, _ := data["credentials"].(map[string]any)
+	held, _ := credentials["items"].([]any)
+	if credentials["count"] != float64(1) || len(held) != 1 {
+		t.Fatalf("data.credentials = %v, want one credential", data["credentials"])
+	}
+	if credential, _ := held[0].(map[string]any); len(credential) != 3 ||
+		credential["id"] != "cred_1" || credential["name"] != "Stripe" || credential["type"] != "httpHeaderAuth" {
+		t.Fatalf("data.credentials.items[0] = %v, want only id, name and type", held[0])
 	}
 	nodeTypes, _ := data["nodeTypes"].(map[string]any)
 	if nodeTypes["count"] != float64(3) {
 		t.Fatalf("data.nodeTypes = %v, want the catalogue size", data["nodeTypes"])
 	}
 
-	if stub.limits["workflows"] != "20" || stub.limits["datastores"] != "20" {
-		t.Fatalf("limits = %v, want both listings capped at 20", stub.limits)
+	if stub.limits["workflows"] != "20" || stub.limits["datastores"] != "20" || stub.limits["credentials"] != "20" {
+		t.Fatalf("limits = %v, want every listing capped at 20", stub.limits)
 	}
 }
 
@@ -267,5 +290,85 @@ func TestContextReportsAuthAndTheCallersScopes(t *testing.T) {
 	server, _ = data["server"].(map[string]any)
 	if value, present := server["authEnabled"]; !present || value != nil {
 		t.Fatalf("data.server.authEnabled = %v (present %v), want null", value, present)
+	}
+
+	// With authentication off nobody is signed in and nobody can be, so the
+	// identity says that instead of reporting a 401 that reads as "log in"
+	// (CLI-13). The human view says the same.
+	stub = newContextStub()
+	stub.health = jsonBody(http.StatusOK, `{"status":"ok","version":"9.9.9","authEnabled":false}`)
+	stub.me = problemBody(http.StatusUnauthorized, `{"title":"Unauthorized","status":401,"detail":"this request is not authenticated"}`)
+	srv = stubAPI(t, stub.routes(t))
+	_, _, stdout, _ = runCLI(t, Env{Args: []string{"context", "--url", srv.URL, "--json"}, TTY: true})
+	data, _ = envelope(t, stdout)["data"].(map[string]any)
+	identity, _ = data["identity"].(map[string]any)
+	if _, failed := identity["error"]; failed || identity["authDisabled"] != true {
+		t.Fatalf("data.identity = %v, want authDisabled and no error", identity)
+	}
+	_, _, stdout, _ = runCLI(t, Env{Args: []string{"context", "--url", srv.URL}, TTY: true})
+	for _, want := range []string{"auth         off", "identity     none: authentication is off", "wf_1  Manual  true", "cred_1  Stripe  httpHeaderAuth"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("the human briefing has no %q:\n%s", want, stdout)
+		}
+	}
+}
+
+// Standalone rather than a case of TestSkillsCheckReportsDriftWhenAStampChanges:
+// that test checks a dir: target with no server, and the briefing looks in the
+// harness directories and needs the read surface stubbed.
+func TestContextReportsInstalledSkillsAndTheirDrift(t *testing.T) {
+	work, home := skillsTestEnv(t)
+	srv := stubAPI(t, newContextStub().routes(t))
+
+	briefing := func() map[string]any {
+		t.Helper()
+		code, stdout, stderr := skillsCLI(t, home, "context", "--url", srv.URL, "--json")
+		if code != ExitOK {
+			t.Fatalf("context exited %d: %s%s", code, stdout, stderr)
+		}
+		section, _ := envelopeData(t, stdout)["skills"].(map[string]any)
+
+		return section
+	}
+
+	// Another tool's skill in a harness directory is not this bundle.
+	if err := os.MkdirAll(filepath.Join(work, ".claude", "skills", "pine"), 0o755); err != nil {
+		t.Fatalf("make a foreign skill directory: %v", err)
+	}
+	section := briefing()
+	if section["installed"] != false || section["drift"] != false || section["bundleVersion"] != float64(skills.SkillsVersion) {
+		t.Fatalf("data.skills = %v, want the bundle version and nothing installed", section)
+	}
+	if installations, _ := section["installations"].([]any); len(installations) != 0 {
+		t.Fatalf("data.skills.installations = %v, want none", installations)
+	}
+
+	if code, stdout, stderr := skillsCLI(t, home, "skills", "install", "--target", "claude", "--json"); code != ExitOK {
+		t.Fatalf("install exited %d: %s%s", code, stdout, stderr)
+	}
+	section = briefing()
+	installations, _ := section["installations"].([]any)
+	if section["installed"] != true || section["drift"] != false || len(installations) != 1 {
+		t.Fatalf("data.skills = %v, want one installation in sync", section)
+	}
+	installed, _ := installations[0].(map[string]any)
+	if installed["target"] != "claude" || installed["scope"] != "project" || installed["ok"] != true || installed["differences"] != float64(0) {
+		t.Fatalf("data.skills.installations[0] = %v, want the claude project copy, in sync", installed)
+	}
+
+	// An edited file is the drift `skills check` reports, counted here.
+	_, loaded, err := readBundle()
+	if err != nil {
+		t.Fatalf("read the binary's bundle: %v", err)
+	}
+	body := filepath.Join(work, ".claude", "skills", loaded[0].Name, "SKILL.md")
+	if err := os.WriteFile(body, []byte("edited\n"), 0o644); err != nil {
+		t.Fatalf("edit %s: %v", body, err)
+	}
+	section = briefing()
+	installations, _ = section["installations"].([]any)
+	installed, _ = installations[0].(map[string]any)
+	if section["drift"] != true || installed["ok"] != false || installed["differences"] != float64(1) {
+		t.Fatalf("data.skills = %v, want the edited copy reported as one difference", section)
 	}
 }

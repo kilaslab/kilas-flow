@@ -140,7 +140,7 @@ kilasflow version                   local                              print thi
 kilasflow health                    get-health                         report that the process is up (does not check dependencies)
 kilasflow ready                     get-ready                          report whether the instance can serve; exits 6 when it cannot
 kilasflow help                      local                              list the verbs this binary implements
-kilasflow context                   local                              read-only briefing for a first turn: server, identity, workflows, datastores, node types
+kilasflow context                   local                              read-only briefing for a first turn: server, identity, workflows, datastores, credentials, node types, skills
 kilasflow api                       local                              call any operation the running server serves, by operation id (--list to enumerate)
 kilasflow auth login                local                              validate a token against the server and store it at 0600 in the configuration file
 kilasflow auth logout               local                              remove the stored token, keeping the server URL

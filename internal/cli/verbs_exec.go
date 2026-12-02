@@ -338,7 +338,8 @@ func runExecTail(ctx *Context, args []string) error {
 		return &ExitError{
 			Code:    ExitNotReady,
 			ErrCode: "timeout",
-			Message: "execution " + id + " had not finished within " + deadline.String() + "; tail it again to keep watching",
+			Message: "execution " + id + " had not finished within " + deadline.String(),
+			Next:    "tail it again to keep watching: `kilasflow exec tail " + id + "`",
 		}
 	default:
 		// The server closed the feed without an outcome: the run is not over,
@@ -346,7 +347,8 @@ func runExecTail(ctx *Context, args []string) error {
 		return &ExitError{
 			Code:    ExitNotReady,
 			ErrCode: "stream_closed",
-			Message: "the event feed for execution " + id + " closed before the run finished; tail it again to keep watching",
+			Message: "the event feed for execution " + id + " closed before the run finished",
+			Next:    "tail it again to keep watching: `kilasflow exec tail " + id + "`",
 		}
 	}
 }
@@ -386,11 +388,16 @@ func writeStreamEvent(w io.Writer, event streamEvent, jsonMode bool) error {
 }
 
 // humanEventLine renders one event for a terminal: its name, the node it
-// belongs to when it has one, and the status it reports.
+// belongs to when it has one, the status it reports, and, for the event that
+// ends a failed run, why it failed.
+//
+// Only execution.failed carries a reason: its data is the run's error, where a
+// node.failed event's data is the node's output.
 func humanEventLine(event streamEvent) string {
 	var payload struct {
-		NodeID string `json:"nodeId"`
-		Status string `json:"status"`
+		NodeID string          `json:"nodeId"`
+		Status string          `json:"status"`
+		Data   json.RawMessage `json:"data"`
 	}
 	_ = json.Unmarshal(event.Data, &payload)
 
@@ -401,13 +408,100 @@ func humanEventLine(event streamEvent) string {
 	if payload.Status != "" {
 		line += " status=" + payload.Status
 	}
+	if event.Name == executionFailedEvent {
+		if reason := errorMessage(payload.Data); reason != "" {
+			line += " error=" + strconv.Quote(reason)
+		}
+	}
 
 	return line
 }
 
+// executionFailedEvent is the event that ends a failed run.
+const executionFailedEvent = "execution.failed"
+
+// executionRecord is the part of an execution the human views and the
+// execution_failed message read.
+type executionRecord struct {
+	ID         string          `json:"id"`
+	WorkflowID string          `json:"workflowId"`
+	Status     string          `json:"status"`
+	Trigger    string          `json:"trigger"`
+	StartedAt  string          `json:"startedAt"`
+	CreatedAt  string          `json:"createdAt"`
+	FinishedAt string          `json:"finishedAt"`
+	DurationMs *int64          `json:"durationMs"`
+	Error      json.RawMessage `json:"error"`
+	NodeRuns   []nodeRunRecord `json:"nodeRuns"`
+}
+
+// nodeRunRecord is one node run of an execution's trace.
+type nodeRunRecord struct {
+	NodeID     string          `json:"nodeId"`
+	Attempt    int             `json:"attempt"`
+	RunIndex   int             `json:"runIndex"`
+	Status     string          `json:"status"`
+	Error      json.RawMessage `json:"error"`
+	StartedAt  string          `json:"startedAt"`
+	FinishedAt string          `json:"finishedAt"`
+}
+
+// failure is why a run ended badly: the first node run that failed and what it
+// said. A run that failed with no failed node run (one refused before it
+// reached the graph) answers with the record's own error and no node.
+func (record executionRecord) failure() (nodeID, reason string) {
+	for _, run := range record.NodeRuns {
+		if run.Status == "failed" {
+			return run.NodeID, errorMessage(run.Error)
+		}
+	}
+
+	return "", errorMessage(record.Error)
+}
+
+// errorMessage reads the sentence out of a stored error, which the engine
+// writes as {"code","message"}. Any other shape is shown as it is rather than
+// dropped, because a reason in an unexpected shape is still the reason.
+func errorMessage(raw json.RawMessage) string {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return ""
+	}
+
+	var structured struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(raw, &structured) == nil && structured.Message != "" {
+		return structured.Message
+	}
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return text
+	}
+
+	return trimmed
+}
+
+// elapsed renders the time between two RFC 3339 instants, or "-" when either
+// is absent or unreadable: a run that has not finished has no duration yet.
+func elapsed(startedAt, finishedAt string) string {
+	started, err := time.Parse(time.RFC3339Nano, startedAt)
+	if err != nil {
+		return "-"
+	}
+	finished, err := time.Parse(time.RFC3339Nano, finishedAt)
+	if err != nil {
+		return "-"
+	}
+
+	return strconv.FormatInt(finished.Sub(started).Milliseconds(), 10) + "ms"
+}
+
 // humanExecution prints an execution as the lines a person needs to decide what
 // to do next. It renders both shapes the run and exec verbs return: the request
-// the server accepted, and the record of a run that finished.
+// the server accepted, and the record of a run that finished. A record that
+// carries an error says so and names the node that failed, and one that carries
+// node runs lists them with how long each took.
 func humanExecution(w io.Writer, data any) {
 	raw, ok := data.(json.RawMessage)
 	if !ok {
@@ -416,24 +510,16 @@ func humanExecution(w io.Writer, data any) {
 		return
 	}
 
-	var record struct {
-		ID                string `json:"id"`
-		WorkflowID        string `json:"workflowId"`
-		Status            string `json:"status"`
-		Trigger           string `json:"trigger"`
-		StartedAt         string `json:"startedAt"`
-		CreatedAt         string `json:"createdAt"`
-		FinishedAt        string `json:"finishedAt"`
-		DurationMs        *int64 `json:"durationMs"`
-		ParentExecutionID string `json:"parentExecutionId"`
-	}
+	var record executionRecord
 	if err := json.Unmarshal(raw, &record); err != nil {
 		printJSONValue(w, raw)
 
 		return
 	}
 
-	duration := "-"
+	// The record of one execution carries its two instants and no duration;
+	// a summary carries the duration. Either way the line is filled.
+	duration := elapsed(record.StartedAt, record.FinishedAt)
 	if record.DurationMs != nil {
 		duration = strconv.FormatInt(*record.DurationMs, 10) + "ms"
 	}
@@ -445,7 +531,7 @@ func humanExecution(w io.Writer, data any) {
 		started = record.CreatedAt
 	}
 
-	printKV(w, [][2]string{
+	pairs := [][2]string{
 		{"id", record.ID},
 		{"workflow", record.WorkflowID},
 		{"status", record.Status},
@@ -453,7 +539,32 @@ func humanExecution(w io.Writer, data any) {
 		{"started", started},
 		{"finished", record.FinishedAt},
 		{"duration", duration},
-	})
+	}
+	if reason := errorMessage(record.Error); reason != "" {
+		pairs = append(pairs, [2]string{"error", reason})
+	}
+	if nodeID, reason := record.failure(); nodeID != "" {
+		pairs = append(pairs, [2]string{"failed node", nodeID + ": " + reason})
+	}
+	printKV(w, pairs)
+
+	if len(record.NodeRuns) == 0 {
+		return
+	}
+
+	rows := make([][]string, 0, len(record.NodeRuns))
+	for _, run := range record.NodeRuns {
+		rows = append(rows, []string{
+			run.NodeID,
+			strconv.Itoa(run.RunIndex),
+			strconv.Itoa(run.Attempt),
+			run.Status,
+			elapsed(run.StartedAt, run.FinishedAt),
+			errorMessage(run.Error),
+		})
+	}
+	fmt.Fprintln(w)
+	printTable(w, []string{"node", "run", "attempt", "status", "duration", "error"}, rows)
 }
 
 // humanTrace prints a collected trace as one line per event.
@@ -465,8 +576,13 @@ func humanTrace(w io.Writer, data any) {
 		return
 	}
 
+	failed := false
 	for _, event := range payload.Events {
 		fmt.Fprintln(w, humanEventLine(event))
+		failed = failed || event.Name == executionFailedEvent
+	}
+	if failed {
+		fmt.Fprintf(w, "the run failed; `kilasflow exec get %s` shows each node run and its error\n", payload.ExecutionID)
 	}
 	if payload.Truncated {
 		fmt.Fprintln(w, "some events were not delivered; `exec get` has the complete node runs")
