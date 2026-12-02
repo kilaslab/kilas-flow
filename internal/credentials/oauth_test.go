@@ -170,6 +170,42 @@ func TestExchangeGoogleCodeStoresTokens(t *testing.T) {
 	if strings.TrimSpace(fields["expiry"]) == "" {
 		t.Fatal("expiry was not written")
 	}
+
+	// FEAT-fqmh01: the token just issued is then used once, to ask which
+	// account it belongs to. Gmail and Drive answer in different shapes, and
+	// an answer that names nobody is an error the caller may ignore, never an
+	// account and never a message that carries the token or the body.
+	for name, testCase := range map[string]struct {
+		status  int
+		body    string
+		account string
+	}{
+		"gmail profile":   {http.StatusOK, `{"emailAddress":"ada@example.test","messagesTotal":4}`, "ada@example.test"},
+		"drive about":     {http.StatusOK, `{"user":{"emailAddress":"ada@example.test"}}`, "ada@example.test"},
+		"scope dropped":   {http.StatusForbidden, `{"error":{"message":"insufficient scopes for ya29.access"}}`, ""},
+		"no address":      {http.StatusOK, `{"user":{"displayName":"Ada"}}`, ""},
+		"not an address":  {http.StatusOK, `{"emailAddress":"<script>"}`, ""},
+		"not JSON at all": {http.StatusOK, `ya29.access`, ""},
+	} {
+		identity := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if got := r.Header.Get("Authorization"); got != "Bearer "+fields["access_token"] {
+				t.Errorf("%s: Authorization = %q, want the access token as a bearer", name, got)
+			}
+			w.WriteHeader(testCase.status)
+			_, _ = w.Write([]byte(testCase.body))
+		}))
+		account, err := credentials.FetchGoogleAccount(t.Context(), identity.Client(), credentials.GmailOAuthType, identity.URL, fields["access_token"])
+		identity.Close()
+		if account != testCase.account || (err == nil) != (testCase.account != "") {
+			t.Errorf("%s: FetchGoogleAccount() = %q, %v, want %q", name, account, err, testCase.account)
+		}
+		if err != nil && strings.Contains(err.Error(), "ya29") {
+			t.Errorf("%s: error %q carries the token or the response body", name, err)
+		}
+	}
+	if _, err := credentials.FetchGoogleAccount(t.Context(), server.Client(), "httpBearerAuth", "", "ya29.access"); err == nil {
+		t.Error("a type with no identity call was asked for an account")
+	}
 }
 
 func TestExchangeGoogleCodeRefusesANilClient(t *testing.T) {

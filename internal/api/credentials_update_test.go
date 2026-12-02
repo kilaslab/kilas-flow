@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/api"
@@ -151,6 +152,65 @@ func TestCreateRefusesTheRedactionPlaceholder(t *testing.T) {
 		"name": "Copied", "type": "httpBasicAuth",
 		"fields": map[string]string{"user": credentials.RedactedValue, "password": "hunter2"},
 	}, http.StatusUnprocessableEntity)
+
+	// FEAT-tjcr13: every refusal of a credential payload is located on the
+	// field it is about and names that field by its label. The audit's case
+	// was `credential field "name" is required` for the Header name field,
+	// read by people who had filled the credential's own Name.
+	stored := storeCredential(t, handler, "Kept", "httpBearerAuth", map[string]string{"token": "abc"})
+	credentialsPath := "/api/v1/credentials"
+	for _, testCase := range []struct {
+		name   string
+		method string
+		path   string
+		body   map[string]any
+		field  string
+		says   string
+	}{
+		{"a required field left out", http.MethodPost, credentialsPath,
+			map[string]any{"name": "Header", "type": "httpHeaderAuth", "fields": map[string]string{"value": "v"}},
+			"body.fields.name", "Header name is required."},
+		{"the placeholder on create", http.MethodPost, credentialsPath,
+			map[string]any{"name": "Copied", "type": "httpBearerAuth", "fields": map[string]string{"token": credentials.RedactedValue}},
+			"body.fields.token", "Token holds the redaction placeholder"},
+		{"a field the type does not have", http.MethodPost, credentialsPath,
+			map[string]any{"name": "Extra", "type": "httpBearerAuth", "fields": map[string]string{"token": "abc", "extra": "y"}},
+			"body.fields.extra", `HTTP Bearer Auth has no field "extra".`},
+		{"an unknown type", http.MethodPost, credentialsPath,
+			map[string]any{"name": "Nope", "type": "nope", "fields": map[string]string{}},
+			"body.type", `Credential type "nope" is not supported.`},
+		{"a name of spaces", http.MethodPost, credentialsPath,
+			map[string]any{"name": "   ", "type": "httpBearerAuth", "fields": map[string]string{"token": "abc"}},
+			"body.name", "Name is required."},
+		{"a scope on a file", http.MethodPost, credentialsPath,
+			map[string]any{"name": "File", "type": "sqlite", "fields": map[string]string{"path": "workflow.db"}, "allowedDomains": []string{"db.partner.test"}},
+			"body.allowedDomains", "Allowed hosts must be empty for a SQLite credential"},
+		{"a changed type", http.MethodPut, credentialsPath + "/" + stored.ID,
+			map[string]any{"name": "Kept", "type": "httpBasicAuth", "fields": map[string]string{}},
+			"body.type", "Type cannot be changed"},
+		{"a required field cleared on update", http.MethodPut, credentialsPath + "/" + stored.ID,
+			map[string]any{"name": "Kept", "fields": map[string]string{"token": ""}},
+			"body.fields.token", "Token is required."},
+		{"an unsaved test missing a field", http.MethodPost, "/api/v1/credential-types/httpHeaderAuth/test",
+			map[string]any{"fields": map[string]string{"name": "X-Api-Key"}},
+			"body.fields.value", "Header value is required."},
+	} {
+		recorder := doJSON(t, handler, testCase.method, testCase.path, testCase.body)
+		if recorder.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("%s: status = %d, want 422 (body: %s)", testCase.name, recorder.Code, recorder.Body)
+		}
+		problem := decodeProblem(t, recorder)
+		if len(problem.Errors) != 1 || problem.Errors[0].Location != testCase.field {
+			t.Fatalf("%s: errors = %+v, want one located at %s", testCase.name, problem.Errors, testCase.field)
+		}
+		if !strings.Contains(problem.Detail, testCase.says) || problem.Errors[0].Message != problem.Detail {
+			t.Errorf("%s: detail = %q, errors[0].message = %q, want one sentence that says %q",
+				testCase.name, problem.Detail, problem.Errors[0].Message, testCase.says)
+		}
+		if strings.Contains(problem.Detail, "credential field") || strings.Contains(problem.Detail, credentials.RedactedValue) {
+			t.Errorf("%s: detail %q quotes a field key the old way, or echoes a value", testCase.name, problem.Detail)
+		}
+	}
 }
 
 // An update that sends the placeholder for a secret that was never set keeps

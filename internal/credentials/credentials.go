@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/fielderr"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
@@ -211,6 +213,11 @@ type Field struct {
 	// field, and a readable field whose property sets typeOptions.password. A
 	// masked field that is not secret still comes back with its real value.
 	Masked bool `json:"masked,omitempty" doc:"Hidden on screen while typed; true for every secret field and for a readable field the type masks"`
+	// VisibleWhen hides the field until other fields hold the named values:
+	// entries naming one key are alternatives, and every key named must match.
+	// It only chooses what a form shows. A hidden field's value is stored and
+	// validated like any other.
+	VisibleWhen []property.VisibilityCondition `json:"visibleWhen,omitempty" doc:"Show the field only while other fields hold these values: entries for the same key are alternatives, and every key named must match. Absent for a field that is always shown."`
 }
 
 // Definition describes one supported credential type.
@@ -246,26 +253,53 @@ func List() []Definition {
 
 // Validate checks a payload against its type's declared fields. Unknown keys
 // are rejected rather than stored, so a typo cannot silently disable auth.
+//
+// Every refusal is a fielderr.Error located on the request field it is about
+// ("type", "fields.<key>") and worded with the field's label, so a form can
+// put it under the input a person sees rather than quote a key at them.
 func Validate(typeID string, fields map[string]string) error {
 	definition, found := Lookup(typeID)
 	if !found {
-		return fmt.Errorf("credential type %q is not supported", typeID)
+		return fielderr.New("type", "Credential type %q is not supported.", typeID)
 	}
 	known := make(map[string]Field, len(definition.Fields))
 	for _, field := range definition.Fields {
 		known[field.Key] = field
 	}
+	// Sorted so the same payload is always refused for the same key.
+	keys := make([]string, 0, len(fields))
 	for key := range fields {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
 		if _, ok := known[key]; !ok {
-			return fmt.Errorf("credential type %q has no field %q", typeID, key)
+			return fielderr.New(FieldPath(key), "%s has no field %q.", definition.DisplayName, key)
 		}
 	}
 	for _, field := range definition.Fields {
 		if field.Required && strings.TrimSpace(fields[field.Key]) == "" {
-			return fmt.Errorf("credential field %q is required", field.Key)
+			return fielderr.New(FieldPath(field.Key), "%s is required.", field.Label)
 		}
 	}
 	return nil
+}
+
+// FieldPath is where a credential field sits in a request body, the location
+// a refusal about it carries.
+func FieldPath(key string) string { return "fields." + key }
+
+// FieldLabel is the label a form shows for a field, or the key itself for a
+// field the type does not declare.
+func FieldLabel(typeID, key string) string {
+	if definition, found := Lookup(typeID); found {
+		for _, field := range definition.Fields {
+			if field.Key == key && field.Label != "" {
+				return field.Label
+			}
+		}
+	}
+	return key
 }
 
 // Redacted returns a complete payload's field values safe to send to a client:

@@ -15,11 +15,11 @@ sidebar:
 | --- | --- | --- | --- |
 | [`discordBotApi`](#discordbotapi) | Discord Bot | `botToken` | yes |
 | [`discordWebhookApi`](#discordwebhookapi) | Discord Webhook | `webhookUri` | yes |
-| [`gmailOAuth2`](#gmailoauth2) | Gmail OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope` | yes |
-| [`googleDriveOAuth2Api`](#googledriveoauth2api) | Google Drive OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope` | yes |
+| [`gmailOAuth2`](#gmailoauth2) | Gmail OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
+| [`googleDriveOAuth2Api`](#googledriveoauth2api) | Google Drive OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleGeminiApi`](#googlegeminiapi) | Google Gemini | `apiKey` | yes |
-| [`googleSheetsOAuth2Api`](#googlesheetsoauth2api) | Google Sheets OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope` | yes |
-| [`googleSheetsTriggerOAuth2Api`](#googlesheetstriggeroauth2api) | Google Sheets Trigger OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope` | yes |
+| [`googleSheetsOAuth2Api`](#googlesheetsoauth2api) | Google Sheets OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
+| [`googleSheetsTriggerOAuth2Api`](#googlesheetstriggeroauth2api) | Google Sheets Trigger OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`httpBasicAuth`](#httpbasicauth) | HTTP Basic Auth | `user`, `password` | no |
 | [`httpBearerAuth`](#httpbearerauth) | HTTP Bearer Auth | `token` | no |
 | [`httpCustomAuth`](#httpcustomauth) | HTTP Custom Auth | `json` | no |
@@ -76,6 +76,7 @@ Connects to Gmail. Client ID and secret can be from your Google Cloud project or
 | `refresh_token` | no | yes | — |  |
 | `expiry` | no | no | — | RFC3339 timestamp written by Connect. |
 | `scope` | no | no | `https://www.googleapis.com/auth/gmail.modify` |  |
+| `account` | no | no | — | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
 
 An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
 
@@ -93,6 +94,7 @@ Connects to Google Drive. Client ID and secret can be from your Google Cloud pro
 | `refresh_token` | no | yes | — |  |
 | `expiry` | no | no | — | RFC3339 timestamp written by Connect. |
 | `scope` | no | no | `https://www.googleapis.com/auth/drive` |  |
+| `account` | no | no | — | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
 
 An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
 
@@ -122,6 +124,7 @@ Connects to Google Sheets. Client ID and secret can be from your Google Cloud pr
 | `refresh_token` | no | yes | — |  |
 | `expiry` | no | no | — | RFC3339 timestamp written by Connect. |
 | `scope` | no | no | `https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly` |  |
+| `account` | no | no | — | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
 
 An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
 
@@ -139,6 +142,7 @@ Connects the Google Sheets Trigger. Client ID and secret can be from your Google
 | `refresh_token` | no | yes | — |  |
 | `expiry` | no | no | — | RFC3339 timestamp written by Connect. |
 | `scope` | no | no | `https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly` |  |
+| `account` | no | no | — | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
 
 An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
 

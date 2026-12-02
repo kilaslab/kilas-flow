@@ -68,6 +68,9 @@ type CredentialResource struct {
 	// is read from the store's record of which secrets are set, so answering
 	// it decrypts nothing and returns no part of a token.
 	Connected *bool `json:"connected,omitempty" doc:"For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth."`
+	// ConnectedAs is the email address of the connected account, read from the
+	// non-secret field Connect writes. It is never derived from a token here.
+	ConnectedAs string `json:"connectedAs,omitempty" doc:"Email address of the connected account, recorded when Connect finished. Left out for a credential that is not connected, one connected before the address was recorded, and one whose provider did not name the account."`
 	// UsedBy is filled only by a single read, and only for a caller that is
 	// not confined to some workflows: a listing would scan every workflow
 	// once per credential, and a scoped key must not learn the names of
@@ -116,6 +119,7 @@ type Credentials struct {
 	oauthPublicURL     string
 	oauthHTTP          *http.Client
 	oauthTokenURL      string
+	oauthIdentityURL   string
 	googleClientID     string
 	googleClientSecret string
 	// oauthStates records used Connect states so each callback runs once. Set
@@ -365,10 +369,21 @@ func rejectSQLiteScope(credentialType string, domains []string) error {
 	}
 	for _, domain := range domains {
 		if strings.TrimSpace(domain) != "" {
-			return huma.Error422UnprocessableEntity("a sqlite credential names a file, not a host: remove allowed domains to save it")
+			return fieldProblem(http.StatusUnprocessableEntity, "allowedDomains",
+				"Allowed hosts must be empty for a SQLite credential: it names a file, not a host.")
 		}
 	}
 	return nil
+}
+
+// dropConnectedAccount removes the connected account from a Google credential
+// a client sends. Connect is the only writer of that field: a form sends back
+// the value it was shown, which then keeps what is stored, and a typed one
+// would let anyone label a credential with an account it is not signed in as.
+func dropConnectedAccount(credentialType string, fields map[string]string) {
+	if credentials.IsGoogleOAuth(credentialType) {
+		delete(fields, credentials.GoogleAccountField)
+	}
 }
 
 // Create stores a new encrypted credential.
@@ -379,6 +394,7 @@ func (handler *Credentials) Create(ctx context.Context, input *createCredentialI
 	if err := rejectSQLiteScope(input.Body.Type, input.Body.AllowedDomains); err != nil {
 		return nil, err
 	}
+	dropConnectedAccount(input.Body.Type, input.Body.Fields)
 	record := credentials.Record{
 		Name: input.Body.Name, Type: input.Body.Type,
 		Fields: input.Body.Fields, AllowedDomains: input.Body.AllowedDomains,
@@ -474,9 +490,10 @@ func (handler *Credentials) Update(ctx context.Context, input *updateCredentialI
 	}
 	credentialType := input.Body.Type
 	domains := input.Body.AllowedDomains
+	_, sendsAccount := input.Body.Fields[credentials.GoogleAccountField]
 	// The stored row is read when the type must come from it, or when a sent
 	// scope has to be compared with the row's default below.
-	if (credentialType == "" && domains != nil) || len(domains) > 0 {
+	if (credentialType == "" && (domains != nil || sendsAccount)) || len(domains) > 0 {
 		stored, err := handler.store.Get(ctx, handler.tenants.Resolve(ctx), input.ID)
 		if err != nil {
 			return nil, handler.problem(ctx, err)
@@ -501,6 +518,7 @@ func (handler *Credentials) Update(ctx context.Context, input *updateCredentialI
 	if err := rejectSQLiteScope(credentialType, domains); err != nil {
 		return nil, err
 	}
+	dropConnectedAccount(credentialType, input.Body.Fields)
 	update := credentials.Record{
 		Name: input.Body.Name, Type: input.Body.Type,
 		Fields: input.Body.Fields, AllowedDomains: domains,
@@ -609,8 +627,9 @@ func (handler *Credentials) problem(ctx context.Context, err error) error {
 		return serverProblem(ctx, "credential operation failed", err)
 	}
 	// What is left is about the submitted payload — an unknown type, a missing
-	// required field — so it belongs to the client.
-	return huma.Error422UnprocessableEntity(err.Error())
+	// required field — so it belongs to the client, located on the field it
+	// names when the validation said which.
+	return invalidProblem(err, err.Error())
 }
 
 // sameDomains reports whether two host lists name the same hosts, compared the
@@ -654,6 +673,7 @@ func credentialResource(record credentials.Record) CredentialResource {
 	}
 	if connected, isOAuth := credentials.OAuthConnected(record); isOAuth {
 		resource.Connected = &connected
+		resource.ConnectedAs = credentials.OAuthAccount(record)
 	}
 	return resource
 }
@@ -761,7 +781,7 @@ func (handler *Credentials) TestPayload(ctx context.Context, input *testPayloadI
 		return nil, err
 	}
 	if err := credentials.Validate(input.Type, fields); err != nil {
-		return nil, huma.Error422UnprocessableEntity(err.Error())
+		return nil, invalidProblem(err, err.Error())
 	}
 	scope, err := payloadTestScope(stored, fromStorage, input.Body.AllowedDomains)
 	if err != nil {

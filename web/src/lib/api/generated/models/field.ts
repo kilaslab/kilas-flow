@@ -7,6 +7,7 @@
  */
 import type { FieldKind } from './fieldKind';
 import type { PropertyOption } from './propertyOption';
+import type { VisibilityCondition } from './visibilityCondition';
 
 export interface Field {
   default?: string;
@@ -24,4 +25,9 @@ export interface Field {
   options?: PropertyOption[] | null;
   required: boolean;
   secret: boolean;
+  /**
+     * Show the field only while other fields hold these values: entries for the same key are alternatives, and every key named must match. Absent for a field that is always shown.
+     * @nullable
+     */
+  visibleWhen?: VisibilityCondition[] | null;
 }

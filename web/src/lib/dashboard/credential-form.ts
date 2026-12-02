@@ -92,6 +92,39 @@ export function fieldProblems(
 }
 
 /**
+ * The path a credential field has in the request body, which is where the
+ * server locates a refusal about it (`body.fields.host`) and so the name the
+ * form's errors are kept under.
+ */
+export function fieldPath(key: string): `fields.${string}` {
+	return `fields.${key}`;
+}
+
+/**
+ * The fields a form shows for the values it holds: a field with a
+ * `visibleWhen` rule appears only while the fields it names hold the values
+ * it names. Entries for one key are alternatives and every key named must
+ * match, the rule node parameters follow.
+ *
+ * A field left empty is read as its default, the way the server and the
+ * select reading it do, so a JWT credential with no stored key type shows the
+ * passphrase field its default key type asks for.
+ */
+export function shownFields<Shown extends Pick<Field, 'key' | 'default' | 'visibleWhen'>>(
+	fields: readonly Shown[],
+	values: Record<string, string>
+): Shown[] {
+	const valueOf = (key: string) => values[key] || fields.find((field) => field.key === key)?.default || '';
+	return fields.filter((field) => {
+		const accepted = new Map<string, string[]>();
+		for (const condition of field.visibleWhen ?? []) {
+			accepted.set(condition.key, [...(accepted.get(condition.key) ?? []), String(condition.equals)]);
+		}
+		return [...accepted].every(([key, wanted]) => wanted.includes(valueOf(key)));
+	});
+}
+
+/**
  * Who can reach an OAuth redirect URL.
  *
  * The URL is built from the address the dashboard was opened at when no
@@ -135,4 +168,15 @@ export function redirectReach(redirectUrl: string): RedirectReach {
 export function connectionState(credential: Pick<CredentialResource, 'connected'> | null | undefined): 'connected' | 'not-connected' | null {
 	if (!credential || credential.connected === undefined) return null;
 	return credential.connected ? 'connected' : 'not-connected';
+}
+
+/**
+ * The account a connected OAuth credential is signed in as, or null: for one
+ * that is not connected, and for one the server has no address for (connected
+ * before addresses were recorded, or the provider did not name the account).
+ * Those read as plain "Connected".
+ */
+export function connectedAccount(credential: Pick<CredentialResource, 'connected' | 'connectedAs'> | null | undefined): string | null {
+	if (!credential?.connected) return null;
+	return credential.connectedAs?.trim() || null;
 }

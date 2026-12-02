@@ -160,6 +160,9 @@ type Deps struct {
 	OAuthSigningKey []byte
 	// OAuthTokenURL overrides Google's token endpoint in tests.
 	OAuthTokenURL string
+	// OAuthIdentityURL overrides the Google call that names the connected
+	// account in tests. Empty means the call each credential type declares.
+	OAuthIdentityURL string
 	// OAuthHTTP is the client used to exchange and refresh Google tokens.
 	OAuthHTTP *http.Client
 }

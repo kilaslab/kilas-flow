@@ -32,8 +32,8 @@ Labels instead of keys, no status codes, rules shown before submit, errors attac
 (1) "422 — credential field "name" is required". "name" is the Header name key, so users who did fill the Name field are confused. The alert then stays after the fields are fixed and a later Test runs. (2) `422 — datastore: invalid column name "full name", want 1-63 bytes matching ^[a-zA-Z][a-zA-Z0-9_]*$`, and for an exact duplicate `column name "email" collides with "email" differing only in case`. (3) `422 — invalid cron expression: expected 5 to 6 fields, found 4: [every day at 9]`, while the hint says "Five fields". (4) "Workflow editor could not be loaded / 404 — workflow not found / Try again", with no link back, and retrying can't help.
 
 # Acceptance Criteria
-- [ ] problem+json `errors[].location` maps to form fields on the client, and the server names field labels
-- [ ] The "NNN —" prefix is stripped, and errors clear when the field is edited
+- [x] problem+json `errors[].location` maps to form fields on the client, and the server names field labels
+- [x] The "NNN —" prefix is stripped, and errors clear when the field is edited
 - [x] Rules are shown before submit (column name rules, cron hint consistent with the parser)
 - [x] 404 pages offer a "Back to …" action instead of "Try again"
 
@@ -51,6 +51,12 @@ Map problem+json `errors[].location` to fields on the client, and have the serve
 - 404: execution and data table pages offer "Back to …"; the workflow editor already did (BUG-hmp85t).
 
 Criteria 1 and 2 stay open for one surface: the credential form and `internal/credentials` belong to another ticket's owner in this sweep. `credential field "name" is required` still names the key, and the credential dialog still keeps one alert until the next submit. It needs a `fielderr.New("fields.<key>", "<Label> is required")` from `internal/credentials` and `FormErrors` in the credential dialog; both helpers are exported for that.
+
+2026-12-03, branch `work-credential-finish` (the credential surface, which closes criteria 1 and 2):
+
+- Server: `credentials.Validate` and the store's own checks (name, changed type, the redaction placeholder on create, an external reference in a non-secret field) return `fielderr` refusals at `type`, `name` and `fields.<key>`, worded with the field's label: `Header name is required.` in place of `credential field "name" is required`. `handlers/credentials.go` answers them with `invalidProblem`, on create, update and the unsaved test. A scope on a SQLite credential is located at `allowedDomains`. Status codes unchanged; `detail` text changed.
+- Client: the credential dialog uses `FormErrors`, `describedBy`, `focusFirstInvalid` and `field-error.svelte`. Its own checks (name, required fields, JSON that does not parse) are set into the same `FormErrors`, all at once, and a server refusal lands under the same field. The dialog alert shows only a failure about no field on screen. `FormErrors` takes a function for a form whose inputs change with a choice (the credential type).
+- No CLI or SDK test pinned the old text; `make smoke-cli-examples` and `make sdk-test` pass.
 
 # Notes
 

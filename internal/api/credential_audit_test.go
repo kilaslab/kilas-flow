@@ -151,6 +151,7 @@ func TestOAuthConnectIsAttributedToTheBrowserThatStartedIt(t *testing.T) {
 	server, keys := newAuthenticatedAPIWith(t, func(deps *api.Deps) {
 		deps.Config.Server.PublicURL = "https://app.test"
 		deps.OAuthSigningKey = signingKey(40)
+		deps.OAuthIdentityURL = fake.identityURL()
 		deps.OAuthTokenURL = fake.server.URL
 		deps.OAuthHTTP = fake.server.Client()
 	}, "acme")
@@ -207,6 +208,7 @@ func TestAConnectIsAttributedToItsOwnStartWhenTwoAreOpen(t *testing.T) {
 	server, keys := newAuthenticatedAPIWith(t, func(deps *api.Deps) {
 		deps.Config.Server.PublicURL = "https://app.test"
 		deps.OAuthSigningKey = signingKey(41)
+		deps.OAuthIdentityURL = fake.identityURL()
 		deps.OAuthTokenURL = fake.server.URL
 		deps.OAuthHTTP = fake.server.Client()
 	}, "acme")

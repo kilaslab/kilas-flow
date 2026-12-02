@@ -3,10 +3,12 @@
 	import { onMount } from 'svelte';
 
 	import type { Field } from '$lib/api/generated/models';
+	import FieldError from '$lib/components/dashboard/field-error.svelte';
 	import { Input } from '$lib/components/ui/input';
 	import { Switch } from '$lib/components/ui/switch';
 	import { Textarea } from '$lib/components/ui/textarea';
 	import { booleanValue, fieldControl, selectOptions } from '$lib/dashboard/credential-form';
+	import { describedBy } from '$lib/dashboard/form-errors.svelte';
 	import * as m from '$lib/paraglide/messages.js';
 
 	/**
@@ -29,17 +31,17 @@
 		value: string;
 		/** A secret that holds a stored value the server did not send back. */
 		stored?: boolean;
-		/** Why the form cannot be saved with this field as it is. */
+		/** Why the form cannot be saved with this field as it is: the form's own check, or the server's refusal of this field. */
 		error?: string | null;
 		onChange: (value: string) => void;
 	} = $props();
 
 	const control = $derived(fieldControl(field));
 	const id = $derived(`credential-field-${field.key}`);
-	const describedBy = $derived(
-		[field.description ? `${id}-description` : '', stored && control === 'json' ? `${id}-stored` : '', error ? `${id}-error` : '']
-			.filter(Boolean)
-			.join(' ') || undefined
+	// The refusal first, then the hints: the order a screen reader reads them
+	// in after the label, shared with every other dashboard form.
+	const describes = $derived(
+		describedBy(error && `${id}-error`, field.description && `${id}-description`, stored && control === 'json' && `${id}-stored`)
 	);
 	const placeholder = $derived(
 		stored ? m.credentials_stored_placeholder() : field.default ? m.credentials_default_placeholder({ value: field.default }) : undefined
@@ -69,6 +71,24 @@
 			CodeEditor = module.default as unknown as CodeEditorComponent;
 		});
 	});
+
+	// The code editor's editing surface carries the field's id but takes no
+	// invalid state of its own. It is set here, on the element that takes
+	// focus, so a failed save lands on a JSON field the way it lands on any
+	// other and a screen reader hears the refusal with it.
+	let jsonGroup = $state<HTMLElement | null>(null);
+	$effect(() => {
+		if (!CodeEditor || !jsonGroup) return;
+		const surface = jsonGroup.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
+		if (!surface) return;
+		if (error) {
+			surface.setAttribute('aria-invalid', 'true');
+			surface.setAttribute('aria-describedby', `${id}-error`);
+		} else {
+			surface.removeAttribute('aria-invalid');
+			surface.removeAttribute('aria-describedby');
+		}
+	});
 </script>
 
 <div class="grid gap-2" data-credential-field={field.key} data-credential-control={control}>
@@ -79,7 +99,7 @@
 				{id}
 				checked={booleanValue(effective)}
 				aria-labelledby={`${id}-label`}
-				aria-describedby={describedBy}
+				aria-describedby={describes}
 				onCheckedChange={(checked) => onChange(checked ? 'true' : 'false')}
 			/>
 		</div>
@@ -93,7 +113,7 @@
 				value={effective}
 				aria-required={field.required ? 'true' : undefined}
 				aria-invalid={error ? 'true' : undefined}
-				aria-describedby={describedBy}
+				aria-describedby={describes}
 				class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive"
 				onchange={(event) => onChange(event.currentTarget.value)}
 			>
@@ -106,9 +126,16 @@
 				{/if}
 			</select>
 		{:else if control === 'json'}
-			<!-- The group carries the description and the error for both editors:
-			     CodeMirror's content element takes a label but no description. -->
-			<div role="group" aria-labelledby={`${id}-label`} aria-describedby={describedBy} class={error ? 'rounded-md ring-1 ring-destructive' : ''}>
+			<!-- The group carries the hints for both editors: CodeMirror's content
+			     element takes a label but no description. The error is the text
+			     box's through the group, and the code editor's own once it loads. -->
+			<div
+				bind:this={jsonGroup}
+				role="group"
+				aria-labelledby={`${id}-label`}
+				aria-describedby={CodeEditor ? describedBy(field.description && `${id}-description`, stored && `${id}-stored`) : describes}
+				class={error ? 'rounded-md ring-1 ring-destructive' : ''}
+			>
 				{#if CodeEditor}
 					<CodeEditor {value} language="json" label={field.label} {id} rows={6} onChange={(text) => onChange(text)} />
 				{:else}
@@ -137,7 +164,7 @@
 				autocomplete="off"
 				aria-required={field.required ? 'true' : undefined}
 				aria-invalid={error ? 'true' : undefined}
-				aria-describedby={describedBy}
+				aria-describedby={describes}
 				class="font-mono text-xs md:text-xs"
 				oninput={(event) => onChange(event.currentTarget.value)}
 			/>
@@ -151,11 +178,11 @@
 				autocomplete="off"
 				aria-required={field.required ? 'true' : undefined}
 				aria-invalid={error ? 'true' : undefined}
-				aria-describedby={describedBy}
+				aria-describedby={describes}
 				oninput={(event) => onChange(event.currentTarget.value)}
 			/>
 		{/if}
 	{/if}
+	<FieldError id={`${id}-error`} text={error} />
 	{#if field.description}<p id={`${id}-description`} class="text-xs leading-5 text-muted-foreground">{field.description}</p>{/if}
-	{#if error}<p id={`${id}-error`} role="alert" class="text-xs leading-5 text-destructive">{error}</p>{/if}
 </div>

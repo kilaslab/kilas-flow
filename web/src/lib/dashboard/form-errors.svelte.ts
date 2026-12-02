@@ -18,11 +18,16 @@ import { fieldErrors, message } from '$lib/api/http';
  * the paths it has an input for and nothing has to translate between the two.
  */
 export class FormErrors<Field extends string> {
-	readonly #known: readonly Field[];
+	readonly #known: readonly Field[] | (() => readonly Field[]);
 	#fields = $state<Partial<Record<Field, string>>>({});
 	#form = $state<string | null>(null);
 
-	constructor(known: readonly Field[]) {
+	/**
+	 * `known` is the paths the form has an input for. A form whose inputs
+	 * depend on a choice made in it (the credential form's fields follow the
+	 * type) passes a function, read each time a failure is placed.
+	 */
+	constructor(known: readonly Field[] | (() => readonly Field[])) {
 		this.#known = known;
 	}
 
@@ -63,10 +68,11 @@ export class FormErrors<Field extends string> {
 	 */
 	fail(error: unknown): void {
 		const placed: Partial<Record<Field, string>> = {};
+		const inputs = typeof this.#known === 'function' ? this.#known() : this.#known;
 		for (const [path, text] of Object.entries(fieldErrors(error))) {
 			// A refusal inside a field (`tags[2]`, `settings.timezone`) is that
 			// field's: the form has one input for the whole of it.
-			const field = this.#known.find((known) => path === known || path.startsWith(`${known}[`) || path.startsWith(`${known}.`));
+			const field = inputs.find((known) => path === known || path.startsWith(`${known}[`) || path.startsWith(`${known}.`));
 			if (field && placed[field] === undefined) placed[field] = text;
 		}
 		this.#fields = placed;

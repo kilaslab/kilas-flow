@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import {
 	booleanValue,
+	connectedAccount,
 	connectionState,
 	fieldControl,
+	fieldPath,
 	fieldProblems,
 	jsonProblem,
 	redirectReach,
-	selectOptions
+	selectOptions,
+	shownFields
 } from './credential-form';
 
 // A file of its own: the closest tests, credential-test.test.ts and
@@ -137,5 +140,60 @@ describe('whether an OAuth credential has an account signed in', () => {
 	it('is not a question for a type the server sends no flag for', () => {
 		expect(connectionState({})).toBeNull();
 		expect(connectionState(null)).toBeNull();
+	});
+
+	// FEAT-fqmh01: "Connected as …" needs an address; without one the
+	// credential still reads as connected, and never as connected to nobody.
+	it('names the account only for a connected credential the server has an address for', () => {
+		expect(connectedAccount({ connected: true, connectedAs: 'ada@example.test' })).toBe('ada@example.test');
+		expect(connectedAccount({ connected: true })).toBeNull();
+		expect(connectedAccount({ connected: true, connectedAs: '  ' })).toBeNull();
+		expect(connectedAccount({ connected: false, connectedAs: 'ada@example.test' })).toBeNull();
+		expect(connectedAccount(null)).toBeNull();
+	});
+});
+
+describe('the fields a form shows for the values it holds', () => {
+	// The JWT type as the catalogue describes it.
+	const jwt = [
+		{ key: 'keyType', default: 'passphrase' },
+		{ key: 'secret', visibleWhen: [{ key: 'keyType', equals: 'passphrase' }] },
+		{ key: 'publicKey', visibleWhen: [{ key: 'keyType', equals: 'pemKey' }] },
+		{ key: 'privateKey', visibleWhen: [{ key: 'keyType', equals: 'pemKey' }] },
+		{ key: 'algorithm', default: 'HS256' }
+	];
+	const keys = (values: Record<string, string>) => shownFields(jwt, values).map((field) => field.key);
+
+	it('shows only the key fields of the chosen key type', () => {
+		expect(keys({ keyType: 'passphrase' })).toEqual(['keyType', 'secret', 'algorithm']);
+		expect(keys({ keyType: 'pemKey' })).toEqual(['keyType', 'publicKey', 'privateKey', 'algorithm']);
+	});
+
+	it('reads an empty field as its default, as the select showing it does', () => {
+		expect(keys({})).toEqual(['keyType', 'secret', 'algorithm']);
+		expect(keys({ keyType: '' })).toEqual(['keyType', 'secret', 'algorithm']);
+	});
+
+	it('takes entries for one key as alternatives and asks every key named to match', () => {
+		const fields = [
+			{ key: 'mode' },
+			{ key: 'region' },
+			{ key: 'either', visibleWhen: [{ key: 'mode', equals: 'a' }, { key: 'mode', equals: 'b' }] },
+			{ key: 'both', visibleWhen: [{ key: 'mode', equals: 'a' }, { key: 'region', equals: 'eu' }] }
+		];
+		const shown = (values: Record<string, string>) => shownFields(fields, values).map((field) => field.key);
+		expect(shown({ mode: 'b', region: 'eu' })).toEqual(['mode', 'region', 'either']);
+		expect(shown({ mode: 'a', region: 'eu' })).toEqual(['mode', 'region', 'either', 'both']);
+		expect(shown({ mode: 'c' })).toEqual(['mode', 'region']);
+	});
+
+	it('shows every field of a type with no rules', () => {
+		expect(shownFields([{ key: 'host' }, { key: 'port', visibleWhen: null }], {})).toHaveLength(2);
+	});
+});
+
+describe('where a credential field sits in the request', () => {
+	it('is the path the server locates a refusal on', () => {
+		expect(fieldPath('host')).toBe('fields.host');
 	});
 });
