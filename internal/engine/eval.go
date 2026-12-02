@@ -402,7 +402,7 @@ func (service *Service) revisionGraph(record execution.Record, document workflow
 	if err != nil {
 		return revisionGraph{}
 	}
-	graph, err := prepareGraph(ir, "")
+	graph, err := prepareGraph(ir, "", nil)
 	if err != nil {
 		return revisionGraph{}
 	}

@@ -196,7 +196,7 @@ func (s *Service) steps() []step {
 		{name: "binaries", run: s.purgeBinaries},
 		{
 			name:   "runs",
-			tables: []string{"execution_node_runs", "execution_waits", "executions", "idempotency_keys"},
+			tables: []string{"execution_node_runs", "execution_waits", "execution_plans", "executions", "idempotency_keys"},
 			run:    s.purgeRuns,
 		},
 		{
@@ -219,7 +219,7 @@ func (s *Service) steps() []step {
 			name: "vectors",
 			tables: []string{
 				"vector_documents_384", "vector_documents_768", "vector_documents_1024",
-				"vector_documents_1536", "vector_collections",
+				"vector_documents_1536", "vector_store_documents", "vector_collections",
 			},
 			run: func(ctx context.Context, tenant repository.TenantScope, _ *Result) (map[string]int64, error) {
 				return s.rows.PurgeVectors(ctx, tenant)
@@ -382,6 +382,7 @@ func (s *Service) purgeRuns(ctx context.Context, tenant repository.TenantScope, 
 	return map[string]int64{
 		"execution_node_runs": int64(purged.NodeRuns),
 		"execution_waits":     int64(purged.Waits),
+		"execution_plans":     int64(purged.Plans),
 		"executions":          int64(purged.Executions),
 		"idempotency_keys":    int64(purged.IdempotencyKeys),
 	}, nil

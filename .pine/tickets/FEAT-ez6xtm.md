@@ -1,7 +1,7 @@
 ---
 id: FEAT-ez6xtm
 title: 'Node states & actions: disabled nodes look active and can''t be re-enabled; no context menu, notes or pin'
-status: doing
+status: done
 priority: high
 labels:
     - editor
@@ -9,7 +9,7 @@ labels:
     - ux
 parent: EPIC-8rbys7
 created: "2026-09-23T01:48:14Z"
-updated: "2026-11-27T08:51:29Z"
+updated: "2026-12-02T16:18:50Z"
 ---
 
 # Description
@@ -35,7 +35,7 @@ The document has `disabled: true` and the runner honours it (the Set passes `{}`
 # Acceptance Criteria
 - [x] Disabled nodes are visibly dimmed or struck through
 - [x] Disable/enable is available with D, from the node toolbar and from the context menu
-- [ ] A right-click context menu offers open, rename, duplicate, disable, pin, copy and delete
+- [x] A right-click context menu offers open, rename, duplicate, disable, pin, copy and delete
 - [x] Node notes can be edited and shown on the canvas (with notes round-trip, see the round-trip ticket)
 
 # Implementation Plan
@@ -74,3 +74,86 @@ Not done:
 Not exercised by any test: the menu's behaviour on a touch screen and on a narrow layout, where selecting the node also opens the inspector as a modal.
 
 Also learned: a `line-clamp` element with its own padding shows the top of the line it cut, so the note's padding is on a box around the clamped text.
+
+2026-12-02, on main 4657adcb. Criterion 3 is now complete.
+
+- Pin: the menu has "Pin data" / "Unpin data" between Disable and Copy, with the P hint. It runs the editor's existing `toggleSelectionPinned` (the P key's action), so nothing about pinned data was built here. It follows P's rule: it unpins only when every step in the selection is already pinned, is left out for sticky notes, and is hidden on a read-only canvas. This reverses the earlier note's choice to leave Pin out. The limit named there still holds and belongs to FEAT-70j6dn: pinning a node that has no pinned data pins an empty output (an existing pin, for example an imported one, is kept as it is), and there is still no UI to view or edit pinned items.
+- The menu now closes when a pan or zoom of the canvas starts (`onmovestart` on the flow), so it cannot be left floating away from its node. It is placed in the canvas region and clamped to it, as before.
+
+Verified: `pnpm check` (0 errors), `pnpm test` in web/ (92 files, 1320 tests), and `pnpm exec playwright test tests/node-states.spec.ts` in e2e/ (7 passed; the menu tests were extended for Pin, Unpin and close-on-pan). The item rules are in `node-menu.test.ts`, the markup in `node-context-menu.test.ts`.
+
+Still not done, and not asked for by a criterion: a pane context menu, the disabled look on the replay canvas, and tests for touch screens and the narrow layout. Closing on pinch-zoom was not exercised by a test, only wheel panning.
+
+## Work Evidence
+
+Closed by `pine close --evidence` on 2026-12-02.
+
+- Base: `018af94f` (last commit at or before ticket created 2026-09-23)
+- Commits (11):
+  - `5e4dc3ca` — merge: node context menu gains Pin and closes on canvas move (FEAT-ez6xtm)
+  - `5c86de9f` — FEAT-ez6xtm: Pin data in the node context menu, and the menu closes on pan or zoom
+  - `f861f3ba` — close the delivered tickets with their work evidence
+  - `e783de22` — merge: editor node states, context menu and notes (FEAT-ez6xtm)
+  - `c37718cb` — FEAT-ez6xtm: record what the node states work covers and what it leaves
+  - `565d5023` — FEAT-ez6xtm: keep a clamped node note clean, and cover node states in the browser
+  - `bb2f9e28` — FEAT-ez6xtm: toggle disabled from the toolbar, a node context menu, and notes in Settings
+  - `962c2e7b` — FEAT-ez6xtm: pure rules for the node context menu
+  - `2ec8eb65` — FEAT-ez6xtm: node state reducers for the disabled flag and the node note
+  - `5fc21a3c` — FEAT-ez6xtm: dim and strike through disabled nodes
+  - `2f8e9b16` — chore(pine): the n8n-parity and UX audit, and the plans it produced
+- Files changed (base → working tree):
+
+```
+ .env.example                      |    8 +-
+ .github/assets/editor.png         |  Bin 0 -> 119127 bytes
+ .github/workflows/ci.yml          |  108 +++-
+ .github/workflows/code-corpus.yml |   54 ++
+ .gitignore                        |    4 +
+ .pine/MEMORY.md                   |    2 +
+ .pine/memory/code-node.md         |   30 +-
+ .pine/memory/docs.md              |    5 +-
+ .pine/memory/e2e.md               |    3 +
+ .pine/memory/licensing.md         |   15 +-
+ .pine/memory/n8n-reference.md     |   11 +-
+ .pine/memory/persistence.md       |    6 +-
+ .pine/memory/testing.md           |    4 +-
+ .pine/memory/web-editor.md        |    7 +-
+ .pine/roadmap.md                  |    8 +-
+ .pine/tickets/BUG-0592hz.md       |   62 ++
+ .pine/tickets/BUG-0bzsa1.md       |  464 +++++++++++++++
+ .pine/tickets/BUG-0grt9g.md       |  427 +++++++++++++
+ .pine/tickets/BUG-0xv7bg.md       |   68 +++
+ .pine/tickets/BUG-14gp8r.md       |  198 +++++++
+ .pine/tickets/BUG-15st2k.md       |  198 +++++++
+ .pine/tickets/BUG-1vh6k6.md       |   51 ++
+ .pine/tickets/BUG-2d1pdx.md       |   49 ++
+ .pine/tickets/BUG-2eryxn.md       |   95 +++
+ .pine/tickets/BUG-2mes2k.md       |   83 +++
+ .pine/tickets/BUG-2n4rfz.md       |   58 ++
+ .pine/tickets/BUG-2vcwjf.md       |  126 ++++
+ .pine/tickets/BUG-2xrz6c.md       |   51 ++
+ .pine/tickets/BUG-2z8geh.md       |  136 +++++
+ .pine/tickets/BUG-3k12ky.md       |  187 ++++++
+ .pine/tickets/BUG-3mem9s.md       |  105 ++++
+ .pine/tickets/BUG-3qxx0j.md       |   70 +++
+ .pine/tickets/BUG-46g75c.md       |  219 +++++++
+ .pine/tickets/BUG-49vf3j.md       |  428 ++++++++++++++
+ .pine/tickets/BUG-4ch186.md       |   85 +++
+ .pine/tickets/BUG-548bk9.md       |  179 ++++++
+ .pine/tickets/BUG-56qqgx.md       |   88 +++
+ .pine/tickets/BUG-5bgx5c.md       |   81 +++
+ .pine/tickets/BUG-5dn8hr.md       |   39 ++
+ .pine/tickets/BUG-5fhcx7.md       |   50 ++
+ .pine/tickets/BUG-5xkexq.md       |   63 ++
+ .pine/tickets/BUG-605n21.md       |  154 +++++
+ .pine/tickets/BUG-66fhea.md       |  112 ++++
+ .pine/tickets/BUG-6d6wbg.md       |  115 ++++
+ .pine/tickets/BUG-6gkd12.md       | 1183 +++++++++++++++++++++++++++++++++++++
+ .pine/tickets/BUG-719gaz.md       |  117 ++++
+ .pine/tickets/BUG-745mh2.md       |   60 ++
+ .pine/tickets/BUG-8xz9t1.md       |  511 ++++++++++++++++
+ .pine/tickets/BUG-9296bf.md       |  532 +++++++++++++++++
+ .pine/tickets/BUG-9dw5me.md       |   66 +++
+ ...
+ 1691 files changed, 281413 insertions(+), 8158 deletions(-)
+```

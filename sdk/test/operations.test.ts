@@ -24,6 +24,35 @@ function pathOf(call: { url: string }): string {
 	return `${url.pathname}${url.search}`;
 }
 
+describe('partial and draft runs', () => {
+	it('names the destination on a run of a saved revision', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: {} });
+		const sdk = client(fetchImpl);
+
+		await sdk.runWorkflow('wf-1', undefined, { destinationNodeId: 'node-b', destinationMode: 'exclusive' });
+		// A mode without a destination says nothing, so nothing is sent.
+		await sdk.runWorkflow('wf-1', { n: 1 }, { destinationMode: 'exclusive' });
+
+		expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ destinationNodeId: 'node-b', destinationMode: 'exclusive' });
+		expect(JSON.parse(String(calls[1]!.init.body))).toEqual({ input: { n: 1 } });
+	});
+
+	it('sends an unsaved draft to the draft run and reads back the document that ran', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: {} });
+		const sdk = client(fetchImpl);
+		const document = { schemaVersion: 1, name: 'Unsaved', nodes: [], connections: [], settings: {} };
+
+		await sdk.runWorkflowDraft('wf-1', document, { destinationNodeId: 'node-b', triggerNodeId: '' });
+		await sdk.getExecutionDocument('exec-1');
+
+		expect(calls.map((call) => `${call.init.method} ${pathOf(call)}`)).toEqual([
+			'POST /api/v1/workflows/wf-1/run-draft',
+			'GET /api/v1/executions/exec-1/document'
+		]);
+		expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ document, destinationNodeId: 'node-b' });
+	});
+});
+
 describe('workflow history', () => {
 	it('targets the documented endpoints', async () => {
 		const { calls, fetchImpl } = recordingFetch({ body: {} });
@@ -150,17 +179,70 @@ describe('schedules', () => {
 		await sdk.createSchedule(schedule);
 		await sdk.updateSchedule('sched-1', schedule);
 		await sdk.deleteSchedule('sched-1');
+		await sdk.previewSchedule({ cron: 'TZ=Asia/Jakarta 0 9 * * 1-5', locale: 'id' });
+		await sdk.listScheduleTimezones();
+		await sdk.getOverview();
 
 		expect(calls.map((call) => `${call.init.method} ${pathOf(call)}`)).toEqual([
 			'POST /api/v1/schedules',
 			'PUT /api/v1/schedules/sched-1',
-			'DELETE /api/v1/schedules/sched-1'
+			'DELETE /api/v1/schedules/sched-1',
+			'GET /api/v1/schedules/preview?cron=TZ%3DAsia%2FJakarta+0+9+*+*+1-5&locale=id',
+			'GET /api/v1/schedules/timezones',
+			'GET /api/v1/overview'
 		]);
 	});
 
 	it('returns nothing for a schedule delete', async () => {
 		const { fetchImpl } = recordingFetch({ status: 204 });
 		await expect(client(fetchImpl).deleteSchedule('sched-1')).resolves.toBeUndefined();
+	});
+});
+
+// Closest existing tests are the schedules ones above; executions had no
+// request-shape test of their own to extend.
+describe('executions', () => {
+	it('retries on the original revision with no body, and on the current one by name', async () => {
+		const { calls, fetchImpl } = recordingFetch({ status: 201, body: { id: 'exec-2', retryOf: 'exec-1' } });
+		const sdk = client(fetchImpl);
+		const controller = new AbortController();
+
+		await sdk.retryExecution('exec-1');
+		await sdk.retryExecution('exec-1', controller.signal);
+		await sdk.retryExecution('exec-1', { useCurrentRevision: true, signal: controller.signal });
+		await sdk.retryExecution('exec-1', { useCurrentRevision: false });
+
+		expect(calls.map((call) => `${call.init.method} ${pathOf(call)}`)).toEqual(
+			Array(4).fill('POST /api/v1/executions/exec-1/retry')
+		);
+		expect(calls.map((call) => call.init.body)).toEqual([
+			undefined,
+			undefined,
+			JSON.stringify({ useCurrentRevision: true }),
+			undefined
+		]);
+		// The transport composes the caller's signal with its own timeout, so
+		// the signal is checked by what it does: aborting the caller's aborts
+		// the request made with it, in either position.
+		controller.abort();
+		expect(calls.map((call) => call.init.signal?.aborted)).toEqual([false, true, true, false]);
+	});
+
+	it('deletes one execution and returns nothing', async () => {
+		const { calls, fetchImpl } = recordingFetch({ status: 204 });
+		await expect(client(fetchImpl).deleteExecution('exec/1')).resolves.toBeUndefined();
+		expect(`${calls[0]!.init.method} ${pathOf(calls[0]!)}`).toBe('DELETE /api/v1/executions/exec%2F1');
+	});
+
+	it('passes the start bounds of a listing through as written', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: { items: [] } });
+		await client(fetchImpl).listExecutions({
+			startedAfter: '2026-12-01T00:00:00Z',
+			startedBefore: '2026-12-02T00:00:00Z'
+		});
+		const url = new URL(calls[0]!.url);
+		expect(url.searchParams.get('startedAfter')).toBe('2026-12-01T00:00:00Z');
+		expect(url.searchParams.get('startedBefore')).toBe('2026-12-02T00:00:00Z');
 	});
 });
 

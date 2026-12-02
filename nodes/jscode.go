@@ -52,7 +52,7 @@ func jsCodeNode() node.Definition {
 		Type:        JSCodeNodeType,
 		Version:     workflow.V(1),
 		DisplayName: JSCodeDisplayName,
-		Description: "Runs JavaScript over the node's items, with n8n's Code-node globals, on the server's own engine; no Node.js.",
+		Description: "Runs JavaScript you write on the incoming items. Code written for n8n's Code node works here too.",
 		Category:    "Core",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:code-xml"},

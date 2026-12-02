@@ -23,6 +23,228 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- AI logs. Every model call and tool call an AI Agent or Basic LLM Chain makes
+  is now kept with the node's run and shown in an "AI logs" panel under the
+  canvas, on the execution page and in the editor while a run is in flight.
+  The calls are a tree: a tool call sits under the model call that asked for
+  it. Each call shows its messages or input, its response or output, token
+  counts, duration and finish reason. Selecting a chat model or a tool attached
+  to an agent shows the calls made through it instead of its configuration.
+  `GET /api/v1/executions/{id}` returns the log as `aiLog` on the node run, and
+  the `ai.*` events carry each entry as `call`. The log is bounded: 8 KiB per
+  text field, 512 KiB of content and 1,000 calls per node run, and whatever is
+  cut is marked with its original size. Secret values of the credentials the
+  node resolved are replaced with `[redacted]`; request headers and image
+  contents are never recorded. Migration `000037` adds the column.
+- An Overview page, first in the sidebar. It shows how many workflows,
+  schedules and credentials the workspace holds and how many are active, and
+  how the executions that started in the last 24 hours went (succeeded,
+  failed, running or queued, waiting), with the five newest failures. Every
+  figure links to the list it counts. A workspace with no workflow is shown
+  one step to its first workflow instead of zeroes. The figures come from a
+  new operation, `GET /api/v1/overview` (`get-overview`, `getOverview()` in
+  the SDK), which counts only the caller's tenant. Opening the app still
+  lands on the workflow list.
+- A theme choice in the sidebar: System, Light or Dark. It is remembered per
+  browser and applied before the page first paints. Dark stays the default,
+  and the operating system's preference is followed only when System is
+  chosen. An embedded editor whose host names no `theme` follows the viewer's
+  choice; a `theme` the host names always wins.
+- The new schedule dialog reads the cron expression back in plain words
+  ("At 09:00, Monday to Friday") and lists its next three runs, both from the
+  server's scheduler, and has a Time zone field that writes the `TZ=` prefix.
+  Run times are labelled with their zone in the dialog and in the schedule
+  list. Two operations serve it: `GET /api/v1/schedules/preview`
+  (`preview-schedule`) and `GET /api/v1/schedules/timezones`
+  (`list-schedule-timezones`). The description is available in English and
+  Indonesian.
+- Settings has a "Node packs, embedding and tenants" section that says these
+  are set by the instance's operator and links to the pages that explain how.
+- Executions can be retried and deleted from the dashboard. A finished run's
+  row menu, and its own page, offer "Retry with original workflow" and "Retry
+  with current workflow"; the new run links the one it retries. Finished runs
+  can be deleted one at a time or as a selection, behind a confirmation that
+  says how many runs go and how many stay because they have not finished. The
+  list gains a start-date range, keeps a row's controls in view at every width,
+  opens a run from anywhere on its row (or from the workflow name with the
+  keyboard), and shows the execution id as secondary text instead of a column
+  that needed sideways scrolling. The editor's executions button opens that
+  workflow's own executions.
+- `DELETE /api/v1/executions/{id}` removes a finished execution with its
+  node-run trace, waits, partial-run plan and stored binary payloads. A run
+  that is queued, running, cancelling or waiting answers `409`; an embed
+  session and a scoped API key are refused with `403` whatever scopes they
+  hold. `kilasflow exec delete <id> --yes` drives it.
+- `POST /api/v1/executions/{id}/retry` accepts `{"useCurrentRevision": true}`
+  to run the workflow's newest revision (`kilasflow exec retry
+  --current-revision`), and every retry records the execution it retries as
+  `retryOf` on the execution and in the listing.
+- `GET /api/v1/executions` takes `startedAfter` and `startedBefore` (RFC 3339,
+  half-open); `kilasflow exec list` gains `--started-after` and
+  `--started-before`.
+
+- The node picker finds a node by other names for it. Every node has search
+  aliases, including the name the same node has in n8n: "edit fields" finds
+  Set, "delay" finds Wait, "dedupe" finds Remove Duplicates, "email" finds
+  Gmail and Send Email, "csv" finds Convert to File. A row found this way says
+  which name matched. The aliases are part of each node's definition, so
+  `GET /api/v1/node-types` and `kilasflow node describe` return them too
+  (`codex.aliases`, an existing field that was always empty).
+- When a search in the node picker finds nothing, it offers "Use HTTP Request"
+  as a row you can add with Enter, for a service that has an API but no node.
+- Pressing Tab or N, or clicking Add step, with one step selected adds the new
+  node connected to that step and placed after it.
+- Deleting a node in the middle of a chain reconnects the node before it to the
+  node after it, and one undo brings the node and both connections back. This
+  happens only when the node has exactly one incoming and one outgoing main
+  connection: a node with several inputs or several connected outputs is
+  removed with all its connections, and connections from an error output or to
+  a model, memory or tool are never carried over.
+- "Execute step" on a node's toolbar and context menu runs that node and what
+  it needs, and nothing after it; "Execute previous nodes" stops before it. A
+  node above it whose output from the last manual run still holds is fed from
+  that run and marked "from the last run" instead of executing again. On the
+  API this is `destinationNodeId` and `destinationMode` on
+  `POST /api/v1/workflows/{id}/run`; the record names the run it built on as
+  `reusedExecutionId`, and a fed node's run reads `reused`.
+- Execute now runs the canvas as it is, unsaved edits included, without saving
+  it and without creating a revision. The new
+  `POST /api/v1/workflows/{id}/run-draft` runs a document sent in the request.
+  It needs `workflow:write` and `workflow:run` together and applies every check
+  a save does. `GET /api/v1/executions/{id}/document` returns the document an
+  execution ran, and the execution page replays a draft run from it. Draft runs
+  are stored in the new `execution_plans` table (migration `000036`), which
+  execution retention and tenant deletion remove with the executions.
+- Pinned data can be edited: the node toolbar and context menu open a JSON
+  editor for a node's pinned items, which refuses text that is not a list of
+  objects, binary attachments, and more than 256 KB, each with the reason. The
+  node toolbar gains pin and unpin buttons.
+- The SDK gains `runWorkflowDraft`, `getExecutionDocument`, and
+  `destinationNodeId` / `destinationMode` on `runWorkflow`.
+- Running a workflow from the editor now shows the run on the canvas as it
+  happens: each node shows running, success with its item count, a warning or
+  an error, connections show how many items they carried, a node inside a loop
+  counts its runs, and a node suspended in a timer wait says when it resumes.
+  After the run, selecting a node shows its input and output from that run in
+  a "Last run" section under its parameters. An embedded editor shows the
+  finished run only.
+- A run refused by validation now answers Execute with a notification listing
+  each blocking node and the reason; clicking one opens that node.
+- Nodes on the execution replay now show their run state by shape as well as
+  colour: a spinner and a ring while running, a check with the item count on
+  success, a triangle for a warning, a thick outline and a × for an error, a
+  dashed ring and a clock while waiting. A disabled node is dimmed, dashed and
+  struck through, and a pinned node carries a pin. The states stay apart in
+  greyscale, their animations stop under reduced motion, and each one has an
+  accessible name.
+- The credential form renders each field as the control it calls for:
+  PostgreSQL's SSL mode, MySQL's TLS and JWT's key type and algorithm are
+  selects, ports and the Redis database number are number inputs, the SMTP,
+  IMAP and Redis flags are switches, a JWT public key is a multi-line box and
+  HTTP Custom Auth's JSON is a code editor you can read while you type, which
+  refuses to save JSON that does not parse. A required field left empty is
+  named under the field. `GET /api/v1/credential-types` reports a `kind`
+  (`string`, `number`, `boolean`, `options`, `json`, `multiline`) and, for an
+  options field, its `options`, for every field, a node pack's included.
+  Values are sent and stored as strings exactly as before, and a stored value
+  an options list does not name is kept.
+- Google credentials show the OAuth redirect URL to register in Google Cloud,
+  with a copy button and a note when it is a loopback or private address, and
+  the credential list and form say whether a Google account is connected.
+  `GET /api/v1/credential-types` reports `oauthRedirectUrl` for the OAuth
+  types, and a credential of such a type carries `connected`: true when a
+  refresh token is stored. No token or part of one is returned.
+- A connected Google credential says which account it is: "Connected as
+  ada@example.com" in the credential list and form. After a sign-in KilasFlow
+  asks Google for the account's email address with the scopes the credential
+  already has (Gmail's profile for Gmail, Drive's "about" for Drive and both
+  Sheets types), so the consent screen is unchanged. A credential reads back
+  with `connectedAs` when the address is known. One connected before this
+  change, or whose scopes do not answer that call, still says "Connected".
+  The address is forgotten when the credential is disconnected or its client
+  ID changes, and a value a client sends for it is ignored.
+- The JWT credential form shows the Secret field for a passphrase and the
+  Public Key and Private Key fields for a PEM key, instead of all three.
+  `GET /api/v1/credential-types` reports the rule as `visibleWhen` on a field.
+
+- Slack, Discord and WhatsApp Business Cloud nodes, and the Slack and WhatsApp
+  triggers, with n8n's parameter names, so `n8n-nodes-base.slack`, `discord`,
+  `whatsApp`, `slackTrigger` and `whatsAppTrigger` import and run. Slack sends
+  and updates messages and reads a channel's history; Discord sends as a bot
+  or through a webhook; WhatsApp sends text, media by link or ID, a location
+  and templates with text variables. Anything else those n8n nodes do imports
+  as a placeholder that names it; the list is in the n8n migration guide. The
+  Slack Trigger checks Slack's request signature and refuses a timestamp more
+  than five minutes off, and the WhatsApp Trigger answers Meta's callback
+  check only for the right verify token and checks `X-Hub-Signature-256` on
+  every delivery; a request that fails either never starts a run. New
+  credential types `slackApi`, `discordBotApi`, `discordWebhookApi`,
+  `whatsAppApi` and `whatsAppTriggerApi`, each held to its vendor's host, with
+  a connection test for the four that are sent anywhere. The WhatsApp
+  Trigger's callback is entered in the Meta app by hand: it is not registered
+  for you.
+- Right-click a node on the canvas (or press Shift+F10 or the context-menu
+  key on a focused node) for a menu with Open, Rename, Duplicate, Disable or
+  Enable, Pin data or Unpin data, Copy and Delete. Each item runs the same
+  action as its shortcut, a read-only canvas offers only Open and Copy, and
+  the menu closes when the canvas is panned or zoomed.
+
+- An Edit Image node (`kilasflow.editImage`), and n8n's Edit Image node imports
+  onto it with its parameters unchanged. It resizes, crops, rotates, blurs,
+  borders, writes text, composites (Over), creates a picture, reports format
+  and size, and runs several operations in order, on PNG, JPEG, GIF, BMP, TIFF
+  and WebP input, with no ImageMagick on the host. Draw, shear, transparent and
+  WebP output are not supported and fail by name. Text is drawn in Go Regular.
+  A picture over 32 MiB or 40 million pixels is refused.
+- Extract From File: a **Replace item data** option (`replaceJson`, off by
+  default) for the JSON operation makes the JSON object in the file the item's
+  whole data instead of writing it to a field. A file that holds an array or a
+  single value fails the node and says which.
+- n8n import: the legacy Move Binary Data node maps onto Extract From File
+  (binary to one JSON field) and Convert to File (JSON to binary). Modes with
+  no native equivalent, including its default of replacing the item's whole
+  JSON with the file's, import as a placeholder that says why.
+
+- First run: an empty workflow list offers three sample workflows (a manual
+  run, a webhook that answers its caller, and a chat agent on a local Ollama
+  model). "Use this" creates the sample as your own draft and opens it in the
+  editor, with a note on the canvas saying how to run it.
+- The n8n import dialog takes a URL as well as a file or a paste. The browser
+  reads the address, so it must serve the JSON itself and allow cross-origin
+  reads (raw GitHub and gist links do).
+- The Help menu gains Documentation and shows What's new in the app: the
+  newest entries of this changelog, read when the web app is built.
+
+- Documentation: an [Embed quickstart](docs/src/content/docs/guides/embed-quickstart.md)
+  that goes from a built binary to the editor embedded in the reference host on
+  another origin, with a workflow saved and run. CI runs the page's commands as
+  written and does its browser steps (`e2e/tests/embed-quickstart.spec.ts`), and
+  runs every command of the SaaS integration playbook against a server with
+  authentication on (`e2e/tests/saas-playbook.spec.ts`). `make
+  docs-snippets-check` type-checks those pages' SDK calls against the SDK and
+  checks that every other page's `js`/`ts` blocks parse.
+- A Redis node (`kilasflow.redis`) and a `redis` credential type, with n8n's
+  operations and parameter names, so `n8n-nodes-base.redis` imports and runs:
+  Delete, Get, Increment, Info, Keys, List Length, Pop, Publish, Push and Set
+  over strings, hashes, lists and sets. The credential's host goes through
+  the outbound guard on every connection, like a database host: a loopback or
+  private address is refused unless its exact `host:port` is in
+  `outbound.allowed_private_endpoints`. Keys returns at most 10,000 names and
+  says when it stopped there, a reply is bounded by
+  `outbound.max_response_bytes`, and each command by `outbound.timeout`.
+  (binary to JSON, including its default of replacing the item's whole JSON
+  with the file's) and Convert to File (JSON to binary). Modes with no native
+  equivalent import as a placeholder that says why.
+- RAG on the default SQLite install. The Vector Store node now stores and
+  searches documents in SQLite itself, per tenant and collection, where it used
+  to refuse without PostgreSQL and pgvector. A search there is an exact cosine
+  scan, suited to a few tens of thousands of chunks per collection; PostgreSQL
+  with pgvector stays the scale path. The node gains a Query field for Get
+  Many and a Clear Store switch for insert. n8n's Simple Vector Store
+  (`vectorStoreInMemory`) imports onto it with its memory key as the
+  collection, and exports back; `embeddingsOllama` imports onto the Embeddings
+  node at Ollama's OpenAI-compatible address. Migration `000035` adds the
+  `vector_store_documents` table, which tenant deletion covers.
 - Rename a workflow from its title in the editor, and edit its settings
   (execution timeout or no limit, error workflow, timezone) in a Workflow
   settings dialog. Both edit the draft, so they undo and save with the rest
@@ -311,6 +533,90 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- The new schedule dialog's workflow field is searched by typing. Activated
+  workflows come first; a workflow that is not activated is listed as such and
+  cannot be chosen, so the dialog no longer opens on a workflow that cannot
+  be scheduled. Nothing is preselected unless exactly one workflow is
+  activated.
+- Dashboard forms say what is wrong under the field it is about, in words. A
+  refused schedule, data table, column, variable, workflow name or API key
+  label shows its message under that input instead of at the foot of the
+  dialog, without the `422 —` status in front, and the message goes away when
+  the field is edited. A failed save moves focus to the first refused field.
+  The Add column dialog states the column name rule before you submit, and
+  the schedule form's hint now matches what the cron parser takes: five
+  fields, or six with seconds first, UTC unless the expression starts with
+  `TZ=Area/City`. Pages for a data table or an execution that does not exist
+  offer "Back to data tables" or "Back to executions" instead of "Try again".
+- API: a refused cron expression, column name or type, data table name or
+  variable key now answers with `errors[].location` naming the body field
+  (`body.cron`, `body.name`, `body.columns[1].name`, `body.key`), the same way
+  schema validation failures do. `detail` for these is reworded as a sentence
+  that names the field by its label, for example `Column name "full name" is
+  not valid. Start with a letter, then use only letters, digits and
+  underscores, up to 63 characters.` in place of the pattern. Status codes
+  and the other fields are unchanged.
+- The credential form follows the same rule. A refused credential shows each
+  message under the field it is about, named by the field's label, and the
+  message goes away when that field is edited. Saving HTTP Header Auth with
+  only a name used to say `422 — credential field "name" is required` at the
+  foot of the dialog, about the Header name field.
+- API: a refused credential now answers with `errors[].location` naming the
+  body field (`body.name`, `body.type`, `body.allowedDomains`,
+  `body.fields.<key>`), on create, update and the unsaved test. `detail` names
+  the field by its label: `Header name is required.` in place of `credential
+  field "name" is required`, `Credential type "x" is not supported.`,
+  `HTTP Bearer Auth has no field "extra".`. Status codes are unchanged. A
+  script that matched the old `detail` text needs the new one.
+- The node picker matches a search at the start of a word instead of anywhere
+  in the text, so "date" no longer lists MySQL and "if" no longer lists Date &
+  Time. Error Trigger is filed under Triggers with the other triggers, and the
+  list of triggers starts with Manual Trigger.
+- Several node descriptions were rewritten in plain words, without notes on how
+  the node is built (for example the Gmail, email, Google Sheets, Google Drive
+  and RSS triggers, Wait, Code and Embeddings).
+- A node added with nothing selected, a new sticky note and pasted nodes land
+  in a free spot instead of on top of a node at the centre of the view.
+- The fit-view shortcut (`1`) and Tidy up no longer zoom in past 100%, the same
+  as the fit button.
+- **Pinned data is replayed by manual runs only.** A run started by a webhook,
+  a schedule, a poll, a host event or another workflow, and the retry of one,
+  now ignores `pinData` and executes the node, as n8n's production executions
+  do. Before, an active workflow with a pinned node replayed the pin on every
+  trigger and never called the real service. Activation now validates pinned
+  nodes too, so a workflow whose pinned node is misconfigured is refused at
+  activation instead of failing on its first production run.
+- Pinning a node (the `P` key, the context menu, the toolbar) pins its output
+  from the last run on the canvas. A node with no output to pin is no longer
+  pinned with an empty output: the pinned-data editor opens for it instead,
+  and in a larger selection it is skipped with a notice.
+- The embed `run` host command still saves unsaved edits before running. Only
+  the toolbar's Execute runs them as a draft.
+
+- CLI: every error ends with what to do next. `error.message`, and the line
+  printed on a terminal, is the reason followed by a command to run or a flag
+  to pass: a `401` names `kilasflow auth login`, a `404` the listing of what
+  was asked for, a usage error the verb's `--help`. The server's own sentence
+  stays in `error.detail.problem`. A script that compared `error.message` with
+  an exact string needs `error.code` instead.
+- CLI: `kilasflow run --wait` names the node that failed and what it said in
+  `error.message` (`execution <id> failed at node "call": …`). On a terminal,
+  `exec get` prints the run's error, the failed node and a table of node runs
+  with durations, `exec trace` and `exec tail` print the error on the
+  `execution.failed` line, and `datastore rows` prints the rows' columns.
+- CLI: `kilasflow context` adds `credentials` (id, name and type), `skills`
+  (the bundle version, where it is installed and whether a copy has drifted)
+  and `approximate` on each listing, which marks a `count` that is only the
+  first page. With authentication off, `identity` is `{"authDisabled": true}`
+  instead of a `401` error.
+- A refused run no longer shows "Run failed: 422 — workflow validation failed"
+  under the list of issues that already explains it.
+- On the execution replay, a node that succeeded only by continuing past an
+  error, or that put out no items, is marked as a warning with the reason
+  under its name, and connections dash while their source node is running.
+- The execution replay no longer repaints a node's ports and icon in its run
+  status colour: they keep the node's own colour, and the status is carried by
+  the border, the ring and the badge. Edge item counts are set at 11 px.
 - Credentials and captured trigger values are sealed in a new, versioned
   format (key id, HKDF-derived key, bound to their tenant, id and type). A
   binary from before this release cannot open it: upgrade every replica
@@ -513,6 +819,33 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- Execution retention no longer stops on a run that once waited. A run that
+  paused on an approval or a timer keeps its wait row after it finishes, and
+  the sweep deleted the execution without it, so the database refused the
+  whole batch and nothing older than that run was ever pruned. The sweep now
+  removes the wait with the run.
+- Connect with Google works without `server.public_url`. The redirect URI
+  sent to Google was always `http://localhost/oauth/callback`, with no port,
+  because the request's host was read from a header parameter that is always
+  empty, so Google returned to an address that did not match the callback.
+  It is now the address the request arrived at, the same one the callback
+  uses.
+- The Google credential form no longer overflows its dialog: the dialog is
+  wider, and Connect with Google sits in the form beside the connection state
+  instead of in a footer of four buttons.
+- `credentials.Redacted` reports an optional secret that a complete payload
+  does not hold as empty instead of as stored. The API already answered that
+  way for a saved credential; the two now agree.
+
+- A node added from a "+" or the picker is now the selected node, its settings
+  open, and the canvas moves so the node is visible beside the panel. The
+  selection could stay on the node it was added from.
+- Documentation: two code samples that did not parse (the import call in
+  Embedding and multi-tenancy, and the editor mount in the SDK README) are
+  closed, the playbook's contract example shows a real version id (`wfv_…`),
+  and the SDK README's Install section labels the release and checkout paths.
+  The reference host's state file, which holds webhook secrets, is now in
+  `.gitignore`, as its README said it was.
 - PostgreSQL: an API key whose label, or a user whose email, is longer than 64
   characters can save, publish, unpublish and restore workflows again. Each of
   those writes failed with `500` because the legacy `createdBy` and publish
@@ -757,6 +1090,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- Cancelling an execution checks who it belongs to before it cancels. An embed
+  session or a workflow-bound key that named another workflow's execution was
+  answered `404`, as intended, but the run had already been cancelled. Any
+  such caller holding the read scope could stop any run in its tenant.
+- A scoped API key bound to one workflow can no longer read, cancel, evaluate
+  or retry another workflow's execution by its id. The listing was already
+  narrowed to the key's workflow; a single execution was not, and now answers
+  `404` the way it does for an embed session.
+- A retry spends the tenant's run rate limit, as a run does.
 - A stored credential's sealed payload opens only in the row it was written
   for: copied into another tenant's credential, another credential, or a
   credential of another type, it no longer opens. The credential master key no

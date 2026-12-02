@@ -522,7 +522,9 @@ func (store *GORMWorkflowStore) publish(ctx context.Context, tenant TenantScope,
 		if err != nil {
 			return err
 		}
-		if _, err := workflow.Compile(storedVersion.Document, catalog); err != nil {
+		// Production runs ignore pinned data, so a pinned node is held to the
+		// checks of a node that runs: its pin will not stand in for it there.
+		if _, err := workflow.CompileUnpinned(storedVersion.Document, catalog); err != nil {
 			return err
 		}
 		if err := refuseUnknownCredentials(tx, tenant, storedVersion.Document); err != nil {

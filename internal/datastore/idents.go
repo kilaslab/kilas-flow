@@ -3,10 +3,13 @@ package datastore
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/kilaslab/kilas-flow/internal/fielderr"
 )
 
 // This file is the identifier layer. It never imports GORM: everything else
@@ -79,20 +82,43 @@ func normalizeColumnType(raw string) (ColumnType, error) {
 	if raw == datetimeAlias {
 		return ColumnDate, nil
 	}
-	return "", fmt.Errorf("datastore: unknown column type %q, want one of string, number, boolean, date", raw)
+	return "", fielderr.New("type", "Column type %q is not one of string, number, boolean or date.", raw)
 }
 
 // validateColumnName refuses a name outside the pattern, past the byte
 // budget, or colliding with a reserved word. It names the reserved word it
 // matched so the caller knows which rule fired.
+//
+// The messages are sentences for the person who typed the name: they reach the
+// Add column dialog as written, and a pattern or a byte count is not something
+// that person can act on.
 func validateColumnName(name string) error {
 	if len(name) == 0 || len(name) > maxColumnNameBytes || !columnNamePattern.MatchString(name) {
-		return fmt.Errorf("datastore: invalid column name %q, want 1-63 bytes matching ^[a-zA-Z][a-zA-Z0-9_]*$", name)
+		return fielderr.New("name", "Column name %q is not valid. Start with a letter, then use only letters, digits and underscores, up to %d characters.", name, maxColumnNameBytes)
 	}
 	if canonical, reserved := reservedColumns[strings.ToLower(name)]; reserved {
-		return fmt.Errorf("datastore: column name %q is reserved (reserved word %q)", name, canonical)
+		return fielderr.New("name", "Column name %q is reserved: data tables use %q themselves. Choose another name.", name, canonical)
 	}
 	return nil
+}
+
+// columnRequestError re-addresses a column-list failure for a request that
+// carries one column: its name is "name" and its type is "type" there, not an
+// entry of a "columns" list.
+func columnRequestError(err error) error {
+	var failure *fielderr.Error
+	if !errors.As(err, &failure) {
+		return err
+	}
+	if strings.HasSuffix(failure.Field, ".type") {
+		return fielderr.At(err, "type")
+	}
+	return fielderr.At(err, "name")
+}
+
+// errNameRequired is the refusal of a data table without a name.
+func errNameRequired() error {
+	return fielderr.New("name", "Name is required. Give this data table a name.")
 }
 
 // ColumnInput is one user column as the caller wrote it: the type may still
@@ -110,17 +136,24 @@ func normalizeColumns(in []ColumnInput) ([]ColumnDef, error) {
 	seen := map[string]string{}
 	cols := make([]ColumnDef, 0, len(in))
 	for i, col := range in {
+		nameField := fmt.Sprintf("columns[%d].name", i)
 		if err := validateColumnName(col.Name); err != nil {
-			return nil, err
+			return nil, fielderr.At(err, nameField)
 		}
 		lower := strings.ToLower(col.Name)
 		if first, dup := seen[lower]; dup {
-			return nil, fmt.Errorf("datastore: column name %q collides with %q differing only in case", col.Name, first)
+			// An exact repeat and a clash of case alone are told apart:
+			// `"email" collides with "email" differing only in case` described
+			// the first as the second.
+			if first == col.Name {
+				return nil, fielderr.New(nameField, "Column name %q is already used in this table. Choose another name.", col.Name)
+			}
+			return nil, fielderr.New(nameField, "Column name %q is too close to the existing column %q: names must differ by more than upper and lower case.", col.Name, first)
 		}
 		seen[lower] = col.Name
 		typ, err := normalizeColumnType(col.Type)
 		if err != nil {
-			return nil, err
+			return nil, fielderr.At(err, fmt.Sprintf("columns[%d].type", i))
 		}
 		cols = append(cols, ColumnDef{Name: col.Name, Type: typ, Position: i})
 	}

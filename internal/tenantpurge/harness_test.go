@@ -555,6 +555,7 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	seed.executionID = queued.ID
 	env.insertNodeRun(seed)
 	env.insertWait(seed)
+	env.insertPlan(seed)
 
 	if _, _, err := env.workflows.ClaimDelivery(ctx, id, seed.route, "delivery-"+id, seed.executionID, repository.DefaultDeliveryWindow); err != nil {
 		env.t.Fatalf("ClaimDelivery(%s) error = %v", id, err)
@@ -656,6 +657,19 @@ func (env *purgeEnv) insertWait(seed *tenantSeed) {
 	}
 }
 
+// insertPlan writes the plan of a draft run: the row that holds an unsaved
+// workflow document beside the execution it was queued for.
+func (env *purgeEnv) insertPlan(seed *tenantSeed) {
+	env.t.Helper()
+	statement := "INSERT INTO " + env.ident("execution_plans") +
+		" (execution_id, tenant_id, destination_node_id, destination_mode, reuse_execution_id, draft_definition)" +
+		" VALUES (?, ?, ?, ?, ?, ?)"
+	err := env.db.Exec(statement, seed.executionID, seed.id, "", "", "", []byte(`{"name":"draft of `+seed.id+`"}`)).Error
+	if err != nil {
+		env.t.Fatalf("insert the execution plan of %s: %v", seed.id, err)
+	}
+}
+
 // seedVectors writes the catalogue row every dialect carries and one document
 // per document table this server has. A fresh pgvector container has none, so
 // the loop is empty there and the test says so rather than pretending.
@@ -667,6 +681,13 @@ func (env *purgeEnv) seedVectors(seed *tenantSeed) {
 		" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
 	if err := env.db.Exec(statement, "vc-"+seed.id, seed.id, "seed", 384, "cosine", "hnsw", "", now, now).Error; err != nil {
 		env.t.Fatalf("seed the vector collection of %s: %v", seed.id, err)
+	}
+	// The SQLite store's document table ships on both dialects (000035) and
+	// holds plain bytes, so one statement seeds it everywhere.
+	statement = "INSERT INTO " + env.ident("vector_store_documents") +
+		" (tenant_id, collection_id, id, content, metadata, embedding, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+	if err := env.db.Exec(statement, seed.id, "vc-"+seed.id, "vsd-"+seed.id, seed.cell, "{}", []byte{0, 0, 128, 63}, now).Error; err != nil {
+		env.t.Fatalf("seed the stored vector document of %s: %v", seed.id, err)
 	}
 	for _, table := range env.vectorDocs {
 		dimension := strings.TrimPrefix(strings.TrimPrefix(table, env.prefix), "vector_documents_")

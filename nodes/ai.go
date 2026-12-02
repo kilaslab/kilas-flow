@@ -469,7 +469,7 @@ func memoryNode() node.Definition {
 		Type:        MemoryNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Simple Memory",
-		Description: "Keeps a bounded window of conversation history for an AI Agent.",
+		Description: "Lets an AI Agent remember the last few messages of a conversation.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:memory-stick"},
@@ -521,7 +521,7 @@ func httpToolNode() node.Definition {
 	definition := httpRequestNode()
 	definition.Type = HTTPToolNodeType
 	definition.DisplayName = "HTTP Request Tool"
-	definition.Description = "Exposes an HTTP Request to an AI Agent as a callable tool."
+	definition.Description = "Lets an AI Agent call an HTTP API as a tool."
 	definition.Category = "AI"
 	definition.Inputs = nil
 	definition.Outputs = []workflow.Port{{Name: "tool", Kind: workflow.ConnectionTool}}
@@ -1449,6 +1449,11 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		return nil, err
 	}
 	tools := make([]ai.Tool, 0, len(toolDescriptors))
+	// One call log for the node run, whatever the number of items: its size
+	// budget is the run's. Everything it keeps goes through the request's
+	// scrub first, so a key pasted into a prompt or handed to a tool is
+	// withheld before the text is cut to size.
+	calls := ai.NewCallRecorder(request.Scrub)
 
 	for _, descriptor := range toolDescriptors {
 		tool, err := executor.toolFrom(ctx, ir, descriptor, request)
@@ -1456,6 +1461,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			return nil, err
 		}
 		tools = append(tools, tool)
+		calls.SetToolSource(tool.Definition().Name, textValue(descriptor["nodeName"], ""))
 	}
 
 	// The parser slot is capped at one connection like the model and memory
@@ -1534,6 +1540,8 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		// turns makes three requests and each of them gets this long. The run
 		// as a whole stays bounded by the deployment's ceiling.
 		agentRequest.RequestTimeout = model.timeout
+		calls.BeginItem(index)
+		agentRequest.Calls = calls
 
 		events := make([]any, 0, 8)
 		// Cancelled explicitly rather than deferred: this is a loop, and a
@@ -1832,7 +1840,10 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		items = []workflow.Item{{JSON: map[string]any{}}}
 	}
 	out := make([]workflow.Item, 0, len(items))
+	// The node run's call log, as the agent keeps one.
+	calls := ai.NewCallRecorder(request.Scrub)
 	for index, item := range items {
+		calls.BeginItem(index)
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -1863,7 +1874,7 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		// Cancelled explicitly rather than deferred: this is a loop, and a
 		// deferred cancel would hold every item's context alive until the
 		// whole node finished.
-		output, err := executor.completeChainItem(ctx, ir, request, model, modelRequest, parserSchema, parserRetries, hasParser)
+		output, err := executor.completeChainItem(ctx, ir, request, calls, model, modelRequest, parserSchema, parserRetries, hasParser)
 		if err != nil {
 			return nil, err
 		}
@@ -1875,8 +1886,9 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 // completeChainItem runs one item's model call, validating against the
 // parser schema when one is attached. A response that fails validation is
 // retried a bounded number of times with the failure fed back, and then
-// fails carrying both the validation error and the raw text.
-func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflow.IRNode, request engine.Request, model resolvedModel, modelRequest ai.ModelRequest, parserSchema map[string]any, parserRetries int, hasParser bool) (workflow.Item, error) {
+// fails carrying both the validation error and the raw text. calls is the node
+// run's call log; nil keeps none.
+func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflow.IRNode, request engine.Request, calls *ai.CallRecorder, model resolvedModel, modelRequest ai.ModelRequest, parserSchema map[string]any, parserRetries int, hasParser bool) (workflow.Item, error) {
 	messages := modelRequest.Messages
 	var lastErr error
 	attempts := 1
@@ -1886,9 +1898,10 @@ func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflo
 	for attempt := 1; attempt <= attempts; attempt++ {
 		modelRequest.Messages = messages
 		runCtx, cancel := context.WithTimeout(ctx, executor.models.runTimeout())
+		call := calls.StartModel(attempt, model.name, messages)
 		request.Events.Emit(engine.NodeEvent{
 			NodeID: ir.ID, Name: string(ai.EventModelStarted),
-			Detail: eventDetail(ai.Event{Kind: ai.EventModelStarted, Iteration: attempt, Model: model.name}),
+			Detail: eventDetail(ai.Event{Kind: ai.EventModelStarted, Iteration: attempt, Model: model.name, Call: call}),
 		})
 		var response ai.ModelResponse
 		var err error
@@ -1909,14 +1922,14 @@ func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflo
 		if err != nil {
 			request.Events.Emit(engine.NodeEvent{
 				NodeID: ir.ID, Name: string(ai.EventAgentFailed),
-				Detail: eventDetail(ai.Event{Kind: ai.EventAgentFailed, Iteration: attempt, Model: model.name, Error: err.Error()}),
+				Detail: eventDetail(ai.Event{Kind: ai.EventAgentFailed, Iteration: attempt, Model: model.name, Error: err.Error(), Call: calls.FinishModel(call, ai.ModelResponse{}, err)}),
 			})
 			return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		usage := response.Usage
 		request.Events.Emit(engine.NodeEvent{
 			NodeID: ir.ID, Name: string(ai.EventModelCompleted),
-			Detail: eventDetail(ai.Event{Kind: ai.EventModelCompleted, Iteration: attempt, Model: model.name, Usage: &usage}),
+			Detail: eventDetail(ai.Event{Kind: ai.EventModelCompleted, Iteration: attempt, Model: model.name, Usage: &usage, Call: calls.FinishModel(call, response, nil)}),
 		})
 		if !hasParser {
 			// n8n's Basic LLM Chain answers with `text` when no parser is
@@ -2811,7 +2824,7 @@ func workflowToolNode() node.Definition {
 		Type:        WorkflowToolNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Workflow Tool",
-		Description: "Calls another workflow of this tenant as an AI Agent tool.",
+		Description: "Lets an AI Agent run another of your workflows as a tool.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:workflow"},
@@ -3316,7 +3329,7 @@ func outputParserNode() node.Definition {
 		Type:        OutputParserNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Structured Output Parser",
-		Description: "Constrains the final answer to a JSON shape the model fills in.",
+		Description: "Makes the model answer in a JSON shape you define.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:braces"},
@@ -3683,7 +3696,7 @@ func mcpClientToolNode() node.Definition {
 		Type:        MCPClientToolNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "MCP Client Tool",
-		Description: "Exposes tools from a Model Context Protocol server to an AI Agent as callable tools.",
+		Description: "Lets an AI Agent use the tools of an MCP (Model Context Protocol) server.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:wrench"},

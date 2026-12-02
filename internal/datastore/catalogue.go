@@ -228,7 +228,7 @@ func (e *Engine) RenameDatastore(ctx context.Context, tenantID, id, name string)
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return errors.New("datastore: name is required")
+		return errNameRequired()
 	}
 	row, _, err := e.lookup(ctx, tenantID, id)
 	if err != nil {

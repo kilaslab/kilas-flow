@@ -52,7 +52,7 @@ func executeWorkflowNode() node.Definition {
 		Type:        ExecuteWorkflowNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Execute Sub-workflow",
-		Description: "Runs another workflow of this tenant and, optionally, returns its items.",
+		Description: "Runs another of your workflows and, if you want, returns its items.",
 		Category:    "Flow",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:workflow"},

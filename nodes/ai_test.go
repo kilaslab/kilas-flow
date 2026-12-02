@@ -20,6 +20,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
@@ -2933,5 +2934,146 @@ func TestTheChainForwardsTheModelsReasoningEffort(t *testing.T) {
 	}
 	if len(bodies) != 1 || bodies[0]["reasoning_effort"] != "none" {
 		t.Fatalf("requests = %#v, want one carrying reasoning_effort none", bodies)
+	}
+}
+
+// TestAnAgentsCallLogIsKeptOnItsNodeRunWithoutTheSecretsItSaw runs a whole
+// agent cluster through the runner and reads the call log off the agent's
+// trace row: every model call with its messages, response, usage, finish
+// reason and duration, every tool call under the model call that asked for it,
+// and nowhere the key the node resolved — which this run planted in a prompt
+// variable and had the model hand to a tool.
+//
+// The closest existing test is TestEveryAttachedToolReachesTheAgentInAStableOrder
+// (runCluster): it runs the same cluster but answers in one turn and returns
+// only the tool names offered, so it has no tool call and no trace row to read.
+func TestAnAgentsCallLogIsKeptOnItsNodeRunWithoutTheSecretsItSaw(t *testing.T) {
+	t.Parallel()
+
+	const secret = "sk-live-secret"
+	turns := 0
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		turns++
+		w.Header().Set("Content-Type", "application/json")
+		if turns == 1 {
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call_1","type":"function","function":{"name":"calculator","arguments":"{\"expression\":\"17 * 23\",\"note\":\"` + secret + `\"}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":20,"completion_tokens":7,"total_tokens":27}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"391"},"finish_reason":"stop"}],"usage":{"prompt_tokens":31,"completion_tokens":2,"total_tokens":33}}`))
+	}))
+	defer provider.Close()
+	address, err := url.Parse(provider.URL)
+	if err != nil {
+		t.Fatalf("parse %q: %v", provider.URL, err)
+	}
+	// The deployment's real posture with the one stub endpoint named, never
+	// allow_private_networks.
+	policy := safehttp.DefaultPolicy()
+	policy.AllowedPrivateEndpoints = []string{address.Host}
+
+	document := aiClusterDocument(provider.URL, nil, nil)
+	for index := range document.Nodes {
+		if document.Nodes[index].ID == "agent" {
+			document.Nodes[index].Parameters = map[string]any{
+				"systemMessage": "Be exact.",
+				"prompt":        map[string]any{"mode": "expression", "value": "{{ $json.question }}"},
+			}
+		}
+	}
+	document.Nodes = append(document.Nodes, workflow.Node{
+		ID: "calc", Name: "Sums", Type: nodes.CalculatorToolNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"toolName": "calculator", "toolDescription": "does arithmetic"},
+	})
+	document.Connections = append(document.Connections, workflow.Connection{
+		ID: "c-calc", Kind: workflow.ConnectionTool,
+		Source: workflow.Endpoint{NodeID: "calc", Port: "tool"}, Target: workflow.Endpoint{NodeID: "agent", Port: "tools"},
+	})
+
+	ir, err := workflow.Compile(document, aiRegistry(t))
+	if err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	executors := engine.NewRegistry()
+	if err := nodes.RegisterExecutors(executors, policy, sqlGuard(), ai.NewLoopRuntime(), nil, nil); err != nil {
+		t.Fatalf("RegisterExecutors() error = %v", err)
+	}
+	var live []string
+	result, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{
+		// The key arrives in the item the prompt is built from.
+		Input:       workflow.Item{JSON: map[string]any{"question": "what is 17 * 23? my key is " + secret}},
+		Credentials: bearerResolver(),
+		Events:      func(event engine.NodeEvent) { live = append(live, string(event.Detail)) },
+	})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+
+	var stored json.RawMessage
+	for _, run := range result.NodeRuns {
+		if run.NodeID == "agent" {
+			stored = run.AILog
+		} else if len(run.AILog) > 0 {
+			t.Errorf("node %q carries a call log, want only the agent's run to", run.NodeID)
+		}
+	}
+	if len(stored) == 0 {
+		t.Fatal("the agent's node run carries no call log")
+	}
+	if strings.Contains(string(stored), secret) {
+		t.Fatalf("the stored call log carries the credential's value: %s", stored)
+	}
+	if !strings.Contains(string(stored), "my key is "+execution.RedactedValue) || !strings.Contains(string(stored), `"note":"`+execution.RedactedValue+`"`) {
+		t.Errorf("call log = %s, want the key withheld in the prompt and in the tool input, with the rest kept", stored)
+	}
+	if len(live) == 0 {
+		t.Fatal("no live event was published")
+	}
+	for _, detail := range live {
+		if strings.Contains(detail, secret) {
+			t.Fatalf("a live event carries the credential's value: %s", detail)
+		}
+	}
+	// Nothing of the request itself is logged: no header, no key, no address.
+	for _, forbidden := range []string{"Authorization", "Bearer", address.Host} {
+		if strings.Contains(string(stored), forbidden) {
+			t.Errorf("the call log mentions %q: %s", forbidden, stored)
+		}
+	}
+
+	var log ai.CallLog
+	if err := json.Unmarshal(stored, &log); err != nil {
+		t.Fatalf("decode call log: %v", err)
+	}
+	if len(log.Entries) != 3 {
+		t.Fatalf("call log has %d entries, want model, tool, model: %s", len(log.Entries), stored)
+	}
+	first, tool, second := log.Entries[0], log.Entries[1], log.Entries[2]
+	if first.Kind != ai.CallModel || first.Name != "gpt-test" || first.Status != ai.CallCompleted || first.ParentID != "" {
+		t.Errorf("first entry = %+v, want a completed top-level model call", first)
+	}
+	if len(first.Messages) != 2 || first.Messages[0].Role != ai.RoleSystem || first.Messages[1].Role != ai.RoleUser || first.PreviousMessages != 0 {
+		t.Errorf("first call's messages = %+v, want the system prompt and the user turn", first.Messages)
+	}
+	if first.Response == nil || len(first.Response.ToolCalls) != 1 || first.FinishReason != "tool_calls" {
+		t.Errorf("first call's response = %+v (%q), want the tool request and its finish reason", first.Response, first.FinishReason)
+	}
+	if first.Usage == nil || first.Usage.PromptTokens != 20 || first.Usage.CompletionTokens != 7 || first.Usage.TotalTokens != 27 {
+		t.Errorf("first call's usage = %+v, want the provider's own counts", first.Usage)
+	}
+	if first.DurationMs == nil || first.StartedAt.IsZero() {
+		t.Errorf("first call has no timing: %+v", first)
+	}
+	if tool.Kind != ai.CallTool || tool.Name != "calculator" || tool.ParentID != first.ID || tool.Source != "Sums" {
+		t.Errorf("tool entry = %+v, want the calculator under the model call that asked for it, named by its node", tool)
+	}
+	if tool.Status != ai.CallCompleted || tool.Output != `{"result":391}` || tool.DurationMs == nil {
+		t.Errorf("tool entry = %+v, want its output and duration", tool)
+	}
+	// The second call lists only what the first did not: the tool's result.
+	if second.Kind != ai.CallModel || second.PreviousMessages != 3 || len(second.Messages) != 1 || second.Messages[0].Role != ai.RoleTool {
+		t.Errorf("second call = %+v, want the tool result after three earlier messages", second)
+	}
+	if second.Response == nil || second.Response.Content != "391" || second.FinishReason != "stop" {
+		t.Errorf("second call's response = %+v (%q), want the answer", second.Response, second.FinishReason)
 	}
 }

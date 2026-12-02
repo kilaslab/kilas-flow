@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { clampMenuPosition, isContextMenuKey, menuTargetIDs, nextMenuIndex, nodeMenuItems, nodeMenuLabel, type NodeMenuTarget } from './node-menu';
 
 function target(id: string, extra: Partial<NodeMenuTarget> = {}): NodeMenuTarget {
-	return { id, annotation: false, disabled: false, ...extra };
+	return { id, annotation: false, disabled: false, pinned: false, ...extra };
 }
 
 const actions = (targets: NodeMenuTarget[], locked = false) => nodeMenuItems(targets, locked).map((item) => item.action);
@@ -40,8 +40,28 @@ describe('menuTargetIDs', () => {
 });
 
 describe('nodeMenuItems', () => {
-	it('offers open, rename, duplicate, disable, copy and delete for one node, in that order', () => {
-		expect(actions([target('a')])).toEqual(['open', 'rename', 'duplicate', 'toggle-disabled', 'copy', 'delete']);
+	it('offers open, rename, duplicate, disable, pin, edit pinned data, copy and delete for one node, in that order', () => {
+		expect(actions([target('a')])).toEqual(['open', 'rename', 'duplicate', 'toggle-disabled', 'toggle-pinned', 'edit-pinned', 'copy', 'delete']);
+	});
+
+	// FEAT-70j6dn: the step runs name one step, and only where the canvas can run.
+	it('offers the two step runs for one step on a canvas that can run', () => {
+		const runnable = (targets: NodeMenuTarget[], locked = false) => nodeMenuItems(targets, locked, true).map((item) => item.action);
+		expect(runnable([target('a')])).toEqual(['open', 'rename', 'duplicate', 'toggle-disabled', 'toggle-pinned', 'edit-pinned', 'run-step', 'run-previous', 'copy', 'delete']);
+		// A read-only session that may run still gets them; a selection and a sticky note do not.
+		expect(runnable([target('a')], true)).toEqual(['open', 'run-step', 'run-previous', 'copy']);
+		expect(runnable([target('a'), target('b')])).not.toContain('run-step');
+		expect(runnable([target('s', { annotation: true })])).not.toContain('run-step');
+	});
+
+	it('labels the pin for what it will do, by the P key’s rule', () => {
+		const label = (targets: NodeMenuTarget[]) => nodeMenuItems(targets, false).find((item) => item.action === 'toggle-pinned')?.label;
+		expect(label([target('a')])).toBe('Pin data');
+		expect(label([target('a', { pinned: true })])).toBe('Unpin data');
+		// Unpin only when every node is already pinned; a sticky note does not count.
+		expect(label([target('a', { pinned: true }), target('b')])).toBe('Pin data');
+		expect(label([target('a', { pinned: true }), target('b', { pinned: true })])).toBe('Unpin data');
+		expect(label([target('s', { annotation: true }), target('a', { pinned: true })])).toBe('Unpin data');
 	});
 
 	it('labels the toggle for what it will do', () => {
@@ -54,10 +74,10 @@ describe('nodeMenuItems', () => {
 	});
 
 	it('leaves out open and rename for several nodes, which name no single one', () => {
-		expect(actions([target('a'), target('b')])).toEqual(['duplicate', 'toggle-disabled', 'copy', 'delete']);
+		expect(actions([target('a'), target('b')])).toEqual(['duplicate', 'toggle-disabled', 'toggle-pinned', 'copy', 'delete']);
 	});
 
-	it('leaves out the toggle for a sticky note, which takes no part in a run', () => {
+	it('leaves out the toggles for a sticky note, which takes no part in a run', () => {
 		expect(actions([target('s', { annotation: true })])).toEqual(['open', 'rename', 'duplicate', 'copy', 'delete']);
 	});
 
@@ -85,7 +105,7 @@ describe('nodeMenuItems', () => {
 
 	it('carries the shortcut that does the same, which the editor already binds', () => {
 		const keys = Object.fromEntries(nodeMenuItems([target('a')], false).map((item) => [item.action, item.keys]));
-		expect(keys).toEqual({ open: 'Enter', rename: 'F2', duplicate: 'Mod+D', 'toggle-disabled': 'D', copy: 'Mod+C', delete: 'Del' });
+		expect(keys).toEqual({ open: 'Enter', rename: 'F2', duplicate: 'Mod+D', 'toggle-disabled': 'D', 'toggle-pinned': 'P', copy: 'Mod+C', delete: 'Del' });
 	});
 });
 

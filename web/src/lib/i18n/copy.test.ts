@@ -78,7 +78,10 @@ const ALLOWED_TEXT: Record<string, string> = {
  * Only the quoted-literal scan skips these. A text node still has to come from
  * the catalog, which is the check that matters for the acceptance criterion.
  */
-const ECHO_EXEMPT: Record<string, true> = { input: true, type: true };
+// `value` joins them for the same reason from the other side: the catalog
+// holds it as the label of a key/value row, and the variables form names the
+// request field it maps server refusals to, `body.value`, by that same word.
+const ECHO_EXEMPT: Record<string, true> = { input: true, type: true, value: true };
 
 /** Every .svelte file the guard reads, as a path relative to web/. */
 function guardedFiles(): string[] {

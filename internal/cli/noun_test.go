@@ -98,19 +98,23 @@ func TestTheUsageLineNamesPositionalArguments(t *testing.T) {
 // The two transport failures a caller can fix from the command line name the
 // fix; any other keeps the transport's own text.
 func TestNetworkErrorsNameTheNextStep(t *testing.T) {
-	refused := networkError("dial tcp 127.0.0.1:8080: connect: connection refused",
-		&net.OpError{Op: "dial", Err: syscall.ECONNREFUSED})
-	if !strings.Contains(refused.Message, "kilasflow serve") || !strings.Contains(refused.Message, envURLVar) {
-		t.Errorf("refused message = %q, want it to name `kilasflow serve` and %s", refused.Message, envURLVar)
+	// The reported line is the transport's text and then the next step.
+	reported := func(failure *ExitError) string { return messageWithNext(failure, Verb{Path: "workflow list"}) }
+
+	refused := reported(networkError("dial tcp 127.0.0.1:8080: connect: connection refused",
+		&net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}))
+	if !strings.Contains(refused, "kilasflow serve") || !strings.Contains(refused, envURLVar) {
+		t.Errorf("refused message = %q, want it to name `kilasflow serve` and %s", refused, envURLVar)
 	}
 
-	unresolved := networkError("lookup nowhere.invalid: no such host", &net.DNSError{Name: "nowhere.invalid", Err: "no such host"})
-	if !strings.Contains(unresolved.Message, "does not resolve") {
-		t.Errorf("DNS message = %q, want it to say the host does not resolve", unresolved.Message)
+	unresolved := reported(networkError("lookup nowhere.invalid: no such host", &net.DNSError{Name: "nowhere.invalid", Err: "no such host"}))
+	if !strings.Contains(unresolved, "does not resolve") {
+		t.Errorf("DNS message = %q, want it to say the host does not resolve", unresolved)
 	}
 
-	other := networkError("tls: handshake failure", errors.New("tls: handshake failure"))
-	if other.Message != "tls: handshake failure" {
-		t.Errorf("other message = %q, want the transport text unchanged", other.Message)
+	// Any other transport failure keeps its text and gets the code's own step.
+	other := reported(networkError("tls: handshake failure", errors.New("tls: handshake failure")))
+	if !strings.HasPrefix(other, "tls: handshake failure; ") || !strings.Contains(other, "`kilasflow ready`") {
+		t.Errorf("other message = %q, want the transport text and then `kilasflow ready`", other)
 	}
 }

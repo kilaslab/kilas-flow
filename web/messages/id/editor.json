@@ -9,7 +9,7 @@
 	"editor_saving": "Menyimpan…",
 	"editor_running": "Menjalankan…",
 	"editor_execute": "Jalankan",
-	"editor_open_executions": "Buka eksekusi",
+	"editor_open_executions": "Buka eksekusi workflow ini",
 	"editor_history": "Riwayat",
 	"editor_keyboard_shortcuts": "Pintasan papan tik",
 	"editor_delete_connection": "Hapus sambungan",
@@ -18,7 +18,7 @@
 	"editor_state_unsaved": "Perubahan belum disimpan",
 	"editor_state_saved": "Semua perubahan tersimpan",
 	"editor_state_previewing": "Pratinjau revisi {revision}",
-	"editor_save_first_hint": "Simpan perubahan Anda sebelum menjalankan atau mengaktifkan alur kerja ini.",
+	"editor_save_first_hint": "Simpan perubahan Anda sebelum mengaktifkan alur kerja ini.",
 	"editor_conflict_notice": "Alur kerja ini berubah di tempat lain saat Anda mengedit.",
 	"editor_save_mine_anyway": "Tetap simpan milik saya",
 	"editor_save_failed": "Gagal menyimpan: {error}",
@@ -84,6 +84,7 @@
 		}
 	],
 	"editor_renamed_taken": "Diganti nama menjadi “{name}” — nama itu sudah dipakai.",
+	"editor_reconnected": "{source} disambungkan kembali ke {target}.",
 	"editor_connections_removed": [
 		{
 			"declarations": [
@@ -102,7 +103,6 @@
 	"editor_add_first_step": "Tambah langkah alur kerja pertama",
 	"editor_empty_title": "Mulai dengan pemicu",
 	"editor_empty_body": "Pilih apa yang memulai alur kerja ini, lalu tambahkan langkah yang dijalankannya.",
-	"editor_save_to_execute": "Simpan untuk menjalankan",
 	"editor_execute_workflow": "Jalankan alur kerja",
 	"editor_chat": "Chat",
 	"editor_chat_open": "Buka chat",
@@ -206,5 +206,25 @@
 	"editor_settings_timezone_default": "Bawaan server",
 	"editor_settings_timezone_hint": "Zona yang dipakai jadwal dan node tanggal bila tidak menyebutkan zona sendiri.",
 	"editor_settings_apply": "Terapkan",
-	"editor_settings_unexpected_list": "Server mengembalikan daftar alur kerja yang tidak terduga."
+	"editor_settings_unexpected_list": "Server mengembalikan daftar alur kerja yang tidak terduga.",
+	"editor_run_blocked_more": "{count} lagi di daftar di bawah bilah alat",
+	"editor_last_run": "Proses terakhir",
+	"editor_last_run_aria": "Proses terakhir {name}",
+	"editor_pinned_title": "Data sematan {name}",
+	"editor_pinned_description": "Eksekusi manual memakai item ini sebagai keluaran node ini alih-alih mengeksekusinya. Eksekusi produksi (webhook, jadwal, event, sub-alur kerja) mengabaikan data sematan dan mengeksekusi node.",
+	"editor_pinned_label": "Item (JSON)",
+	"editor_pinned_hint": "Array JSON berisi objek, satu per item. Maksimal {limit}.",
+	"editor_pinned_no_output": "Node ini belum punya keluaran dari eksekusi. Masukkan item yang harus dikeluarkannya.",
+	"editor_pinned_binary_output": "Keluaran terakhir node ini membawa data biner, yang tidak bisa disematkan. Masukkan item yang harus dikeluarkannya.",
+	"editor_pinned_large_output": "Keluaran terakhir node ini lebih besar dari {limit}, batas data yang bisa disematkan. Masukkan kumpulan item yang lebih kecil.",
+	"editor_pinned_save": "Sematkan data",
+	"editor_pinned_unpin": "Lepas sematan",
+	"editor_pinned_error_empty": "Masukkan array JSON berisi item. Ketik [] untuk menyematkan keluaran kosong.",
+	"editor_pinned_error_syntax": "Ini bukan JSON yang valid: {detail}",
+	"editor_pinned_error_shape": "Data sematan harus berupa array JSON berisi objek, atau satu objek.",
+	"editor_pinned_error_item": "Item {index} bukan objek. Setiap item harus berupa objek JSON.",
+	"editor_pinned_error_binary": "Item {index} membawa data biner, yang tidak bisa disematkan. Hapus field binary-nya.",
+	"editor_pinned_error_size": "Ukurannya {size}. Data sematan satu node maksimal {limit}.",
+	"editor_pinned_skipped": "{count} node terpilih belum punya keluaran eksekusi untuk disematkan. Jalankan alur kerja dulu, atau sematkan satu node saja untuk memasukkan datanya.",
+	"editor_run_unsaved_hint": "Menjalankan kanvas apa adanya, termasuk perubahan yang belum disimpan, tanpa menyimpannya."
 }

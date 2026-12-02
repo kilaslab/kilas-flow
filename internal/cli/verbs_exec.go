@@ -25,7 +25,7 @@ func execVerbs() []Verb {
 			Path:      "exec list",
 			Example:   `kilasflow exec list --workflow "$WORKFLOW_ID" --status failed --limit 10`,
 			Operation: "list-executions",
-			Summary:   "list executions, newest first (`--workflow`, `--status`, `--trigger`, `--limit`, `--cursor`)",
+			Summary:   "list executions, newest first (`--workflow`, `--status`, `--trigger`, `--started-after`, `--started-before`, `--limit`, `--cursor`)",
 			Flags:     registerExecListFlags,
 			Run:       runExecList,
 			Human:     humanResourceList("id", "status", "workflowId", "startedAt", "durationMs"),
@@ -52,10 +52,22 @@ func execVerbs() []Verb {
 			Path:      "exec retry",
 			Example:   `kilasflow exec retry "$EXECUTION_ID" --quiet`,
 			Operation: "retry-execution",
-			Summary:   "start a fresh execution of the same workflow, input and trigger as one that finished",
+			Summary:   "start a fresh execution of the same workflow, input and trigger as one that finished (`--current-revision` runs the workflow's newest revision)",
 			Args:      []Arg{arg("execution id")},
+			Flags:     registerExecRetryFlags,
 			Run:       runExecRetry,
 			Human:     humanExecution,
+		},
+		{
+			Path:      "exec delete",
+			Example:   `kilasflow exec delete "$EXECUTION_ID" --yes`,
+			Operation: "delete-execution",
+			Summary:   "delete a finished execution with its trace and stored payloads (guarded)",
+			Args:      []Arg{arg("execution id")},
+			Guarded:   true,
+			Refusal:   "deletes an execution and its trace for good",
+			Run:       runExecDelete,
+			Human:     humanDeletion,
 		},
 		{
 			Path:      "exec trace",
@@ -84,8 +96,13 @@ type execListFlags struct {
 	workflow string
 	statuses stringListFlag
 	trigger  string
-	limit    int
-	cursor   string
+	// startedAfter and startedBefore are RFC 3339 times, passed through as
+	// written: the server parses them and names the flag's query parameter in
+	// its refusal.
+	startedAfter  string
+	startedBefore string
+	limit         int
+	cursor        string
 }
 
 // registerExecListFlags attaches the listing's filters.
@@ -94,6 +111,8 @@ func registerExecListFlags(fs *flag.FlagSet) any {
 	fs.StringVar(&flags.workflow, "workflow", "", "only executions of this workflow")
 	fs.Var(&flags.statuses, "status", "only executions in this status (repeatable)")
 	fs.StringVar(&flags.trigger, "trigger", "", "only executions started by this trigger")
+	fs.StringVar(&flags.startedAfter, "started-after", "", "only executions that started at or after this RFC 3339 time")
+	fs.StringVar(&flags.startedBefore, "started-before", "", "only executions that started before this RFC 3339 time")
 	fs.IntVar(&flags.limit, "limit", 0, "maximum executions to return (server default when 0)")
 	fs.StringVar(&flags.cursor, "cursor", "", "opaque cursor from a previous page")
 
@@ -112,6 +131,12 @@ func (f *execListFlags) query() url.Values {
 	if strings.TrimSpace(f.trigger) != "" {
 		query.Set("trigger", f.trigger)
 	}
+	if strings.TrimSpace(f.startedAfter) != "" {
+		query.Set("startedAfter", strings.TrimSpace(f.startedAfter))
+	}
+	if strings.TrimSpace(f.startedBefore) != "" {
+		query.Set("startedBefore", strings.TrimSpace(f.startedBefore))
+	}
 	if f.limit > 0 {
 		query.Set("limit", strconv.Itoa(f.limit))
 	}
@@ -120,6 +145,19 @@ func (f *execListFlags) query() url.Values {
 	}
 
 	return query
+}
+
+// execRetryFlags choose which revision a retry runs.
+type execRetryFlags struct {
+	currentRevision bool
+}
+
+// registerExecRetryFlags attaches --current-revision.
+func registerExecRetryFlags(fs *flag.FlagSet) any {
+	flags := &execRetryFlags{}
+	fs.BoolVar(&flags.currentRevision, "current-revision", false, "run the workflow's newest revision instead of the one the execution ran")
+
+	return flags
 }
 
 // streamFlags are what both streaming verbs take.
@@ -205,10 +243,20 @@ func runExecRetry(ctx *Context, args []string) error {
 		return err
 	}
 
-	// No body: the operation reads the workflow, the input and the trigger from
-	// the execution it copies, and anything sent here would be ignored.
+	flags, ok := ctx.VerbFlags.(*execRetryFlags)
+	if !ok {
+		return usageError("the exec retry verb was registered without its flags")
+	}
+
+	// No body by default: the operation reads the workflow, the input and the
+	// trigger from the execution it copies. The one thing a caller chooses is
+	// the revision, and only that choice is sent.
+	var body []byte
+	if flags.currentRevision {
+		body = []byte(`{"useCurrentRevision":true}`)
+	}
 	resp, err := ctx.Client.Do(ctx.Ctx, http.MethodPost,
-		apiPath("/executions/"+url.PathEscape(id)+"/retry"), nil, nil, nil)
+		apiPath("/executions/"+url.PathEscape(id)+"/retry"), nil, nil, body)
 	if err != nil {
 		return err
 	}
@@ -222,6 +270,20 @@ func runExecRetry(ctx *Context, args []string) error {
 	}
 
 	return nil
+}
+
+// runExecDelete removes one finished execution.
+//
+// It is a guarded verb: the trace and the payloads the run stored are gone for
+// good, and nothing reads them back. The server refuses a run that has not
+// finished with 409 — cancel it first — and refuses every scoped token.
+func runExecDelete(ctx *Context, args []string) error {
+	id, err := requireOneID(args, "execution id")
+	if err != nil {
+		return err
+	}
+
+	return ctx.deleteResource("/executions/"+url.PathEscape(id), id)
 }
 
 // tracePayload is one collected trace.
@@ -338,7 +400,8 @@ func runExecTail(ctx *Context, args []string) error {
 		return &ExitError{
 			Code:    ExitNotReady,
 			ErrCode: "timeout",
-			Message: "execution " + id + " had not finished within " + deadline.String() + "; tail it again to keep watching",
+			Message: "execution " + id + " had not finished within " + deadline.String(),
+			Next:    "tail it again to keep watching: `kilasflow exec tail " + id + "`",
 		}
 	default:
 		// The server closed the feed without an outcome: the run is not over,
@@ -346,7 +409,8 @@ func runExecTail(ctx *Context, args []string) error {
 		return &ExitError{
 			Code:    ExitNotReady,
 			ErrCode: "stream_closed",
-			Message: "the event feed for execution " + id + " closed before the run finished; tail it again to keep watching",
+			Message: "the event feed for execution " + id + " closed before the run finished",
+			Next:    "tail it again to keep watching: `kilasflow exec tail " + id + "`",
 		}
 	}
 }
@@ -386,11 +450,16 @@ func writeStreamEvent(w io.Writer, event streamEvent, jsonMode bool) error {
 }
 
 // humanEventLine renders one event for a terminal: its name, the node it
-// belongs to when it has one, and the status it reports.
+// belongs to when it has one, the status it reports, and, for the event that
+// ends a failed run, why it failed.
+//
+// Only execution.failed carries a reason: its data is the run's error, where a
+// node.failed event's data is the node's output.
 func humanEventLine(event streamEvent) string {
 	var payload struct {
-		NodeID string `json:"nodeId"`
-		Status string `json:"status"`
+		NodeID string          `json:"nodeId"`
+		Status string          `json:"status"`
+		Data   json.RawMessage `json:"data"`
 	}
 	_ = json.Unmarshal(event.Data, &payload)
 
@@ -401,13 +470,100 @@ func humanEventLine(event streamEvent) string {
 	if payload.Status != "" {
 		line += " status=" + payload.Status
 	}
+	if event.Name == executionFailedEvent {
+		if reason := errorMessage(payload.Data); reason != "" {
+			line += " error=" + strconv.Quote(reason)
+		}
+	}
 
 	return line
 }
 
+// executionFailedEvent is the event that ends a failed run.
+const executionFailedEvent = "execution.failed"
+
+// executionRecord is the part of an execution the human views and the
+// execution_failed message read.
+type executionRecord struct {
+	ID         string          `json:"id"`
+	WorkflowID string          `json:"workflowId"`
+	Status     string          `json:"status"`
+	Trigger    string          `json:"trigger"`
+	StartedAt  string          `json:"startedAt"`
+	CreatedAt  string          `json:"createdAt"`
+	FinishedAt string          `json:"finishedAt"`
+	DurationMs *int64          `json:"durationMs"`
+	Error      json.RawMessage `json:"error"`
+	NodeRuns   []nodeRunRecord `json:"nodeRuns"`
+}
+
+// nodeRunRecord is one node run of an execution's trace.
+type nodeRunRecord struct {
+	NodeID     string          `json:"nodeId"`
+	Attempt    int             `json:"attempt"`
+	RunIndex   int             `json:"runIndex"`
+	Status     string          `json:"status"`
+	Error      json.RawMessage `json:"error"`
+	StartedAt  string          `json:"startedAt"`
+	FinishedAt string          `json:"finishedAt"`
+}
+
+// failure is why a run ended badly: the first node run that failed and what it
+// said. A run that failed with no failed node run (one refused before it
+// reached the graph) answers with the record's own error and no node.
+func (record executionRecord) failure() (nodeID, reason string) {
+	for _, run := range record.NodeRuns {
+		if run.Status == "failed" {
+			return run.NodeID, errorMessage(run.Error)
+		}
+	}
+
+	return "", errorMessage(record.Error)
+}
+
+// errorMessage reads the sentence out of a stored error, which the engine
+// writes as {"code","message"}. Any other shape is shown as it is rather than
+// dropped, because a reason in an unexpected shape is still the reason.
+func errorMessage(raw json.RawMessage) string {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return ""
+	}
+
+	var structured struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(raw, &structured) == nil && structured.Message != "" {
+		return structured.Message
+	}
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return text
+	}
+
+	return trimmed
+}
+
+// elapsed renders the time between two RFC 3339 instants, or "-" when either
+// is absent or unreadable: a run that has not finished has no duration yet.
+func elapsed(startedAt, finishedAt string) string {
+	started, err := time.Parse(time.RFC3339Nano, startedAt)
+	if err != nil {
+		return "-"
+	}
+	finished, err := time.Parse(time.RFC3339Nano, finishedAt)
+	if err != nil {
+		return "-"
+	}
+
+	return strconv.FormatInt(finished.Sub(started).Milliseconds(), 10) + "ms"
+}
+
 // humanExecution prints an execution as the lines a person needs to decide what
 // to do next. It renders both shapes the run and exec verbs return: the request
-// the server accepted, and the record of a run that finished.
+// the server accepted, and the record of a run that finished. A record that
+// carries an error says so and names the node that failed, and one that carries
+// node runs lists them with how long each took.
 func humanExecution(w io.Writer, data any) {
 	raw, ok := data.(json.RawMessage)
 	if !ok {
@@ -416,24 +572,16 @@ func humanExecution(w io.Writer, data any) {
 		return
 	}
 
-	var record struct {
-		ID                string `json:"id"`
-		WorkflowID        string `json:"workflowId"`
-		Status            string `json:"status"`
-		Trigger           string `json:"trigger"`
-		StartedAt         string `json:"startedAt"`
-		CreatedAt         string `json:"createdAt"`
-		FinishedAt        string `json:"finishedAt"`
-		DurationMs        *int64 `json:"durationMs"`
-		ParentExecutionID string `json:"parentExecutionId"`
-	}
+	var record executionRecord
 	if err := json.Unmarshal(raw, &record); err != nil {
 		printJSONValue(w, raw)
 
 		return
 	}
 
-	duration := "-"
+	// The record of one execution carries its two instants and no duration;
+	// a summary carries the duration. Either way the line is filled.
+	duration := elapsed(record.StartedAt, record.FinishedAt)
 	if record.DurationMs != nil {
 		duration = strconv.FormatInt(*record.DurationMs, 10) + "ms"
 	}
@@ -445,7 +593,7 @@ func humanExecution(w io.Writer, data any) {
 		started = record.CreatedAt
 	}
 
-	printKV(w, [][2]string{
+	pairs := [][2]string{
 		{"id", record.ID},
 		{"workflow", record.WorkflowID},
 		{"status", record.Status},
@@ -453,7 +601,32 @@ func humanExecution(w io.Writer, data any) {
 		{"started", started},
 		{"finished", record.FinishedAt},
 		{"duration", duration},
-	})
+	}
+	if reason := errorMessage(record.Error); reason != "" {
+		pairs = append(pairs, [2]string{"error", reason})
+	}
+	if nodeID, reason := record.failure(); nodeID != "" {
+		pairs = append(pairs, [2]string{"failed node", nodeID + ": " + reason})
+	}
+	printKV(w, pairs)
+
+	if len(record.NodeRuns) == 0 {
+		return
+	}
+
+	rows := make([][]string, 0, len(record.NodeRuns))
+	for _, run := range record.NodeRuns {
+		rows = append(rows, []string{
+			run.NodeID,
+			strconv.Itoa(run.RunIndex),
+			strconv.Itoa(run.Attempt),
+			run.Status,
+			elapsed(run.StartedAt, run.FinishedAt),
+			errorMessage(run.Error),
+		})
+	}
+	fmt.Fprintln(w)
+	printTable(w, []string{"node", "run", "attempt", "status", "duration", "error"}, rows)
 }
 
 // humanTrace prints a collected trace as one line per event.
@@ -465,8 +638,13 @@ func humanTrace(w io.Writer, data any) {
 		return
 	}
 
+	failed := false
 	for _, event := range payload.Events {
 		fmt.Fprintln(w, humanEventLine(event))
+		failed = failed || event.Name == executionFailedEvent
+	}
+	if failed {
+		fmt.Fprintf(w, "the run failed; `kilasflow exec get %s` shows each node run and its error\n", payload.ExecutionID)
 	}
 	if payload.Truncated {
 		fmt.Fprintln(w, "some events were not delivered; `exec get` has the complete node runs")

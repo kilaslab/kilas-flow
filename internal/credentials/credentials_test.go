@@ -3,6 +3,7 @@ package credentials_test
 import (
 	"bytes"
 	"errors"
+	"github.com/kilaslab/kilas-flow/internal/fielderr"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"net/http"
 	"net/http/httptest"
@@ -124,6 +125,64 @@ func TestTypesDescribeTheirFieldsForAGenericEditor(t *testing.T) {
 	if _, found := credentials.Lookup("nope"); found {
 		t.Error("an unknown credential type resolved")
 	}
+
+	// FEAT-wcr6en: each field names the control it is edited with, and an
+	// options field lists its choices, its own default among them.
+	for id, kinds := range map[string]map[string]credentials.FieldKind{
+		"httpBasicAuth":  {"user": credentials.FieldKindString, "password": credentials.FieldKindString},
+		"httpCustomAuth": {"json": credentials.FieldKindJSON},
+		"jwtAuth": {
+			"keyType": credentials.FieldKindOptions, "algorithm": credentials.FieldKindOptions,
+			"publicKey": credentials.FieldKindMultiline, "secret": credentials.FieldKindString,
+		},
+		"postgres": {"port": credentials.FieldKindNumber, "sslMode": credentials.FieldKindOptions, "host": credentials.FieldKindString},
+		"mysql":    {"port": credentials.FieldKindNumber, "tls": credentials.FieldKindOptions},
+		"smtp":     {"port": credentials.FieldKindNumber, "secure": credentials.FieldKindBoolean, "disableStartTls": credentials.FieldKindBoolean},
+		"imap":     {"port": credentials.FieldKindNumber, "secure": credentials.FieldKindBoolean, "allowUnauthorizedCerts": credentials.FieldKindBoolean},
+		"redis": {
+			"port": credentials.FieldKindNumber, "database": credentials.FieldKindNumber,
+			"ssl": credentials.FieldKindBoolean, "disableTlsVerification": credentials.FieldKindBoolean,
+		},
+	} {
+		definition, _ := credentials.Lookup(id)
+		seen := map[string]bool{}
+		for _, field := range definition.Fields {
+			want, pinned := kinds[field.Key]
+			if !pinned {
+				continue
+			}
+			seen[field.Key] = true
+			if field.Kind != want {
+				t.Errorf("%s %s kind = %q, want %q", id, field.Key, field.Kind, want)
+			}
+			if field.Kind != credentials.FieldKindOptions {
+				if len(field.Options) != 0 {
+					t.Errorf("%s %s lists options without being an options field", id, field.Key)
+				}
+				continue
+			}
+			offered := false
+			for _, option := range field.Options {
+				offered = offered || option.Value == field.Default
+			}
+			if !offered {
+				t.Errorf("%s %s options %v do not offer its default %q", id, field.Key, field.Options, field.Default)
+			}
+		}
+		for key := range kinds {
+			if !seen[key] {
+				t.Errorf("%s has no %s field", id, key)
+			}
+		}
+	}
+	// No field is left without a kind, a pack's or a built-in's.
+	for _, definition := range credentials.List() {
+		for _, field := range definition.Fields {
+			if field.Kind == "" {
+				t.Errorf("%s %s has no kind", definition.ID, field.Key)
+			}
+		}
+	}
 }
 
 func TestValidateRejectsMissingRequiredFieldsAndUnknownKeys(t *testing.T) {
@@ -140,6 +199,28 @@ func TestValidateRejectsMissingRequiredFieldsAndUnknownKeys(t *testing.T) {
 	}
 	if err := credentials.Validate("httpBasicAuth", map[string]string{"user": "ada", "password": "x"}); err != nil {
 		t.Errorf("a complete basic-auth credential was rejected: %v", err)
+	}
+
+	// FEAT-tjcr13: each refusal says which request field it is about and
+	// names it by its label. `credential field "name" is required` was read
+	// as the credential's own Name by people who had filled that in.
+	for name, testCase := range map[string]struct {
+		typeID  string
+		fields  map[string]string
+		field   string
+		message string
+	}{
+		"required": {"httpHeaderAuth", map[string]string{"value": "v"}, "fields.name", "Header name is required."},
+		"blank":    {"httpHeaderAuth", map[string]string{"name": "  ", "value": "v"}, "fields.name", "Header name is required."},
+		"unknown":  {"httpBasicAuth", map[string]string{"user": "ada", "password": "x", "extra": "y"}, "fields.extra", `HTTP Basic Auth has no field "extra".`},
+		"type":     {"nope", map[string]string{}, "type", `Credential type "nope" is not supported.`},
+	} {
+		var located *fielderr.Error
+		if err := credentials.Validate(testCase.typeID, testCase.fields); !errors.As(err, &located) {
+			t.Errorf("%s: Validate() error = %v, want a located refusal", name, err)
+		} else if located.Field != testCase.field || located.Message != testCase.message {
+			t.Errorf("%s: refusal = %q at %q, want %q at %q", name, located.Message, located.Field, testCase.message, testCase.field)
+		}
 	}
 }
 
@@ -268,6 +349,54 @@ func TestRedactedRemovesEverySecretFieldValue(t *testing.T) {
 	}
 	if fields["password"] == "" {
 		t.Error("a set secret must still be reported as set")
+	}
+
+	// FEAT-fqmh01: an optional secret the payload does not hold is not set, so
+	// it reads as empty instead of as stored, absent and empty alike.
+	google := credentials.Redacted(credentials.GoogleDriveOAuthType, map[string]string{
+		"clientId": "tenant-cid", "clientSecret": "tenant-csec", "refresh_token": "",
+	})
+	if google["clientSecret"] != credentials.RedactedValue {
+		t.Errorf("clientSecret = %q, want the mask for a secret that is set", google["clientSecret"])
+	}
+	for _, key := range []string{"access_token", "refresh_token"} {
+		if value, present := google[key]; !present || value != "" {
+			t.Errorf("%s = %q (present %v), want empty for a secret that was never set", key, value, present)
+		}
+	}
+	// A required secret is always set on a stored credential.
+	if basic := credentials.Redacted("httpBasicAuth", map[string]string{"user": "ada"}); basic["password"] != credentials.RedactedValue {
+		t.Errorf("password = %q, want the mask for a required secret", basic["password"])
+	}
+}
+
+// The chat-ops types are redacted like every other: each token, signing
+// secret and webhook URL is withheld, and the one identifier that is not a
+// secret is kept.
+func TestRedactedWithholdsTheChatOpsSecrets(t *testing.T) {
+	t.Parallel()
+
+	for typeID, fields := range map[string]map[string]string{
+		"slackApi":           {"accessToken": "SECRET-a", "signatureSecret": "SECRET-b"},
+		"discordBotApi":      {"botToken": "SECRET-a"},
+		"discordWebhookApi":  {"webhookUri": "https://discord.com/api/webhooks/1/SECRET-a"},
+		"whatsAppApi":        {"accessToken": "SECRET-a", "businessAccountId": "1029384756"},
+		"whatsAppTriggerApi": {"clientId": "44556677", "clientSecret": "SECRET-a", "verifyToken": "SECRET-b"},
+	} {
+		redacted := credentials.Redacted(typeID, fields)
+		for key, value := range redacted {
+			if strings.Contains(value, "SECRET") {
+				t.Errorf("%s.%s leaked through redaction: %q", typeID, key, value)
+			}
+			if value == "" {
+				t.Errorf("%s.%s is reported as unset, want a set secret reported as set", typeID, key)
+			}
+		}
+		for _, public := range []string{"businessAccountId", "clientId"} {
+			if original, present := fields[public]; present && redacted[public] != original {
+				t.Errorf("%s.%s = %q, want the non-secret identifier preserved", typeID, public, redacted[public])
+			}
+		}
 	}
 }
 
@@ -402,14 +531,21 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 		"googleGeminiApi":      {"apiKey"},
 		"smtp":                 {"user", "password", "host", "port", "secure", "disableStartTls"},
 		"imap":                 {"user", "password", "host", "port", "secure", "allowUnauthorizedCerts"},
-		"googleDriveOAuth2Api": {"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope"},
-		"gmailOAuth2":          {"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope"},
+		"googleDriveOAuth2Api": {"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"},
+		"gmailOAuth2":          {"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"},
 	}
 	// Added one by one rather than inside the literal: a longer key would make
 	// gofmt realign every line above, for no change to them.
 	for _, id := range []string{"googleSheetsOAuth2Api", "googleSheetsTriggerOAuth2Api"} {
-		want[id] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope"}
+		want[id] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"}
 	}
+	want["redis"] = []string{"password", "user", "host", "port", "database", "ssl", "disableTlsVerification"}
+	// The chat-ops types (FEAT-wzfz3d), under n8n's IDs and field keys.
+	want["slackApi"] = []string{"accessToken", "signatureSecret"}
+	want["discordBotApi"] = []string{"botToken"}
+	want["discordWebhookApi"] = []string{"webhookUri"}
+	want["whatsAppApi"] = []string{"accessToken", "businessAccountId"}
+	want["whatsAppTriggerApi"] = []string{"clientId", "clientSecret", "verifyToken"}
 
 	registry := credentials.NewRegistry()
 	if err := credentials.RegisterAll(registry); err != nil {
@@ -685,5 +821,25 @@ func TestMaskingAndNonDisclosureAreSeparateFlags(t *testing.T) {
 	}
 	if !byKey["token"] {
 		t.Error("a declared secret was not marked non-disclosable")
+	}
+
+	// A third flag the flat shape carries from the property language: when a
+	// field is shown. The JWT type's three key fields each belong to one key
+	// type, and a form that showed all of them asked for a passphrase and a
+	// PEM key at once.
+	jwt, _ := credentials.Lookup("jwtAuth")
+	shownFor := map[string]any{}
+	for _, field := range jwt.Fields {
+		if len(field.VisibleWhen) == 1 && field.VisibleWhen[0].Key == "keyType" {
+			shownFor[field.Key] = field.VisibleWhen[0].Equals
+		} else if len(field.VisibleWhen) != 0 {
+			t.Errorf("jwtAuth %s visibleWhen = %+v, want one keyType condition or none", field.Key, field.VisibleWhen)
+		}
+	}
+	if len(shownFor) != 3 || shownFor["secret"] != "passphrase" || shownFor["publicKey"] != "pemKey" || shownFor["privateKey"] != "pemKey" {
+		t.Errorf("jwtAuth conditional fields = %v, want secret for a passphrase and both keys for a PEM key", shownFor)
+	}
+	if len(fields[0].VisibleWhen) != 0 {
+		t.Errorf("a field with no rule carries visibleWhen = %+v", fields[0].VisibleWhen)
 	}
 }

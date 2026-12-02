@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -173,10 +175,32 @@ func (sink NodeEventSink) Emit(event NodeEvent) {
 // It collects console output the same way, from every console event the node
 // emits: a node resolved one item at a time emits one per item, and the trace
 // row shows them all, in order.
+//
+// And an AI node's call log, from the entry each of its ai.* events carries:
+// the events are the live view, and the log folded from them is what the row
+// keeps (see ai.CallLog for its bounds).
 type responseCapture struct {
 	response json.RawMessage
 	console  ConsoleDetail
 	printed  bool
+	calls    ai.CallLog
+	called   bool
+	// secrets are the credentials each attempt of the node resolved, so a
+	// logged call can be scrubbed of their values. Key-based redaction cannot
+	// see a key pasted into a prompt.
+	secrets []*resolvedSecrets
+}
+
+// aiEventPrefix is the namespace of the nested events an AI node publishes.
+const aiEventPrefix = "ai."
+
+// secretValues is every secret value the node has resolved so far.
+func (capture *responseCapture) secretValues() []string {
+	var values []string
+	for _, secrets := range capture.secrets {
+		values = append(values, secrets.snapshot()...)
+	}
+	return values
 }
 
 // sink returns the event sink the executor is handed: it records the answer and
@@ -194,8 +218,51 @@ func (capture *responseCapture) sink(next NodeEventSink) NodeEventSink {
 				capture.printed = true
 			}
 		}
+		if strings.HasPrefix(event.Name, aiEventPrefix) && len(event.Detail) > 0 {
+			// Scrubbed before it is forwarded as well as before it is kept:
+			// the live feed and the stored log show the same thing.
+			event.Detail = credentials.ScrubResolved(event.Detail, capture.secretValues())
+			var detail struct {
+				Call   *ai.CallEntry  `json:"call"`
+				Nested []ai.CallEntry `json:"nested"`
+			}
+			if json.Unmarshal(event.Detail, &detail) == nil {
+				if detail.Call != nil {
+					capture.calls.Apply(*detail.Call)
+					capture.called = true
+				}
+				for _, nested := range detail.Nested {
+					capture.calls.Apply(nested)
+				}
+			}
+		}
 		next.Emit(event)
 	}
+}
+
+// aiLogOutput is the call log for the node's trace row, or nil when the node
+// made no logged call. It is scrubbed once more with every secret the node
+// resolved by the time it finished: a tool resolves its credential when it is
+// invoked, which is after the event that carried its input.
+func (capture *responseCapture) aiLogOutput() json.RawMessage {
+	if capture == nil || !capture.called {
+		return nil
+	}
+	encoded, err := json.Marshal(capture.calls)
+	if err != nil {
+		return nil
+	}
+	return credentials.ScrubResolved(encoded, capture.secretValues())
+}
+
+// takeAILog is aiLogOutput, after which the capture starts empty again, for
+// the reason takeConsole does: each attempt's row keeps its own calls.
+func (capture *responseCapture) takeAILog() json.RawMessage {
+	output := capture.aiLogOutput()
+	if capture != nil {
+		capture.calls, capture.called = ai.CallLog{}, false
+	}
+	return output
 }
 
 // takeConsole is consoleOutput, after which the capture starts empty again:
@@ -225,6 +292,15 @@ func (capture *responseCapture) consoleOutput() json.RawMessage {
 	return encoded
 }
 
+// Scrub is ScrubSecrets, or the text unchanged when there is nothing to scrub
+// with.
+func (request Request) Scrub(text string) string {
+	if request.ScrubSecrets == nil {
+		return text
+	}
+	return request.ScrubSecrets(text)
+}
+
 // CredentialResolver hands an executor the decrypted fields of a credential
 // the node references.
 //
@@ -250,6 +326,10 @@ type Credential struct {
 type Request struct {
 	Input     workflow.Item
 	Execution ExecutionContext
+	// Partial narrows the run to what one node needs; see Partial. Nil runs
+	// the whole graph of the trigger, which is what every run but an editor's
+	// "Execute step" does.
+	Partial *Partial
 	// Env is the allowlisted environment exposed as `$env`. The runtime decides
 	// what enters it; nothing reads os.Environ during execution.
 	Env map[string]string
@@ -273,6 +353,12 @@ type Request struct {
 	Workflows WorkflowInvoker
 	// Events publishes nested progress from inside a node.
 	Events NodeEventSink
+	// ScrubSecrets withholds the secret values of the credentials this node
+	// has resolved from a piece of text. An executor that publishes text a
+	// model or a tool produced runs it through this before cutting it to a
+	// size limit, since a secret cut in half no longer matches. Nil outside a
+	// node invocation; use Scrub, which is nil-safe.
+	ScrubSecrets func(text string) string
 	// NodeRunSink is called with every trace row the moment it is appended,
 	// with its index in completion order, so a service can persist progress
 	// while the execution is still running. Nil is a no-op.
@@ -448,7 +534,10 @@ type NodeRun struct {
 	// its data: the pinned items were fed as its output. Like Skipped, it is
 	// recorded rather than omitted, so a trace reader can tell a node that
 	// never ran from one that did.
-	Pinned    bool
+	Pinned bool
+	// Reused marks a node a partial run did not invoke because an earlier
+	// run's output for it still holds: that output was fed as its own.
+	Reused    bool
 	ErrorCode string
 	// Response is the HTTP answer this node produced for a caller waiting on
 	// the run, captured from the node's own ResponseEventName event so it can
@@ -458,6 +547,9 @@ type NodeRun struct {
 	// Console is what the node's code printed, a ConsoleDetail captured from
 	// its ConsoleEventName events. Nil when it printed nothing.
 	Console json.RawMessage
+	// AILog is the model and tool calls an AI node made, an ai.CallLog
+	// captured from its ai.* events. Nil when it made none.
+	AILog json.RawMessage
 	// StartedAt and FinishedAt are when the invocation this row records began
 	// and ended, on the request's clock. The runner stamps them because it is
 	// the only place that sees the node start: the service renders the row
@@ -492,6 +584,25 @@ func NewRunner(executors *Registry) *Runner {
 // preparedGraph is the scheduling shape of one compiled run: the live nodes and
 // their edges partitioned both ways. Both lists are sorted once, here, because
 // the scheduler reads them in the order n8n would.
+// Partial is a run that stops at one node: the editor's "Execute step" and
+// "execute previous nodes".
+//
+// Only the destination and the nodes it needs execute. The walk goes back
+// from the destination and stops at a node whose output is already known — a
+// pinned one, or one named in Reused — which then starts the run by replaying
+// that output instead of executing, so nothing above it runs either.
+type Partial struct {
+	// DestinationNodeID is the node the run stops at.
+	DestinationNodeID string
+	// Exclusive stops before the destination: its item inputs are produced
+	// and the destination itself is left alone.
+	Exclusive bool
+	// Reused is, by node ID, the whole output a node produced in an earlier
+	// run of the same graph. The caller decides which outputs still hold; the
+	// runner only replays them.
+	Reused map[string]workflow.NodeOutput
+}
+
 type preparedGraph struct {
 	nodes    map[string]workflow.IRNode
 	incoming map[string][]workflow.IREdge
@@ -506,7 +617,7 @@ type preparedGraph struct {
 // prepareGraph builds the scheduling shape Run and Resume share from a
 // compiled graph: only the trigger's own subgraph executes, so a node fed by
 // two triggers waits only on the one that fired.
-func prepareGraph(ir workflow.IR, triggerNodeID string) (preparedGraph, error) {
+func prepareGraph(ir workflow.IR, triggerNodeID string, partial *Partial) (preparedGraph, error) {
 	if len(ir.Nodes) == 0 {
 		return preparedGraph{}, fmt.Errorf("compiled workflow graph is empty")
 	}
@@ -517,6 +628,15 @@ func prepareGraph(ir workflow.IR, triggerNodeID string) (preparedGraph, error) {
 	active, err := activeNodes(ir, triggerNodeID)
 	if err != nil {
 		return preparedGraph{}, err
+	}
+	// A partial run keeps only what its destination needs, and the nodes it
+	// replays start it: nothing feeds them here, whatever feeds them on the
+	// canvas.
+	var replayed map[string]struct{}
+	if partial != nil && partial.DestinationNodeID != "" {
+		if active, replayed, err = narrowToDestination(ir, active, *partial); err != nil {
+			return preparedGraph{}, err
+		}
 	}
 	nodes := make(map[string]workflow.IRNode, len(active))
 	for _, node := range ir.Nodes {
@@ -537,6 +657,9 @@ func prepareGraph(ir workflow.IR, triggerNodeID string) (preparedGraph, error) {
 			continue
 		}
 		if _, targetLive := active[edge.Target.NodeID]; !targetLive {
+			continue
+		}
+		if _, starts := replayed[edge.Target.NodeID]; starts {
 			continue
 		}
 		listed[edge] = index
@@ -588,7 +711,7 @@ func (runner *Runner) Run(ctx context.Context, ir workflow.IR, request Request) 
 	if runner == nil || runner.executors == nil {
 		return Result{}, fmt.Errorf("engine executor registry is required")
 	}
-	graph, err := prepareGraph(ir, request.TriggerNodeID)
+	graph, err := prepareGraph(ir, request.TriggerNodeID, request.Partial)
 	if err != nil {
 		return Result{}, err
 	}
@@ -1147,7 +1270,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	if checkpoint.TriggerNodeID != request.TriggerNodeID {
 		return failedResume(checkpoint, fmt.Errorf("wait checkpoint is for a different trigger"))
 	}
-	graph, err := prepareGraph(ir, request.TriggerNodeID)
+	graph, err := prepareGraph(ir, request.TriggerNodeID, request.Partial)
 	if err != nil {
 		return failedResume(checkpoint, err)
 	}
@@ -1276,6 +1399,9 @@ func resumedProgress(state *runState, graph preparedGraph, node workflow.IRNode,
 	if len(partial.Console) > 0 && json.Unmarshal(partial.Console, &progress.capture.console) == nil {
 		progress.capture.printed = true
 	}
+	if len(partial.AILog) > 0 && json.Unmarshal(partial.AILog, &progress.capture.calls) == nil {
+		progress.capture.called = true
+	}
 	assembled := withErrorPort(node, cloneOutput(partial.Output))
 	for len(assembled) < len(resumed) {
 		assembled = append(assembled, []workflow.Item{})
@@ -1386,6 +1512,14 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 		}, request)
 		return nil, nil
 	}
+	// Nor is a node a partial run reuses: the output it produced in the run
+	// this one builds on is fed again, and the row says so.
+	if output, reused := request.reused(node.ID); reused {
+		state.complete(graph, node, invocation.input, cloneOutput(output), NodeRun{
+			NodeID: node.ID, Input: cloneInput(invocation.input), Reused: true,
+		}, request)
+		return nil, nil
+	}
 	if _, found := runner.executors.Lookup(node.Definition.ExecutorID); !found {
 		return nil, fmt.Errorf("node %q executor %q is not registered", node.ID, node.Definition.ExecutorID)
 	}
@@ -1427,7 +1561,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 			assembled := state.assembleOutcomes(node, sources, input, outcomes, policy.onError)
 			state.withEmptyItem(node, sources, input, assembled)
 			run := NodeRun{NodeID: node.ID, Input: cloneInput(input), Error: outcomes.first(), Attempt: attempt, ErrorCode: "node.partial",
-				Response: capture.response, Console: capture.consoleOutput(), StartedAt: started}
+				Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started}
 			if outcomes.failed() == len(outcomes) {
 				run.ErrorCode = "node.failed"
 			}
@@ -1438,7 +1572,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 			// The console is kept on a failure too: what the code printed
 			// before it failed is usually how its author finds out why.
 			state.record(NodeRun{NodeID: node.ID, Input: cloneInput(input), Error: cause, Attempt: attempt, ErrorCode: code,
-				Console: capture.consoleOutput(), StartedAt: started}, request)
+				Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started}, request)
 			return nil, nodeFailure(node, cause)
 		}
 		// Tolerated: the node emits error items rather than aborting, and the
@@ -1455,7 +1589,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 		state.stampProvenance(node, graph.incoming[node.ID], input, output)
 		state.complete(graph, node, input, output, NodeRun{
 			NodeID: node.ID, Input: cloneInput(input), Error: cause, Attempt: attempt, ErrorCode: code,
-			Response: capture.response, Console: capture.consoleOutput(), StartedAt: started,
+			Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started,
 		}, request)
 		return nil, nil
 	}
@@ -1472,7 +1606,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	state.stampProvenance(node, graph.incoming[node.ID], input, output)
 	state.complete(graph, node, input, output, NodeRun{
 		NodeID: node.ID, Input: cloneInput(input), Attempt: attempt,
-		Response: capture.response, Console: capture.consoleOutput(), StartedAt: started,
+		Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started,
 	}, request)
 	return nil, nil
 }
@@ -1529,6 +1663,10 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// resolvedSecrets.
 		secrets := &resolvedSecrets{}
 		execution.Credentials = secrets.recording(execution.Credentials)
+		execution.ScrubSecrets = secrets.scrubText
+		if capture != nil {
+			capture.secrets = append(capture.secrets, secrets)
+		}
 		output, err = executor.Execute(nodeCtx, node, cloneInput(input), execution)
 		cancel()
 		err = secrets.scrub(err)
@@ -1564,7 +1702,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		if attempt < policy.attempts {
 			// Each attempt's row keeps what that attempt printed.
 			state.record(NodeRun{NodeID: node.ID, Input: cloneInput(input), Error: err, Attempt: attempt, ErrorCode: code,
-				Console: capture.takeConsole(), StartedAt: attemptStarted}, request)
+				Console: capture.takeConsole(), AILog: capture.takeAILog(), StartedAt: attemptStarted}, request)
 			if !sleepBetweenAttempts(ctx, policy.wait) {
 				// The execution was cancelled while waiting; stop here rather
 				// than burning the remaining attempts.
@@ -1647,7 +1785,7 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 				partial = &PartialOutput{
 					Output: cloneOutput(assembled), Failed: failed,
 					Input: cloneInput(input), Position: position,
-					Response: capture.response, Console: capture.consoleOutput(),
+					Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(),
 				}
 				if firstCause != nil {
 					partial.Error = firstCause.Error()
@@ -1675,7 +1813,7 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 	// whose every item went to its error output still ran, and its first
 	// output is empty.
 	state.withEmptyItem(node, sources, input, assembled)
-	run := NodeRun{NodeID: node.ID, Input: cloneInput(input), Error: firstCause, Response: capture.response, Console: capture.consoleOutput(),
+	run := NodeRun{NodeID: node.ID, Input: cloneInput(input), Error: firstCause, Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(),
 		StartedAt: progress.started}
 	if firstCause != nil {
 		run.ErrorCode = "node.partial"
@@ -2106,6 +2244,8 @@ func cloneRequest(request Request) Request {
 		Input:         cloneItem(request.Input),
 		Execution:     request.Execution,
 		TriggerNodeID: request.TriggerNodeID,
+		// Shared, not copied: nothing writes a partial run's plan once it starts.
+		Partial:       request.Partial,
 		Workflow:      request.Workflow,
 		Binaries:      request.Binaries,
 		Credentials:   request.Credentials,
@@ -2958,4 +3098,88 @@ func workflowContextFor(ir workflow.IR, provided expression.WorkflowContext) exp
 		}
 	}
 	return provided
+}
+
+// reused is the earlier output a partial run feeds for a node instead of
+// executing it.
+func (request *Request) reused(nodeID string) (workflow.NodeOutput, bool) {
+	if request.Partial == nil {
+		return nil, false
+	}
+	return request.Partial.reused(nodeID)
+}
+
+// reused is the earlier output the plan feeds for a node. The destination a
+// run was asked to execute never has one: "Execute step" runs that step,
+// whatever it produced before.
+func (partial Partial) reused(nodeID string) (workflow.NodeOutput, bool) {
+	if nodeID == partial.DestinationNodeID && !partial.Exclusive {
+		return nil, false
+	}
+	output, found := partial.Reused[nodeID]
+	return output, found
+}
+
+// narrowToDestination keeps the part of the trigger's graph a partial run
+// executes, and names the nodes that start it by replaying a known output.
+//
+// The walk goes back from the destination over every kind of connection, so
+// an agent keeps its model and its tools. It stops at a node whose output is
+// known without running it, pinned or reused, because nothing above such a
+// node can change what it emits. A disabled node is walked through: it passes
+// its input on, so what feeds it still has to run.
+func narrowToDestination(ir workflow.IR, active map[string]struct{}, partial Partial) (needed, replayed map[string]struct{}, err error) {
+	destination := partial.DestinationNodeID
+	if _, live := active[destination]; !live {
+		return nil, nil, fmt.Errorf("execution names destination node %q, which is not in the graph this run starts", destination)
+	}
+	nodes := make(map[string]workflow.IRNode, len(active))
+	for _, node := range ir.Nodes {
+		if _, live := active[node.ID]; live {
+			nodes[node.ID] = node
+		}
+	}
+	sources := make(map[string][]workflow.IREdge, len(active))
+	for _, edge := range ir.Edges {
+		if _, live := active[edge.Source.NodeID]; !live {
+			continue
+		}
+		if _, live := active[edge.Target.NodeID]; live {
+			sources[edge.Target.NodeID] = append(sources[edge.Target.NodeID], edge)
+		}
+	}
+	needed = make(map[string]struct{}, len(active))
+	replayed = make(map[string]struct{})
+	pending := []string{destination}
+	if partial.Exclusive {
+		// Only what delivers items to the destination: its model and its tools
+		// are part of running it, and it is not being run.
+		pending = pending[:0]
+		for _, edge := range sources[destination] {
+			if edge.Kind == workflow.ConnectionMain {
+				pending = append(pending, edge.Source.NodeID)
+			}
+		}
+		if len(pending) == 0 {
+			return nil, nil, fmt.Errorf("destination node %q has no previous nodes to execute", destination)
+		}
+	}
+	for len(pending) > 0 {
+		current := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		if _, seen := needed[current]; seen {
+			continue
+		}
+		needed[current] = struct{}{}
+		node := nodes[current]
+		_, reused := partial.reused(current)
+		if !node.Disabled && (node.Pinned != nil || reused) {
+			replayed[current] = struct{}{}
+			continue
+		}
+		for _, edge := range sources[current] {
+			pending = append(pending, edge.Source.NodeID)
+		}
+	}
+	return needed, replayed, nil
 }

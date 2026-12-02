@@ -59,8 +59,12 @@ import type {
 	PublishEventResult,
 	ReadyOutputBody,
 	RowListOutputBody,
+	OverviewResource,
+	PreviewScheduleParams,
 	ScheduleBody,
+	SchedulePreviewResource,
 	ScheduleResource,
+	ScheduleTimezonesResource,
 	SetUserPasswordInputBody,
 	StreamTicketResource,
 	TenantDeletionResource,
@@ -85,7 +89,9 @@ import type {
 	WorkflowVersionListResource,
 	WorkflowVersionResource,
 	ValidateWorkflowResource,
-	EvalExpressionResource
+	EvalExpressionResource,
+	ExecutionDocumentResource,
+	ExecutionRequestResource
 } from './generated/models.js';
 
 export type { TransportOptions } from './http.js';
@@ -192,8 +198,23 @@ export interface ExecutionListQuery {
 	workflowId?: string;
 	status?: string[];
 	trigger?: string;
+	/** Only executions that started at or after this RFC 3339 time. */
+	startedAfter?: string;
+	/** Only executions that started before this RFC 3339 time. */
+	startedBefore?: string;
 	limit?: number;
 	cursor?: string;
+}
+
+/** Options for retrying an execution. */
+export interface RetryExecutionOptions {
+	/**
+	 * Runs the workflow's newest revision instead of the one the execution
+	 * ran: the retry to make after fixing the workflow. The original's
+	 * trigger node must still exist there.
+	 */
+	useCurrentRevision?: boolean;
+	signal?: AbortSignal;
 }
 
 export interface WorkflowVersionListQuery {
@@ -355,6 +376,25 @@ export interface RunWorkflowOptions extends IdempotentWriteOptions {
 	 * this workflow's reads as missing (404) rather than being ignored.
 	 */
 	workflowVersionId?: string;
+	/**
+	 * Runs only up to this node: the node and the nodes it needs. A node above
+	 * it whose output from the workflow's last manual run still holds is fed
+	 * from that run instead of executing again.
+	 */
+	destinationNodeId?: string;
+	/** With `destinationNodeId`: `exclusive` runs only the nodes before it. Defaults to `inclusive`. */
+	destinationMode?: 'inclusive' | 'exclusive';
+}
+
+/** What a run of an unsaved draft may name beside the document itself. */
+export interface RunWorkflowDraftOptions {
+	input?: unknown;
+	/** The trigger to start from; omitted runs every trigger. */
+	triggerNodeId?: string;
+	/** Runs only up to this node, as in {@link RunWorkflowOptions}. */
+	destinationNodeId?: string;
+	destinationMode?: 'inclusive' | 'exclusive';
+	signal?: AbortSignal;
 }
 
 /**
@@ -393,18 +433,22 @@ const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,255}$/;
  * look like idempotency to the caller while delivering none. The methods are
  * async so that throw becomes a rejection, matching `createEmbedSession`.
  */
+// Duck-typed, not `instanceof`: a host may hand the SDK a signal from another
+// realm (a worker, a test double) and the contract it needs is the signal's
+// shape, not its constructor.
+function isSignal(value: unknown): value is AbortSignal {
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		'aborted' in value &&
+		typeof (value as AbortSignal).addEventListener === 'function'
+	);
+}
+
 function idempotentWrite(
 	options: AbortSignal | IdempotentWriteOptions | undefined,
 	operation: string
 ): { signal: AbortSignal | undefined; headers: Record<string, string> | undefined } {
-	// Duck-typed, not `instanceof`: a host may hand the SDK a signal from
-	// another realm (a worker, a test double) and the contract it needs is
-	// the signal's shape, not its constructor.
-	const isSignal = (value: unknown): value is AbortSignal =>
-		typeof value === 'object' &&
-		value !== null &&
-		'aborted' in value &&
-		typeof (value as AbortSignal).addEventListener === 'function';
 	if (options === undefined || isSignal(options)) return { signal: options, headers: undefined };
 
 	const key = options.idempotencyKey;
@@ -577,7 +621,7 @@ export class KilasFlowClient {
 		options?: AbortSignal | RunWorkflowOptions
 	): Promise<{ id: string; status: string }> {
 		const { signal, headers } = idempotentWrite(options, 'runWorkflow');
-		const body: { input?: unknown; workflowVersionId?: string } = {};
+		const body: { input?: unknown; workflowVersionId?: string; destinationNodeId?: string; destinationMode?: string } = {};
 		if (input !== undefined) body.input = input;
 		// Duck-typed like the options above: a bare AbortSignal is what this
 		// method took before either option existed, and it still works.
@@ -585,11 +629,40 @@ export class KilasFlowClient {
 			const revision = options.workflowVersionId;
 			if (revision !== undefined && revision !== '') body.workflowVersionId = revision;
 		}
+		if (options !== undefined && typeof options === 'object' && 'destinationNodeId' in options) {
+			const destination = options.destinationNodeId;
+			if (destination !== undefined && destination !== '') {
+				body.destinationNodeId = destination;
+				if (options.destinationMode !== undefined) body.destinationMode = options.destinationMode;
+			}
+		}
 		return this.#transport.request('POST', `/workflows/${encodeURIComponent(workflowId)}/run`, {
 			body,
 			signal,
 			headers
 		});
+	}
+
+	/**
+	 * Queues a manual run of a document that is not saved: the workflow as an
+	 * editor holds it, with its unsaved edits. No revision is created, and the
+	 * document is kept only with the execution it was queued for.
+	 *
+	 * The document is validated and checked exactly as a save of it would be,
+	 * so a scoped key or an embed session needs both `workflow:write` and
+	 * `workflow:run`. The returned record reads `draft: true`.
+	 */
+	runWorkflowDraft(
+		workflowId: string,
+		document: WorkflowDocumentInput,
+		options: RunWorkflowDraftOptions = {}
+	): Promise<ExecutionRequestResource> {
+		const { signal, ...rest } = options;
+		const body: Record<string, unknown> = { document };
+		for (const [key, value] of Object.entries(rest)) {
+			if (value !== undefined && value !== '') body[key] = value;
+		}
+		return this.#transport.request('POST', `/workflows/${encodeURIComponent(workflowId)}/run-draft`, { body, signal });
 	}
 
 	/**
@@ -655,6 +728,15 @@ export class KilasFlowClient {
 		return this.#transport.request('GET', `/executions/${encodeURIComponent(executionId)}`, { signal });
 	}
 
+	/**
+	 * Reads the workflow document an execution ran: the revision its
+	 * `workflowVersionId` names, or, for a run of an unsaved draft
+	 * (`draft: true`), the draft itself, which no revision holds.
+	 */
+	getExecutionDocument(executionId: string, signal?: AbortSignal): Promise<ExecutionDocumentResource> {
+		return this.#transport.request('GET', `/executions/${encodeURIComponent(executionId)}/document`, { signal });
+	}
+
 	cancelExecution(executionId: string, signal?: AbortSignal): Promise<{ id: string; status: string }> {
 		return this.#transport.request('POST', `/executions/${encodeURIComponent(executionId)}/cancel`, { signal });
 	}
@@ -664,9 +746,32 @@ export class KilasFlowClient {
 	 * and its input — the same queue path a manual run takes, with the
 	 * revision named instead of resolved. An execution that is still queued,
 	 * running or waiting is refused with 409.
+	 *
+	 * The new execution names the one it retries in `retryOf`. With
+	 * `useCurrentRevision` the same input runs on the workflow's newest
+	 * revision instead. A bare `AbortSignal` is what this method took before
+	 * the options existed, and it still works.
 	 */
-	retryExecution(executionId: string, signal?: AbortSignal): Promise<ExecutionResource> {
-		return this.#transport.request('POST', `/executions/${encodeURIComponent(executionId)}/retry`, { signal });
+	retryExecution(executionId: string, options?: AbortSignal | RetryExecutionOptions): Promise<ExecutionResource> {
+		const signal = isSignal(options) ? options : options?.signal;
+		const useCurrentRevision = !isSignal(options) && options?.useCurrentRevision === true;
+		return this.#transport.request('POST', `/executions/${encodeURIComponent(executionId)}/retry`, {
+			// No body unless the caller chose a revision: a server that
+			// predates the option reads the call exactly as it always did.
+			body: useCurrentRevision ? { useCurrentRevision: true } : undefined,
+			signal
+		});
+	}
+
+	/**
+	 * Permanently deletes a finished execution, with its node-run trace and
+	 * the binary payloads it stored. An execution that is still queued,
+	 * running or waiting is refused with 409: cancel it first. Only the
+	 * tenant's own key may delete — an embed session and a scoped key are
+	 * refused with 403.
+	 */
+	deleteExecution(executionId: string, signal?: AbortSignal): Promise<void> {
+		return this.#transport.request('DELETE', `/executions/${encodeURIComponent(executionId)}`, { signal });
 	}
 
 	/**
@@ -934,6 +1039,31 @@ export class KilasFlowClient {
 
 	deleteSchedule(scheduleId: string, signal?: AbortSignal): Promise<void> {
 		return this.#transport.request('DELETE', `/schedules/${encodeURIComponent(scheduleId)}`, { signal });
+	}
+
+	/**
+	 * Reads a cron expression the way the scheduler will, without storing
+	 * anything: its zone, its plain-language description and its next fire
+	 * times. An expression `createSchedule` would refuse is refused with 422.
+	 */
+	previewSchedule(params: PreviewScheduleParams, signal?: AbortSignal): Promise<SchedulePreviewResource> {
+		return this.#transport.request('GET', '/schedules/preview', { query: { ...params }, signal });
+	}
+
+	/** The IANA zones a `TZ=` prefix may name on this instance, UTC first. */
+	listScheduleTimezones(signal?: AbortSignal): Promise<ScheduleTimezonesResource> {
+		return this.#transport.request('GET', '/schedules/timezones', { signal });
+	}
+
+	// --- Overview ----------------------------------------------------------------
+
+	/**
+	 * The tenant in counts: workflows and schedules with how many are active,
+	 * credentials, and the last 24 hours of executions by outcome with the five
+	 * newest failures.
+	 */
+	getOverview(signal?: AbortSignal): Promise<OverviewResource> {
+		return this.#transport.request('GET', '/overview', { signal });
 	}
 
 	// --- Variables ---------------------------------------------------------------

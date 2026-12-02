@@ -354,7 +354,11 @@ type executionModel struct {
 	// ParentExecutionID links a sub-workflow run to the run that called it.
 	// Indexed because "show me this execution's children" is the only question
 	// asked of it, and it is asked once per execution detail view.
-	ParentExecutionID       string    `gorm:"size:64;index;default:''"`
+	ParentExecutionID string `gorm:"size:64;index;default:''"`
+	// RetryOf is the execution a retry was started from (000038). Not a
+	// foreign key and not indexed: the original may be deleted while its
+	// retries stay, and nothing reads the link in the other direction.
+	RetryOf                 string    `gorm:"not null;size:64;default:''"`
 	Input                   []byte    `gorm:"not null"`
 	Output                  []byte    `gorm:"not null"`
 	Error                   []byte    `gorm:"not null"`
@@ -410,7 +414,10 @@ type executionNodeRunModel struct {
 	// Console is what a Code node's code printed while it ran. Nullable for
 	// the same reason as Response: nearly every node run prints nothing, and
 	// an empty value would claim it printed an empty console (see 000021).
-	Console    []byte
+	Console []byte
+	// AILog is the call log of an AI node's run. Nullable for the same
+	// reason: only an agent or a chain makes model calls (see 000037).
+	AILog      []byte    `gorm:"column:ai_log"`
 	StartedAt  time.Time `gorm:"not null"`
 	FinishedAt *time.Time
 	Execution  executionModel `gorm:"foreignKey:ExecutionID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT"`

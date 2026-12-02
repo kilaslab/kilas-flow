@@ -45,6 +45,8 @@ var baselineTables = []string{
 // first — an omission does not fail until somebody runs the suite twice
 // against the same server, which is exactly when it is hardest to read.
 var postBaselineTables = []string{
+	"execution_plans",
+	"vector_store_documents",
 	"outbound_events",
 	"variables",
 	"rate_limit_buckets",

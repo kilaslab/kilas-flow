@@ -1,7 +1,15 @@
+import { readFileSync } from 'node:fs';
+
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
+
+// Vite's native config loader needs the extension. `allowImportingTsExtensions`
+// would allow it, but orval reads that flag and writes `.ts` suffixes into
+// every generated API client import, so the one import is excused instead.
+// @ts-expect-error TS5097: a `.ts` import path
+import { parseLatestRelease } from './src/lib/dashboard/changelog.ts';
 
 // Production serves the API and the SPA from one origin. The dev proxy
 // reproduces that, so application code can always use relative URLs and never
@@ -28,9 +36,16 @@ const proxied = ['/api', '/webhook', '/docs', '/resume', '/oauth'];
 // `if (false) { import(...) }` and Rollup drops the harness chunk entirely.
 const designHarness = process.env.KILASFLOW_DESIGN_HARNESS === '1';
 
+// The Help menu's "What's new" is the repository's CHANGELOG.md, read here so
+// the entries are the ones this build was made from and web/ keeps no copy. A
+// build without the file fails on this line instead of shipping an empty
+// dialog; the Dockerfile copies the file beside web/ for that reason.
+const changelog = parseLatestRelease(readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8'));
+
 export default defineConfig({
 	define: {
-		__KF_DESIGN_HARNESS__: JSON.stringify(designHarness)
+		__KF_DESIGN_HARNESS__: JSON.stringify(designHarness),
+		__KF_CHANGELOG__: JSON.stringify(changelog)
 	},
 
 	// The strategy is deliberately reduced to the base locale: `$lib/i18n`

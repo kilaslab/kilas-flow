@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition } from '$lib/api/generated/models';
 
-import { catalogEntries, searchCatalog } from './catalog';
+import { catalogEntries, fallbackEntry, matchedAlias, searchCatalog } from './catalog';
 
 const base: Definition = {
 	type: 'kilasflow.set',
@@ -103,6 +103,19 @@ describe('catalogEntries', () => {
 	});
 });
 
+describe('catalogEntries order', () => {
+	// FEAT-4bjfny: on an empty canvas the first, highlighted trigger was Error
+	// Trigger, filed alone under a "Trigger" heading above "Triggers".
+	it('lists Manual Trigger first in its group, then the rest by name', () => {
+		const trigger = (type: string, displayName: string): Definition => ({ ...base, type, displayName, category: 'Triggers', group: ['trigger'], inputs: [] });
+		const entries = catalogEntries(
+			[trigger('kilasflow.webhook', 'Webhook'), trigger('kilasflow.errorTrigger', 'Error Trigger'), trigger('kilasflow.manual', 'Manual Trigger'), trigger('kilasflow.chatTrigger', 'Chat Trigger')],
+			{ triggersOnly: true }
+		);
+		expect(entries.map((definition) => definition.displayName)).toEqual(['Manual Trigger', 'Chat Trigger', 'Error Trigger', 'Webhook']);
+	});
+});
+
 describe('searchCatalog', () => {
 	it('ranks a name match above a category match', () => {
 		// The regression this exists for: searching "form" returned the whole
@@ -112,10 +125,60 @@ describe('searchCatalog', () => {
 			{ ...base, type: 'kilasflow.aggregate', displayName: 'Aggregate', category: 'Transform' }
 		]);
 
-		const results = searchCatalog(entries, 'form');
-		// The Transform node matches on its category caption and is therefore
-		// still listed — but below the node whose name is what was typed.
-		expect(results.map((definition) => definition.type)).toEqual(['kilasflow.form', 'kilasflow.aggregate']);
+		// "form" is the middle of "Transform", not a word in it, so the Transform
+		// node is no longer listed at all (FEAT-4bjfny); a search for the
+		// category by name still finds it.
+		expect(searchCatalog(entries, 'form').map((definition) => definition.type)).toEqual(['kilasflow.form']);
+		expect(searchCatalog(entries, 'transform').map((definition) => definition.type)).toEqual(['kilasflow.aggregate']);
+	});
+
+	// FEAT-4bjfny: `date` found MySQL and `if` found Date & Time, through
+	// letters in the middle of a word of their descriptions.
+	it('matches at the start of a word, never in the middle of one', () => {
+		const entries = catalogEntries([
+			{ ...base, type: 'kilasflow.if', displayName: 'IF', description: 'Routes items to the true or false branch.' },
+			{ ...base, type: 'kilasflow.dateTime', displayName: 'Date & Time', category: 'Transform', description: 'Reads, shifts, rounds, formats and compares dates.' },
+			{ ...base, type: 'kilasflow.mysql', displayName: 'MySQL', category: 'Database', description: 'Selects, inserts, updates and deletes rows.' },
+			{ ...base, type: 'kilasflow.jsCode', displayName: 'Code (JavaScript)', description: 'Runs JavaScript you write.' }
+		]);
+		const found = (query: string) => searchCatalog(entries, query).map((definition) => definition.type);
+
+		expect(found('if')).toEqual(['kilasflow.if']);
+		expect(found('date')).toEqual(['kilasflow.dateTime']);
+		// A later word of the name, a word after a bracket, and a word of the description.
+		expect(found('time')).toEqual(['kilasflow.dateTime']);
+		expect(found('javascript')).toEqual(['kilasflow.jsCode']);
+		expect(found('rows')).toEqual(['kilasflow.mysql']);
+		// The part of a type id after the dot is a word start too.
+		expect(found('jscode')).toEqual(['kilasflow.jsCode']);
+	});
+
+	it('finds a node by the name it has elsewhere, as a phrase, and says which alias matched', () => {
+		const setNode: Definition = { ...base, description: 'Adds or replaces fields on every incoming item.', codex: { aliases: ['edit fields', 'assign'] } };
+		const wait: Definition = { ...base, type: 'kilasflow.wait', displayName: 'Wait', category: 'Flow', codex: { aliases: ['delay', 'sleep'] } };
+		const entries = catalogEntries([setNode, wait]);
+
+		expect(searchCatalog(entries, 'Edit  Fields').map((definition) => definition.type)).toEqual(['kilasflow.set']);
+		expect(searchCatalog(entries, 'delay').map((definition) => definition.type)).toEqual(['kilasflow.wait']);
+		// The second word of an alias is a word start; the middle of one is not.
+		expect(searchCatalog(entries, 'fields').map((definition) => definition.type)).toEqual(['kilasflow.set']);
+		expect(searchCatalog(entries, 'elay')).toEqual([]);
+
+		expect(matchedAlias(setNode, 'edit f')).toBe('edit fields');
+		expect(matchedAlias(wait, 'del')).toBe('delay');
+		// A name match needs no explaining, and neither does an empty query.
+		expect(matchedAlias(setNode, 'set')).toBeNull();
+		expect(matchedAlias(setNode, '')).toBeNull();
+		expect(matchedAlias(setNode, 'incoming')).toBeNull();
+	});
+
+	it('ranks a name above an alias, and an alias above a description', () => {
+		const entries = catalogEntries([
+			{ ...base, type: 'kilasflow.embeddings', displayName: 'Embeddings', category: 'AI', description: 'Turns text into vectors through an embeddings API.' },
+			{ ...base, type: 'kilasflow.httpRequest', displayName: 'HTTP Request', codex: { aliases: ['api', 'rest'] } },
+			{ ...base, type: 'test.apiKeys', displayName: 'API Keys', category: 'Zed' }
+		]);
+		expect(searchCatalog(entries, 'api').map((definition) => definition.type)).toEqual(['test.apiKeys', 'kilasflow.httpRequest', 'kilasflow.embeddings']);
 	});
 
 	it('finds a node by its type and by an alias, not by a caption alone', () => {
@@ -128,6 +191,16 @@ describe('searchCatalog', () => {
 		expect(searchCatalog(entries, 'mail').map((definition) => definition.type)).toEqual(['pack.gmail']);
 		expect(searchCatalog(entries, 'communication').map((definition) => definition.type)).toEqual(['pack.gmail']);
 		expect(searchCatalog(entries, 'nothing-here')).toEqual([]);
+	});
+
+	it('falls back to HTTP Request, when the list being searched holds it', () => {
+		const http: Definition = { ...base, type: 'kilasflow.httpRequest', displayName: 'HTTP Request' };
+		const trigger: Definition = { ...base, type: 'kilasflow.manual', displayName: 'Manual Trigger', category: 'Triggers', group: ['trigger'], inputs: [] };
+
+		expect(fallbackEntry(catalogEntries([base, http, trigger]))?.type).toBe('kilasflow.httpRequest');
+		// A trigger list or an attachment slot cannot take an HTTP Request.
+		expect(fallbackEntry(catalogEntries([base, http, trigger], { triggersOnly: true }))).toBeNull();
+		expect(fallbackEntry(catalogEntries([base, http, trigger], { providesKind: 'ai_tool' }))).toBeNull();
 	});
 
 	it('returns the whole catalogue for an empty query', () => {

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -48,6 +49,61 @@ func TestExtractFromFileReadsTextAndJSON(t *testing.T) {
 	decoded, _ := jsonOut[0][0].JSON["text"].(map[string]any)
 	if decoded["ok"] != true {
 		t.Fatalf("json = %#v", jsonOut[0][0].JSON["text"])
+	}
+
+	// Replace item data: off unless asked for (the run above wrote to a field),
+	// and when on the file's object is the item's whole data.
+	replace := func(contents string, parameters map[string]any) (workflow.NodeOutput, error) {
+		ref, err := store.Put("doc.json", "application/json", strings.NewReader(contents))
+		if err != nil {
+			t.Fatalf("Put json = %v", err)
+		}
+		return executor.Execute(context.Background(), workflow.IRNode{
+			ID: "x", Name: "Extract", Type: nodes.ExtractFromFileNodeType, TypeVersion: workflow.V(1), Parameters: parameters,
+		}, workflow.NodeInput{"main": {{JSON: map[string]any{"before": 1.0}, Binary: map[string]workflow.BinaryRef{"data": ref}}}}, engine.Request{Binaries: store})
+	}
+	on := map[string]any{"operation": "json", "replaceJson": true, "destinationKey": "ignored"}
+	for name, contents := range map[string]string{"an object": `{"ok":true,"n":{"a":1}}`, "an object after a byte order mark": "\ufeff" + `{"ok":true,"n":{"a":1}}`} {
+		replaced, err := replace(contents, on)
+		if err != nil {
+			t.Fatalf("%s: replace = %v", name, err)
+		}
+		item := replaced[0][0]
+		if nested, _ := item.JSON["n"].(map[string]any); len(item.JSON) != 2 || item.JSON["ok"] != true || nested["a"] != 1.0 || item.Binary["data"].ID == "" {
+			t.Fatalf("%s: item = %#v, want the file's object as the whole data and the file kept", name, item)
+		}
+	}
+	for contents, kind := range map[string]string{`[{"ok":true}]`: "a JSON array", `"words"`: "a JSON string", `42`: "a JSON number", `false`: "true or false", `null`: "null"} {
+		if _, err := replace(contents, on); err == nil || !strings.Contains(err.Error(), "the file holds "+kind+", not a JSON object") {
+			t.Errorf("replace of %s = %v, want it refused as %s", contents, err, kind)
+		}
+	}
+	if _, err := replace(`{"ok":true}`, map[string]any{"operation": "text", "replaceJson": true}); err == nil || !strings.Contains(err.Error(), "replaceJson needs the json operation") {
+		t.Errorf("replace with the text operation = %v, want it refused", err)
+	}
+	if kept, err := replace(`{"ok":true}`, map[string]any{"operation": "json", "replaceJson": false}); err != nil || kept[0][0].JSON["before"] != 1.0 {
+		t.Errorf("replace turned off = %#v (%v), want the item's own data kept", kept, err)
+	}
+
+	registry := node.NewRegistry()
+	if err := nodes.RegisterAll(registry); err != nil {
+		t.Fatalf("RegisterAll() error = %v", err)
+	}
+	definition, _ := registry.Lookup(nodes.ExtractFromFileNodeType, workflow.V(1))
+	for name, test := range map[string]struct {
+		parameters map[string]any
+		needle     string
+	}{
+		"on with the json operation": {map[string]any{"operation": "json", "replaceJson": true}, ""},
+		"off with another operation": {map[string]any{"operation": "csv", "replaceJson": false}, ""},
+		"on with another operation":  {map[string]any{"operation": "csv", "replaceJson": true}, "replaceJson needs the json operation"},
+		"on with the default (pdf)":  {map[string]any{"replaceJson": true}, "replaceJson needs the json operation"},
+		"not a boolean":              {map[string]any{"operation": "json", "replaceJson": "yes"}, "replaceJson must be true or false"},
+	} {
+		err := definition.Validate(workflow.Node{Parameters: test.parameters})
+		if (test.needle == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), test.needle)) {
+			t.Errorf("%s: Validate() = %v, want %q", name, err, test.needle)
+		}
 	}
 }
 

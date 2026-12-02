@@ -50,7 +50,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 		WithTriggers(deps.TriggerCoordinator).WithSessionMemory(deps.SessionMemory).WithIdempotency(deps.Idempotency).
 		WithCredentials(deps.Credentials).WithCodeChecker(deps.CodeChecker).WithRateLimiter(deps.RateLimiter).Register(v1)
 	handlers.NewExecutions(deps.ExecutionController, deps.Executions, deps.Events, deps.Tenants, deps.NodeRegistry).
-		WithWorkflowVersions(deps.Workflows).WithCredentials(deps.Credentials).Register(v1)
+		WithWorkflowVersions(deps.Workflows).WithCredentials(deps.Credentials).WithRateLimiter(deps.RateLimiter).Register(v1)
 	credentials := handlers.NewCredentials(deps.Credentials, deps.Tenants).
 		WithHTTPPolicy(credentialTestPolicy(deps)).
 		WithDatabaseGuard(deps.DatabaseGuard).
@@ -66,7 +66,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 		googleSecret,
 		deps.OAuthTokenURL,
 		deps.OAuthHTTP,
-	)
+	).WithOAuthIdentityURL(deps.OAuthIdentityURL)
 	// Used Connect states are recorded in the database, not in this process:
 	// any replica may serve a callback, and a replay that landed on another
 	// one would find an in-memory record empty. The idempotency table is the
@@ -77,6 +77,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	credentials.Register(v1)
 	handlers.NewSchedules(deps.Schedules, deps.Tenants).Register(v1)
 	handlers.NewVariables(deps.Variables, deps.Tenants).Register(v1)
+	handlers.NewOverviews(deps.Overview, deps.Tenants).Register(v1)
 	handlers.NewNotifications(deps.NotificationLog, deps.Tenants).Register(v1)
 	handlers.NewDatastores(deps.Datastores, deps.Tenants).WithIdempotency(deps.Idempotency).Register(v1)
 	handlers.NewEmbedSessions(deps.EmbedIssuer, deps.Workflows, deps.Tenants).

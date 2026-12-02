@@ -7,6 +7,52 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: the generated types gain `AICallLog`, `AICall`,
+  `AICallMessage`, `AICallToolRequest` and `AICallUsage`, and
+  `ExecutionNodeRunResource` gains `aiLog`: the model and tool calls an AI
+  node made during the run. A server without it leaves the field out.
+- **Additive**: `getOverview()` — `GET /api/v1/overview`, the caller's
+  tenant in counts: workflows and schedules with how many are active,
+  credentials, and the executions that started in the last 24 hours by
+  outcome with the five newest failures. The generated types gain
+  `OverviewResource` and its parts.
+- **Additive**: `previewSchedule({ cron, locale?, count? })` —
+  `GET /api/v1/schedules/preview`, how the scheduler reads a cron expression
+  without storing it: its `timezone`, a plain-language `description` (`en`
+  or `id`) and its `nextRuns`. `listScheduleTimezones()` —
+  `GET /api/v1/schedules/timezones`, the IANA zones a `TZ=` prefix may name
+  on that instance. The generated types gain `SchedulePreviewResource`,
+  `PreviewScheduleParams` and `ScheduleTimezonesResource`.
+- **Additive**: `deleteExecution(executionId)` — `DELETE
+  /api/v1/executions/{id}`, which permanently removes a finished execution
+  (`409` for one that has not finished, `403` for an embed session or a scoped
+  key). `retryExecution` accepts `{ useCurrentRevision?, signal? }` in place of
+  the bare `AbortSignal`, which still works; new exported type
+  `RetryExecutionOptions`. `ExecutionListQuery` gains `startedAfter` and
+  `startedBefore`. The generated types gain `retryOf` on `ExecutionResource`
+  and `ExecutionSummary`, `RetryExecutionInputBody`, and the two start bounds
+  on `ListExecutionsParams`. A server without them ignores the body and the
+  bounds and answers `404`/`405` for the delete.
+- **Additive**: the generated types follow the credential catalogue. `Field`
+  gains `kind` (`FieldKind`: `string`, `number`, `boolean`, `options`,
+  `json`, `multiline`) and `options`; `CredentialTypeResource` gains
+  `oauthRedirectUrl` for the OAuth types; `CredentialResource` gains
+  `connected` for a credential of an OAuth type. A server without them
+  leaves the fields out.
+- **Additive**: `runWorkflow` options accept `destinationNodeId` and
+  `destinationMode` (`inclusive`, the default, or `exclusive`), which run only
+  up to one node and feed the nodes above it from the workflow's last manual
+  run where their output still holds. New `runWorkflowDraft(workflowId,
+  document, options?)` — `POST /api/v1/workflows/{id}/run-draft` — queues a
+  manual run of an unsaved document without creating a revision; a scoped key
+  or an embed session needs both `workflow:write` and `workflow:run`. New
+  `getExecutionDocument(executionId)` —
+  `GET /api/v1/executions/{id}/document` — reads the document an execution
+  ran, which for a draft run no revision holds. The generated types gain
+  `RunWorkflowDraftInputBody`, `ExecutionDocumentResource`, and
+  `destinationNodeId`, `destinationMode`, `reusedExecutionId` and `draft` on
+  execution records. New exported type `RunWorkflowDraftOptions`. A node run
+  may now read `reused`.
 - **Additive**: `listNotificationDeliveries({ status?, limit? })` —
   `GET /api/v1/notifications/deliveries`, the caller's tenant's log of
   signed outbound notifications: each event's id, type, endpoint, `status`

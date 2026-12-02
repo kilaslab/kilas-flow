@@ -255,6 +255,17 @@ func permits(subject subject, r *http.Request) (int, string) {
 		switch {
 		case action == "run":
 			return refused(subject, subject.Allows(embed.ScopeRun), "cannot run workflows")
+		case action == "run-draft":
+			// A run of a document the caller sends rather than of a saved
+			// revision. It does what a save followed by a run does, without
+			// leaving a revision, so it needs what both need: the run scope
+			// to execute anything, and the write scope to decide what the
+			// graph is. With the run scope alone a credential that may only
+			// run what its owner saved could run a graph of its own.
+			if !subject.Allows(embed.ScopeRun) {
+				return http.StatusForbidden, subject.Denial("cannot run workflows")
+			}
+			return refused(subject, subject.Allows(embed.ScopeWrite), "is read-only")
 		case action == "duplicate":
 			// A copy is a *new* workflow, which is outside any session's
 			// single-workflow authority and outside a bound key's: neither may
@@ -321,6 +332,16 @@ func permits(subject subject, r *http.Request) (int, string) {
 		// /executions/{id}` returns, re-read.
 		if _, action, _ := strings.Cut(strings.TrimPrefix(path, "/executions/"), "/"); action == "retry" {
 			return refused(subject, subject.Allows(embed.ScopeRun), "cannot run workflows")
+		}
+		// Deleting an execution destroys the record of what a run did, and
+		// no scope grants that: it is refused the way deleting a workflow is,
+		// whatever the subject holds. Run history is the tenant's evidence of
+		// what a session or an agent token did with its authority, so the one
+		// caller that must not be able to erase it is that session or token.
+		// The tenant's own key and the signed-in dashboard never reach this
+		// gate and delete as the tenant.
+		if r.Method == http.MethodDelete {
+			return http.StatusForbidden, subject.Denial("cannot delete an execution")
 		}
 		return refused(subject, subject.Allows(embed.ScopeRead), "cannot read executions")
 
@@ -408,6 +429,18 @@ func permits(subject subject, r *http.Request) (int, string) {
 			return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
 		}
 		return refused(subject, subject.Allows(embed.ScopeWrite), "is read-only")
+
+	case path == "/overview":
+		// The overview counts every workflow, schedule, credential and
+		// execution of the tenant: a tenant-level read, refused to an embed
+		// session and a workflow-bound key exactly like the schedules above.
+		if subject.Kind() != kindKey || bound != "" {
+			return http.StatusForbidden, subject.Denial("cannot read the workspace overview")
+		}
+		if r.Method == http.MethodGet {
+			return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+		}
+		return http.StatusForbidden, subject.Denial("cannot use this endpoint")
 
 	case path == "/notifications" || strings.HasPrefix(path, "/notifications/"):
 		// The delivery log covers every workflow of the tenant, and its

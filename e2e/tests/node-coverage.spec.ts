@@ -67,6 +67,7 @@ const RUN_COVERAGE = [
 	'kilasflow.compression@1',
 	'kilasflow.html@1',
 	'kilasflow.convertToFile@1',
+	'kilasflow.editImage@1',
 	'kilasflow.dateTime@1',
 	'kilasflow.wait@1',
 	'kilasflow.executeWorkflow@1',
@@ -76,6 +77,9 @@ const RUN_COVERAGE = [
 	'kilasflow.rssFeedRead@1',
 	'kilasflow.rssFeedReadTrigger@1',
 	'kilasflow.datastore@1',
+	// The internal vector store runs on SQLite: one run inserts a document
+	// and a later run of another workflow finds it.
+	'kilasflow.vectorStore@1',
 	'kilasflow.documentLoader@1',
 	'kilasflow.textSplitter@1',
 	// The error pair and the hosted form are exercised end-to-end by
@@ -110,7 +114,6 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.workflowTool@1',
 	'kilasflow.outputParser@1',
 	'kilasflow.mcpClientTool@1',
-	'kilasflow.vectorStore@1',
 	'kilasflow.vectorStorePGVector@1',
 	'kilasflow.vectorStoreTool@1',
 	'kilasflow.googleDrive@1',
@@ -158,6 +161,20 @@ const EXCLUDED: Record<string, string> = {
 	// the MIME assembly and the UID watermark.
 	'kilasflow.emailSend@1': 'needs a live SMTP server; unit-covered in nodes/email_test.go and internal/mail',
 	'kilasflow.emailReadImap@1': 'needs a live IMAP server; unit-covered in nodes/email_test.go and internal/mail',
+	// Redis dials a Redis server through the outbound guard, which no HTTP stub
+	// can stand in for; unit-covered against an in-process server.
+	'kilasflow.redis@1': 'needs a live Redis server; unit-covered in nodes/redis_test.go and internal/redisclient',
+	// The chat-ops nodes call one fixed vendor address each (slack.com,
+	// discord.com, graph.facebook.com), which the harness's loopback stub
+	// cannot stand in for; their triggers start from a request the vendor
+	// signed. Unit-covered against in-process stand-ins, the triggers through
+	// the real webhook handler.
+	'kilasflow.slack@2': 'calls slack.com only; unit-covered in nodes/chatops_test.go and nodes/chatops_template_run_test.go',
+	'kilasflow.discord@2': 'calls discord.com only; unit-covered in nodes/chatops_test.go',
+	'kilasflow.whatsApp@1':
+		'calls graph.facebook.com only; unit-covered in nodes/chatops_test.go and nodes/chatops_template_run_test.go',
+	'kilasflow.slackTrigger@1': 'needs a request Slack signed; covered in internal/webhook/chatops_trigger_test.go',
+	'kilasflow.whatsAppTrigger@1': 'needs a request Meta signed; covered in internal/webhook/chatops_trigger_test.go',
 	// The host-event trigger starts from an event a host publishes through the
 	// tenant-authenticated events API; no item a run can hand it exercises
 	// the node, so the coverage lives where the surface does: the fan-out and
@@ -584,6 +601,27 @@ test('the file and format nodes convert data end to end', async ({ server }) => 
 	expect(nodeRun(files, 'csv').output[0][0].binary.data.fileName).toBe('people.csv');
 	expect(nodeRun(files, 'zip').output[0][0].binary.data.fileName).toBe('people.zip');
 	expect(nodeRun(files, 'unzip').output[0][0].binary.file_0.fileName).toBe('people.csv');
+
+	// Edit Image makes a picture, resizes it inside a square and reports the
+	// size of what it wrote.
+	const imageId = await createWorkflow(
+		server.baseURL,
+		'Coverage Edit Image',
+		[
+			manual(),
+			node('make', 'Make', 'kilasflow.editImage', 1, { operation: 'create', width: 60, height: 30, backgroundColor: '#336699' }),
+			node('shrink', 'Shrink', 'kilasflow.editImage', 1, { operation: 'resize', width: 20, height: 20 }),
+			node('measure', 'Measure', 'kilasflow.editImage', 1, { operation: 'information' })
+		],
+		[
+			conn('c1', 'manual', 'main', 'make', 'main'),
+			conn('c2', 'make', 'main', 'shrink', 'main'),
+			conn('c3', 'shrink', 'main', 'measure', 'main')
+		]
+	);
+	const pictures = await runToSuccess(server.baseURL, imageId);
+	expect(nodeRun(pictures, 'make').output[0][0].binary.data.fileName).toBe('image.png');
+	expect(itemJson(pictures, 'measure')).toEqual({ format: 'PNG', Geometry: '20x10', size: { width: 20, height: 10 } });
 });
 
 test('http, sqlite, code, calculator, date-time and wait run against the stub', async ({ server, stub }) => {
@@ -1149,7 +1187,7 @@ test('datastore rows insert and read back headless', async ({ server }) => {
 	expect(nodeRun(record, 'read').output.datastore).toMatchObject({ rows: 1 });
 });
 
-test('embeddings refuse without text; the internal vector store still needs pgvector', async ({ server }) => {
+test('embeddings refuse without text; the internal vector store runs on SQLite', async ({ server }) => {
 	const embeddingsId = await createWorkflow(
 		server.baseURL,
 		'Coverage Embeddings',
@@ -1163,17 +1201,32 @@ test('embeddings refuse without text; the internal vector store still needs pgve
 	const embeddingsRecord = await runToFailure(server.baseURL, embeddingsId);
 	expect(JSON.stringify(nodeRun(embeddingsRecord, 'emb').error)).toContain('no text to embed');
 
-	// The internal vector store has nowhere to write on SQLite, which the
-	// document alone shows, so that one is still refused before the run.
-	const storeId = await createWorkflow(
+	// The internal vector store keeps its documents in SQLite itself, so RAG
+	// runs on the default install; PostgreSQL with pgvector is the scale path.
+	// One run stores a document with its vector, and a run of a second
+	// workflow finds it: the store outlives the execution that wrote it.
+	const ingestId = await createWorkflow(
 		server.baseURL,
-		'Coverage Vector Store',
-		[manual(), node('store', 'Store', 'kilasflow.vectorStore', 1, { operation: 'insert', collection: 'coverage' })],
+		'Coverage Vector Store Ingest',
+		[
+			manual(),
+			node('doc', 'Document', 'kilasflow.set', 1, { assignments: { text: 'Paid leave is 20 days.', embedding: '[1,0,0,0]' } }),
+			node('store', 'Store', 'kilasflow.vectorStore', 1, { operation: 'insert', collection: 'coverage' })
+		],
+		[conn('c1', 'manual', 'main', 'doc', 'main'), conn('c2', 'doc', 'main', 'store', 'main')]
+	);
+	const ingested = await runToSuccess(server.baseURL, ingestId);
+	expect(itemJson(ingested, 'store').collection).toBe('coverage');
+
+	const searchId = await createWorkflow(
+		server.baseURL,
+		'Coverage Vector Store Search',
+		[manual(), node('store', 'Store', 'kilasflow.vectorStore', 1, { operation: 'search', collection: 'coverage', queryVector: [1, 0, 0, 0], topK: 1 })],
 		[conn('c1', 'manual', 'main', 'store', 'main')]
 	);
-	const storeAttempt = await startRun(server.baseURL, storeId);
-	expect(storeAttempt.status).toBe(422);
-	expect(errorText(storeAttempt.body)).toContain('pgvector');
+	const found = await runToSuccess(server.baseURL, searchId);
+	expect(itemJson(found, 'store').matches).toHaveLength(1);
+	expect(itemJson(found, 'store').matches[0].text).toBe('Paid leave is 20 days.');
 });
 
 test('document loader and text splitter run as a cluster', async ({ server }) => {

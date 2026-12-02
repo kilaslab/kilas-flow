@@ -10,6 +10,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"net/http"
 	"os"
 	"sort"
 	"strconv"
@@ -282,5 +283,144 @@ func TestEveryErrorCodeTheCLIRaisesIsDocumented(t *testing.T) {
 			t.Errorf("cli.md never names the error code `%s` (raised at %s) in backticks; add it to the vocabulary "+
 				"under \"Exit codes\" or to the section of the verb that raises it", code, raised[code])
 		}
+	}
+}
+
+// Every failure is reported with what to do about it (FEAT-fs3pjr, CLI-14), and
+// the sentence comes from nextActions when the site that raised the failure
+// names none. So a code with no row there is a failure that stops at "what went
+// wrong", which is what this fails for.
+func TestEveryErrorCodeHasANextAction(t *testing.T) {
+	raised := raisedErrorCodes(t)
+	// asExitError gives this code to any error that is not an ExitError.
+	raised["error"] = "cli.go: asExitError"
+
+	for code, where := range raised {
+		if strings.TrimSpace(nextActions[code]) == "" {
+			t.Errorf("error code %q (raised at %s) has no row in nextActions; say what a caller should do next", code, where)
+		}
+	}
+	for code := range nextActions {
+		if _, found := raised[code]; !found {
+			t.Errorf("nextActions has a row for %q, a code the CLI never raises", code)
+		}
+	}
+}
+
+// A next action that names a command the binary does not have sends the caller
+// to another failure, so every `kilasflow …` a row quotes has to be a verb.
+func TestNextActionsNameRealCommands(t *testing.T) {
+	verbs := registry()
+	sentences := map[string]string{}
+	for code, sentence := range nextActions {
+		sentences["nextActions["+code+"]"] = sentence
+	}
+	for verb, byCode := range verbNextActions {
+		if _, found := lookupVerb(verbs, verb); !found {
+			t.Errorf("verbNextActions names %q, which is not a verb", verb)
+		}
+		for code, sentence := range byCode {
+			sentences["verbNextActions["+verb+"]["+code+"]"] = sentence
+		}
+	}
+
+	for where, sentence := range sentences {
+		parts := strings.Split(sentence, "`")
+		for index := 1; index < len(parts); index += 2 {
+			command := strings.ReplaceAll(parts[index], "{verb}", "workflow get")
+			words := strings.Fields(command)
+			if len(words) < 2 || words[0] != "kilasflow" {
+				t.Errorf("%s quotes %q, which is not a kilasflow command", where, parts[index])
+
+				continue
+			}
+			if _, _, found := splitVerb(verbs, words[1:]); !found {
+				t.Errorf("%s quotes `%s`, which names no verb", where, command)
+			}
+		}
+	}
+}
+
+// Standalone rather than a case of TestErrorEnvelopeCarriesTheProblemDocumentVerbatim:
+// that test pins one status's envelope fields, and this one walks every kind of
+// failure through both output modes to read the sentence a caller is left with.
+func TestEveryReportedFailureNamesTheNextAction(t *testing.T) {
+	problem := func(status int, detail string) http.HandlerFunc {
+		return problemBody(status, `{"title":"x","status":`+strconv.Itoa(status)+`,"detail":"`+detail+`"}`)
+	}
+	srv := stubAPI(t, map[string]http.HandlerFunc{
+		apiPrefix + "/workflows":                        problem(http.StatusUnauthorized, "this request is not authenticated"),
+		apiPrefix + "/datastores":                       problem(http.StatusForbidden, "This agent token cannot read."),
+		apiPrefix + "/workflows/wf_x":                   problem(http.StatusNotFound, "workflow not found"),
+		apiPrefix + "/workflows/wf_1/versions/wfv_nope": problem(http.StatusNotFound, "workflow not found"),
+		apiPrefix + "/executions/exec_1/retry":          problem(http.StatusConflict, "execution is still running"),
+		apiPrefix + "/executions/exec_1/eval":           problem(http.StatusUnprocessableEntity, "the execution's trace has no such node: Prepare"),
+		apiPrefix + "/executions":                       problem(http.StatusTooManyRequests, "slow down"),
+		apiPrefix + "/ready":                            problem(http.StatusServiceUnavailable, "migrations outstanding"),
+		apiPrefix + "/health":                           problem(http.StatusInternalServerError, "boom"),
+		apiPrefix + "/credentials":                      jsonBody(http.StatusTeapot, `"short and stout"`),
+		apiPrefix + "/node-types":                       jsonBody(http.StatusOK, `"not a list"`),
+	})
+
+	cases := []struct {
+		name string
+		args []string
+		code string
+		// reason is the failure's own text, which the next action must follow
+		// rather than replace.
+		reason string
+		next   string
+		// terminal is what stderr carries instead, for the one failure whose
+		// human form is the help itself rather than a pointer to it.
+		terminal string
+	}{
+		{name: "401", args: []string{"workflow", "list"}, code: "unauthenticated", reason: "this request is not authenticated", next: "`kilasflow auth login"},
+		{name: "403", args: []string{"datastore", "list"}, code: "scope_denied", reason: "This agent token cannot read", next: "`kilasflow auth whoami` lists the scopes"},
+		{name: "404", args: []string{"workflow", "get", "wf_x"}, code: "not_found", reason: "workflow not found", next: "`kilasflow workflow list`"},
+		{name: "404 on a revision", args: []string{"workflow", "get-version", "wf_1", "wfv_nope"}, code: "not_found", reason: "workflow not found", next: "`kilasflow workflow versions <workflow id>`"},
+		{name: "409", args: []string{"exec", "retry", "exec_1"}, code: "conflict", reason: "execution is still running", next: "read the resource again"},
+		{name: "422 on an unknown node", args: []string{"debug", "eval", "$json.a", "--execution", "exec_1", "--node", "Prepare"}, code: "bad_request", reason: "no such node: Prepare", next: "`kilasflow exec get <execution id>`"},
+		{name: "429", args: []string{"exec", "list"}, code: "rate_limited", reason: "slow down", next: "wait, then run it again"},
+		{name: "503", args: []string{"ready"}, code: "not_ready", reason: "migrations outstanding", next: "`kilasflow ready`"},
+		{name: "500", args: []string{"health"}, code: "server_error", reason: "boom", next: "report it"},
+		{name: "an unnamed status", args: []string{"credential", "list"}, code: "http_error", reason: "HTTP 418", next: "`kilasflow health`"},
+		{name: "an unreadable response", args: []string{"node", "list"}, code: "unexpected_response", reason: "is not a page", next: "`kilasflow version`"},
+		{name: "a missing argument", args: []string{"workflow", "get"}, code: "usage", reason: "no workflow id", next: "`kilasflow workflow get --help`"},
+		{name: "an unknown flag", args: []string{"workflow", "list", "--nope"}, code: "usage", reason: "-nope", next: "`kilasflow workflow list --help`", terminal: "usage: kilasflow workflow list"},
+		{name: "an unknown command", args: []string{"wrokflow"}, code: "usage", reason: `unknown command "wrokflow"`, next: "`kilasflow help`"},
+		{name: "an unknown verb of a noun", args: []string{"workflow", "frobnicate"}, code: "usage", reason: `unknown workflow verb "frobnicate"`, next: "`kilasflow workflow --help`"},
+		{name: "a guarded verb without --yes", args: []string{"workflow", "delete", "wf_x"}, code: "confirmation_required", reason: "workflow delete", next: "pass --yes to confirm"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, stdout, _ := runCLI(t, Env{
+				Args:   append(append([]string{}, tc.args...), "--url", srv.URL, "--json"),
+				Getenv: homeEnv(t.TempDir(), nil),
+			})
+			failure, _ := envelope(t, stdout)["error"].(map[string]any)
+			if failure["code"] != tc.code {
+				t.Fatalf("error.code = %v, want %s (stdout=%q)", failure["code"], tc.code, stdout)
+			}
+			message, _ := failure["message"].(string)
+			reasonAt, nextAt := strings.Index(message, tc.reason), strings.Index(message, tc.next)
+			if reasonAt < 0 || nextAt < reasonAt {
+				t.Errorf("error.message = %q, want %q and then %q", message, tc.reason, tc.next)
+			}
+
+			// A person at a terminal is told the same thing on stderr.
+			_, _, _, stderr := runCLI(t, Env{
+				Args:   append(append([]string{}, tc.args...), "--url", srv.URL),
+				Getenv: homeEnv(t.TempDir(), nil),
+				TTY:    true,
+			})
+			want := tc.next
+			if tc.terminal != "" {
+				want = tc.terminal
+			}
+			if !strings.Contains(stderr, want) {
+				t.Errorf("stderr = %q, want it to name %q", stderr, want)
+			}
+		})
 	}
 }

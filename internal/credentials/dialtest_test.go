@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/redisclient/redistest"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
 
@@ -88,6 +89,8 @@ func TestTheMailCredentialTypesDeclareTheirFieldsAndTheirDialTests(t *testing.T)
 	for id, want := range map[string][]string{
 		"smtp": {"user", "password", "host", "port", "secure", "disableStartTls"},
 		"imap": {"user", "password", "host", "port", "secure", "allowUnauthorizedCerts"},
+		// FEAT-t38djq: Redis is the third dial type, under n8n's field keys.
+		"redis": {"password", "user", "host", "port", "database", "ssl", "disableTlsVerification"},
 	} {
 		definition, found := credentials.Lookup(id)
 		if !found {
@@ -102,7 +105,7 @@ func TestTheMailCredentialTypesDeclareTheirFieldsAndTheirDialTests(t *testing.T)
 			t.Errorf("%s fields = %v, want %v", id, keys, want)
 		}
 	}
-	for _, id := range []string{"smtp", "imap"} {
+	for _, id := range []string{"smtp", "imap", "redis"} {
 		credentialType, _ := credentials.Default().Get(id)
 		if credentialType.Dial == nil {
 			t.Errorf("%s declares no dial test; its connection test is the login", id)
@@ -152,6 +155,51 @@ func TestRunDialTestRefusesAHostThePolicyBlocks(t *testing.T) {
 		safehttp.DefaultPolicy())
 	if err == nil || !strings.Contains(err.Error(), safehttp.ErrBlocked.Error()) {
 		t.Fatalf("RunDialTest() error = %v, want the loopback dial refused", err)
+	}
+}
+
+// FEAT-t38djq: the Redis credential's test is the node's own connection — the
+// guarded dial, the login, the database — and then a PING, which reads and
+// writes nothing. The loopback server is reached through one
+// allowed_private_endpoints entry, never by opening every private network.
+func TestRunDialTestLogsIntoTheRedisServerThroughTheGuard(t *testing.T) {
+	t.Parallel()
+
+	server := redistest.Start(t)
+	server.RequireLogin("app", "secret")
+	credentialType, _ := credentials.Default().Get("redis")
+	fields := map[string]string{"host": server.Host(), "port": server.Port(), "user": "app", "password": "secret", "database": "1"}
+	allowed := safehttp.DefaultPolicy()
+	allowed.AllowedPrivateEndpoints = []string{server.Endpoint()}
+
+	// Refused first, so "the server saw nothing" is a statement about the guard.
+	if _, err := credentials.RunDialTest(context.Background(), credentialType, credentials.Record{}, fields, safehttp.DefaultPolicy()); err == nil || !strings.Contains(err.Error(), safehttp.ErrBlocked.Error()) {
+		t.Fatalf("RunDialTest() under the default policy error = %v, want the loopback dial refused", err)
+	}
+	scoped := credentials.Record{AllowedDomains: []string{"redis.example.test"}}
+	if _, err := credentials.RunDialTest(context.Background(), credentialType, scoped, fields, allowed); err == nil || !strings.Contains(err.Error(), safehttp.ErrBlocked.Error()) {
+		t.Fatalf("RunDialTest() outside the credential's scope error = %v, want it refused", err)
+	}
+	if received := server.Commands(); len(received) != 0 {
+		t.Fatalf("the server received %v from probes that should have been refused", received)
+	}
+
+	detail, err := credentials.RunDialTest(context.Background(), credentialType, credentials.Record{}, fields, allowed)
+	if err != nil {
+		t.Fatalf("RunDialTest() error = %v", err)
+	}
+	if !strings.Contains(detail, "redis server accepted") {
+		t.Errorf("detail = %q, want the redis verdict", detail)
+	}
+	for _, command := range []string{"AUTH", "SELECT", "PING"} {
+		if !server.Sent(command) {
+			t.Errorf("the probe never sent %s", command)
+		}
+	}
+
+	fields["password"] = "wrong"
+	if _, err := credentials.RunDialTest(context.Background(), credentialType, credentials.Record{}, fields, allowed); err == nil || !strings.Contains(err.Error(), "login failed") {
+		t.Fatalf("RunDialTest() with the wrong password error = %v, want the login refused", err)
 	}
 }
 

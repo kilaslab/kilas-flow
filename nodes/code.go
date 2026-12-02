@@ -29,7 +29,7 @@ func codeNode() node.Definition {
 		Type:        CodeNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Code",
-		Description: "Runs restricted Go in an isolated WebAssembly sandbox.",
+		Description: "Runs Go code you write on the incoming items, in a sandbox.",
 		Category:    "Core",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:code"},

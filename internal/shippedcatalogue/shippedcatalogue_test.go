@@ -1,6 +1,7 @@
 package shippedcatalogue_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -128,5 +129,75 @@ func TestRenderSentenceAgreesInNumber(t *testing.T) {
 	}
 	if strings.Contains(sentence, "1 types") || strings.Contains(sentence, "1 pairs") {
 		t.Errorf("RenderSentence() = %q, want singular agreement", sentence)
+	}
+}
+
+// Every node a default install serves has an alias decision in the registry's
+// catalogue table, and every decision names a node that ships. A node added
+// without one fails here, naming the type, so "has no aliases" is always a
+// choice somebody wrote down and never an omission.
+//
+// Standalone rather than a case of
+// TestRegisterHoldsTheCompiledNodesTheVectorNodesAndTheEmbeddedPacks: that test
+// ends by registering the catalogue a second time to prove the refusal, and
+// this one reads what the registry serves after a single clean registration.
+func TestEveryShippedNodeTypeHasAnAliasDecision(t *testing.T) {
+	registry := node.NewRegistry()
+	if err := shippedcatalogue.Register(registry); err != nil {
+		t.Fatalf("Register() error = %v", err)
+	}
+
+	served := map[string]node.Definition{}
+	for _, entry := range registry.List() {
+		served[entry.Type] = entry
+	}
+	for nodeType, entry := range served {
+		aliases, decided := node.AliasDecision(nodeType)
+		if !decided {
+			t.Errorf("%s (%s) has no alias decision: add it to catalogueAliases in internal/node/aliases.go, with an explicit empty list if it should have none", nodeType, entry.DisplayName)
+			continue
+		}
+		// What the API serves is what the table decided.
+		var servedAliases []string
+		if entry.Codex != nil {
+			servedAliases = entry.Codex.Aliases
+		}
+		if strings.Join(servedAliases, "|") != strings.Join(aliases, "|") {
+			t.Errorf("%s serves aliases %q, want the catalogue's %q", nodeType, servedAliases, aliases)
+		}
+		seen := map[string]bool{}
+		for _, alias := range aliases {
+			folded := strings.ToLower(strings.TrimSpace(alias))
+			if folded == "" || folded != alias {
+				t.Errorf("%s: alias %q must be lower case with no surrounding space", nodeType, alias)
+			}
+			if seen[folded] {
+				t.Errorf("%s: alias %q is listed twice", nodeType, alias)
+			}
+			seen[folded] = true
+		}
+	}
+	for _, nodeType := range node.AliasedTypes() {
+		if _, ships := served[nodeType]; !ships {
+			t.Errorf("catalogueAliases names %s, which a default install does not serve", nodeType)
+		}
+	}
+
+	// The names the same nodes carry in n8n, and the synonyms the picker audit
+	// searched for and did not find (FEAT-4bjfny).
+	for nodeType, wanted := range map[string][]string{
+		"kilasflow.set":              {"edit fields"},
+		"kilasflow.wait":             {"delay"},
+		"kilasflow.removeDuplicates": {"dedupe"},
+		"kilasflow.jsCode":           {"javascript"},
+		"kilasflow.emailSend":        {"email"},
+		"kilasflow.convertToFile":    {"csv", "spreadsheet"},
+	} {
+		aliases, _ := node.AliasDecision(nodeType)
+		for _, alias := range wanted {
+			if !slices.Contains(aliases, alias) {
+				t.Errorf("%s: aliases %q do not hold %q", nodeType, aliases, alias)
+			}
+		}
 	}
 }

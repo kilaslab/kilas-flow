@@ -51,6 +51,8 @@ curl -s -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 | `n8n-nodes-base.interval` (legacy) | `kilasflow.schedule` |
 | `n8n-nodes-base.executeWorkflowTrigger` | `kilasflow.executeWorkflowTrigger` |
 | `n8n-nodes-base.telegramTrigger` | `kilasflow.telegramTrigger` |
+| `n8n-nodes-base.slackTrigger` | `kilasflow.slackTrigger` |
+| `n8n-nodes-base.whatsAppTrigger` | `kilasflow.whatsAppTrigger` |
 | `@devlikeapro/n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 
@@ -121,7 +123,9 @@ would sort items onto the wrong output.
 | `n8n-nodes-base.markdown` | `kilasflow.markdown` |
 | `n8n-nodes-base.html` | `kilasflow.html` |
 | `n8n-nodes-base.compression` | `kilasflow.compression` |
+| `n8n-nodes-base.editImage` | `kilasflow.editImage` |
 | `n8n-nodes-base.spreadsheetFile` (legacy) | per operation: `kilasflow.extractFromFile` (reading) or `kilasflow.convertToFile` (writing) |
+| `n8n-nodes-base.moveBinaryData` (legacy) | per mode: `kilasflow.extractFromFile` (binary to JSON) or `kilasflow.convertToFile` (JSON to binary) |
 
 These nodes run inside the engine with no outbound traffic, and each keeps n8n's
 own parameter names, so an import copies the parameters and an export writes
@@ -164,9 +168,55 @@ imports as that default.
   automatically, or names another, imports as a placeholder that says which
   format to choose. Cells read from an XLSX file come back as text.
 
-Edit Image and Move Binary Data are not mapped yet. Move Binary Data's
-placeholder names the two nodes that cover its halves: Extract From File and
-Convert to File.
+- **Edit Image** resizes (all six of n8n's resize options), crops, rotates,
+  blurs, adds a border, writes text, lays a second picture over the first
+  (composite, with the Over operator), makes a blank picture, reports a
+  picture's format and size, and runs several of those in order (multi step).
+  It is written in Go with no ImageMagick or GraphicsMagick on the host. It
+  reads PNG, JPEG, GIF (the first frame), BMP, TIFF and WebP, and writes all of
+  them except WebP, so a WebP picture needs an output format chosen.
+  - **Not supported:** the draw, shear and transparent operations, composite
+    operators other than Over, and WebP output. A node that uses one imports as
+    a placeholder with the operation named, and the native node fails with the
+    same name rather than passing the picture through.
+  - **Text** is drawn in Go Regular, the typeface KilasFlow ships, which covers
+    Latin, Greek and Cyrillic. n8n drew in a font from its own host, so letter
+    shapes and widths differ, and a font the node named is not carried. The
+    import reports this as a lossy difference.
+  - **Get Information** reports `format`, `Geometry` and `size.width` /
+    `size.height`, not the full report n8n's image library wrote.
+  - **Colours** are hex. In an eight-digit colour the last two digits are how
+    transparent it is, `00` solid and `ff` invisible, which is how n8n's own
+    defaults read (`#ffffff00` is the solid white of a new picture).
+  - **Limits:** a picture file over 32 MiB, or a picture or result over 40
+    million pixels, is refused. The size is read from the file's header before
+    anything is decoded.
+- **Move Binary Data** (legacy) imports where a native node does the same job:
+  - *Binary to JSON* with **Set All Data** on, which is the legacy default,
+    becomes Extract From File's JSON operation with **Replace item data**
+    (`replaceJson`) on: the JSON object in the file becomes the item's whole
+    data. The legacy node accepted any JSON; an item's data is an object here,
+    so a file that holds an array, a string, a number, `true`, `false` or
+    `null` fails the node and says which. The import reports that as lossy.
+  - *Binary to JSON* into one field (**Set All Data** off) becomes Extract From
+    File, reading the file as text, or as JSON with **JSON Parse** on.
+  - *JSON to binary* becomes Convert to File: the whole item as a JSON file, one
+    text field written as it is (**Use Raw Data** on), or one base64 field
+    decoded.
+  - The legacy node removed what it moved unless **Keep Source** was on, and the
+    native nodes keep it. The import reports that, and the other differences
+    that leave the moved data right (a text file is labelled `text/plain`, a
+    byte order mark is not stripped when reading into one field), as lossy.
+  - These import as placeholders, each with the reason: one field written
+    without **Use Raw Data** (the legacy node wrote it as JSON text, so a
+    string landed in the file inside quotes), **Keep As Base64**, encodings
+    other than UTF-8, a nested destination key, and a key or a switch set by
+    an expression.
+  - An item with no file in the source field fails the native node, where the
+    legacy node dropped the item without a word.
+
+Extract From File's **Replace item data** is off unless you turn it on, so a
+workflow saved before it existed runs as it did.
 
 ### Nodes that are absent on purpose
 
@@ -187,7 +237,11 @@ for records that need to persist.
 | `n8n-nodes-base.respondToWebhook` | `kilasflow.respondToWebhook` |
 | `n8n-nodes-base.postgres` | `kilasflow.postgres` |
 | `n8n-nodes-base.mySql` | `kilasflow.mysql` |
+| `n8n-nodes-base.redis` | `kilasflow.redis` |
 | `n8n-nodes-base.telegram` | `pack.telegram` |
+| `n8n-nodes-base.slack` | `kilasflow.slack` |
+| `n8n-nodes-base.discord` | `kilasflow.discord` |
+| `n8n-nodes-base.whatsApp` | `kilasflow.whatsApp` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
 
@@ -221,6 +275,99 @@ rather than as the template that produced it; it is sent as JSON for
 the URL's query string is percent-encoded after resolution as well, so a space or
 an `&` inside `{{ $json.query }}` no longer truncates the request line.
 
+**Redis** imports with n8n's own operations and parameter names, so the node's
+parameters cross as written, and it attaches a `redis` credential whose fields
+are n8n's too (host, port, database number, user, password, SSL). It runs every
+operation n8n's node has: Delete, Get, Increment, Info, Keys, List Length, Pop,
+Publish, Push and Set, with the string, hash, list and sets key types. An
+operation outside that list fails with its name. Redis Trigger is not mapped and
+imports as a placeholder.
+
+- **The host is guarded like a database host.** The node resolves the
+  credential's host itself and refuses a loopback, private or link-local address
+  before it connects, on every connection. To reach a Redis you run beside the
+  instance, name its exact `host:port` in `outbound.allowed_private_endpoints`.
+- **Keys is bounded.** The node walks the keyspace with `SCAN` instead of
+  sending `KEYS`, returns at most 10,000 key names in name order, and adds an
+  item of `{"$truncated": true, "maxKeys": 10000}` when the pattern matched
+  more. With Get Values on, the values it gathers into the one item are bounded
+  by `outbound.max_response_bytes`, and a larger match fails with that reason. A
+  single reply larger than that bound fails too, so a very large list or hash is
+  refused instead of read whole.
+- **Each command has a deadline**: `outbound.timeout`, or 30 seconds when that is
+  unset. A command that times out ends the node; it does not reconnect.
+- **Set on a list rewrites by position**, as n8n's does: element N of the value
+  replaces element N of the list, and Redis refuses a position the list does not
+  have. Use Push to create or grow a list. A list or a set takes a JSON array; a
+  hash takes a JSON object, or field and value pairs separated by spaces when
+  Value Is JSON is off. A value that does not fit its key type fails with the
+  reason, where n8n would store it character by character.
+- **Set with Expire on a string is one command**, so the key never exists
+  without its time to live. For a hash, a list or a set the expiry follows the
+  write.
+- **Get returns null** for a key that does not exist and for a key of a type the
+  node does not read, such as a sorted set or a stream.
+- **Info** drops the section headings and keeps a value after its first colon
+  whole. A plain decimal becomes a number and a version such as `7.2.4` stays
+  text.
+
+**Slack, Discord and WhatsApp Business Cloud** import with n8n's own parameter
+names, so a node these cover runs as it was written: the channel and user
+locators, the options collections and the expressions inside them cross
+unchanged. Each node runs part of what n8n's does, and the rest is never run
+as something else. A resource, an operation or an option outside the lists
+below makes the node import as a placeholder whose reason names it, and a
+workflow written by hand that asks for one fails on that node with its name.
+
+| Node | Runs | Imports as a placeholder |
+| --- | --- | --- |
+| Slack (versions 2 to 2.5) | Message: Send (`post`) to a channel or a user, as text, blocks or attachments, with thread reply, markdown, link and unfurl switches, a custom bot name and a custom bot photo. Message: Update. Channel: History, with Return All, a limit and the Oldest, Latest and Inclusive filters. | Version 1. OAuth2 sign-in. Message: Delete, Get Permalink, Search, Send and Wait. Every other Channel operation. The File, Reaction, Star, User and User Group resources. Any other option, such as an ephemeral message. |
+| Discord (version 2) | Message: Send as a bot, to a channel or as a direct message to a user, with embeds, text-to-speech, flags and a reply reference. Send through a webhook, with a custom name and avatar. | Version 1. OAuth2 sign-in. Message: Delete, Get, Get Many, React, Send and Wait. The Channel and Member resources. A message with attached files. |
+| WhatsApp Business Cloud (versions 1 and 1.1) | Message: Send, as text, an image, video, audio or document by link or by media ID, or a location. Message: Send Template, with text variables in the body and header and an image link in the header. | Send and Wait. The Media resource. A contacts message. Media uploaded from the workflow's own files. A template with a button component, or with a currency or date and time variable. |
+
+- **Slack reports a refused call with status 200.** The node reads Slack's `ok`
+  field and fails with Slack's reason, for example `channel_not_found` or the
+  scope the token is missing. It does not pass the refusal on as a result.
+- **No attribution line is added.** n8n appends a line crediting the workflow to
+  a Slack message unless that option is off. This server sends the message as
+  written, and the import says so once per node.
+- **A Discord webhook's URL lives in a credential.** Version 1 of n8n's node
+  keeps it in the workflow, which is why that version is not imported. The
+  node posts only to a webhook address on `discord.com` or `discordapp.com`,
+  over HTTPS, whatever the credential holds.
+- **Each token is held to its vendor's host**: `slack.com`, `discord.com` and
+  `graph.facebook.com`. The nodes call those addresses and no parameter can
+  change the host. The WhatsApp node calls Graph API version `v21.0`.
+- **History is bounded.** Return All stops with an error after 500 pages of 200
+  messages. Narrow a longer history with Oldest and Latest.
+
+**The Slack Trigger** receives Slack's Events API. Activate the workflow, paste
+its webhook URL into the Slack app's Event Subscriptions page, and put the app's
+Signing Secret in the `slackApi` credential. Every request is checked against
+that secret before anything reads it: the signature is an HMAC-SHA256 over the
+version, the timestamp and the exact bytes of the body, a timestamp more than
+five minutes old or ahead is refused as a replay, and a trigger whose credential
+has no signing secret refuses every request. Slack's `url_verification`
+challenge is answered, but only when it is signed. The item is the event
+itself, so `$json.text` and `$json.channel` read as they do in n8n. Trigger On,
+Watch Whole Workspace, the channel and the users to ignore are applied; an
+event outside them is acknowledged and not run. Downloading files and resolving
+IDs to names are not done, and the import names each.
+
+**The WhatsApp Trigger** receives a WhatsApp Business Account's webhook. Its
+`whatsAppTriggerApi` credential holds the Meta app's App Secret and a verify
+token you choose. Meta's callback check, a `GET` carrying `hub.mode`,
+`hub.verify_token` and `hub.challenge`, is answered with the challenge only when
+the token matches. Every delivery must carry `X-Hub-Signature-256`, an
+HMAC-SHA256 of the exact body under the App Secret, and one without it, or with
+another signature, is refused and starts nothing. n8n subscribes the app to the
+callback when the workflow is activated; this server does not, so you enter the
+webhook URL and the verify token in the Meta app's WhatsApp configuration
+yourself, which the import says. Each selected change in a delivery becomes one
+item: the change's value with its `field` beside it. The message status option
+is not applied, so status updates arrive with the `messages` field; filter them
+with an If node.
+
 ### AI
 
 | n8n node type | KilasFlow node type |
@@ -236,6 +383,8 @@ an `&` inside `{{ $json.query }}` no longer truncates the request line.
 | `n8n-nodes-base.googleSheetsTool` | `kilasflow.googleSheetsTool` |
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
 | `@n8n/n8n-nodes-langchain.vectorStorePGVector` | `kilasflow.vectorStorePGVector` (modes insert, load, retrieve, retrieve-as-tool) |
+| `@n8n/n8n-nodes-langchain.vectorStoreInMemory` | `kilasflow.vectorStore` (modes insert, load, retrieve, retrieve-as-tool) |
+| `@n8n/n8n-nodes-langchain.embeddingsOllama` | `kilasflow.embeddings` |
 | `@n8n/n8n-nodes-langchain.toolVectorStore` | `kilasflow.vectorStoreTool` |
 
 An AI cluster's typed edges — `ai_languageModel`, `ai_memory`, `ai_tool`,
@@ -253,6 +402,23 @@ chat model from the documents it retrieves; at n8n version 1 its tool name is th
 yet draw the ports a store's mode gives it: a retrieve store is drawn with a main
 input and output rather than its embedding input and vector-store output. The
 imported edges are there and run all the same.
+
+A Simple Vector Store imports onto the server's own vector store, which runs on
+the default SQLite install. Its memory key becomes the collection, read from
+either the plain string or the resource locator newer versions save, and a store
+that names none uses n8n's default key, `vector_store_key`. Clear Store is
+honoured. Where n8n keeps these documents in memory, KilasFlow keeps them in the
+database, per tenant, so they survive a restart and every workflow of a tenant
+that names the same key shares them. A store in update mode imports as an
+unsupported placeholder, because nothing here replaces one document by id. On
+export the store goes back as a Simple Vector Store at version 1.1.
+
+Embeddings Ollama imports onto the Embeddings node, pointed at
+`http://localhost:11434/v1`, Ollama's OpenAI-compatible API on its default port.
+The address in n8n lives in the credential, which does not import, so change the
+base URL if Ollama runs elsewhere, and attach a bearer credential: Ollama
+ignores the key, but the node needs one. An Ollama on the same host or a private
+network also has to be allowed by the outbound policy.
 
 **A node's agent-tool form imports as the same node's tool.** n8n offers a node
 to an agent as its own type with `Tool` appended, at the node's own versions,
@@ -428,7 +594,7 @@ in part — each reported as a **dropped** diagnostic:
 | Field | Why it is not carried |
 | --- | --- |
 | `settings` | Everything except the timezone, the workflow's own `executionTimeout` and `errorWorkflow`, and the execution order (KilasFlow always runs `v1`, which every export writes and which imports without an issue; any other value is reported as lossy, and a file that names none stays silent). The save-data flags and the other globals have no KilasFlow equivalent yet. The three carried keys matter: a scheduled workflow whose zone was dropped runs at the wrong hour every day, the timeout is the workflow's run budget, and an error workflow is started from its own error trigger when a run of this one fails. A zone this server cannot resolve is reported as lossy rather than silently falling back to UTC; so are n8n's `-1` "no timeout" (this server always applies the instance's budget) and an `errorWorkflow` id, because n8n's ids survive the trip only if that workflow was imported too. |
-| `pinData` | **Kept.** A pin naming a node of the workflow is carried onto the document's `pinData`, and a run feeds the pinned items as that node's output instead of executing it — the editor's `P` toggles the same pin. Only the `json` payload of each pinned item crosses; n8n also pins binary attachments, which a document has no shape for. A pin naming a node the workflow does not have is reported dropped rather than parked. A *paste* drops pins and says so, because a paste lands under renamed nodes. |
+| `pinData` | **Kept.** A pin naming a node of the workflow is carried onto the document's `pinData`, and a manual run feeds the pinned items as that node's output instead of executing it. A webhook, schedule, event or sub-workflow run ignores pins and executes the node, as n8n's production executions do. The editor's `P` pins a node's last output and unpins it, and "Edit pinned data" changes the items as JSON. Only the `json` payload of each pinned item crosses; n8n also pins binary attachments, which a document has no shape for. A pin naming a node the workflow does not have is reported dropped rather than parked. A *paste* drops pins and says so, because a paste lands under renamed nodes. |
 | `meta` | n8n instance metadata describing where the workflow came from. It has no meaning in another installation. |
 | `staticData` | n8n's per-workflow scratch space that its nodes persist between runs. KilasFlow keeps its own for each workflow (see [Helpers and static data](/guides/code-javascript/#helpers-and-static-data)), but the values n8n had are not carried: the imported workflow starts from empty static data. |
 

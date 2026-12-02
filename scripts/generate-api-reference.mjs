@@ -64,11 +64,12 @@ const tmpSpecPath = join(repoDir, '.tmp', 'api-reference-openapi.json');
 // presents them. Every operation in the live document must appear in exactly
 // one group; an unmapped operation id fails the run.
 const groups = [
-	{ slug: 'workflows', title: 'Workflows', blurb: 'Create, read, update, run, activate, and version workflows.', operations: ['create-workflow', 'validate-workflow-document', 'list-workflows', 'get-workflow', 'list-workflow-webhooks', 'get-workflow-contract', 'update-workflow', 'delete-workflow', 'run-workflow', 'duplicate-workflow', 'activate-workflow', 'deactivate-workflow', 'list-workflow-versions', 'get-workflow-version', 'publish-workflow-version', 'restore-workflow-version', 'list-workflow-publish-events', 'workflow-diagnostics'] },
-	{ slug: 'executions', title: 'Executions', blurb: 'List, inspect, cancel, retry, and follow executions on the event stream.', operations: ['list-executions', 'get-execution', 'cancel-execution', 'retry-execution', 'eval-expression', 'stream-execution-events'] },
+	{ slug: 'workflows', title: 'Workflows', blurb: 'Create, read, update, run, activate, and version workflows.', operations: ['create-workflow', 'validate-workflow-document', 'list-workflows', 'get-workflow', 'list-workflow-webhooks', 'get-workflow-contract', 'update-workflow', 'delete-workflow', 'run-workflow', 'run-workflow-draft', 'duplicate-workflow', 'activate-workflow', 'deactivate-workflow', 'list-workflow-versions', 'get-workflow-version', 'publish-workflow-version', 'restore-workflow-version', 'list-workflow-publish-events', 'workflow-diagnostics'] },
+	{ slug: 'executions', title: 'Executions', blurb: 'List, inspect, cancel, retry, delete, and follow executions on the event stream.', operations: ['list-executions', 'get-execution', 'get-execution-document', 'cancel-execution', 'retry-execution', 'delete-execution', 'eval-expression', 'stream-execution-events'] },
 	{ slug: 'credentials', title: 'Credentials', blurb: 'Credential types and stored credentials. Reads never return values.', operations: ['list-credential-types', 'test-credential-payload', 'list-credentials', 'create-credential', 'get-credential', 'update-credential', 'delete-credential', 'test-credential', 'start-credential-oauth'] },
 	{ slug: 'auth', title: 'Authentication and keys', blurb: 'Sessions, API keys, and stream tickets.', operations: ['login', 'logout', 'get-me', 'list-api-keys', 'create-api-key', 'revoke-api-key', 'create-stream-ticket'] },
-	{ slug: 'schedules', title: 'Schedules', blurb: 'Cron-style triggers owned by a workflow.', intro: ['Which time zone a cron is read in depends on how the schedule came to exist. A cron you send to these operations is read in UTC unless the expression starts with a `TZ=Area/City ` prefix, for example `TZ=Asia/Jakarta 0 9 * * *` (`CRON_TZ=` also works), and the expression may carry a leading seconds field. The resource does not report a zone. A schedule that activating a workflow registers from its Schedule Trigger node is different: it is read in the workflow\u2019s `timezone` setting, falling back to the instance\u2019s `execution.default_timezone`, and to UTC only when neither is set. Imported n8n workflows keep their zone this way.'], operations: ['list-schedules', 'create-schedule', 'update-schedule', 'delete-schedule'] },
+	{ slug: 'schedules', title: 'Schedules', blurb: 'Cron-style triggers owned by a workflow.', intro: ['Which time zone a cron is read in depends on how the schedule came to exist. A cron you send to these operations is read in UTC unless the expression starts with a `TZ=Area/City ` prefix, for example `TZ=Asia/Jakarta 0 9 * * *` (`CRON_TZ=` also works), and the expression may carry a leading seconds field. The resource does not report a zone. A schedule that activating a workflow registers from its Schedule Trigger node is different: it is read in the workflow\u2019s `timezone` setting, falling back to the instance\u2019s `execution.default_timezone`, and to UTC only when neither is set. Imported n8n workflows keep their zone this way.'], operations: ['list-schedules', 'create-schedule', 'update-schedule', 'delete-schedule', 'preview-schedule', 'list-schedule-timezones'] },
+	{ slug: 'overview', title: 'Overview', blurb: 'One tenant\u2019s counts in one request: workflows, schedules, credentials, and the last day of executions.', operations: ['get-overview'] },
 	{ slug: 'variables', title: 'Variables', blurb: 'The tenant\u2019s key/value pairs every workflow reads as `$vars.KEY`.', operations: ['list-variables', 'create-variable', 'update-variable', 'delete-variable'] },
 	{ slug: 'notifications', title: 'Notifications', blurb: 'The signed outbound notifications a tenant receives, and their delivery log.', operations: ['list-notification-deliveries'] },
 	{ slug: 'host-events', title: 'Host events', blurb: 'The recommended host → workflow path: publish one event, every active workflow listening for it runs.', operations: ['publish-event'] },
@@ -161,6 +162,14 @@ const samples = {
 	'cancel-execution': {
 		sdk: ['await client.cancelExecution(executionId);'],
 		go: ['req, _ := http.NewRequest(http.MethodPost, baseURL+"/api/v1/executions/"+url.PathEscape(executionId)+"/cancel", nil)', 'resp, err := http.DefaultClient.Do(req)']
+	},
+	'retry-execution': {
+		sdk: ['const retry = await client.retryExecution(executionId, { useCurrentRevision: true });', 'console.log(retry.id, retry.retryOf);'],
+		go: ['resp, err := http.Post(baseURL+"/api/v1/executions/"+url.PathEscape(executionId)+"/retry", "application/json", strings.NewReader(`{"useCurrentRevision":true}`))']
+	},
+	'delete-execution': {
+		sdk: ['await client.deleteExecution(executionId);'],
+		go: ['req, _ := http.NewRequest(http.MethodDelete, baseURL+"/api/v1/executions/"+url.PathEscape(executionId), nil)', 'resp, err := http.DefaultClient.Do(req)']
 	},
 	'login': {
 		sdk: ['const principal = await client.login({ email, password }); // session arrives as an HttpOnly cookie'],
@@ -465,6 +474,11 @@ const embedNotes = [
 		text: 'A session cannot delete the workflow it edits.'
 	},
 	{
+		allow: false,
+		operations: ['delete-execution'],
+		text: 'Run history is the tenant’s record of what a session did, so no scope lets a session delete an execution.'
+	},
+	{
 		allow: true,
 		operations: ['activate-workflow', 'deactivate-workflow'],
 		text: 'Activation registers deployment-wide triggers, so no other scope grants it: a host opts in by minting `workflow:activate`. The request reaches the same handler the dashboard uses, compiler and catalogue checks included.'
@@ -473,6 +487,14 @@ const embedNotes = [
 		allow: true,
 		operations: ['publish-workflow-version'],
 		text: 'Publishing pins the revision production traffic runs, so `workflow:write` alone is refused and a host opts in by minting `workflow:publish`. The revision is re-checked against the session’s confinement first.'
+	},
+	{
+		allow: true,
+		// The permit table holds one verdict per single scope, and this
+		// operation needs two, so the table reads it as refused by each alone.
+		allow: false,
+		operations: ['run-workflow-draft'],
+		text: 'No single scope opens this operation: a session minted with both `workflow:run` and `workflow:write` is allowed, on its own workflow only. A draft run does what a save followed by a run does without leaving a revision, so it needs what both need, and the draft is checked against the session’s confinement first; see [Embed sessions](/guides/embed-sessions/#confinement).'
 	},
 	{
 		allow: true,
@@ -486,7 +508,7 @@ const embedNotes = [
 	},
 	{
 		allow: true,
-		operations: ['get-execution', 'cancel-execution', 'eval-expression', 'stream-execution-events'],
+		operations: ['get-execution', 'get-execution-document', 'cancel-execution', 'eval-expression', 'stream-execution-events'],
 		text: 'Which workflow an execution belongs to is known only after loading it, so the handler checks it. An execution of another workflow answers `404`, not `403`; a sub-workflow run started from the session’s own workflow is readable.'
 	},
 	{

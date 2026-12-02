@@ -89,6 +89,232 @@
         ],
         "type": "object"
       },
+      "AICall": {
+        "additionalProperties": false,
+        "properties": {
+          "durationMs": {
+            "description": "How long the call took. Absent while it runs.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finishReason": {
+            "description": "Why the model stopped, as the provider named it.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "input": {
+            "description": "A tool call's arguments: the JSON the model sent, or a string when that text was not JSON or was cut."
+          },
+          "item": {
+            "description": "The index of the input item the call was made for.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "iteration": {
+            "description": "The turn of the agent's loop the call belongs to, counting from one.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "model",
+              "tool"
+            ],
+            "type": "string"
+          },
+          "messages": {
+            "description": "The messages a model call added to the conversation. previousMessages earlier ones were sent too and are listed on the calls before this one.",
+            "items": {
+              "$ref": "#/components/schemas/AICallMessage"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The model's name, or the tool's.",
+            "type": "string"
+          },
+          "omittedMessages": {
+            "description": "How many of this call's own messages were left out because they did not fit.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "output": {
+            "description": "What a tool returned.",
+            "type": "string"
+          },
+          "parentId": {
+            "description": "The call this one happened inside: the model call that asked for a tool, or the tool call that made a model call of its own.",
+            "type": "string"
+          },
+          "previousMessages": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "response": {
+            "$ref": "#/components/schemas/AICallMessage",
+            "description": "The model's answer."
+          },
+          "source": {
+            "description": "The name of the node that provides the tool.",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "completed",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "truncated": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "The fields that were cut, each with its original size in bytes. The key entry means the whole payload was left out because the node run's log was full.",
+            "type": "object"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AICallUsage",
+            "description": "Token counts, where the provider reported them."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "item",
+          "status",
+          "startedAt"
+        ],
+        "type": "object"
+      },
+      "AICallLog": {
+        "additionalProperties": false,
+        "properties": {
+          "droppedEntries": {
+            "description": "How many calls past the 1,000-call limit were made and not recorded.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "entries": {
+            "description": "The calls, in the order they started. A call names the call it happened inside with parentId.",
+            "items": {
+              "$ref": "#/components/schemas/AICall"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "type": "object"
+      },
+      "AICallMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "images": {
+            "description": "How many images travelled with the turn. Their contents are never recorded.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "The tool that produced a tool message.",
+            "type": "string"
+          },
+          "reasoning": {
+            "description": "The thinking a reasoning model returned beside the turn.",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "system",
+              "user",
+              "assistant",
+              "tool"
+            ],
+            "type": "string"
+          },
+          "toolCallId": {
+            "type": "string"
+          },
+          "toolCalls": {
+            "description": "The tools an assistant turn asked to run.",
+            "items": {
+              "$ref": "#/components/schemas/AICallToolRequest"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "truncated": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "The fields that were cut, each with its original size in bytes.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "type": "object"
+      },
+      "AICallToolRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {},
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "AICallUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "completionTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "promptTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalTokens": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "AIModelCompletedEvent": {
         "additionalProperties": false,
         "properties": {
@@ -1209,6 +1435,14 @@
               "null"
             ]
           },
+          "connected": {
+            "description": "For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth.",
+            "type": "boolean"
+          },
+          "connectedAs": {
+            "description": "Email address of the connected account, recorded when Connect finished. Left out for a credential that is not connected, one connected before the address was recorded, and one whose provider did not name the account.",
+            "type": "string"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -1287,6 +1521,10 @@
             ]
           },
           "id": {
+            "type": "string"
+          },
+          "oauthRedirectUrl": {
+            "description": "Redirect URI to register with the OAuth provider for this type: server.public_url when set, otherwise the address this request arrived at. Present only for an OAuth type.",
             "type": "string"
           },
           "testable": {
@@ -2181,6 +2419,33 @@
         ],
         "type": "object"
       },
+      "ExecutionDocumentResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/ExecutionDocumentResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "document": {
+            "$ref": "#/components/schemas/Document",
+            "description": "The document the execution ran"
+          },
+          "draft": {
+            "description": "True when the document is an unsaved draft the run was queued with, rather than a saved revision",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "document",
+          "draft"
+        ],
+        "type": "object"
+      },
       "ExecutionFailedEvent": {
         "additionalProperties": false,
         "properties": {
@@ -2259,6 +2524,10 @@
       "ExecutionNodeRunResource": {
         "additionalProperties": false,
         "properties": {
+          "aiLog": {
+            "$ref": "#/components/schemas/AICallLog",
+            "description": "The model and tool calls an AI Agent or Basic LLM Chain node made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded."
+          },
           "attempt": {
             "format": "int64",
             "type": "integer"
@@ -2320,10 +2589,30 @@
             "format": "date-time",
             "type": "string"
           },
+          "destinationMode": {
+            "description": "Whether a partial run executes its destination node (inclusive) or only the nodes before it (exclusive).",
+            "enum": [
+              "inclusive",
+              "exclusive"
+            ],
+            "type": "string"
+          },
+          "destinationNodeId": {
+            "description": "The node this partial run stops at. Absent for a run of the whole graph.",
+            "type": "string"
+          },
+          "draft": {
+            "description": "True when the run executes an unsaved draft rather than the revision workflowVersionId names.",
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
           "input": {},
+          "reusedExecutionId": {
+            "description": "The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on.",
+            "type": "string"
+          },
           "status": {
             "type": "string"
           },
@@ -2391,6 +2680,22 @@
             "format": "date-time",
             "type": "string"
           },
+          "destinationMode": {
+            "description": "Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive).",
+            "enum": [
+              "inclusive",
+              "exclusive"
+            ],
+            "type": "string"
+          },
+          "destinationNodeId": {
+            "description": "The node a partial manual run stopped at: only that node and what it needed ran. Absent for a run of the whole graph.",
+            "type": "string"
+          },
+          "draft": {
+            "description": "True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran.",
+            "type": "boolean"
+          },
           "error": {},
           "finishedAt": {
             "format": "date-time",
@@ -2420,6 +2725,14 @@
             "type": "string"
           },
           "resumeUrl": {
+            "type": "string"
+          },
+          "retryOf": {
+            "description": "The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists.",
+            "type": "string"
+          },
+          "reusedExecutionId": {
+            "description": "The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it.",
             "type": "string"
           },
           "startedAt": {
@@ -2536,6 +2849,10 @@
           },
           "parentExecutionId": {
             "description": "The execution that called this one, for a sub-workflow run",
+            "type": "string"
+          },
+          "retryOf": {
+            "description": "The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists.",
             "type": "string"
           },
           "startedAt": {
@@ -2733,6 +3050,18 @@
           "key": {
             "type": "string"
           },
+          "kind": {
+            "description": "Control the field is edited with. The value is a string whatever the kind: a number as its digits, a boolean as true or false, JSON as its text.",
+            "enum": [
+              "string",
+              "number",
+              "boolean",
+              "options",
+              "json",
+              "multiline"
+            ],
+            "type": "string"
+          },
           "label": {
             "type": "string"
           },
@@ -2740,16 +3069,37 @@
             "description": "Hidden on screen while typed; true for every secret field and for a readable field the type masks",
             "type": "boolean"
           },
+          "options": {
+            "description": "Choices of an options field",
+            "items": {
+              "$ref": "#/components/schemas/PropertyOption"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "required": {
             "type": "boolean"
           },
           "secret": {
             "type": "boolean"
+          },
+          "visibleWhen": {
+            "description": "Show the field only while other fields hold these values: entries for the same key are alternatives, and every key named must match. Absent for a field that is always shown.",
+            "items": {
+              "$ref": "#/components/schemas/VisibilityCondition"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
           "key",
           "label",
+          "kind",
           "required",
           "secret"
         ],
@@ -3882,6 +4232,168 @@
         ],
         "type": "object"
       },
+      "OverviewActiveCount": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "How many of them are active",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "active"
+        ],
+        "type": "object"
+      },
+      "OverviewCount": {
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total"
+        ],
+        "type": "object"
+      },
+      "OverviewExecutions": {
+        "additionalProperties": false,
+        "properties": {
+          "cancelled": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "recentFailures": {
+            "description": "The newest failed executions of the window, newest first, at most five",
+            "items": {
+              "$ref": "#/components/schemas/OverviewFailure"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "running": {
+            "description": "Queued, running or cancelling: not finished yet",
+            "format": "int64",
+            "type": "integer"
+          },
+          "since": {
+            "description": "Start of the window: executions that started at or after this instant are counted",
+            "format": "date-time",
+            "type": "string"
+          },
+          "succeeded": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Every execution that started in the window, in any status",
+            "format": "int64",
+            "type": "integer"
+          },
+          "waiting": {
+            "description": "Paused on a wait, an approval or a form",
+            "format": "int64",
+            "type": "integer"
+          },
+          "windowHours": {
+            "description": "Length of the window in hours",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "since",
+          "windowHours",
+          "total",
+          "succeeded",
+          "failed",
+          "running",
+          "waiting",
+          "cancelled",
+          "recentFailures"
+        ],
+        "type": "object"
+      },
+      "OverviewFailure": {
+        "additionalProperties": false,
+        "properties": {
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string"
+          },
+          "workflowId": {
+            "type": "string"
+          },
+          "workflowName": {
+            "description": "The workflow's current name. Absent when the workflow has since been deleted.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workflowId",
+          "trigger",
+          "startedAt"
+        ],
+        "type": "object"
+      },
+      "OverviewResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/OverviewResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "credentials": {
+            "$ref": "#/components/schemas/OverviewCount"
+          },
+          "executions": {
+            "$ref": "#/components/schemas/OverviewExecutions"
+          },
+          "schedules": {
+            "$ref": "#/components/schemas/OverviewActiveCount"
+          },
+          "workflows": {
+            "$ref": "#/components/schemas/OverviewActiveCount"
+          }
+        },
+        "required": [
+          "workflows",
+          "schedules",
+          "credentials",
+          "executions"
+        ],
+        "type": "object"
+      },
       "PairedItem": {
         "additionalProperties": false,
         "properties": {
@@ -4494,6 +5006,25 @@
         ],
         "type": "object"
       },
+      "RetryExecutionInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/RetryExecutionInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "useCurrentRevision": {
+            "description": "Run the workflow's newest revision instead of the one this execution ran: the retry to make after fixing the workflow. The original's trigger node must still exist there.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "RowListOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -4525,6 +5056,47 @@
         ],
         "type": "object"
       },
+      "RunWorkflowDraftInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/RunWorkflowDraftInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "destinationMode": {
+            "description": "With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it.",
+            "enum": [
+              "inclusive",
+              "exclusive"
+            ],
+            "type": "string"
+          },
+          "destinationNodeId": {
+            "description": "Run only up to this node, as in the run of a saved revision.",
+            "type": "string"
+          },
+          "document": {
+            "$ref": "#/components/schemas/WorkflowDocumentInput",
+            "description": "The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored."
+          },
+          "input": {
+            "description": "Optional manual-run input JSON"
+          },
+          "triggerNodeId": {
+            "description": "Trigger node this manual run starts from. Omit to run every trigger.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document"
+        ],
+        "type": "object"
+      },
       "RunWorkflowInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -4535,6 +5107,18 @@
             ],
             "format": "uri",
             "readOnly": true,
+            "type": "string"
+          },
+          "destinationMode": {
+            "description": "With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it.",
+            "enum": [
+              "inclusive",
+              "exclusive"
+            ],
+            "type": "string"
+          },
+          "destinationNodeId": {
+            "description": "Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph.",
             "type": "string"
           },
           "input": {
@@ -4583,6 +5167,50 @@
         "required": [
           "cron",
           "active"
+        ],
+        "type": "object"
+      },
+      "SchedulePreviewResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/SchedulePreviewResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "cron": {
+            "description": "The expression that was read, trimmed",
+            "type": "string"
+          },
+          "description": {
+            "description": "The expression in plain words, in the requested locale. It names no zone: timezone does.",
+            "type": "string"
+          },
+          "nextRuns": {
+            "description": "The next times the schedule would fire, soonest first, as instants in UTC",
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "timezone": {
+            "description": "The IANA zone the expression is read in: the one its TZ= prefix names, or UTC",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cron",
+          "timezone",
+          "description",
+          "nextRuns"
         ],
         "type": "object"
       },
@@ -4637,6 +5265,34 @@
           "active",
           "createdAt",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "ScheduleTimezonesResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/ScheduleTimezonesResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "timezones": {
+            "description": "IANA zone names this server can load, UTC first and the rest in alphabetical order. Any of them may follow TZ= in a cron expression.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "timezones"
         ],
         "type": "object"
       },
@@ -5551,7 +6207,7 @@
                 "null"
               ]
             },
-            "description": "Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node",
+            "description": "Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them",
             "type": "object"
           },
           "schemaVersion": {
@@ -6589,20 +7245,6 @@
           {
             "in": "header",
             "name": "Referer",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "Host",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-Forwarded-Proto",
             "schema": {
               "type": "string"
             }
@@ -7902,6 +8544,28 @@
             }
           },
           {
+            "description": "Only list executions that started at or after this RFC 3339 time",
+            "explode": false,
+            "in": "query",
+            "name": "startedAfter",
+            "schema": {
+              "description": "Only list executions that started at or after this RFC 3339 time",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only list executions that started before this RFC 3339 time",
+            "explode": false,
+            "in": "query",
+            "name": "startedBefore",
+            "schema": {
+              "description": "Only list executions that started before this RFC 3339 time",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
             "description": "Maximum executions to return (default 25)",
             "explode": false,
             "in": "query",
@@ -7954,6 +8618,42 @@
       }
     },
     "/api/v1/executions/{id}": {
+      "delete": {
+        "description": "Permanently removes one execution with its node-run trace and the binary payloads it stored. An execution that is still queued, running, being cancelled or waiting is refused with 409: cancel it first. Only the tenant's own authority may delete — an embed session and a scoped API key are refused. A retry of the deleted execution keeps naming it in retryOf.",
+        "operationId": "delete-execution",
+        "parameters": [
+          {
+            "description": "Execution identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Execution identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a finished execution",
+        "tags": [
+          "Executions"
+        ]
+      },
       "get": {
         "description": "Returns durable execution state and its ordered node-run trace.",
         "operationId": "get-execution",
@@ -8038,6 +8738,51 @@
           }
         },
         "summary": "Cancel a workflow execution",
+        "tags": [
+          "Executions"
+        ]
+      }
+    },
+    "/api/v1/executions/{id}/document": {
+      "get": {
+        "description": "Returns the document the execution ran: the revision workflowVersionId names, or, for a run of an unsaved draft (draft: true), the draft itself, which no revision holds.",
+        "operationId": "get-execution-document",
+        "parameters": [
+          {
+            "description": "Execution identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Execution identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionDocumentResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get the workflow document an execution ran",
         "tags": [
           "Executions"
         ]
@@ -8718,7 +9463,7 @@
     },
     "/api/v1/executions/{id}/retry": {
       "post": {
-        "description": "Starts a new execution from a finished one's workflow, revision and input — the revision that ran, not the workflow's newest — under the trigger the original ran under, so a retried webhook run is a webhook run again; a retried sub-workflow run has no caller, so it runs as a manual one. An execution that is still queued or running is refused with 409, and so is one waiting on an approval: retrying it would run the same input beside itself.",
+        "description": "Starts a new execution from a finished one's workflow, revision and input — the revision that ran, not the workflow's newest, unless useCurrentRevision asks for the newest — under the trigger the original ran under, so a retried webhook run is a webhook run again; a retried sub-workflow run has no caller, so it runs as a manual one. The new execution names the one it retries in retryOf. A retry is held to everything a run is: the run scope, the caller's own workflow, the tenant's run rate limit, and the node catalogue as it stands now. An execution that is still queued or running is refused with 409, and so is one waiting on an approval: retrying it would run the same input beside itself.",
         "operationId": "retry-execution",
         "parameters": [
           {
@@ -8733,6 +9478,15 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetryExecutionInputBody"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "content": {
@@ -9146,6 +9900,38 @@
         ]
       }
     },
+    "/api/v1/overview": {
+      "get": {
+        "description": "Returns the tenant's counts in one request: workflows and schedules with how many are active, credentials, and the executions that started in the last 24 hours by outcome, with the five newest failures. The counts are aggregates over the caller's tenant only. The execution figures cover a fixed window so the request costs the same however long the instance has been running.",
+        "operationId": "get-overview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get the workspace overview",
+        "tags": [
+          "Overview"
+        ]
+      }
+    },
     "/api/v1/ready": {
       "get": {
         "description": "Reports whether the instance can serve requests. Verifies that the database is reachable and that no datastore is waiting on a schema migration; the body carries the datastore schema-version spread, counts only. Returns 503 when either check fails: a migration outstanding carries the same datastores block in the problem document, while an unreachable database — a catalogue that cannot be read — carries none.",
@@ -9302,6 +10088,112 @@
           }
         },
         "summary": "Create a schedule",
+        "tags": [
+          "Schedules"
+        ]
+      }
+    },
+    "/api/v1/schedules/preview": {
+      "get": {
+        "description": "Reads a cron expression the way the scheduler will, without storing anything: the zone it is read in, the expression in plain words, and the next times it would fire. The times come from the same calculation that advances a stored schedule. An expression create-schedule would refuse is refused here with the same 422, located on `cron`.",
+        "operationId": "preview-schedule",
+        "parameters": [
+          {
+            "description": "Cron expression to read, as create-schedule takes it: five fields, or six with a leading seconds field, optionally after a TZ=Area/City prefix",
+            "explode": false,
+            "in": "query",
+            "name": "cron",
+            "required": true,
+            "schema": {
+              "description": "Cron expression to read, as create-schedule takes it: five fields, or six with a leading seconds field, optionally after a TZ=Area/City prefix",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Language of the description",
+            "explode": false,
+            "in": "query",
+            "name": "locale",
+            "schema": {
+              "default": "en",
+              "description": "Language of the description",
+              "enum": [
+                "en",
+                "id"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many upcoming fire times to return",
+            "explode": false,
+            "in": "query",
+            "name": "count",
+            "schema": {
+              "default": 3,
+              "description": "How many upcoming fire times to return",
+              "format": "int64",
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchedulePreviewResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Preview a cron expression",
+        "tags": [
+          "Schedules"
+        ]
+      }
+    },
+    "/api/v1/schedules/timezones": {
+      "get": {
+        "description": "Returns the IANA zones this server can read a schedule in, from the zone database of the host it runs on. A host without one answers UTC alone.",
+        "operationId": "list-schedule-timezones",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleTimezonesResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List schedule timezones",
         "tags": [
           "Schedules"
         ]
@@ -10968,7 +11860,7 @@
     },
     "/api/v1/workflows/{id}/run": {
       "post": {
-        "description": "Validates and queues a saved revision without requiring activation. Body.workflowVersionId pins the revision to run; omit it to run the latest. Body.triggerNodeId selects the trigger to start from; omit it to run every trigger, and a node that cannot start a run is refused with 422. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.",
+        "description": "Validates and queues a saved revision without requiring activation. Body.workflowVersionId pins the revision to run; omit it to run the latest. Body.triggerNodeId selects the trigger to start from; omit it to run every trigger, and a node that cannot start a run is refused with 422. Body.destinationNodeId runs only up to one node, reusing what still holds from the workflow's last manual run. Pinned data replays in a manual run only. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.",
         "operationId": "run-workflow",
         "parameters": [
           {
@@ -11035,6 +11927,69 @@
           }
         },
         "summary": "Queue a manual workflow run",
+        "tags": [
+          "Workflow lifecycle"
+        ]
+      }
+    },
+    "/api/v1/workflows/{id}/run-draft": {
+      "post": {
+        "description": "Validates and queues the workflow document in the request body as a manual run of this workflow, without saving it: no revision is created, and the document is kept only with the execution it was queued for. The document is held to everything a save and a run are held to, so the caller needs both the write and the run scope. The execution reads draft: true, and its workflowVersionId names the revision that was the latest when it was queued. It takes no Idempotency-Key: it is the editor's test run, not an integration's.",
+        "operationId": "run-workflow-draft",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunWorkflowDraftInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionRequestResource"
+                }
+              }
+            },
+            "description": "Accepted",
+            "headers": {
+              "Idempotent-Replayed": {
+                "schema": {
+                  "description": "true when this response replays an earlier request with the same Idempotency-Key",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Queue a manual run of an unsaved draft",
         "tags": [
           "Workflow lifecycle"
         ]

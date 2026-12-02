@@ -189,6 +189,71 @@ export function staleConnections(document: Document, nodeID: string, definitions
 }
 
 /**
+ * Removes nodes and every connection that touches them, and closes the gap a
+ * node leaves in the middle of a chain: A → B → C with B removed becomes
+ * A → C, instead of two loose ends the user has to wire up again.
+ *
+ * The gap is closed only when there is exactly one way to close it:
+ *
+ * - The node has exactly one incoming `main` connection and exactly one
+ *   outgoing `main` connection that is not on its error output. Two inputs (a
+ *   Merge), two connected outputs (both branches of an IF), or one output that
+ *   fans out to two nodes leave no single predecessor or successor to join, so
+ *   nothing is added and all of its wires go.
+ * - A wire from the node's error output is never carried over, and does not
+ *   count against the rule above: the failures it routed came from the node
+ *   that is gone. A node whose only outgoing wire is its error output is not
+ *   bridged, because that would send every item into the error branch.
+ * - Attachment connections (a model, a memory, a tool) are never carried over.
+ *   They configure the removed node and mean nothing to its neighbours. They
+ *   do not stop the node's main path from being bridged either.
+ * - The new connection keeps the predecessor's output port and the successor's
+ *   input port, and goes through the same check a dragged wire does, so one
+ *   the canvas would refuse (a duplicate of a wire already there, a full port,
+ *   a node wired back to itself) is not made.
+ *
+ * Nodes are removed one at a time, each against the result of the last, so
+ * removing two neighbours from a chain still joins what is left around them.
+ * The caller writes the result as one draft, which makes it one undo step.
+ */
+export function removeNodesReconnecting(
+	document: Document,
+	nodeIDs: readonly string[],
+	definitions: Definition[],
+	newConnectionID?: () => string
+): { document: Document; bridged: Connection[] } {
+	let nodes = document.nodes ?? [];
+	let connections = document.connections ?? [];
+	const bridged: Connection[] = [];
+	for (const nodeID of nodeIDs) {
+		if (!nodes.some((node) => node.id === nodeID)) continue;
+		const incoming = connections.filter((connection) => connection.kind === 'main' && connection.target.nodeId === nodeID);
+		const outgoing = connections.filter(
+			(connection) => connection.kind === 'main' && connection.source.nodeId === nodeID && connection.source.port !== ERROR_PORT_NAME
+		);
+		nodes = nodes.filter((node) => node.id !== nodeID);
+		connections = connections.filter((connection) => connection.source.nodeId !== nodeID && connection.target.nodeId !== nodeID);
+		if (incoming.length !== 1 || outgoing.length !== 1) continue;
+		const { source } = incoming[0];
+		const { target } = outgoing[0];
+		const bridge = connectionFromCanvas(
+			{ source: source.nodeId, sourceHandle: source.port, target: target.nodeId, targetHandle: target.port },
+			nodes,
+			definitions,
+			connections,
+			newConnectionID
+		);
+		if (!bridge) continue;
+		connections = [...connections, bridge];
+		bridged.push(bridge);
+	}
+	// A bridge made early can be removed again by a later deletion in the same
+	// call; only the ones that survived are reported.
+	const kept = new Set(connections.map((connection) => connection.id));
+	return { document: { ...document, nodes, connections }, bridged: bridged.filter((connection) => kept.has(connection.id)) };
+}
+
+/**
  * One line naming connections the way a reader knows them — by node name and
  * port, not by id — for the notice that says what was removed. At most `limit`
  * are spelled out; the rest are counted.

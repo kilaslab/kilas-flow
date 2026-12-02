@@ -151,13 +151,13 @@ func (handler *Variables) problem(ctx context.Context, err error) error {
 	case errors.Is(err, repository.ErrNotFound):
 		return huma.Error404NotFound("variable not found")
 	case errors.Is(err, repository.ErrAlreadyExists):
-		return huma.Error409Conflict("the tenant already has a variable with this key")
+		return fieldProblem(http.StatusConflict, "key", "Key is already used by another variable. Choose another key.")
 	case errors.Is(err, repository.ErrVariableInvalid):
-		return huma.Error422UnprocessableEntity(strings.TrimPrefix(err.Error(), repository.ErrVariableInvalid.Error()+": "))
+		return invalidProblem(err, strings.TrimPrefix(err.Error(), repository.ErrVariableInvalid.Error()+": "))
 	case internalFailure(err):
 		return serverProblem(ctx, "variable operation failed", err)
 	default:
-		return huma.Error422UnprocessableEntity(err.Error())
+		return invalidProblem(err, err.Error())
 	}
 }
 

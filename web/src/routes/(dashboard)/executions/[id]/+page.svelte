@@ -1,37 +1,46 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import Paperclip from '@lucide/svelte/icons/paperclip';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 
 	import { message } from '$lib/api/http';
-	import { cancelExecution, createGetExecution } from '$lib/api/generated/executions/executions';
+	import { cancelExecution, createGetExecution, createGetExecutionDocument } from '$lib/api/generated/executions/executions';
 	import { createListNodeTypes } from '$lib/api/generated/nodes/nodes';
-	import { createGetWorkflowVersion } from '$lib/api/generated/workflows/workflows';
-	import type { Definition, ExecutionResource, WorkflowVersionResource } from '$lib/api/generated/models';
-	import { Button } from '$lib/components/ui/button';
+	import type { Definition, ExecutionDocumentResource, ExecutionResource } from '$lib/api/generated/models';
+	import ExecutionDeleteDialog from '$lib/components/dashboard/execution-delete-dialog.svelte';
+	import { Button, buttonVariants } from '$lib/components/ui/button';
+	import * as Dropdown from '$lib/components/ui/dropdown-menu';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
+	import AiCallBrowser from '$lib/components/workflow-editor/ai-call-browser.svelte';
+	import AiLogsPanel from '$lib/components/workflow-editor/ai-logs-panel.svelte';
+	import { deleteRun, retryRun } from '$lib/dashboard/execution-actions';
+	import { isFinishedStatus } from '$lib/dashboard/execution-list';
 	import ExecutionCanvas from '$lib/components/workflow-editor/execution-canvas.svelte';
 	import NodeConsole from '$lib/components/workflow-editor/node-console.svelte';
+	import NodeRunData from '$lib/components/workflow-editor/node-run-data.svelte';
 	import RailGrip from '$lib/components/workflow-editor/rail-grip.svelte';
+	import RunSelector from '$lib/components/workflow-editor/run-selector.svelte';
+	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '$lib/workflow-editor/ai-log.svelte';
 	import { railWidth } from '$lib/workflow-editor/rail-width.svelte';
+	import { hasStatus } from '$lib/workflow-editor/save-feedback';
 	import { actorName } from '$lib/workflow-editor/version-history';
 	import * as m from '$lib/paraglide/messages.js';
 	import { applyEvents, executionEvents, isTerminalStatus, latestExecutionStatus, liveConsole } from '$lib/workflow-editor/event-stream.svelte';
 	import {
-		binaryAttachments,
 		CODE_NODE_TYPE,
+		errorDetail,
+		errorTitle,
 		executionDurationMs,
-		formatBytes,
 		formatDuration,
 		formatTimestamp,
 		latestNodeRuns,
 		nodeRunsByNode,
 		parseConsole,
 		preferredNodeRun,
+		prettyJSON,
 		statusLabel,
 		waitingNotice
 	} from '$lib/workflow-editor/execution';
@@ -52,11 +61,12 @@
 			}
 		}
 	}));
-	// Replay the revision this execution pinned, not the workflow's current
-	// draft: the graph may have changed many times since the run.
-	const version = createGetWorkflowVersion<WorkflowVersionResource>(
-		() => execution.data?.workflowId ?? '',
-		() => execution.data?.workflowVersionId ?? '',
+	// Replay the document this execution ran, not the workflow's current
+	// draft: the graph may have changed many times since the run. The server
+	// answers with the revision the execution pinned, or, for a run of an
+	// unsaved draft, with that draft, which no revision holds.
+	const version = createGetExecutionDocument<ExecutionDocumentResource>(
+		() => execution.data?.id ?? '',
 		() => ({
 			query: {
 				enabled: Boolean(execution.data),
@@ -84,6 +94,43 @@
 			stopError = message(error);
 		} finally {
 			stopping = false;
+		}
+	}
+
+	// Retry and delete act on a finished run only; the list offers the same two
+	// under the same rule (isFinishedStatus).
+	let retrying = $state(false);
+	let actionError = $state<string | null>(null);
+	let deleteOpen = $state(false);
+	let deleting = $state(false);
+	let deleteError = $state<string | null>(null);
+
+	async function retry(useCurrentRevision: boolean) {
+		if (retrying || !execution.data) return;
+		retrying = true;
+		actionError = null;
+		try {
+			const queued = await retryRun(execution.data.id, useCurrentRevision);
+			// The retry is a run of its own: watching it is the next thing to do.
+			await goto(`/executions/${queued.id}`);
+		} catch (error) {
+			actionError = m.executions_retry_failed({ message: message(error) });
+		} finally {
+			retrying = false;
+		}
+	}
+
+	async function confirmDelete() {
+		if (deleting || !execution.data) return;
+		deleting = true;
+		deleteError = null;
+		try {
+			await deleteRun(execution.data.id);
+			await goto('/executions');
+		} catch (error) {
+			deleteError = message(error);
+		} finally {
+			deleting = false;
 		}
 	}
 
@@ -123,10 +170,6 @@
 	const defaultRunIndex = $derived(selectedNodeRuns.length === 0 ? 0 : selectedNodeRuns.indexOf(preferredNodeRun(selectedNodeRuns) ?? selectedNodeRuns.at(-1)!));
 	const activeRunIndex = $derived(Math.min(selectedRunIndex ?? defaultRunIndex, selectedNodeRuns.length - 1));
 	const selectedRun = $derived(selectedNodeRuns.length > 0 ? (selectedNodeRuns[activeRunIndex] ?? null) : null);
-	// Payloads never leave the server's binary store, so the inspector lists
-	// what an attachment *is* — name, type, size — and never tries to render
-	// one. There is nothing to render: the API serves the reference only.
-	const attachments = $derived(binaryAttachments(selectedRun?.output));
 	const selectedNode = $derived(
 		selectedNodeID ? ((version.data?.document.nodes ?? []).find((node) => node.id === selectedNodeID) ?? null) : null
 	);
@@ -191,34 +234,35 @@
 		untrack(() => void execution.refetch());
 	});
 
-	function asJSON(value: unknown): string {
-		if (value === undefined || value === null) return 'null';
-		try {
-			return JSON.stringify(value, null, 2);
-		} catch {
-			return String(value);
-		}
-	}
-
-	/** A wrapped error title: the message first, never a sideways-scrolling blob. */
-	function errorTitle(error: unknown): string {
-		if (typeof error === 'string') return error;
-		if (error !== null && typeof error === 'object') {
-			const record = error as Record<string, unknown>;
-			if (typeof record.message === 'string' && record.message) return record.message;
-			if (typeof record.code === 'string' && record.code) return record.code;
-		}
-		return m.executions_run_failed();
-	}
-
-	/** The rest of the error record, when it carries more than the title. */
-	function errorDetail(error: unknown): string | null {
-		if (error === null || typeof error !== 'object' || Array.isArray(error)) return null;
-		const record = error as Record<string, unknown>;
-		const extras = Object.entries(record).filter(([key, value]) => key !== 'message' && typeof value !== 'object' && value !== undefined && value !== null && String(value) !== '');
-		if (extras.length === 0) return null;
-		return extras.map(([key, value]) => `${key}: ${String(value)}`).join(' · ');
-	}
+	/**
+	 * The model and tool calls of this run's AI nodes (FEAT-ky75b5).
+	 *
+	 * One log takes both sources: the live feed while the run is in flight,
+	 * and the stored log of each node run once the trace has it, which wins.
+	 * The writes are untracked because the log is read to be written — a call
+	 * is merged into what is held — and an effect that tracked those reads
+	 * would re-run on its own writes.
+	 */
+	const aiLog = new AiLog();
+	$effect(() => {
+		void page.params.id;
+		untrack(() => aiLog.clear());
+	});
+	$effect(() => {
+		const events = live.events;
+		untrack(() => aiLog.applyFeed(events));
+	});
+	$effect(() => {
+		const nodeRuns = execution.data?.nodeRuns;
+		untrack(() => aiLog.seed(nodeRuns));
+	});
+	const showAiLogs = $derived(aiLog.calls.size > 0 || hasAiNodes(version.data?.document.connections));
+	const nodeNames = $derived(new Map((version.data?.document.nodes ?? []).map((node) => [node.id, node.name])));
+	// A chat model or tool attached to an agent ran nothing of its own: its
+	// row holds the descriptor it handed over. What it did is the agent's
+	// calls through it, so those are what the inspector shows for it.
+	const attached = $derived(selectedNodeID ? subNodeCalls(version.data?.document.connections, selectedNodeID) : null);
+	const subNodeCallIds = $derived(attached && selectedNode ? callIdsOfSubNode(aiLog, attached, selectedNode.name) : []);
 
 	let copied = $state<string | null>(null);
 
@@ -231,29 +275,6 @@
 		}
 	}
 
-	/** Payloads over this size are hidden behind an explicit opt-in: dumping
-	 * megabytes of JSON into <pre> blocks is what made realistic runs hang
-	 * the tab. The count still shows, so nothing reads as missing. */
-	const LARGE_PAYLOAD_CHARS = 200_000;
-
-	function payloadSize(value: unknown): number {
-		return asJSON(value).length;
-	}
-
-	/** The "(1,234 chars)" note that sits beside Input and Output once a node is picked. */
-	function payloadChars(value: unknown): string {
-		return ` (${m.executions_char_count({ count: payloadSize(value).toLocaleString() })})`;
-	}
-
-	let expandedPayloads = $state<Set<string>>(new Set());
-
-	function payloadExpanded(key: string): boolean {
-		return expandedPayloads.has(key);
-	}
-
-	function expandPayload(key: string) {
-		expandedPayloads = new Set(expandedPayloads).add(key);
-	}
 </script>
 
 <svelte:head>
@@ -269,9 +290,20 @@
 		<p aria-live="polite" class="text-sm text-muted-foreground">{m.executions_loading_execution()}</p>
 	{:else if execution.isError && !execution.data}
 		<div class="max-w-xl rounded-lg border border-destructive/25 bg-destructive/5 p-3">
-			<h1 class="font-medium">{m.common_load_failed({ label: m.executions_execution() })}</h1>
-			<p class="mt-1 text-xs leading-5 text-muted-foreground">{message(execution.error)}</p>
-			<Button class="mt-4" variant="outline" onclick={() => void execution.refetch()}>{m.common_try_again()}</Button>
+			<!-- A run that is not there will not come back on a retry, so a 404
+			     says so and offers the way back instead. -->
+			{#if hasStatus(execution.error, 404)}
+				<h1 class="font-medium">{m.executions_not_found()}</h1>
+				<p class="mt-1 text-xs leading-5 text-muted-foreground">{m.executions_not_found_body()}</p>
+				<Button class="mt-4" href="/executions">
+					<ArrowLeft aria-hidden="true" class="size-3.5" />
+					{m.executions_back_to_executions()}
+				</Button>
+			{:else}
+				<h1 class="font-medium">{m.common_load_failed({ label: m.executions_execution() })}</h1>
+				<p class="mt-1 text-xs leading-5 text-muted-foreground">{message(execution.error)}</p>
+				<Button class="mt-4" variant="outline" onclick={() => void execution.refetch()}>{m.common_try_again()}</Button>
+			{/if}
 		</div>
 	{:else if execution.data}
 		<!-- A refetch that fails once the trace is already on screen is a
@@ -298,14 +330,33 @@
 						<Button variant="outline" onclick={() => void stop()} disabled={stopping}>
 							{stopping ? m.executions_stopping() : m.executions_stop()}
 						</Button>
+					{:else if isFinishedStatus(status)}
+						<Dropdown.Root>
+							<Dropdown.Trigger class={buttonVariants({ variant: 'outline' })} disabled={retrying} data-testid="retry-execution">
+								{retrying ? m.executions_retrying() : m.executions_retry()}
+								<ChevronDown aria-hidden="true" class="size-3.5" />
+							</Dropdown.Trigger>
+							<Dropdown.Content align="start" class="w-auto min-w-56">
+								<Dropdown.Item onclick={() => void retry(false)}>{m.executions_retry_original()}</Dropdown.Item>
+								<Dropdown.Item onclick={() => void retry(true)}>{m.executions_retry_current()}</Dropdown.Item>
+							</Dropdown.Content>
+						</Dropdown.Root>
+						<Button variant="ghost" class="text-destructive hover:text-destructive" onclick={() => { deleteError = null; deleteOpen = true; }} data-testid="delete-execution">{m.executions_delete()}</Button>
 					{/if}
 				</div>
 				<p class="mt-1 font-mono text-xs text-muted-foreground">{execution.data.id}</p>
+				{#if execution.data.retryOf}
+					<p class="mt-1 text-xs text-muted-foreground" data-testid="retry-of">
+						{m.executions_retry_of()}
+						<a class="rounded font-mono text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/executions/${execution.data.retryOf}`}>{execution.data.retryOf}</a>
+					</p>
+				{/if}
 				<p class="mt-1 text-xs">
 					<a class="rounded text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/app/workflows/${execution.data.workflowId}`}>{m.executions_open_workflow()}</a>
-					<span class="text-muted-foreground"> · {version.data?.document.name ?? execution.data.workflowId}</span>
+					<span class="text-muted-foreground"> · {version.data?.document.name ?? execution.data.workflowId}{#if execution.data.draft} · {m.executions_draft_run()}{/if}</span>
 				</p>
 				{#if stopError}<p role="alert" class="mt-1 text-xs text-destructive">{m.executions_stop_failed({ message: stopError })}</p>{/if}
+				{#if actionError}<p role="alert" class="mt-1 text-xs text-destructive">{actionError}</p>{/if}
 			</div>
 			<dl class="grid grid-cols-3 gap-x-6 gap-y-1 text-[0.8125rem]">
 				<div>
@@ -366,19 +417,20 @@
 				{/if}
 				<details class="mt-2">
 					<summary class="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline">{m.executions_full_error_json()}</summary>
-					<pre class="mt-2 max-h-40 overflow-auto rounded-lg bg-background p-3 font-mono text-[0.6875rem] leading-5 break-all whitespace-pre-wrap text-muted-foreground">{asJSON(execution.data.error)}</pre>
+					<pre class="mt-2 max-h-40 overflow-auto rounded-lg bg-background p-3 font-mono text-[0.6875rem] leading-5 break-all whitespace-pre-wrap text-muted-foreground">{prettyJSON(execution.data.error)}</pre>
 				</details>
-				<Button class="mt-2" variant="outline" onclick={() => copyText(asJSON(execution.data.error), 'error')}>{m.executions_copy_error()}</Button>
+				<Button class="mt-2" variant="outline" onclick={() => copyText(prettyJSON(execution.data.error), 'error')}>{m.executions_copy_error()}</Button>
 				{#if copied === 'error'}<span class="ml-2 text-xs text-muted-foreground" role="status">{m.executions_copied()}</span>{/if}
 			</div>
 		{/if}
 
 		<div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_var(--rail)]" style="--rail: {railWidth.px}px">
-			<div class="h-[26rem] overflow-hidden rounded-lg border border-border lg:h-[calc(100dvh-13rem)] lg:min-h-[26rem]">
+			<div class="flex h-[34rem] flex-col overflow-hidden rounded-lg border border-border lg:h-[calc(100dvh-13rem)] lg:min-h-[34rem]">
+				<div class="min-h-0 flex-1">
 				{#if version.isPending}
 					<p aria-live="polite" class="grid h-full place-items-center text-sm text-muted-foreground">{m.executions_loading_graph()}</p>
 				{:else if version.data && nodeTypes.data}
-					<ExecutionCanvas document={version.data.document} definitions={nodeTypes.data} {runs} nodeRuns={execution.data?.nodeRuns} statuses={nodeStatuses} bind:selectedNodeID />
+					<ExecutionCanvas document={version.data.document} definitions={nodeTypes.data} {runs} nodeRuns={execution.data?.nodeRuns} statuses={nodeStatuses} events={live.events} bind:selectedNodeID />
 				{:else if version.isError || nodeTypes.isError}
 					<div class="grid h-full place-items-center p-6 text-center">
 						<div class="max-w-sm">
@@ -389,6 +441,10 @@
 				{:else}
 					<p aria-live="polite" class="grid h-full place-items-center text-sm text-muted-foreground">{m.executions_loading_graph()}</p>
 				{/if}
+				</div>
+				{#if showAiLogs}
+					<AiLogsPanel log={aiLog} nodeName={(id) => nodeNames.get(id) ?? id} running={!isTerminalStatus(status)} emptyText={m.executions_ai_logs_empty()} />
+				{/if}
 			</div>
 
 			<!-- Node data (error/input/output/attachments) versus what the node's
@@ -397,70 +453,6 @@
 			     pattern `properties-panel.svelte` uses for Parameters/Settings.
 			     Every other node type has nothing to put on a Console tab, so it
 			     stays untabbed for them rather than showing an empty tab. -->
-			{#snippet nodeData()}
-				{#if !selectedRun}
-					<p class="text-sm leading-6 text-muted-foreground">{m.executions_node_unreached()}</p>
-				{:else}
-					{#if selectedRun.error}
-						<div>
-							<h3 class="text-sm font-medium text-destructive">{m.executions_error()}</h3>
-							<p class="mt-1 text-xs font-medium break-words text-destructive">{errorTitle(selectedRun.error)}</p>
-							{#if errorDetail(selectedRun.error)}
-								<p class="mt-1 text-xs leading-5 break-words text-muted-foreground">{errorDetail(selectedRun.error)}</p>
-							{/if}
-						<details class="mt-2">
-							<summary class="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline">{m.executions_full_error_json()}</summary>
-							<pre class="mt-2 overflow-x-auto rounded-lg bg-destructive/5 p-3 font-mono text-[0.6875rem] leading-5 break-all whitespace-pre-wrap text-destructive">{asJSON(selectedRun.error)}</pre>
-						</details>
-					</div>
-					{/if}
-					<div>
-						<h3 class="text-sm font-medium">{m.executions_input()}{selectedNodeID ? payloadChars(selectedRun.input) : ''}</h3>
-						{#if payloadSize(selectedRun.input) > LARGE_PAYLOAD_CHARS && !payloadExpanded(`input:${selectedNodeID}`)}
-							<div class="mt-2 rounded-lg border border-border bg-muted/40 p-3">
-								<p class="text-xs leading-5 text-muted-foreground">{m.executions_payload_too_large({ count: payloadSize(selectedRun.input).toLocaleString() })}</p>
-								<Button class="mt-2" variant="outline" onclick={() => expandPayload(`input:${selectedNodeID}`)}>{m.executions_show_anyway()}</Button>
-							</div>
-						{:else}
-							<pre class="mt-2 max-h-96 overflow-auto rounded-lg bg-muted p-3 font-mono text-[0.6875rem] leading-5 break-all whitespace-pre-wrap">{asJSON(selectedRun.input)}</pre>
-						{/if}
-					</div>
-					<div>
-						<h3 class="text-sm font-medium">{m.executions_output()}{selectedNodeID ? payloadChars(selectedRun.output) : ''}</h3>
-						{#if payloadSize(selectedRun.output) > LARGE_PAYLOAD_CHARS && !payloadExpanded(`output:${selectedNodeID}`)}
-							<div class="mt-2 rounded-lg border border-border bg-muted/40 p-3">
-								<p class="text-xs leading-5 text-muted-foreground">{m.executions_payload_too_large({ count: payloadSize(selectedRun.output).toLocaleString() })}</p>
-								<Button class="mt-2" variant="outline" onclick={() => expandPayload(`output:${selectedNodeID}`)}>{m.executions_show_anyway()}</Button>
-							</div>
-						{:else}
-							<pre class="mt-2 max-h-96 overflow-auto rounded-lg bg-muted p-3 font-mono text-[0.6875rem] leading-5 break-all whitespace-pre-wrap">{asJSON(selectedRun.output)}</pre>
-						{/if}
-					</div>
-					{#if attachments.length > 0}
-						<div>
-							<h3 class="text-sm font-medium">{m.executions_attachments()}</h3>
-							<ul class="mt-2 space-y-2">
-								{#each attachments as attachment (`${attachment.port}:${attachment.item}:${attachment.property}`)}
-									<li class="flex items-start gap-2 rounded-lg border border-border px-3 py-2">
-										<Paperclip class="mt-1 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-										<div class="min-w-0">
-											<p class="truncate text-xs font-medium">{attachment.reference.fileName || attachment.property}</p>
-											<p class="mt-1 text-xs text-muted-foreground">
-												{attachment.reference.mediaType || m.executions_unknown_media_type()} · {formatBytes(attachment.reference.size)} · {m.executions_attachment_item({ index: attachment.item + 1 })}
-											</p>
-										</div>
-									</li>
-								{/each}
-							</ul>
-							<p class="mt-2 text-xs text-muted-foreground">{m.executions_contents_server_held()}</p>
-						</div>
-					{/if}
-					<p class="text-xs text-muted-foreground">
-						{formatTimestamp(selectedRun.startedAt)} · {formatDuration(executionDurationMs(selectedRun))}
-					</p>
-				{/if}
-			{/snippet}
-
 			<aside aria-label={m.executions_node_data()} class="relative min-h-0 overflow-hidden rounded-lg border border-border">
 			<RailGrip />
 				{#if !selectedNodeID}
@@ -471,28 +463,8 @@
 							<p class="text-xs font-medium text-muted-foreground">{m.executions_node()}</p>
 							<h2 class="mt-1 truncate text-base font-semibold">{selectedNode?.name ?? selectedNodeID}</h2>
 							{#if selectedNodeRuns.length > 1}
-								<!-- A loop body ran once per iteration; this selector is the
-								     only way back to what the earlier ones carried. -->
-								<div class="mt-2 flex items-center gap-1" role="group" aria-label={m.executions_run_selector_aria({ name: selectedNode?.name ?? selectedNodeID })}>
-									<button
-										type="button"
-										class="grid size-6 place-items-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40"
-										aria-label={m.executions_previous_run()}
-										disabled={activeRunIndex <= 0}
-										onclick={() => (selectedRunIndex = Math.max(0, activeRunIndex - 1))}
-									>
-										<ChevronLeft aria-hidden="true" class="size-3.5" />
-									</button>
-									<span class="min-w-24 text-center text-xs text-muted-foreground">{m.executions_run_of({ n: activeRunIndex + 1, total: selectedNodeRuns.length })}</span>
-									<button
-										type="button"
-										class="grid size-6 place-items-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40"
-										aria-label={m.executions_next_run()}
-										disabled={activeRunIndex >= selectedNodeRuns.length - 1}
-										onclick={() => (selectedRunIndex = Math.min(selectedNodeRuns.length - 1, activeRunIndex + 1))}
-									>
-										<ChevronRight aria-hidden="true" class="size-3.5" />
-									</button>
+								<div class="mt-2">
+									<RunSelector name={selectedNode?.name ?? selectedNodeID} index={activeRunIndex} total={selectedNodeRuns.length} onSelect={(index) => (selectedRunIndex = index)} />
 								</div>
 							{/if}
 						<p class="mt-2">
@@ -511,8 +483,17 @@
 							</div>
 						{/if}
 						<div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" role={isCodeNode ? 'tabpanel' : undefined} id={isCodeNode ? 'run-tabpanel' : undefined} aria-labelledby={isCodeNode ? `run-tab-${activePanelTab}` : undefined}>
-							{#if !isCodeNode || activePanelTab === 'data'}
-								{@render nodeData()}
+							{#if attached && subNodeCallIds.length > 0}
+								<section data-testid="sub-node-calls" class="space-y-2">
+									<h3 class="text-sm font-medium">{attached.kind === 'tool' ? m.executions_ai_calls_of_tool() : m.executions_ai_calls_of_model()}</h3>
+									<AiCallBrowser log={aiLog} layout="stack" groups={[{ key: selectedNodeID, name: selectedNode?.name ?? selectedNodeID, roots: subNodeCallIds, flat: true }]} />
+								</section>
+								<details>
+									<summary class="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline">{m.executions_ai_node_config()}</summary>
+									<div class="mt-3 space-y-4"><NodeRunData run={selectedRun} nodeKey={selectedNodeID} /></div>
+								</details>
+							{:else if !isCodeNode || activePanelTab === 'data'}
+								<NodeRunData run={selectedRun} nodeKey={selectedNodeID} />
 							{:else if selectedStatus === 'skipped'}
 								<p class="text-sm leading-6 text-muted-foreground">{m.executions_node_unreached()}</p>
 							{:else}
@@ -523,5 +504,6 @@
 				{/if}
 			</aside>
 		</div>
+		<ExecutionDeleteDialog bind:open={deleteOpen} count={1} busy={deleting} error={deleteError} onConfirm={() => void confirmDelete()} />
 	{/if}
 </section>

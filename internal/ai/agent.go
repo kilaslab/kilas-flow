@@ -107,7 +107,8 @@ func (LoopRuntime) Run(ctx context.Context, request AgentRequest, sink EventSink
 			ReasoningEffort: request.ReasoningEffort,
 			Timeout:         request.RequestTimeout,
 		}
-		sink.Emit(Event{Kind: EventModelStarted, Iteration: iteration, Model: request.ModelName})
+		modelCall := request.Calls.StartModel(iteration, request.ModelName, messages)
+		sink.Emit(Event{Kind: EventModelStarted, Iteration: iteration, Model: request.ModelName, Call: modelCall})
 
 		var response ModelResponse
 		var err error
@@ -122,7 +123,10 @@ func (LoopRuntime) Run(ctx context.Context, request AgentRequest, sink EventSink
 			response, err = request.Model.Complete(ctx, modelRequest)
 		}
 		if err != nil {
-			sink.Emit(Event{Kind: EventAgentFailed, Iteration: iteration, Model: request.ModelName, Error: err.Error()})
+			sink.Emit(Event{
+				Kind: EventAgentFailed, Iteration: iteration, Model: request.ModelName, Error: err.Error(),
+				Call: request.Calls.FinishModel(modelCall, ModelResponse{}, err),
+			})
 			return result, fmt.Errorf("model turn %d: %w", iteration, err)
 		}
 
@@ -131,6 +135,7 @@ func (LoopRuntime) Run(ctx context.Context, request AgentRequest, sink EventSink
 		sink.Emit(Event{
 			Kind: EventModelCompleted, Iteration: iteration, Model: request.ModelName,
 			Usage: &usage, Reasoning: response.Message.Reasoning,
+			Call: request.Calls.FinishModel(modelCall, response, nil),
 		})
 
 		assistant := response.Message
@@ -171,8 +176,15 @@ func (LoopRuntime) Run(ctx context.Context, request AgentRequest, sink EventSink
 				return result, err
 			}
 			result.ToolCalls++
+			// A tool call belongs to the model call that asked for it.
+			parentID := ""
+			if modelCall != nil {
+				parentID = modelCall.ID
+			}
+			toolCall := request.Calls.StartTool(parentID, iteration, call.Name, call.Arguments)
 			sink.Emit(Event{
 				Kind: EventToolStarted, Iteration: iteration, Tool: call.Name, Detail: argumentsDetail(call.Arguments),
+				Call: toolCall,
 			})
 
 			// The format tool is defined to the model but never invocable
@@ -184,10 +196,11 @@ func (LoopRuntime) Run(ctx context.Context, request AgentRequest, sink EventSink
 					sink.Emit(Event{
 						Kind: EventToolCompleted, Iteration: iteration, Tool: call.Name,
 						Detail: call.Arguments,
+						Call:   request.Calls.FinishTool(toolCall, string(call.Arguments), ""),
 					})
 					return finishStructuredRun(ctx, request, sink, &result, messages, remembered, iteration, value)
 				}
-				sink.Emit(Event{Kind: EventToolFailed, Iteration: iteration, Tool: call.Name, Error: validationErr.Error()})
+				sink.Emit(Event{Kind: EventToolFailed, Iteration: iteration, Tool: call.Name, Error: validationErr.Error(), Call: request.Calls.FinishTool(toolCall, "", validationErr.Error())})
 				outputAttempts++
 				if outputAttempts > outputRetries {
 					return failStructuredRun(ctx, request, sink, &result, messages, iteration, validationErr)
@@ -203,7 +216,7 @@ func (LoopRuntime) Run(ctx context.Context, request AgentRequest, sink EventSink
 				// Told only that, it tends to answer from its own guess, so the
 				// names it can call go with the message.
 				message := unknownToolMessage(call.Name, definitions)
-				sink.Emit(Event{Kind: EventToolFailed, Iteration: iteration, Tool: call.Name, Error: message})
+				sink.Emit(Event{Kind: EventToolFailed, Iteration: iteration, Tool: call.Name, Error: message, Call: request.Calls.FinishTool(toolCall, "", message)})
 				toolTurn := Message{Role: RoleTool, ToolCallID: call.ID, Name: call.Name, Content: message}
 				messages = append(messages, toolTurn)
 				continue
@@ -214,18 +227,22 @@ func (LoopRuntime) Run(ctx context.Context, request AgentRequest, sink EventSink
 			// call is answered with the parse error instead.
 			if parseErr := argumentsError(call.Arguments); parseErr != nil {
 				message := fmt.Sprintf("arguments were not valid JSON: %s (%v); call %s again with a valid JSON object", call.Arguments, parseErr, call.Name)
-				sink.Emit(Event{Kind: EventToolFailed, Iteration: iteration, Tool: call.Name, Error: message})
+				sink.Emit(Event{Kind: EventToolFailed, Iteration: iteration, Tool: call.Name, Error: message, Call: request.Calls.FinishTool(toolCall, "", message)})
 				toolTurn := Message{Role: RoleTool, ToolCallID: call.ID, Name: call.Name, Content: message}
 				messages = append(messages, toolTurn)
 				continue
 			}
 
 			toolCtx, spent := withToolUsage(ctx)
+			toolCtx, scope := withCallScope(toolCtx, request.Calls, toolCall)
 			output, err := tool.Invoke(toolCtx, call.Arguments)
 			result.Usage.Add(spent.total())
 			if err != nil {
 				message := "tool failed: " + err.Error()
-				sink.Emit(Event{Kind: EventToolFailed, Iteration: iteration, Tool: call.Name, Error: err.Error()})
+				sink.Emit(Event{
+					Kind: EventToolFailed, Iteration: iteration, Tool: call.Name, Error: err.Error(),
+					Call: request.Calls.FinishTool(toolCall, "", err.Error()), Nested: scope.calls(),
+				})
 				toolTurn := Message{Role: RoleTool, ToolCallID: call.ID, Name: call.Name, Content: message}
 				messages = append(messages, toolTurn)
 				continue
@@ -233,6 +250,7 @@ func (LoopRuntime) Run(ctx context.Context, request AgentRequest, sink EventSink
 			sink.Emit(Event{
 				Kind: EventToolCompleted, Iteration: iteration, Tool: call.Name,
 				Detail: jsonString(output),
+				Call:   request.Calls.FinishTool(toolCall, output, ""), Nested: scope.calls(),
 			})
 			toolTurn := Message{Role: RoleTool, ToolCallID: call.ID, Name: call.Name, Content: output}
 			messages = append(messages, toolTurn)

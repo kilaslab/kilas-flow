@@ -83,6 +83,11 @@ type TestRequest struct {
 	// which for a probe that needs a scope an operator may have dropped is not a
 	// broken credential. A 401 stays a failure.
 	ForbiddenNote string `json:"forbiddenNote,omitempty"`
+	// ExpectJSONTrue names a top-level field of the JSON answer that must be
+	// true for the probe to pass. It is for a service that answers 200 to a
+	// refused credential and says so in the body, as Slack's Web API does with
+	// `ok`. Only that one verdict is read; the rest of the body is discarded.
+	ExpectJSONTrue string `json:"expectJsonTrue,omitempty"`
 }
 
 // Type is one registered credential type.
@@ -446,10 +451,39 @@ func (credentialType Type) Fields() []Field {
 		masked := withheld || (declared.TypeOptions != nil && declared.TypeOptions.Password)
 		fields = append(fields, Field{
 			Key: declared.Key, Label: declared.Label, Description: declared.Description,
+			Kind: fieldKind(declared), Options: append([]property.PropertyOption(nil), declared.Options...),
 			Required: declared.Required, Default: fallback, Secret: withheld, Masked: masked,
+			VisibleWhen: append([]property.VisibilityCondition(nil), declared.VisibleWhen...),
 		})
 	}
 	return fields
+}
+
+// fieldKind is the control a credential field is edited with, read from the
+// shared property language: a string with rows is multi-line, a string asking
+// for a JSON code editor is JSON, and a kind a credential cannot hold as a
+// string falls back to a text input.
+func fieldKind(declared property.PropertyDefinition) FieldKind {
+	switch declared.Kind {
+	case property.KindNumber:
+		return FieldKindNumber
+	case property.KindBoolean:
+		return FieldKindBoolean
+	case property.KindOptions:
+		return FieldKindOptions
+	case property.KindJSON:
+		return FieldKindJSON
+	case property.KindString:
+		if options := declared.TypeOptions; options != nil {
+			if options.Editor == property.EditorCode && options.EditorLanguage == property.EditorLanguageJSON {
+				return FieldKindJSON
+			}
+			if options.Rows > 0 {
+				return FieldKindMultiline
+			}
+		}
+	}
+	return FieldKindString
 }
 
 // Definition renders a type in the shape the existing API returns.
@@ -539,9 +573,10 @@ func RunTest(ctx context.Context, credentialType Type, record Record, fields map
 		return "", fmt.Errorf("the service could not be reached")
 	}
 	defer response.Body.Close()
-	// The body is drained and discarded rather than read: returning it would
-	// turn pass/fail into a general-purpose fetch.
-	_, _, _ = policy.ReadBody(response.Body)
+	// The body is drained and discarded rather than returned: returning it
+	// would turn pass/fail into a general-purpose fetch. The one thing read
+	// from it is the verdict field a type names, further down.
+	body, _, _ := policy.ReadBody(response.Body)
 
 	if response.StatusCode == http.StatusForbidden && credentialType.Test.ForbiddenNote != "" {
 		return credentialType.Test.ForbiddenNote, nil
@@ -552,6 +587,15 @@ func RunTest(ctx context.Context, credentialType Type, record Record, fields map
 	}
 	if response.StatusCode >= limit {
 		return "", fmt.Errorf("the service answered %d", response.StatusCode)
+	}
+	if field := credentialType.Test.ExpectJSONTrue; field != "" {
+		var answer map[string]any
+		if err := json.Unmarshal(body, &answer); err != nil {
+			return "", fmt.Errorf("the service answered %d with a body that is not the JSON this test reads", response.StatusCode)
+		}
+		if accepted, _ := answer[field].(bool); !accepted {
+			return "", fmt.Errorf("the service answered %d and did not accept the credential", response.StatusCode)
+		}
 	}
 	return fmt.Sprintf("the service answered %d", response.StatusCode), nil
 }

@@ -1,6 +1,6 @@
 ---
 title: Executions
-description: "List, inspect, cancel, retry, and follow executions on the event stream. Generated from the live OpenAPI document."
+description: "List, inspect, cancel, retry, delete, and follow executions on the event stream. Generated from the live OpenAPI document."
 sidebar:
   order: 2
 ---
@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the OpenAPI document a real binary serves at `/api/openapi.json`, not hand-written. [Which reference to trust](/reference/api/).
 
-List, inspect, cancel, retry, and follow executions on the event stream.
+List, inspect, cancel, retry, delete, and follow executions on the event stream.
 
 ## List workflow executions (`list-executions`)
 
@@ -24,6 +24,8 @@ Parameters:
 | `workflowId` | query | no | string | Only list executions of this workflow |
 | `status` | query | no | array or null | Only list executions in these statuses |
 | `trigger` | query | no | string | Only list executions started by this trigger |
+| `startedAfter` | query | no | string | Only list executions that started at or after this RFC 3339 time |
+| `startedBefore` | query | no | string | Only list executions that started before this RFC 3339 time |
 | `limit` | query | no | integer | Maximum executions to return (default 25) |
 | `cursor` | query | no | string | Opaque cursor from a previous listing's nextCursor |
 
@@ -55,6 +57,7 @@ Response (skeleton — every field, placeholder values):
       "finishedAt": "2026-01-02T15:04:05Z",
       "id": "string",
       "parentExecutionId": "string",
+      "retryOf": "string",
       "startedAt": "2026-01-02T15:04:05Z",
       "status": "string",
       "trigger": "string",
@@ -118,6 +121,9 @@ Fields of the `ExecutionResource` body:
 | `actorLabel` | no | `string` | Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution. |
 | `approvalUrl` | no | `string` | The approval page, for a run waiting on an approval only |
 | `cancellationRequestedAt` | no | `string` | — |
+| `destinationMode` | no | `string` | Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive). |
+| `destinationNodeId` | no | `string` | The node a partial manual run stopped at: only that node and what it needed ran. Absent for a run of the whole graph. |
+| `draft` | no | `boolean` | True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran. |
 | `error` | no |  | — |
 | `finishedAt` | no | `string` | — |
 | `id` | yes | `string` | — |
@@ -127,6 +133,8 @@ Fields of the `ExecutionResource` body:
 | `parentExecutionId` | no | `string` | The execution that called this one, for a sub-workflow run |
 | `resumeAt` | no | `string` | When a run waiting on a timer resumes on its own |
 | `resumeUrl` | no | `string` | — |
+| `retryOf` | no | `string` | The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. |
+| `reusedExecutionId` | no | `string` | The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it. |
 | `startedAt` | yes | `string` | — |
 | `status` | yes | `string` | — |
 | `trigger` | yes | `string` | — |
@@ -144,12 +152,21 @@ Response (skeleton — every field, placeholder values):
   "actorLabel": "string",
   "approvalUrl": "https://flows.example",
   "cancellationRequestedAt": "2026-01-02T15:04:05Z",
+  "destinationMode": "inclusive",
+  "destinationNodeId": "string",
+  "draft": false,
   "error": null,
   "finishedAt": "2026-01-02T15:04:05Z",
   "id": "string",
   "input": null,
   "nodeRuns": [
     {
+      "aiLog": {
+        "droppedEntries": 0,
+        "entries": [
+          {}
+        ]
+      },
       "attempt": 0,
       "console": null,
       "error": null,
@@ -168,6 +185,8 @@ Response (skeleton — every field, placeholder values):
   "parentExecutionId": "string",
   "resumeAt": "2026-01-02T15:04:05Z",
   "resumeUrl": "https://flows.example",
+  "retryOf": "string",
+  "reusedExecutionId": "string",
   "startedAt": "2026-01-02T15:04:05Z",
   "status": "string",
   "trigger": "string",
@@ -197,6 +216,86 @@ resp, err := http.Get(baseURL + "/api/v1/executions/" + url.PathEscape(execution
 
 Embed: Allow with `workflow:read` (every other workflow scope carries it). Which workflow an execution belongs to is known only after loading it, so the handler checks it. An execution of another workflow answers `404`, not `403`; a sub-workflow run started from the session’s own workflow is readable.
 
+## Get the workflow document an execution ran (`get-execution-document`)
+
+`GET /api/v1/executions/{id}/document`
+
+Returns the document the execution ran: the revision workflowVersionId names, or, for a run of an unsaved draft (draft: true), the draft itself, which no revision holds.
+
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string | Execution identifier |
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | OK | `application/json` — `ExecutionDocumentResource` |
+| `default` | Error | `application/problem+json` |
+
+Fields of the `ExecutionDocumentResource` body:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `document` | yes | `Document` | The document the execution ran |
+| `document.connections` | yes | `array or null` | — |
+| `document.id` | yes | `string` | — |
+| `document.name` | yes | `string` | — |
+| `document.nodes` | yes | `array or null` | — |
+| `document.pinData` | no | `object` | — |
+| `document.schemaVersion` | yes | `integer` | — |
+| `document.settings` | yes | `object` | — |
+| `document.tags` | no | `array or null` | — |
+| `draft` | yes | `boolean` | True when the document is an unsaved draft the run was queued with, rather than a saved revision |
+
+Response (skeleton — every field, placeholder values):
+
+```json
+{
+  "document": {
+    "connections": [
+      {
+        "id": "string",
+        "kind": "string",
+        "source": {},
+        "target": {}
+      }
+    ],
+    "id": "string",
+    "name": "string",
+    "nodes": [
+      {
+        "credentials": {},
+        "disabled": false,
+        "id": "string",
+        "name": "string",
+        "parameters": {},
+        "position": {},
+        "settings": {},
+        "type": "string",
+        "typeVersion": 1
+      }
+    ],
+    "pinData": {},
+    "schemaVersion": 0,
+    "settings": {},
+    "tags": [
+      "string"
+    ]
+  },
+  "draft": false
+}
+```
+
+```sh
+curl -X GET "$KILASFLOW_HOST/api/v1/executions/{id}/document" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+Embed: Allow with `workflow:read` (every other workflow scope carries it). Which workflow an execution belongs to is known only after loading it, so the handler checks it. An execution of another workflow answers `404`, not `403`; a sub-workflow run started from the session’s own workflow is readable.
+
 ## Cancel a workflow execution (`cancel-execution`)
 
 `POST /api/v1/executions/{id}/cancel`
@@ -221,8 +320,12 @@ Fields of the `ExecutionRequestResource` body:
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
 | `createdAt` | yes | `string` | — |
+| `destinationMode` | no | `string` | Whether a partial run executes its destination node (inclusive) or only the nodes before it (exclusive). |
+| `destinationNodeId` | no | `string` | The node this partial run stops at. Absent for a run of the whole graph. |
+| `draft` | no | `boolean` | True when the run executes an unsaved draft rather than the revision workflowVersionId names. |
 | `id` | yes | `string` | — |
 | `input` | no |  | — |
+| `reusedExecutionId` | no | `string` | The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on. |
 | `status` | yes | `string` | — |
 | `trigger` | yes | `string` | — |
 | `triggerNodeId` | no | `string` | — |
@@ -234,8 +337,12 @@ Response (skeleton — every field, placeholder values):
 ```json
 {
   "createdAt": "2026-01-02T15:04:05Z",
+  "destinationMode": "inclusive",
+  "destinationNodeId": "string",
+  "draft": false,
   "id": "string",
   "input": null,
+  "reusedExecutionId": "string",
   "status": "string",
   "trigger": "string",
   "triggerNodeId": "string",
@@ -269,13 +376,21 @@ Embed: Allow with `workflow:read` (every other workflow scope carries it). Which
 
 `POST /api/v1/executions/{id}/retry`
 
-Starts a new execution from a finished one's workflow, revision and input — the revision that ran, not the workflow's newest — under the trigger the original ran under, so a retried webhook run is a webhook run again; a retried sub-workflow run has no caller, so it runs as a manual one. An execution that is still queued or running is refused with 409, and so is one waiting on an approval: retrying it would run the same input beside itself.
+Starts a new execution from a finished one's workflow, revision and input — the revision that ran, not the workflow's newest, unless useCurrentRevision asks for the newest — under the trigger the original ran under, so a retried webhook run is a webhook run again; a retried sub-workflow run has no caller, so it runs as a manual one. The new execution names the one it retries in retryOf. A retry is held to everything a run is: the run scope, the caller's own workflow, the tenant's run rate limit, and the node catalogue as it stands now. An execution that is still queued or running is refused with 409, and so is one waiting on an approval: retrying it would run the same input beside itself.
 
 Parameters:
 
 | Name | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `id` | path | yes | string | Execution identifier |
+
+Request body: `application/json` — `RetryExecutionInputBody`
+
+Request fields:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `useCurrentRevision` | no | `boolean` | Run the workflow's newest revision instead of the one this execution ran: the retry to make after fixing the workflow. The original's trigger node must still exist there. |
 
 Responses:
 
@@ -294,6 +409,9 @@ Fields of the `ExecutionResource` body:
 | `actorLabel` | no | `string` | Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution. |
 | `approvalUrl` | no | `string` | The approval page, for a run waiting on an approval only |
 | `cancellationRequestedAt` | no | `string` | — |
+| `destinationMode` | no | `string` | Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive). |
+| `destinationNodeId` | no | `string` | The node a partial manual run stopped at: only that node and what it needed ran. Absent for a run of the whole graph. |
+| `draft` | no | `boolean` | True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran. |
 | `error` | no |  | — |
 | `finishedAt` | no | `string` | — |
 | `id` | yes | `string` | — |
@@ -303,12 +421,20 @@ Fields of the `ExecutionResource` body:
 | `parentExecutionId` | no | `string` | The execution that called this one, for a sub-workflow run |
 | `resumeAt` | no | `string` | When a run waiting on a timer resumes on its own |
 | `resumeUrl` | no | `string` | — |
+| `retryOf` | no | `string` | The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. |
+| `reusedExecutionId` | no | `string` | The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it. |
 | `startedAt` | yes | `string` | — |
 | `status` | yes | `string` | — |
 | `trigger` | yes | `string` | — |
 | `triggerNodeId` | no | `string` | The trigger node this run started from, when one workflow declares several |
 | `workflowId` | yes | `string` | — |
 | `workflowVersionId` | yes | `string` | — |
+
+Request (minimal — required fields only):
+
+```json
+{}
+```
 
 Response (skeleton — every field, placeholder values):
 
@@ -320,12 +446,21 @@ Response (skeleton — every field, placeholder values):
   "actorLabel": "string",
   "approvalUrl": "https://flows.example",
   "cancellationRequestedAt": "2026-01-02T15:04:05Z",
+  "destinationMode": "inclusive",
+  "destinationNodeId": "string",
+  "draft": false,
   "error": null,
   "finishedAt": "2026-01-02T15:04:05Z",
   "id": "string",
   "input": null,
   "nodeRuns": [
     {
+      "aiLog": {
+        "droppedEntries": 0,
+        "entries": [
+          {}
+        ]
+      },
       "attempt": 0,
       "console": null,
       "error": null,
@@ -344,6 +479,8 @@ Response (skeleton — every field, placeholder values):
   "parentExecutionId": "string",
   "resumeAt": "2026-01-02T15:04:05Z",
   "resumeUrl": "https://flows.example",
+  "retryOf": "string",
+  "reusedExecutionId": "string",
   "startedAt": "2026-01-02T15:04:05Z",
   "status": "string",
   "trigger": "string",
@@ -353,12 +490,68 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
-```sh
+:::code
+
+```sh title="curl"
 curl -X POST "$KILASFLOW_HOST/api/v1/executions/{id}/retry" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{}'
+```
+
+```ts title="TypeScript"
+// import { KilasFlowClient } from "@kilasflow/sdk/server";
+const retry = await client.retryExecution(executionId, { useCurrentRevision: true });
+console.log(retry.id, retry.retryOf);
+```
+
+```go title="Go"
+resp, err := http.Post(baseURL+"/api/v1/executions/"+url.PathEscape(executionId)+"/retry", "application/json", strings.NewReader(`{"useCurrentRevision":true}`))
+```
+
+:::
+
+Embed: Allow with `workflow:run`. The document that would run is checked against the session’s confinement first; see [Embed sessions](/guides/embed-sessions/#confinement).
+
+## Delete a finished execution (`delete-execution`)
+
+`DELETE /api/v1/executions/{id}`
+
+Permanently removes one execution with its node-run trace and the binary payloads it stored. An execution that is still queued, running, being cancelled or waiting is refused with 409: cancel it first. Only the tenant's own authority may delete — an embed session and a scoped API key are refused. A retry of the deleted execution keeps naming it in retryOf.
+
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string | Execution identifier |
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `204` | No Content |  |
+| `default` | Error | `application/problem+json` |
+
+:::code
+
+```sh title="curl"
+curl -X DELETE "$KILASFLOW_HOST/api/v1/executions/{id}" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-Embed: Allow with `workflow:run`. The document that would run is checked against the session’s confinement first; see [Embed sessions](/guides/embed-sessions/#confinement).
+```ts title="TypeScript"
+// import { KilasFlowClient } from "@kilasflow/sdk/server";
+await client.deleteExecution(executionId);
+```
+
+```go title="Go"
+req, _ := http.NewRequest(http.MethodDelete, baseURL+"/api/v1/executions/"+url.PathEscape(executionId), nil)
+resp, err := http.DefaultClient.Do(req)
+```
+
+:::
+
+Embed: Deny — `403` “This embed session cannot delete an execution.” Run history is the tenant’s record of what a session did, so no scope lets a session delete an execution.
 
 ## Evaluate an expression against an execution (`eval-expression`)
 

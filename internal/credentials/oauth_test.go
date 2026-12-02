@@ -170,6 +170,42 @@ func TestExchangeGoogleCodeStoresTokens(t *testing.T) {
 	if strings.TrimSpace(fields["expiry"]) == "" {
 		t.Fatal("expiry was not written")
 	}
+
+	// FEAT-fqmh01: the token just issued is then used once, to ask which
+	// account it belongs to. Gmail and Drive answer in different shapes, and
+	// an answer that names nobody is an error the caller may ignore, never an
+	// account and never a message that carries the token or the body.
+	for name, testCase := range map[string]struct {
+		status  int
+		body    string
+		account string
+	}{
+		"gmail profile":   {http.StatusOK, `{"emailAddress":"ada@example.test","messagesTotal":4}`, "ada@example.test"},
+		"drive about":     {http.StatusOK, `{"user":{"emailAddress":"ada@example.test"}}`, "ada@example.test"},
+		"scope dropped":   {http.StatusForbidden, `{"error":{"message":"insufficient scopes for ya29.access"}}`, ""},
+		"no address":      {http.StatusOK, `{"user":{"displayName":"Ada"}}`, ""},
+		"not an address":  {http.StatusOK, `{"emailAddress":"<script>"}`, ""},
+		"not JSON at all": {http.StatusOK, `ya29.access`, ""},
+	} {
+		identity := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if got := r.Header.Get("Authorization"); got != "Bearer "+fields["access_token"] {
+				t.Errorf("%s: Authorization = %q, want the access token as a bearer", name, got)
+			}
+			w.WriteHeader(testCase.status)
+			_, _ = w.Write([]byte(testCase.body))
+		}))
+		account, err := credentials.FetchGoogleAccount(t.Context(), identity.Client(), credentials.GmailOAuthType, identity.URL, fields["access_token"])
+		identity.Close()
+		if account != testCase.account || (err == nil) != (testCase.account != "") {
+			t.Errorf("%s: FetchGoogleAccount() = %q, %v, want %q", name, account, err, testCase.account)
+		}
+		if err != nil && strings.Contains(err.Error(), "ya29") {
+			t.Errorf("%s: error %q carries the token or the response body", name, err)
+		}
+	}
+	if _, err := credentials.FetchGoogleAccount(t.Context(), server.Client(), "httpBearerAuth", "", "ya29.access"); err == nil {
+		t.Error("a type with no identity call was asked for an account")
+	}
 }
 
 func TestExchangeGoogleCodeRefusesANilClient(t *testing.T) {
@@ -177,6 +213,42 @@ func TestExchangeGoogleCodeRefusesANilClient(t *testing.T) {
 	_, err := credentials.ExchangeGoogleCode(nil, "https://oauth2.googleapis.com/token", "cid", "csec", "https://app.test/oauth/callback", "auth-code", "the-verifier")
 	if err == nil || !strings.Contains(err.Error(), "http client is not configured") {
 		t.Fatalf("ExchangeGoogleCode(nil) = %v, want a refused client", err)
+	}
+}
+
+// Standalone: the closest test, TestTokenNeedsRefresh, reads a decrypted
+// payload, and this answers from a record that has none.
+func TestOAuthConnectedReadsTheStoresRecordOfSetSecrets(t *testing.T) {
+	t.Parallel()
+
+	for name, testCase := range map[string]struct {
+		record             credentials.Record
+		connected, isOAuth bool
+	}{
+		"refresh token stored": {
+			credentials.Record{Type: credentials.GmailOAuthType, SetSecrets: []string{"access_token", "clientSecret", "refresh_token"}}, true, true,
+		},
+		"client secret only": {
+			credentials.Record{Type: credentials.GoogleDriveOAuthType, SetSecrets: []string{"clientSecret"}}, false, true,
+		},
+		"nothing set": {
+			credentials.Record{Type: credentials.GoogleSheetsOAuthType, SetSecrets: []string{}}, false, true,
+		},
+		// A row from before the store kept the record: Connect's expiry says.
+		"legacy row, connected": {
+			credentials.Record{Type: credentials.GmailOAuthType, Fields: map[string]string{"expiry": "2026-01-01T00:00:00Z"}}, true, true,
+		},
+		"legacy row, never connected": {
+			credentials.Record{Type: credentials.GmailOAuthType, Fields: map[string]string{"clientId": "cid"}}, false, true,
+		},
+		"not an OAuth type": {
+			credentials.Record{Type: "httpBearerAuth", SetSecrets: []string{"token"}}, false, false,
+		},
+	} {
+		connected, isOAuth := credentials.OAuthConnected(testCase.record)
+		if connected != testCase.connected || isOAuth != testCase.isOAuth {
+			t.Errorf("%s: OAuthConnected() = (%v, %v), want (%v, %v)", name, connected, isOAuth, testCase.connected, testCase.isOAuth)
+		}
 	}
 }
 

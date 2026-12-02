@@ -1,11 +1,11 @@
-// Vector store and embeddings nodes, backed by PostgreSQL's pgvector
-// extension.
+// Vector store and embeddings nodes, backed by the install's own database.
 //
-// Retrieval is a PostgreSQL-tier unlock rather than a new external service:
-// with the PostgreSQL driver selected and the vector extension available, a
-// workflow gets an embeddings node and a vector store node; on SQLite, or on
-// a PostgreSQL without the extension, both nodes refuse with a message saying
-// what to install instead of appearing to work and returning nothing.
+// Retrieval needs no external service. On PostgreSQL with the vector
+// extension the store is pgvector, indexed; on SQLite it is the exact-scan
+// store in vectorstore_sqlite.go, sized for the default install. On a
+// PostgreSQL without the extension the vector store node refuses with a
+// message saying what to install instead of appearing to work and returning
+// nothing.
 //
 // Registration is split the way the AI nodes do it: this file owns the node
 // definitions and the executors, and the server wires them in one place —
@@ -154,12 +154,13 @@ type VectorStore interface {
 // reason string both definitions validate against: empty when the store can
 // run, otherwise the message the nodes fail with.
 //
-// driver is the configured database driver ("postgres", "sqlite", ...). A
-// PostgreSQL whose extension state is unknown at wiring time passes the probe
-// separately through ProbeVectorExtension; that probe runs at boot, while
-// this one answers for every driver that can never carry the extension.
+// driver is the configured database driver ("postgres", "sqlite", ...).
+// SQLite always carries its own store. A PostgreSQL whose extension state is
+// unknown at wiring time passes the probe separately through
+// ProbeVectorExtension; that probe runs at boot, while this one answers for
+// every driver that has no store at all.
 func VectorUnavailableReason(driver string) string {
-	if driver == "postgres" {
+	if driver == "postgres" || driver == "sqlite" {
 		return ""
 	}
 	if strings.TrimSpace(driver) == "" {
@@ -616,6 +617,16 @@ func (store *PostgresVectorStore) Delete(ctx context.Context, tenant, collection
 	return result.RowsAffected()
 }
 
+// ClearCollection implements VectorCollectionClearer. Deleting the collection
+// row takes its documents with it: every document table references the
+// catalogue ON DELETE CASCADE.
+func (store *PostgresVectorStore) ClearCollection(ctx context.Context, tenant, collection string) error {
+	_, err := store.db.ExecContext(ctx,
+		`DELETE FROM `+quote(store.collectionsTable())+` WHERE "tenant_id" = $1 AND "name" = $2`,
+		tenant, collection)
+	return err
+}
+
 // EmbeddingsNode builds the embeddings definition.
 //
 // unavailable is ignored: embeddings call an OpenAI-compatible HTTP API and
@@ -628,7 +639,7 @@ func EmbeddingsNode(unavailable string) node.Definition {
 		Version:     workflow.V(1),
 		Credentials: []node.CredentialRequirement{{Type: OpenAICredentialType}, {Type: OpenRouterCredentialType}, {Type: BearerCredentialType}},
 		DisplayName: "Embeddings",
-		Description: "Turns text into embedding vectors through an OpenAI-compatible embeddings API. Connected as a cluster sub-node it emits a descriptor the Vector Store calls; connected on main it still embeds each item's text.",
+		Description: "Turns text into vectors through an OpenAI-compatible embeddings API. Attach it to a Vector Store, or use it as a step to embed each item's text.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:axis-3d"},
@@ -687,7 +698,7 @@ func VectorStoreNode(unavailable string) node.Definition {
 		Type:        VectorStoreNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Vector Store",
-		Description: "Inserts, deletes and similarity-searches documents in pgvector collections.",
+		Description: "Inserts, deletes and similarity-searches documents in this server's own vector collections: an exact scan on SQLite, pgvector on PostgreSQL.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:boxes"},
@@ -729,6 +740,14 @@ func VectorStoreNode(unavailable string) node.Definition {
 				Description: "How many matches a similarity search or retrieve-as-tool call returns.",
 			},
 			{
+				Key: "query", Label: "Query", Kind: node.PropertyString,
+				Description: "The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used.",
+			},
+			{
+				Key: "clearStore", Label: "Clear Store", Kind: node.PropertyBoolean, Default: false,
+				Description: "Empty the collection before an insert writes its documents.",
+			},
+			{
 				Key: "collection", Label: "Collection", Kind: node.PropertyString, Required: true,
 				Description: "The caller-named collection, scoped to this tenant. Insert creates it with the dimension, distance and index type below when it does not exist yet.",
 			},
@@ -739,7 +758,7 @@ func VectorStoreNode(unavailable string) node.Definition {
 					{Label: "Euclidean (L2)", Value: VectorDistanceL2},
 					{Label: "Inner Product", Value: VectorDistanceIP},
 				},
-				Description: "Recorded when the collection is created; an index built for one distance does not serve another.",
+				Description: "Recorded when the collection is created; an index built for one distance does not serve another. A SQLite install searches by cosine only.",
 			},
 			{
 				Key: "indexType", Label: "Index Type", Kind: node.PropertyOptions, Default: VectorIndexHNSW,
@@ -747,7 +766,7 @@ func VectorStoreNode(unavailable string) node.Definition {
 					{Label: "HNSW", Value: VectorIndexHNSW},
 					{Label: "IVFFlat", Value: VectorIndexIVFFlat},
 				},
-				Description: "Recorded when the collection is created. Both exist for every distance from the migration, so either choice is indexed.",
+				Description: "Recorded when the collection is created. Both exist for every distance from the migration, so either choice is indexed. A SQLite install has no index and reads every vector.",
 			},
 			{
 				Key: "queryVector", Label: "Query Vector", Kind: node.PropertyJSON,
@@ -1146,6 +1165,17 @@ func (executor *VectorStoreExecutor) executeInsert(ctx context.Context, ir workf
 	dimension := len(documents[0].Embedding)
 	distance := textValue(ir.Parameters["distance"], VectorDistanceCosine)
 	indexType := textValue(ir.Parameters["indexType"], VectorIndexHNSW)
+	// Cleared only once the new documents are embedded and checked, so a
+	// failed embeddings call does not leave the collection empty.
+	if boolValue(ir.Parameters["clearStore"]) {
+		clearer, ok := executor.store.(VectorCollectionClearer)
+		if !ok {
+			return nil, fmt.Errorf("node %q: this install's vector store cannot clear a collection, so Clear Store is not available", ir.Name)
+		}
+		if err := clearer.ClearCollection(ctx, tenant, collection); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+	}
 	if _, err := executor.store.EnsureCollection(ctx, tenant, collection, dimension, distance, indexType); err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}

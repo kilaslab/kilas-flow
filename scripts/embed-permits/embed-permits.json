@@ -862,6 +862,47 @@
       },
       "requires": "datastore:write"
     },
+    "delete-execution": {
+      "method": "DELETE",
+      "path": "/api/v1/executions/{id}",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot delete an execution."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot delete an execution."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot delete an execution."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot delete an execution."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot delete an execution."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot delete an execution."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot delete an execution."
+        }
+      }
+    },
     "delete-schedule": {
       "method": "DELETE",
       "path": "/api/v1/schedules/{id}",
@@ -1401,6 +1442,38 @@
       },
       "requires": "workflow:read"
     },
+    "get-execution-document": {
+      "method": "GET",
+      "path": "/api/v1/executions/{id}/document",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read executions."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read executions."
+        },
+        "workflow:activate": {
+          "allow": true
+        },
+        "workflow:publish": {
+          "allow": true
+        },
+        "workflow:read": {
+          "allow": true
+        },
+        "workflow:run": {
+          "allow": true
+        },
+        "workflow:write": {
+          "allow": true
+        }
+      },
+      "requires": "workflow:read"
+    },
     "get-expression-grammar": {
       "method": "GET",
       "path": "/api/v1/expression-grammar",
@@ -1555,6 +1628,47 @@
         }
       },
       "requires": "workflow:read"
+    },
+    "get-overview": {
+      "method": "GET",
+      "path": "/api/v1/overview",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read the workspace overview."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read the workspace overview."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read the workspace overview."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read the workspace overview."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read the workspace overview."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read the workspace overview."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read the workspace overview."
+        }
+      }
     },
     "get-ready": {
       "method": "GET",
@@ -2188,6 +2302,47 @@
         }
       }
     },
+    "list-schedule-timezones": {
+      "method": "GET",
+      "path": "/api/v1/schedules/timezones",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        }
+      }
+    },
     "list-schedules": {
       "method": "GET",
       "path": "/api/v1/schedules",
@@ -2638,6 +2793,47 @@
         }
       }
     },
+    "preview-schedule": {
+      "method": "GET",
+      "path": "/api/v1/schedules/preview",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage schedules."
+        }
+      }
+    },
     "publish-event": {
       "method": "POST",
       "path": "/api/v1/events",
@@ -2964,6 +3160,47 @@
       },
       "requires": "workflow:run",
       "ownWorkflowOnly": true
+    },
+    "run-workflow-draft": {
+      "method": "POST",
+      "path": "/api/v1/workflows/{id}/run-draft",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is read-only."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot run workflows."
+        }
+      }
     },
     "set-tenant-user-password": {
       "method": "POST",

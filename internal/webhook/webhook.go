@@ -297,6 +297,17 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// A sender's own endpoint check is answered by the trigger and is never a
+	// run. It comes after verification on purpose: the answer proves this
+	// endpoint to the sender, and it is given only to a request that has
+	// already proved the sender to this endpoint.
+	if kind.Answer != nil {
+		if reply, answered := kind.Answer(delivery); answered {
+			handler.count(binding.TenantID, metrics.WebhookAccepted)
+			writeReply(w, reply)
+			return
+		}
+	}
 	// Filtering is not verification, and the answer is different on purpose:
 	// an update the trigger was restricted away from was received correctly and
 	// deliberately not acted on, so the sender is told 200 and stops retrying.
@@ -1090,6 +1101,21 @@ func deliveryOf(r *http.Request, binding repository.WebhookBinding, _ TriggerKin
 	return Delivery{Request: r, Binding: binding}
 }
 
+// writeReply answers with what a trigger's own handshake produced.
+func writeReply(w http.ResponseWriter, reply Reply) {
+	contentType := reply.ContentType
+	if contentType == "" {
+		contentType = "text/plain; charset=utf-8"
+	}
+	status := reply.Status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.WriteHeader(status)
+	_, _ = w.Write(reply.Body)
+}
+
 // writePage answers with a rendered page.
 func writePage(w http.ResponseWriter, status int, page []byte) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -1420,6 +1446,9 @@ func declaredMethods(parameters map[string]any, declaration *node.WebhookDeclara
 		return methods
 	}
 	if declaration.Method != "" {
+		if declaration.HandshakeMethod != "" && !strings.EqualFold(declaration.HandshakeMethod, declaration.Method) {
+			return []string{declaration.Method, declaration.HandshakeMethod}
+		}
 		return []string{declaration.Method}
 	}
 	return nil

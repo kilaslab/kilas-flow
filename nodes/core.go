@@ -80,11 +80,22 @@ func RegisterAll(registry *node.Registry) error {
 		// leased poll framework. n8n's names, so an import maps by type.
 		emailSendNode(),
 		emailReadImapNode(),
+		// Redis, under n8n's name and operations, behind the same guarded
+		// dial the SQL and email nodes connect through.
+		redisNode(),
 		// The RSS pair: the read node and its feed trigger, both under n8n's
 		// names so an import maps by type. The tool form registers with the
 		// other tool forms, after the bases.
 		rssFeedReadNode(),
 		rssFeedReadTriggerNode(),
+		// The chat-ops nodes, under n8n's parameter names so an import runs
+		// unchanged: Slack, Discord, WhatsApp Business Cloud, and the two
+		// triggers that verify their sender before anything runs.
+		slackNode(),
+		slackTrigger(),
+		discordNode(),
+		whatsAppNode(),
+		whatsAppTrigger(),
 		codeNode(),
 		stickyNoteNode(),
 		loopNode(),
@@ -106,6 +117,7 @@ func RegisterAll(registry *node.Registry) error {
 		compressionNode(),
 		htmlNode(),
 		convertToFileNode(),
+		editImageNode(),
 		dateTimeNode(),
 		datastoreNode(),
 		datastoreToolNode(),
@@ -139,7 +151,7 @@ func manualTrigger() node.Definition {
 		IconColor:      "#6366f1",
 		Version:        workflow.V(1),
 		DisplayName:    "Manual Trigger",
-		Description:    "Starts a workflow from the editor or API.",
+		Description:    "Starts the workflow when you run it by hand.",
 		Category:       "Triggers",
 		Outputs:        mainOutput(),
 		SharedSettings: sharedSettings(),

@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures';
-import { createWorkflow, manualWorkflowDocument, runWorkflow } from '../helpers/seed';
+import { createWorkflow, manualWorkflowDocument, runWorkflow, waitForExecution } from '../helpers/seed';
 
 // The dashboard's list surfaces, end to end. The executions page reads its
 // listing lazily by cursor, says how much of it is loaded, and keeps
@@ -13,9 +13,10 @@ import { createWorkflow, manualWorkflowDocument, runWorkflow } from '../helpers/
 // seeded history is derived from it rather than hard-coded.
 const PAGE = 50;
 
-// One link per rendered row. The nav entry is exactly '/executions', so the
-// trailing slash keeps it out of the count.
-const rowLink = 'a[href^="/executions/"]';
+// One link per rendered row: the workflow name that opens the run. A row of a
+// retry carries a second link to the run it retries, so the rows are counted by
+// the link's own name rather than by where it points.
+const rowLink = '[data-testid="open-execution"]';
 
 /** One manual workflow plus `count` queued runs of it, seeded over the API. */
 async function seedRuns(baseURL: string, count: number): Promise<void> {
@@ -39,6 +40,110 @@ test('the executions list pages by cursor and says what it holds', async ({ page
 	await expect(page.getByText(`Showing all ${PAGE + 10} executions.`, { exact: true })).toBeVisible();
 	await expect(links).toHaveCount(PAGE + 10);
 	await expect(page.getByRole('button', { name: /Load more|Loading/ })).toHaveCount(0);
+});
+
+test('a run is opened from its row, retried, filtered by start date and deleted', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Row Actions'));
+	const ids: string[] = [];
+	for (let i = 0; i < 3; i += 1) {
+		const id = await runWorkflow(server.baseURL, workflow.id);
+		await waitForExecution(server.baseURL, id);
+		ids.push(id);
+	}
+
+	// The narrowest desktop width: every column fits, so nothing scrolls
+	// sideways and the id no longer needs a column of its own.
+	await page.setViewportSize({ width: 1024, height: 800 });
+	await page.goto(`${server.baseURL}/executions?workflowId=${workflow.id}`);
+	const links = page.locator(rowLink);
+	await expect(links).toHaveCount(3);
+	const frame = page.locator('[data-slot="table-container"]');
+	expect(await frame.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+	await expect(page.getByText(ids[2], { exact: true })).toBeVisible();
+
+	// The row's controls stay inside the frame at the widths the audit named.
+	for (const width of [1280, 1600]) {
+		await page.setViewportSize({ width, height: 900 });
+		const menu = page.getByTestId('execution-actions').first();
+		await expect(menu).toBeInViewport({ ratio: 1 });
+		const [box, bounds] = [await menu.boundingBox(), await frame.boundingBox()];
+		expect(box!.x + box!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width);
+	}
+
+	// The workflow name is the keyboard's way in; the rest of the row is the
+	// pointer's.
+	await links.first().focus();
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(new RegExp(`/executions/${ids[2]}$`));
+	await page.goBack();
+	await page.getByRole('cell', { name: 'Manual' }).first().click();
+	await expect(page).toHaveURL(new RegExp(`/executions/${ids[2]}$`));
+	await page.goBack();
+
+	// A retry is queued from the row's menu and names the run it retries.
+	await page.getByTestId('execution-actions').first().click();
+	await page.getByRole('menuitem', { name: 'Retry with current workflow' }).click();
+	await expect(page.getByText('Retry queued.')).toBeVisible();
+	await expect(links).toHaveCount(4);
+	await expect(page.getByTestId('retry-of')).toHaveCount(1);
+	await expect(page.getByTestId('retry-of')).toHaveAttribute('href', `/executions/${ids[2]}`);
+
+	// The start-date filter is in the URL and narrows on the server: nothing
+	// started tomorrow, and a range that runs backwards is refused in place.
+	const day = (offset: number) => {
+		const date = new Date();
+		date.setDate(date.getDate() + offset);
+		return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+	};
+	await page.getByLabel('Started from').fill(day(1));
+	await expect(page).toHaveURL(new RegExp(`from=${day(1)}`));
+	await expect(page.getByText('No executions match these filters')).toBeVisible();
+	await page.getByLabel('Started until').fill(day(-1));
+	await expect(page.getByText('"Started until" is earlier than "Started from".')).toBeVisible();
+	await page.getByLabel('Started from').fill(day(0));
+	await page.getByLabel('Started until').fill(day(0));
+	await expect(links).toHaveCount(4);
+
+	// Bulk delete says how many runs it removes before it removes them.
+	await page.getByLabel('Select every loaded execution').check();
+	await expect(page.getByText('4 selected')).toBeVisible();
+	await page.getByTestId('delete-selected-executions').click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByRole('heading', { name: 'Delete 4 executions?' })).toBeVisible();
+	await dialog.getByRole('button', { name: 'Delete 4 executions' }).click();
+	await expect(page.getByText('4 executions deleted.')).toBeVisible();
+	await expect(links).toHaveCount(0);
+	const remaining = await fetch(`${server.baseURL}/api/v1/executions?workflowId=${workflow.id}`).then((response) => response.json());
+	expect(remaining.items).toEqual([]);
+});
+
+test('the execution page retries on either revision, links the run it retries and deletes', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Detail Actions'));
+	const original = await runWorkflow(server.baseURL, workflow.id);
+	await waitForExecution(server.baseURL, original);
+
+	await page.goto(`${server.baseURL}/executions/${original}`);
+	await page.getByTestId('retry-execution').click();
+	await page.getByRole('menuitem', { name: 'Retry with original workflow' }).click();
+
+	// The retry is a run of its own, opened as soon as it is queued.
+	await expect(page).not.toHaveURL(new RegExp(`/executions/${original}$`));
+	await expect(page.getByTestId('retry-of').getByRole('link')).toHaveAttribute('href', `/executions/${original}`);
+	const retry = page.url().split('/').pop()!;
+	await waitForExecution(server.baseURL, retry);
+	await page.reload();
+
+	await page.getByTestId('delete-execution').click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete execution' }).click();
+	await expect(page).toHaveURL(/\/executions$/);
+	const gone = await fetch(`${server.baseURL}/api/v1/executions/${retry}`);
+	expect(gone.status).toBe(404);
+});
+
+test('the editor links to its own workflow\'s executions', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Editor Link'));
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(page.getByTestId('open-executions')).toHaveAttribute('href', `/executions?workflowId=${workflow.id}`);
 });
 
 test('auto-refresh keeps working while more pages exist', async ({ page, server }) => {
@@ -185,3 +290,312 @@ test('the workflows heading counts the workspace and the list header counts the 
 	// this string is unique on the page.
 	await expect(page.getByText('1 of 3 workflows · page 1 of 1', { exact: true })).toBeVisible();
 });
+
+// The empty workflow list is the first screen of a new instance (FEAT-p01rcw):
+// it offers the bundled samples, and "Use this" makes one the user's own draft
+// and opens it in the editor.
+test('an empty workspace offers the bundled samples and opens the one that is used', async ({ page, server }) => {
+	await page.goto(`${server.baseURL}/app/workflows`);
+
+	await expect(page.getByRole('heading', { name: 'Or start from a sample' })).toBeVisible();
+	for (const title of ['Run it by hand', 'Answer an HTTP call', 'Chat with a local model']) {
+		await expect(page.getByRole('button', { name: `Use this ${title}` })).toBeVisible();
+	}
+
+	await page.getByRole('button', { name: 'Use this Answer an HTTP call' }).click();
+
+	await page.waitForURL(/\/app\/workflows\/[^/?]+$/);
+	await expect(page.getByRole('button', { name: 'Greeting webhook' })).toBeVisible();
+
+	// The samples belong to the empty state only: a workspace that holds a
+	// workflow lists it and offers none.
+	await page.goto(`${server.baseURL}/app/workflows`);
+	await expect(page.getByText('1 in this workspace', { exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Or start from a sample' })).toHaveCount(0);
+});
+
+// Import from a URL reads the export in the browser and sends it through the
+// same import request as a file or a paste, so the address is stubbed here the
+// way a raw file host answers: the JSON, readable cross-origin.
+test('the import dialog fetches an n8n export from a URL', async ({ page, server }) => {
+	const exported = {
+		name: 'Fetched flow',
+		nodes: [
+			{ id: '1', name: 'Start', type: 'n8n-nodes-base.manualTrigger', typeVersion: 1, position: [0, 0], parameters: {} }
+		],
+		connections: {}
+	};
+	await page.route('https://exports.example.test/flow.json', (route) =>
+		route.fulfill({ json: exported, headers: { 'access-control-allow-origin': '*' } })
+	);
+	await page.route('https://exports.example.test/missing.json', (route) =>
+		route.fulfill({ status: 404, body: 'not found', headers: { 'access-control-allow-origin': '*' } })
+	);
+
+	await page.goto(`${server.baseURL}/app/workflows`);
+	await page.getByRole('button', { name: 'Import n8n' }).first().click();
+	const dialog = page.getByRole('dialog');
+	const address = dialog.getByLabel('Or fetch it from a URL');
+
+	await address.fill('https://exports.example.test/missing.json');
+	await dialog.getByRole('button', { name: 'Import workflow' }).click();
+	await expect(dialog.getByRole('alert')).toHaveText('The address answered 404. Check the link and retry.');
+
+	await address.fill('https://exports.example.test/flow.json');
+	await dialog.getByRole('button', { name: 'Import workflow' }).click();
+	await expect(dialog.getByRole('heading', { name: 'Imported Fetched flow' })).toBeVisible();
+});
+
+// The Help menu (FEAT-p01rcw): the documentation, what's new read from the
+// CHANGELOG.md the build was made with, and the version the server reports.
+test('the Help menu links the documentation, shows what is new and names the running version', async ({ page, server }) => {
+	await page.goto(`${server.baseURL}/app/workflows`);
+	const health = (await (await page.request.get(`${server.baseURL}/api/v1/health`)).json()) as { version: string };
+
+	await page.getByRole('button', { name: 'Help' }).click();
+	await expect(page.getByRole('menuitem', { name: 'Documentation' })).toHaveAttribute('href', /\/docs\/src\/content\/docs$/);
+	await expect(page.getByRole('menuitem', { name: 'API reference' })).toHaveAttribute('href', '/docs');
+	await expect(page.getByText(`Version ${health.version}`, { exact: true })).toBeVisible();
+
+	await page.getByRole('menuitem', { name: "What's new" }).click();
+	const dialog = page.getByRole('dialog', { name: "What's new" });
+	await expect(dialog.getByRole('heading', { name: 'Added' })).toBeVisible();
+	await expect(dialog.getByRole('listitem').first()).not.toBeEmpty();
+	await expect(dialog.getByRole('link', { name: 'Full changelog' }).first()).toHaveAttribute('href', /CHANGELOG\.md$/);
+});
+
+// FEAT-tjcr13: a refused form says so under the field it is about, in words,
+// and forgets it when the field is edited. It sits beside the list specs
+// because these are the dialogs those lists open; no spec covered the schedule
+// form before.
+test('the schedule form puts each refusal under its field and clears it on edit', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Scheduled'));
+
+	await page.goto(`${server.baseURL}/schedules`);
+	await page.getByRole('button', { name: 'New schedule' }).click();
+	const dialog = page.getByRole('dialog');
+	const cron = dialog.getByLabel('Cron expression');
+	const picker = dialog.getByRole('combobox', { name: 'Workflow', exact: true });
+
+	// The rule is on screen before anything is submitted, and it is the
+	// parser's rule: five fields, or six with seconds first. The zone has its
+	// own field (FEAT-3t112f), and a form with nothing to schedule says so
+	// before it is submitted.
+	await expect(cron).toHaveAccessibleDescription(/Five fields: minute, hour, day of month, month, day of week\. Seconds can go first as a sixth\./);
+	await expect(dialog.getByRole('combobox', { name: 'Time zone', exact: true })).toHaveValue('UTC');
+	await expect(picker).toHaveValue('');
+	await expect(picker).toHaveAccessibleDescription(/No workflow is activated yet/);
+
+	// The audit's input. The only workflow is not activated, so it cannot be
+	// chosen: two fields are refused at once, and focus lands on the first.
+	await cron.fill('every day at 9');
+	await dialog.getByRole('button', { name: 'Save schedule' }).click();
+	await expect(cron).toHaveAttribute('aria-invalid', 'true');
+	await expect(cron).toHaveAccessibleDescription(/^A cron expression needs 5 fields, or 6 with seconds first\. This one has 4\./);
+	await expect(picker).toHaveAttribute('aria-invalid', 'true');
+	await expect(picker).toHaveAccessibleDescription(/^Choose the workflow this schedule runs\./);
+	await expect(picker).toBeFocused();
+	// A field's error is read with the field, so nothing is also a live region.
+	await expect(dialog.getByRole('alert')).toHaveCount(0);
+	await expect(dialog).not.toContainText('422');
+
+	// Editing a field forgets that field's error and leaves the other alone.
+	await cron.fill('0 9 * * 1-5');
+	await expect(cron).not.toHaveAttribute('aria-invalid', 'true');
+	await expect(picker).toHaveAttribute('aria-invalid', 'true');
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+	// What only the server can know comes back located on the same field. The
+	// workflow is activated first so the form has nothing of its own to refuse.
+	const activated = await fetch(`${server.baseURL}/api/v1/workflows/${workflow.id}/activate`, { method: 'POST' });
+	expect(activated.status).toBe(200);
+	await page.reload();
+	await page.getByRole('button', { name: 'New schedule' }).click();
+	// The one activated workflow is the only thing to schedule, so it is chosen.
+	await expect(picker).toHaveValue('E2E Scheduled');
+	await cron.fill('0 99 * * *');
+	await dialog.getByRole('button', { name: 'Save schedule' }).click();
+	await expect(cron).toHaveAccessibleDescription(/^Cron expression is not valid: end of range \(99\) above maximum \(23\)/);
+	await expect(cron).toBeFocused();
+	await expect(dialog).not.toContainText('422');
+	await expect(dialog.getByRole('alert')).toHaveCount(0);
+
+	await cron.fill('0 9 * * 1-5');
+	await expect(dialog.locator('[data-field-error]')).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Save schedule' }).click();
+	await expect(dialog).toBeHidden();
+	await expect(page.getByRole('list', { name: 'Schedules' }).getByText('0 9 * * 1-5')).toBeVisible();
+});
+
+// FEAT-3t112f: the picker is searched, not scrolled, and offers only what can
+// be scheduled; the expression is read back in words with its next runs, both
+// from the server's parser; and the zone is a field that writes the TZ= prefix.
+test('the schedule form searches activated workflows and previews the cron in its zone', async ({ page, server }) => {
+	for (const name of ['E2E Daily Report', 'E2E Nightly Sync']) {
+		const workflow = await createWorkflow(server.baseURL, manualWorkflowDocument(name));
+		expect((await fetch(`${server.baseURL}/api/v1/workflows/${workflow.id}/activate`, { method: 'POST' })).status).toBe(200);
+	}
+	await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Draft'));
+
+	await page.goto(`${server.baseURL}/schedules`);
+	await page.getByRole('button', { name: 'New schedule' }).click();
+	const dialog = page.getByRole('dialog');
+	const picker = dialog.getByRole('combobox', { name: 'Workflow', exact: true });
+	const zone = dialog.getByRole('combobox', { name: 'Time zone', exact: true });
+	const cron = dialog.getByLabel('Cron expression');
+	const preview = dialog.locator('[data-schedule-preview]');
+
+	// Two activated workflows: nothing is chosen for the reader. A workflow
+	// that is not activated is listed, named as such, and cannot be chosen.
+	await expect(picker).toHaveValue('');
+	await picker.fill('draft');
+	const draft = page.getByRole('option', { name: 'E2E Draft (not activated)' });
+	await expect(draft).toBeVisible();
+	await expect(draft).toBeDisabled();
+	await picker.fill('night');
+	await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(1);
+	await picker.press('ArrowDown');
+	await picker.press('Enter');
+	await expect(picker).toHaveValue('E2E Nightly Sync');
+
+	// The server's reading: the sentence, and three runs labelled with the zone.
+	await cron.fill('0 9 * * 1-5');
+	await expect(preview).toContainText('At 09:00, Monday to Friday');
+	const runs = preview.getByRole('listitem');
+	await expect(runs).toHaveCount(3);
+	await expect(runs.first()).toContainText(/09:00.*UTC$/);
+
+	await zone.fill('jakarta');
+	await page.getByRole('option', { name: 'Asia/Jakarta' }).click();
+	await expect(zone).toHaveValue('Asia/Jakarta');
+	await expect(runs.first()).toContainText(/09:00.*GMT\+7$/);
+
+	// A refusal is the parser's own sentence, shown while typing.
+	await cron.fill('0 99 * * 1-5');
+	await expect(preview).toContainText('end of range (99) above maximum (23)');
+	await expect(preview).not.toContainText('422');
+
+	// A pasted prefix moves to the zone field, so the zone lives in one place.
+	await cron.fill('TZ=Asia/Tokyo 0 9 * * 1-5');
+	await expect(cron).toHaveValue('0 9 * * 1-5');
+	await expect(zone).toHaveValue('Asia/Tokyo');
+	await zone.fill('jakarta');
+	await page.getByRole('option', { name: 'Asia/Jakarta' }).click();
+
+	await dialog.getByRole('button', { name: 'Save schedule' }).click();
+	await expect(dialog).toBeHidden();
+	const row = page.getByRole('list', { name: 'Schedules' }).getByRole('listitem').filter({ hasText: 'E2E Nightly Sync' });
+	await expect(row.getByText('TZ=Asia/Jakarta 0 9 * * 1-5')).toBeVisible();
+	// The list says whose clock its times are on.
+	await expect(row).toContainText(/Next \w{3}, .*(GMT|UTC|[A-Z]{2,5})/);
+
+	// Editing takes the stored expression apart again.
+	await row.getByRole('button', { name: 'Edit' }).click();
+	await expect(cron).toHaveValue('0 9 * * 1-5');
+	await expect(zone).toHaveValue('Asia/Jakarta');
+	await expect(picker).toBeDisabled();
+	await expect(picker).toHaveValue('E2E Nightly Sync');
+});
+
+// FEAT-a3dwj2: the Overview is the server's counts for the workspace. A new
+// install has nothing to count and is led to its first workflow instead of
+// being shown a board of zeroes.
+test('the Overview leads an empty workspace to its first workflow and counts a used one', async ({ page, server }) => {
+	await page.goto(`${server.baseURL}/overview`);
+	await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Nothing to summarise yet' })).toBeVisible();
+	await expect(page.locator('[data-overview-figures]')).toHaveCount(0);
+	await page.getByRole('link', { name: 'Go to workflows' }).click();
+	await expect(page).toHaveURL(/\/app\/workflows$/);
+	await expect(page.getByRole('heading', { name: 'Or start from a sample' })).toBeVisible();
+
+	const workflow = await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Counted'));
+	await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Counted Draft'));
+	expect((await fetch(`${server.baseURL}/api/v1/workflows/${workflow.id}/activate`, { method: 'POST' })).status).toBe(200);
+	await runWorkflow(server.baseURL, workflow.id);
+	await runWorkflow(server.baseURL, workflow.id);
+	await expect
+		.poll(async () => ((await (await fetch(`${server.baseURL}/api/v1/overview`)).json()) as { executions: { succeeded: number } }).executions.succeeded)
+		.toBe(2);
+
+	// Reached from the sidebar, where it is the current section.
+	await page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link', { name: 'Overview' }).click();
+	await expect(page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
+
+	// Every figure is text beside its label, and a link to the list it counts.
+	const runs = page.locator('[data-overview-figures="executions"]');
+	await expect(runs.getByRole('link', { name: '2 Succeeded' })).toHaveAttribute('href', '/executions?status=succeeded');
+	await expect(runs.getByRole('link', { name: '0 Failed' })).toBeVisible();
+	const workspace = page.locator('[data-overview-figures="workspace"]');
+	await expect(workspace.getByRole('link', { name: /^2 Workflows.*1 of them active$/ })).toHaveAttribute('href', '/app/workflows');
+	await expect(workspace.getByRole('link', { name: /^0 Credentials$/ })).toBeVisible();
+	await expect(page.getByText('No execution has failed in the last 24 hours.')).toBeVisible();
+});
+
+// FEAT-a3dwj2: system, light or dark from the sidebar, by keyboard, remembered
+// by the browser and on the page before its first paint.
+test('the theme choice applies at once and is already there on the next load', async ({ page, server }) => {
+	const theme = () => page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+	const pageBackground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+
+	await page.goto(`${server.baseURL}/app/workflows`);
+	// A browser that never chose is on the dark default, with no attribute.
+	expect(await theme()).toBeNull();
+	const dark = await pageBackground();
+
+	const trigger = page.locator('aside').getByRole('button', { name: 'Theme: Dark' });
+	await trigger.focus();
+	await page.keyboard.press('Enter');
+	const options = page.getByRole('menuitemradio');
+	await expect(options).toHaveText(['System', 'Light', 'Dark']);
+	await expect(page.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true');
+	// The menu moves focus to an item of its own once it has opened. Focusing
+	// Light before that has happened loses the race: the menu then takes focus
+	// back and Enter picks its item (System) instead.
+	await expect(page.locator('[role="menuitemradio"]:focus')).toHaveCount(1);
+	const light = page.getByRole('menuitemradio', { name: 'Light' });
+	await light.focus();
+	await expect(light).toBeFocused();
+	await page.keyboard.press('Enter');
+
+	await expect.poll(theme).toBe('light');
+	expect(await pageBackground()).not.toBe(dark);
+	await expect(page.locator('aside').getByRole('button', { name: 'Theme: Light' })).toBeVisible();
+
+	// The next load: the attribute is on <html> before any module has run.
+	await page.addInitScript(() => {
+		document.addEventListener('readystatechange', () => {
+			if (document.readyState === 'interactive') {
+				(window as unknown as { __themeAtParse: string | null }).__themeAtParse = document.documentElement.getAttribute('data-theme');
+			}
+		});
+	});
+	await page.reload();
+	expect(await page.evaluate(() => (window as unknown as { __themeAtParse: string | null }).__themeAtParse)).toBe('light');
+	await expect(page.locator('aside').getByRole('button', { name: 'Theme: Light' })).toBeVisible();
+
+	// System follows the viewer, and keeps following while the page is open.
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await page.locator('aside').getByRole('button', { name: 'Theme: Light' }).click();
+	await page.getByRole('menuitemradio', { name: 'System' }).click();
+	await expect.poll(theme).toBe('dark');
+	await page.emulateMedia({ colorScheme: 'light' });
+	await expect.poll(theme).toBe('light');
+});
+
+// A page for something that is not there offers the way back to its list: a
+// retry cannot bring it back (FEAT-tjcr13). The workflow editor already did.
+for (const missing of [
+	{ path: '/app/workflows/wf_doesnotexist', heading: 'This workflow does not exist', back: 'Back to workflows', list: '/app/workflows' },
+	{ path: '/executions/exec_doesnotexist', heading: 'This execution does not exist', back: 'Back to executions', list: '/executions' },
+	{ path: '/datastores/ds_doesnotexist', heading: 'This data table does not exist', back: 'Back to data tables', list: '/datastores' }
+]) {
+	test(`${missing.path} offers the way back instead of a retry`, async ({ page, server }) => {
+		await page.goto(`${server.baseURL}${missing.path}`);
+		await expect(page.getByRole('heading', { name: missing.heading })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+		await expect(page.locator('#dashboard-content')).not.toContainText('404');
+		await page.getByRole('link', { name: missing.back }).click();
+		await expect(page).toHaveURL(`${server.baseURL}${missing.list}`);
+	});
+}

@@ -1,6 +1,6 @@
 import { MarkerType, type Edge as FlowEdge, type Node as FlowNode } from '@xyflow/svelte';
 
-import type { Connection, Definition, Document, Node as WorkflowNode } from '$lib/api/generated/models';
+import type { Connection, Definition, Document, Item, Node as WorkflowNode } from '$lib/api/generated/models';
 import * as m from '$lib/paraglide/messages.js';
 import { isAnnotation } from './node-visual';
 import type { CanvasValidationIssue } from './validation';
@@ -11,12 +11,9 @@ export type EditorNodeData = {
 	definition: Definition;
 	workflowNode: WorkflowNode;
 	validationMessage?: string;
-	// Whether the document pins this node's output, by its name: a run feeds
-	// the pinned items instead of executing the node. The P key writes it.
+	// Whether the document pins this node's output, by its name: a manual run
+	// feeds the pinned items instead of executing the node. The P key writes it.
 	pinned?: boolean;
-	// Set only by the read-only execution replay, which annotates the same
-	// projection with each node's recorded outcome.
-	runStatus?: string;
 };
 
 export type EditorFlowNode = FlowNode<EditorNodeData, 'workflow'>;
@@ -85,6 +82,49 @@ export function positionAfter(source: { x: number; y: number }, occupied: { x: n
 		candidate.y += ROW;
 	}
 	return candidate;
+}
+
+/**
+ * Where a node added with nothing to continue from belongs: at `preferred`
+ * (the middle of what the user can see), pushed down a row at a time until it
+ * lands somewhere empty.
+ *
+ * Every such node used to land on the exact centre of the view, so three in a
+ * row were one visible tile with two hidden under it. Down rather than across:
+ * a chain runs left to right through the middle of the view, and the row under
+ * it is the nearest place that is both empty and still on screen.
+ *
+ * `clear` is how far, on each axis, another node's corner has to be for the
+ * spot to count as empty. The default is a tile under its name; a sticky note
+ * passes its own size, so it does not land over the steps it would cover.
+ */
+export function positionFree(
+	preferred: { x: number; y: number },
+	occupied: { x: number; y: number }[],
+	clear: { x: number; y: number } = { x: 128, y: 120 }
+): { x: number; y: number } {
+	const candidate = { ...preferred };
+	while (occupied.some((node) => Math.abs(node.x - candidate.x) < clear.x && Math.abs(node.y - candidate.y) < clear.y)) {
+		candidate.y += ROW;
+	}
+	return candidate;
+}
+
+/**
+ * The offset a pasted fragment lands at: `offset`, moved down a row at a time
+ * until none of its nodes sits on a node already on the canvas. The fragment
+ * moves as one piece, so its own layout is kept.
+ */
+export function freeOffset(
+	fragment: { x: number; y: number }[],
+	offset: { x: number; y: number },
+	occupied: { x: number; y: number }[]
+): { x: number; y: number } {
+	const next = { ...offset };
+	const blocked = () =>
+		fragment.some((node) => occupied.some((other) => Math.abs(other.x - (node.x + next.x)) < 128 && Math.abs(other.y - (node.y + next.y)) < 120));
+	while (blocked()) next.y += ROW;
+	return next;
 }
 
 /**
@@ -554,25 +594,24 @@ export function toggleNodesDisabled(document: Document, nodeIDs: readonly string
 }
 
 /**
- * n8n's P: pins the named nodes' output, or unpins them when every one of
- * them is already pinned. A pin is the node's entry in the document's
- * pinData, keyed by name; the editor has no run data of its own to record,
- * so a node pinned here pins an empty output — a run replays no items for it
- * instead of executing it, which is also what n8n's editor pins for a node
- * that has not produced data. Unpinning drops the entry, so a node toggled
- * twice saves exactly as it was; a map left empty is dropped whole.
+ * Writes pins into the document: for each node ID, the items to pin as its
+ * output, or null to unpin it.
+ *
+ * A pin is the node's entry in the document's pinData, keyed by name. What is
+ * pinned is always given by the caller (a run's output, or what a person
+ * typed), so nothing here can pin an empty output nobody asked for
+ * (FEAT-70j6dn). Unpinning drops the entry, so a node pinned and unpinned
+ * saves exactly as it was; a map left empty is dropped whole.
  */
-export function toggleNodesPinned(document: Document, nodeIDs: readonly string[]): Document {
-	const named = new Set(nodeIDs);
-	const targets = (document.nodes ?? []).filter((node) => named.has(node.id));
+export function setPinnedData(document: Document, pins: ReadonlyMap<string, Item[] | null>): Document {
+	const targets = (document.nodes ?? []).filter((node) => pins.has(node.id));
 	if (targets.length === 0) return document;
-	const pins = document.pinData ?? {};
-	const pin = targets.some((node) => pins[node.name] === undefined);
 	// eslint-disable-next-line @typescript-eslint/no-unused-vars
 	const { pinData: _previous, ...rest } = document;
-	const entries = { ...pins };
+	const entries = { ...(document.pinData ?? {}) };
 	for (const node of targets) {
-		if (pin) entries[node.name] = entries[node.name] ?? [];
+		const items = pins.get(node.id);
+		if (items) entries[node.name] = items;
 		else delete entries[node.name];
 	}
 	if (Object.keys(entries).length === 0) return rest;

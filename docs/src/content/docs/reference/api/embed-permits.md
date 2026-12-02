@@ -35,6 +35,7 @@ What this table cannot show is what a handler adds after the gate lets a request
 | [`GET /api/v1/workflows/{id}/diagnostics`](/reference/api/workflows/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`GET /api/v1/executions`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`GET /api/v1/executions/{id}`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
+| [`GET /api/v1/executions/{id}/document`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`POST /api/v1/executions/{id}/cancel`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`POST /api/v1/executions/{id}/retry`](/reference/api/executions/) | — | — | Allow | — | — | — | — |
 | [`POST /api/v1/executions/{id}/eval`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
@@ -67,7 +68,9 @@ Every other operation is refused to every embed scope, with the sentence below. 
 | [`POST /api/v1/workflows`](/reference/api/workflows/) | 403 “This embed session cannot list workflows.” |
 | [`GET /api/v1/workflows`](/reference/api/workflows/) | 403 “This embed session cannot list workflows.” |
 | [`DELETE /api/v1/workflows/{id}`](/reference/api/workflows/) | 403 “This embed session cannot delete a workflow.” |
+| [`POST /api/v1/workflows/{id}/run-draft`](/reference/api/workflows/) | 403 “This embed session cannot run workflows.”; 403 “This embed session is read-only.” |
 | [`POST /api/v1/workflows/{id}/duplicate`](/reference/api/workflows/) | 403 “This embed session cannot duplicate workflows.” |
+| [`DELETE /api/v1/executions/{id}`](/reference/api/executions/) | 403 “This embed session cannot delete an execution.” |
 | [`POST /api/v1/credential-types/{type}/test`](/reference/api/credentials/) | 403 “This embed session cannot use this endpoint.” |
 | [`POST /api/v1/credentials`](/reference/api/credentials/) | 403 “This embed session cannot manage credentials.” |
 | [`GET /api/v1/credentials/{id}`](/reference/api/credentials/) | 403 “This embed session cannot use this endpoint.” |
@@ -86,6 +89,9 @@ Every other operation is refused to every embed scope, with the sentence below. 
 | [`POST /api/v1/schedules`](/reference/api/schedules/) | 403 “This embed session cannot manage schedules.” |
 | [`PUT /api/v1/schedules/{id}`](/reference/api/schedules/) | 403 “This embed session cannot manage schedules.” |
 | [`DELETE /api/v1/schedules/{id}`](/reference/api/schedules/) | 403 “This embed session cannot manage schedules.” |
+| [`GET /api/v1/schedules/preview`](/reference/api/schedules/) | 403 “This embed session cannot manage schedules.” |
+| [`GET /api/v1/schedules/timezones`](/reference/api/schedules/) | 403 “This embed session cannot manage schedules.” |
+| [`GET /api/v1/overview`](/reference/api/overview/) | 403 “This embed session cannot read the workspace overview.” |
 | [`GET /api/v1/variables`](/reference/api/variables/) | 403 “This embed session cannot manage variables.” |
 | [`POST /api/v1/variables`](/reference/api/variables/) | 403 “This embed session cannot manage variables.” |
 | [`PUT /api/v1/variables/{id}`](/reference/api/variables/) | 403 “This embed session cannot manage variables.” |

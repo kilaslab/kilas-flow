@@ -15,6 +15,7 @@ const (
 	CompressionNodeType   = "kilasflow.compression"
 	HTMLNodeType          = "kilasflow.html"
 	ConvertToFileNodeType = "kilasflow.convertToFile"
+	EditImageNodeType     = "kilasflow.editImage"
 )
 
 // copyToKilas carries the named parameters across, turning n8n's `=`-prefixed

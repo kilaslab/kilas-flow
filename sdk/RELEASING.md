@@ -170,6 +170,9 @@ release):
 - `sdk/examples/reference-host/README.md:16` and `:74` — the install-from-checkout
   instructions; its `package.json` `file:../..` dependency switches to a version
   range (the README already says to do this).
+- `docs/src/content/docs/guides/embed-quickstart.md` — "No release has been cut
+  yet" under "Two install paths", and the "post-release path" section, which
+  becomes the path to test.
 - `sdk/examples/host-page/README.md` — the "Before the first release is
   published" block.
 - `docs/src/content/docs/guides/community-nodes.md:14` — "not published yet".

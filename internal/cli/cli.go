@@ -113,7 +113,7 @@ func run(verbs []Verb, env Env) (code int, handled bool) {
 		// particular is not an alias, it is a stale binary name.
 		ctx := &Context{Env: env, Verb: Verb{Path: env.Args[0]}, Flags: &GlobalFlags{}}
 
-		return renderResult(env, ctx, usageError("unknown command %q: run `kilasflow help` for the verb list", env.Args[0])), true
+		return renderResult(env, ctx, usageError("unknown command %q", env.Args[0]).withNext("run `kilasflow help` for the verb list")), true
 	}
 
 	if verb.Path == ServeVerb {
@@ -156,7 +156,7 @@ func run(verbs []Verb, env Env) (code int, handled bool) {
 		if resolveMode(flags, env.TTY) == modeJSON {
 			ctx := &Context{Env: env, Verb: verb, Flags: flags}
 
-			return renderResult(env, ctx, usageError("%s: run `kilasflow %s --help` for its flags", err.Error(), verb.Path)), true
+			return renderResult(env, ctx, usageError("%s", err.Error()).withNext("run `kilasflow "+verb.Path+" --help` for its flags")), true
 		}
 
 		return ExitUsage, true
@@ -381,17 +381,19 @@ func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time
 	}
 
 	failure := asExitError(runErr)
+	// Every reported failure ends with what to do about it; see nextActions.
+	message := messageWithNext(failure, ctx.Verb)
 	if mode == modeJSON && !ctx.Streamed {
 		writeEnvelope(stdout(env), Envelope{
 			OK:    false,
-			Error: &ErrorEnvelope{Code: failure.ErrCode, Message: failure.Message, Status: failure.Status, Detail: detailOf(failure)},
+			Error: &ErrorEnvelope{Code: failure.ErrCode, Message: message, Status: failure.Status, Detail: detailOf(failure)},
 			Meta:  meta,
 		})
 	} else {
 		// A streamed invocation's stdout is its payload, so a failure is
 		// reported on stderr: an envelope appended to a byte stream would
 		// corrupt the thing the caller is reading.
-		fmt.Fprintf(stderr(env), "kilasflow: %s\n", failure.Message)
+		fmt.Fprintf(stderr(env), "kilasflow: %s\n", message)
 	}
 
 	return failure.Code

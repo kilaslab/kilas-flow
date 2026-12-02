@@ -224,6 +224,13 @@ type Event struct {
 	Usage  *Usage          `json:"usage,omitempty"`
 	Error  string          `json:"error,omitempty"`
 	At     time.Time       `json:"at"`
+	// Call is the half of a call-log entry this event stands for: what went
+	// in on a started event, what came out on the event that ends the call.
+	// Nil when the caller keeps no log (AgentRequest.Calls).
+	Call *CallEntry `json:"call,omitempty"`
+	// Nested are the calls a tool made while it ran — a model call of its
+	// own — whole, on the event that ends the tool call.
+	Nested []CallEntry `json:"nested,omitempty"`
 }
 
 // EventSink receives nested agent events. It must never block the run: an
@@ -289,6 +296,9 @@ type AgentRequest struct {
 	// OutputMaxRetries bounds how many responses that fail schema validation
 	// are retried before the run fails. Zero means the default.
 	OutputMaxRetries int
+	// Calls records every model and tool call of the run for the node's call
+	// log, and each ai.* event then carries its entry. Nil keeps no log.
+	Calls *CallRecorder
 }
 
 // AgentResult is one completed agent run.

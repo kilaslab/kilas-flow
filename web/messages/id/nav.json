@@ -1,4 +1,5 @@
 {
+	"nav_overview": "Ringkasan",
 	"nav_workflows": "Alur kerja",
 	"nav_executions": "Eksekusi",
 	"nav_schedules": "Jadwal",
@@ -8,11 +9,24 @@
 	"nav_language_english": "English",
 	"nav_language_indonesian": "Bahasa Indonesia",
 	"nav_help": "Bantuan",
+	"nav_help_docs": "Dokumentasi",
 	"nav_help_api_reference": "Referensi API",
 	"nav_help_openapi": "JSON OpenAPI",
 	"nav_help_whats_new": "Yang baru",
+	"nav_whats_new_description": "Perubahan terbaru KilasFlow, dari changelog yang dipakai saat build ini dibuat.",
+	"nav_whats_new_unreleased": "Perubahan terbaru",
+	"nav_whats_new_release": "Versi {version}",
+	"nav_whats_new_release_dated": "Versi {version}, {date}",
+	"nav_whats_new_earlier": "{count} lainnya ada di changelog lengkap",
+	"nav_whats_new_full": "Changelog lengkap",
+	"nav_whats_new_empty": "Build ini tidak membawa entri changelog.",
 	"nav_help_opens_new_tab": "(dibuka di tab baru)",
 	"nav_help_version": "Versi {version}",
 	"nav_help_version_unavailable": "Versi tidak tersedia",
-	"nav_help_shortcuts": "Pintasan keyboard"
+	"nav_help_shortcuts": "Pintasan keyboard",
+	"nav_theme": "Tema",
+	"nav_theme_current": "Tema: {theme}",
+	"nav_theme_system": "Sistem",
+	"nav_theme_light": "Terang",
+	"nav_theme_dark": "Gelap"
 }

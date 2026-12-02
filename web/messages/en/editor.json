@@ -9,7 +9,7 @@
 	"editor_saving": "Saving…",
 	"editor_running": "Running…",
 	"editor_execute": "Execute",
-	"editor_open_executions": "Open executions",
+	"editor_open_executions": "Open this workflow's executions",
 	"editor_history": "History",
 	"editor_keyboard_shortcuts": "Keyboard shortcuts",
 	"editor_delete_connection": "Delete connection",
@@ -18,7 +18,7 @@
 	"editor_state_unsaved": "Unsaved changes",
 	"editor_state_saved": "All changes saved",
 	"editor_state_previewing": "Previewing revision {revision}",
-	"editor_save_first_hint": "Save your changes before running or activating this workflow.",
+	"editor_save_first_hint": "Save your changes before activating this workflow.",
 	"editor_conflict_notice": "This workflow changed elsewhere while you were editing.",
 	"editor_save_mine_anyway": "Save mine anyway",
 	"editor_save_failed": "Save failed: {error}",
@@ -84,6 +84,7 @@
 		}
 	],
 	"editor_renamed_taken": "Renamed to “{name}” — that name was taken.",
+	"editor_reconnected": "Reconnected {source} to {target}.",
 	"editor_connections_removed": [
 		{
 			"declarations": [
@@ -102,7 +103,6 @@
 	"editor_add_first_step": "Add first workflow step",
 	"editor_empty_title": "Start with a trigger",
 	"editor_empty_body": "Pick what starts this workflow, then add the steps it runs.",
-	"editor_save_to_execute": "Save to execute",
 	"editor_execute_workflow": "Execute workflow",
 	"editor_chat": "Chat",
 	"editor_chat_open": "Open chat",
@@ -206,5 +206,25 @@
 	"editor_settings_timezone_default": "Server default",
 	"editor_settings_timezone_hint": "The zone schedules and date nodes use when they name none.",
 	"editor_settings_apply": "Apply",
-	"editor_settings_unexpected_list": "The server returned an unexpected workflow list."
+	"editor_settings_unexpected_list": "The server returned an unexpected workflow list.",
+	"editor_run_blocked_more": "{count} more in the list under the toolbar",
+	"editor_last_run": "Last run",
+	"editor_last_run_aria": "Last run of {name}",
+	"editor_pinned_title": "Pinned data of {name}",
+	"editor_pinned_description": "A manual run feeds these items as the output of this node instead of executing it. Production runs (webhook, schedule, event, sub-workflow) ignore pinned data and execute the node.",
+	"editor_pinned_label": "Items (JSON)",
+	"editor_pinned_hint": "A JSON array of objects, one per item. At most {limit}.",
+	"editor_pinned_no_output": "This node has no output from a run yet. Enter the items it should put out.",
+	"editor_pinned_binary_output": "The last output of this node carries binary data, which cannot be pinned. Enter the items it should put out.",
+	"editor_pinned_large_output": "The last output of this node is larger than {limit}, the most that can be pinned. Enter a smaller set of items.",
+	"editor_pinned_save": "Pin data",
+	"editor_pinned_unpin": "Unpin",
+	"editor_pinned_error_empty": "Enter a JSON array of items. Type [] to pin an empty output.",
+	"editor_pinned_error_syntax": "This is not valid JSON: {detail}",
+	"editor_pinned_error_shape": "Pinned data must be a JSON array of objects, or one object.",
+	"editor_pinned_error_item": "Item {index} is not an object. Each item must be a JSON object.",
+	"editor_pinned_error_binary": "Item {index} carries binary data, which cannot be pinned. Remove its binary field.",
+	"editor_pinned_error_size": "This is {size}. Pinned data of one node can be at most {limit}.",
+	"editor_pinned_skipped": "{count} selected nodes have no run output to pin. Run the workflow first, or pin one node at a time to enter its data.",
+	"editor_run_unsaved_hint": "Runs the canvas as it is, unsaved changes included, without saving."
 }

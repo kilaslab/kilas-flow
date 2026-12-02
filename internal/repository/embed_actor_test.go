@@ -91,7 +91,7 @@ func TestAManualRunRecordsWhoQueuedIt(t *testing.T) {
 	keyCtx := repository.WithActor(context.Background(), repository.Actor{
 		Kind: repository.ActorKindKey, Label: "ci-agent", KeyID: "key_ci",
 	})
-	retried, err := store.QueueRetry(keyCtx, tenant, loaded, historyCatalog())
+	retried, err := store.QueueRetry(keyCtx, tenant, loaded, repository.RetryOptions{}, historyCatalog())
 	if err != nil {
 		t.Fatalf("QueueRetry() error = %v", err)
 	}

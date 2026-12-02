@@ -9,7 +9,9 @@ their own workflows, credentials, runs and data tables, and your users edit
 workflows in an editor mounted in your own pages.
 
 It links to the deep pages instead of repeating them. Read it once in order,
-then keep the sections you need open.
+then keep the sections you need open. To see an embedded editor running first,
+do the [Embed quickstart](/guides/embed-quickstart/), which takes about fifteen
+minutes.
 
 What you build, in the order you build it:
 
@@ -43,9 +45,14 @@ Your users never hold a key. They hold a token that your backend minted after
 your own authorization check. KilasFlow never sees your users. It sees your
 backend's keys. There is no single sign-on.
 
-Everything below was either taken from `sdk/examples/reference-host`, the
-two-tenant host in the repository, or run against a real server with
-authentication on while this page was written. The generated
+**This page is tested.** On every change, CI runs each command below against a
+freshly built server with authentication on, in the order of the page, and
+checks the answers the page states (`e2e/tests/saas-playbook.spec.ts`). The
+values a command takes from an earlier step, such as `$TENANT_KEY`, are the ones
+that step returned. Every SDK call is type-checked against the SDK's sources
+(`make docs-snippets-check`), so a method or field that changes fails the build.
+The SDK calls themselves come from `sdk/examples/reference-host`, the two-tenant
+host that the [Embed quickstart](/guides/embed-quickstart/) runs. The generated
 [API reference](/reference/api/) shows every field of every operation, and the
 [configuration reference](/operate/configuration-reference/) lists every key.
 
@@ -85,6 +92,7 @@ with host-side partitioning gives up every isolation guarantee
 Tenants are created through the API with the operator key. There is no
 self-service signup:
 
+<!-- snippet: e2e provision -->
 ```sh
 BASE=https://flows.example.com
 OP="Authorization: Bearer $KILASFLOW_AUTH_OPERATOR_KEY"
@@ -139,9 +147,10 @@ const client = forTenant(await secrets.tenantKey(organisationId));
 ```
 
 **Rotate** by minting a successor with the current key, moving your backend to
-it, then revoking the old one with the new one. This sequence was run against a
-real server, and the old key answered `401` straight after the revoke:
+it, then revoking the old one with the new one. The old key answers `401`
+straight after the revoke:
 
+<!-- snippet: e2e rotate -->
 ```sh
 # 1. The current tenant key mints its successor. Omit `scopes` for a tenant-wide key.
 curl -X POST "$BASE/api/v1/api-keys" -H "Authorization: Bearer $OLD_KEY" \
@@ -230,8 +239,7 @@ mints a session for that one workflow.
 
 When a user opens a workflow, your backend checks that this user may edit it,
 then asks KilasFlow for a session. This is the call, with the optional `actor`
-so the audit trail names the user (this exact request was run against a real
-server):
+so the audit trail names the user:
 
 ```js
 const session = await client.createEmbedSession({
@@ -244,6 +252,7 @@ const session = await client.createEmbedSession({
 // 201 { token: 'kfe1.…', embedUrl, expiresAt, origin, scopes, branding }
 ```
 
+<!-- snippet: e2e embed-session -->
 ```sh
 curl -X POST "$BASE/api/v1/embed-sessions" -H "Authorization: Bearer $TENANT_KEY" \
   -H 'content-type: application/json' \
@@ -321,6 +330,7 @@ A credential holds a secret the workflow needs, such as a CRM token. It is seale
 at rest, stored per tenant, and never returned: reads show `••••••••`. Create it
 from your backend, so the secret never reaches the browser:
 
+<!-- snippet: e2e credential -->
 ```sh
 curl -X POST "$BASE/api/v1/credentials" -H "Authorization: Bearer $TENANT_KEY" \
   -H 'content-type: application/json' \
@@ -385,6 +395,7 @@ limits are in [Idempotent requests](/guides/idempotency/).
 
 When a customer leaves, delete the tenant with the operator key:
 
+<!-- snippet: e2e delete-tenant -->
 ```sh
 curl -X DELETE "$BASE/api/v1/tenants/acme" -H "$OP"
 # 200 {"tenantId":"acme","tenantRemoved":true,"removed":{"api_keys":3,"credentials":1,…},"datastoreTables":0,"binaries":{…}}
@@ -474,9 +485,11 @@ Webhook (responseMode: responseNode)  →  the work  →  Respond to Webhook
 
 ### Build the workflow
 
-These two nodes were run against a real server for this page. A call with
-`{"orderId":"A-1001"}` returned `200 {"orderId":"A-1001","status":"shipped"}`:
+CI builds a workflow from these two nodes as printed, with a line between them,
+and calls it. A call with `{"orderId":"A-1001"}` returns
+`200 {"orderId":"A-1001","status":"shipped"}`:
 
+<!-- snippet: e2e tool-webhook -->
 ```json
 {
   "id": "hook",
@@ -495,6 +508,7 @@ These two nodes were run against a real server for this page. A call with
 }
 ```
 
+<!-- snippet: e2e tool-respond -->
 ```json
 {
   "id": "answer",
@@ -513,10 +527,10 @@ These two nodes were run against a real server for this page. A call with
 }
 ```
 
-(The tested run used `"authentication": "none"`. Use `headerAuth` with a stored
-`httpHeaderAuth` credential, as in
-[store a credential, attach it to the trigger](/guides/embedding/#2-store-a-credential-attach-it-to-the-trigger),
-for anything that is not a local test.) Replace the middle with the real work:
+The trigger checks a stored `httpHeaderAuth` credential, created as in
+[store a credential, attach it to the trigger](/guides/embedding/#2-store-a-credential-attach-it-to-the-trigger).
+Its header name here is `X-Reference-Key`, and a call without it answers `401`.
+Replace the middle with the real work:
 HTTP Request nodes, a Data table lookup, a sub-workflow. The input is
 `$json.body`. Activate the workflow, then read its address with
 `GET /api/v1/workflows/{id}/webhooks`.
@@ -596,10 +610,11 @@ A workflow that starts with **When Executed by Another Workflow** set to
 `GET /api/v1/workflows/{id}/contract` returns that declaration as JSON Schema,
 for the revision a call would run (the active one, or the latest draft):
 
+<!-- snippet: e2e contract -->
 ```json
 {
   "workflowId": "wf_…", "name": "Look up a contact", "active": true,
-  "versionId": "ver_…", "source": "active",
+  "versionId": "wfv_…", "source": "active",
   "entry": { "nodeId": "entry", "nodeName": "When Executed by Another Workflow",
              "nodeType": "kilasflow.executeWorkflowTrigger" },
   "input":  { "declared": true, "schema": { "type": "object", "additionalProperties": true,

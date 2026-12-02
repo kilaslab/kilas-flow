@@ -89,7 +89,7 @@ func rssFeedReadTriggerNode() node.Definition {
 		Type:        RssFeedReadTriggerNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "RSS Feed Trigger",
-		Description: "Starts a workflow when a feed publishes a new entry. Polls with a leased cursor and a GUID watermark.",
+		Description: "Starts a workflow when an RSS or Atom feed publishes a new entry. Each entry starts the workflow once.",
 		Category:    "Triggers",
 		Group:       []node.NodeGroup{node.GroupTrigger},
 		Icon:        &node.NodeIcon{Light: "rssFeedTrigger"},

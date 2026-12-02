@@ -5,14 +5,29 @@
  * Embeddable workflow automation engine. Every operation available in the editor is available here: the canvas is a client of this API, not the owner of workflow state.
  * OpenAPI spec version: 0.1.0-dev
  */
+import type { FieldKind } from './fieldKind';
+import type { PropertyOption } from './propertyOption';
+import type { VisibilityCondition } from './visibilityCondition';
 
 export interface Field {
   default?: string;
   description?: string;
   key: string;
+  /** Control the field is edited with. The value is a string whatever the kind: a number as its digits, a boolean as true or false, JSON as its text. */
+  kind: FieldKind;
   label: string;
   /** Hidden on screen while typed; true for every secret field and for a readable field the type masks */
   masked?: boolean;
+  /**
+     * Choices of an options field
+     * @nullable
+     */
+  options?: PropertyOption[] | null;
   required: boolean;
   secret: boolean;
+  /**
+     * Show the field only while other fields hold these values: entries for the same key are alternatives, and every key named must match. Absent for a field that is always shown.
+     * @nullable
+     */
+  visibleWhen?: VisibilityCondition[] | null;
 }

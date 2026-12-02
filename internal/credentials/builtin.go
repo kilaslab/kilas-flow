@@ -76,6 +76,7 @@ func RegisterAll(registry *Registry) error {
 				},
 				{
 					Key: "publicKey", Label: "Public Key", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Rows: 6},
 					VisibleWhen: []property.VisibilityCondition{{Key: "keyType", Equals: "pemKey"}},
 					Description: "PEM-encoded public key (RSA or ECDSA) the token signature is checked against.",
 				},
@@ -118,7 +119,7 @@ func RegisterAll(registry *Registry) error {
 			Description: "Sends several headers and query parameters described by a JSON template, for example {\"headers\":{\"X-Api-Key\":\"abc\"},\"qs\":{\"tenant\":\"acme\"}}.",
 			Properties: []property.PropertyDefinition{
 				{
-					Key: "json", Label: "JSON", Kind: property.KindString, Required: true,
+					Key: "json", Label: "JSON", Kind: property.KindJSON, Required: true,
 					TypeOptions: &property.TypeOptions{Password: true},
 					Description: "An object with optional headers and qs objects. Every value is sent as written; the body is not modifiable from here.",
 				},
@@ -131,7 +132,7 @@ func RegisterAll(registry *Registry) error {
 			Description: "Connects to a PostgreSQL database you own.",
 			Properties: []property.PropertyDefinition{
 				{Key: "host", Label: "Host", Kind: property.KindString, Required: true},
-				{Key: "port", Label: "Port", Kind: property.KindString, Description: "Defaults to 5432."},
+				{Key: "port", Label: "Port", Kind: property.KindNumber, Description: "Defaults to 5432."},
 				{Key: "database", Label: "Database", Kind: property.KindString, Required: true},
 				{Key: "user", Label: "User", Kind: property.KindString, Required: true},
 				{
@@ -139,7 +140,13 @@ func RegisterAll(registry *Registry) error {
 					TypeOptions: &property.TypeOptions{Password: true},
 				},
 				{
-					Key: "sslMode", Label: "SSL mode", Kind: property.KindString, Default: "verify-full",
+					Key: "sslMode", Label: "SSL mode", Kind: property.KindOptions, Default: "verify-full",
+					Options: []property.PropertyOption{
+						{Label: "Verify certificate and host (verify-full)", Value: "verify-full"},
+						{Label: "Verify certificate (verify-ca)", Value: "verify-ca"},
+						{Label: "Encrypt without verifying (require)", Value: "require"},
+						{Label: "Off (disable)", Value: "disable"},
+					},
 					Description: "verify-full (the default) checks the server's certificate and host name; verify-ca checks the certificate only; require encrypts without checking either; disable sends everything in the clear.",
 				},
 			},
@@ -154,7 +161,7 @@ func RegisterAll(registry *Registry) error {
 			Description: "Connects to a MySQL or MariaDB database you own.",
 			Properties: []property.PropertyDefinition{
 				{Key: "host", Label: "Host", Kind: property.KindString, Required: true},
-				{Key: "port", Label: "Port", Kind: property.KindString, Description: "Defaults to 3306."},
+				{Key: "port", Label: "Port", Kind: property.KindNumber, Description: "Defaults to 3306."},
 				{Key: "database", Label: "Database", Kind: property.KindString, Required: true},
 				{Key: "user", Label: "User", Kind: property.KindString, Required: true},
 				{
@@ -162,7 +169,13 @@ func RegisterAll(registry *Registry) error {
 					TypeOptions: &property.TypeOptions{Password: true},
 				},
 				{
-					Key: "tls", Label: "TLS", Kind: property.KindString, Default: "true",
+					Key: "tls", Label: "TLS", Kind: property.KindOptions, Default: "true",
+					Options: []property.PropertyOption{
+						{Label: "Verify certificate and host (true)", Value: "true"},
+						{Label: "Encrypt without verifying (skip-verify)", Value: "skip-verify"},
+						{Label: "Encrypt if the server offers it (preferred)", Value: "preferred"},
+						{Label: "Off (false)", Value: "false"},
+					},
 					Description: "true (the default) checks the server's certificate and host name; skip-verify encrypts without checking; preferred encrypts only when the server offers it, without checking; false sends everything in the clear.",
 				},
 			},
@@ -312,7 +325,7 @@ func RegisterAll(registry *Registry) error {
 					Description: "Leave user and password empty for an internal relay that does not authenticate.",
 				},
 				{Key: "host", Label: "Host", Kind: property.KindString, Required: true},
-				{Key: "port", Label: "Port", Kind: property.KindString, Default: "465",
+				{Key: "port", Label: "Port", Kind: property.KindNumber, Default: "465",
 					Description: "Defaults to 465, the implicit-TLS port."},
 				{
 					Key: "secure", Label: "SSL/TLS", Kind: property.KindBoolean, Default: "true",
@@ -341,7 +354,7 @@ func RegisterAll(registry *Registry) error {
 					TypeOptions: &property.TypeOptions{Password: true},
 				},
 				{Key: "host", Label: "Host", Kind: property.KindString, Required: true},
-				{Key: "port", Label: "Port", Kind: property.KindString, Default: "993"},
+				{Key: "port", Label: "Port", Kind: property.KindNumber, Default: "993"},
 				{
 					Key: "secure", Label: "SSL/TLS", Kind: property.KindBoolean, Default: "true",
 					Description: "On (the default) connects with TLS from the start. Off connects in clear and upgrades with STARTTLS when the server offers it.",
@@ -354,6 +367,36 @@ func RegisterAll(registry *Registry) error {
 			Secrets:           []string{"password"},
 			NeverSentOverHTTP: true,
 			Dial:              &DialTest{Protocol: "imap"},
+		},
+		{
+			ID: "redis", DisplayName: "Redis",
+			Description: "Connects to a Redis server you own. The field keys are n8n's own, so an imported workflow's credential shape survives the mapping.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "password", Label: "Password", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "Leave user and password empty for a server that does not authenticate.",
+				},
+				{Key: "user", Label: "User", Kind: property.KindString,
+					Description: "The ACL user. Leave it empty to log in with the password alone."},
+				{Key: "host", Label: "Host", Kind: property.KindString, Required: true},
+				{Key: "port", Label: "Port", Kind: property.KindNumber, Default: "6379"},
+				{Key: "database", Label: "Database Number", Kind: property.KindNumber, Default: "0"},
+				{
+					Key: "ssl", Label: "SSL", Kind: property.KindBoolean, Default: "false",
+					Description: "Connect with TLS and check the server's certificate and host name.",
+				},
+				{
+					Key: "disableTlsVerification", Label: "Disable TLS Verification (insecure)", Kind: property.KindBoolean, Default: "false",
+					Description: "Connect even when the server's certificate cannot be verified. Only read when SSL is on.",
+				},
+			},
+			Secrets: []string{"password"},
+			// No Authenticate descriptor and no HTTP probe, for the reason the
+			// mail types have none: this credential dials the host its own
+			// fields name and speaks Redis. Its test is the dial kind.
+			NeverSentOverHTTP: true,
+			Dial:              &DialTest{Protocol: "redis"},
 		},
 		googleOAuthType("googleDriveOAuth2Api", "Google Drive OAuth2",
 			"Connects to Google Drive. Client ID and secret can be from your Google Cloud project or the platform app.",
@@ -375,6 +418,113 @@ func RegisterAll(registry *Registry) error {
 		googleSheetsOAuthType(GoogleSheetsTriggerOAuthType, "Google Sheets Trigger OAuth2",
 			"Connects the Google Sheets Trigger. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly"),
+		// The chat-ops types (FEAT-wzfz3d), under n8n's own IDs and field keys so
+		// an imported workflow asks for a credential of exactly the name it was
+		// authored against. Each is confined to its vendor's API host by
+		// default: a bot token has one legitimate destination.
+		{
+			ID: "slackApi", DisplayName: "Slack",
+			Description: "A Slack app's bot token, and the signing secret the Slack Trigger verifies requests with.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "accessToken", Label: "Access token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The Bot User OAuth Token from your Slack app's OAuth & Permissions page, in the form xoxb-…",
+				},
+				{
+					Key: "signatureSecret", Label: "Signing secret", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The Signing Secret from your Slack app's Basic Information page. The Slack Trigger refuses every request without it; the Slack node does not use it.",
+				},
+			},
+			Secrets:      []string{"accessToken", "signatureSecret"},
+			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ accessToken }}"},
+			// auth.test is the Web API's own "who am I". Slack answers 200 to a
+			// revoked token and says so in the body, so the status alone would
+			// pass a credential that cannot post anything.
+			Test:           &TestRequest{Method: "POST", URL: "https://slack.com/api/auth.test", ExpectJSONTrue: "ok"},
+			DefaultDomains: []string{"slack.com"},
+		},
+		{
+			ID: "discordBotApi", DisplayName: "Discord Bot",
+			Description: "A Discord application's bot token.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "botToken", Label: "Bot token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The token from your application's Bot page in the Discord developer portal.",
+				},
+			},
+			Secrets: []string{"botToken"},
+			// Discord's own scheme word, not Bearer: a bot token sent as a
+			// bearer token is refused.
+			Authenticate:   &Authentication{Placement: PlacementHeader, Name: "Authorization", Value: "Bot {{ botToken }}"},
+			Test:           &TestRequest{URL: "https://discord.com/api/v10/users/@me"},
+			DefaultDomains: []string{"discord.com"},
+		},
+		{
+			ID: "discordWebhookApi", DisplayName: "Discord Webhook",
+			Description: "A Discord channel webhook. The URL is the whole secret: anyone holding it can post to the channel.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "webhookUri", Label: "Webhook URL", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The URL Discord shows under Channel settings, Integrations, Webhooks, in the form https://discord.com/api/webhooks/ID/TOKEN.",
+				},
+			},
+			Secrets: []string{"webhookUri"},
+			// No Authenticate descriptor: the URL itself authenticates, and the
+			// Discord node posts to it only after checking that it is a webhook
+			// address on Discord's own host. Reading the webhook back is
+			// Discord's documented way to check one, and changes nothing.
+			Test:           &TestRequest{URL: "{{ webhookUri }}"},
+			DefaultDomains: []string{"discord.com", "discordapp.com"},
+		},
+		{
+			ID: "whatsAppApi", DisplayName: "WhatsApp Business Cloud",
+			Description: "A Meta access token for the WhatsApp Business Cloud API, and the business account it belongs to.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "accessToken", Label: "Access token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A system-user or app access token with the whatsapp_business_messaging permission.",
+				},
+				{
+					Key: "businessAccountId", Label: "Business account ID", Kind: property.KindString, Required: true,
+					Description: "The WhatsApp Business Account ID from the app's WhatsApp, API Setup page.",
+				},
+			},
+			Secrets:      []string{"accessToken"},
+			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ accessToken }}"},
+			// A read of the account's own phone numbers: it needs the token and
+			// the account to belong together, and sends nothing to anyone.
+			Test:           &TestRequest{URL: "https://graph.facebook.com/v21.0/{{ businessAccountId }}/phone_numbers"},
+			DefaultDomains: []string{"graph.facebook.com"},
+		},
+		{
+			ID: "whatsAppTriggerApi", DisplayName: "WhatsApp Trigger",
+			Description: "What the WhatsApp Trigger checks Meta's requests with: the app secret that signs every delivery, and the verify token of the callback handshake.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "clientId", Label: "App ID", Kind: property.KindString,
+					Description: "The Meta app's ID. Kept for reference; nothing is sent with it.",
+				},
+				{
+					Key: "clientSecret", Label: "App secret", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The App Secret from the Meta app's Basic settings. Meta signs every delivery with it.",
+				},
+				{
+					Key: "verifyToken", Label: "Verify token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A value you choose and type into the Verify token box when you set the callback URL in the Meta app's WhatsApp configuration.",
+				},
+			},
+			Secrets: []string{"clientSecret", "verifyToken"},
+			// It verifies requests arriving here and is never placed on an
+			// outbound one, so there is nothing to probe and nowhere to re-point.
+			NeverSentOverHTTP: true,
+		},
 		{
 			ID: "sqlite", DisplayName: "SQLite file",
 			Description: "Opens a SQLite file in this tenant's own directory on the server. The file is created on first use if it does not exist.",

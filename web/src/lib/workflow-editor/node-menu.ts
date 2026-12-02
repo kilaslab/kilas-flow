@@ -13,7 +13,7 @@
 
 import * as m from '$lib/paraglide/messages.js';
 
-export type NodeMenuAction = 'open' | 'rename' | 'duplicate' | 'toggle-disabled' | 'copy' | 'delete';
+export type NodeMenuAction = 'open' | 'rename' | 'duplicate' | 'toggle-disabled' | 'toggle-pinned' | 'edit-pinned' | 'run-step' | 'run-previous' | 'copy' | 'delete';
 
 /** What the menu needs to know about each node it acts on. */
 export type NodeMenuTarget = {
@@ -21,6 +21,8 @@ export type NodeMenuTarget = {
 	/** A sticky note: it takes no part in a run, so it is never disabled. */
 	annotation: boolean;
 	disabled: boolean;
+	/** The document pins this node's output: a manual run replays it instead of executing the node. */
+	pinned: boolean;
 };
 
 export type NodeMenuItem = {
@@ -64,9 +66,10 @@ export function menuTargetIDs(selected: readonly string[], clicked: string): str
  * "Delete" on a read-only canvas is a control that can only disappoint, and the
  * menu is short enough that a missing line costs nothing. Open and Rename name
  * one node, so they need exactly one; Copy still works on a read-only canvas,
- * because it changes nothing.
+ * because it changes nothing. The two run items name one step, and are left
+ * out where the canvas cannot run (`runnable`).
  */
-export function nodeMenuItems(targets: readonly NodeMenuTarget[], locked: boolean): NodeMenuItem[] {
+export function nodeMenuItems(targets: readonly NodeMenuTarget[], locked: boolean, runnable = false): NodeMenuItem[] {
 	if (targets.length === 0) return [];
 	const items: NodeMenuItem[] = [];
 	const single = targets.length === 1;
@@ -83,6 +86,19 @@ export function nodeMenuItems(targets: readonly NodeMenuTarget[], locked: boolea
 			label: enabling ? m.canvas_menu_enable() : m.canvas_menu_disable(),
 			keys: 'D'
 		});
+		// The same rule as the P key: unpin only when every node is already pinned.
+		const unpinning = steps.every((target) => target.pinned);
+		items.push({
+			action: 'toggle-pinned',
+			label: unpinning ? m.canvas_menu_unpin() : m.canvas_menu_pin(),
+			keys: 'P'
+		});
+		// The pinned-data editor is for one node: what it holds is that node's items.
+		if (single) items.push({ action: 'edit-pinned', label: m.canvas_menu_edit_pinned() });
+	}
+	if (single && runnable && steps.length === 1) {
+		items.push({ action: 'run-step', label: m.canvas_menu_run_step(), separatorBefore: true });
+		items.push({ action: 'run-previous', label: m.canvas_menu_run_previous() });
 	}
 	items.push({ action: 'copy', label: m.canvas_menu_copy(), keys: 'Mod+C' });
 	if (!locked) items.push({ action: 'delete', label: m.canvas_menu_delete(), keys: 'Del', danger: true, separatorBefore: true });

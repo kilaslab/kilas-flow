@@ -63,6 +63,11 @@ func registry(t *testing.T) *node.Registry {
 	if err := nodes.RegisterPackToolForms(catalogue); err != nil {
 		t.Fatalf("RegisterPackToolForms() error = %v", err)
 	}
+	// The install's own vector store, as the server registers it on SQLite
+	// and on a PostgreSQL that carries pgvector.
+	if err := nodes.RegisterVectorNodes(catalogue, ""); err != nil {
+		t.Fatalf("RegisterVectorNodes() error = %v", err)
+	}
 	return catalogue
 }
 
@@ -719,6 +724,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"@n8n/n8n-nodes-langchain.chainSummarization ↔ kilasflow.chainSummarization",
 		"@n8n/n8n-nodes-langchain.chatTrigger ↔ kilasflow.chatTrigger",
 		"@n8n/n8n-nodes-langchain.documentDefaultDataLoader ↔ kilasflow.documentLoader",
+		"@n8n/n8n-nodes-langchain.embeddingsOllama ↔ kilasflow.embeddings",
 		"@n8n/n8n-nodes-langchain.embeddingsOpenAi ↔ kilasflow.embeddings",
 		"@n8n/n8n-nodes-langchain.googleGemini ↔ kilasflow.googleGemini",
 		"@n8n/n8n-nodes-langchain.informationExtractor ↔ kilasflow.informationExtractor",
@@ -744,6 +750,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"@n8n/n8n-nodes-langchain.toolHttpRequest ↔ kilasflow.httpTool",
 		"@n8n/n8n-nodes-langchain.toolVectorStore ↔ kilasflow.vectorStoreTool",
 		"@n8n/n8n-nodes-langchain.toolWorkflow ↔ kilasflow.workflowTool",
+		"@n8n/n8n-nodes-langchain.vectorStoreInMemory ↔ kilasflow.vectorStore",
 		"@n8n/n8n-nodes-langchain.vectorStorePGVector ↔ kilasflow.vectorStorePGVector",
 		"n8n-nodes-base.aggregate ↔ kilasflow.aggregate",
 		"n8n-nodes-base.code ↔ kilasflow.foreignCode",
@@ -756,6 +763,8 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.dataTable ↔ kilasflow.datastore",
 		"n8n-nodes-base.dataTableTool ↔ kilasflow.datastoreTool",
 		"n8n-nodes-base.dateTime ↔ kilasflow.dateTime",
+		"n8n-nodes-base.discord ↔ kilasflow.discord",
+		"n8n-nodes-base.editImage ↔ kilasflow.editImage",
 		"n8n-nodes-base.emailReadImap ↔ kilasflow.emailReadImap",
 		"n8n-nodes-base.emailSend ↔ kilasflow.emailSend",
 		"n8n-nodes-base.errorTrigger ↔ kilasflow.errorTrigger",
@@ -784,10 +793,12 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.manualTrigger ↔ kilasflow.manual",
 		"n8n-nodes-base.markdown ↔ kilasflow.markdown",
 		"n8n-nodes-base.merge ↔ kilasflow.merge",
+		"n8n-nodes-base.moveBinaryData ↔ kilasflow.extractFromFile",
 		"n8n-nodes-base.mySql ↔ kilasflow.mysql",
 		"n8n-nodes-base.noOp ↔ kilasflow.noOp",
 		"n8n-nodes-base.postgres ↔ kilasflow.postgres",
 		"n8n-nodes-base.postgresTool ↔ kilasflow.postgresTool",
+		"n8n-nodes-base.redis ↔ kilasflow.redis",
 		"n8n-nodes-base.removeDuplicates ↔ kilasflow.removeDuplicates",
 		"n8n-nodes-base.renameKeys ↔ kilasflow.renameKeys",
 		"n8n-nodes-base.respondToWebhook ↔ kilasflow.respondToWebhook",
@@ -796,6 +807,8 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.rssFeedReadTrigger ↔ kilasflow.rssFeedReadTrigger",
 		"n8n-nodes-base.scheduleTrigger ↔ kilasflow.schedule",
 		"n8n-nodes-base.set ↔ kilasflow.set",
+		"n8n-nodes-base.slack ↔ kilasflow.slack",
+		"n8n-nodes-base.slackTrigger ↔ kilasflow.slackTrigger",
 		"n8n-nodes-base.sort ↔ kilasflow.sort",
 		"n8n-nodes-base.splitInBatches ↔ kilasflow.loop",
 		"n8n-nodes-base.splitOut ↔ kilasflow.splitOut",
@@ -809,6 +822,8 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.telegramTrigger ↔ kilasflow.telegramTrigger",
 		"n8n-nodes-base.wait ↔ kilasflow.wait",
 		"n8n-nodes-base.webhook ↔ kilasflow.webhook",
+		"n8n-nodes-base.whatsApp ↔ kilasflow.whatsApp",
+		"n8n-nodes-base.whatsAppTrigger ↔ kilasflow.whatsAppTrigger",
 		"n8n-nodes-base.xml ↔ kilasflow.xml",
 		"n8n-nodes-gowa.gowa ↔ kilasflow.httpRequest",
 		"n8n-nodes-waha.WAHA ↔ pack.waha",
@@ -890,6 +905,7 @@ func TestMirroredNodeTypesMatchTheNodePack(t *testing.T) {
 		"chat trigger":         {n8n.ChatTriggerNodeType, nodes.ChatTriggerNodeType},
 		"embeddings":           {n8n.EmbeddingsNodeType, nodes.EmbeddingsNodeType},
 		"pgvector store":       {n8n.VectorStorePGVectorNodeType, nodes.VectorStorePGVectorNodeType},
+		"vector store":         {n8n.VectorStoreNodeType, nodes.VectorStoreNodeType},
 		"document loader":      {n8n.DocumentLoaderNodeType, nodes.DocumentLoaderNodeType},
 		"text splitter":        {n8n.TextSplitterNodeType, nodes.TextSplitterNodeType},
 		"extract from file":    {n8n.ExtractFromFileNodeType, nodes.ExtractFromFileNodeType},
@@ -1537,7 +1553,7 @@ func TestUnknownConnectionKindNamesBothEndpoints(t *testing.T) {
 	  "name": "Unknown channel",
 	  "nodes": [
 	    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
-	    {"id":"b","name":"Vector Store","type":"@n8n/n8n-nodes-langchain.vectorStoreInMemory","typeVersion":1,"position":[220,0],"parameters":{}}
+	    {"id":"b","name":"Vector Store","type":"@n8n/n8n-nodes-langchain.vectorStorePinecone","typeVersion":1,"position":[220,0],"parameters":{}}
 	  ],
 	  "connections": {
 	    "Vector Store": {"ai_vectorStore": [[{"node":"Manual","type":"ai_vectorStore","index":0}]]}

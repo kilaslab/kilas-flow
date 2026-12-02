@@ -13,11 +13,11 @@
 	"canvas_node_attachment_add_aria": "Add a {port} to {name}",
 	"canvas_node_attachment_provides_aria": "{name} provides {port}",
 	"canvas_node_port_required_title": "{port} (required)",
-	"canvas_node_pinned_title": "Pinned: a run replays this node's pinned data instead of executing it (P to unpin)",
+	"canvas_node_pinned_title": "Pinned: a manual run replays this node's pinned data instead of executing it. Production runs execute it. Press P to unpin.",
 	"canvas_edge_insert_aria": "Insert a step into this connection",
 	"canvas_edge_delete_aria": "Delete this connection",
 	"canvas_tidy": "Tidy up",
-	"canvas_picker_search_label": "Search registered node types",
+	"canvas_picker_search_label": "Search nodes",
 	"canvas_picker_search_placeholder": "Search nodes",
 	"canvas_picker_search_triggers": "Search triggers",
 	"canvas_picker_search_kind": "Search {kind} nodes",
@@ -25,10 +25,13 @@
 	"canvas_picker_title_trigger": "Choose a trigger",
 	"canvas_picker_title_connected": "Add a connected step",
 	"canvas_picker_close_aria": "Close node picker",
-	"canvas_picker_list_aria": "Registered node types",
-	"canvas_picker_no_match": "No registered node matches “{query}”.",
-	"canvas_picker_no_candidates": "No node here can follow that port.",
-	"canvas_picker_footer": "{shown} of {total} nodes · one row per node type, always the latest version · ↑↓ then Enter",
+	"canvas_picker_list_aria": "Nodes",
+	"canvas_picker_no_match": "No node matches “{query}”.",
+	"canvas_picker_fallback_hint": "No node matches “{query}”. If the service has an API, you can call it with HTTP Request.",
+	"canvas_picker_fallback_use": "Use HTTP Request",
+	"canvas_picker_matched_alias": "Matches “{alias}”",
+	"canvas_picker_no_candidates": "No node can connect here.",
+	"canvas_picker_footer": "{shown} of {total} nodes · ↑↓ to move, Enter to add",
 	"canvas_port_row_found": "Row found",
 	"canvas_port_no_row": "No row",
 	"canvas_expression_literal": "No \\{\\{ \\}\\} expression yet — this will be sent as literal text.",
@@ -61,6 +64,34 @@
 	"canvas_menu_duplicate": "Duplicate",
 	"canvas_menu_disable": "Disable",
 	"canvas_menu_enable": "Enable",
+	"canvas_menu_pin": "Pin data",
+	"canvas_menu_unpin": "Unpin data",
 	"canvas_menu_copy": "Copy",
-	"canvas_menu_delete": "Delete"
+	"canvas_menu_delete": "Delete",
+	"canvas_node_pinned": "pinned",
+	"canvas_run_count": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 run",
+				"countPlural=other": "{count} runs"
+			}
+		}
+	],
+	"canvas_run_issue_tolerated": "continued past an error",
+	"canvas_run_issue_empty": "no output data",
+	"canvas_menu_edit_pinned": "Edit pinned data",
+	"canvas_menu_run_step": "Execute step",
+	"canvas_menu_run_previous": "Execute previous nodes",
+	"canvas_node_run_step_aria": "Execute step {name}",
+	"canvas_node_pin_aria": "Pin data of {name}",
+	"canvas_node_unpin_aria": "Unpin data of {name}",
+	"canvas_node_edit_pinned_aria": "Edit pinned data of {name}",
+	"canvas_run_reused": "from the last run"
 }

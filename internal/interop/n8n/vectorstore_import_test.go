@@ -2,6 +2,7 @@ package n8n_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -277,5 +278,210 @@ func TestToolVectorStoreSaysWhenItWroteTheDescription(t *testing.T) {
 		if issue.Field == "description" {
 			t.Errorf("a described tool was reported: %+v", issue)
 		}
+	}
+}
+
+// simpleVectorStoreFixture is local RAG as n8n wires it: one Simple Vector
+// Store in each mode over one memory key, embedded by Ollama. The ingest store
+// names its key as the 1.2 resource locator and clears the store first; the
+// load store names it as the plain string of 1.1; the tool store and the
+// retrieve store name none, which is n8n's default key.
+const simpleVectorStoreFixture = `{
+  "name": "Local RAG",
+  "nodes": [
+    {"id": "m", "name": "Manual", "type": "n8n-nodes-base.manualTrigger", "typeVersion": 1, "position": [0, 0], "parameters": {}},
+    {"id": "si", "name": "Insert Store", "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory", "typeVersion": 1.2, "position": [200, 0],
+     "parameters": {"mode": "insert", "memoryKey": {"__rl": true, "mode": "list", "value": "handbook"}, "clearStore": true}},
+    {"id": "l", "name": "Default Data Loader", "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader", "typeVersion": 1, "position": [200, 200], "parameters": {"options": {}}},
+    {"id": "sl", "name": "Load Store", "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory", "typeVersion": 1.1, "position": [200, 400],
+     "parameters": {"mode": "load", "memoryKey": "handbook", "prompt": "={{ $json.question }}", "topK": 3, "options": {}}},
+    {"id": "a", "name": "AI Agent", "type": "@n8n/n8n-nodes-langchain.agent", "typeVersion": 1.7, "position": [600, 0],
+     "parameters": {"promptType": "define", "text": "How many leave days do I get?"}},
+    {"id": "c", "name": "OpenAI Chat Model", "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi", "typeVersion": 1.1, "position": [600, 200], "parameters": {"options": {}}},
+    {"id": "st", "name": "Tool Store", "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory", "typeVersion": 1.2, "position": [700, 200],
+     "parameters": {"mode": "retrieve-as-tool", "toolName": "handbook", "toolDescription": "The staff handbook", "includeDocumentMetadata": false}},
+    {"id": "t", "name": "Answer questions with a vector store", "type": "@n8n/n8n-nodes-langchain.toolVectorStore", "typeVersion": 1,
+     "position": [800, 200], "parameters": {"name": "policies", "description": "HR policies"}},
+    {"id": "c1", "name": "OpenAI Chat Model1", "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi", "typeVersion": 1.1, "position": [900, 400], "parameters": {"options": {}}},
+    {"id": "sr", "name": "Retrieve Store", "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory", "typeVersion": 1, "position": [800, 400], "parameters": {}},
+    {"id": "e", "name": "Embeddings Ollama", "type": "@n8n/n8n-nodes-langchain.embeddingsOllama", "typeVersion": 1, "position": [400, 600],
+     "parameters": {"model": "nomic-embed-text:latest"}, "credentials": {"ollamaApi": {"id": "1", "name": "Ollama"}}}
+  ],
+  "connections": {
+    "Manual": {"main": [[{"node": "Insert Store", "type": "main", "index": 0}, {"node": "Load Store", "type": "main", "index": 0}, {"node": "AI Agent", "type": "main", "index": 0}]]},
+    "Default Data Loader": {"ai_document": [[{"node": "Insert Store", "type": "ai_document", "index": 0}]]},
+    "OpenAI Chat Model": {"ai_languageModel": [[{"node": "AI Agent", "type": "ai_languageModel", "index": 0}]]},
+    "Tool Store": {"ai_tool": [[{"node": "AI Agent", "type": "ai_tool", "index": 0}]]},
+    "Answer questions with a vector store": {"ai_tool": [[{"node": "AI Agent", "type": "ai_tool", "index": 0}]]},
+    "OpenAI Chat Model1": {"ai_languageModel": [[{"node": "Answer questions with a vector store", "type": "ai_languageModel", "index": 0}]]},
+    "Retrieve Store": {"ai_vectorStore": [[{"node": "Answer questions with a vector store", "type": "ai_vectorStore", "index": 0}]]},
+    "Embeddings Ollama": {"ai_embedding": [[
+      {"node": "Insert Store", "type": "ai_embedding", "index": 0}, {"node": "Load Store", "type": "ai_embedding", "index": 0},
+      {"node": "Tool Store", "type": "ai_embedding", "index": 0}, {"node": "Retrieve Store", "type": "ai_embedding", "index": 0}]]}
+  }
+}`
+
+func TestSimpleVectorStoreImportsOntoTheInternalStoreInEveryMode(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, simpleVectorStoreFixture)
+	want := map[string]map[string]any{
+		"Insert Store":   {"mode": "insert", "collection": "handbook", "clearStore": true},
+		"Load Store":     {"mode": "getMany", "collection": "handbook", "topK": float64(3)},
+		"Tool Store":     {"mode": "retrieve-as-tool", "collection": "vector_store_key", "toolName": "handbook", "toolDescription": "The staff handbook"},
+		"Retrieve Store": {"mode": "retrieve", "collection": "vector_store_key"},
+	}
+	for name, parameters := range want {
+		store := nodeByName(result.Document, name)
+		if store.Type != nodes.VectorStoreNodeType {
+			t.Errorf("%s imported as %q, want %s", name, store.Type, nodes.VectorStoreNodeType)
+		}
+		for key, value := range parameters {
+			if store.Parameters[key] != value {
+				t.Errorf("%s %s = %#v, want %#v", name, key, store.Parameters[key], value)
+			}
+		}
+	}
+	// The load prompt is an expression, carried as one under the name the
+	// node reads its query from.
+	if query, expression := nodeByName(result.Document, "Load Store").Parameters["query"].(map[string]any); !expression {
+		t.Errorf("Load Store query = %#v, want the prompt's expression", query)
+	}
+
+	dropped := false
+	for _, issue := range result.Unsupported {
+		if strings.Contains(issue.Reason, "held back") {
+			t.Errorf("an edge was held back: %s", issue.Reason)
+		}
+		// The Ollama credential is the one thing that cannot come along: every
+		// n8n credential imports unbound.
+		if issue.Severity == n8n.SeverityBlocking && !strings.Contains(issue.Reason, "imported unbound") {
+			t.Errorf("blocking issue on %s: %s", issue.NodeName, issue.Reason)
+		}
+		if issue.NodeName == "Tool Store" && issue.Field == "includeDocumentMetadata" && issue.Severity == n8n.SeverityDropped {
+			dropped = true
+		}
+	}
+	if !dropped {
+		t.Errorf("issues = %+v, want the Tool Store's includeDocumentMetadata named as dropped: this store always returns metadata", result.Unsupported)
+	}
+
+	edges := "," + edgesOf(result.Document) + ","
+	for _, edge := range []string{
+		"Manual.main->Default Data Loader.main",
+		"Default Data Loader.document->Insert Store.document",
+		"Manual.main->Load Store.main",
+		"Embeddings Ollama.embedding->Insert Store.embedding",
+		"Embeddings Ollama.embedding->Load Store.embedding",
+		"Embeddings Ollama.embedding->Tool Store.embedding",
+		"Embeddings Ollama.embedding->Retrieve Store.embedding",
+		"Tool Store.tool->AI Agent.tools",
+		"Retrieve Store.vectorStore->Answer questions with a vector store.vectorStore",
+	} {
+		if !strings.Contains(edges, ","+edge+",") {
+			t.Errorf("edges = %s, want %s among them", edges, edge)
+		}
+	}
+
+	document := result.Document
+	document.ID = "wf_local_rag"
+	bindRAGCredentials(&document)
+	if _, err := workflow.Compile(document, registry(t)); err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+}
+
+func TestSimpleVectorStoreInUpdateModeImportsAsAPlaceholder(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, strings.Replace(simpleVectorStoreFixture,
+		`"parameters": {"mode": "load", "memoryKey": "handbook",`, `"parameters": {"mode": "update", "id": "doc-1", "memoryKey": "handbook",`, 1))
+	if store := nodeByName(result.Document, "Load Store"); store.Type != n8n.UnsupportedNodeType {
+		t.Fatalf("an update-mode store imported as %q, want the unsupported placeholder: nothing here replaces a document by id", store.Type)
+	}
+	named := false
+	for _, issue := range result.Unsupported {
+		if issue.NodeName == "Load Store" && strings.Contains(issue.Reason, "update mode") {
+			named = true
+		}
+	}
+	if !named {
+		t.Errorf("issues = %+v, want the update mode named", result.Unsupported)
+	}
+}
+
+func TestEmbeddingsOllamaImportsOntoTheEmbeddingsNodeAtOllamasAddress(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, simpleVectorStoreFixture)
+	embeddings := nodeByName(result.Document, "Embeddings Ollama")
+	if embeddings.Type != nodes.EmbeddingsNodeType {
+		t.Fatalf("Embeddings Ollama imported as %q, want %s", embeddings.Type, nodes.EmbeddingsNodeType)
+	}
+	for key, value := range map[string]any{"mode": "cluster", "model": "nomic-embed-text:latest", "baseUrl": "http://localhost:11434/v1"} {
+		if embeddings.Parameters[key] != value {
+			t.Errorf("%s = %#v, want %#v", key, embeddings.Parameters[key], value)
+		}
+	}
+	noted := false
+	for _, issue := range result.Unsupported {
+		if issue.NodeName == "Embeddings Ollama" && issue.Field == "credentials" && strings.Contains(issue.Reason, "http://localhost:11434/v1") {
+			noted = true
+		}
+	}
+	if !noted {
+		t.Errorf("issues = %+v, want a note that the address came from a credential and what it was set to", result.Unsupported)
+	}
+
+	// A node that names no model gets n8n's default written out, with a note.
+	bare := importFixture(t, strings.Replace(simpleVectorStoreFixture, `"parameters": {"model": "nomic-embed-text:latest"}`, `"parameters": {}`, 1))
+	if model := nodeByName(bare.Document, "Embeddings Ollama").Parameters["model"]; model != "llama3.2" {
+		t.Errorf("model = %#v, want n8n's default written explicitly", model)
+	}
+}
+
+func TestInternalVectorStoreExportsAsTheSimpleVectorStore(t *testing.T) {
+	t.Parallel()
+
+	imported := importFixture(t, simpleVectorStoreFixture)
+	document := imported.Document
+	document.Nodes = append(document.Nodes,
+		workflow.Node{ID: "native", Name: "Native Search", Type: nodes.VectorStoreNodeType, TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"operation": "search", "collection": "handbook", "metadataFilter": map[string]any{"source": "hr"}}})
+	exported, err := n8n.Export(document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	want := map[string]map[string]any{
+		"Insert Store":   {"mode": "insert", "memoryKey": "handbook", "clearStore": true},
+		"Load Store":     {"mode": "load", "memoryKey": "handbook", "prompt": "={{ $json.question }}", "topK": float64(3)},
+		"Tool Store":     {"mode": "retrieve-as-tool", "memoryKey": "vector_store_key", "toolName": "handbook", "toolDescription": "The staff handbook"},
+		"Retrieve Store": {"mode": "retrieve", "memoryKey": "vector_store_key"},
+		"Native Search":  {"mode": "load", "memoryKey": "handbook"},
+	}
+	for name, parameters := range want {
+		store := exportedNode(t, exported.Document, name)
+		if store.Type != "@n8n/n8n-nodes-langchain.vectorStoreInMemory" || store.TypeVersion != 1.1 {
+			t.Errorf("%s exported as %s@%v, want vectorStoreInMemory at 1.1, where the memory key is a plain string", name, store.Type, store.TypeVersion)
+		}
+		for key, value := range parameters {
+			if store.Parameters[key] != value {
+				t.Errorf("%s %s = %#v, want %#v", name, key, store.Parameters[key], value)
+			}
+		}
+	}
+	// The ingest items go back onto the store, where n8n takes them.
+	slots := exported.Document.Connections["Manual"]["main"]
+	if len(slots) != 1 || !strings.Contains(fmt.Sprint(slots[0]), "Insert Store") {
+		t.Errorf("Manual main = %+v, want the Insert Store among its targets", slots)
+	}
+	named := false
+	for _, issue := range exported.Lossy {
+		if issue.NodeName == "Native Search" && issue.Field == "metadataFilter" {
+			named = true
+		}
+	}
+	if !named {
+		t.Errorf("lossy = %+v, want the native store's metadata filter named: n8n's store has none", exported.Lossy)
 	}
 }

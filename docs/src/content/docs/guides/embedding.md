@@ -11,6 +11,7 @@ exists; this page assembles them into one feature. The code it quotes runs:
 `sdk/examples/reference-host` is a minimal host that serves two tenants
 from one process, and every snippet below is copied from it.
 
+To run that host first, follow the [Embed quickstart](/guides/embed-quickstart/).
 For the whole integration in order, from provisioning a tenant to going to
 production, read the [SaaS integration playbook](/guides/saas-playbook/). This
 page is the detail behind its embedding steps.
@@ -82,6 +83,7 @@ const imported = await tenant.client.importWorkflow({
     ],
     connections: {}
   }
+});
 const workflowId = imported.workflow.id;
 const webhookUrl = imported.webhooks?.[0]?.url; // e.g. "/webhook/<opaque route>"
 ```
@@ -577,7 +579,7 @@ themeable, exactly:
 | `logoUrl` | Absolute `https` URL | `data:` and `javascript:` URLs are the classic injection through a "safe" string field |
 | `accent` | Hex, `oklch()`, `rgb()`, or a plain colour name | Anything that is not a colour literal |
 | `hideRun`, `hideSave` | Booleans | They are presentation only: the server still enforces scopes, so hiding a control can never be the thing that stops an action |
-| `theme` | `light`, `dark`, or `system` | Anything else. `system` follows the viewer's `prefers-color-scheme` and keeps following it while the editor is open. Omitted, the editor is dark |
+| `theme` | `light`, `dark`, or `system` | Anything else. `system` follows the viewer's `prefers-color-scheme` and keeps following it while the editor is open. Omitted, the editor is dark, unless the viewer chose a theme in the KilasFlow dashboard in the same browser, in which case it follows that choice. A theme you name always wins over the viewer's |
 | `fontFamily` | `default`, `system`, or `serif` | A font name or URL: a free-form family is how a remote font, and a request to a third party from inside the frame, would arrive |
 | `radius` | Whole pixels from 0 to 16 | Anything else. It sets the corners of cards, nodes, menus and dialogs; controls get 60% of it and chips 40% |
 

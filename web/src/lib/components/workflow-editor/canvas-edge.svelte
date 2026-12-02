@@ -6,6 +6,7 @@
 	import * as m from '$lib/paraglide/messages.js';
 	import { getCanvasActions } from '$lib/workflow-editor/canvas-actions';
 	import type { EditorFlowEdge } from '$lib/workflow-editor/document';
+	import { getRunOverlay } from '$lib/workflow-editor/run-overlay.svelte';
 
 	/**
 	 * A connection with the two actions n8n puts on one: insert a step in the
@@ -14,6 +15,11 @@
 	 * Both were previously reachable only by selecting the wire and then
 	 * finding the toolbar, which is a detour for the most common edit on a
 	 * finished workflow — dropping a step into an existing chain.
+	 *
+	 * It also carries what a run says about the wire (FEAT-4bvcrb): the items
+	 * it carried, in the edge-label pill, and the marching dash while its
+	 * source node runs. The replay draws its wires with this component too, so
+	 * both canvases read the run off one place; there the actions are absent.
 	 */
 	let {
 		id,
@@ -32,6 +38,9 @@
 
 	const actions = getCanvasActions();
 	const editable = $derived(actions ? !actions.readOnly() : false);
+	// Read by key, so a live event redraws only the wires it is about.
+	const overlay = getRunOverlay();
+	const run = $derived(overlay?.edges.get(id) ?? null);
 	const geometry = $derived(
 		type === 'default'
 			? getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
@@ -43,6 +52,7 @@
 	// leaving is delayed long enough for the trip — otherwise the buttons
 	// vanish as the pointer arrives.
 	let hovered = $state(false);
+	const showActions = $derived(editable && (hovered || selected));
 	let hideTimer: ReturnType<typeof setTimeout> | undefined;
 	function enter() {
 		clearTimeout(hideTimer);
@@ -56,8 +66,13 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <g onmouseenter={enter} onmouseleave={leave} role="presentation">
-	<BaseEdge {id} path={geometry[0]} {markerEnd} {style} {interactionWidth} />
-	{#if editable && (hovered || selected)}
+	<BaseEdge {id} path={geometry[0]} {markerEnd} {style} {interactionWidth} class={run?.running ? 'kf-edge-running' : undefined} />
+	{#if run?.items !== undefined && !showActions}
+		<!-- The count gives way to the actions while the wire is hovered: both
+		     sit on its midpoint. The edge's accessible name carries the count. -->
+		<EdgeLabel x={geometry[1]} y={geometry[2]} data-edge-items={id} onmouseenter={enter} onmouseleave={leave}>{m.common_item_count({ count: run.items })}</EdgeLabel>
+	{/if}
+	{#if showActions}
 		<EdgeLabel x={geometry[1]} y={geometry[2]} class="nodrag nopan" onmouseenter={enter} onmouseleave={leave}>
 			<div class="flex items-center gap-1 rounded-md border border-border bg-popover p-0 shadow-md">
 				<button

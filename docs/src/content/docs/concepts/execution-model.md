@@ -19,6 +19,35 @@ document back from that pin. That is why editing a workflow cannot change what a
 run in flight is doing: the run is not holding a workflow ID and looking it up
 again, it is holding a version.
 
+One kind of run is the exception. `POST /api/v1/workflows/{id}/run-draft` runs
+the document in the request, which is how the editor's Execute works on unsaved
+edits. No version is created. The draft is stored with its execution only
+(`draft: true` on the record, `GET /executions/{id}/document` to read it back)
+and is deleted with it. The document passes the checks a save of it would, and
+a scoped key or an embed session needs `workflow:write` as well as
+`workflow:run`.
+
+## Pinned data and partial runs
+
+A document can pin a node's output (`pinData`, keyed by node name). **Only a
+manual run uses pins**: it feeds the pinned items as the node's output and
+records the node as `pinned` instead of executing it. A run started by a
+webhook, a schedule, a poll, a host event or another workflow ignores pins and
+executes every node, and so does a retry of such a run. Activation validates
+the workflow the same way, without its pins.
+
+A manual run can also stop at one node. `destinationNodeId` on the run request
+runs that node and the nodes it needs, and nothing after it;
+`destinationMode: "exclusive"` runs only the nodes before it. Such a run builds
+on the workflow's most recent finished manual run (`reusedExecutionId`): a node
+above the destination is fed its output from that run, and recorded as
+`reused`, when nothing that could change the output has changed. That means the
+node, the connections into it and every node above it are the same in both
+documents, and it ran once and succeeded. A trigger is reused when the new run
+names no input, or the same input. Anything else executes. Three kinds of
+output are never reused, because the stored trace is not what the node
+emitted: datastore rows, values the trace redacted, and binary attachments.
+
 ## Compilation happens before an execution record exists
 
 A document is validated in two stages, and the split matters because they refuse
@@ -71,7 +100,7 @@ Extract From File node with no file on its item, therefore compiles: the run is
 queued with `202`, and then fails on that node with the reason named ("item 1
 carries no text to embed", "item 1 has no binary property \"data\""). A
 requirement the document alone shows is still refused before the run. One
-example is the internal Vector Store on an install without pgvector.
+example is the internal Vector Store on a PostgreSQL install without pgvector.
 
 ## Running is asynchronous, always
 
@@ -420,6 +449,52 @@ under the fallback name `execution.event`, with its real name in the payload's
 `type`. Nothing is ever sent unnamed, and a client must still tolerate a name it
 does not recognise.
 
+### The AI call log
+
+The `ai.*` events are live only, but what they describe is kept. Each one
+carries a `call`: one half of a call-log entry, published when a model call or a
+tool call starts and again when it ends. The runner merges the halves by `id`
+and writes the result with the node's own run, where
+`GET /api/v1/executions/{id}` returns it as `aiLog` on that node run. The
+execution page and the editor show it in the AI logs panel under the canvas.
+
+An entry is a model call or a tool call:
+
+| Field | Meaning |
+|---|---|
+| `id`, `parentId` | A tool call names the model call that asked for it. A model call a tool made itself names that tool call. |
+| `kind`, `name` | `model` or `tool`, and the model's or the tool's name. `source` is the node that provides a tool. |
+| `item`, `iteration` | The input item the call was made for, and the turn of the agent's loop. |
+| `status`, `startedAt`, `durationMs` | `running`, `completed` or `failed`. |
+| `messages`, `previousMessages` | A model call lists the messages it added to the conversation. `previousMessages` earlier ones were sent too and are on the calls before it. |
+| `response`, `usage`, `finishReason` | The model's answer, its token counts where the provider reported them, and why it stopped. |
+| `input`, `output`, `error` | A tool call's arguments and what it returned, or the failure the model was told about. |
+| `truncated` | The fields that were cut, each with its original size in bytes. |
+
+The log is bounded, because a model decides how much is in it:
+
+- A text field keeps its first 8 KiB.
+- A node run keeps at most 512 KiB of call content. A call made after that is
+  still listed with its name, status, duration and token counts, and
+  `truncated.entry` says how much was left out.
+- A node run keeps at most 1,000 calls. `droppedEntries` counts the rest.
+
+It holds no secrets and no binary data. Request headers are never recorded. The
+values of the credentials the node resolved are replaced with `[redacted]`
+wherever they appear, including in a prompt or a tool input, and a value under a
+credential-like key such as `apiKey` is redacted as it is everywhere else in a
+node run. Images sent to a model are a count on the message. One limit: a live
+event published before a tool resolves its own credential cannot be scrubbed of
+that credential's value, so the stored log is scrubbed again when the node
+finishes.
+
+The log is a column of the node run. It is read with the same scope as the
+execution, confined the same way for an embed session, and deleted with the
+execution by retention, by an explicit delete and by a tenant purge.
+
+The specialised chains (summarization, question and answer, and the others
+beside Basic LLM Chain) do not keep a log yet.
+
 ## Sub-workflows
 
 An Execute Workflow node runs another workflow of the same tenant, resolved
@@ -462,7 +537,8 @@ instead. See the lease section above.
 
 ## API operations
 
-`POST /workflows/{id}/run`, `GET /executions`, `GET /executions/{id}`,
+`POST /workflows/{id}/run`, `POST /workflows/{id}/run-draft`, `GET /executions`,
+`GET /executions/{id}`, `GET /executions/{id}/document`,
 `POST /executions/{id}/cancel`, `GET /executions/{id}/events`. A waiting
 execution's `GET` also carries its `resumeUrl`, plus `approvalUrl` when it waits
 on an approval and `resumeAt` when it waits on a timer — the `/resume/{token}`

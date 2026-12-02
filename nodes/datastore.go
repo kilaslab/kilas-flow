@@ -973,7 +973,7 @@ var datastoreToolOperations = map[string]bool{
 // tool performs.
 func datastoreToolNode() node.Definition {
 	definition := toolVariantOf(datastoreNode(), DatastoreToolNodeType, "Data table Tool",
-		"Reads and writes rows in a KilasFlow data table for an AI Agent. "+datastoreToolLegacyInsertHint, DatastoreToolExecutorID)
+		"Lets an AI Agent read and write rows in a data table. "+datastoreToolLegacyInsertHint, DatastoreToolExecutorID)
 	// The branch operations' second output belongs to the step node: a tool
 	// emits one descriptor on one port, never a fork.
 	definition.PortsFor = nil

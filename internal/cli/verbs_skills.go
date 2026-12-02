@@ -446,6 +446,7 @@ func runSkillsShow(ctx *Context, args []string) error {
 			Code:    ExitNotFound,
 			ErrCode: "not_found",
 			Message: fmt.Sprintf("no skill named %q; this binary ships %s", name, strings.Join(skillNames(loaded), ", ")),
+			Next:    "pass one of those names; `kilasflow skills list` describes each",
 		}
 	}
 
@@ -465,6 +466,7 @@ func runSkillsShow(ctx *Context, args []string) error {
 				Code:    ExitNotFound,
 				ErrCode: "not_found",
 				Message: fmt.Sprintf("%s has no reference file %q; it ships %s", skill.Name, reference, referenceList(skill)),
+				Next:    "pass one of those files to --reference, or leave --reference out to read the skill itself",
 			}
 		}
 		content = text
@@ -607,7 +609,7 @@ func runSkillsInstall(ctx *Context, args []string) error {
 		return &ExitError{
 			Code:    ExitConflict,
 			ErrCode: "install_conflict",
-			Message: fmt.Sprintf("%s already holds %d file(s) that differ from this binary's bundle, the first is %s; pass --force to overwrite them, or install somewhere else with --target "+skillsDirTarget+"<path>",
+			Message: fmt.Sprintf("%s already holds %d file(s) that differ from this binary's bundle, the first is %s",
 				destination.Dir, len(conflicts), conflicts[0]),
 			Issues: encoded,
 		}
@@ -736,9 +738,52 @@ func runSkillsCheck(ctx *Context, args []string) error {
 		return err
 	}
 
-	files, loaded, err := readBundle()
+	report, err := inspectSkills(destination)
 	if err != nil {
 		return err
+	}
+
+	ctx.Data = report
+	ctx.Primary = strconv.FormatBool(report.OK)
+
+	if report.OK {
+		return nil
+	}
+
+	encoded, err := json.Marshal(report.Drift)
+	if err != nil {
+		return bundleError(err)
+	}
+
+	// Exit 1, the same verdict `pack validate` reaches: the invocation was
+	// right and the thing it inspected is not what this build ships.
+	return &ExitError{
+		Code:    ExitFailure,
+		ErrCode: "skills_drift",
+		Message: driftMessage(report),
+		Next: "replace the installed copy with `kilasflow skills install --force " + destinationFlags(destination) +
+			"`, or read each difference with `kilasflow skills check " + destinationFlags(destination) + " --json`",
+		Issues: encoded,
+	}
+}
+
+// destinationFlags are the flags that name one destination again, so a message
+// can hand back a command that acts on the directory it just described.
+func destinationFlags(destination skillsDestination) string {
+	if destination.Scope == "" {
+		return "--target " + destination.Target
+	}
+
+	return "--target " + destination.Target + " --scope " + destination.Scope
+}
+
+// inspectSkills compares the bundle installed at one destination with the one
+// this binary carries. It is the whole of `skills check` but the verdict's exit
+// code, so the `context` briefing reports the same differences the verb does.
+func inspectSkills(destination skillsDestination) (skillsCheck, error) {
+	files, loaded, err := readBundle()
+	if err != nil {
+		return skillsCheck{}, err
 	}
 
 	report := skillsCheck{
@@ -794,26 +839,8 @@ func runSkillsCheck(ctx *Context, args []string) error {
 	}
 
 	report.OK = len(report.Drift) == 0
-	ctx.Data = report
-	ctx.Primary = strconv.FormatBool(report.OK)
 
-	if report.OK {
-		return nil
-	}
-
-	encoded, err := json.Marshal(report.Drift)
-	if err != nil {
-		return bundleError(err)
-	}
-
-	// Exit 1, the same verdict `pack validate` reaches: the invocation was
-	// right and the thing it inspected is not what this build ships.
-	return &ExitError{
-		Code:    ExitFailure,
-		ErrCode: "skills_drift",
-		Message: driftMessage(report),
-		Issues:  encoded,
-	}
+	return report, nil
 }
 
 // compareInstalled reads every file of the binary's bundle out of the installed

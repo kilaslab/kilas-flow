@@ -116,6 +116,10 @@ the type:
 | `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api` | the Google API and sign-in hosts |
 | `telegramApi` | the host of the credential's own **Base URL** — `api.telegram.org` by default, or your local Bot API server |
 | `wahaApi` | the host of the credential's own **Base URL** |
+| `slackApi` | `slack.com` only |
+| `discordBotApi` | `discord.com` only |
+| `discordWebhookApi` | `discord.com` and `discordapp.com` |
+| `whatsAppApi` | `graph.facebook.com` only |
 | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, and any pack type with no default | any host |
 
 A type whose service lives at one address declares it, and an empty list on that
@@ -353,6 +357,15 @@ Test off one it cannot probe. An optional field left empty is probed at its
 declared default, so a Telegram credential with no Base URL tests against
 `api.telegram.org`.
 
+The chat types are probed with a call that reads and sends nothing: `slackApi`
+with `POST https://slack.com/api/auth.test`, `discordBotApi` with
+`GET https://discord.com/api/v10/users/@me`, `whatsAppApi` with a read of the
+business account's phone numbers on the Graph API, and `discordWebhookApi` by
+reading the webhook back. Slack answers `200` to a revoked token and reports it
+in the body, so that test reads Slack's `ok` field and fails when it is not
+true. `whatsAppTriggerApi` has no test: it checks requests arriving at the
+WhatsApp Trigger and is never sent anywhere.
+
 The tests that exist are chosen carefully. OpenRouter is probed at `/key` rather
 than `/models`, because OpenRouter serves its model catalogue unauthenticated —
 so `/models` answers 200 for a key that is expired or revoked, and the test would
@@ -394,7 +407,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-20 credential types ship.
+26 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -415,8 +428,14 @@ those are not in this table.
 | `sqlite` | a SQLite file in the tenant's own directory (see [SQLite files](#sqlite-files)) |
 | `smtp` | sending email from a workflow over SMTP — host, port, SSL/TLS or STARTTLS, and a login when the relay wants one |
 | `imap` | the IMAP Email Trigger's mailbox login — host, port, SSL/TLS, user and password; its test is the login itself |
+| `redis` | Redis connections from a workflow — host, port, database number, an optional user and password, and TLS; its test is a login and a `PING`, and the host goes through the same outbound guard as a database host |
 | `telegramApi` | Telegram Bot API |
 | `wahaApi` | WAHA |
+| `slackApi` | Slack: a bot token for the Slack node, and the app's signing secret, which the Slack Trigger checks every request against |
+| `discordBotApi` | Discord, as a bot: the application's bot token |
+| `discordWebhookApi` | Discord, through one channel's webhook: the webhook URL, which is the whole secret |
+| `whatsAppApi` | WhatsApp Business Cloud: a Meta access token and the business account ID |
+| `whatsAppTriggerApi` | the WhatsApp Trigger's checks on Meta's requests: the app secret that signs each delivery and the verify token of the callback handshake; never sent anywhere, so it has no test |
 | `openAiApi` | OpenAI |
 | `googleGeminiApi` | Google Gemini (the OpenAI-compatible `generativelanguage.googleapis.com/v1beta/openai` endpoint) |
 | `openRouterApi` | OpenRouter |
@@ -606,6 +625,24 @@ credentials, and `POST /api/v1/credentials/{id}/test` tests a stored one.
 for the Connect popup (`window.open`, never an iframe). The browser lands on
 `/oauth/callback`, which stores the tokens and posts a message to the opener.
 See the [HTTP API reference](/reference/api/).
+
+A Google credential reads back with `connected`, and with `connectedAs` when
+KilasFlow knows which account signed in. After the code exchange the callback
+asks Google for the account's email address, using only the scopes the
+credential already has: the Gmail profile for `gmailOAuth2`, and Drive's
+`about` call for `googleDriveOAuth2Api` and both Sheets types (their default
+scope includes `drive.metadata.readonly`). No profile scope is added. The
+address is stored as the non-secret field `account`. If the call fails, for
+example because the Drive scope was removed from a Sheets credential or
+`outbound.allowed_hosts` does not admit the Google API host, the credential
+is still connected and `connectedAs` is left out. The address is cleared when
+the refresh token is cleared or the client ID changes. Only Connect writes
+it: an `account` sent on create or update is ignored.
+
+A refused credential answers `422` with `errors[].location` naming the body
+field: `body.name`, `body.type`, `body.allowedDomains` or `body.fields.<key>`.
+The message names the field by its label, for example `Header name is
+required.`.
 
 ### A credential in use
 

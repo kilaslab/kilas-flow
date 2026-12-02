@@ -1,6 +1,9 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
-import { CHANGELOG_URL, helpLinks } from './help-links';
+import { CHANGELOG_URL, DOCS_URL, helpLinks, instanceConfigLinks } from './help-links';
 
 describe('the Help menu links', () => {
 	it('points the API reference and the OpenAPI document at the server pages', () => {
@@ -10,13 +13,26 @@ describe('the Help menu links', () => {
 		expect(byKey['openapi'].href).toBe('/api/openapi.json');
 	});
 
-	it('opens only the off-site changelog in a new tab', () => {
-		expect(helpLinks.filter((link) => link.newTab).map((link) => link.key)).toEqual(['whats-new']);
-		expect(helpLinks.find((link) => link.key === 'whats-new')?.href).toBe(CHANGELOG_URL);
+	it('opens only the off-site documentation in a new tab', () => {
+		expect(helpLinks.filter((link) => link.newTab).map((link) => link.key)).toEqual(['docs']);
+		expect(helpLinks.find((link) => link.key === 'docs')?.href).toBe(DOCS_URL);
+		expect(new URL(DOCS_URL).pathname).toMatch(/\/docs\/src\/content\/docs$/);
 		expect(new URL(CHANGELOG_URL).pathname).toMatch(/\/CHANGELOG\.md$/);
 	});
 
 	it('gives every link a visible label', () => {
 		for (const link of helpLinks) expect(link.label().trim()).not.toBe('');
+	});
+
+	// Settings points at these instead of offering a form (FEAT-a3dwj2), so
+	// each has to be a page the repository really holds.
+	it('points the instance configuration links at documentation pages that exist', () => {
+		const docsRoot = fileURLToPath(new URL('../../../../docs/src/content/docs', import.meta.url));
+		expect(instanceConfigLinks.map((link) => link.key)).toEqual(['node-packs', 'embedding', 'tenants']);
+		for (const link of instanceConfigLinks) {
+			expect(link.href.startsWith(`${DOCS_URL}/`), link.href).toBe(true);
+			expect(existsSync(`${docsRoot}${link.href.slice(DOCS_URL.length)}`), link.href).toBe(true);
+			expect(link.label().trim()).not.toBe('');
+		}
 	});
 });

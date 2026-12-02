@@ -1,14 +1,14 @@
 ---
 id: FEAT-fs3pjr
 title: 'CLI ergonomics: bare/n8n node names in `node describe`, human output with data and failure reasons, real `--help`, actionable errors, richer `context`'
-status: doing
+status: done
 priority: medium
 labels:
     - cli
     - ux
 parent: EPIC-8rbys7
 created: "2026-09-23T03:06:00Z"
-updated: "2026-11-27T08:51:29Z"
+updated: "2026-12-02T16:31:17Z"
 ---
 
 # Description
@@ -187,10 +187,10 @@ BUG-719gaz
 
 # Acceptance Criteria
 - [x] `node describe httpRequest` and n8n type names resolve, with substring hints
-- [ ] Human output shows row data, the failing node and its message, and a node-run table with durations; `execution_failed` carries the first failed node in `error.message`
+- [x] Human output shows row data, the failing node and its message, and a node-run table with durations; `execution_failed` carries the first failed node in `error.message`
 - [x] `--help` shows usage with named arguments, one example per verb and per-noun help; an unknown flag returns a usage envelope in JSON mode
-- [ ] Every error message names the next action
-- [ ] `context` reports whether auth is disabled, scopes, counts and skills drift
+- [x] Every error message names the next action
+- [x] `context` reports whether auth is disabled, scopes, counts and skills drift
 
 # Implementation Plan
 
@@ -220,3 +220,81 @@ Related tickets: BUG-719gaz, BUG-b4cb1c, BUG-j7qrp2
 - AC3 done. `Verb.Example` holds one invocation per verb (62, `mcp serve` included), and `--help` prints it as `example:` under the usage line. 57 are copied verbatim from docs/reference/cli.md, whose examples `make smoke-cli-examples` executes. `TestEveryVerbHasATestedExample` fails if a verb lacks one, if it does not invoke that verb, or if it is not on the page. Four are exempt, each with its reason: `context`, `auth login` (the page pipes the token in), `ready` and `help`.
 - Still open: AC2 (human execution output), AC4 (audit of the remaining error messages), AC5 (`context` auth/scopes/counts/skills drift).
 - AC5 partly done. `context` now reports `server.authEnabled`, lifted from the health answer (`null` when it is absent), and a scoped key's `identity.scopes` and `identity.workflowId`. Counts were already there. Still missing: skills drift. `kilasflow skills check` has the comparison, but it needs a resolved install target, so `context` should report it only when one is configured.
+
+2026-12-02 (on `worktree-agent-a94c791336266dffc`):
+
+- AC2 done. `run --wait` builds the `execution_failed` message from the record: `execution <id> failed at node "call": <the node's message>`, falling back to the record's own error when no node run failed (internal/cli/verbs_run.go `executionFailed`, verbs_exec.go `executionRecord.failure`). On a terminal `exec get` prints `error`, `failed node` and a node-run table (`node`, `run`, `attempt`, `status`, `duration`, `error`); `exec trace` and `exec tail` print the run's error on the `execution.failed` line, which is the one event whose data is the error (a `node.failed` event carries the node's output); `datastore rows` prints every column the rows carry between `id` and the timestamps.
+- AC4 done. Every failure is reported as the reason and then the next action. The sentence is the failure's own `ExitError.Next` where the site knows something specific, else the row for the verb and code in `verbNextActions`, else the code's row in `nextActions` (internal/cli/next.go); a `404` points at `<noun> list` when the noun has one. `TestEveryErrorCodeHasANextAction` reads the source for every code the CLI raises and fails when one has no row, and `TestNextActionsNameRealCommands` fails when a row quotes a command that is not a verb. Two of CLI-14's suggested fixes are met by a pointer rather than by the value, because the value is the server's to give: a `403` names `kilasflow auth whoami` and not the missing scope (internal/api/middleware/scope.go `refused` does not carry the scope into its sentence), and an unknown `debug eval --node` names `kilasflow exec get <execution id>` and does not list the node ids.
+- AC5 done. `context` adds `credentials` (id, name, type), `skills` (`bundleVersion`, `installed`, `drift`, and one entry per harness directory that holds the bundle, with `skills check`'s verdict through the shared `inspectSkills`), and `approximate` on each listing. With `server.authEnabled` false, `identity` is `{"authDisabled": true}` rather than the `401`. The API has no total, so a cut-short listing's `count` stays the page size and `approximate: true` marks it as a lower bound; a true total needs a count from the API.
+- docs/reference/cli.md and CHANGELOG.md updated; the router skill's command reference regenerated (the `context` summary changed).
+- Verified: `go test ./internal/cli/... ./internal/docexamples/... ./scripts/...`, `make lint` (go vet, svelte-check, web tests), `make generate-skills-command-reference-check generate-skills-index-check generate-docs-facts-check`, `make skills-check`, `make smoke-cli`, `make smoke-cli-examples` (101 executed, 0 failed).
+
+## Work Evidence
+
+Closed by `pine close --evidence` on 2026-12-02.
+
+- Base: `018af94f` (last commit at or before ticket created 2026-09-23)
+- Commits (7):
+  - `d67dea84` — merge: CLI human output, next actions on every error, richer context (FEAT-fs3pjr)
+  - `19e80010` — FEAT-fs3pjr: errors name the next action; human output shows data and failure reasons; context reports credentials and skills drift
+  - `d1b76d3d` — FEAT-fs3pjr: context reports whether auth is on and the caller's scopes
+  - `8e4ee9ae` — FEAT-fs3pjr: every verb's --help shows one tested example
+  - `f861f3ba` — close the delivered tickets with their work evidence
+  - `163117ae` — FEAT-fs3pjr: node describe resolves bare and n8n names; per-noun help, usage envelope, network next steps
+  - `2f8e9b16` — chore(pine): the n8n-parity and UX audit, and the plans it produced
+- Files changed (base → working tree):
+
+```
+ .env.example                      |    8 +-
+ .github/assets/editor.png         |  Bin 0 -> 119127 bytes
+ .github/workflows/ci.yml          |  108 +++-
+ .github/workflows/code-corpus.yml |   54 ++
+ .gitignore                        |    4 +
+ .pine/MEMORY.md                   |    2 +
+ .pine/memory/code-node.md         |   30 +-
+ .pine/memory/docs.md              |    5 +-
+ .pine/memory/e2e.md               |    3 +
+ .pine/memory/licensing.md         |   15 +-
+ .pine/memory/n8n-reference.md     |   11 +-
+ .pine/memory/persistence.md       |    6 +-
+ .pine/memory/testing.md           |    4 +-
+ .pine/memory/web-editor.md        |    7 +-
+ .pine/roadmap.md                  |    8 +-
+ .pine/tickets/BUG-0592hz.md       |   62 ++
+ .pine/tickets/BUG-0bzsa1.md       |  464 +++++++++++++++
+ .pine/tickets/BUG-0grt9g.md       |  427 +++++++++++++
+ .pine/tickets/BUG-0xv7bg.md       |   68 +++
+ .pine/tickets/BUG-14gp8r.md       |  198 +++++++
+ .pine/tickets/BUG-15st2k.md       |  198 +++++++
+ .pine/tickets/BUG-1vh6k6.md       |   51 ++
+ .pine/tickets/BUG-2d1pdx.md       |   49 ++
+ .pine/tickets/BUG-2eryxn.md       |   95 +++
+ .pine/tickets/BUG-2mes2k.md       |   83 +++
+ .pine/tickets/BUG-2n4rfz.md       |   58 ++
+ .pine/tickets/BUG-2vcwjf.md       |  126 ++++
+ .pine/tickets/BUG-2xrz6c.md       |   51 ++
+ .pine/tickets/BUG-2z8geh.md       |  136 +++++
+ .pine/tickets/BUG-3k12ky.md       |  187 ++++++
+ .pine/tickets/BUG-3mem9s.md       |  105 ++++
+ .pine/tickets/BUG-3qxx0j.md       |   70 +++
+ .pine/tickets/BUG-46g75c.md       |  219 +++++++
+ .pine/tickets/BUG-49vf3j.md       |  428 ++++++++++++++
+ .pine/tickets/BUG-4ch186.md       |   85 +++
+ .pine/tickets/BUG-548bk9.md       |  179 ++++++
+ .pine/tickets/BUG-56qqgx.md       |   88 +++
+ .pine/tickets/BUG-5bgx5c.md       |   81 +++
+ .pine/tickets/BUG-5dn8hr.md       |   39 ++
+ .pine/tickets/BUG-5fhcx7.md       |   50 ++
+ .pine/tickets/BUG-5xkexq.md       |   63 ++
+ .pine/tickets/BUG-605n21.md       |  154 +++++
+ .pine/tickets/BUG-66fhea.md       |  112 ++++
+ .pine/tickets/BUG-6d6wbg.md       |  115 ++++
+ .pine/tickets/BUG-6gkd12.md       | 1183 +++++++++++++++++++++++++++++++++++++
+ .pine/tickets/BUG-719gaz.md       |  117 ++++
+ .pine/tickets/BUG-745mh2.md       |   60 ++
+ .pine/tickets/BUG-8xz9t1.md       |  511 ++++++++++++++++
+ .pine/tickets/BUG-9296bf.md       |  532 +++++++++++++++++
+ .pine/tickets/BUG-9dw5me.md       |   66 +++
+ ...
+ 1695 files changed, 282610 insertions(+), 8278 deletions(-)
+```

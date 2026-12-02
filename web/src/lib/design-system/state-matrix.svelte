@@ -12,14 +12,16 @@
 	purpose; nothing here is product copy.
 -->
 <script lang="ts">
-	import { Background, BackgroundVariant, SvelteFlow, type Edge } from '@xyflow/svelte';
+	import { Background, BackgroundVariant, SvelteFlow, type Edge, type EdgeTypes } from '@xyflow/svelte';
 	import Bell from '@lucide/svelte/icons/bell';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 
 	import type { Definition, Port } from '$lib/api/generated/models';
 	import DashboardNav from '$lib/components/dashboard/dashboard-nav.svelte';
+	import CanvasEdge from '$lib/components/workflow-editor/canvas-edge.svelte';
 	import CanvasNode from '$lib/components/workflow-editor/canvas-node.svelte';
+	import ExecutionCanvasNode from '$lib/components/workflow-editor/execution-canvas-node.svelte';
 	import { Button, type ButtonVariant } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Input } from '$lib/components/ui/input';
@@ -28,6 +30,8 @@
 	import { Switch } from '$lib/components/ui/switch';
 	import * as Tabs from '$lib/components/ui/tabs';
 	import type { EditorFlowNode } from '$lib/workflow-editor/document';
+	import type { NodeRunView } from '$lib/workflow-editor/execution';
+	import { createRunOverlay, setRunOverlay } from '$lib/workflow-editor/run-overlay.svelte';
 
 	let { section = 'button' }: { section?: string } = $props();
 
@@ -99,6 +103,50 @@
 		flowNode('s-step', 'Edit Fields', 220, 0, { selected: true })
 	]);
 	let subtreeEdges = $state.raw<Edge[]>([{ id: 's-edge', source: 's-trigger', target: 's-step', sourceHandle: 'main', targetHandle: 'main' }]);
+
+	// ---- run-state fixture (FEAT-4bvcrb) -----------------------------------
+	// One node per state of the run-state language, once as the editor draws
+	// it and once as the replay does, from the one overlay both read. The
+	// replay row adds the not-reached node, which only a replay can show.
+	const RUN_STATES: { key: string; label: string; view?: NodeRunView; disabled?: boolean; pinned?: boolean }[] = [
+		{ key: 'running', label: 'Running', view: { status: 'running' } },
+		{ key: 'success', label: 'Success', view: { status: 'succeeded', items: 12, runs: 3 } },
+		{ key: 'warning', label: 'Warning', view: { status: 'succeeded', items: 2, issue: 'tolerated' } },
+		{ key: 'error', label: 'Error', view: { status: 'failed' } },
+		{ key: 'waiting', label: 'Waiting', view: { status: 'waiting', resumeAt: '2026-01-05T09:30:00Z' } },
+		{ key: 'disabled', label: 'Disabled', disabled: true },
+		{ key: 'pinned', label: 'Pinned', pinned: true }
+	];
+	const runOverlay = createRunOverlay();
+	setRunOverlay(runOverlay);
+	function runStateRow(prefix: string, type: 'workflow' | 'replay', y: number): EditorFlowNode[] {
+		return RUN_STATES.map((state, index) => {
+			const id = `${prefix}-${state.key}`;
+			if (state.view) runOverlay.nodes.set(id, state.view);
+			const node = flowNode(id, state.label, index * 200, y, { type: type as 'workflow' }, state.disabled);
+			if (state.pinned) node.data.pinned = true;
+			return node;
+		});
+	}
+	const runStateNodeTypes = { workflow: CanvasNode, replay: ExecutionCanvasNode };
+	const runStateEdgeTypes = { smoothstep: CanvasEdge, default: CanvasEdge } as unknown as EdgeTypes;
+	let runStateNodes = $state.raw<EditorFlowNode[]>([
+		...runStateRow('editor', 'workflow', 0),
+		...runStateRow('replay', 'replay', 170),
+		flowNode('replay-skipped', 'Not reached', RUN_STATES.length * 200, 170, { type: 'replay' as 'workflow' })
+	]);
+	function runStateEdge(prefix: string, from: string, to: string, view: { items?: number; running?: boolean }): Edge {
+		const id = `${prefix}-${from}-${to}`;
+		runOverlay.edges.set(id, view);
+		return { id, type: 'smoothstep', source: `${prefix}-${from}`, target: `${prefix}-${to}`, sourceHandle: 'main', targetHandle: 'main' };
+	}
+	let runStateEdges = $state.raw<Edge[]>(
+		['editor', 'replay'].flatMap((prefix) => [
+			runStateEdge(prefix, 'running', 'success', { running: true }),
+			runStateEdge(prefix, 'success', 'warning', { items: 12 }),
+			runStateEdge(prefix, 'warning', 'error', { items: 2 })
+		])
+	);
 
 	let switchOn = $state(true);
 	let switchOff = $state(false);
@@ -282,6 +330,26 @@
 				{nodeTypes}
 				fitView
 				fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+				nodesDraggable={false}
+				nodesConnectable={false}
+				panOnDrag={false}
+				zoomOnScroll={false}
+				proOptions={{ hideAttribution: true }}
+			>
+				<Background variant={BackgroundVariant.Dots} gap={16} size={1} patternColor="var(--border)" />
+			</SvelteFlow>
+		</div>
+	{:else if section === 'run-state'}
+		<!-- FEAT-4bvcrb: the run-state language on both node components. The
+		     visual suite shoots it as is and through a greyscale filter. -->
+		<div class="h-[28rem] w-[88rem] overflow-hidden rounded-(--kf-radius-md) border border-border" data-testid="matrix">
+			<SvelteFlow
+				bind:nodes={runStateNodes}
+				bind:edges={runStateEdges}
+				nodeTypes={runStateNodeTypes}
+				edgeTypes={runStateEdgeTypes}
+				fitView
+				fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
 				nodesDraggable={false}
 				nodesConnectable={false}
 				panOnDrag={false}

@@ -122,10 +122,10 @@ func restrictFilesystem() (covers string, zones error, err error) {
 	if errno != 0 {
 		return "", nil, fmt.Errorf("not available in this kernel (%v)", errno)
 	}
-	attr := unix.LandlockRulesetAttr{Access_fs: handledFileAccess(int(abi))}
+	attr := unix.LandlockRulesetAttr{Handled_access_fs: handledFileAccess(int(abi))}
 	covered := []string{"files"}
 	if abi >= 4 {
-		attr.Access_net = unix.LANDLOCK_ACCESS_NET_BIND_TCP | unix.LANDLOCK_ACCESS_NET_CONNECT_TCP
+		attr.Handled_access_net = unix.LANDLOCK_ACCESS_NET_BIND_TCP | unix.LANDLOCK_ACCESS_NET_CONNECT_TCP
 		covered = append(covered, "TCP")
 	}
 	if abi >= 6 {

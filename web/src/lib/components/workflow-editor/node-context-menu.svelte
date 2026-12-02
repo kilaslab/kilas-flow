@@ -83,11 +83,10 @@
 
 <!-- Capture phase: Svelte Flow stops the press on a node and on the pane from
      bubbling, which is how a menu that listened in the bubble phase stayed open
-     over the very thing the user clicked. The wheel is left alone on purpose:
-     it pans the canvas, the menu is placed in the canvas region rather than in
-     flow coordinates so it stays under the pointer, and a trackpad's
-     momentum scroll from just before the click would otherwise close it
-     the moment it opened. -->
+     over the very thing the user clicked. The wheel is not listened for here:
+     the editor closes the menu when a pan or zoom of the canvas starts, which
+     a trackpad's momentum scroll from just before the click does not count
+     as, so it cannot close the menu the moment it opened. -->
 <svelte:window onkeydown={onWindowKeydown} onpointerdowncapture={onOutsidePress} onresize={() => onClose({ restoreFocus: false })} onblur={() => onClose({ restoreFocus: false })} />
 
 <div
@@ -99,7 +98,7 @@
 	aria-label={label}
 	aria-orientation="vertical"
 	data-testid="node-context-menu"
-	class="focus-region nodrag nopan absolute z-40 min-w-44 rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
+	class="focus-region nodrag nopan absolute z-40 min-w-44 origin-top-left rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 animate-in fade-in-0 zoom-in-95"
 	style={`left: ${position.x}px; top: ${position.y}px`}
 	onkeydown={onMenuKeydown}
 	oncontextmenu={(event) => event.preventDefault()}
@@ -113,13 +112,13 @@
 			role="menuitem"
 			tabindex="-1"
 			data-menu-action={item.action}
-			class="focus-inset flex w-full select-none items-center gap-4 rounded-md px-2 py-1 text-left text-xs active:bg-(--kf-pressed) {item.danger ? 'text-destructive hover:bg-destructive/10 focus:bg-destructive/10' : 'hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground'}"
+			class="focus-inset flex w-full select-none items-center gap-4 rounded-md px-2 py-1 text-left text-sm active:bg-(--kf-pressed) {item.danger ? 'text-destructive hover:bg-destructive/10 focus:bg-destructive/10' : 'hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground'}"
 			onpointermove={(event) => event.currentTarget.focus({ preventScroll: true })}
 			onclick={() => onSelect(item.action)}
 		>
 			<span class="flex-1">{item.label}</span>
 			{#if item.keys}
-				<kbd class="font-sans text-[0.625rem] tracking-wide text-muted-foreground">{formatKeys(item.keys, mac)}</kbd>
+				<kbd class="font-sans text-xs text-muted-foreground">{formatKeys(item.keys, mac)}</kbd>
 			{/if}
 		</button>
 	{/each}

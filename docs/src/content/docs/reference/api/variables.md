@@ -2,7 +2,7 @@
 title: Variables
 description: "The tenant’s key/value pairs every workflow reads as `$vars.KEY`. Generated from the live OpenAPI document."
 sidebar:
-  order: 6
+  order: 7
 ---
 
 <!-- Generated from the live OpenAPI document by scripts/generate-api-reference.mjs — do not edit by hand. -->

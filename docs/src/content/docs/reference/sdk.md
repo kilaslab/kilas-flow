@@ -64,6 +64,14 @@ The host-declared half of an embed session's confinement.
 export interface ExecutionListQuery
 ```
 
+#### `RetryExecutionOptions`
+
+```ts
+export interface RetryExecutionOptions
+```
+
+Options for retrying an execution.
+
 #### `WorkflowVersionListQuery`
 
 ```ts
@@ -157,6 +165,14 @@ export interface RunWorkflowOptions extends IdempotentWriteOptions
 ```
 
 Options for a manual run: the idempotency key every retryable write takes, and the revision to run.
+
+#### `RunWorkflowDraftOptions`
+
+```ts
+export interface RunWorkflowDraftOptions
+```
+
+What a run of an unsaved draft may name beside the document itself.
 
 #### `PublishEvent`
 
@@ -319,6 +335,14 @@ async runWorkflow( workflowId: string, input?: unknown, options?: AbortSignal | 
 
 Queues a manual run and returns immediately with the execution record.
 
+#### `runWorkflowDraft`
+
+```ts
+runWorkflowDraft( workflowId: string, document: WorkflowDocumentInput, options: RunWorkflowDraftOptions = {} ): Promise<ExecutionRequestResource>
+```
+
+Queues a manual run of a document that is not saved: the workflow as an editor holds it, with its unsaved edits.
+
 #### `validateWorkflowDocument`
 
 ```ts
@@ -361,6 +385,14 @@ listExecutions(query: ExecutionListQuery = {}, signal?: AbortSignal): Promise<Ex
 getExecution(executionId: string, signal?: AbortSignal): Promise<ExecutionResource>
 ```
 
+#### `getExecutionDocument`
+
+```ts
+getExecutionDocument(executionId: string, signal?: AbortSignal): Promise<ExecutionDocumentResource>
+```
+
+Reads the workflow document an execution ran: the revision its `workflowVersionId` names, or, for a run of an unsaved draft (`draft: true`), the draft itself, which no revision holds.
+
 #### `cancelExecution`
 
 ```ts
@@ -370,10 +402,18 @@ cancelExecution(executionId: string, signal?: AbortSignal): Promise<{ id: string
 #### `retryExecution`
 
 ```ts
-retryExecution(executionId: string, signal?: AbortSignal): Promise<ExecutionResource>
+retryExecution(executionId: string, options?: AbortSignal | RetryExecutionOptions): Promise<ExecutionResource>
 ```
 
 Queues a finished execution again, carrying its workflow, its revision and its input — the same queue path a manual run takes, with the revision named instead of resolved.
+
+#### `deleteExecution`
+
+```ts
+deleteExecution(executionId: string, signal?: AbortSignal): Promise<void>
+```
+
+Permanently deletes a finished execution, with its node-run trace and the binary payloads it stored.
 
 #### `evalExpression`
 
@@ -622,6 +662,33 @@ updateSchedule(scheduleId: string, schedule: ScheduleBody, signal?: AbortSignal)
 ```ts
 deleteSchedule(scheduleId: string, signal?: AbortSignal): Promise<void>
 ```
+
+#### `previewSchedule`
+
+```ts
+previewSchedule(params: PreviewScheduleParams, signal?: AbortSignal): Promise<SchedulePreviewResource>
+```
+
+Reads a cron expression the way the scheduler will, without storing anything: its zone, its plain-language description and its next fire times.
+
+#### `listScheduleTimezones`
+
+```ts
+listScheduleTimezones(signal?: AbortSignal): Promise<ScheduleTimezonesResource>
+```
+
+The IANA zones a `TZ=` prefix may name on this instance, UTC first.
+
+
+### Overview
+
+#### `getOverview`
+
+```ts
+getOverview(signal?: AbortSignal): Promise<OverviewResource>
+```
+
+The tenant in counts: workflows and schedules with how many are active, credentials, and the last 24 hours of executions by outcome with the five newest failures.
 
 
 ### Variables

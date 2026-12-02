@@ -7,6 +7,7 @@
  */
 import type { ExecutionNodeRunResource } from './executionNodeRunResource';
 import type { ExecutionResourceActorKind } from './executionResourceActorKind';
+import type { ExecutionResourceDestinationMode } from './executionResourceDestinationMode';
 
 export interface ExecutionResource {
   /** A URL to the JSON Schema for this object. */
@@ -22,6 +23,12 @@ export interface ExecutionResource {
   /** The approval page, for a run waiting on an approval only */
   approvalUrl?: string;
   cancellationRequestedAt?: string;
+  /** Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive). */
+  destinationMode?: ExecutionResourceDestinationMode;
+  /** The node a partial manual run stopped at: only that node and what it needed ran. Absent for a run of the whole graph. */
+  destinationNodeId?: string;
+  /** True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran. */
+  draft?: boolean;
   error?: unknown;
   finishedAt?: string;
   id: string;
@@ -34,6 +41,10 @@ export interface ExecutionResource {
   /** When a run waiting on a timer resumes on its own */
   resumeAt?: string;
   resumeUrl?: string;
+  /** The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. */
+  retryOf?: string;
+  /** The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it. */
+  reusedExecutionId?: string;
   startedAt: string;
   status: string;
   trigger: string;

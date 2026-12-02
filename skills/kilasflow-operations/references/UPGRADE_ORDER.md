@@ -178,11 +178,11 @@ triggers and by the fact that a filesystem has no transaction to join:
 | `stop-triggers` | — | remote registrations are unregistered while their credentials still exist |
 | `triggers` | `schedules`, `webhook_deliveries`, `webhook_routes`, `webhook_bindings` | intake closes before the definitions go |
 | `binaries` | — | the payload directory precedes the rows that name its payloads |
-| `runs` | `execution_node_runs`, `execution_waits`, `executions`, `idempotency_keys` | waits are deleted before executions (`RESTRICT`) |
+| `runs` | `execution_node_runs`, `execution_waits`, `execution_plans`, `executions`, `idempotency_keys` | waits are deleted before executions (`RESTRICT`) |
 | `definitions` | `secret_bindings`, `credentials`, `workflow_versions`, `workflow_publish_events`, `workflows` | versions before workflows (`RESTRICT`) |
 | `sessions` | — | the process's in-memory agent sessions, best effort |
 | `datastores` | `datastore_columns`, `datastores` | catalogue rows and their physical tables together |
-| `vectors` | the four `vector_documents_*` tables, `vector_collections` | each is guarded: SQLite, or PostgreSQL without the `vector` extension, has none |
+| `vectors` | the four `vector_documents_*` tables, `vector_store_documents`, `vector_collections` | each is guarded: SQLite, or PostgreSQL without the `vector` extension, has no `vector_documents_*` table; `vector_store_documents` holds a SQLite install's vector documents |
 | `identity` | `api_keys`, `users`, `tenants` | forced by `RESTRICT`; the tenant row goes last |
 
 One transaction **per step**, not one for the whole deletion, because

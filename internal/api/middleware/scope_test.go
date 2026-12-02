@@ -113,6 +113,7 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 	reader := agentKey("", embed.ScopeRead)
 	writer := agentKey("", embed.ScopeWrite)
 	runner := agentKey("", embed.ScopeRun)
+	editor := agentKey("", embed.ScopeWrite, embed.ScopeRun)
 	datastoreReader := agentKey("", embed.ScopeDatastoreRead)
 	datastoreWriter := agentKey("", embed.ScopeDatastoreWrite)
 
@@ -159,6 +160,7 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"deletes a variable", http.MethodDelete, "/api/v1/variables/var_1", writer, 0, ""},
 		{"lists notification deliveries", http.MethodGet, "/api/v1/notifications/deliveries", reader, 0, ""},
 		{"runs a workflow", http.MethodPost, "/api/v1/workflows/wf_1/run", runner, 0, ""},
+		{"runs an unsaved draft", http.MethodPost, "/api/v1/workflows/wf_1/run-draft", editor, 0, ""},
 		{"lists datastores", http.MethodGet, "/api/v1/datastores", datastoreReader, 0, ""},
 		{"reads a datastore", http.MethodGet, "/api/v1/datastores/ds_1", datastoreReader, 0, ""},
 		{"reads rows", http.MethodGet, "/api/v1/datastores/ds_1/rows", datastoreReader, 0, ""},
@@ -175,6 +177,13 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"read cannot create a variable", http.MethodPost, "/api/v1/variables", reader, http.StatusForbidden, "is read-only"},
 		{"read cannot run", http.MethodPost, "/api/v1/workflows/wf_1/run", reader, http.StatusForbidden, "cannot run workflows"},
 		{"write cannot run", http.MethodPost, "/api/v1/workflows/wf_1/run", writer, http.StatusForbidden, "cannot run workflows"},
+		// A draft run is a save and a run in one call without the revision
+		// (FEAT-70j6dn), so it takes both scopes: a token that may only run
+		// what its owner saved must not run a graph of its own, and one that
+		// may only edit must not execute.
+		{"run alone cannot run a draft", http.MethodPost, "/api/v1/workflows/wf_1/run-draft", runner, http.StatusForbidden, "is read-only"},
+		{"write alone cannot run a draft", http.MethodPost, "/api/v1/workflows/wf_1/run-draft", writer, http.StatusForbidden, "cannot run workflows"},
+		{"read cannot run a draft", http.MethodPost, "/api/v1/workflows/wf_1/run-draft", reader, http.StatusForbidden, "cannot run workflows"},
 		// Retrying is starting a run, so it is held to the run scope rather
 		// than to the read the rest of the executions prefix takes.
 		{"read cannot retry", http.MethodPost, "/api/v1/executions/ex_1/retry", reader, http.StatusForbidden, "cannot run workflows"},
@@ -209,6 +218,8 @@ func TestAWorkflowBoundKeyReadsAnotherWorkflowAsMissing(t *testing.T) {
 		{"reads another workflow as missing", http.MethodGet, "/api/v1/workflows/wf_2", bound, http.StatusNotFound, "Workflow not found"},
 		{"updates another workflow as missing", http.MethodPut, "/api/v1/workflows/wf_2", bound, http.StatusNotFound, "Workflow not found"},
 		{"runs another workflow as missing", http.MethodPost, "/api/v1/workflows/wf_2/run", bound, http.StatusNotFound, "Workflow not found"},
+		{"runs a draft as another workflow as missing", http.MethodPost, "/api/v1/workflows/wf_2/run-draft", bound, http.StatusNotFound, "Workflow not found"},
+		{"runs a draft of its own workflow", http.MethodPost, "/api/v1/workflows/wf_1/run-draft", bound, 0, ""},
 		{"duplicates another workflow as missing", http.MethodPost, "/api/v1/workflows/wf_2/duplicate", bound, http.StatusNotFound, "Workflow not found"},
 		// A bound token may read and run the one workflow it names, and may
 		// not bring a sibling into existence — a copy is outside its subject in
@@ -227,6 +238,8 @@ func TestAWorkflowBoundKeyReadsAnotherWorkflowAsMissing(t *testing.T) {
 		// neither enumerate them nor change what its siblings read.
 		{"cannot list variables", http.MethodGet, "/api/v1/variables", bound, http.StatusForbidden, "cannot manage variables"},
 		{"cannot change a variable", http.MethodPut, "/api/v1/variables/var_1", bound, http.StatusForbidden, "cannot manage variables"},
+		// The overview counts the whole tenant.
+		{"cannot read the overview", http.MethodGet, "/api/v1/overview", bound, http.StatusForbidden, "cannot read the workspace overview"},
 		// The delivery log spans every workflow of the tenant.
 		{"cannot read notification deliveries", http.MethodGet, "/api/v1/notifications/deliveries", bound, http.StatusForbidden, "cannot read notification deliveries"},
 		// Rows under one datastore id are still data-plane, and the binding is

@@ -66,6 +66,124 @@ export interface AIAgentFailedEvent {
   workflowId?: string;
 }
 
+export type AICallKind = typeof AICallKind[keyof typeof AICallKind];
+
+
+export const AICallKind = {
+  model: 'model',
+  tool: 'tool',
+} as const;
+
+export type AICallStatus = typeof AICallStatus[keyof typeof AICallStatus];
+
+
+export const AICallStatus = {
+  running: 'running',
+  completed: 'completed',
+  failed: 'failed',
+} as const;
+
+/**
+ * The fields that were cut, each with its original size in bytes. The key entry means the whole payload was left out because the node run's log was full.
+ */
+export type AICallTruncated = {[key: string]: number};
+
+export type AICallMessageRole = typeof AICallMessageRole[keyof typeof AICallMessageRole];
+
+
+export const AICallMessageRole = {
+  system: 'system',
+  user: 'user',
+  assistant: 'assistant',
+  tool: 'tool',
+} as const;
+
+export interface AICallToolRequest {
+  arguments?: unknown;
+  id: string;
+  name: string;
+}
+
+/**
+ * The fields that were cut, each with its original size in bytes.
+ */
+export type AICallMessageTruncated = {[key: string]: number};
+
+export interface AICallMessage {
+  content?: string;
+  /** How many images travelled with the turn. Their contents are never recorded. */
+  images?: number;
+  /** The tool that produced a tool message. */
+  name?: string;
+  /** The thinking a reasoning model returned beside the turn. */
+  reasoning?: string;
+  role: AICallMessageRole;
+  toolCallId?: string;
+  /**
+     * The tools an assistant turn asked to run.
+     * @nullable
+     */
+  toolCalls?: AICallToolRequest[] | null;
+  /** The fields that were cut, each with its original size in bytes. */
+  truncated?: AICallMessageTruncated;
+}
+
+export interface AICallUsage {
+  completionTokens?: number;
+  promptTokens?: number;
+  totalTokens?: number;
+}
+
+export interface AICall {
+  /** How long the call took. Absent while it runs. */
+  durationMs?: number;
+  error?: string;
+  /** Why the model stopped, as the provider named it. */
+  finishReason?: string;
+  id: string;
+  /** A tool call's arguments: the JSON the model sent, or a string when that text was not JSON or was cut. */
+  input?: unknown;
+  /** The index of the input item the call was made for. */
+  item: number;
+  /** The turn of the agent's loop the call belongs to, counting from one. */
+  iteration?: number;
+  kind: AICallKind;
+  /**
+     * The messages a model call added to the conversation. previousMessages earlier ones were sent too and are listed on the calls before this one.
+     * @nullable
+     */
+  messages?: AICallMessage[] | null;
+  /** The model's name, or the tool's. */
+  name: string;
+  /** How many of this call's own messages were left out because they did not fit. */
+  omittedMessages?: number;
+  /** What a tool returned. */
+  output?: string;
+  /** The call this one happened inside: the model call that asked for a tool, or the tool call that made a model call of its own. */
+  parentId?: string;
+  previousMessages?: number;
+  /** The model's answer. */
+  response?: AICallMessage;
+  /** The name of the node that provides the tool. */
+  source?: string;
+  startedAt: string;
+  status: AICallStatus;
+  /** The fields that were cut, each with its original size in bytes. The key entry means the whole payload was left out because the node run's log was full. */
+  truncated?: AICallTruncated;
+  /** Token counts, where the provider reported them. */
+  usage?: AICallUsage;
+}
+
+export interface AICallLog {
+  /** How many calls past the 1,000-call limit were made and not recorded. */
+  droppedEntries?: number;
+  /**
+     * The calls, in the order they started. A call names the call it happened inside with parentId.
+     * @nullable
+     */
+  entries: AICall[] | null;
+}
+
 export interface AIModelCompletedEvent {
   at: string;
   /** Redacted, type-specific detail */
@@ -648,6 +766,10 @@ export interface CredentialResource {
      * @nullable
      */
   allowedDomains: string[] | null;
+  /** For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth. */
+  connected?: boolean;
+  /** Email address of the connected account, recorded when Connect finished. Left out for a credential that is not connected, one connected before the address was recorded, and one whose provider did not name the account. */
+  connectedAs?: string;
   createdAt: string;
   fields: CredentialResourceFields;
   id: string;
@@ -661,15 +783,47 @@ export interface CredentialResource {
   usedBy?: CredentialUsageResource[] | null;
 }
 
+/**
+ * Control the field is edited with. The value is a string whatever the kind: a number as its digits, a boolean as true or false, JSON as its text.
+ */
+export type FieldKind = typeof FieldKind[keyof typeof FieldKind];
+
+
+export const FieldKind = {
+  string: 'string',
+  number: 'number',
+  boolean: 'boolean',
+  options: 'options',
+  json: 'json',
+  multiline: 'multiline',
+} as const;
+
+export interface PropertyOption {
+  label: string;
+  value: string;
+}
+
 export interface Field {
   default?: string;
   description?: string;
   key: string;
+  /** Control the field is edited with. The value is a string whatever the kind: a number as its digits, a boolean as true or false, JSON as its text. */
+  kind: FieldKind;
   label: string;
   /** Hidden on screen while typed; true for every secret field and for a readable field the type masks */
   masked?: boolean;
+  /**
+     * Choices of an options field
+     * @nullable
+     */
+  options?: PropertyOption[] | null;
   required: boolean;
   secret: boolean;
+  /**
+     * Show the field only while other fields hold these values: entries for the same key are alternatives, and every key named must match. Absent for a field that is always shown.
+     * @nullable
+     */
+  visibleWhen?: VisibilityCondition[] | null;
 }
 
 export interface CredentialTypeResource {
@@ -685,6 +839,8 @@ export interface CredentialTypeResource {
   /** @nullable */
   fields: Field[] | null;
   id: string;
+  /** Redirect URI to register with the OAuth provider for this type: server.public_url when set, otherwise the address this request arrived at. Present only for an OAuth type. */
+  oauthRedirectUrl?: string;
   /** Whether this server can test a credential of this type; one that cannot is answered untestable */
   testable: boolean;
 }
@@ -796,11 +952,6 @@ export interface PropertyMode {
   pattern?: string;
   patternHint?: string;
   placeholder?: string;
-}
-
-export interface PropertyOption {
-  label: string;
-  value: string;
 }
 
 export type TypeOptionsEditor = typeof TypeOptionsEditor[keyof typeof TypeOptionsEditor];
@@ -1098,6 +1249,15 @@ export interface ExecutionCompletedEvent {
   workflowId?: string;
 }
 
+export interface ExecutionDocumentResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** The document the execution ran */
+  document: Document;
+  /** True when the document is an unsaved draft the run was queued with, rather than a saved revision */
+  draft: boolean;
+}
+
 export interface ExecutionFailedEvent {
   at: string;
   /** Redacted, type-specific detail */
@@ -1142,6 +1302,8 @@ export interface ExecutionSummary {
   id: string;
   /** The execution that called this one, for a sub-workflow run */
   parentExecutionId?: string;
+  /** The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. */
+  retryOf?: string;
   startedAt: string;
   status: string;
   trigger: string;
@@ -1161,6 +1323,8 @@ export interface ExecutionListResource {
 }
 
 export interface ExecutionNodeRunResource {
+  /** The model and tool calls an AI Agent or Basic LLM Chain node made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded. */
+  aiLog?: AICallLog;
   attempt: number;
   /** What a Code node's code printed: {lines: [{level, text, at}], truncated}. level is log, info, warn, error or debug; truncated is true when output past the node's console limit was dropped. Absent when the node printed nothing. */
   console?: unknown;
@@ -1177,12 +1341,31 @@ export interface ExecutionNodeRunResource {
   status: string;
 }
 
+/**
+ * Whether a partial run executes its destination node (inclusive) or only the nodes before it (exclusive).
+ */
+export type ExecutionRequestResourceDestinationMode = typeof ExecutionRequestResourceDestinationMode[keyof typeof ExecutionRequestResourceDestinationMode];
+
+
+export const ExecutionRequestResourceDestinationMode = {
+  inclusive: 'inclusive',
+  exclusive: 'exclusive',
+} as const;
+
 export interface ExecutionRequestResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
   createdAt: string;
+  /** Whether a partial run executes its destination node (inclusive) or only the nodes before it (exclusive). */
+  destinationMode?: ExecutionRequestResourceDestinationMode;
+  /** The node this partial run stops at. Absent for a run of the whole graph. */
+  destinationNodeId?: string;
+  /** True when the run executes an unsaved draft rather than the revision workflowVersionId names. */
+  draft?: boolean;
   id: string;
   input?: unknown;
+  /** The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on. */
+  reusedExecutionId?: string;
   status: string;
   trigger: string;
   triggerNodeId?: string;
@@ -1202,6 +1385,17 @@ export const ExecutionResourceActorKind = {
   embed: 'embed',
 } as const;
 
+/**
+ * Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive).
+ */
+export type ExecutionResourceDestinationMode = typeof ExecutionResourceDestinationMode[keyof typeof ExecutionResourceDestinationMode];
+
+
+export const ExecutionResourceDestinationMode = {
+  inclusive: 'inclusive',
+  exclusive: 'exclusive',
+} as const;
+
 export interface ExecutionResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -1216,6 +1410,12 @@ export interface ExecutionResource {
   /** The approval page, for a run waiting on an approval only */
   approvalUrl?: string;
   cancellationRequestedAt?: string;
+  /** Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive). */
+  destinationMode?: ExecutionResourceDestinationMode;
+  /** The node a partial manual run stopped at: only that node and what it needed ran. Absent for a run of the whole graph. */
+  destinationNodeId?: string;
+  /** True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran. */
+  draft?: boolean;
   error?: unknown;
   finishedAt?: string;
   id: string;
@@ -1228,6 +1428,10 @@ export interface ExecutionResource {
   /** When a run waiting on a timer resumes on its own */
   resumeAt?: string;
   resumeUrl?: string;
+  /** The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. */
+  retryOf?: string;
+  /** The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it. */
+  reusedExecutionId?: string;
   startedAt: string;
   status: string;
   trigger: string;
@@ -1686,6 +1890,56 @@ export interface OtherEvent {
   workflowId?: string;
 }
 
+export interface OverviewActiveCount {
+  /** How many of them are active */
+  active: number;
+  total: number;
+}
+
+export interface OverviewCount {
+  total: number;
+}
+
+export interface OverviewFailure {
+  finishedAt?: string;
+  id: string;
+  startedAt: string;
+  trigger: string;
+  workflowId: string;
+  /** The workflow's current name. Absent when the workflow has since been deleted. */
+  workflowName?: string;
+}
+
+export interface OverviewExecutions {
+  cancelled: number;
+  failed: number;
+  /**
+     * The newest failed executions of the window, newest first, at most five
+     * @nullable
+     */
+  recentFailures: OverviewFailure[] | null;
+  /** Queued, running or cancelling: not finished yet */
+  running: number;
+  /** Start of the window: executions that started at or after this instant are counted */
+  since: string;
+  succeeded: number;
+  /** Every execution that started in the window, in any status */
+  total: number;
+  /** Paused on a wait, an approval or a form */
+  waiting: number;
+  /** Length of the window in hours */
+  windowHours: number;
+}
+
+export interface OverviewResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  credentials: OverviewCount;
+  executions: OverviewExecutions;
+  schedules: OverviewActiveCount;
+  workflows: OverviewActiveCount;
+}
+
 export interface PrincipalResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -1816,6 +2070,13 @@ export interface RenameDatastoreInputBody {
   name: string;
 }
 
+export interface RetryExecutionInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Run the workflow's newest revision instead of the one this execution ran: the retry to make after fixing the workflow. The original's trigger node must still exist there. */
+  useCurrentRevision?: boolean;
+}
+
 export type RowListOutputBodyItemsItem = {[key: string]: unknown};
 
 export interface RowListOutputBody {
@@ -1826,9 +2087,79 @@ export interface RowListOutputBody {
   nextCursor?: string;
 }
 
+/**
+ * With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it.
+ */
+export type RunWorkflowDraftInputBodyDestinationMode = typeof RunWorkflowDraftInputBodyDestinationMode[keyof typeof RunWorkflowDraftInputBodyDestinationMode];
+
+
+export const RunWorkflowDraftInputBodyDestinationMode = {
+  inclusive: 'inclusive',
+  exclusive: 'exclusive',
+} as const;
+
+/**
+ * Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them
+ */
+export type WorkflowDocumentInputPinData = {[key: string]: Item[] | null};
+
+export type WorkflowDocumentInputSettings = {[key: string]: unknown};
+
+export interface WorkflowDocumentInput {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Latest version ID the editor saved from; a save from a stale revision is refused with 409 */
+  baseVersionId?: string;
+  /** @nullable */
+  connections: Connection[] | null;
+  name: string;
+  /** @nullable */
+  nodes: Node[] | null;
+  /** Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them */
+  pinData?: WorkflowDocumentInputPinData;
+  schemaVersion: number;
+  settings: WorkflowDocumentInputSettings;
+  /**
+     * Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag=
+     * @maxItems 20
+     * @nullable
+     */
+  tags?: string[] | null;
+}
+
+export interface RunWorkflowDraftInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. */
+  destinationMode?: RunWorkflowDraftInputBodyDestinationMode;
+  /** Run only up to this node, as in the run of a saved revision. */
+  destinationNodeId?: string;
+  /** The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored. */
+  document: WorkflowDocumentInput;
+  /** Optional manual-run input JSON */
+  input?: unknown;
+  /** Trigger node this manual run starts from. Omit to run every trigger. */
+  triggerNodeId?: string;
+}
+
+/**
+ * With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it.
+ */
+export type RunWorkflowInputBodyDestinationMode = typeof RunWorkflowInputBodyDestinationMode[keyof typeof RunWorkflowInputBodyDestinationMode];
+
+
+export const RunWorkflowInputBodyDestinationMode = {
+  inclusive: 'inclusive',
+  exclusive: 'exclusive',
+} as const;
+
 export interface RunWorkflowInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /** With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. */
+  destinationMode?: RunWorkflowInputBodyDestinationMode;
+  /** Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph. */
+  destinationNodeId?: string;
   /** Optional manual-run input JSON */
   input?: unknown;
   /** Trigger node this manual run starts from. Omit to run every trigger. */
@@ -1850,6 +2181,22 @@ export interface ScheduleBody {
   workflowId?: string;
 }
 
+export interface SchedulePreviewResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** The expression that was read, trimmed */
+  cron: string;
+  /** The expression in plain words, in the requested locale. It names no zone: timezone does. */
+  description: string;
+  /**
+     * The next times the schedule would fire, soonest first, as instants in UTC
+     * @nullable
+     */
+  nextRuns: string[] | null;
+  /** The IANA zone the expression is read in: the one its TZ= prefix names, or UTC */
+  timezone: string;
+}
+
 export interface ScheduleResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -1862,6 +2209,16 @@ export interface ScheduleResource {
   nodeId?: string;
   updatedAt: string;
   workflowId: string;
+}
+
+export interface ScheduleTimezonesResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /**
+     * IANA zone names this server can load, UTC first and the rest in alphabetical order. Any of them may follow TZ= in a cron expression.
+     * @nullable
+     */
+  timezones: string[] | null;
 }
 
 export interface SetUserPasswordInputBody {
@@ -2111,35 +2468,6 @@ export interface WorkflowDiagnosticsResource {
   workflowId: string;
 }
 
-/**
- * Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node
- */
-export type WorkflowDocumentInputPinData = {[key: string]: Item[] | null};
-
-export type WorkflowDocumentInputSettings = {[key: string]: unknown};
-
-export interface WorkflowDocumentInput {
-  /** A URL to the JSON Schema for this object. */
-  readonly $schema?: string;
-  /** Latest version ID the editor saved from; a save from a stale revision is refused with 409 */
-  baseVersionId?: string;
-  /** @nullable */
-  connections: Connection[] | null;
-  name: string;
-  /** @nullable */
-  nodes: Node[] | null;
-  /** Node output the author pinned, keyed by node name: a run feeds a node's pinned items as its output instead of executing the node */
-  pinData?: WorkflowDocumentInputPinData;
-  schemaVersion: number;
-  settings: WorkflowDocumentInputSettings;
-  /**
-     * Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag=
-     * @maxItems 20
-     * @nullable
-     */
-  tags?: string[] | null;
-}
-
 export type WorkflowPublishEventResourceAction = typeof WorkflowPublishEventResourceAction[keyof typeof WorkflowPublishEventResourceAction];
 
 
@@ -2358,6 +2686,14 @@ status?: string[] | null;
  * Only list executions started by this trigger
  */
 trigger?: string;
+/**
+ * Only list executions that started at or after this RFC 3339 time
+ */
+startedAfter?: string;
+/**
+ * Only list executions that started before this RFC 3339 time
+ */
+startedBefore?: string;
 /**
  * Maximum executions to return (default 25)
  * @minimum 1
@@ -2601,6 +2937,31 @@ limit?: number;
  */
 cursor?: string;
 };
+
+export type PreviewScheduleParams = {
+/**
+ * Cron expression to read, as create-schedule takes it: five fields, or six with a leading seconds field, optionally after a TZ=Area/City prefix
+ */
+cron: string;
+/**
+ * Language of the description
+ */
+locale?: PreviewScheduleLocale;
+/**
+ * How many upcoming fire times to return
+ * @minimum 1
+ * @maximum 10
+ */
+count?: number;
+};
+
+export type PreviewScheduleLocale = typeof PreviewScheduleLocale[keyof typeof PreviewScheduleLocale];
+
+
+export const PreviewScheduleLocale = {
+  en: 'en',
+  id: 'id',
+} as const;
 
 export type ListWorkflowsParams = {
 /**
@@ -4663,6 +5024,57 @@ export const listExecutions = async (params?: ListExecutionsParams, options?: Re
 
 
 
+export type deleteExecutionResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteExecutionResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type deleteExecutionResponseSuccess = (deleteExecutionResponse204) & {
+  headers: Headers;
+};
+export type deleteExecutionResponseError = (deleteExecutionResponseDefault) & {
+  headers: Headers;
+};
+
+export type deleteExecutionResponse = (deleteExecutionResponseSuccess | deleteExecutionResponseError)
+
+export const getDeleteExecutionUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/executions/${id}`
+}
+
+/**
+ * Permanently removes one execution with its node-run trace and the binary payloads it stored. An execution that is still queued, running, being cancelled or waiting is refused with 409: cancel it first. Only the tenant's own authority may delete — an embed session and a scoped API key are refused. A retry of the deleted execution keeps naming it in retryOf.
+ * @summary Delete a finished execution
+ */
+export const deleteExecution = async (id: string, options?: RequestInit): Promise<deleteExecutionResponse> => {
+
+  const res = await fetch(getDeleteExecutionUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: deleteExecutionResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as deleteExecutionResponse
+}
+
+
+
 export type getExecutionResponse200 = {
   data: ExecutionResource
   status: 200
@@ -4761,6 +5173,57 @@ export const cancelExecution = async (id: string, options?: RequestInit): Promis
 
   const data: cancelExecutionResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as cancelExecutionResponse
+}
+
+
+
+export type getExecutionDocumentResponse200 = {
+  data: ExecutionDocumentResource
+  status: 200
+}
+
+export type getExecutionDocumentResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getExecutionDocumentResponseSuccess = (getExecutionDocumentResponse200) & {
+  headers: Headers;
+};
+export type getExecutionDocumentResponseError = (getExecutionDocumentResponseDefault) & {
+  headers: Headers;
+};
+
+export type getExecutionDocumentResponse = (getExecutionDocumentResponseSuccess | getExecutionDocumentResponseError)
+
+export const getGetExecutionDocumentUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/executions/${id}/document`
+}
+
+/**
+ * Returns the document the execution ran: the revision workflowVersionId names, or, for a run of an unsaved draft (draft: true), the draft itself, which no revision holds.
+ * @summary Get the workflow document an execution ran
+ */
+export const getExecutionDocument = async (id: string, options?: RequestInit): Promise<getExecutionDocumentResponse> => {
+
+  const res = await fetch(getGetExecutionDocumentUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getExecutionDocumentResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getExecutionDocumentResponse
 }
 
 
@@ -4911,17 +5374,24 @@ export const getRetryExecutionUrl = (id: string,) => {
 }
 
 /**
- * Starts a new execution from a finished one's workflow, revision and input — the revision that ran, not the workflow's newest — under the trigger the original ran under, so a retried webhook run is a webhook run again; a retried sub-workflow run has no caller, so it runs as a manual one. An execution that is still queued or running is refused with 409, and so is one waiting on an approval: retrying it would run the same input beside itself.
+ * Starts a new execution from a finished one's workflow, revision and input — the revision that ran, not the workflow's newest, unless useCurrentRevision asks for the newest — under the trigger the original ran under, so a retried webhook run is a webhook run again; a retried sub-workflow run has no caller, so it runs as a manual one. The new execution names the one it retries in retryOf. A retry is held to everything a run is: the run scope, the caller's own workflow, the tenant's run rate limit, and the node catalogue as it stands now. An execution that is still queued or running is refused with 409, and so is one waiting on an approval: retrying it would run the same input beside itself.
  * @summary Retry a finished execution
  */
-export const retryExecution = async (id: string, options?: RequestInit): Promise<retryExecutionResponse> => {
+export const retryExecution = async (id: string,
+    retryExecutionInputBody?: NonReadonly<RetryExecutionInputBody>, options?: RequestInit): Promise<retryExecutionResponse> => {
 
-  const res = await fetch(getRetryExecutionUrl(id),
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Array.isArray(h)) return Object.fromEntries(h);
+    return h;
+  };
+const res = await fetch(getRetryExecutionUrl(id),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(retryExecutionInputBody)
   }
 )
 
@@ -5321,6 +5791,57 @@ export const listNotificationDeliveries = async (params?: ListNotificationDelive
 
 
 
+export type getOverviewResponse200 = {
+  data: OverviewResource
+  status: 200
+}
+
+export type getOverviewResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getOverviewResponseSuccess = (getOverviewResponse200) & {
+  headers: Headers;
+};
+export type getOverviewResponseError = (getOverviewResponseDefault) & {
+  headers: Headers;
+};
+
+export type getOverviewResponse = (getOverviewResponseSuccess | getOverviewResponseError)
+
+export const getGetOverviewUrl = () => {
+
+
+
+
+  return `/api/v1/overview`
+}
+
+/**
+ * Returns the tenant's counts in one request: workflows and schedules with how many are active, credentials, and the executions that started in the last 24 hours by outcome, with the five newest failures. The counts are aggregates over the caller's tenant only. The execution figures cover a fixed window so the request costs the same however long the instance has been running.
+ * @summary Get the workspace overview
+ */
+export const getOverview = async ( options?: RequestInit): Promise<getOverviewResponse> => {
+
+  const res = await fetch(getGetOverviewUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getOverviewResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getOverviewResponse
+}
+
+
+
 export type getReadyResponse200 = {
   data: ReadyOutputBody
   status: 200
@@ -5488,6 +6009,115 @@ const res = await fetch(getCreateScheduleUrl(),
 
   const data: createScheduleResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as createScheduleResponse
+}
+
+
+
+export type previewScheduleResponse200 = {
+  data: SchedulePreviewResource
+  status: 200
+}
+
+export type previewScheduleResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type previewScheduleResponseSuccess = (previewScheduleResponse200) & {
+  headers: Headers;
+};
+export type previewScheduleResponseError = (previewScheduleResponseDefault) & {
+  headers: Headers;
+};
+
+export type previewScheduleResponse = (previewScheduleResponseSuccess | previewScheduleResponseError)
+
+export const getPreviewScheduleUrl = (params: PreviewScheduleParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/schedules/preview?${stringifiedParams}` : `/api/v1/schedules/preview`
+}
+
+/**
+ * Reads a cron expression the way the scheduler will, without storing anything: the zone it is read in, the expression in plain words, and the next times it would fire. The times come from the same calculation that advances a stored schedule. An expression create-schedule would refuse is refused here with the same 422, located on `cron`.
+ * @summary Preview a cron expression
+ */
+export const previewSchedule = async (params: PreviewScheduleParams, options?: RequestInit): Promise<previewScheduleResponse> => {
+
+  const res = await fetch(getPreviewScheduleUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: previewScheduleResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as previewScheduleResponse
+}
+
+
+
+export type listScheduleTimezonesResponse200 = {
+  data: ScheduleTimezonesResource
+  status: 200
+}
+
+export type listScheduleTimezonesResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listScheduleTimezonesResponseSuccess = (listScheduleTimezonesResponse200) & {
+  headers: Headers;
+};
+export type listScheduleTimezonesResponseError = (listScheduleTimezonesResponseDefault) & {
+  headers: Headers;
+};
+
+export type listScheduleTimezonesResponse = (listScheduleTimezonesResponseSuccess | listScheduleTimezonesResponseError)
+
+export const getListScheduleTimezonesUrl = () => {
+
+
+
+
+  return `/api/v1/schedules/timezones`
+}
+
+/**
+ * Returns the IANA zones this server can read a schedule in, from the zone database of the host it runs on. A host without one answers UTC alone.
+ * @summary List schedule timezones
+ */
+export const listScheduleTimezones = async ( options?: RequestInit): Promise<listScheduleTimezonesResponse> => {
+
+  const res = await fetch(getListScheduleTimezonesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listScheduleTimezonesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listScheduleTimezonesResponse
 }
 
 
@@ -7332,7 +7962,7 @@ export const getRunWorkflowUrl = (id: string,) => {
 }
 
 /**
- * Validates and queues a saved revision without requiring activation. Body.workflowVersionId pins the revision to run; omit it to run the latest. Body.triggerNodeId selects the trigger to start from; omit it to run every trigger, and a node that cannot start a run is refused with 422. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
+ * Validates and queues a saved revision without requiring activation. Body.workflowVersionId pins the revision to run; omit it to run the latest. Body.triggerNodeId selects the trigger to start from; omit it to run every trigger, and a node that cannot start a run is refused with 422. Body.destinationNodeId runs only up to one node, reusing what still holds from the workflow's last manual run. Pinned data replays in a manual run only. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
  * @summary Queue a manual workflow run
  */
 export const runWorkflow = async (id: string,
@@ -7358,6 +7988,64 @@ const res = await fetch(getRunWorkflowUrl(id),
 
   const data: runWorkflowResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as runWorkflowResponse
+}
+
+
+
+export type runWorkflowDraftResponse202 = {
+  data: ExecutionRequestResource
+  status: 202
+}
+
+export type runWorkflowDraftResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 202>
+}
+
+export type runWorkflowDraftResponseSuccess = (runWorkflowDraftResponse202) & {
+  headers: Headers;
+};
+export type runWorkflowDraftResponseError = (runWorkflowDraftResponseDefault) & {
+  headers: Headers;
+};
+
+export type runWorkflowDraftResponse = (runWorkflowDraftResponseSuccess | runWorkflowDraftResponseError)
+
+export const getRunWorkflowDraftUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/run-draft`
+}
+
+/**
+ * Validates and queues the workflow document in the request body as a manual run of this workflow, without saving it: no revision is created, and the document is kept only with the execution it was queued for. The document is held to everything a save and a run are held to, so the caller needs both the write and the run scope. The execution reads draft: true, and its workflowVersionId names the revision that was the latest when it was queued. It takes no Idempotency-Key: it is the editor's test run, not an integration's.
+ * @summary Queue a manual run of an unsaved draft
+ */
+export const runWorkflowDraft = async (id: string,
+    runWorkflowDraftInputBody: NonReadonly<RunWorkflowDraftInputBody>, options?: RequestInit): Promise<runWorkflowDraftResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Array.isArray(h)) return Object.fromEntries(h);
+    return h;
+  };
+const res = await fetch(getRunWorkflowDraftUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(runWorkflowDraftInputBody)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: runWorkflowDraftResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as runWorkflowDraftResponse
 }
 
 

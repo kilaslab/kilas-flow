@@ -177,6 +177,10 @@ type ExitError struct {
 	ErrCode string
 	// Message is the one-line human-readable reason.
 	Message string
+	// Next is what the caller should do about this failure, when the site
+	// that raised it knows something more specific than its code's row in
+	// nextActions. It is appended to Message when the failure is reported.
+	Next string
 	// Status is the HTTP status, when the failure came from a response.
 	Status int
 	// Problem is the RFC 9457 problem document, carried verbatim.
@@ -195,6 +199,13 @@ type ExitError struct {
 
 // Error implements error.
 func (e *ExitError) Error() string { return e.Message }
+
+// withNext names the failure's own next step and returns the failure.
+func (e *ExitError) withNext(next string) *ExitError {
+	e.Next = next
+
+	return e
+}
 
 // usageError builds the failure a bad invocation produces: exit 2, code
 // "usage".

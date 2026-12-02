@@ -51,3 +51,8 @@ Related (from the audit): none
 `results-extra.json` (15 app nodes), `cluster-usage.json` (saas)
 
 # Attachments
+
+
+## Note (2026-12-03)
+
+n8n template 19147 imports with three blocking issues left after FEAT-wzfz3d: two `n8n-nodes-base.googleCalendar` nodes and one `n8n-nodes-base.hubspot` node. Google Calendar is already in this ticket's list; HubSpot is not and should be considered with it.

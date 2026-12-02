@@ -1,4 +1,5 @@
 {
+	"nav_overview": "Overview",
 	"nav_workflows": "Workflows",
 	"nav_executions": "Executions",
 	"nav_schedules": "Schedules",
@@ -8,11 +9,24 @@
 	"nav_language_english": "English",
 	"nav_language_indonesian": "Bahasa Indonesia",
 	"nav_help": "Help",
+	"nav_help_docs": "Documentation",
 	"nav_help_api_reference": "API reference",
 	"nav_help_openapi": "OpenAPI JSON",
 	"nav_help_whats_new": "What's new",
+	"nav_whats_new_description": "The latest changes to KilasFlow, from the changelog this build was made with.",
+	"nav_whats_new_unreleased": "Latest changes",
+	"nav_whats_new_release": "Version {version}",
+	"nav_whats_new_release_dated": "Version {version}, {date}",
+	"nav_whats_new_earlier": "{count} earlier in the full changelog",
+	"nav_whats_new_full": "Full changelog",
+	"nav_whats_new_empty": "This build carries no changelog entries.",
 	"nav_help_opens_new_tab": "(opens in a new tab)",
 	"nav_help_version": "Version {version}",
 	"nav_help_version_unavailable": "Version unavailable",
-	"nav_help_shortcuts": "Keyboard shortcuts"
+	"nav_help_shortcuts": "Keyboard shortcuts",
+	"nav_theme": "Theme",
+	"nav_theme_current": "Theme: {theme}",
+	"nav_theme_system": "System",
+	"nav_theme_light": "Light",
+	"nav_theme_dark": "Dark"
 }

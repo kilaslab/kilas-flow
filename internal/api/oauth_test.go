@@ -34,12 +34,31 @@ type fakeGoogle struct {
 	mu         sync.Mutex
 	challenges map[string]bool
 	exchanges  atomic.Int32
+	// identityStatus, when set, is the status the account call is refused
+	// with; identityAuth is the Authorization header the last one carried.
+	identityStatus atomic.Int32
+	identityAuth   atomic.Value
 }
+
+// identityURL is where the fake answers "which account is this token's?", in
+// the shape Drive's about call answers it.
+func (fake *fakeGoogle) identityURL() string { return fake.server.URL + "/identity" }
 
 func newFakeGoogle(t *testing.T) *fakeGoogle {
 	t.Helper()
 	fake := &fakeGoogle{challenges: map[string]bool{}}
 	fake.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/identity" {
+			fake.identityAuth.Store(r.Header.Get("Authorization"))
+			if status := int(fake.identityStatus.Load()); status != 0 {
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(`{"error":{"message":"Request had insufficient authentication scopes."}}`))
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"user":{"emailAddress":"ada@example.test"}}`))
+			return
+		}
 		if err := r.ParseForm(); err != nil {
 			t.Errorf("ParseForm: %v", err)
 		}
@@ -85,6 +104,8 @@ func oauthAPI(t *testing.T, publicURL string, fake *fakeGoogle) (http.Handler, *
 		OAuthSigningKey: signingKey,
 		OAuthTokenURL:   fake.server.URL,
 		OAuthHTTP:       fake.server.Client(),
+		// Without this the account call would go to Google itself.
+		OAuthIdentityURL: fake.identityURL(),
 	})
 }
 
@@ -136,6 +157,36 @@ func finishConnect(t *testing.T, handler http.Handler, state string, cookies []*
 	return recorder
 }
 
+// oauthRedirectURLs lists the catalogue as a request arriving at host and
+// returns the redirect URL of every type that carries one.
+func oauthRedirectURLs(t *testing.T, handler http.Handler, host string, forwardedProto ...string) map[string]string {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/credential-types", nil)
+	request.Host = host
+	for _, proto := range forwardedProto {
+		request.Header.Set("X-Forwarded-Proto", proto)
+	}
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("credential types status = %d, want 200 (body: %s)", recorder.Code, recorder.Body)
+	}
+	var listed []struct {
+		ID               string `json:"id"`
+		OAuthRedirectURL string `json:"oauthRedirectUrl"`
+	}
+	if err := json.NewDecoder(recorder.Body).Decode(&listed); err != nil {
+		t.Fatal(err)
+	}
+	urls := map[string]string{}
+	for _, entry := range listed {
+		if entry.OAuthRedirectURL != "" {
+			urls[entry.ID] = entry.OAuthRedirectURL
+		}
+	}
+	return urls
+}
+
 func connected(recorder *httptest.ResponseRecorder) bool {
 	return strings.Contains(recorder.Body.String(), `"ok":true`)
 }
@@ -159,6 +210,17 @@ func TestGoogleConnectPopupExchangesACodeAndNeverListsTheToken(t *testing.T) {
 	if len(created.AllowedDomains) == 0 {
 		t.Fatal("Google credentials must default to googleapis hosts")
 	}
+	// FEAT-fqmh01: before Connect the credential says it is not connected, and
+	// the tokens it never held read as empty rather than as stored.
+	if created.Connected == nil || *created.Connected {
+		t.Fatalf("connected = %v before Connect, want false", created.Connected)
+	}
+	if created.Fields["clientSecret"] != credentials.RedactedValue || created.Fields["access_token"] != "" || created.Fields["refresh_token"] != "" {
+		t.Fatalf("fields before Connect = %#v, want only the client secret masked", created.Fields)
+	}
+	if bearer := storeCredential(t, handler, "Key", "httpBearerAuth", map[string]string{"token": "abc"}); bearer.Connected != nil {
+		t.Fatalf("connected = %v on a type that does not sign in through OAuth, want it left out", *bearer.Connected)
+	}
 
 	start := startConnect(t, handler, fake, created.ID)
 	query := start.authorize.Query()
@@ -170,6 +232,11 @@ func TestGoogleConnectPopupExchangesACodeAndNeverListsTheToken(t *testing.T) {
 	}
 	if got := query.Get("redirect_uri"); got != "https://app.test"+handlers.OAuthCallbackPath {
 		t.Fatalf("redirect_uri = %q", got)
+	}
+	// The catalogue shows the redirect URL Connect sends, for the OAuth types
+	// only, so what an owner registers with Google is what Google is given.
+	if got := oauthRedirectURLs(t, handler, "flow.internal:8080"); len(got) != 4 || got[credentials.GoogleDriveOAuthType] != query.Get("redirect_uri") {
+		t.Fatalf("catalogue redirect URLs = %v, want %q on the four Google types alone", got, query.Get("redirect_uri"))
 	}
 	if query.Get("code_challenge") == "" || query.Get("code_challenge_method") != "S256" {
 		t.Fatalf("authorize URL = %s, want an S256 PKCE challenge", start.authorize)
@@ -197,10 +264,89 @@ func TestGoogleConnectPopupExchangesACodeAndNeverListsTheToken(t *testing.T) {
 	if strings.Contains(listed.Fields["access_token"], "ya29") || strings.Contains(listed.Fields["refresh_token"], "refresh") {
 		t.Fatalf("Get leaked a google token: %#v", listed.Fields)
 	}
+	if listed.Connected == nil || !*listed.Connected {
+		t.Fatalf("connected = %v after Connect, want true", listed.Connected)
+	}
+	// FEAT-fqmh01: Connect asks Google who signed in, with the token it was
+	// just issued, and the credential reads back as connected as that account.
+	if got := fake.identityAuth.Load(); got != "Bearer ya29.secret" {
+		t.Fatalf("account call Authorization = %v, want the fresh access token as a bearer", got)
+	}
+	if listed.ConnectedAs != "ada@example.test" || created.ConnectedAs != "" {
+		t.Fatalf("connectedAs = %q after Connect (and %q before), want the account Google named and nothing before", listed.ConnectedAs, created.ConnectedAs)
+	}
+	// Only Connect writes the account: a client that sends one, as a form
+	// sending back what it was shown does, changes nothing.
+	relabelled := requestJSON[credentialResource](t, handler, http.MethodPut, "/api/v1/credentials/"+created.ID, map[string]any{
+		"name": "Drive", "fields": map[string]string{"account": "mallory@example.test"},
+	}, http.StatusOK)
+	if relabelled.ConnectedAs != "ada@example.test" {
+		t.Fatalf("connectedAs = %q after a client sent an account, want it ignored", relabelled.ConnectedAs)
+	}
+	if forged := storeCredential(t, handler, "Forged", credentials.GmailOAuthType, map[string]string{"account": "mallory@example.test"}); forged.ConnectedAs != "" || forged.Fields["account"] != "" {
+		t.Fatalf("a new credential read back as connected as %q (fields %v), want no account", forged.ConnectedAs, forged.Fields)
+	}
+
+	// A Connect whose account call fails still connects, and says only
+	// "connected": it does not keep the address of the sign-in before it.
+	fake.identityStatus.Store(http.StatusForbidden)
+	again := startConnect(t, handler, fake, created.ID)
+	if callback := finishConnect(t, handler, again.state(), again.cookies); !connected(callback) {
+		t.Fatalf("callback after a refused account call = %s, want the connection to succeed", callback.Body)
+	}
+	unnamed := requestJSON[credentialResource](t, handler, http.MethodGet, "/api/v1/credentials/"+created.ID, nil, http.StatusOK)
+	if unnamed.Connected == nil || !*unnamed.Connected || unnamed.ConnectedAs != "" {
+		t.Fatalf("after a refused account call: connected = %v, connectedAs = %q, want connected with no account", unnamed.Connected, unnamed.ConnectedAs)
+	}
+	fake.identityStatus.Store(0)
+	named := startConnect(t, handler, fake, created.ID)
+	finishConnect(t, handler, named.state(), named.cookies)
+
+	// The account belongs to a sign-in through one OAuth client. Pointing the
+	// credential at another client forgets it; so does clearing the refresh
+	// token, which is what disconnecting is.
+	reclient := requestJSON[credentialResource](t, handler, http.MethodPut, "/api/v1/credentials/"+created.ID, map[string]any{
+		"name": "Drive", "fields": map[string]string{"clientId": "tenant-cid-2"},
+	}, http.StatusOK)
+	if reclient.ConnectedAs != "" || reclient.Fields["account"] != "" {
+		t.Fatalf("connectedAs = %q after the client id changed, want it forgotten", reclient.ConnectedAs)
+	}
+	requestJSON[credentialResource](t, handler, http.MethodPut, "/api/v1/credentials/"+created.ID, map[string]any{
+		"name": "Drive", "fields": map[string]string{"clientId": "tenant-cid"},
+	}, http.StatusOK)
+	renamed := startConnect(t, handler, fake, created.ID)
+	finishConnect(t, handler, renamed.state(), renamed.cookies)
+
+	// With no public URL the redirect is the address the request arrived at,
+	// which is what the form has to show for the owner to register it.
+	local, _ := oauthAPI(t, "", fake)
+	if got := oauthRedirectURLs(t, local, "127.0.0.1:18080")[credentials.GmailOAuthType]; got != "http://127.0.0.1:18080"+handlers.OAuthCallbackPath {
+		t.Fatalf("redirect URL without a public URL = %q, want the request host", got)
+	}
+	// Behind a proxy that terminates TLS the scheme is the proxy's.
+	if got := oauthRedirectURLs(t, local, "flow.example.test", "https")[credentials.GmailOAuthType]; got != "https://flow.example.test"+handlers.OAuthCallbackPath {
+		t.Fatalf("redirect URL behind a TLS proxy = %q, want https", got)
+	}
+	// Connect sends that same address, port included: the host is read from
+	// the request, where the server puts it, and not from a Host header
+	// parameter, which is always empty and used to yield http://localhost.
+	localDrive := storeCredential(t, local, "Local Drive", credentials.GoogleDriveOAuthType, map[string]string{
+		"clientId": "tenant-cid", "clientSecret": "tenant-csec",
+	})
+	if got := startConnect(t, local, fake, localDrive.ID).authorize.Query().Get("redirect_uri"); got != "http://example.com"+handlers.OAuthCallbackPath {
+		t.Fatalf("redirect_uri without a public URL = %q, want the request host", got)
+	}
 
 	fields := storedGoogleTokens(t, store, created.ID)
 	if fields["access_token"] != "ya29.secret" || fields["refresh_token"] != "1//refresh" {
 		t.Fatalf("stored fields = %#v", fields)
+	}
+
+	disconnected := requestJSON[credentialResource](t, handler, http.MethodPut, "/api/v1/credentials/"+created.ID, map[string]any{
+		"name": "Drive", "fields": map[string]string{"refresh_token": ""},
+	}, http.StatusOK)
+	if disconnected.Connected == nil || *disconnected.Connected || disconnected.ConnectedAs != "" || disconnected.Fields["account"] != "" {
+		t.Fatalf("after the refresh token was cleared: connected = %v, connectedAs = %q, want neither", disconnected.Connected, disconnected.ConnectedAs)
 	}
 }
 
@@ -385,6 +531,7 @@ func TestAGoogleCallbackReplayedOnAnotherReplicaIsRefused(t *testing.T) {
 			Config: cfg, DB: db, Credentials: repository.NewCredentialStore(db.DB, cipher),
 			Idempotency: service, OAuthSigningKey: key,
 			OAuthTokenURL: fake.server.URL, OAuthHTTP: fake.server.Client(),
+			OAuthIdentityURL: fake.identityURL(),
 		})
 	}
 	first, second := replica(), replica()

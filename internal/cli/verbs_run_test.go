@@ -16,6 +16,16 @@ func executionResource(id, status string) string {
 		`"trigger":"manual","startedAt":"2026-09-20T10:00:00Z","durationMs":12}`
 }
 
+// failedExecution is the record of a run whose second node failed, as
+// get-execution returns it: the run's own error, and a node run per attempt.
+const failedExecution = `{"id":"exec_1","workflowId":"wf_1","workflowVersionId":"wfv_1","status":"failed","trigger":"manual",` +
+	`"startedAt":"2026-09-20T10:00:00Z","finishedAt":"2026-09-20T10:00:01.5Z",` +
+	`"error":{"code":"node.failed","message":"execute node \"Call API\": connection refused"},` +
+	`"nodeRuns":[` +
+	`{"nodeId":"manual","attempt":1,"runIndex":0,"sequence":1,"status":"succeeded","startedAt":"2026-09-20T10:00:00Z","finishedAt":"2026-09-20T10:00:00.002Z"},` +
+	`{"nodeId":"call","attempt":1,"runIndex":0,"sequence":2,"status":"failed","error":{"code":"node.failed","message":"connection refused"},` +
+	`"startedAt":"2026-09-20T10:00:00.002Z","finishedAt":"2026-09-20T10:00:01.5Z"}]}`
+
 // executionStub answers the run and read operations for one execution whose
 // status changes as the test dictates.
 type executionStub struct {
@@ -23,6 +33,9 @@ type executionStub struct {
 	statuses []string
 	reads    int
 	runBody  string
+	// record overrides the execution the read answers with, for a test that
+	// needs more of the record than its status.
+	record string
 	// onRead runs before each get-execution answer, which is how a test
 	// observes the world at the moment the CLI polled.
 	onRead func()
@@ -62,7 +75,13 @@ func (s *executionStub) routes() map[string]http.HandlerFunc {
 			if s.onRead != nil {
 				s.onRead()
 			}
-			jsonBody(http.StatusOK, executionResource("exec_1", s.nextStatus()))(w, nil)
+			status := s.nextStatus()
+			if s.record != "" {
+				jsonBody(http.StatusOK, s.record)(w, nil)
+
+				return
+			}
+			jsonBody(http.StatusOK, executionResource("exec_1", status))(w, nil)
 		},
 	}
 }
@@ -202,6 +221,38 @@ func TestRunWaitFailsWhenTheExecutionFailed(t *testing.T) {
 	record, _ := detail["execution"].(map[string]any)
 	if record["status"] != "failed" || record["id"] != "exec_1" {
 		t.Fatalf("error.detail.execution = %v, want the whole record", detail["execution"])
+	}
+
+	// The message alone says which node failed and why (CLI-8): a caller that
+	// reads only error.message must not have to open the record to learn it.
+	stub = &executionStub{statuses: []string{"failed"}, runBody: executionResource("exec_1", "queued"), record: failedExecution}
+	srv = stubAPI(t, stub.routes())
+	for _, mode := range []struct {
+		name string
+		args []string
+		tty  bool
+	}{
+		{name: "envelope", args: []string{"--json"}},
+		{name: "terminal", tty: true},
+	} {
+		code, _, stdout, stderr := runCLI(t, Env{
+			Args:   append([]string{"run", "wf_1", "--url", srv.URL, "--wait", "--poll", "1ms", "--timeout", "5s"}, mode.args...),
+			Getenv: homeEnv(t.TempDir(), nil),
+			TTY:    mode.tty,
+		})
+		if code != ExitFailure {
+			t.Fatalf("%s: exit = %d, want %d", mode.name, code, ExitFailure)
+		}
+		message := stderr
+		if !mode.tty {
+			failure, _ := envelope(t, stdout)["error"].(map[string]any)
+			message, _ = failure["message"].(string)
+		}
+		for _, want := range []string{`failed at node "call": connection refused`, "`kilasflow exec get exec_1`"} {
+			if !strings.Contains(message, want) {
+				t.Errorf("%s: the failure reads %q, want it to carry %q", mode.name, message, want)
+			}
+		}
 	}
 }
 

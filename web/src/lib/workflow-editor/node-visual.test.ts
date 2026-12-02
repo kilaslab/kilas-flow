@@ -237,37 +237,37 @@ describe('nodeVisual', () => {
 
 
 describe('nodeChrome', () => {
-	it('uses the error run token for invalid or failed tiles', () => {
-		expect(nodeChromeBorder({ invalid: true })).toBe('var(--kf-run-error)');
-		expect(nodeChromeBorder({ runStatus: 'failed' })).toBe('var(--kf-run-error)');
+	it('uses the error run token for an invalid tile', () => {
+		expect(nodeChromeBorder({ invalid: true })).toContain('var(--kf-run-error)');
 	});
 
-	it('speaks run state in state hues, never the accent (FEAT-r8ph93)', () => {
-		expect(nodeChromeBorder({ runStatus: 'running' })).toBe('var(--kf-run-running)');
-		expect(nodeChromeBorder({ runStatus: 'cancelling' })).toBe('var(--kf-run-warning)');
-		expect(nodeChromeBorder({ runStatus: 'cancelled' })).toBe('var(--kf-run-warning)');
-		expect(nodeChromeBorder({ runStatus: 'succeeded' })).toBe('var(--kf-run-success)');
+	// Run state is drawn by the data-run-state rules in app.css (FEAT-4bvcrb):
+	// the tile only leaves them the override, so one rule set paints the
+	// editor and the replay.
+	it('lets a run state override the border, and never names a run hue itself', () => {
+		for (const state of [{}, { selected: true }, { invalid: true }]) {
+			expect(nodeChromeBorder(state).startsWith('var(--run-border, ')).toBe(true);
+		}
+		expect(nodeChromeBorder({})).not.toContain('--kf-run-success');
+		expect(nodeChromeBorder({ selected: true })).not.toContain('--kf-run-running');
 	});
 
 	// Selection is one colour on every node (BUG-ywbvfa): the accent's
 	// line-weight step, which follows an embed host's accent. A node's own
 	// colour selected an IF node in orange, which read as a warning.
 	it('selects in --kf-selection whatever the node colour, and idles in a muted accent hue', () => {
-		expect(nodeChromeBorder({ selected: true })).toBe('var(--kf-selection)');
+		expect(nodeChromeBorder({ selected: true })).toContain('var(--kf-selection)');
 		expect(nodeChromeBorder({})).toContain('var(--node-accent)');
-		expect(nodeChromeBorder({})).not.toBe('var(--node-accent)');
+		expect(nodeChromeBorder({})).not.toContain('var(--kf-selection)');
 	});
 
-	it('elevates selected and running tiles more than the idle card shadow', () => {
+	it('elevates a selected tile, with a halo that starts outside a run ring', () => {
 		const idle = nodeChromeShadow({});
 		const selected = nodeChromeShadow({ selected: true });
-		const running = nodeChromeShadow({ runStatus: 'running' });
 		expect(selected).not.toBe(idle);
-		expect(running.length).toBeGreaterThan(idle.length);
-		expect(running).toContain('var(--kf-run-running)');
-		expect(nodeChromeShadow({ runStatus: 'failed' })).toContain('var(--kf-run-error)');
-		expect(selected).toBe('0 0 0 2px var(--kf-selection-halo), var(--kf-shadow-1)');
+		expect(selected).toBe('0 0 0 calc(2px + var(--run-ring-reach, 0px)) var(--kf-selection-halo), var(--kf-shadow-1)');
 		expect(selected).not.toContain('--node-accent');
+		expect(nodeChromeShadow({ invalid: true })).toContain('var(--kf-run-error)');
 	});
 
 	it('sizes the icon badge per silhouette', () => {

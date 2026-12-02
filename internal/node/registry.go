@@ -241,6 +241,12 @@ type WebhookDeclaration struct {
 	// Method is the fixed method for a trigger that does not offer a choice —
 	// a Telegram bot always receives POST.
 	Method string `json:"method,omitempty"`
+	// HandshakeMethod is a second fixed method, bound beside Method, for a
+	// sender that checks the endpoint with one method and delivers with
+	// another: Meta verifies a callback URL with GET and posts events to it.
+	// It is not part of the catalogue document, because the editor has nothing
+	// to show for it: the address a person copies is the same.
+	HandshakeMethod string `json:"-"`
 	// StaticPath binds a node with no path parameter at all, which is what a
 	// trigger whose route is entirely minted needs.
 	StaticPath string `json:"staticPath,omitempty"`
@@ -401,6 +407,9 @@ func (registry *Registry) register(definition Definition, source Source) error {
 	}
 	// Set here, never read from the definition.
 	definition.Source = source
+	// The picker's search terms come from the catalogue's own table, whatever
+	// registered the definition; see catalogueAliases.
+	definition = withCatalogueAliases(definition)
 
 	if source != SourceBuiltin && strings.HasPrefix(definition.Type, BuiltinPrefix) {
 		return fmt.Errorf("node type %q claims the reserved %q namespace, which only built-in nodes may use", definition.Type, BuiltinPrefix)

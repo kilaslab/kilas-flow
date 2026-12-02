@@ -44,6 +44,19 @@ export const TOKEN_PAIRS: ContrastPair[] = [
 	...CATEGORIES.map((cat) => line(`--kf-cat-${cat}`, '--kf-raised'))
 ];
 
+/**
+ * The run-state badges (FEAT-4bvcrb): a badge is a fill in its state's hue
+ * with the glyph and the item count cut out of it in the canvas colour. The
+ * count is text (≥ 4.5:1 on the fill), and the same ratio is the badge against
+ * the canvas it sits on (≥ 3:1 asked). The edge's item-count pill is muted
+ * text on the card.
+ */
+export const RUN_STATE_PAIRS: ContrastPair[] = [
+	...['running', 'success', 'warning', 'error', 'waiting', 'pinned'].map((state) => text('--kf-canvas', `--kf-run-${state}`)),
+	text('--muted-foreground', '--card'),
+	text('--muted-foreground', '--kf-canvas')
+];
+
 /** Guards the shadcn/Tailwind aliases that existing markup still uses. */
 export const ALIAS_PAIRS: ContrastPair[] = [
 	text('--foreground', '--background'),

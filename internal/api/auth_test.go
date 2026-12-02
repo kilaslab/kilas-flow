@@ -139,6 +139,7 @@ func newAuthenticatedAPIWith(t *testing.T, adjust func(*api.Deps), tenantIDs ...
 		Credentials:         credentialStore,
 		Schedules:           repository.NewScheduleStore(db.DB),
 		Variables:           repository.NewVariableStore(db.DB),
+		Overview:            repository.NewOverviewStore(db.DB),
 		ExecutionController: runtime,
 		Events:              broker,
 		EmbedIssuer:         embedIssuer,
@@ -237,6 +238,8 @@ func TestAnUnauthenticatedAPIRequestIsRefused(t *testing.T) {
 		{http.MethodGet, "/api/v1/credentials"},
 		{http.MethodGet, "/api/v1/executions"},
 		{http.MethodGet, "/api/v1/schedules"},
+		{http.MethodGet, "/api/v1/schedules/preview?cron=0+9+*+*+*"},
+		{http.MethodGet, "/api/v1/overview"},
 		{http.MethodPost, "/api/v1/embed-sessions"},
 		{http.MethodGet, "/api/v1/api-keys"},
 		{http.MethodGet, "/api/v1/auth/me"},
@@ -363,6 +366,18 @@ func TestTwoTenantsCannotReachEachOthersData(t *testing.T) {
 		if recorder := server.call(t, http.MethodGet, "/api/v1/executions/"+run.ID, globex, nil); recorder.Code != http.StatusNotFound {
 			t.Errorf("globex reading acme's execution = %d, want 404", recorder.Code)
 		}
+		// Deleting it answers exactly what deleting an id that exists nowhere
+		// answers — status and body — so the refusal confirms nothing about
+		// acme's history, and the run is still there afterwards.
+		foreign := server.call(t, http.MethodDelete, "/api/v1/executions/"+run.ID, globex, nil)
+		missing := server.call(t, http.MethodDelete, "/api/v1/executions/exec_does_not_exist", globex, nil)
+		if foreign.Code != http.StatusNotFound || missing.Code != http.StatusNotFound {
+			t.Fatalf("globex deleting acme's execution = %d, a missing one = %d; want 404 for both", foreign.Code, missing.Code)
+		}
+		if foreign.Body.String() != missing.Body.String() {
+			t.Errorf("globex deleting acme's execution answers %s, a missing id answers %s; want the same body", foreign.Body, missing.Body)
+		}
+		server.callJSON(t, http.MethodGet, "/api/v1/executions/"+run.ID, acme, nil, http.StatusOK)
 	})
 
 	t.Run("a schedule", func(t *testing.T) {
@@ -372,6 +387,29 @@ func TestTwoTenantsCannotReachEachOthersData(t *testing.T) {
 		listed := server.call(t, http.MethodGet, "/api/v1/schedules", globex, nil)
 		if strings.Contains(listed.Body.String(), scheduleID) {
 			t.Errorf("globex's schedule listing names acme's schedule: %s", listed.Body)
+		}
+	})
+
+	// The overview is nothing but counts, so the leak it could have is a
+	// number: every figure globex reads must be its own zero while acme's
+	// workflow, credential, schedule and execution are all there to count.
+	t.Run("the overview", func(t *testing.T) {
+		figures := func(key string) (workflows, schedules, credentials, executions float64, failures int) {
+			overview := server.callJSON(t, http.MethodGet, "/api/v1/overview", key, nil, http.StatusOK)
+			count := func(section, field string) float64 {
+				values, _ := overview[section].(map[string]any)
+				number, _ := values[field].(float64)
+				return number
+			}
+			runs, _ := overview["executions"].(map[string]any)
+			recent, _ := runs["recentFailures"].([]any)
+			return count("workflows", "total"), count("schedules", "total"), count("credentials", "total"), count("executions", "total"), len(recent)
+		}
+		if workflows, schedules, credentials, executions, _ := figures(acme); workflows != 1 || schedules != 1 || credentials != 1 || executions != 1 {
+			t.Fatalf("acme's overview counts %v workflows, %v schedules, %v credentials, %v executions; want 1 of each", workflows, schedules, credentials, executions)
+		}
+		if workflows, schedules, credentials, executions, failures := figures(globex); workflows+schedules+credentials+executions != 0 || failures != 0 {
+			t.Errorf("globex's overview counts %v workflows, %v schedules, %v credentials, %v executions and %d failures; want none of acme's", workflows, schedules, credentials, executions, failures)
 		}
 	})
 

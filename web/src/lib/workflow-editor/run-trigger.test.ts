@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Definition, Node as WorkflowNode } from '$lib/api/generated/models';
+import type { Definition, Document, Node as WorkflowNode } from '$lib/api/generated/models';
 
-import { executeIntent, isTriggerNode, runTriggerNodeID } from './run-trigger';
+import { executeIntent, isTriggerNode, runRequest, runTriggerNodeID } from './run-trigger';
 
 const trigger: Definition = {
 	type: 'pack.webhook',
@@ -104,5 +104,31 @@ describe('executeIntent', () => {
 		expect(executeIntent(several, definitions, ['hook'])).toEqual({ action: 'run', triggerNodeId: 'hook' });
 		const single = [node('hook', 'pack.webhook'), node('work', 'kilasflow.set')];
 		expect(executeIntent(single, definitions, ['hook'])).toEqual({ action: 'run', triggerNodeId: undefined });
+	});
+});
+
+describe('runRequest', () => {
+	it('sends no body for a plain run, and only what was named otherwise', () => {
+		expect(runRequest(undefined)).toEqual({ draft: false, body: undefined });
+		expect(runRequest({ triggerNodeId: 'hook', input: { n: 1 } })).toEqual({ draft: false, body: { triggerNodeId: 'hook', input: { n: 1 } } });
+	});
+
+	it('names the destination of a step run, and a mode only with one', () => {
+		expect(runRequest({ destinationNodeId: 'work', destinationMode: 'exclusive' })).toEqual({ draft: false, body: { destinationNodeId: 'work', destinationMode: 'exclusive' } });
+		expect(runRequest({ destinationMode: 'exclusive' })).toEqual({ draft: false, body: undefined });
+	});
+
+	it('runs the unsaved canvas as a draft, as the save body of it', () => {
+		const document = {
+			id: 'wf', schemaVersion: 1, name: 'Unsaved', nodes: [], connections: [], settings: {}, tags: [],
+			pinData: { work: [{ json: { pinned: true } }] }
+		} as unknown as Document;
+		expect(runRequest({ document, destinationNodeId: 'work' })).toEqual({
+			draft: true,
+			body: {
+				destinationNodeId: 'work',
+				document: { schemaVersion: 1, name: 'Unsaved', nodes: [], connections: [], settings: {}, tags: [], pinData: { work: [{ json: { pinned: true } }] } }
+			}
+		});
 	});
 });

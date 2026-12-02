@@ -164,6 +164,26 @@ because the session cookie otherwise carries the `__Host-` prefix that browsers
 will not accept over an insecure origin — never set that on anything reachable
 over a network.
 
+## RAG on the default install
+
+Vector search needs nothing extra. The default SQLite install keeps documents
+and their embeddings in its own database, so the Vector Store node, and an
+imported n8n workflow that uses a Simple Vector Store, insert and retrieve as
+soon as an Embeddings node is connected. Documents are scoped to a tenant and a
+collection, and they survive a restart.
+
+On SQLite a search is exact and unindexed: it compares the query with every
+vector in the collection, by cosine distance. That suits a collection of up to a
+few tens of thousands of chunks. On a developer laptop one search took about
+0.1 s over 10,000 chunks of 1,536 dimensions and about 0.4 s over 50,000, and
+the time keeps growing in step with the collection. A search also shares the
+install's single database connection with everything else the server does.
+
+PostgreSQL with pgvector is the scale path: larger collections, many searches at
+once, and the Euclidean and inner-product distances. Its indexes do not read
+every vector. Documents do not move between the two backends, so ingest again
+after switching.
+
 ## PostgreSQL instead of SQLite
 
 One command, and nothing to uncomment:

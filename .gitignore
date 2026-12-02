@@ -56,6 +56,12 @@ sdk/dist/
 sdk/.tmp/
 sdk/node_modules/
 
+# What running an SDK example leaves behind: the reference host's state file,
+# which holds each tenant's webhook secret, and npm's lockfile for a dependency
+# installed by path.
+sdk/examples/reference-host/.reference-state.json
+sdk/examples/*/package-lock.json
+
 # Regression corpus: third-party n8n and WAHA workflow fixtures, fetched by
 # scripts/corpus-sync.sh and never committed. n8n's fixtures are
 # LicenseRef-n8n-sustainable-use and the WAHA templates repository carries no

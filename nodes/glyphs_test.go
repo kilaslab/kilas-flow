@@ -31,6 +31,8 @@ var glyphVariants = map[string]string{
 	"pack.wahaTrigger":                 "pack.waha",
 	"kilasflow.rssFeedReadTrigger":     "kilasflow.rssFeedRead",
 	"kilasflow.rssFeedReadTool":        "kilasflow.rssFeedRead",
+	"kilasflow.slackTrigger":           "kilasflow.slack",
+	"kilasflow.whatsAppTrigger":        "kilasflow.whatsApp",
 	// Tool forms (tool_form.go) draw their base node's glyph.
 	"kilasflow.gmailTool":        "kilasflow.gmail",
 	"kilasflow.postgresTool":     "kilasflow.postgres",

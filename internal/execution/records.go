@@ -9,6 +9,13 @@ import (
 // Status is shared by executions and node runs.
 type Status string
 
+// DestinationInclusive and DestinationExclusive are the two ways a partial run
+// treats its destination node.
+const (
+	DestinationInclusive = "inclusive"
+	DestinationExclusive = "exclusive"
+)
+
 const (
 	StatusQueued     Status = "queued"
 	StatusRunning    Status = "running"
@@ -27,7 +34,11 @@ const (
 	// StatusPinned is a node the runner never invoked because the workflow
 	// pins its data: the pinned items were fed as its output. A success the
 	// node did not earn would hide that it never ran at all.
-	StatusPinned    Status = "pinned"
+	StatusPinned Status = "pinned"
+	// StatusReused is a node a partial run never invoked because the output it
+	// produced in an earlier run still held: that output was fed as its own.
+	// Like pinned, a success the node did not earn in this run, and marked so.
+	StatusReused    Status = "reused"
 	StatusFailed    Status = "failed"
 	StatusCancelled Status = "cancelled"
 )
@@ -73,12 +84,33 @@ type Record struct {
 	// says which. It is empty for a run that starts from every root, which is
 	// what a manual run means.
 	TriggerNodeID string `json:"triggerNodeId,omitempty"`
+	// DestinationNodeID is the node a partial manual run stops at: only that
+	// node and what it needs ran. Empty for a run of the whole graph.
+	DestinationNodeID string `json:"destinationNodeId,omitempty"`
+	// DestinationMode says whether the destination itself ran: "inclusive",
+	// or "exclusive" for a run of only the nodes before it. Empty with no
+	// destination.
+	DestinationMode string `json:"destinationMode,omitempty"`
+	// ReusedExecutionID is the earlier run whose node outputs a partial run
+	// was allowed to reuse instead of executing those nodes again. Empty when
+	// there was none to build on.
+	ReusedExecutionID string `json:"reusedExecutionId,omitempty"`
+	// Draft marks a run of a document that was never saved as a revision: the
+	// editor's unsaved canvas. WorkflowVersionID then names the revision that
+	// was the latest when the run was queued, not the document that ran.
+	Draft bool `json:"draft,omitempty"`
 	// ParentExecutionID is the run that called this one, for a sub-workflow.
 	//
 	// Empty for every other kind. It is what makes a chain of calls readable
 	// in history: without it a sub-workflow execution is an orphan that appears
 	// beside its parent with nothing saying they belong together.
-	ParentExecutionID       string          `json:"parentExecutionId,omitempty"`
+	ParentExecutionID string `json:"parentExecutionId,omitempty"`
+	// RetryOf is the execution this one retries.
+	//
+	// Empty for every run nobody asked to retry. It is an identifier and not a
+	// foreign key: deleting the original must not take its retries with it,
+	// so a retry may name a run that is no longer there.
+	RetryOf                 string          `json:"retryOf,omitempty"`
 	Input                   json.RawMessage `json:"input,omitempty"`
 	Output                  json.RawMessage `json:"output,omitempty"`
 	Error                   json.RawMessage `json:"error,omitempty"`
@@ -135,6 +167,14 @@ type NodeRun struct {
 	// live event reaches only this process's subscribers, and an execution
 	// read later, or from another process, still has to show it.
 	Console json.RawMessage `json:"console,omitempty"`
+	// AILog is the model and tool calls an AI node made while it ran: each
+	// call's messages or input, its response or output, token usage and
+	// duration, bounded in size and scrubbed of the node's resolved secrets
+	// before it reaches here (see internal/ai's CallLog).
+	//
+	// It is a column of the node run's own row, so it is tenant-scoped, read,
+	// retained, deleted and purged exactly as the run is.
+	AILog json.RawMessage `json:"aiLog,omitempty"`
 	// LeaseOwner fences trace writes to the worker claim that produced them.
 	LeaseOwner string `json:"-"`
 }

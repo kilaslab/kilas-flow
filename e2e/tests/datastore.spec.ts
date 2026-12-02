@@ -90,6 +90,44 @@ test('columns are added with the verbatim n8n types', async ({ page, server }) =
 	}
 });
 
+// FEAT-tjcr13: the audit's two inputs. "full name" used to come back as
+// `422 — datastore: invalid column name "full name", want 1-63 bytes matching
+// ^[a-zA-Z]…`, and a second "email" as "collides with email differing only in
+// case". The rule is now on screen first, and each refusal sits under Name.
+test('the Add column dialog shows the name rule and refuses a bad name under the field', async ({ page, server }) => {
+	const store = await createDatastore(server.baseURL, uniqueName('E2E Column Rules'));
+	await addColumn(server.baseURL, store.id, 'email', 'string');
+
+	await page.goto(`${server.baseURL}/datastores/${store.id}`);
+	await page.locator('#dashboard-content').getByRole('button', { name: 'Add column' }).click();
+	const dialog = page.getByRole('dialog');
+	const name = page.locator('#column-name');
+	await expect(name).toHaveAccessibleDescription('Start with a letter, then use letters, digits and underscores. Up to 63 characters, no spaces.');
+
+	const submit = dialog.getByRole('button', { name: 'Add column', exact: true });
+	for (const refusal of [
+		{ typed: 'full name', says: /^Use only letters, digits and underscores, with no spaces\./ },
+		{ typed: 'email', says: /^This table already has a column named “email”\. Choose another name\./ },
+		{ typed: 'createdAt', says: /^“createdAt” is a reserved name/ }
+	]) {
+		await name.fill(refusal.typed);
+		await submit.click();
+		await expect(name).toHaveAttribute('aria-invalid', 'true');
+		await expect(name).toHaveAccessibleDescription(refusal.says);
+		await expect(name).toBeFocused();
+		await expect(dialog).not.toContainText('422');
+		await expect(dialog).not.toContainText('^[a-zA-Z]');
+		await expect(dialog.getByRole('alert')).toHaveCount(0);
+	}
+
+	// Editing the field forgets its error; a good name then lands.
+	await name.fill('full_name');
+	await expect(name).not.toHaveAttribute('aria-invalid', 'true');
+	await expect(dialog.locator('[data-field-error]')).toHaveCount(0);
+	await submit.click();
+	await expect(page.getByText('2 user columns').first()).toBeVisible();
+});
+
 test('a workflow node writes rows and reads them with a filter', async ({ server }) => {
 	const store = await createDatastore(server.baseURL, uniqueName('E2E Node Path'));
 	await addColumn(server.baseURL, store.id, 'email', 'string');

@@ -118,6 +118,32 @@ func TestDatastoreRowsReadsAPage(t *testing.T) {
 	if meta, _ := doc["meta"].(map[string]any); meta["operation"] != "list-datastore-rows" {
 		t.Fatalf("meta.operation = %v, want list-datastore-rows", meta["operation"])
 	}
+
+	// On a terminal the rows' own columns are shown, not only the three
+	// fields every row has, and the cursor for the next page (CLI-8).
+	srv = stubAPI(t, map[string]http.HandlerFunc{
+		apiPrefix + "/datastores/ds_1/rows": jsonBody(http.StatusOK,
+			`{"items":[{"createdAt":"2026-09-20T10:00:00Z","id":1,"note":null,"qty":3,"sku":"A-1","updatedAt":"2026-09-20T10:00:00Z"},`+
+				`{"createdAt":"2026-09-20T10:05:00Z","id":2,"note":"fragile","qty":0.5,"sku":"B-2","updatedAt":"2026-09-20T10:05:00Z"}],"nextCursor":"cur_2"}`),
+	})
+	code, _, stdout, stderr = runCLI(t, Env{
+		Args:   []string{"datastore", "rows", "ds_1", "--url", srv.URL},
+		Getenv: homeEnv(t.TempDir(), nil),
+		TTY:    true,
+	})
+	if code != ExitOK {
+		t.Fatalf("exit = %d, want %d (stdout=%q stderr=%q)", code, ExitOK, stdout, stderr)
+	}
+	for _, want := range []string{
+		"id  note     qty  sku  createdAt             updatedAt",
+		"1            3    A-1  2026-09-20T10:00:00Z  2026-09-20T10:00:00Z",
+		"2   fragile  0.5  B-2  2026-09-20T10:05:00Z  2026-09-20T10:05:00Z",
+		"nextCursor: cur_2",
+	} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("the human view has no line %q:\n%s", want, stdout)
+		}
+	}
 }
 
 func TestDatastoreExportStreamsTheCSVItWasSent(t *testing.T) {

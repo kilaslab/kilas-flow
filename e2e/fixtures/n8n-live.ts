@@ -110,6 +110,7 @@ export const STUB_EXECUTED = [
 	'kilasflow.compression@1',
 	'kilasflow.html@1',
 	'kilasflow.convertToFile@1',
+	'kilasflow.editImage@1',
 	'kilasflow.dateTime@1',
 	'kilasflow.wait@1',
 	'kilasflow.executeWorkflow@1',
@@ -199,6 +200,16 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	// against fake SMTP and IMAP servers.
 	'kilasflow.emailSend@1': 'needs a live SMTP server; unit-covered in nodes/email_test.go and internal/mail',
 	'kilasflow.emailReadImap@1': 'needs a live IMAP server; unit-covered in nodes/email_test.go and internal/mail',
+	// Redis dials a Redis server through the outbound guard, which no HTTP stub
+	// can stand in for; unit-covered against an in-process server.
+	'kilasflow.redis@1': 'needs a live Redis server; unit-covered in nodes/redis_test.go and internal/redisclient',
+	// The chat-ops nodes call Slack, Discord and Meta, and their triggers accept
+	// only requests those vendors signed; no stub here stands in for either.
+	'kilasflow.slack@2': 'calls the Slack Web API; unit-covered against a stub in nodes/chatops_test.go',
+	'kilasflow.discord@2': 'calls the Discord API; unit-covered against a stub in nodes/chatops_test.go',
+	'kilasflow.whatsApp@1': 'calls the Meta Graph API; unit-covered against a stub in nodes/chatops_test.go',
+	'kilasflow.slackTrigger@1': 'accepts only a Slack-signed request; covered in internal/webhook/chatops_trigger_test.go',
+	'kilasflow.whatsAppTrigger@1': 'accepts only a Meta-signed delivery; covered in internal/webhook/chatops_trigger_test.go',
 	// The host-event trigger starts from an event a host publishes through the
 	// tenant-authenticated events API, not from anything a workflow-shaped run
 	// can feed it. Covered where that surface lives: the fan-out and item

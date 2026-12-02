@@ -35,7 +35,7 @@ const contractPagePath = "docs/src/content/docs/reference/api-contract.md"
 // contractRowCount is how many operations the page promises. It is asserted
 // rather than derived: a parser that silently matches nothing would otherwise
 // make the walk pass by walking no rows at all.
-const contractRowCount = 60
+const contractRowCount = 66
 
 // Synthetic path parameters, so every row resolves. A placeholder the row does
 // not carry is ignored; an id that names no existing resource still proves the
@@ -318,7 +318,12 @@ func TestAPIEscapeHatchWalksTheContract(t *testing.T) {
 			// A real request for the rows that change nothing and need no
 			// parameter: these are the ones whose success or failure is a fact
 			// about the server rather than about the request shape.
-			if row.Method == http.MethodGet && !strings.Contains(row.Path, "{") {
+			//
+			// preview-schedule is the one such GET that does need something: a
+			// cron expression to read, as a required query parameter. Called
+			// bare it is refused as a usage error, by the operation, which the
+			// checks above have already established.
+			if row.Method == http.MethodGet && !strings.Contains(row.Path, "{") && row.ID != "preview-schedule" {
 				if code == ExitUsage {
 					t.Errorf("exit = %d for a GET row with no path parameter", code)
 				}

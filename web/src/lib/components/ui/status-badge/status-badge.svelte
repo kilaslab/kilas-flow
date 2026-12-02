@@ -25,7 +25,7 @@
 
 <span
 	class={cn(
-		'inline-flex items-center gap-1 rounded-full border px-2 py-0 text-(--kf-text-2xs) font-medium',
+		'inline-flex items-center gap-1 rounded-full border px-2 py-0 text-(length:--kf-text-2xs) font-medium',
 		statusTone(status),
 		className
 	)}

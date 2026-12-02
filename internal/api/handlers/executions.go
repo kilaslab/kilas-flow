@@ -15,6 +15,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/sse"
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
+	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
@@ -196,6 +197,10 @@ type Executions struct {
 	// credentials reads the scope of each credential a confined caller's
 	// retried revision attaches.
 	credentials repository.CredentialRepository
+	// rateLimiter spends a retry from the tenant's run allowance: a retry
+	// queues a run, and a caller refused by `run` must not find a second door
+	// here. Nil leaves retries unbounded, as it leaves runs.
+	rateLimiter RateLimiter
 	// api is the surface this handler registered on, kept so an operation
 	// middleware can write the same RFC 9457 problem body every other
 	// endpoint does. huma hands the API to Register and to nothing else, and a
@@ -217,8 +222,14 @@ type listExecutionsInput struct {
 	WorkflowID string   `query:"workflowId" doc:"Only list executions of this workflow"`
 	Status     []string `query:"status" doc:"Only list executions in these statuses"`
 	Trigger    string   `query:"trigger" doc:"Only list executions started by this trigger"`
-	Limit      int      `query:"limit" minimum:"1" maximum:"100" doc:"Maximum executions to return (default 25)"`
-	Cursor     string   `query:"cursor" doc:"Opaque cursor from a previous listing's nextCursor"`
+	// The two bounds are half-open — from the first, up to but not including
+	// the second — so consecutive ranges neither overlap nor leave a gap, and
+	// a caller filtering by calendar day sends that day's start and the next
+	// day's start in its own time zone.
+	StartedAfter  time.Time `query:"startedAfter" doc:"Only list executions that started at or after this RFC 3339 time"`
+	StartedBefore time.Time `query:"startedBefore" doc:"Only list executions that started before this RFC 3339 time"`
+	Limit         int       `query:"limit" minimum:"1" maximum:"100" doc:"Maximum executions to return (default 25)"`
+	Cursor        string    `query:"cursor" doc:"Opaque cursor from a previous listing's nextCursor"`
 }
 
 type executionListOutput struct {
@@ -236,6 +247,7 @@ type ExecutionSummary struct {
 	Trigger           execution.Trigger `json:"trigger"`
 	TriggerNodeID     string            `json:"triggerNodeId,omitempty" doc:"The trigger node this run started from, when one workflow declares several"`
 	ParentExecutionID string            `json:"parentExecutionId,omitempty" doc:"The execution that called this one, for a sub-workflow run"`
+	RetryOf           string            `json:"retryOf,omitempty" doc:"The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists."`
 	StartedAt         time.Time         `json:"startedAt"`
 	FinishedAt        *time.Time        `json:"finishedAt,omitempty"`
 	DurationMs        *int64            `json:"durationMs,omitempty" doc:"Wall-clock duration in milliseconds, once the execution has finished"`
@@ -276,15 +288,33 @@ func (handler *Executions) Register(api huma.API) {
 		Summary: "Get a workflow execution", Description: "Returns durable execution state and its ordered node-run trace.", Tags: []string{"Executions"},
 	}, handler.Get)
 	huma.Register(api, huma.Operation{
+		OperationID: "get-execution-document", Method: http.MethodGet, Path: "/executions/{id}/document",
+		Summary:     "Get the workflow document an execution ran",
+		Description: "Returns the document the execution ran: the revision workflowVersionId names, or, for a run of an unsaved draft (draft: true), the draft itself, which no revision holds.",
+		Tags:        []string{"Executions"},
+	}, handler.Document)
+	huma.Register(api, huma.Operation{
 		OperationID: "cancel-execution", Method: http.MethodPost, Path: "/executions/{id}/cancel", DefaultStatus: http.StatusAccepted,
 		Summary: "Cancel a workflow execution", Description: "Requests cancellation of queued or running work.", Tags: []string{"Executions"},
 	}, handler.Cancel)
 	huma.Register(api, huma.Operation{
+		OperationID: "delete-execution", Method: http.MethodDelete, Path: "/executions/{id}", DefaultStatus: http.StatusNoContent,
+		Summary: "Delete a finished execution",
+		Description: "Permanently removes one execution with its node-run trace and the binary payloads it stored. " +
+			"An execution that is still queued, running, being cancelled or waiting is refused with 409: cancel it " +
+			"first. Only the tenant's own authority may delete — an embed session and a scoped API key are refused. " +
+			"A retry of the deleted execution keeps naming it in retryOf.",
+		Tags: []string{"Executions"},
+	}, handler.Delete)
+	huma.Register(api, huma.Operation{
 		OperationID: "retry-execution", Method: http.MethodPost, Path: "/executions/{id}/retry", DefaultStatus: http.StatusCreated,
 		Summary: "Retry a finished execution",
 		Description: "Starts a new execution from a finished one's workflow, revision and input — the revision that ran, " +
-			"not the workflow's newest — under the trigger the original ran under, so a retried webhook run is a webhook " +
-			"run again; a retried sub-workflow run has no caller, so it runs as a manual one. An execution that is still " +
+			"not the workflow's newest, unless useCurrentRevision asks for the newest — under the trigger the original " +
+			"ran under, so a retried webhook run is a webhook " +
+			"run again; a retried sub-workflow run has no caller, so it runs as a manual one. The new execution names " +
+			"the one it retries in retryOf. A retry is held to everything a run is: the run scope, the caller's own " +
+			"workflow, the tenant's run rate limit, and the node catalogue as it stands now. An execution that is still " +
 			"queued or running is refused with 409, and so is one " +
 			"waiting on an approval: retrying it would run the same input beside itself.",
 		Tags: []string{"Executions"},
@@ -650,7 +680,21 @@ func (handler *Executions) List(ctx context.Context, input *listExecutionsInput)
 	if handler.history == nil {
 		return nil, huma.Error503ServiceUnavailable("execution history unavailable")
 	}
-	filter := repository.ExecutionFilter{WorkflowID: input.WorkflowID, Limit: input.Limit, Cursor: input.Cursor}
+	filter := repository.ExecutionFilter{
+		WorkflowID: input.WorkflowID, Limit: input.Limit, Cursor: input.Cursor,
+		StartedAfter: input.StartedAfter, StartedBefore: input.StartedBefore,
+	}
+	// A range that ends before it starts matches nothing by construction, and
+	// an empty page would read as "no runs that day" rather than as a mistake.
+	if !filter.StartedAfter.IsZero() && !filter.StartedBefore.IsZero() && !filter.StartedBefore.After(filter.StartedAfter) {
+		// Located the way huma locates its own query failures; fieldProblem
+		// is for body fields.
+		const detail = "startedBefore must be later than startedAfter"
+		return nil, &huma.ErrorModel{
+			Status: http.StatusUnprocessableEntity, Title: http.StatusText(http.StatusUnprocessableEntity), Detail: detail,
+			Errors: []*huma.ErrorDetail{{Message: detail, Location: "query.startedBefore"}},
+		}
+	}
 	for _, status := range input.Status {
 		parsed, ok := parseExecutionStatus(status)
 		if !ok {
@@ -710,7 +754,13 @@ func parseExecutionTrigger(value string) (execution.Trigger, bool) {
 // against the record. Without it, a session scoped to one workflow could read
 // every execution in the tenant by guessing or enumerating IDs.
 //
-// A request with no embed session is the internal dashboard and is unaffected.
+// A scoped API key bound to one workflow is held to the same rule. The routing
+// gate narrows its listing to that workflow and refuses it every other
+// workflow's routes, so without this an execution id was the one address that
+// let it read, cancel or retry a run of a workflow it was never given.
+//
+// A request with neither is the internal dashboard, or the tenant's own key,
+// and is unaffected.
 //
 // A sub-workflow execution belongs to a *different* workflow, so the plain
 // comparison would hide it — leaving an embedded editor showing a parent that
@@ -719,11 +769,8 @@ func parseExecutionTrigger(value string) (execution.Trigger, bool) {
 // the session started that chain, and a chain a user can start but not inspect
 // is worse than one they can read.
 func (handler *Executions) ownsExecution(ctx context.Context, record execution.Record) error {
-	session, embedded := middleware.EmbedSessionFrom(ctx)
-	if !embedded {
-		return nil
-	}
-	if session.WorkflowID == record.WorkflowID {
+	bound, confined := boundWorkflow(ctx)
+	if !confined || bound == record.WorkflowID {
 		return nil
 	}
 	// Only a sub-workflow run has anywhere else to look.
@@ -731,7 +778,7 @@ func (handler *Executions) ownsExecution(ctx context.Context, record execution.R
 		ancestors, err := handler.history.Ancestry(ctx, handler.tenants.Resolve(ctx), record.ID)
 		if err == nil {
 			for _, ancestor := range ancestors {
-				if ancestor.WorkflowID == session.WorkflowID {
+				if ancestor.WorkflowID == bound {
 					return nil
 				}
 			}
@@ -740,6 +787,19 @@ func (handler *Executions) ownsExecution(ctx context.Context, record execution.R
 	// 404 rather than 403: an embed session has no business learning that
 	// another workflow's execution exists.
 	return huma.Error404NotFound("execution not found")
+}
+
+// boundWorkflow reports the one workflow the caller is held to, and whether it
+// is held to one at all: an embed session always is, a scoped API key only
+// when it was minted for a single workflow.
+func boundWorkflow(ctx context.Context) (string, bool) {
+	if session, embedded := middleware.EmbedSessionFrom(ctx); embedded {
+		return session.WorkflowID, true
+	}
+	if principal, found := auth.PrincipalFrom(ctx); found && principal.Kind == auth.KindAPIKey && principal.Scoped() && principal.WorkflowID != "" {
+		return principal.WorkflowID, true
+	}
+	return "", false
 }
 
 // waitingLinker is the optional controller half that says how a waiting
@@ -782,21 +842,74 @@ func (handler *Executions) Get(ctx context.Context, input *executionPathInput) (
 	return &executionOutput{Body: resource}, nil
 }
 
+// ExecutionDocumentResource is the workflow document one execution ran.
+type ExecutionDocumentResource struct {
+	Document workflow.Document `json:"document" doc:"The document the execution ran"`
+	Draft    bool              `json:"draft" doc:"True when the document is an unsaved draft the run was queued with, rather than a saved revision"`
+}
+
+type executionDocumentOutput struct {
+	Body ExecutionDocumentResource
+}
+
+// Document returns the workflow document an execution ran.
+//
+// It exists for the run of an unsaved draft, whose graph is in no revision:
+// without it an inspector would draw the revision recorded beside the run,
+// which is a different graph. It answers for every execution, so a reader
+// need not branch on which kind it has. The same ownership check as the
+// execution itself, because the document is part of it.
+func (handler *Executions) Document(ctx context.Context, input *executionPathInput) (*executionDocumentOutput, error) {
+	if handler.controller == nil {
+		return nil, huma.Error503ServiceUnavailable("execution runtime unavailable")
+	}
+	tenant := handler.tenants.Resolve(ctx)
+	record, err := handler.controller.Get(ctx, tenant, input.ID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, huma.Error404NotFound("execution not found")
+	}
+	if err != nil {
+		return nil, serverProblem(ctx, "execution lookup failed", err)
+	}
+	if err := handler.ownsExecution(ctx, record); err != nil {
+		return nil, err
+	}
+	document, err := handler.documentRan(ctx, tenant, record)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, huma.Error404NotFound("the document this execution ran no longer exists")
+	}
+	if err != nil {
+		return nil, serverProblem(ctx, "execution document lookup failed", err)
+	}
+	return &executionDocumentOutput{Body: ExecutionDocumentResource{Document: document, Draft: record.Draft}}, nil
+}
+
 // Cancel persists a cancellation request and interrupts a local worker when
 // that worker owns the execution.
 func (handler *Executions) Cancel(ctx context.Context, input *executionPathInput) (*executionRequestOutput, error) {
 	if handler.controller == nil {
 		return nil, huma.Error503ServiceUnavailable("execution runtime unavailable")
 	}
-	record, err := handler.controller.Cancel(ctx, handler.tenants.Resolve(ctx), input.ID)
+	tenant := handler.tenants.Resolve(ctx)
+	// Ownership is settled on a read before anything is cancelled. Checked
+	// afterwards, as it was, a caller held to one workflow stopped another
+	// workflow's run and was only then told the run did not exist.
+	current, err := handler.controller.Get(ctx, tenant, input.ID)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, huma.Error404NotFound("execution not found")
 	}
 	if err != nil {
 		return nil, serverProblem(ctx, "execution cancellation failed", err)
 	}
-	if err := handler.ownsExecution(ctx, record); err != nil {
+	if err := handler.ownsExecution(ctx, current); err != nil {
 		return nil, err
+	}
+	record, err := handler.controller.Cancel(ctx, tenant, input.ID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, huma.Error404NotFound("execution not found")
+	}
+	if err != nil {
+		return nil, serverProblem(ctx, "execution cancellation failed", err)
 	}
 	return &executionRequestOutput{Status: http.StatusAccepted, Body: executionRequestResource(record)}, nil
 }

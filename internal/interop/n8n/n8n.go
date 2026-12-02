@@ -424,6 +424,11 @@ var mappings = []mapping{
 		exportTypeVersion: 1.1, toKilas: convertToFileToKilas, toN8N: convertToFileToN8N,
 		refuseKilas: refuseUnsupportedConvertToFile,
 	},
+	{
+		n8nType: "n8n-nodes-base.editImage", kilasType: EditImageNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: editImageToKilas, toN8N: editImageToN8N,
+		refuseKilas: refuseUnsupportedEditImage,
+	},
 	// The legacy Spreadsheet File node is two native nodes: reading is Extract
 	// From File and writing is Convert to File, picked from the node's own
 	// operation. The advertised pair names the writing half; importOnly,
@@ -432,6 +437,14 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.spreadsheetFile", kilasType: ConvertToFileNodeType, kilasVersion: workflow.V(1),
 		kilasTypeFor: spreadsheetFileKilasType, toKilas: spreadsheetFileToKilas,
 		refuseKilas: refuseUnsupportedSpreadsheetFile, importOnly: true,
+	},
+	// The legacy Move Binary Data node is the same split by direction: a file
+	// read into a JSON field is Extract From File, and JSON written to a file
+	// is Convert to File. The advertised pair names the default direction.
+	{
+		n8nType: "n8n-nodes-base.moveBinaryData", kilasType: ExtractFromFileNodeType, kilasVersion: workflow.V(1),
+		kilasTypeFor: moveBinaryDataKilasType, toKilas: moveBinaryDataToKilas,
+		refuseKilas: refuseUnsupportedMoveBinaryData, importOnly: true,
 	},
 	// The Item Lists node: one selector, six operations, each a native node.
 	// kilasTypeFor picks the target from the selector the way it does for the
@@ -642,6 +655,17 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-langchain.toolVectorStore", kilasType: VectorStoreToolNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: toolVectorStoreToKilas, toN8N: toolVectorStoreToN8N,
 	},
+	// n8n's Simple Vector Store, onto this server's own store. The version
+	// written on export is the last one whose memory key is a plain string.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.vectorStoreInMemory", kilasType: VectorStoreNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, toKilas: vectorStoreInMemoryToKilas, toN8N: vectorStoreToN8N,
+		refuseKilas: refuseInMemoryUpdateMode,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.embeddingsOllama", kilasType: EmbeddingsNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, importOnly: true, toKilas: embeddingsOllamaToKilas,
+	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.documentDefaultDataLoader", kilasType: DocumentLoaderNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.1, toKilas: packToKilas, toN8N: packToN8N,
@@ -701,6 +725,49 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.emailReadImap", kilasType: EmailReadImapNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 2.2, publishedVersions: []float64{1, 2, 2.1, 2.2},
 		toKilas: emailReadImapToKilas, toN8N: emailReadImapToN8N,
+	},
+	// Redis. The node reads n8n's own operations and parameter keys, and an
+	// export leaves a parameter out when it is at its default, which the node
+	// reads the same way, so the parameters cross as they are. n8n publishes
+	// one version of it.
+	{
+		n8nType: "n8n-nodes-base.redis", kilasType: RedisNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: packToKilas, toN8N: packToN8N,
+	},
+	// The chat-ops nodes (FEAT-wzfz3d). The native nodes read n8n's own
+	// parameter names, so the translators carry the parameters across as they
+	// are and only write down the defaults an export leaves out. What a native
+	// node does not implement never reaches it: a resource, an operation or an
+	// option outside its list makes the source node arrive as the unsupported
+	// placeholder, with the reason naming it, because a chat message sent
+	// differently from how it was written (publicly instead of to one person,
+	// without its attachment) is worse than one that is not sent.
+	{
+		n8nType: "n8n-nodes-base.slack", kilasType: SlackNodeType, kilasVersion: workflow.V(2),
+		// The version-2 implementation's versions. Version 1 has another
+		// parameter shape and is refused below.
+		exportTypeVersion: 2.3, publishedVersions: []float64{2, 2.1, 2.2, 2.3, 2.4, 2.5},
+		toKilas: slackToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedSlack,
+	},
+	{
+		n8nType: "n8n-nodes-base.slackTrigger", kilasType: SlackTriggerNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: slackTriggerToKilas, toN8N: packToN8N,
+	},
+	{
+		n8nType: "n8n-nodes-base.discord", kilasType: DiscordNodeType, kilasVersion: workflow.V(2),
+		exportTypeVersion: 2, publishedVersions: []float64{2},
+		toKilas: discordToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedDiscord,
+	},
+	{
+		n8nType: "n8n-nodes-base.whatsApp", kilasType: WhatsAppNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1, 1.1},
+		toKilas: whatsAppToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedWhatsApp,
+	},
+	{
+		n8nType: "n8n-nodes-base.whatsAppTrigger", kilasType: WhatsAppTriggerNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: whatsAppTriggerToKilas, toN8N: packToN8N,
 	},
 	// The RSS pair. Both nodes carry n8n's own keys, so the translators are
 	// thin; the read node's agent-tool form arrives through toolVariants,
@@ -880,6 +947,7 @@ const ChatTriggerNodeType = "kilasflow.chatTrigger"
 
 const (
 	EmbeddingsNodeType          = "kilasflow.embeddings"
+	VectorStoreNodeType         = "kilasflow.vectorStore"
 	VectorStorePGVectorNodeType = "kilasflow.vectorStorePGVector"
 	DocumentLoaderNodeType      = "kilasflow.documentLoader"
 	TextSplitterNodeType        = "kilasflow.textSplitter"
@@ -896,6 +964,8 @@ const (
 const (
 	EmailSendNodeType     = "kilasflow.emailSend"
 	EmailReadImapNodeType = "kilasflow.emailReadImap"
+
+	RedisNodeType = "kilasflow.redis"
 
 	RssFeedReadNodeType        = "kilasflow.rssFeedRead"
 	RssFeedReadTriggerNodeType = "kilasflow.rssFeedReadTrigger"
@@ -1204,7 +1274,6 @@ func unmappedReason(nodeType string) string {
 // node genuinely does belong here — a hint that names a node that cannot do
 // the job would send the author somewhere worse than the honest absence.
 var replacementHints = map[string]string{
-	"n8n-nodes-base.moveBinaryData": "The closest native nodes are Extract From File (kilasflow.extractFromFile), which reads a file in workflow binary data into JSON, and Convert to File (kilasflow.convertToFile), which writes JSON or text to a file in binary data.",
 	"n8n-nodes-base.readBinaryFile": "The closest native node is Extract From File (kilasflow.extractFromFile), which parses every format this node read once the bytes are in the workflow; the path-reading half needs an HTTP Request node beside it.",
 	// The plural form of Read Binary File: the same node over a list of paths,
 	// and the same answer. (The disk is the part with no equivalent: see
@@ -1733,8 +1802,8 @@ func withDefaultExportSeverity(issues []ExportIssue) []ExportIssue {
 // not — `settings` and `meta` were read into the struct and then discarded
 // without a word, and `staticData` was not even a field. `pinData` left this
 // list when the document grew a pinData of its own: it is carried by
-// importPinData, and a run feeds a pinned node's items as its output instead
-// of executing the node.
+// importPinData, and a manual run feeds a pinned node's items as its output
+// instead of executing the node.
 // importSettings carries the workflow settings this product understands: the
 // timezone, the workflow's own run budget, and the error workflow.
 //

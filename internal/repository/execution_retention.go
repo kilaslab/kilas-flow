@@ -143,38 +143,23 @@ func (store *GORMExecutionStore) expiredExecutions(ctx context.Context, cutoff t
 	return candidates, nil
 }
 
-// deleteExecutions removes one batch and its node runs in a single transaction.
+// deleteExecutions removes one batch with everything its executions own.
+//
+// The rows go through deleteExecutionRows, the removal a caller's own delete
+// uses, under this sweep's guard: the age and status predicates are repeated
+// rather than trusting the ids the read returned. Another KilasFlow process may
+// be sweeping the same database and a row may already be gone; more to the
+// point, re-stating them is what makes the delete, read on its own, unable to
+// remove a run that is queued, on a worker, or being cancelled.
 func (store *GORMExecutionStore) deleteExecutions(ctx context.Context, cutoff time.Time, candidates []expiredExecution) (int, error) {
 	ids := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
 		ids = append(ids, candidate.ID)
 	}
-
-	var removed int64
-	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// Node runs first. execution_node_runs' foreign key to executions is
-		// declared ON DELETE RESTRICT, so deleting an execution that still has
-		// a trace fails the whole statement rather than cascading.
-		if err := tx.Where("execution_id IN ?", ids).Delete(&executionNodeRunModel{}).Error; err != nil {
-			return fmt.Errorf("prune execution node runs: %w", err)
-		}
-		// The age and status predicates are repeated rather than trusting the
-		// ids the read returned. Another KilasFlow process may be sweeping the
-		// same database and a row may already be gone; more to the point,
-		// re-stating them is what makes this statement, read on its own, unable
-		// to delete a run that is queued, on a worker, or being cancelled.
-		result := tx.Where(
-			"id IN ? AND finished_at IS NOT NULL AND finished_at < ? AND status NOT IN ?",
-			ids, cutoff, activeExecutionStatuses,
-		).Delete(&executionModel{})
-		if result.Error != nil {
-			return fmt.Errorf("prune executions: %w", result.Error)
-		}
-		removed = result.RowsAffected
-		return nil
+	return store.deleteExecutionRows(ctx, ids, func(query *gorm.DB) *gorm.DB {
+		return query.Where(
+			"finished_at IS NOT NULL AND finished_at < ? AND status NOT IN ?",
+			cutoff, activeExecutionStatuses,
+		)
 	})
-	if err != nil {
-		return 0, err
-	}
-	return int(removed), nil
 }

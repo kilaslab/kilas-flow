@@ -26,7 +26,7 @@ on a workflow session: mint with a workflow scope`.
 | --- | --- | --- |
 | Workflow | `workflow:read` | Load the workflow, its versions and its executions, the node catalogue and the credential picker. |
 | Workflow | `workflow:write` | Save drafts and restore a revision. Carries `workflow:read`. |
-| Workflow | `workflow:run` | Run the workflow and retry an execution. Carries `workflow:read`. |
+| Workflow | `workflow:run` | Run the workflow and retry an execution. Carries `workflow:read`. Running unsaved edits (the toolbar's Execute on a changed canvas) also needs `workflow:write`, and the draft passes the same confinement check as a save. |
 | Workflow | `workflow:publish` | Pin a named revision as the version production traffic runs. Carries `workflow:read`. |
 | Workflow | `workflow:activate` | Activate and deactivate. Carries `workflow:read`. |
 | Datastore | `datastore:read` | Read the datastore's definition and rows, including the CSV export. |

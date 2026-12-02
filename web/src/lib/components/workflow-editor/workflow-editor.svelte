@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { WorkflowResource, WorkflowVersionSummaryResource } from '$lib/api/generated/models';
+	import type { Document, WorkflowResource, WorkflowVersionSummaryResource } from '$lib/api/generated/models';
 	import type { ExecutionEvent } from '$lib/workflow-editor/event-stream.svelte';
 
 	/**
@@ -20,6 +20,18 @@
 		triggerNodeId?: string;
 		/** Item the named trigger emits. The Chat panel sends `{action, sessionId, chatInput}`. */
 		input?: unknown;
+		/**
+		 * Run only up to this node ("Execute step"): the server runs it and what
+		 * it needs, and feeds what still holds from the workflow's last run.
+		 */
+		destinationNodeId?: string;
+		/** `exclusive` runs only the nodes before the destination ("Execute previous nodes"). */
+		destinationMode?: 'inclusive' | 'exclusive';
+		/**
+		 * The canvas with its unsaved edits, set when there are any. The host
+		 * runs it as a draft: executed as it is, with no revision created.
+		 */
+		document?: Document;
 		/**
 		 * Live events of the queued run, for a host that can stream them. The
 		 * Chat panel uses them to show the reply being written and the tools
@@ -68,7 +80,7 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import X from '@lucide/svelte/icons/x';
 
-	import type { CredentialResource, Definition, Document, ExecutionResource, ImportIssue, Node as WorkflowNode, WorkflowDocumentInput } from '$lib/api/generated/models';
+	import type { CredentialResource, Definition, ExecutionResource, ImportIssue, Item, Node as WorkflowNode, WorkflowDocumentInput } from '$lib/api/generated/models';
 	import * as m from '$lib/paraglide/messages.js';
 	import type { ActivationNoticeView } from '$lib/workflow-editor/activation';
 	import { setCanvasActions } from '$lib/workflow-editor/canvas-actions';
@@ -78,16 +90,19 @@
 		documentFromCanvas,
 		documentFromFlow,
 		duplicateNodes,
+		freeOffset,
 		nextNodePosition,
 		BRANCH_COLUMN,
 		COLUMN,
+		pinnedNames,
 		positionAfter,
 		positionBelow,
+		positionFree,
 		reconcileCanvas,
 		renameNode,
 		resolveDefinition,
 		toggleNodesDisabled,
-		toggleNodesPinned,
+		setPinnedData,
 		toWorkflowInput,
 		uniqueNodeName,
 		updateNodeCredential,
@@ -117,12 +132,24 @@
 	import { isAnnotation } from '$lib/workflow-editor/node-visual';
 	import { chatHasMemory, chatTriggerIn, type ChatSendPayload } from '$lib/workflow-editor/chat';
 	import { executeIntent } from '$lib/workflow-editor/run-trigger';
-	import { canConnect, connectionForPickedNode, connectionFromCanvas, describeConnections, resolvedPorts, staleConnections } from '$lib/workflow-editor/ports';
+	import { canConnect, connectionForPickedNode, connectionFromCanvas, describeConnections, removeNodesReconnecting, resolvedPorts, staleConnections } from '$lib/workflow-editor/ports';
 	import { createPortSettler } from '$lib/workflow-editor/port-settle';
 	import type { CanvasShortcut } from '$lib/workflow-editor/shortcuts';
 	import type { CanvasValidationIssue } from '$lib/workflow-editor/validation';
+	import { runOverlayViews } from '$lib/workflow-editor/event-stream.svelte';
+	import { nodeRunsByNode, preferredNodeRun } from '$lib/workflow-editor/execution';
+	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '$lib/workflow-editor/ai-log.svelte';
+	import { pinnableOutput, pinnedDataLimitLabel } from '$lib/workflow-editor/pinned-data';
+	import { createRunOverlay, setRunOverlay, syncRunViews } from '$lib/workflow-editor/run-overlay.svelte';
+	import { toast } from 'svelte-sonner';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
+	import { Toaster } from '$lib/components/ui/sonner';
 
 	import ActivationNotices from './activation-notices.svelte';
+	import AiCallBrowser from './ai-call-browser.svelte';
+	import AiLogsPanel from './ai-logs-panel.svelte';
 	import CanvasChatPanel from './canvas-chat-panel.svelte';
 	import EditorControls from './editor-controls.svelte';
 	import CanvasBridge, { type CanvasFlow } from './canvas-bridge.svelte';
@@ -130,8 +157,12 @@
 	import CanvasNode from './canvas-node.svelte';
 	import NodeContextMenu from './node-context-menu.svelte';
 	import NodePicker from './node-picker.svelte';
+	import NodeRunData from './node-run-data.svelte';
 	import PropertiesPanel from './properties-panel.svelte';
+	import RunIssuesToast from './run-issues-toast.svelte';
+	import RunSelector from './run-selector.svelte';
 	import VersionPanel from './version-panel.svelte';
+	import PinnedDataDialog from './pinned-data-dialog.svelte';
 	import WorkflowSettingsDialog from './workflow-settings-dialog.svelte';
 	import WorkflowTitle from './workflow-title.svelte';
 	import { applySettingsForm, readSettingsForm, renameWorkflow, type RenameProblem, type SettingsProblem, type WorkflowSettingsForm } from '$lib/workflow-editor/workflow-settings';
@@ -241,8 +272,8 @@
 	const ZOOM_KEYS = ['Meta', 'Control'];
 	/** ⌘ on a Mac, Ctrl everywhere else, in the shortcut overlay. */
 	const macKeys = isMacPlatform(globalThis.navigator);
-	// Registered under the built-in names so the replay canvas, which uses the
-	// same projection and registers nothing, keeps rendering plain edges.
+	// Registered under the built-in names, which is what the projection gives
+	// its edges; the replay canvas registers the same component.
 	// Typed as the library's own edge map: the component receives the built-in
 	// edge props plus `data`, which the canvas edge ignores.
 	const edgeTypes = { smoothstep: CanvasEdge, default: CanvasEdge } as unknown as EdgeTypes;
@@ -436,26 +467,33 @@
 			: null
 	);
 	const showInspector = $derived(!narrow.current && Boolean(selectedNode && selectedDefinition));
+	// The node whose pinned data is being edited, and what the editor opens on.
+	let pinEditor = $state<{ nodeID: string; name: string; items: Item[]; pinned: boolean; note: string | null } | null>(null);
 	// A surface that owns the keyboard while it is open. The canvas shortcuts
 	// must not act behind a dialog, and on a narrow screen the inspector *is* a
 	// modal.
-	const overlayOpen = $derived(shortcutsOpen || settingsOpen || pickerOpen || historyOpen || nodeMenu !== null || (narrow.current && propertyPanelOpen));
+	const overlayOpen = $derived(shortcutsOpen || settingsOpen || pickerOpen || historyOpen || pinEditor !== null || nodeMenu !== null || (narrow.current && propertyPanelOpen));
+
+	// Whether a step can be run from a node now. A locked canvas can still run:
+	// a read-only session with the run scope executes the saved revision.
+	const canRunStep = $derived(!hideRun && !running && !previewing);
 
 	// What the open context menu acts on: the whole selection when the node it
 	// was asked on is part of it (the editor selects the node first when not),
 	// read from the displayed document so a label never lags the canvas.
 	const nodeMenuTargets = $derived.by(() => {
 		if (!nodeMenu) return [];
+		const pinned = pinnedNames(displayed);
 		const targets = [];
 		for (const id of menuTargetIDs(selectedNodeIDs, nodeMenu.nodeID)) {
 			const node = (displayed.nodes ?? []).find((candidate) => candidate.id === id);
 			if (!node) continue;
 			const definition = resolveDefinition(node.type, node.typeVersion, definitions);
-			targets.push({ id, annotation: Boolean(definition && isAnnotation(definition)), disabled: Boolean(node.disabled) });
+			targets.push({ id, annotation: Boolean(definition && isAnnotation(definition)), disabled: Boolean(node.disabled), pinned: pinned.has(node.name) });
 		}
 		return targets;
 	});
-	const nodeMenuEntries = $derived(nodeMenuItems(nodeMenuTargets, locked));
+	const nodeMenuEntries = $derived(nodeMenuItems(nodeMenuTargets, locked, canRunStep));
 	// A menu with nothing left to offer (its node was removed, or the canvas
 	// locked under it) is not rendered, and must not stay "open": it would keep
 	// every canvas shortcut switched off behind an invisible overlay.
@@ -478,6 +516,10 @@
 			const node = (draft.nodes ?? []).find((candidate) => candidate.id === nodeID);
 			if (node) replaceDraft(setNodeDisabled(draft, nodeID, !node.disabled));
 		},
+		canRun: () => canRunStep,
+		runStep: (nodeID) => void runStep(nodeID, 'inclusive'),
+		togglePinned: (nodeID) => togglePinned([nodeID]),
+		editPinned: (nodeID) => openPinEditor(nodeID),
 		resize: (nodeID, width, height) => {
 			if (locked) return;
 			replaceDraft(updateNodeSize(draft, nodeID, width, height));
@@ -623,6 +665,22 @@
 		pickerOpen = true;
 	}
 
+	/**
+	 * Tab, N and the toolbar's Add step. With exactly one step selected the
+	 * new node continues it: wired to its first main output and placed after
+	 * it, which is how a chain is built from the keyboard. With nothing to
+	 * continue from (no selection, several nodes, a sticky note, a sub-node
+	 * with no main output) the picker offers every node and the choice lands
+	 * in a free spot.
+	 */
+	function openPickerForSelection() {
+		const node = selectedNodeIDs.length === 1 ? (draft.nodes ?? []).find((candidate) => candidate.id === selectedNodeIDs[0]) : undefined;
+		const definition = node ? resolveDefinition(node.type, node.typeVersion, definitions) : null;
+		const output = node && definition ? resolvedPorts(node, definition).outputs.find((port) => port.kind === 'main') : undefined;
+		if (node && output) openPickerFrom(node.id, output.name, null);
+		else openPicker(false);
+	}
+
 	function openPickerFrom(nodeID: string, port: string, kind: string | null) {
 		if (locked) return;
 		pendingSource = { nodeID, port };
@@ -697,7 +755,7 @@
 								// the right of the tile; the ordinary column lands inside them.
 								hasLabelledOutputs(source, definitions) ? BRANCH_COLUMN : COLUMN
 							)
-						: viewportPlacement(existing.length),
+						: viewportPlacement(existing, isAnnotation(definition)),
 			undefined,
 			existing.map((candidate) => candidate.name)
 		);
@@ -733,6 +791,11 @@
 		pendingKind = null;
 		pendingSplice = null;
 		pendingPosition = null;
+		// The canvas still holds the node the step was added from as selected,
+		// and reports it once more after this write. Announcing the new
+		// selection first is what stops that stale report taking it back, which
+		// left the inspector on the source node (UXE-6).
+		selectFromEditor([node.id]);
 		selectedNodeIDs = [node.id];
 		selectedNodeID = node.id;
 		selectedEdgeIDs = [];
@@ -741,9 +804,12 @@
 		// The inspector for the new node is the natural next stop, and on a wide
 		// screen nothing else moves focus there.
 		restoreFocus(inspectorRegion);
-		// Pan only when the node did not land in front of the user: a step placed
-		// by hand on the canvas is already where they are looking.
-		if (!dropped && !source) void flow?.setCenter(node.position.x + TILE_CENTRE, node.position.y + TILE_CENTRE, { duration: 250 });
+		// Selecting the node is what brings it into view: the reveal effect pans
+		// just far enough for it to sit inside the canvas beside the inspector,
+		// and leaves the view alone when it is already there. It is asked again
+		// here because that effect only runs when the selection changes while the
+		// inspector is shown, and on a narrow screen there is no inspector column.
+		void revealNode(node.id);
 	}
 
 	function syncCanvas() {
@@ -861,13 +927,22 @@
 		}
 	}
 
+	/**
+	 * Writes a removal as one draft, so it is one undo step, and says which
+	 * nodes were joined across the gap: the new wire is easy to miss, and a
+	 * screen reader would not learn of it at all.
+	 */
+	function commitRemoval(base: Document, nodeIDs: readonly string[]) {
+		const { document: next, bridged } = removeNodesReconnecting(base, nodeIDs, definitions);
+		replaceDraft(next);
+		const names = new Map((next.nodes ?? []).map((node) => [node.id, node.name]));
+		if (bridged.length === 0) return;
+		canvasMessage = bridged.map((connection) => m.editor_reconnected({ source: names.get(connection.source.nodeId) ?? '', target: names.get(connection.target.nodeId) ?? '' })).join(' ');
+	}
+
 	function removeNode(nodeID: string) {
 		if (locked) return;
-		replaceDraft({
-			...draft,
-			nodes: (draft.nodes ?? []).filter((node) => node.id !== nodeID),
-			connections: (draft.connections ?? []).filter((connection) => connection.source.nodeId !== nodeID && connection.target.nodeId !== nodeID)
-		});
+		commitRemoval(draft, [nodeID]);
 		if (selectedNodeID === nodeID) {
 			selectedNodeID = null;
 			selectedNodeIDs = selectedNodeIDs.filter((id) => id !== nodeID);
@@ -880,11 +955,7 @@
 	function removeNodes(nodeIDs: readonly string[]) {
 		if (locked || nodeIDs.length === 0) return;
 		const gone = new Set(nodeIDs);
-		replaceDraft({
-			...draft,
-			nodes: (draft.nodes ?? []).filter((node) => !gone.has(node.id)),
-			connections: (draft.connections ?? []).filter((connection) => !gone.has(connection.source.nodeId) && !gone.has(connection.target.nodeId))
-		});
+		commitRemoval(draft, nodeIDs);
 		selectedNodeIDs = selectedNodeIDs.filter((id) => !gone.has(id));
 		selectedNodeID = selectedNodeIDs[0] ?? null;
 		propertyPanelOpen = selectedNodeIDs.length > 0;
@@ -894,7 +965,12 @@
 	/** n8n's Cmd+X: the selection goes to the clipboard and off the canvas. */
 	async function cutSelection() {
 		const ids = [...selectedNodeIDs];
-		if (await copySelectionToClipboard()) removeNodes(ids);
+		if (!(await copySelectionToClipboard())) return;
+		// The removal may add its own notice (two nodes joined across the gap);
+		// it follows the one that says what was copied instead of replacing it.
+		const copied = canvasMessage;
+		removeNodes(ids);
+		if (copied && canvasMessage !== copied) canvasMessage = `${copied} ${canvasMessage}`;
 	}
 
 	/** n8n's D. Sticky notes take no part in a run, so there is nothing to disable. */
@@ -917,8 +993,78 @@
 			return node !== undefined && !(definition && isAnnotation(definition));
 		});
 		if (steps.length === 0) return false;
-		replaceDraft(toggleNodesPinned(draft, steps));
+		togglePinned(steps);
 		return true;
+	}
+
+	/**
+	 * Pins or unpins `nodeIDs`: the one rule behind the P key, the context
+	 * menu and the node toolbar (FEAT-70j6dn).
+	 *
+	 * Unpins when every one of them is pinned. Otherwise each unpinned node is
+	 * pinned with its output from the last run on this canvas. A node with no
+	 * such output is never pinned empty behind the user's back: a single node
+	 * opens the pinned-data editor so the items can be typed, and in a larger
+	 * selection it is left alone and counted in a notice.
+	 */
+	function togglePinned(nodeIDs: readonly string[]) {
+		if (locked) return;
+		const pinned = pinnedNames(draft);
+		const nodes = (draft.nodes ?? []).filter((node) => nodeIDs.includes(node.id));
+		if (nodes.length === 0) return;
+		if (nodes.every((node) => pinned.has(node.name))) {
+			replaceDraft(setPinnedData(draft, new Map(nodes.map((node) => [node.id, null]))));
+			return;
+		}
+		const pins = new Map<string, Item[]>();
+		const without: string[] = [];
+		for (const node of nodes) {
+			if (pinned.has(node.name)) continue;
+			const output = lastOutput(node.id);
+			if (output.items) pins.set(node.id, output.items);
+			else without.push(node.id);
+		}
+		if (pins.size > 0) replaceDraft(setPinnedData(draft, pins));
+		if (without.length === 0) return;
+		if (nodes.length === 1) openPinEditor(without[0]);
+		else toast.message(m.editor_pinned_skipped({ count: without.length }));
+	}
+
+	/** What pinning this node from the last run would pin. */
+	function lastOutput(nodeID: string) {
+		return pinnableOutput(preferredNodeRun(lastRunGroups.get(nodeID) ?? []));
+	}
+
+	/**
+	 * Opens the pinned-data editor on a node: on its pin when it has one, else
+	 * on its output from the last run, else empty with the reason said.
+	 */
+	function openPinEditor(nodeID: string) {
+		if (locked) return;
+		const node = (draft.nodes ?? []).find((candidate) => candidate.id === nodeID);
+		if (!node) return;
+		const existing = draft.pinData?.[node.name];
+		if (existing) {
+			pinEditor = { nodeID, name: node.name, items: existing, pinned: true, note: null };
+			return;
+		}
+		const output = lastOutput(nodeID);
+		const note =
+			output.blocked === 'binary'
+				? m.editor_pinned_binary_output()
+				: output.blocked === 'too-large'
+					? m.editor_pinned_large_output({ limit: pinnedDataLimitLabel() })
+					: output.blocked === 'none'
+						? m.editor_pinned_no_output()
+						: null;
+		pinEditor = { nodeID, name: node.name, items: output.items ?? [], pinned: false, note };
+	}
+
+	function savePinEditor(items: Item[] | null) {
+		const editing = pinEditor;
+		pinEditor = null;
+		if (!editing || locked) return;
+		replaceDraft(setPinnedData(draft, new Map([[editing.nodeID, items]])));
 	}
 
 	/** Disables or enables the node open in the inspector, from its Settings tab. */
@@ -995,6 +1141,20 @@
 			case 'toggle-disabled':
 				toggleSelectionDisabled();
 				break;
+			case 'toggle-pinned':
+				toggleSelectionPinned();
+				// With nothing to pin the pinned-data editor opened: it takes the focus.
+				if (pinEditor) return;
+				break;
+			case 'edit-pinned':
+				openPinEditor(menu.nodeID);
+				return;
+			case 'run-step':
+				void runStep(menu.nodeID, 'inclusive');
+				break;
+			case 'run-previous':
+				void runStep(menu.nodeID, 'exclusive');
+				break;
 			case 'copy':
 				void copySelectionToClipboard();
 				break;
@@ -1032,8 +1192,26 @@
 		restoreFocus();
 	}
 
+	/**
+	 * The canvas's own Delete. Svelte Flow has already taken the nodes and
+	 * wires out of its arrays; what it removed is read back from them and
+	 * applied to the draft through the same removal every other delete uses,
+	 * so a node deleted from the keyboard closes its gap like one deleted from
+	 * the toolbar or the menu.
+	 */
 	function onDelete() {
-		syncCanvas();
+		if (!locked) {
+			const keptNodes = new Set(nodes.map((node) => node.id));
+			const keptEdges = new Set(edges.map((edge) => edge.id));
+			const gone = (draft.nodes ?? []).filter((node) => !keptNodes.has(node.id)).map((node) => node.id);
+			const goneSet = new Set(gone);
+			// A wire the user selected and deleted along with a node is gone for
+			// good: it is dropped first, so the gap it leaves is not bridged.
+			const connections = (draft.connections ?? []).filter(
+				(connection) => keptEdges.has(connection.id) || goneSet.has(connection.source.nodeId) || goneSet.has(connection.target.nodeId)
+			);
+			commitRemoval({ ...draft, connections }, gone);
+		}
 		selectedNodeID = null;
 		selectedNodeIDs = [];
 		selectedEdgeIDs = [];
@@ -1151,19 +1329,31 @@
 		// Both Tidy buttons have to land the user on the result, and the toolbar
 		// one used to leave the view where it was.
 		await tick();
-		await flow?.fitView({ padding: 0.15, duration: 300 });
+		await flow?.fitView({ padding: 0.15, maxZoom: 1, duration: 300 });
 	}
 
 	/** Half a 68px tile: the offset that centres a tile on a point. */
 	const TILE_CENTRE = 34;
 
-	/** Where a node added with no source belongs: the middle of what the user can see. */
-	function viewportPlacement(index: number): { x: number; y: number } {
+	/**
+	 * Where a node added with no source belongs: the middle of what the user can
+	 * see, or the nearest free spot under it when something is already there.
+	 */
+	function viewportPlacement(existing: WorkflowNode[], sticky: boolean): { x: number; y: number } {
 		const rect = canvasRegion?.getBoundingClientRect();
-		if (!flow || !rect) return nextNodePosition(index);
+		if (!flow || !rect) return nextNodePosition(existing.length);
 		const centre = flow.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
-		return { x: Math.round(centre.x - TILE_CENTRE), y: Math.round(centre.y - TILE_CENTRE) };
+		return positionFree(
+			{ x: Math.round(centre.x - TILE_CENTRE), y: Math.round(centre.y - TILE_CENTRE) },
+			existing.map((candidate) => candidate.position),
+			// A sticky note is a 240 by 160 sheet, not a tile: it needs that much
+			// room to itself or it lands over the steps around the centre.
+			sticky ? STICKY_CLEARANCE : undefined
+		);
 	}
+
+	/** How far a new sticky note keeps from every node: its default size plus a gap. */
+	const STICKY_CLEARANCE = { x: 264, y: 184 };
 
 	function undo() {
 		if (locked) return;
@@ -1253,10 +1443,14 @@
 		const rect = canvasRegion?.getBoundingClientRect();
 		if (!flow || !rect || nodes.length === 0) return { x: 40, y: 40 };
 		const centre = flow.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
-		return {
-			x: Math.round(centre.x - Math.min(...nodes.map((node) => node.position.x))),
-			y: Math.round(centre.y - Math.min(...nodes.map((node) => node.position.y)))
-		};
+		return freeOffset(
+			nodes.map((node) => node.position),
+			{
+				x: Math.round(centre.x - Math.min(...nodes.map((node) => node.position.x))),
+				y: Math.round(centre.y - Math.min(...nodes.map((node) => node.position.y)))
+			},
+			(draft.nodes ?? []).map((node) => node.position)
+		);
 	}
 
 	function onPaste(event: ClipboardEvent) {
@@ -1417,7 +1611,7 @@
 				return true;
 			case 'add-step':
 				if (locked) return false;
-				openPicker(false);
+				openPickerForSelection();
 				return true;
 			case 'tidy':
 				if (locked) return false;
@@ -1425,7 +1619,7 @@
 				return true;
 			case 'fit-view':
 				if (!flow) return false;
-				void flow.fitView({ padding: 0.15, duration: 200 });
+				void flow.fitView({ padding: 0.15, maxZoom: 1, duration: 200 });
 				return true;
 			case 'reset-zoom':
 				if (!flow) return false;
@@ -1461,10 +1655,11 @@
 
 	/**
 	 * Runs what is on the canvas for a host outside the component — the embed
-	 * protocol's `run` command. Exactly the toolbar's Execute: unsaved edits
-	 * are saved first, and the returned execution is the run's terminal state
-	 * (undefined when the button would have opened Chat instead, or the save
-	 * it needed did not take).
+	 * protocol's `run` command. Unlike the toolbar's Execute, which runs
+	 * unsaved edits as a draft, this saves them first: that is the contract
+	 * hosts were given (`save-failed` is one of its answers). The returned
+	 * execution is the run's terminal state (undefined when the button would
+	 * have opened Chat instead, or the save it needed did not take).
 	 */
 	export async function runDraft(): Promise<ExecutionResource | void> {
 		if (dirty) {
@@ -1513,15 +1708,178 @@
 		await runDraft();
 	}
 
+	/**
+	 * The run the canvas is showing (FEAT-ktasef).
+	 *
+	 * While a run is in flight its live events fold into the overlay the tiles
+	 * and wires read by key, so an event redraws only what it changed; when the
+	 * run ends the fetched trace replaces the feed, and its node runs are what
+	 * the inspector's "Last run" section shows. The fold is the replay's own
+	 * (`runOverlayViews`), so both canvases draw a run the same way. A host
+	 * that cannot stream never calls `onEvent`, and its canvas then shows the
+	 * finished run only.
+	 */
+	const runOverlay = createRunOverlay();
+	setRunOverlay(runOverlay);
+	let lastRun = $state.raw<ExecutionResource | null>(null);
+	// Plain, not state: nothing renders from these, the overlay does.
+	let runSession = 0;
+	let runFeed: ExecutionEvent[] = [];
+	let runGraph: Pick<Document, 'nodes' | 'connections'> = { nodes: [], connections: [] };
+	let runFrame = 0;
+	// The run's model and tool calls, for the logs panel under the canvas
+	// (FEAT-ky75b5). Keyed like the overlay: an event writes the one call it
+	// is about. The panel stays shut until a run makes its first call.
+	const aiLog = new AiLog();
+	let aiLogsOpen = $state(false);
+
+	function drawRun(nodeRuns: ExecutionResource['nodeRuns'], events: ExecutionEvent[]) {
+		const views = runOverlayViews(runGraph, definitions, nodeRuns, events);
+		syncRunViews(runOverlay.nodes, views.nodes);
+		syncRunViews(runOverlay.edges, views.edges);
+	}
+
+	function clearRun() {
+		runSession += 1;
+		cancelAnimationFrame(runFrame);
+		runFrame = 0;
+		runFeed = [];
+		lastRun = null;
+		runOverlay.nodes.clear();
+		runOverlay.edges.clear();
+		aiLog.clear();
+	}
+
+	// A previewed revision is another graph: the last run says nothing about it.
+	$effect(() => {
+		if (previewing) untrack(clearRun);
+	});
+
+	async function trackedRun(selection: RunSelection = {}): Promise<ExecutionResource | void> {
+		clearRun();
+		runRefused = false;
+		const session = runSession;
+		// A run executes what is on the canvas. With unsaved edits that is the
+		// draft, which the host runs without saving it; otherwise it is the
+		// saved revision, which is what `document` holds.
+		if (dirty) selection = { ...selection, document: draft };
+		runGraph = selection.document ?? document;
+		const onEvent = (event: ExecutionEvent) => {
+			selection.onEvent?.(event);
+			if (session !== runSession) return;
+			runFeed.push(event);
+			if (event.type.startsWith('ai.')) {
+				const before = aiLog.calls.size;
+				aiLog.applyEvent(event);
+				if (before === 0 && aiLog.calls.size > 0) aiLogsOpen = true;
+			}
+			// A burst of events is one redraw, on the next frame.
+			runFrame ||= requestAnimationFrame(() => {
+				runFrame = 0;
+				if (session === runSession) drawRun(null, runFeed);
+			});
+		};
+		try {
+			const execution = await onRun({ ...selection, onEvent });
+			if (execution && session === runSession) {
+				cancelAnimationFrame(runFrame);
+				runFrame = 0;
+				lastRun = execution;
+				drawRun(execution.nodeRuns, []);
+				// The stored log is the record: it replaces what the feed said,
+				// and is all there is when the host could not stream.
+				aiLog.seed(execution.nodeRuns);
+				if (aiLog.calls.size > 0) aiLogsOpen = true;
+			}
+			return execution;
+		} catch (error) {
+			// Execute answers a refusal in a toast; the Chat panel answers its
+			// own in the conversation, so a chat run does not get both.
+			if (session === runSession) void announceRefusal(!selection.onEvent);
+			throw error;
+		}
+	}
+
+	/**
+	 * A refused run answers in a toast as well as in the list under the
+	 * toolbar: each blocking diagnostic by node name and reason, and a click
+	 * opens that node. The host records the issues as it rethrows, so they are
+	 * read a tick later.
+	 */
+	let refusalToast: string | number | undefined;
+	// The issues list says why the run was refused, so the strip under it
+	// does not repeat a bare "workflow validation failed".
+	let runRefused = $state(false);
+	async function announceRefusal(withToast: boolean) {
+		await tick();
+		const blocking = hostIssues;
+		if (blocking.length === 0) return;
+		runRefused = true;
+		if (!withToast) return;
+		toast.dismiss(refusalToast);
+		refusalToast = toast.custom(RunIssuesToast, {
+			duration: 12_000,
+			componentProps: {
+				issues: blocking,
+				onFocus: (issue: CanvasValidationIssue) => {
+					focusValidationIssue(issue);
+					toast.dismiss(refusalToast);
+				},
+				onDismiss: () => toast.dismiss(refusalToast)
+			}
+		});
+	}
+
+	// The runs of the selected node in the last run, for the inspector.
+	const lastRunGroups = $derived(nodeRunsByNode(lastRun?.nodeRuns));
+	const selectedLastRuns = $derived(selectedNodeID ? (lastRunGroups.get(selectedNodeID) ?? []) : []);
+	// null = the run that decided the node; the selector pins another one
+	// until the selection or the run changes.
+	let lastRunPick = $state<number | null>(null);
+	$effect(() => {
+		void selectedNodeID;
+		void lastRun;
+		lastRunPick = null;
+	});
+	const lastRunIndex = $derived(
+		Math.min(lastRunPick ?? Math.max(0, selectedLastRuns.indexOf(preferredNodeRun(selectedLastRuns) ?? selectedLastRuns.at(-1)!)), selectedLastRuns.length - 1)
+	);
+	const selectedLastRun = $derived(selectedLastRuns[lastRunIndex] ?? null);
+	let lastRunOpen = $state(true);
+	const showAiLogs = $derived(!previewing && (aiLog.calls.size > 0 || hasAiNodes(displayed.connections)));
+	// A chat model or tool attached to an agent shows the agent's calls
+	// through it rather than the descriptor its own row holds.
+	const selectedAttached = $derived(selectedNodeID ? subNodeCalls(displayed.connections, selectedNodeID) : null);
+	const selectedSubCallIds = $derived(selectedAttached && selectedNode ? callIdsOfSubNode(aiLog, selectedAttached, selectedNode.name) : []);
+
+	function runNodeName(id: string): string {
+		return (runGraph.nodes ?? []).find((node) => node.id === id)?.name ?? id;
+	}
+
+	/**
+	 * n8n's "Execute step" and "Execute previous nodes": runs up to one node.
+	 * It starts the way the last run did, so the server can feed that run's
+	 * outputs where they still hold and execute only what changed.
+	 */
+	async function runStep(nodeID: string, mode: 'inclusive' | 'exclusive'): Promise<void> {
+		if (!canRunStep) return;
+		const triggerNodeId = lastRun?.triggerNodeId || undefined;
+		try {
+			await trackedRun({ destinationNodeId: nodeID, destinationMode: mode, ...(triggerNodeId ? { triggerNodeId } : {}) });
+		} catch {
+			// The host records runError; a step run must not become an unhandled rejection.
+		}
+	}
+
 	async function run(): Promise<ExecutionResource | void> {
-		if (hideRun || dirty || running || previewing) return;
+		if (hideRun || running || previewing) return;
 		const intent = executeIntent(displayed.nodes ?? [], definitions, selectedNodeIDs);
 		if (intent.action === 'open-chat') {
 			chatOpen = true;
 			return;
 		}
 		try {
-			return await onRun(intent.triggerNodeId ? { triggerNodeId: intent.triggerNodeId } : undefined);
+			return await trackedRun(intent.triggerNodeId ? { triggerNodeId: intent.triggerNodeId } : undefined);
 		} catch {
 			// The host records runError; Execute must not become an unhandled rejection.
 			return undefined;
@@ -1543,7 +1901,7 @@
 			await tick();
 			if (dirty) throw new Error(m.editor_chat_save_failed());
 		}
-		const execution = await onRun({ triggerNodeId: trigger.id, input: payload, onEvent });
+		const execution = await trackedRun({ triggerNodeId: trigger.id, input: payload, onEvent });
 		if (!execution) {
 			throw new Error(m.editor_chat_send_failed({ error: m.workflows_run_watch_stopped() }));
 		}
@@ -1563,6 +1921,41 @@
 
 <svelte:window onkeydown={handleShortcut} />
 
+<!-- What the selected node recorded in the last run from this editor: the
+     execution page's own data view, under the node's parameters. -->
+{#snippet lastRunSection()}
+	{#if selectedNode && selectedLastRun}
+		<section data-testid="node-last-run" aria-label={m.editor_last_run_aria({ name: selectedNode.name })} class="flex max-h-[55%] min-h-0 shrink-0 flex-col border-t border-border">
+			<button type="button" class="flex h-7 w-full shrink-0 items-center gap-2 px-2 text-left text-xs font-medium hover:bg-muted" aria-expanded={lastRunOpen} onclick={() => (lastRunOpen = !lastRunOpen)}>
+				{#if lastRunOpen}<ChevronDown aria-hidden="true" class="size-3.5 text-muted-foreground" />{:else}<ChevronRight aria-hidden="true" class="size-3.5 text-muted-foreground" />{/if}
+				<span>{m.editor_last_run()}</span>
+				<StatusBadge status={selectedLastRun.status} />
+			</button>
+			{#if lastRunOpen}
+				<div class="min-h-0 space-y-3 overflow-y-auto px-2 pb-2">
+					{#if selectedLastRuns.length > 1}
+						<RunSelector name={selectedNode.name} index={lastRunIndex} total={selectedLastRuns.length} onSelect={(index) => (lastRunPick = index)} />
+					{/if}
+					{#if selectedAttached && selectedSubCallIds.length > 0}
+						<section data-testid="sub-node-calls" class="space-y-2">
+							<h3 class="text-xs font-medium">{selectedAttached.kind === 'tool' ? m.executions_ai_calls_of_tool() : m.executions_ai_calls_of_model()}</h3>
+							<AiCallBrowser log={aiLog} layout="stack" groups={[{ key: selectedNode.id, name: selectedNode.name, roots: selectedSubCallIds, flat: true }]} />
+						</section>
+						<details>
+							<summary class="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline">{m.executions_ai_node_config()}</summary>
+							<div class="mt-3 space-y-3"><NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} /></div>
+						</details>
+					{:else}
+						<NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} />
+					{/if}
+				</div>
+			{/if}
+		</section>
+	{/if}
+{/snippet}
+
+<Toaster position="bottom-center" />
+
 <section bind:this={editorSection} data-workflow-editor onpaste={onPaste} class="relative flex h-full min-h-0 flex-col bg-background" aria-label={m.editor_aria_label()}>
 	{#snippet workflowTitle()}
 		<WorkflowTitle name={draft.name} editable={!locked} onRename={renameDraft} />
@@ -1573,7 +1966,7 @@
 			<span aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-border"></span>
 		{/if}
 		{#if !locked}
-			<button type="button" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-primary px-2 text-xs font-medium text-primary-foreground transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2" onclick={() => openPicker(false)}>
+			<button type="button" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-primary px-2 text-xs font-medium text-primary-foreground transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2" onclick={openPickerForSelection}>
 				<Plus aria-hidden="true" class="size-3.5" />{m.editor_add_step()}
 			</button>
 		{/if}
@@ -1602,13 +1995,13 @@
 			     would execute the saved draft, not the graph being looked at,
 			     which is the one thing a preview must never be mistaken for.
 			     Primary brand CTA — n8n-style prominence without orange. -->
-			<button type="button" data-testid="toolbar-run" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-primary px-2 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary" disabled={dirty || running || previewing} aria-describedby={dirty ? 'save-first-hint' : undefined} onclick={() => void run()}>
+			<button type="button" data-testid="toolbar-run" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-primary px-2 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary" disabled={running || previewing} aria-describedby={dirty ? 'run-unsaved-hint' : undefined} onclick={() => void run()}>
 				<Play aria-hidden="true" class="size-3.5" />{running ? m.editor_running() : m.editor_execute()}
 			</button>
 		{/if}
 		{#if header}
 			<!-- Dashboard-only: embed hosts own execution UX via host events. -->
-			<a href="/executions" data-testid="open-executions" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={m.editor_open_executions()} aria-label={m.editor_open_executions()}>
+			<a href={workflowId ? `/executions?workflowId=${encodeURIComponent(workflowId)}` : '/executions'} data-testid="open-executions" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={m.editor_open_executions()} aria-label={m.editor_open_executions()}>
 				<Activity aria-hidden="true" class="size-3.5" />
 			</a>
 		{/if}
@@ -1648,7 +2041,7 @@
 			<span class="hidden whitespace-nowrap sm:inline">{canvasStatus}</span>
 			<span class="sr-only sm:hidden">{canvasStatus}</span>
 		</span>
-		{#if dirty}<span id="save-first-hint" class="sr-only">{m.editor_save_first_hint()}</span>{/if}
+		{#if dirty}<span id="save-first-hint" class="sr-only">{m.editor_save_first_hint()}</span><span id="run-unsaved-hint" class="sr-only">{m.editor_run_unsaved_hint()}</span>{/if}
 	</header>
 
 	{#if saveConflict}
@@ -1685,18 +2078,18 @@
 			     issues for one node with the same code, and a duplicate key crashed
 			     the render (each_key_duplicate) rather than showing both. -->
 			{#each issues as issue, index (`${issue.code ?? ''}-${issue.nodeID ?? issue.connectionID ?? ''}-${index}`)}
-				<li><button type="button" class="w-full px-3 py-1 text-left text-xs text-destructive underline decoration-destructive/30 underline-offset-2 hover:decoration-destructive" onclick={() => focusValidationIssue(issue)}>{issue.message}{#if issue.nodeID} {m.editor_issue_node()}{:else if issue.connectionID} {m.editor_issue_connection()}{/if}</button></li>
+				<li><button type="button" class="w-full px-3 py-1 text-left text-xs text-destructive underline decoration-destructive/30 underline-offset-2 hover:decoration-destructive" onclick={() => focusValidationIssue(issue)}>{issue.message}{#if issue.nodeID}{' '}{m.editor_issue_node()}{:else if issue.connectionID}{' '}{m.editor_issue_connection()}{/if}</button></li>
 			{/each}
 		</ul>
 	{/if}
-	{#if runError}
+	{#if runError && !runRefused}
 		<p role="alert" class="shrink-0 border-b border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">
 			{m.editor_run_failed({ error: runError })}
 			{#if lastExecutionId}
 				<a class="ml-2 font-medium underline underline-offset-2" href={`/executions/${lastExecutionId}`}>{m.editor_view_execution()}</a>
 			{/if}
 		</p>
-	{:else if runMessage}
+	{:else if runMessage && !runRefused}
 		<p role="status" class="flex shrink-0 items-center gap-2 border-b border-success/25 bg-success/5 px-3 py-1 text-xs text-success">
 			<span>{runMessage}</span>
 			{#if lastExecutionId}
@@ -1728,6 +2121,7 @@
 	<div class="relative flex min-h-0 flex-1 flex-col lg:grid" style={showInspector || selectedUncatalogued ? `grid-template-columns: minmax(0,1fr) ${railWidth.px}px` : 'grid-template-columns: minmax(0,1fr)'}>
 		<!-- tabindex makes this a place focus can land after a node is deleted; -1
 		     keeps it out of the tab sequence. -->
+		<div class="flex min-h-0 flex-1 flex-col">
 		<div bind:this={canvasRegion} tabindex="-1" class="focus-region relative min-h-0 flex-1 overflow-hidden" data-testid="workflow-canvas">
 			<!-- Selection must not reorder the canvas: a sticky note selected with
 			     the default elevation jumped above the steps it groups and hid
@@ -1755,6 +2149,10 @@
 				onnodedragstop={syncCanvas}
 				onselectionchange={onSelectionChange}
 				onnodecontextmenu={onNodeContextMenu}
+				onmovestart={() => {
+					// A pan or zoom moves the node out from under its menu.
+					if (nodeMenu) closeNodeMenu({ restoreFocus: false });
+				}}
 				ariaLabelConfig={ariaLabels}
 				onpaneclick={() => onSelectionChange({ nodes: [], edges: [] })}
 			>
@@ -1870,12 +2268,12 @@
 						type="button"
 						data-testid="canvas-execute"
 						class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-lg shadow-black/40 transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
-						disabled={dirty || running || previewing}
-						aria-describedby={dirty ? 'save-first-hint' : undefined}
+						disabled={running || previewing}
+						aria-describedby={dirty ? 'run-unsaved-hint' : undefined}
 						onclick={() => void run()}
 					>
 						<Play aria-hidden="true" class="size-4" />
-						{running ? m.editor_running() : dirty ? m.editor_save_to_execute() : m.editor_execute_workflow()}
+						{running ? m.editor_running() : m.editor_execute_workflow()}
 					</button>
 				</div>
 			{/if}
@@ -1892,6 +2290,10 @@
 				</div>
 			{/if}
 		</div>
+		{#if showAiLogs}
+			<AiLogsPanel log={aiLog} nodeName={runNodeName} {running} emptyText={m.executions_ai_logs_empty_editor()} bind:open={aiLogsOpen} />
+		{/if}
+		</div>
 
 		{#if showInspector && selectedNode && selectedDefinition}
 			<aside bind:this={inspectorRegion} tabindex="-1" class="focus-region relative hidden min-h-0 border-l border-border lg:block">
@@ -1900,6 +2302,7 @@
 					<div class="min-h-0 flex-1">
 						<PropertiesPanel node={selectedNode} definition={selectedDefinition} {credentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
 					</div>
+					{@render lastRunSection()}
 					{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
 						<p class="shrink-0 border-t border-border px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: selectedNode.typeVersion, resolved: selectedResolvedVersion })}</p>
 					{/if}
@@ -1982,6 +2385,17 @@
 
 	{#if header && !locked}
 		<WorkflowSettingsDialog bind:open={settingsOpen} {workflowId} initial={readSettingsForm(draft)} onApply={applyDraftSettings} />
+		{#if pinEditor}
+			<PinnedDataDialog
+				bind:open={() => true, (next) => { if (!next) pinEditor = null; }}
+				name={pinEditor.name}
+				items={pinEditor.items}
+				pinned={pinEditor.pinned}
+				note={pinEditor.note}
+				onSave={(items) => savePinEditor(items)}
+				onUnpin={() => savePinEditor(null)}
+			/>
+		{/if}
 	{/if}
 
 	{#if shortcutsOpen}
