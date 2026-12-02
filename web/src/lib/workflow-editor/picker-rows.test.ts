@@ -18,11 +18,13 @@ const base: Definition = {
 	sharedSettings: []
 };
 
-// Two AI nodes, one Core node and one Data node whose names all match the
-// same short queries, so the ranked order interleaves the categories — the
-// shape that used to freeze the picker list on stale rows.
+// Two AI nodes, one Core node and one Data node that the same short queries
+// find, so the ranked order interleaves the categories — the shape that used
+// to freeze the picker list on stale rows. The search matches at word starts,
+// so AI Agent answers "e" through a word of its description, ranked below the
+// two nodes whose names start with it.
 const catalog: Definition[] = [
-	{ ...base, type: 'kilasflow.agent', displayName: 'AI Agent', category: 'AI' },
+	{ ...base, type: 'kilasflow.agent', displayName: 'AI Agent', category: 'AI', description: 'Answers each item with a model.' },
 	{ ...base, type: 'kilasflow.embeddings', displayName: 'Embeddings', category: 'AI' },
 	{ ...base, type: 'kilasflow.editImage', displayName: 'Edit Image', category: 'Core' },
 	{ ...base, type: 'kilasflow.dataTable', displayName: 'Data table', category: 'Data' },
@@ -76,11 +78,11 @@ describe('buildPickerRows', () => {
 		// the first AI row jumped to a Core row drawn further down, skipping the
 		// AI row right under it. Enter on a fresh query inserts flat[0], which
 		// must be both the best-ranked match and the row drawn first.
-		// "e" ranks Embeddings, Edit Image, AI Agent, … — AI, Core, AI — so the
+		// "e" ranks Embeddings, Edit Image, AI Agent — AI, Core, AI — so the
 		// second drawn row is AI Agent, not the Core row ranked second.
 		const expected: Record<string, { drawn: string[]; enter: string }> = {
-			e: { drawn: ['Embeddings', 'AI Agent', 'Data table Tool', 'Edit Image', 'Merge', 'Data table'], enter: 'Embeddings' },
-			a: { drawn: ['AI Agent', 'Data table Tool', 'Embeddings', 'Edit Image', 'Merge', 'Data table'], enter: 'AI Agent' },
+			e: { drawn: ['Embeddings', 'AI Agent', 'Edit Image'], enter: 'Embeddings' },
+			a: { drawn: ['AI Agent', 'Embeddings', 'Data table Tool'], enter: 'AI Agent' },
 			ai: { drawn: ['AI Agent', 'Embeddings', 'Data table Tool'], enter: 'AI Agent' },
 			da: { drawn: ['Data table', 'Data table Tool'], enter: 'Data table' },
 			me: { drawn: ['Merge'], enter: 'Merge' }

@@ -6,7 +6,7 @@
 	import type { Definition } from '$lib/api/generated/models';
 	import * as m from '$lib/paraglide/messages.js';
 
-	import { catalogEntries, searchCatalog } from '$lib/workflow-editor/catalog';
+	import { catalogEntries, fallbackEntry, matchedAlias, searchCatalog } from '$lib/workflow-editor/catalog';
 	import { buildPickerRows } from '$lib/workflow-editor/picker-rows';
 	import { railWidth } from '$lib/workflow-editor/rail-width.svelte';
 
@@ -47,7 +47,11 @@
 	// four arities of the import placeholder, none of which can be activated.
 	const catalog = $derived(catalogEntries(definitions, { triggersOnly, acceptsMain: connecting, providesKind: providesKind ?? undefined }));
 	const ranked = $derived(searchCatalog(catalog, query));
-	const rows = $derived(buildPickerRows(ranked));
+	// A search that finds nothing still leaves one useful thing to do: most
+	// services without a node of their own have an API, and HTTP Request calls
+	// it. The fallback is a real row, so the arrows and Enter reach it.
+	const fallback = $derived(query.trim() !== '' && ranked.length === 0 ? fallbackEntry(catalog) : null);
+	const rows = $derived(buildPickerRows(fallback ? [fallback] : ranked));
 	const active = $derived(rows.flat[activeIndex] ?? null);
 
 	$effect(() => {
@@ -173,28 +177,53 @@
 			<div id="node-picker-list" role="listbox" aria-label={m.canvas_picker_list_aria()} class="min-h-0 flex-1 overflow-y-auto p-1">
 				{#if rows.flat.length === 0}
 					<p class="px-3 py-10 text-center text-xs text-muted-foreground">
-						{#if query.trim()}{m.canvas_picker_no_match({ query })}{:else}{m.canvas_picker_no_candidates()}{/if}
+						{#if query.trim()}{m.canvas_picker_no_match({ query: query.trim() })}{:else}{m.canvas_picker_no_candidates()}{/if}
 					</p>
+				{:else if fallback}
+					{@const row = rows.flat[0]}
+					<div role="group" aria-labelledby="node-picker-fallback">
+						<p id="node-picker-fallback" class="px-2 pb-2 pt-2 text-xs text-muted-foreground">{m.canvas_picker_fallback_hint({ query: query.trim() })}</p>
+						<button
+							type="button"
+							id={row.id}
+							role="option"
+							tabindex="-1"
+							aria-selected="true"
+							class="flex w-full items-center gap-3 rounded-lg px-2 py-1 text-left transition-colors aria-selected:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+							onclick={() => choose(row.definition)}
+						>
+							<NodeIcon definition={row.definition} />
+							<span class="min-w-0 flex-1">
+								<span class="block truncate text-[0.8125rem] font-medium leading-tight">{m.canvas_picker_fallback_use()}</span>
+								{#if row.definition.description}
+									<span class="mt-1 block truncate text-[0.6875rem] leading-tight text-muted-foreground">{row.definition.description}</span>
+								{/if}
+							</span>
+						</button>
+					</div>
 				{:else}
 					{#each rows.groups as group (group.category)}
 						<div role="group" aria-labelledby={`node-category-${group.category}`}>
 							<h3 id={`node-category-${group.category}`} class="px-2 pb-1 pt-2 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">{group.category}</h3>
 							{#each group.rows as row (row.id)}
+								{@const alias = matchedAlias(row.definition, query)}
 								<button
 									type="button"
 									id={row.id}
 									role="option"
 									tabindex="-1"
 									aria-selected={row.index === activeIndex}
-									class="flex w-full items-center gap-3 rounded-lg px-2 py-1 text-left transition-colors hover:bg-accent aria-selected:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+									class="flex w-full items-center gap-3 rounded-lg px-2 py-1 text-left transition-colors aria-selected:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
 									onclick={() => choose(row.definition)}
 									onmousemove={() => (activeIndex = row.index)}
 								>
 									<NodeIcon definition={row.definition} />
 									<span class="min-w-0 flex-1">
 										<span class="block truncate text-[0.8125rem] font-medium leading-tight">{row.definition.displayName}</span>
-										{#if row.definition.description}
-											<span class="mt-1 block truncate text-[0.6875rem] leading-tight text-muted-foreground">{row.definition.description}</span>
+										{#if alias || row.definition.description}
+											<span class="mt-1 block truncate text-[0.6875rem] leading-tight text-muted-foreground">
+												{#if alias}{m.canvas_picker_matched_alias({ alias })}{#if row.definition.description}{' · '}{/if}{/if}{row.definition.description ?? ''}
+											</span>
 										{/if}
 									</span>
 								</button>
@@ -205,7 +234,7 @@
 			</div>
 
 			<p class="shrink-0 border-t border-border px-2 py-1 text-[0.625rem] text-muted-foreground">
-				{m.canvas_picker_footer({ shown: rows.flat.length, total: catalog.length })}
+				{m.canvas_picker_footer({ shown: ranked.length, total: catalog.length })}
 			</p>
 		</div>
 	</div>

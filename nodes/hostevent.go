@@ -39,7 +39,7 @@ func hostEventTrigger() node.Definition {
 		Type:        HostEventNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Host Event",
-		Description: "Starts a workflow when the host publishes an event this trigger listens for.",
+		Description: "Starts a workflow when the app KilasFlow is built into sends an event you choose.",
 		Category:    "Triggers",
 		Group:       []node.NodeGroup{node.GroupTrigger},
 		Icon:        &node.NodeIcon{Light: "builtin:box"},

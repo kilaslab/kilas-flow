@@ -83,15 +83,25 @@ none
 
 
 # Acceptance Criteria
-- [ ] Every node carries aliases, including n8n's display names ("Edit Fields" → Set, "Delay" → Wait, "Dedupe" → Remove Duplicates)
-- [ ] Word-boundary matching, plus a "Use HTTP Request" fallback row when nothing matches
-- [ ] A single Triggers group led by Manual Trigger, and user-facing descriptions instead of developer copy
+- [x] Every node carries aliases, including n8n's display names ("Edit Fields" → Set, "Delay" → Wait, "Dedupe" → Remove Duplicates)
+- [x] Word-boundary matching, plus a "Use HTTP Request" fallback row when nothing matches
+- [x] A single Triggers group led by Manual Trigger, and user-facing descriptions instead of developer copy
 
 # Implementation Plan
 
 See each finding's suggested fix above.
 
 # Notes
+
+## Progress (2026-12-03)
+
+All three criteria are met on branch `work-placement-picker`.
+
+- Aliases live in one table, `internal/node/aliases.go`, and the registry stamps them on every definition as it is registered (compiled nodes, tool forms and the embedded packs), into the existing `codex.aliases` field. The API shape did not change. `TestEveryShippedNodeTypeHasAnAliasDecision` (`internal/shippedcatalogue`) fails for a shipped type with no entry and for an entry that names no shipped type; an empty list has to be written out. A new node type needs one line in that table, not an edit to its own file.
+- The picker matches at word starts (`catalog.ts`), prints "Matches “alias”" on a row found by an alias, and shows a "Use HTTP Request" row when a search finds nothing and the list can hold that node.
+- Error Trigger moved to the Triggers category; Manual Trigger leads the group. Descriptions that described the implementation were rewritten, and the picker's footer and labels were reworded.
+- Left as they are: the Data table description, which `TestDatastoreNodeDescriptionStatesItsConcurrency` pins sentence by sentence; the two vector store descriptions, which sit in files another ticket is changing; and the Communication/Messaging and one-node categories from UXE-20's "consistent categories", which is not an acceptance criterion and needs the pack manifests changed. "python" has no alias: no node here runs Python, so it shows the HTTP Request row.
+- Tests: `catalog.test.ts`, `picker-rows.test.ts`, `shippedcatalogue_test.go`, `e2e/tests/editor-placement-picker.spec.ts`.
 
 Related tickets: FEAT-qcm5ec
 

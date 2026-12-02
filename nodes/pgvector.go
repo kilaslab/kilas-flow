@@ -639,7 +639,7 @@ func EmbeddingsNode(unavailable string) node.Definition {
 		Version:     workflow.V(1),
 		Credentials: []node.CredentialRequirement{{Type: OpenAICredentialType}, {Type: OpenRouterCredentialType}, {Type: BearerCredentialType}},
 		DisplayName: "Embeddings",
-		Description: "Turns text into embedding vectors through an OpenAI-compatible embeddings API. Connected as a cluster sub-node it emits a descriptor the Vector Store calls; connected on main it still embeds each item's text.",
+		Description: "Turns text into vectors through an OpenAI-compatible embeddings API. Attach it to a Vector Store, or use it as a step to embed each item's text.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:axis-3d"},

@@ -469,7 +469,7 @@ func memoryNode() node.Definition {
 		Type:        MemoryNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Simple Memory",
-		Description: "Keeps a bounded window of conversation history for an AI Agent.",
+		Description: "Lets an AI Agent remember the last few messages of a conversation.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:memory-stick"},
@@ -521,7 +521,7 @@ func httpToolNode() node.Definition {
 	definition := httpRequestNode()
 	definition.Type = HTTPToolNodeType
 	definition.DisplayName = "HTTP Request Tool"
-	definition.Description = "Exposes an HTTP Request to an AI Agent as a callable tool."
+	definition.Description = "Lets an AI Agent call an HTTP API as a tool."
 	definition.Category = "AI"
 	definition.Inputs = nil
 	definition.Outputs = []workflow.Port{{Name: "tool", Kind: workflow.ConnectionTool}}
@@ -2811,7 +2811,7 @@ func workflowToolNode() node.Definition {
 		Type:        WorkflowToolNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Workflow Tool",
-		Description: "Calls another workflow of this tenant as an AI Agent tool.",
+		Description: "Lets an AI Agent run another of your workflows as a tool.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:workflow"},
@@ -3316,7 +3316,7 @@ func outputParserNode() node.Definition {
 		Type:        OutputParserNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Structured Output Parser",
-		Description: "Constrains the final answer to a JSON shape the model fills in.",
+		Description: "Makes the model answer in a JSON shape you define.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:braces"},
@@ -3683,7 +3683,7 @@ func mcpClientToolNode() node.Definition {
 		Type:        MCPClientToolNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "MCP Client Tool",
-		Description: "Exposes tools from a Model Context Protocol server to an AI Agent as callable tools.",
+		Description: "Lets an AI Agent use the tools of an MCP (Model Context Protocol) server.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:wrench"},

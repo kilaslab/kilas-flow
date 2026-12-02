@@ -153,7 +153,7 @@ func emailReadImapNode() node.Definition {
 		Type:        EmailReadImapNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Email Trigger (IMAP)",
-		Description: "Starts a workflow when a mailbox receives a message. Polls with a leased cursor and a UID watermark, so two replicas cannot emit one mail twice.",
+		Description: "Starts a workflow when a new email arrives in a mailbox. Each email starts the workflow once.",
 		Category:    "Triggers",
 		Group:       []node.NodeGroup{node.GroupTrigger},
 		Icon:        &node.NodeIcon{Light: "emailInbox"},

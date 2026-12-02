@@ -59,8 +59,30 @@ export function catalogEntries(definitions: Definition[], filter: CatalogFilter 
 		if (!current || definition.version > current.version) latest.set(definition.type, definition);
 	}
 	return [...latest.values()].sort(
-		(left, right) => left.category.localeCompare(right.category) || left.displayName.localeCompare(right.displayName)
+		(left, right) => left.category.localeCompare(right.category) || leads(right) - leads(left) || left.displayName.localeCompare(right.displayName)
 	);
+}
+
+/**
+ * The trigger a new workflow most often starts with. It leads its group, so
+ * the row the picker highlights first on an empty canvas is the one that needs
+ * no setup, not whichever trigger sorts first by name (it was Error Trigger).
+ */
+export const MANUAL_TRIGGER_TYPE = 'kilasflow.manual';
+
+function leads(definition: Definition): number {
+	return definition.type === MANUAL_TRIGGER_TYPE ? 1 : 0;
+}
+
+/** The node that can call any service with an API: what to offer when a search finds nothing. */
+export const HTTP_REQUEST_TYPE = 'kilasflow.httpRequest';
+
+/**
+ * The entry a search with no result falls back to, or null when the list the
+ * picker is showing cannot hold it (triggers only, or an attachment slot).
+ */
+export function fallbackEntry(entries: Definition[]): Definition | null {
+	return entries.find((definition) => definition.type === HTTP_REQUEST_TYPE) ?? null;
 }
 
 /**
@@ -70,9 +92,14 @@ export function catalogEntries(definitions: Definition[], filter: CatalogFilter 
  * shares a word with its category (`form` in Transform) is a footnote. Ranking
  * by where the match landed keeps the answer at the top of the list instead of
  * buried under its own category.
+ *
+ * A match starts at the start of a word. Matching anywhere inside one made
+ * `date` find MySQL ("up-date-s rows") and `if` find Date & Time ("sh-if-ts"),
+ * which buried the node that was asked for under nodes that only happen to
+ * contain the letters.
  */
 export function searchCatalog(entries: Definition[], query: string): Definition[] {
-	const needle = query.trim().toLocaleLowerCase();
+	const needle = normalise(query);
 	if (needle === '') return entries;
 	const scored: { definition: Definition; score: number }[] = [];
 	for (const definition of entries) {
@@ -86,17 +113,47 @@ export function searchCatalog(entries: Definition[], query: string): Definition[
 
 /** Lower is a better match; null means the node is not in the result at all. */
 function matchRank(definition: Definition, needle: string): number | null {
-	const name = definition.displayName.toLocaleLowerCase();
-	if (name.startsWith(needle)) return 0;
-	if (name.includes(needle)) return 1;
-	if (definition.type.toLocaleLowerCase().includes(needle)) return 2;
-	if ((definition.codex?.aliases ?? []).some((alias) => alias.toLocaleLowerCase().includes(needle))) return 2;
-	if ((definition.description ?? '').toLocaleLowerCase().includes(needle)) return 3;
-	if (definition.category.toLocaleLowerCase().includes(needle)) return 4;
+	if (normalise(definition.displayName).startsWith(needle)) return 0;
+	if (startsWord(definition.displayName, needle)) return 1;
+	if (startsWord(definition.type, needle)) return 2;
+	if ((definition.codex?.aliases ?? []).some((alias) => startsWord(alias, needle))) return 2;
+	if (startsWord(definition.description ?? '', needle)) return 3;
+	if (startsWord(definition.category, needle)) return 4;
 	// The codex sections name where a node is filed, and they are what a user
 	// browsing rather than searching is reading.
-	if (categories(definition).some((item) => item.toLocaleLowerCase().includes(needle))) return 5;
+	if (categories(definition).some((item) => startsWord(item, needle))) return 5;
 	return null;
+}
+
+/**
+ * The alias a query found a node by, or null when the node's own name already
+ * says why it is in the list. The picker prints it on the row: someone who
+ * typed "edit fields" and was shown "Set" should be told they are the same
+ * node.
+ */
+export function matchedAlias(definition: Definition, query: string): string | null {
+	const needle = normalise(query);
+	if (needle === '' || startsWord(definition.displayName, needle)) return null;
+	return (definition.codex?.aliases ?? []).find((alias) => startsWord(alias, needle)) ?? null;
+}
+
+function normalise(text: string): string {
+	return text.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+}
+
+const WORD_CHARACTER = /[\p{L}\p{N}]/u;
+
+/**
+ * Whether `needle` (already normalised) appears in `text` at the start of a
+ * word: at the very start, or right after a character that is not a letter or
+ * a digit. A needle of several words matches as a phrase.
+ */
+function startsWord(text: string, needle: string): boolean {
+	const haystack = normalise(text);
+	for (let at = haystack.indexOf(needle); at !== -1; at = haystack.indexOf(needle, at + 1)) {
+		if (at === 0 || !WORD_CHARACTER.test(haystack[at - 1])) return true;
+	}
+	return false;
 }
 
 function categories(definition: Definition): string[] {

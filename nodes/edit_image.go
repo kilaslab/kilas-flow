@@ -140,7 +140,7 @@ func editImageNode() node.Definition {
 		Type:        EditImageNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Edit Image",
-		Description: "Resizes, crops, rotates, blurs, borders, writes text on or layers a picture in the item's binary data, makes a blank one, or reports a picture's size. Reads PNG, JPEG, GIF, BMP, TIFF and WebP; writes all but WebP. Draw, shear and transparent are not supported.",
+		Description: "Resizes, crops, rotates, blurs or borders a picture, writes text on it, layers pictures, makes a blank one, or reads a picture's size. Reads PNG, JPEG, GIF, BMP, TIFF and WebP; writes all but WebP.",
 		Category:    "Transform",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:image"},

@@ -81,7 +81,7 @@ var toolForms = []toolForm{
 		toolType: PostgresToolNodeType, baseType: PostgresNodeType, baseVersion: PostgresV2Version,
 		displayName: "PostgreSQL Tool",
 		description: "Lets an AI Agent select, insert, update and delete rows through the PostgreSQL node. " +
-			"The SQL is the author's; the model supplies values only.",
+			"You write the SQL; the model only fills in values.",
 		structuralKeys: []string{"query", "deleteCommand", "options"},
 		validate:       validatePostgresTool,
 	},
@@ -89,14 +89,14 @@ var toolForms = []toolForm{
 		toolType: GoogleSheetsToolNodeType, baseType: GoogleSheetsNodeType, baseVersion: workflow.V(1),
 		displayName: "Google Sheets Tool",
 		description: "Lets an AI Agent look rows up, add them, change them and delete them in a Google Sheets tab. " +
-			"The spreadsheet, the tab and the columns are the author's; the model supplies values only.",
+			"You choose the spreadsheet, the tab and the columns; the model only fills in values.",
 		structuralKeys: sheetsToolStructuralKeys,
 		validate:       validateGoogleSheetsTool,
 	},
 	{
 		toolType: RssFeedReadToolNodeType, baseType: RssFeedReadNodeType, baseVersion: workflow.V(1),
 		displayName: "RSS Read Tool",
-		description: "Lets an AI Agent read an RSS or Atom feed through the RSS Read node. The URL is the author's; the model supplies values only.",
+		description: "Lets an AI Agent read an RSS or Atom feed through the RSS Read node. You set the URL; the model only fills in values.",
 	},
 	{
 		toolType: TelegramToolNodeType, baseType: telegramPackNodeType, baseVersion: workflow.V(1),
