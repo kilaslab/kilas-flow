@@ -68,6 +68,7 @@ Every other operation is refused to every embed scope, with the sentence below. 
 | [`GET /api/v1/workflows`](/reference/api/workflows/) | 403 “This embed session cannot list workflows.” |
 | [`DELETE /api/v1/workflows/{id}`](/reference/api/workflows/) | 403 “This embed session cannot delete a workflow.” |
 | [`POST /api/v1/workflows/{id}/duplicate`](/reference/api/workflows/) | 403 “This embed session cannot duplicate workflows.” |
+| [`DELETE /api/v1/executions/{id}`](/reference/api/executions/) | 403 “This embed session cannot delete an execution.” |
 | [`POST /api/v1/credential-types/{type}/test`](/reference/api/credentials/) | 403 “This embed session cannot use this endpoint.” |
 | [`POST /api/v1/credentials`](/reference/api/credentials/) | 403 “This embed session cannot manage credentials.” |
 | [`GET /api/v1/credentials/{id}`](/reference/api/credentials/) | 403 “This embed session cannot use this endpoint.” |

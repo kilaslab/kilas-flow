@@ -10,6 +10,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/ratelimit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -26,6 +27,16 @@ type retryExecutionOutput struct {
 	Body   ExecutionResource
 }
 
+// retryExecutionInput names the execution to retry and, optionally, which
+// revision the retry runs. The body is optional so the call every existing
+// client makes — no body at all — keeps meaning what it meant.
+type retryExecutionInput struct {
+	ID   string `path:"id" minLength:"1" doc:"Execution identifier"`
+	Body *struct {
+		UseCurrentRevision bool `json:"useCurrentRevision,omitempty" doc:"Run the workflow's newest revision instead of the one this execution ran: the retry to make after fixing the workflow. The original's trigger node must still exist there."`
+	}
+}
+
 // Retry starts a new execution from a finished one's workflow, revision and
 // input, under the trigger the original ran under.
 //
@@ -34,15 +45,38 @@ type retryExecutionOutput struct {
 // and answering a retry with it would report a run of a graph the caller never
 // asked about, which is the one thing a retry must not do.
 //
+// useCurrentRevision is that other operation's revision with this one's input
+// and trigger, asked for by name: the caller says which graph it wants, so
+// nothing is reported that it did not ask about.
+//
 // A run that has not finished is refused with 409 rather than queued beside
 // itself: two executions of one input racing each other is a duplicate side
 // effect, and the caller's next move — wait, or cancel — is a decision only it
 // can make.
-func (handler *Executions) Retry(ctx context.Context, input *executionPathInput) (*retryExecutionOutput, error) {
+//
+// A retry is a run, and is held to what a run is held to at the moment it is
+// asked for, not at the moment the original ran: the routing gate's run scope,
+// the caller's tenant and its one workflow (ownsExecution), the tenant's run
+// allowance, a confined caller's document check on the revision that would
+// execute, and the tenant's node catalogue. A workflow that has since been
+// deleted, or a node type the tenant may no longer use, refuses the retry.
+func (handler *Executions) Retry(ctx context.Context, input *retryExecutionInput) (*retryExecutionOutput, error) {
 	if handler.controller == nil || handler.history == nil || handler.catalog == nil {
 		return nil, huma.Error503ServiceUnavailable("execution runtime unavailable")
 	}
 	tenant := handler.tenants.Resolve(ctx)
+	// Spent before anything is read, as `run` spends it: a refused retry
+	// tells the caller nothing about the execution it named.
+	if handler.rateLimiter != nil {
+		allowed, retryAfter, err := handler.rateLimiter.Allow(ctx, tenant.ID, ratelimit.BucketRun)
+		if err != nil {
+			return nil, serverProblem(ctx, "the run rate limiter could not be read", err)
+		}
+		if !allowed {
+			return nil, rateLimitedProblem(retryAfter)
+		}
+	}
+	options := repository.RetryOptions{CurrentRevision: input.Body != nil && input.Body.UseCurrentRevision}
 	record, err := handler.controller.Get(ctx, tenant, input.ID)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, huma.Error404NotFound("execution not found")
@@ -61,7 +95,7 @@ func (handler *Executions) Retry(ctx context.Context, input *executionPathInput)
 		}
 	}
 
-	if err := handler.confinedRetryProblem(ctx, record); err != nil {
+	if err := handler.confinedRetryProblem(ctx, record, options); err != nil {
 		return nil, err
 	}
 
@@ -72,7 +106,7 @@ func (handler *Executions) Retry(ctx context.Context, input *executionPathInput)
 	// trigger: a retried webhook run is a production run, and keeps the
 	// workflow's static data as one. It records who asked for the retry, not
 	// who queued the original.
-	created, err := handler.history.QueueRetry(audited(ctx, ""), tenant, record, workflow.CatalogFor(handler.catalog, tenant.ID))
+	created, err := handler.history.QueueRetry(audited(ctx, ""), tenant, record, options, workflow.CatalogFor(handler.catalog, tenant.ID))
 	if err != nil {
 		return nil, handler.retryProblem(ctx, err)
 	}
@@ -102,7 +136,7 @@ func finishedExecution(status execution.Status) bool {
 // tenant's catalogue, and the trigger node it started from.
 func (handler *Executions) retryProblem(ctx context.Context, err error) error {
 	if errors.Is(err, repository.ErrNotFound) {
-		return huma.Error404NotFound("the workflow revision this execution ran is not available")
+		return huma.Error404NotFound("the workflow this execution ran, or the revision of it, is no longer available")
 	}
 	var validation *workflow.ValidationErrors
 	if errors.As(err, &validation) {
@@ -187,9 +221,11 @@ type ExecutionEvaluator interface {
 	EvaluateExpression(context.Context, execution.Record, workflow.Document, string, engine.ExpressionTarget) (engine.ExpressionEvaluation, error)
 }
 
-// WorkflowVersionReader reads the revision an execution ran.
+// WorkflowVersionReader reads the revision an execution ran, and the workflow
+// as it stands now for a retry that asks for its newest revision.
 type WorkflowVersionReader interface {
 	GetVersionByID(context.Context, repository.TenantScope, string, string) (workflow.Version, error)
+	Get(context.Context, repository.TenantScope, string) (workflow.StoredWorkflow, error)
 }
 
 // WithWorkflowVersions attaches the revision reader the evaluator names nodes
@@ -197,6 +233,15 @@ type WorkflowVersionReader interface {
 // trace itself shows.
 func (handler *Executions) WithWorkflowVersions(workflows WorkflowVersionReader) *Executions {
 	handler.workflows = workflows
+	return handler
+}
+
+// WithRateLimiter spends retries from the tenant's run allowance. A nil
+// limiter is ignored.
+func (handler *Executions) WithRateLimiter(limiter RateLimiter) *Executions {
+	if limiter != nil {
+		handler.rateLimiter = limiter
+	}
 	return handler
 }
 
@@ -216,13 +261,27 @@ func (handler *Executions) WithCredentials(store repository.CredentialRepository
 // through this route with the tenant's authority. Without the revision reader
 // the document cannot be read, so a confined caller is refused rather than let
 // through unchecked.
-func (handler *Executions) confinedRetryProblem(ctx context.Context, record execution.Record) error {
+//
+// The check follows the revision the retry would execute, as a run's does: a
+// retry on the current revision is checked against the workflow's latest
+// document, the one `run` checks.
+func (handler *Executions) confinedRetryProblem(ctx context.Context, record execution.Record, options repository.RetryOptions) error {
 	if _, _, caller, confined := confinedCaller(ctx); !confined {
 		return nil
 	} else if handler.workflows == nil {
 		return huma.Error503ServiceUnavailable("workflow revisions unavailable: " + caller + " cannot retry here")
 	}
 	tenant := handler.tenants.Resolve(ctx)
+	if options.CurrentRevision {
+		stored, err := handler.workflows.Get(ctx, tenant, record.WorkflowID)
+		if errors.Is(err, repository.ErrNotFound) {
+			return huma.Error404NotFound("the workflow this execution ran no longer exists")
+		}
+		if err != nil {
+			return serverProblem(ctx, "workflow lookup failed", err)
+		}
+		return confinedDocumentProblem(ctx, handler.credentials, tenant, stored.LatestVersion.Document)
+	}
 	version, err := handler.workflows.GetVersionByID(ctx, tenant, record.WorkflowID, record.WorkflowVersionID)
 	if errors.Is(err, repository.ErrNotFound) {
 		return huma.Error404NotFound("the revision this execution ran no longer exists")

@@ -50,7 +50,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 		WithTriggers(deps.TriggerCoordinator).WithSessionMemory(deps.SessionMemory).WithIdempotency(deps.Idempotency).
 		WithCredentials(deps.Credentials).WithCodeChecker(deps.CodeChecker).WithRateLimiter(deps.RateLimiter).Register(v1)
 	handlers.NewExecutions(deps.ExecutionController, deps.Executions, deps.Events, deps.Tenants, deps.NodeRegistry).
-		WithWorkflowVersions(deps.Workflows).WithCredentials(deps.Credentials).Register(v1)
+		WithWorkflowVersions(deps.Workflows).WithCredentials(deps.Credentials).WithRateLimiter(deps.RateLimiter).Register(v1)
 	credentials := handlers.NewCredentials(deps.Credentials, deps.Tenants).
 		WithHTTPPolicy(credentialTestPolicy(deps)).
 		WithDatabaseGuard(deps.DatabaseGuard).

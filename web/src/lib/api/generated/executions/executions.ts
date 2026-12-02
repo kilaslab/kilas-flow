@@ -29,6 +29,7 @@ import type {
   ExecutionRequestResource,
   ExecutionResource,
   ListExecutionsParams,
+  RetryExecutionInputBody,
   StreamExecutionEvents200Item,
   StreamExecutionEventsParams
 } from '../models';
@@ -178,7 +179,100 @@ export function createListExecutions<TData = Awaited<ReturnType<typeof listExecu
 
 
 
-export type getExecutionResponse200 = {
+export type deleteExecutionResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteExecutionResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type deleteExecutionResponseSuccess = (deleteExecutionResponse204) & {
+  headers: Headers;
+};
+export type deleteExecutionResponseError = (deleteExecutionResponseDefault) & {
+  headers: Headers;
+};
+
+export type deleteExecutionResponse = (deleteExecutionResponseSuccess | deleteExecutionResponseError)
+
+export const getDeleteExecutionUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/executions/${id}`
+}
+
+/**
+ * Permanently removes one execution with its node-run trace and the binary payloads it stored. An execution that is still queued, running, being cancelled or waiting is refused with 409: cancel it first. Only the tenant's own authority may delete — an embed session and a scoped API key are refused. A retry of the deleted execution keeps naming it in retryOf.
+ * @summary Delete a finished execution
+ */
+export const deleteExecution = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<deleteExecutionResponse> => {
+
+  return apiFetch<deleteExecutionResponse>(getDeleteExecutionUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteExecutionMutationKey = () => ['deleteExecution'] as const;
+
+export const getDeleteExecutionMutationOptions = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof deleteExecution>>, TError,DeleteExecutionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): CreateMutationOptions<Awaited<ReturnType<typeof deleteExecution>>, TError,DeleteExecutionMutationVariables, TContext> => {
+
+const mutationKey = getDeleteExecutionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteExecution>>, DeleteExecutionMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteExecution(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteExecutionMutationResult = NonNullable<Awaited<ReturnType<typeof deleteExecution>>>
+
+    export type DeleteExecutionMutationError = ErrorType<ErrorModel>
+    export type DeleteExecutionMutationVariables = {id: string}
+
+    /**
+ * @summary Delete a finished execution
+ */
+export const createDeleteExecution = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof deleteExecution>>, TError,DeleteExecutionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient): CreateMutationResult<
+        Awaited<ReturnType<typeof deleteExecution>>,
+        TError,
+        DeleteExecutionMutationVariables,
+        TContext
+      > => {
+      return createMutation(() => ({ ...getDeleteExecutionMutationOptions(options?.()) }), queryClient);
+    }
+    export type getExecutionResponse200 = {
   data: ExecutionResource
   status: 200
 }
@@ -604,17 +698,24 @@ export const getRetryExecutionUrl = (id: string,) => {
 }
 
 /**
- * Starts a new execution from a finished one's workflow, revision and input — the revision that ran, not the workflow's newest — under the trigger the original ran under, so a retried webhook run is a webhook run again; a retried sub-workflow run has no caller, so it runs as a manual one. An execution that is still queued or running is refused with 409, and so is one waiting on an approval: retrying it would run the same input beside itself.
+ * Starts a new execution from a finished one's workflow, revision and input — the revision that ran, not the workflow's newest, unless useCurrentRevision asks for the newest — under the trigger the original ran under, so a retried webhook run is a webhook run again; a retried sub-workflow run has no caller, so it runs as a manual one. The new execution names the one it retries in retryOf. A retry is held to everything a run is: the run scope, the caller's own workflow, the tenant's run rate limit, and the node catalogue as it stands now. An execution that is still queued or running is refused with 409, and so is one waiting on an approval: retrying it would run the same input beside itself.
  * @summary Retry a finished execution
  */
-export const retryExecution = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<retryExecutionResponse> => {
+export const retryExecution = async (id: string,
+    retryExecutionInputBody?: NonReadonly<RetryExecutionInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<retryExecutionResponse> => {
 
-  return apiFetch<retryExecutionResponse>(getRetryExecutionUrl(id),
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Array.isArray(h)) return Object.fromEntries(h);
+    return h;
+  };
+return apiFetch<retryExecutionResponse>(getRetryExecutionUrl(id),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(retryExecutionInputBody)
   }
 );}
 
@@ -639,9 +740,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof retryExecution>>, RetryExecutionMutationVariables> = (props) => {
-          const {id} = props ?? {};
+          const {id,data} = props ?? {};
 
-          return  retryExecution(id,requestOptions)
+          return  retryExecution(id,data,requestOptions)
         }
 
 
@@ -652,9 +753,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type RetryExecutionMutationResult = NonNullable<Awaited<ReturnType<typeof retryExecution>>>
-
+    export type RetryExecutionMutationBody = NonReadonly<RetryExecutionInputBody> | undefined
     export type RetryExecutionMutationError = ErrorType<ErrorModel>
-    export type RetryExecutionMutationVariables = {id: string}
+    export type RetryExecutionMutationVariables = {id: string;data?: NonReadonly<RetryExecutionInputBody>}
 
     /**
  * @summary Retry a finished execution

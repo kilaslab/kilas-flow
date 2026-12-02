@@ -58,6 +58,7 @@ const OPERATION_COVERAGE = {
 	'get-execution': 'getExecution',
 	'cancel-execution': 'cancelExecution',
 	'retry-execution': 'retryExecution',
+	'delete-execution': 'deleteExecution',
 	'eval-expression': 'evalExpression',
 	'stream-execution-events': 'executionEventsUrl',
 	'list-credential-types': 'listCredentialTypes',

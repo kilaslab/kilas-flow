@@ -1168,6 +1168,8 @@ export interface ExecutionSummary {
   id: string;
   /** The execution that called this one, for a sub-workflow run */
   parentExecutionId?: string;
+  /** The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. */
+  retryOf?: string;
   startedAt: string;
   status: string;
   trigger: string;
@@ -1254,6 +1256,8 @@ export interface ExecutionResource {
   /** When a run waiting on a timer resumes on its own */
   resumeAt?: string;
   resumeUrl?: string;
+  /** The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. */
+  retryOf?: string;
   startedAt: string;
   status: string;
   trigger: string;
@@ -1842,6 +1846,13 @@ export interface RenameDatastoreInputBody {
   name: string;
 }
 
+export interface RetryExecutionInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Run the workflow's newest revision instead of the one this execution ran: the retry to make after fixing the workflow. The original's trigger node must still exist there. */
+  useCurrentRevision?: boolean;
+}
+
 export type RowListOutputBodyItemsItem = {[key: string]: unknown};
 
 export interface RowListOutputBody {
@@ -2384,6 +2395,14 @@ status?: string[] | null;
  * Only list executions started by this trigger
  */
 trigger?: string;
+/**
+ * Only list executions that started at or after this RFC 3339 time
+ */
+startedAfter?: string;
+/**
+ * Only list executions that started before this RFC 3339 time
+ */
+startedBefore?: string;
 /**
  * Maximum executions to return (default 25)
  * @minimum 1
@@ -4689,6 +4708,57 @@ export const listExecutions = async (params?: ListExecutionsParams, options?: Re
 
 
 
+export type deleteExecutionResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteExecutionResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type deleteExecutionResponseSuccess = (deleteExecutionResponse204) & {
+  headers: Headers;
+};
+export type deleteExecutionResponseError = (deleteExecutionResponseDefault) & {
+  headers: Headers;
+};
+
+export type deleteExecutionResponse = (deleteExecutionResponseSuccess | deleteExecutionResponseError)
+
+export const getDeleteExecutionUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/executions/${id}`
+}
+
+/**
+ * Permanently removes one execution with its node-run trace and the binary payloads it stored. An execution that is still queued, running, being cancelled or waiting is refused with 409: cancel it first. Only the tenant's own authority may delete — an embed session and a scoped API key are refused. A retry of the deleted execution keeps naming it in retryOf.
+ * @summary Delete a finished execution
+ */
+export const deleteExecution = async (id: string, options?: RequestInit): Promise<deleteExecutionResponse> => {
+
+  const res = await fetch(getDeleteExecutionUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: deleteExecutionResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as deleteExecutionResponse
+}
+
+
+
 export type getExecutionResponse200 = {
   data: ExecutionResource
   status: 200
@@ -4937,17 +5007,24 @@ export const getRetryExecutionUrl = (id: string,) => {
 }
 
 /**
- * Starts a new execution from a finished one's workflow, revision and input — the revision that ran, not the workflow's newest — under the trigger the original ran under, so a retried webhook run is a webhook run again; a retried sub-workflow run has no caller, so it runs as a manual one. An execution that is still queued or running is refused with 409, and so is one waiting on an approval: retrying it would run the same input beside itself.
+ * Starts a new execution from a finished one's workflow, revision and input — the revision that ran, not the workflow's newest, unless useCurrentRevision asks for the newest — under the trigger the original ran under, so a retried webhook run is a webhook run again; a retried sub-workflow run has no caller, so it runs as a manual one. The new execution names the one it retries in retryOf. A retry is held to everything a run is: the run scope, the caller's own workflow, the tenant's run rate limit, and the node catalogue as it stands now. An execution that is still queued or running is refused with 409, and so is one waiting on an approval: retrying it would run the same input beside itself.
  * @summary Retry a finished execution
  */
-export const retryExecution = async (id: string, options?: RequestInit): Promise<retryExecutionResponse> => {
+export const retryExecution = async (id: string,
+    retryExecutionInputBody?: NonReadonly<RetryExecutionInputBody>, options?: RequestInit): Promise<retryExecutionResponse> => {
 
-  const res = await fetch(getRetryExecutionUrl(id),
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Array.isArray(h)) return Object.fromEntries(h);
+    return h;
+  };
+const res = await fetch(getRetryExecutionUrl(id),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(retryExecutionInputBody)
   }
 )
 

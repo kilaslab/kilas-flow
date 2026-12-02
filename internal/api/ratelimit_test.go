@@ -65,6 +65,16 @@ func TestTheRunAPIAnswers429PastTheTenantAllowance(t *testing.T) {
 	if executions := countExecutions(t, server.executions, "acme"); executions != 1 {
 		t.Fatalf("executions = %d after the refused run, want 1", executions)
 	}
+
+	// A retry is a run by another route and spends the same allowance: the
+	// tenant refused above is refused here, and nothing is queued.
+	finished := server.seedExecution(t, "acme", keys["acme"], workflowID)
+	if retry := server.call(t, http.MethodPost, "/api/v1/executions/"+finished.ID+"/retry", keys["acme"], nil); retry.Code != http.StatusTooManyRequests {
+		t.Fatalf("retry past the allowance = %d, want 429 (body: %s)", retry.Code, retry.Body)
+	}
+	if executions := countExecutions(t, server.executions, "acme"); executions != 2 {
+		t.Fatalf("executions = %d after the refused retry, want the run and the seed", executions)
+	}
 }
 
 // The events API spends the same way, before the fan-out reads a

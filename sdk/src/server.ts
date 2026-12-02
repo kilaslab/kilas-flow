@@ -192,8 +192,23 @@ export interface ExecutionListQuery {
 	workflowId?: string;
 	status?: string[];
 	trigger?: string;
+	/** Only executions that started at or after this RFC 3339 time. */
+	startedAfter?: string;
+	/** Only executions that started before this RFC 3339 time. */
+	startedBefore?: string;
 	limit?: number;
 	cursor?: string;
+}
+
+/** Options for retrying an execution. */
+export interface RetryExecutionOptions {
+	/**
+	 * Runs the workflow's newest revision instead of the one the execution
+	 * ran: the retry to make after fixing the workflow. The original's
+	 * trigger node must still exist there.
+	 */
+	useCurrentRevision?: boolean;
+	signal?: AbortSignal;
 }
 
 export interface WorkflowVersionListQuery {
@@ -393,18 +408,22 @@ const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,255}$/;
  * look like idempotency to the caller while delivering none. The methods are
  * async so that throw becomes a rejection, matching `createEmbedSession`.
  */
+// Duck-typed, not `instanceof`: a host may hand the SDK a signal from another
+// realm (a worker, a test double) and the contract it needs is the signal's
+// shape, not its constructor.
+function isSignal(value: unknown): value is AbortSignal {
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		'aborted' in value &&
+		typeof (value as AbortSignal).addEventListener === 'function'
+	);
+}
+
 function idempotentWrite(
 	options: AbortSignal | IdempotentWriteOptions | undefined,
 	operation: string
 ): { signal: AbortSignal | undefined; headers: Record<string, string> | undefined } {
-	// Duck-typed, not `instanceof`: a host may hand the SDK a signal from
-	// another realm (a worker, a test double) and the contract it needs is
-	// the signal's shape, not its constructor.
-	const isSignal = (value: unknown): value is AbortSignal =>
-		typeof value === 'object' &&
-		value !== null &&
-		'aborted' in value &&
-		typeof (value as AbortSignal).addEventListener === 'function';
 	if (options === undefined || isSignal(options)) return { signal: options, headers: undefined };
 
 	const key = options.idempotencyKey;
@@ -664,9 +683,32 @@ export class KilasFlowClient {
 	 * and its input — the same queue path a manual run takes, with the
 	 * revision named instead of resolved. An execution that is still queued,
 	 * running or waiting is refused with 409.
+	 *
+	 * The new execution names the one it retries in `retryOf`. With
+	 * `useCurrentRevision` the same input runs on the workflow's newest
+	 * revision instead. A bare `AbortSignal` is what this method took before
+	 * the options existed, and it still works.
 	 */
-	retryExecution(executionId: string, signal?: AbortSignal): Promise<ExecutionResource> {
-		return this.#transport.request('POST', `/executions/${encodeURIComponent(executionId)}/retry`, { signal });
+	retryExecution(executionId: string, options?: AbortSignal | RetryExecutionOptions): Promise<ExecutionResource> {
+		const signal = isSignal(options) ? options : options?.signal;
+		const useCurrentRevision = !isSignal(options) && options?.useCurrentRevision === true;
+		return this.#transport.request('POST', `/executions/${encodeURIComponent(executionId)}/retry`, {
+			// No body unless the caller chose a revision: a server that
+			// predates the option reads the call exactly as it always did.
+			body: useCurrentRevision ? { useCurrentRevision: true } : undefined,
+			signal
+		});
+	}
+
+	/**
+	 * Permanently deletes a finished execution, with its node-run trace and
+	 * the binary payloads it stored. An execution that is still queued,
+	 * running or waiting is refused with 409: cancel it first. Only the
+	 * tenant's own key may delete — an embed session and a scoped key are
+	 * refused with 403.
+	 */
+	deleteExecution(executionId: string, signal?: AbortSignal): Promise<void> {
+		return this.#transport.request('DELETE', `/executions/${encodeURIComponent(executionId)}`, { signal });
 	}
 
 	/**

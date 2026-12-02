@@ -1,6 +1,6 @@
 ---
 title: Executions
-description: "List, inspect, cancel, retry, and follow executions on the event stream. Generated from the live OpenAPI document."
+description: "List, inspect, cancel, retry, delete, and follow executions on the event stream. Generated from the live OpenAPI document."
 sidebar:
   order: 2
 ---
@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the OpenAPI document a real binary serves at `/api/openapi.json`, not hand-written. [Which reference to trust](/reference/api/).
 
-List, inspect, cancel, retry, and follow executions on the event stream.
+List, inspect, cancel, retry, delete, and follow executions on the event stream.
 
 ## List workflow executions (`list-executions`)
 
@@ -24,6 +24,8 @@ Parameters:
 | `workflowId` | query | no | string | Only list executions of this workflow |
 | `status` | query | no | array or null | Only list executions in these statuses |
 | `trigger` | query | no | string | Only list executions started by this trigger |
+| `startedAfter` | query | no | string | Only list executions that started at or after this RFC 3339 time |
+| `startedBefore` | query | no | string | Only list executions that started before this RFC 3339 time |
 | `limit` | query | no | integer | Maximum executions to return (default 25) |
 | `cursor` | query | no | string | Opaque cursor from a previous listing's nextCursor |
 
@@ -55,6 +57,7 @@ Response (skeleton — every field, placeholder values):
       "finishedAt": "2026-01-02T15:04:05Z",
       "id": "string",
       "parentExecutionId": "string",
+      "retryOf": "string",
       "startedAt": "2026-01-02T15:04:05Z",
       "status": "string",
       "trigger": "string",
@@ -127,6 +130,7 @@ Fields of the `ExecutionResource` body:
 | `parentExecutionId` | no | `string` | The execution that called this one, for a sub-workflow run |
 | `resumeAt` | no | `string` | When a run waiting on a timer resumes on its own |
 | `resumeUrl` | no | `string` | — |
+| `retryOf` | no | `string` | The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. |
 | `startedAt` | yes | `string` | — |
 | `status` | yes | `string` | — |
 | `trigger` | yes | `string` | — |
@@ -168,6 +172,7 @@ Response (skeleton — every field, placeholder values):
   "parentExecutionId": "string",
   "resumeAt": "2026-01-02T15:04:05Z",
   "resumeUrl": "https://flows.example",
+  "retryOf": "string",
   "startedAt": "2026-01-02T15:04:05Z",
   "status": "string",
   "trigger": "string",
@@ -269,13 +274,21 @@ Embed: Allow with `workflow:read` (every other workflow scope carries it). Which
 
 `POST /api/v1/executions/{id}/retry`
 
-Starts a new execution from a finished one's workflow, revision and input — the revision that ran, not the workflow's newest — under the trigger the original ran under, so a retried webhook run is a webhook run again; a retried sub-workflow run has no caller, so it runs as a manual one. An execution that is still queued or running is refused with 409, and so is one waiting on an approval: retrying it would run the same input beside itself.
+Starts a new execution from a finished one's workflow, revision and input — the revision that ran, not the workflow's newest, unless useCurrentRevision asks for the newest — under the trigger the original ran under, so a retried webhook run is a webhook run again; a retried sub-workflow run has no caller, so it runs as a manual one. The new execution names the one it retries in retryOf. A retry is held to everything a run is: the run scope, the caller's own workflow, the tenant's run rate limit, and the node catalogue as it stands now. An execution that is still queued or running is refused with 409, and so is one waiting on an approval: retrying it would run the same input beside itself.
 
 Parameters:
 
 | Name | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `id` | path | yes | string | Execution identifier |
+
+Request body: `application/json` — `RetryExecutionInputBody`
+
+Request fields:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `useCurrentRevision` | no | `boolean` | Run the workflow's newest revision instead of the one this execution ran: the retry to make after fixing the workflow. The original's trigger node must still exist there. |
 
 Responses:
 
@@ -303,12 +316,19 @@ Fields of the `ExecutionResource` body:
 | `parentExecutionId` | no | `string` | The execution that called this one, for a sub-workflow run |
 | `resumeAt` | no | `string` | When a run waiting on a timer resumes on its own |
 | `resumeUrl` | no | `string` | — |
+| `retryOf` | no | `string` | The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. |
 | `startedAt` | yes | `string` | — |
 | `status` | yes | `string` | — |
 | `trigger` | yes | `string` | — |
 | `triggerNodeId` | no | `string` | The trigger node this run started from, when one workflow declares several |
 | `workflowId` | yes | `string` | — |
 | `workflowVersionId` | yes | `string` | — |
+
+Request (minimal — required fields only):
+
+```json
+{}
+```
 
 Response (skeleton — every field, placeholder values):
 
@@ -344,6 +364,7 @@ Response (skeleton — every field, placeholder values):
   "parentExecutionId": "string",
   "resumeAt": "2026-01-02T15:04:05Z",
   "resumeUrl": "https://flows.example",
+  "retryOf": "string",
   "startedAt": "2026-01-02T15:04:05Z",
   "status": "string",
   "trigger": "string",
@@ -353,12 +374,68 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
-```sh
+:::code
+
+```sh title="curl"
 curl -X POST "$KILASFLOW_HOST/api/v1/executions/{id}/retry" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{}'
+```
+
+```ts title="TypeScript"
+// import { KilasFlowClient } from "@kilasflow/sdk/server";
+const retry = await client.retryExecution(executionId, { useCurrentRevision: true });
+console.log(retry.id, retry.retryOf);
+```
+
+```go title="Go"
+resp, err := http.Post(baseURL+"/api/v1/executions/"+url.PathEscape(executionId)+"/retry", "application/json", strings.NewReader(`{"useCurrentRevision":true}`))
+```
+
+:::
+
+Embed: Allow with `workflow:run`. The document that would run is checked against the session’s confinement first; see [Embed sessions](/guides/embed-sessions/#confinement).
+
+## Delete a finished execution (`delete-execution`)
+
+`DELETE /api/v1/executions/{id}`
+
+Permanently removes one execution with its node-run trace and the binary payloads it stored. An execution that is still queued, running, being cancelled or waiting is refused with 409: cancel it first. Only the tenant's own authority may delete — an embed session and a scoped API key are refused. A retry of the deleted execution keeps naming it in retryOf.
+
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string | Execution identifier |
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `204` | No Content |  |
+| `default` | Error | `application/problem+json` |
+
+:::code
+
+```sh title="curl"
+curl -X DELETE "$KILASFLOW_HOST/api/v1/executions/{id}" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-Embed: Allow with `workflow:run`. The document that would run is checked against the session’s confinement first; see [Embed sessions](/guides/embed-sessions/#confinement).
+```ts title="TypeScript"
+// import { KilasFlowClient } from "@kilasflow/sdk/server";
+await client.deleteExecution(executionId);
+```
+
+```go title="Go"
+req, _ := http.NewRequest(http.MethodDelete, baseURL+"/api/v1/executions/"+url.PathEscape(executionId), nil)
+resp, err := http.DefaultClient.Do(req)
+```
+
+:::
+
+Embed: Deny — `403` “This embed session cannot delete an execution.” Run history is the tenant’s record of what a session did, so no scope lets a session delete an execution.
 
 ## Evaluate an expression against an execution (`eval-expression`)
 

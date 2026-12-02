@@ -862,6 +862,47 @@
       },
       "requires": "datastore:write"
     },
+    "delete-execution": {
+      "method": "DELETE",
+      "path": "/api/v1/executions/{id}",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot delete an execution."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot delete an execution."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot delete an execution."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot delete an execution."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot delete an execution."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot delete an execution."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot delete an execution."
+        }
+      }
+    },
     "delete-schedule": {
       "method": "DELETE",
       "path": "/api/v1/schedules/{id}",

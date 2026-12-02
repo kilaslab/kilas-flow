@@ -22,6 +22,8 @@ export interface ExecutionSummary {
   id: string;
   /** The execution that called this one, for a sub-workflow run */
   parentExecutionId?: string;
+  /** The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. */
+  retryOf?: string;
   startedAt: string;
   status: string;
   trigger: string;

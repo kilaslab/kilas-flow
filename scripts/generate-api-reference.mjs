@@ -65,7 +65,7 @@ const tmpSpecPath = join(repoDir, '.tmp', 'api-reference-openapi.json');
 // one group; an unmapped operation id fails the run.
 const groups = [
 	{ slug: 'workflows', title: 'Workflows', blurb: 'Create, read, update, run, activate, and version workflows.', operations: ['create-workflow', 'validate-workflow-document', 'list-workflows', 'get-workflow', 'list-workflow-webhooks', 'get-workflow-contract', 'update-workflow', 'delete-workflow', 'run-workflow', 'duplicate-workflow', 'activate-workflow', 'deactivate-workflow', 'list-workflow-versions', 'get-workflow-version', 'publish-workflow-version', 'restore-workflow-version', 'list-workflow-publish-events', 'workflow-diagnostics'] },
-	{ slug: 'executions', title: 'Executions', blurb: 'List, inspect, cancel, retry, and follow executions on the event stream.', operations: ['list-executions', 'get-execution', 'cancel-execution', 'retry-execution', 'eval-expression', 'stream-execution-events'] },
+	{ slug: 'executions', title: 'Executions', blurb: 'List, inspect, cancel, retry, delete, and follow executions on the event stream.', operations: ['list-executions', 'get-execution', 'cancel-execution', 'retry-execution', 'delete-execution', 'eval-expression', 'stream-execution-events'] },
 	{ slug: 'credentials', title: 'Credentials', blurb: 'Credential types and stored credentials. Reads never return values.', operations: ['list-credential-types', 'test-credential-payload', 'list-credentials', 'create-credential', 'get-credential', 'update-credential', 'delete-credential', 'test-credential', 'start-credential-oauth'] },
 	{ slug: 'auth', title: 'Authentication and keys', blurb: 'Sessions, API keys, and stream tickets.', operations: ['login', 'logout', 'get-me', 'list-api-keys', 'create-api-key', 'revoke-api-key', 'create-stream-ticket'] },
 	{ slug: 'schedules', title: 'Schedules', blurb: 'Cron-style triggers owned by a workflow.', intro: ['Which time zone a cron is read in depends on how the schedule came to exist. A cron you send to these operations is read in UTC unless the expression starts with a `TZ=Area/City ` prefix, for example `TZ=Asia/Jakarta 0 9 * * *` (`CRON_TZ=` also works), and the expression may carry a leading seconds field. The resource does not report a zone. A schedule that activating a workflow registers from its Schedule Trigger node is different: it is read in the workflow\u2019s `timezone` setting, falling back to the instance\u2019s `execution.default_timezone`, and to UTC only when neither is set. Imported n8n workflows keep their zone this way.'], operations: ['list-schedules', 'create-schedule', 'update-schedule', 'delete-schedule'] },
@@ -161,6 +161,14 @@ const samples = {
 	'cancel-execution': {
 		sdk: ['await client.cancelExecution(executionId);'],
 		go: ['req, _ := http.NewRequest(http.MethodPost, baseURL+"/api/v1/executions/"+url.PathEscape(executionId)+"/cancel", nil)', 'resp, err := http.DefaultClient.Do(req)']
+	},
+	'retry-execution': {
+		sdk: ['const retry = await client.retryExecution(executionId, { useCurrentRevision: true });', 'console.log(retry.id, retry.retryOf);'],
+		go: ['resp, err := http.Post(baseURL+"/api/v1/executions/"+url.PathEscape(executionId)+"/retry", "application/json", strings.NewReader(`{"useCurrentRevision":true}`))']
+	},
+	'delete-execution': {
+		sdk: ['await client.deleteExecution(executionId);'],
+		go: ['req, _ := http.NewRequest(http.MethodDelete, baseURL+"/api/v1/executions/"+url.PathEscape(executionId), nil)', 'resp, err := http.DefaultClient.Do(req)']
 	},
 	'login': {
 		sdk: ['const principal = await client.login({ email, password }); // session arrives as an HttpOnly cookie'],
@@ -463,6 +471,11 @@ const embedNotes = [
 		allow: false,
 		operations: ['delete-workflow'],
 		text: 'A session cannot delete the workflow it edits.'
+	},
+	{
+		allow: false,
+		operations: ['delete-execution'],
+		text: 'Run history is the tenant’s record of what a session did, so no scope lets a session delete an execution.'
 	},
 	{
 		allow: true,

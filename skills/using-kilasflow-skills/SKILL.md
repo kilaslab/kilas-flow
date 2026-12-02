@@ -160,10 +160,11 @@ kilasflow workflow activate         activate-workflow [guarded]        activate 
 kilasflow workflow deactivate       deactivate-workflow [guarded]      take a workflow's published endpoint offline; --all deactivates every active workflow (guarded)
 kilasflow workflow delete           delete-workflow [guarded]          delete a workflow, retaining its audit trail (guarded)
 kilasflow run                       run-workflow                       start a workflow run (--wait to watch it finish)
-kilasflow exec list                 list-executions                    list executions, newest first (--workflow, --status, --trigger, --limit, --cursor)
+kilasflow exec list                 list-executions                    list executions, newest first (--workflow, --status, --trigger, --started-after, --started-before, --limit, --cursor)
 kilasflow exec get                  get-execution                      read one execution, with its node-run trace
 kilasflow exec cancel               cancel-execution                   request cancellation of a queued or running execution
-kilasflow exec retry                retry-execution                    start a fresh execution of the same workflow, input and trigger as one that finished
+kilasflow exec retry                retry-execution                    start a fresh execution of the same workflow, input and trigger as one that finished (--current-revision runs the workflow's newest revision)
+kilasflow exec delete               delete-execution [guarded]         delete a finished execution with its trace and stored payloads (guarded)
 kilasflow exec trace                stream-execution-events            collect an execution's events into one envelope, stopping at its outcome
 kilasflow exec tail                 stream-execution-events            stream an execution's events as they arrive (one object per line; the documented exception)
 kilasflow debug eval                eval-expression                    evaluate an expression against an execution's stored trace, as a node's parameters saw it (--execution <id>, --node <nodeId>, --run <n>, --item <n>)

@@ -322,6 +322,16 @@ func permits(subject subject, r *http.Request) (int, string) {
 		if _, action, _ := strings.Cut(strings.TrimPrefix(path, "/executions/"), "/"); action == "retry" {
 			return refused(subject, subject.Allows(embed.ScopeRun), "cannot run workflows")
 		}
+		// Deleting an execution destroys the record of what a run did, and
+		// no scope grants that: it is refused the way deleting a workflow is,
+		// whatever the subject holds. Run history is the tenant's evidence of
+		// what a session or an agent token did with its authority, so the one
+		// caller that must not be able to erase it is that session or token.
+		// The tenant's own key and the signed-in dashboard never reach this
+		// gate and delete as the tenant.
+		if r.Method == http.MethodDelete {
+			return http.StatusForbidden, subject.Denial("cannot delete an execution")
+		}
 		return refused(subject, subject.Allows(embed.ScopeRead), "cannot read executions")
 
 	case path == "/datastores":

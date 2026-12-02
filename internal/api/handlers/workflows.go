@@ -366,6 +366,7 @@ type ExecutionResource struct {
 	Trigger                 execution.Trigger `json:"trigger"`
 	TriggerNodeID           string            `json:"triggerNodeId,omitempty" doc:"The trigger node this run started from, when one workflow declares several"`
 	ParentExecutionID       string            `json:"parentExecutionId,omitempty" doc:"The execution that called this one, for a sub-workflow run"`
+	RetryOf                 string            `json:"retryOf,omitempty" doc:"The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists."`
 	Input                   json.RawMessage   `json:"input,omitempty"`
 	Output                  json.RawMessage   `json:"output,omitempty"`
 	Error                   json.RawMessage   `json:"error,omitempty"`
@@ -1155,8 +1156,8 @@ func executionSummaryResource(record execution.Record) ExecutionSummary {
 	summary := ExecutionSummary{
 		ID: record.ID, WorkflowID: record.WorkflowID, WorkflowVersionID: record.WorkflowVersionID,
 		Status: record.Status, Trigger: record.Trigger, TriggerNodeID: record.TriggerNodeID,
-		ParentExecutionID: record.ParentExecutionID,
-		StartedAt:         record.StartedAt, FinishedAt: record.FinishedAt,
+		ParentExecutionID: record.ParentExecutionID, RetryOf: record.RetryOf,
+		StartedAt: record.StartedAt, FinishedAt: record.FinishedAt,
 		ActorKind: record.ActorKind, ActorLabel: record.ActorLabel,
 		ActorKeyID: record.ActorKeyID, ActorID: record.ActorID,
 	}
@@ -1171,7 +1172,7 @@ func executionResource(record execution.Record) ExecutionResource {
 	resource := ExecutionResource{
 		ID: record.ID, WorkflowID: record.WorkflowID, WorkflowVersionID: record.WorkflowVersionID,
 		Status: record.Status, Trigger: record.Trigger, TriggerNodeID: record.TriggerNodeID,
-		ParentExecutionID: record.ParentExecutionID,
+		ParentExecutionID: record.ParentExecutionID, RetryOf: record.RetryOf,
 		// Redacting again on the way out keeps the guarantee even for records
 		// written before this boundary existed, or by a future in-memory path
 		// that never touched durable storage.

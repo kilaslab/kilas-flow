@@ -275,6 +275,10 @@ func guardedInvocations(t *testing.T) map[string]guardedInvocation {
 			operation: "delete-workflow", args: []string{"wf_1"},
 			method: http.MethodDelete, path: apiPrefix + "/workflows/wf_1",
 		},
+		"exec delete": {
+			operation: "delete-execution", args: []string{"exec_1"},
+			method: http.MethodDelete, path: apiPrefix + "/executions/exec_1",
+		},
 		"credential create": {
 			operation: "create-credential", args: []string{"--file", document},
 			method: http.MethodPost, path: apiPrefix + "/credentials",
