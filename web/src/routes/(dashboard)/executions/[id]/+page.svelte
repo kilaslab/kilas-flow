@@ -17,6 +17,7 @@
 	import RailGrip from '$lib/components/workflow-editor/rail-grip.svelte';
 	import RunSelector from '$lib/components/workflow-editor/run-selector.svelte';
 	import { railWidth } from '$lib/workflow-editor/rail-width.svelte';
+	import { hasStatus } from '$lib/workflow-editor/save-feedback';
 	import { actorName } from '$lib/workflow-editor/version-history';
 	import * as m from '$lib/paraglide/messages.js';
 	import { applyEvents, executionEvents, isTerminalStatus, latestExecutionStatus, liveConsole } from '$lib/workflow-editor/event-stream.svelte';
@@ -213,9 +214,20 @@
 		<p aria-live="polite" class="text-sm text-muted-foreground">{m.executions_loading_execution()}</p>
 	{:else if execution.isError && !execution.data}
 		<div class="max-w-xl rounded-lg border border-destructive/25 bg-destructive/5 p-3">
-			<h1 class="font-medium">{m.common_load_failed({ label: m.executions_execution() })}</h1>
-			<p class="mt-1 text-xs leading-5 text-muted-foreground">{message(execution.error)}</p>
-			<Button class="mt-4" variant="outline" onclick={() => void execution.refetch()}>{m.common_try_again()}</Button>
+			<!-- A run that is not there will not come back on a retry, so a 404
+			     says so and offers the way back instead. -->
+			{#if hasStatus(execution.error, 404)}
+				<h1 class="font-medium">{m.executions_not_found()}</h1>
+				<p class="mt-1 text-xs leading-5 text-muted-foreground">{m.executions_not_found_body()}</p>
+				<Button class="mt-4" href="/executions">
+					<ArrowLeft aria-hidden="true" class="size-3.5" />
+					{m.executions_back_to_executions()}
+				</Button>
+			{:else}
+				<h1 class="font-medium">{m.common_load_failed({ label: m.executions_execution() })}</h1>
+				<p class="mt-1 text-xs leading-5 text-muted-foreground">{message(execution.error)}</p>
+				<Button class="mt-4" variant="outline" onclick={() => void execution.refetch()}>{m.common_try_again()}</Button>
+			{/if}
 		</div>
 	{:else if execution.data}
 		<!-- A refetch that fails once the trace is already on screen is a

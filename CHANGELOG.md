@@ -407,6 +407,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- Dashboard forms say what is wrong under the field it is about, in words. A
+  refused schedule, data table, column, variable, workflow name or API key
+  label shows its message under that input instead of at the foot of the
+  dialog, without the `422 —` status in front, and the message goes away when
+  the field is edited. A failed save moves focus to the first refused field.
+  The Add column dialog states the column name rule before you submit, and
+  the schedule form's hint now matches what the cron parser takes: five
+  fields, or six with seconds first, UTC unless the expression starts with
+  `TZ=Area/City`. Pages for a data table or an execution that does not exist
+  offer "Back to data tables" or "Back to executions" instead of "Try again".
+- API: a refused cron expression, column name or type, data table name or
+  variable key now answers with `errors[].location` naming the body field
+  (`body.cron`, `body.name`, `body.columns[1].name`, `body.key`), the same way
+  schema validation failures do. `detail` for these is reworded as a sentence
+  that names the field by its label, for example `Column name "full name" is
+  not valid. Start with a letter, then use only letters, digits and
+  underscores, up to 63 characters.` in place of the pattern. Status codes
+  and the other fields are unchanged.
 - CLI: every error ends with what to do next. `error.message`, and the line
   printed on a terminal, is the reason followed by a command to run or a flag
   to pass: a `401` names `kilasflow auth login`, a `404` the listing of what

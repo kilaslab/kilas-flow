@@ -217,15 +217,43 @@ async function readProblem(response: Response): Promise<ProblemDetail | undefine
  * status is shown is a product decision, and a product decision cannot be
  * held in seven places.
  *
- * It shows the status. A bare "Not found" leaves the user with nothing to put
- * in a bug report, and the number is the one part of an API failure stable
- * enough to search for.
+ * It does not show the status (FEAT-tjcr13). "422 — …" in front of a sentence
+ * about a form field told the person filling the form in nothing they could
+ * act on, and read as a fault in the product rather than a rule they had
+ * missed. The server's sentence is the message; the status stays on ApiError
+ * for the code that branches on it, and in the network log for a bug report.
  *
  * The fallback sentence covers a rejection that is not an Error at all — a
  * thrown string, a rejected promise carrying a response object. Rendering
- * String(error) there is how "[object Object]" reaches a user.
+ * String(error) there is how "[object Object]" reaches a user. It also covers
+ * an API failure whose body was not a problem document and whose status line
+ * was empty, which HTTP/2 always is.
  */
 export function message(error: unknown): string {
-	if (error instanceof ApiError) return `${error.status} — ${error.message}`;
-	return error instanceof Error ? error.message : m.common_request_failed();
+	if (error instanceof Error && error.message.trim()) return error.message;
+	return m.common_request_failed();
+}
+
+/**
+ * The refusals of a failed request that name a body field, keyed by that
+ * field's path: `cron`, `name`, `columns[1].name`.
+ *
+ * The server locates a refusal the same way whether its schema validator or a
+ * handler raised it — `errors[].location` is `body.` and the field's path — so
+ * a form reads both through here and puts each sentence under its own input.
+ * Only the first refusal of a field is kept: a field shows one error, and the
+ * server lists the one that stopped it first.
+ *
+ * Refusals about something other than a body field (a query parameter, the
+ * body as a whole, another resource) are left out; they belong to the form's
+ * own alert, worded by message().
+ */
+export function fieldErrors(error: unknown): Record<string, string> {
+	const fields: Record<string, string> = {};
+	if (!(error instanceof ApiError)) return fields;
+	for (const issue of error.problem?.errors ?? []) {
+		const field = issue.location?.startsWith('body.') ? issue.location.slice('body.'.length) : '';
+		if (field && issue.message && !(field in fields)) fields[field] = issue.message;
+	}
+	return fields;
 }

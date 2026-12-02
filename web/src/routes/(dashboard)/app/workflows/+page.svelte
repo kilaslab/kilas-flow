@@ -15,6 +15,7 @@
 		updateWorkflow
 	} from '$lib/api/generated/workflows/workflows';
 	import type { WorkflowDocumentInput, WorkflowSummary } from '$lib/api/generated/models';
+	import FieldError from '$lib/components/dashboard/field-error.svelte';
 	import ListStates from '$lib/components/dashboard/list-states.svelte';
 	import WorkflowTagChips from '$lib/components/dashboard/workflow-tag-chips.svelte';
 	import ActivationNotices from '$lib/components/workflow-editor/activation-notices.svelte';
@@ -42,6 +43,7 @@
 		workflowTagOptions
 	} from '$lib/dashboard/workflow-list';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '$lib/dashboard/cursor-page';
+	import { describedBy, focusFirstInvalid, FormErrors } from '$lib/dashboard/form-errors.svelte';
 	import { RequestGuard } from '$lib/dashboard/request-guard';
 	import type { SampleWorkflow } from '$lib/dashboard/sample-workflows';
 	import * as m from '$lib/paraglide/messages.js';
@@ -101,7 +103,10 @@
 
 	let createOpen = $state(false);
 	let name = $state('');
-	let createError = $state<string | null>(null);
+	// The create and rename dialogs name their fields by the path in the
+	// request body, which is how the server locates a refusal.
+	const createErrors = new FormErrors(['name'] as const);
+	let createForm = $state<HTMLFormElement | null>(null);
 	let creating = $state(false);
 	let sampleBusyKey = $state<string | null>(null);
 	let sampleError = $state<string | null>(null);
@@ -116,12 +121,12 @@
 	let renameOpen = $state(false);
 	let renaming = $state<WorkflowSummary | null>(null);
 	let renameName = $state('');
-	let renameError = $state<string | null>(null);
+	const renameErrors = new FormErrors(['name', 'tags'] as const);
+	let renameForm = $state<HTMLFormElement | null>(null);
 	let renameTags = $state('');
 	// The field as it was filled in when the dialog opened, to tell whether the
 	// user touched it: an untouched field sends the tags read at save time.
 	let renameTagsAtOpen = '';
-	let renameTagsError = $state<string | null>(null);
 	let deleteOpen = $state(false);
 	let deleting = $state<WorkflowSummary | null>(null);
 	let deleteError = $state<string | null>(null);
@@ -157,18 +162,19 @@
 
 	function resetCreateDialog() {
 		name = '';
-		createError = null;
+		createErrors.reset();
 	}
 
 	async function createNewWorkflow() {
 		const trimmedName = name.trim();
+		createErrors.reset();
 		if (!trimmedName) {
-			createError = m.workflows_error_name_required();
+			createErrors.set('name', m.workflows_error_name_required());
+			void focusFirstInvalid(createForm);
 			return;
 		}
 
 		creating = true;
-		createError = null;
 		try {
 			const document: WorkflowDocumentInput = {
 				schemaVersion: 1,
@@ -184,10 +190,12 @@
 			resetCreateDialog();
 			await goto(`/app/workflows/${response.data.id}`);
 		} catch (error) {
-			createError = message(error);
+			createErrors.fail(error);
 		} finally {
 			creating = false;
 		}
+		// After `creating` is cleared: a disabled control cannot take focus.
+		if (createErrors.blocked) void focusFirstInvalid(createForm);
 	}
 
 	/** "Use this" on a sample: the stored document becomes the user's own draft, opened in the editor. */
@@ -246,31 +254,24 @@
 		renameName = workflow.name;
 		renameTags = (workflow.tags ?? []).join(', ');
 		renameTagsAtOpen = renameTags;
-		renameError = null;
-		renameTagsError = null;
+		renameErrors.reset();
 		renameOpen = true;
 	}
 
 	async function confirmRename() {
 		if (!renaming || rowBusyID) return;
 		const trimmed = renameName.trim();
-		if (!trimmed) {
-			renameError = m.workflows_error_name_required();
-			return;
-		}
-		if (trimmed.length > 255) {
-			renameError = m.workflows_error_name_too_long();
-			return;
-		}
+		renameErrors.reset();
+		if (!trimmed) renameErrors.set('name', m.workflows_error_name_required());
+		else if (trimmed.length > 255) renameErrors.set('name', m.workflows_error_name_too_long());
 		const tagsEdited = renameTags !== renameTagsAtOpen;
 		const parsedTags = parseTagInput(renameTags);
-		if (tagsEdited && parsedTags.problem) {
-			renameTagsError = tagProblemMessage(parsedTags.problem);
+		if (tagsEdited && parsedTags.problem) renameErrors.set('tags', tagProblemMessage(parsedTags.problem));
+		if (renameErrors.blocked) {
+			void focusFirstInvalid(renameForm);
 			return;
 		}
 		rowBusyID = renaming.id;
-		renameError = null;
-		renameTagsError = null;
 		try {
 			// Rename goes through the draft save: the document carries the
 			// name and the tags, and PUT appends the renamed revision.
@@ -286,10 +287,11 @@
 			renameOpen = false;
 			renaming = null;
 		} catch (error) {
-			renameError = message(error);
+			renameErrors.fail(error);
 		} finally {
 			rowBusyID = null;
 		}
+		if (renameErrors.blocked) void focusFirstInvalid(renameForm);
 	}
 
 	async function duplicate(workflow: WorkflowSummary) {
@@ -439,14 +441,22 @@
 					<Dialog.Title>{m.workflows_create_title()}</Dialog.Title>
 					<Dialog.Description id="new-workflow-description">{m.workflows_create_description()}</Dialog.Description>
 				</Dialog.Header>
-				<form class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void createNewWorkflow(); }}>
+				<form bind:this={createForm} novalidate class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void createNewWorkflow(); }}>
 					<div class="grid gap-2">
 						<label for="workflow-name" class="text-sm font-medium">{m.workflows_name_label()}</label>
-						<Input id="workflow-name" bind:value={name} placeholder={m.workflows_name_placeholder()} maxlength={255} aria-invalid={Boolean(createError)} autofocus />
-						{#if createError}
-							<p role="alert" class="text-sm text-destructive">{createError}</p>
-						{/if}
+						<Input
+							id="workflow-name"
+							bind:value={name}
+							placeholder={m.workflows_name_placeholder()}
+							maxlength={255}
+							aria-invalid={createErrors.of('name') ? 'true' : undefined}
+							aria-describedby={describedBy(createErrors.of('name') && 'workflow-name-error')}
+							oninput={() => createErrors.clear('name')}
+							autofocus
+						/>
+						<FieldError id="workflow-name-error" text={createErrors.of('name')} />
 					</div>
+					{#if createErrors.form}<p role="alert" class="text-sm text-destructive">{createErrors.form}</p>{/if}
 					<Dialog.Footer>
 						<Button type="button" variant="outline" onclick={() => (createOpen = false)} disabled={creating}>{m.workflows_cancel()}</Button>
 						<Button type="submit" disabled={creating}>{creating ? m.workflows_creating() : m.workflows_create_submit()}</Button>
@@ -616,18 +626,33 @@
 				<Dialog.Title>{m.workflows_rename_title()}</Dialog.Title>
 				<Dialog.Description id="rename-workflow-description">{m.workflows_rename_description()}</Dialog.Description>
 			</Dialog.Header>
-			<form class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void confirmRename(); }}>
+			<form bind:this={renameForm} novalidate class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void confirmRename(); }}>
 				<div class="grid gap-2">
 					<label for="rename-workflow-name" class="text-sm font-medium">{m.workflows_name_label()}</label>
-					<Input id="rename-workflow-name" bind:value={renameName} maxlength={255} aria-invalid={Boolean(renameError)} />
-					{#if renameError}<p role="alert" class="text-sm text-destructive">{renameError}</p>{/if}
+					<Input
+						id="rename-workflow-name"
+						bind:value={renameName}
+						maxlength={255}
+						aria-invalid={renameErrors.of('name') ? 'true' : undefined}
+						aria-describedby={describedBy(renameErrors.of('name') && 'rename-workflow-name-error')}
+						oninput={() => renameErrors.clear('name')}
+					/>
+					<FieldError id="rename-workflow-name-error" text={renameErrors.of('name')} />
 				</div>
 				<div class="grid gap-2">
 					<label for="rename-workflow-tags" class="text-sm font-medium">{m.workflows_tags_label()}</label>
-					<Input id="rename-workflow-tags" bind:value={renameTags} placeholder={m.workflows_tags_input_placeholder()} aria-describedby="rename-workflow-tags-hint" aria-invalid={Boolean(renameTagsError)} />
-					<p id="rename-workflow-tags-hint" class="text-xs text-muted-foreground">{m.workflows_tags_input_hint({ max: MAX_TAGS, length: MAX_TAG_LENGTH })}</p>
-					{#if renameTagsError}<p role="alert" class="text-sm text-destructive">{renameTagsError}</p>{/if}
+					<Input
+						id="rename-workflow-tags"
+						bind:value={renameTags}
+						placeholder={m.workflows_tags_input_placeholder()}
+						aria-invalid={renameErrors.of('tags') ? 'true' : undefined}
+						aria-describedby={describedBy(renameErrors.of('tags') && 'rename-workflow-tags-error', 'rename-workflow-tags-hint')}
+						oninput={() => renameErrors.clear('tags')}
+					/>
+					<FieldError id="rename-workflow-tags-error" text={renameErrors.of('tags')} />
+					<p id="rename-workflow-tags-hint" class="text-xs leading-5 text-muted-foreground">{m.workflows_tags_input_hint({ max: MAX_TAGS, length: MAX_TAG_LENGTH })}</p>
 				</div>
+				{#if renameErrors.form}<p role="alert" class="text-sm text-destructive">{renameErrors.form}</p>{/if}
 				<Dialog.Footer>
 					<Button type="button" variant="outline" onclick={() => (renameOpen = false)} disabled={rowBusyID !== null}>{m.workflows_cancel()}</Button>
 					<Button type="submit" disabled={rowBusyID !== null}>{rowBusyID ? m.workflows_renaming() : m.workflows_rename()}</Button>

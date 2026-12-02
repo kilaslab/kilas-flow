@@ -12,12 +12,14 @@
 		renameDatastore
 	} from '$lib/api/generated/datastores/datastores';
 	import type { DatastoreResource } from '$lib/api/generated/models';
+	import FieldError from '$lib/components/dashboard/field-error.svelte';
 	import ListStates from '$lib/components/dashboard/list-states.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
 	import { PageHeader } from '$lib/components/ui/page-header';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '$lib/dashboard/cursor-page';
+	import { describedBy, focusFirstInvalid, FormErrors } from '$lib/dashboard/form-errors.svelte';
 	import { RequestGuard } from '$lib/dashboard/request-guard';
 	import * as m from '$lib/paraglide/messages.js';
 
@@ -58,7 +60,9 @@
 	let editing = $state<DatastoreResource | null>(null);
 	let name = $state('');
 	let saving = $state(false);
-	let formError = $state<string | null>(null);
+	const errors = new FormErrors(['name'] as const);
+	let form = $state<HTMLFormElement | null>(null);
+	let deleteError = $state<string | null>(null);
 	let deleting = $state<DatastoreResource | null>(null);
 	let removing = $state(false);
 
@@ -66,24 +70,25 @@
 	function openCreate() {
 		editing = null;
 		name = '';
-		formError = null;
+		errors.reset();
 		editorOpen = true;
 	}
 
 	function openRename(datastore: DatastoreResource) {
 		editing = datastore;
 		name = datastore.name;
-		formError = null;
+		errors.reset();
 		editorOpen = true;
 	}
 
 	async function save() {
+		errors.reset();
 		if (!name.trim()) {
-			formError = m.datastores_error_name_required();
+			errors.set('name', m.datastores_error_name_required());
+			void focusFirstInvalid(form);
 			return;
 		}
 		saving = true;
-		formError = null;
 		try {
 			const body = { name: name.trim() };
 			const response = editing
@@ -94,22 +99,24 @@
 			await loadDatastores();
 			editorOpen = false;
 		} catch (error) {
-			formError = message(error);
+			errors.fail(error);
 		} finally {
 			saving = false;
 		}
+		// After `saving` is cleared: a disabled control cannot take focus.
+		if (errors.blocked) void focusFirstInvalid(form);
 	}
 
 	async function remove() {
 		if (!deleting) return;
 		removing = true;
-		formError = null;
+		deleteError = null;
 		try {
 			await deleteDatastore(deleting.id);
 			deleting = null;
 			await loadDatastores();
 		} catch (error) {
-			formError = message(error);
+			deleteError = message(error);
 		} finally {
 			removing = false;
 		}
@@ -176,7 +183,7 @@
 							class="size-7 shrink-0 text-muted-foreground hover:text-destructive"
 							aria-label={m.datastores_delete_aria({ name: datastore.name })}
 							onclick={() => {
-								formError = null;
+								deleteError = null;
 								deleting = datastore;
 							}}
 						>
@@ -198,12 +205,20 @@
 						: m.datastores_create_description()}
 				</Dialog.Description>
 			</Dialog.Header>
-			<form class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void save(); }}>
+			<form bind:this={form} novalidate class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void save(); }}>
 				<div class="grid gap-2">
 					<label for="datastore-name" class="text-sm font-medium">{m.datastores_name_label()}</label>
-					<Input id="datastore-name" bind:value={name} placeholder={m.datastores_name_placeholder()} />
+					<Input
+						id="datastore-name"
+						bind:value={name}
+						placeholder={m.datastores_name_placeholder()}
+						aria-invalid={errors.of('name') ? 'true' : undefined}
+						aria-describedby={describedBy(errors.of('name') && 'datastore-name-error')}
+						oninput={() => errors.clear('name')}
+					/>
+					<FieldError id="datastore-name-error" text={errors.of('name')} />
 				</div>
-				{#if formError}<p role="alert" class="text-sm text-destructive">{formError}</p>{/if}
+				{#if errors.form}<p role="alert" class="text-sm text-destructive">{errors.form}</p>{/if}
 				<Dialog.Footer>
 					<Button type="button" variant="outline" onclick={() => (editorOpen = false)} disabled={saving}>{m.datastores_cancel()}</Button>
 					<Button type="submit" disabled={saving}>{saving ? m.datastores_saving() : editing ? m.datastores_rename_title() : m.datastores_create_submit()}</Button>
@@ -220,7 +235,7 @@
 					{m.datastores_delete_description()}
 				</Dialog.Description>
 			</Dialog.Header>
-			{#if formError}<p role="alert" class="text-sm text-destructive">{formError}</p>{/if}
+			{#if deleteError}<p role="alert" class="text-sm text-destructive">{deleteError}</p>{/if}
 			<Dialog.Footer>
 				<Button type="button" variant="outline" onclick={() => (deleting = null)} disabled={removing}>{m.datastores_cancel()}</Button>
 				<Button type="button" variant="destructive" onclick={() => void remove()} disabled={removing}>

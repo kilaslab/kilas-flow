@@ -192,6 +192,13 @@ func pinnedToAnHour(expression string) bool {
 	return hour != "*" && !strings.HasPrefix(hour, "*/")
 }
 
+// FieldCount is how many cron fields an expression has once its zone prefix is
+// set aside. The parser takes five, or six with seconds first; the API counts
+// them to tell a person which of the two they missed.
+func FieldCount(expression string) int {
+	return len(strings.Fields(stripZonePrefix(expression)))
+}
+
 // stripZonePrefix removes the TZ= or CRON_TZ= prefix robfig understands, so the
 // remaining fields can be counted.
 func stripZonePrefix(expression string) string {

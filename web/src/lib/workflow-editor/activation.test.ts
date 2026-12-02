@@ -117,11 +117,10 @@ describe('activationFailure', () => {
 		const failure = activationFailure(new ApiError(502, 'waha: setWebhook returned 401'));
 		expect(failure).toContain('left inactive');
 		expect(failure).toContain('waha: setWebhook returned 401');
-		expect(failure).toContain('502');
 	});
 
-	it('reports any other activation failure with the status a bug report can quote', () => {
-		expect(activationFailure(new ApiError(404, 'Workflow not found'))).toBe('404 — Workflow not found');
+	it('reports any other activation failure in the server\'s own sentence', () => {
+		expect(activationFailure(new ApiError(404, 'Workflow not found'))).toBe('Workflow not found');
 	});
 
 	it('reports a failure that never reached the server', () => {

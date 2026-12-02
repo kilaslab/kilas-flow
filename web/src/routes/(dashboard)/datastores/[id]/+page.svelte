@@ -9,7 +9,7 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Upload from '@lucide/svelte/icons/upload';
 
-	import { message } from '$lib/api/http';
+	import { fieldErrors, message } from '$lib/api/http';
 	import { getDatastore } from '$lib/api/generated/datastores/datastores';
 	import {
 		addDatastoreColumn,
@@ -27,6 +27,7 @@
 		DatastoreResource,
 		RowListOutputBodyItemsItem
 	} from '$lib/api/generated/models';
+	import FieldError from '$lib/components/dashboard/field-error.svelte';
 	import ListStates from '$lib/components/dashboard/list-states.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -41,6 +42,7 @@
 		readPage,
 		type CursorPage
 	} from '$lib/dashboard/cursor-page';
+	import { describedBy, focusFirstInvalid, FormErrors } from '$lib/dashboard/form-errors.svelte';
 	import { failedBesideRows } from '$lib/dashboard/list-state';
 	import { RequestGuard } from '$lib/dashboard/request-guard';
 	import {
@@ -49,6 +51,7 @@
 		cellHover,
 		cellText,
 		coerceValue,
+		columnNameProblem,
 		displayType,
 		gridColumns,
 		isSystemColumn,
@@ -63,6 +66,7 @@
 		type CSVImportReport
 	} from '$lib/datastore/transfer';
 	import * as m from '$lib/paraglide/messages.js';
+	import { hasStatus } from '$lib/workflow-editor/save-feedback';
 
 	const PAGE_SIZE = 20;
 
@@ -94,11 +98,15 @@
 	let columnDialogOpen = $state(false);
 	let columnName = $state('');
 	let columnType = $state<string>(COLUMN_TYPES[0]);
-	let columnError = $state<string | null>(null);
+	// The Add column dialog's fields by their path in the request body.
+	const columnErrors = new FormErrors(['name', 'type'] as const);
+	let columnForm = $state<HTMLFormElement | null>(null);
 	let savingColumn = $state(false);
 
 	let renaming = $state<string | null>(null);
 	let renameValue = $state('');
+	// The header's inline rename has one field, and its refusal is tied to it.
+	let renameError = $state<string | null>(null);
 	const headers = $derived<GridColumn[]>(gridColumns(detail?.columns ?? []));
 	const userColumns = $derived<DatastoreColumnResource[]>(
 		(detail?.columns ?? []).filter((column) => !isSystemColumn(column.name))
@@ -386,12 +394,15 @@
 	}
 
 	async function saveColumn() {
-		if (!columnName.trim()) {
-			columnError = m.datastores_error_column_name_required();
+		columnErrors.reset();
+		// The engine's rule, said before the request and in the reader's language.
+		const problem = columnNameProblem(columnName.trim(), userColumns.map((column) => column.name));
+		if (problem) {
+			columnErrors.set('name', problem);
+			void focusFirstInvalid(columnForm);
 			return;
 		}
 		savingColumn = true;
-		columnError = null;
 		try {
 			const response = await addDatastoreColumn(id, {
 				name: columnName.trim(),
@@ -403,21 +414,25 @@
 			columnType = COLUMN_TYPES[0];
 			await refresh();
 		} catch (error) {
-			columnError = message(error);
+			columnErrors.fail(error);
 		} finally {
 			savingColumn = false;
 		}
+		// After `savingColumn` is cleared: a disabled control cannot take focus.
+		if (columnErrors.blocked) void focusFirstInvalid(columnForm);
 	}
 
 	function startRename(column: GridColumn) {
 		renaming = column.name;
 		renameValue = column.name;
 		headerError = null;
+		renameError = null;
 	}
 
 	function cancelRename() {
 		renaming = null;
 		renameValue = '';
+		renameError = null;
 	}
 
 	async function commitRename(column: GridColumn) {
@@ -426,13 +441,17 @@
 			cancelRename();
 			return;
 		}
+		// The column's own name is left out, so a change of case alone passes.
+		const others = userColumns.map((other) => other.name).filter((name) => name !== column.name);
+		renameError = columnNameProblem(next, others);
+		if (renameError) return;
 		try {
 			const response = await renameDatastoreColumn(id, column.name, { name: next });
 			if (response.status !== 200) throw new Error(m.datastores_error_column_rename_response());
 			cancelRename();
 			await refresh();
 		} catch (error) {
-			headerError = message(error);
+			renameError = fieldErrors(error).name ?? message(error);
 		}
 	}
 
@@ -560,11 +579,22 @@
 		</div>
 	{:else if detailFailure || !detail}
 		<div class="mt-3 max-w-lg rounded-lg border border-destructive/25 bg-destructive/5 p-3">
-			<p class="text-xs font-medium text-destructive">{m.datastores_load_failed()}</p>
-			<p class="mt-1 text-xs leading-5 text-muted-foreground">{message(detailFailure)}</p>
-			<Button class="mt-3" variant="outline" onclick={() => void loadDetail(id)}>
-				{m.common_try_again()}
-			</Button>
+			<!-- A table that is not there will not come back on a retry, so a 404
+			     says so and offers the way back instead. -->
+			{#if hasStatus(detailFailure, 404)}
+				<h1 class="text-sm font-medium">{m.datastores_not_found()}</h1>
+				<p class="mt-1 text-xs leading-5 text-muted-foreground">{m.datastores_not_found_body()}</p>
+				<Button class="mt-3" href="/datastores">
+					<ArrowLeft aria-hidden="true" class="size-3.5" />
+					{m.datastores_back_to_datastores()}
+				</Button>
+			{:else}
+				<p class="text-xs font-medium text-destructive">{m.datastores_load_failed()}</p>
+				<p class="mt-1 text-xs leading-5 text-muted-foreground">{message(detailFailure)}</p>
+				<Button class="mt-3" variant="outline" onclick={() => void loadDetail(id)}>
+					{m.common_try_again()}
+				</Button>
+			{/if}
 		</div>
 	{:else}
 		<div class="mt-2 flex flex-wrap items-center justify-between gap-3">
@@ -591,7 +621,7 @@
 					onclick={() => {
 						columnName = '';
 						columnType = COLUMN_TYPES[0];
-						columnError = null;
+						columnErrors.reset();
 						columnDialogOpen = true;
 					}}
 				>
@@ -617,6 +647,10 @@
 		{#if headerError}
 			<p role="alert" class="mt-3 text-xs text-destructive">{headerError}</p>
 		{/if}
+		<!-- Above the grid rather than in the header cell: the cell is as wide as
+		     the column, and a sentence there would stretch it. The rename input
+		     names this line, so it is read with the field. -->
+		{#if renameError}<div class="mt-3"><FieldError id="column-rename-error" text={renameError} /></div>{/if}
 
 		<div class="mt-3">
 			<div class="mb-3 flex flex-wrap items-center gap-2">
@@ -677,7 +711,12 @@
 													class="h-6 w-32 text-xs normal-case"
 													value={renameValue}
 													aria-label={m.datastores_rename_column_aria({ column: column.name })}
-													oninput={(event) => (renameValue = event.currentTarget.value)}
+													aria-invalid={renameError ? 'true' : undefined}
+													aria-describedby={describedBy(renameError && 'column-rename-error')}
+													oninput={(event) => {
+														renameValue = event.currentTarget.value;
+														renameError = null;
+													}}
 													onkeydown={(event) => {
 														if (event.key === 'Enter') void commitRename(column);
 														if (event.key === 'Escape') cancelRename();
@@ -840,24 +879,39 @@
 					{m.datastores_add_column_description()}
 				</Dialog.Description>
 			</Dialog.Header>
-			<form class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void saveColumn(); }}>
+			<form bind:this={columnForm} novalidate class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void saveColumn(); }}>
 				<div class="grid gap-2">
 					<label for="column-name" class="text-sm font-medium">{m.datastores_name_label()}</label>
-					<Input id="column-name" bind:value={columnName} placeholder={m.datastores_column_name_placeholder()} />
+					<Input
+						id="column-name"
+						bind:value={columnName}
+						placeholder={m.datastores_column_name_placeholder()}
+						autocomplete="off"
+						spellcheck={false}
+						aria-invalid={columnErrors.of('name') ? 'true' : undefined}
+						aria-describedby={describedBy(columnErrors.of('name') && 'column-name-error', 'column-name-hint')}
+						oninput={() => columnErrors.clear('name')}
+					/>
+					<FieldError id="column-name-error" text={columnErrors.of('name')} />
+					<p id="column-name-hint" class="text-xs leading-5 text-muted-foreground">{m.datastores_column_name_hint()}</p>
 				</div>
 				<div class="grid gap-2">
 					<label for="column-type" class="text-sm font-medium">{m.datastores_type_label()}</label>
 					<select
 						id="column-type"
 						bind:value={columnType}
-						class="rounded-md border border-input bg-background px-2 text-xs"
+						aria-invalid={columnErrors.of('type') ? 'true' : undefined}
+						aria-describedby={describedBy(columnErrors.of('type') && 'column-type-error')}
+						onchange={() => columnErrors.clear('type')}
+						class="rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive"
 					>
 						{#each COLUMN_TYPES as option (option)}
 							<option value={option}>{option}</option>
 						{/each}
 					</select>
+					<FieldError id="column-type-error" text={columnErrors.of('type')} />
 				</div>
-				{#if columnError}<p role="alert" class="text-sm text-destructive">{columnError}</p>{/if}
+				{#if columnErrors.form}<p role="alert" class="text-sm text-destructive">{columnErrors.form}</p>{/if}
 				<Dialog.Footer>
 					<Button type="button" variant="outline" onclick={() => (columnDialogOpen = false)} disabled={savingColumn}>{m.datastores_cancel()}</Button>
 					<Button type="submit" disabled={savingColumn}>{savingColumn ? m.datastores_adding() : m.datastores_add_column()}</Button>

@@ -2,13 +2,14 @@
 	import { onMount } from 'svelte';
 	import Braces from '@lucide/svelte/icons/braces';
 
-	import { message } from '$lib/api/http';
 	import { createVariable, deleteVariable, listVariables, updateVariable } from '$lib/api/generated/variables/variables';
 	import type { VariableResource } from '$lib/api/generated/models';
+	import FieldError from '$lib/components/dashboard/field-error.svelte';
 	import ListStates from '$lib/components/dashboard/list-states.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
+	import { describedBy, focusFirstInvalid, FormErrors } from '$lib/dashboard/form-errors.svelte';
 	import { RequestGuard } from '$lib/dashboard/request-guard';
 	import * as m from '$lib/paraglide/messages.js';
 
@@ -27,13 +28,16 @@
 	let newKey = $state('');
 	let newValue = $state('');
 	let adding = $state(false);
-	let addError = $state<string | null>(null);
+	// Both forms name their fields by the path in the request body.
+	const addErrors = new FormErrors(['key', 'value'] as const);
+	let addForm = $state<HTMLFormElement | null>(null);
 
 	let editing = $state<VariableResource | null>(null);
 	let editKey = $state('');
 	let editValue = $state('');
 	let saving = $state(false);
-	let editError = $state<string | null>(null);
+	const editErrors = new FormErrors(['key', 'value'] as const);
+	let editForm = $state<HTMLFormElement | null>(null);
 
 	let removing = $state<VariableResource | null>(null);
 	let removingBusy = $state(false);
@@ -66,8 +70,13 @@
 
 	async function submitAdd() {
 		const key = newKey.trim();
-		addError = keyProblem(key);
-		if (addError) return;
+		addErrors.reset();
+		const problem = keyProblem(key);
+		if (problem) {
+			addErrors.set('key', problem);
+			void focusFirstInvalid(addForm);
+			return;
+		}
 		adding = true;
 		try {
 			const response = await createVariable({ key, value: newValue });
@@ -76,24 +85,30 @@
 			newValue = '';
 			await load();
 		} catch (error) {
-			addError = message(error);
+			addErrors.fail(error);
 		} finally {
 			adding = false;
 		}
+		if (addErrors.blocked) void focusFirstInvalid(addForm);
 	}
 
 	function openEdit(variable: VariableResource) {
 		editing = variable;
 		editKey = variable.key;
 		editValue = variable.value;
-		editError = null;
+		editErrors.reset();
 	}
 
 	async function submitEdit() {
 		if (!editing) return;
 		const key = editKey.trim();
-		editError = keyProblem(key);
-		if (editError) return;
+		editErrors.reset();
+		const problem = keyProblem(key);
+		if (problem) {
+			editErrors.set('key', problem);
+			void focusFirstInvalid(editForm);
+			return;
+		}
 		saving = true;
 		try {
 			const response = await updateVariable(editing.id, { key, value: editValue });
@@ -101,10 +116,11 @@
 			editing = null;
 			await load();
 		} catch (error) {
-			editError = message(error);
+			editErrors.fail(error);
 		} finally {
 			saving = false;
 		}
+		if (editErrors.blocked) void focusFirstInvalid(editForm);
 	}
 
 	async function confirmRemove() {
@@ -130,6 +146,8 @@
 	<p role="note" class="mt-1 text-xs leading-5 text-muted-foreground">{m.settings_variables_secret_note()}</p>
 
 	<form
+		bind:this={addForm}
+		novalidate
 		class="mt-3 grid gap-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto] sm:items-start"
 		onsubmit={(event) => {
 			event.preventDefault();
@@ -138,14 +156,43 @@
 	>
 		<div class="grid gap-1">
 			<label for="variable-new-key" class="text-xs font-medium">{m.settings_variables_key()}</label>
-			<Input id="variable-new-key" bind:value={newKey} maxlength={64} autocomplete="off" spellcheck={false} class="font-mono" placeholder={m.settings_variables_key_placeholder()} />
+			<Input
+				id="variable-new-key"
+				bind:value={newKey}
+				maxlength={64}
+				autocomplete="off"
+				spellcheck={false}
+				class="font-mono"
+				placeholder={m.settings_variables_key_placeholder()}
+				aria-invalid={addErrors.of('key') ? 'true' : undefined}
+				aria-describedby={describedBy(addErrors.of('key') && 'variable-new-key-error')}
+				oninput={() => addErrors.clear('key')}
+			/>
 		</div>
 		<div class="grid gap-1">
 			<label for="variable-new-value" class="text-xs font-medium">{m.settings_variables_value()}</label>
-			<Input id="variable-new-value" bind:value={newValue} maxlength={4096} autocomplete="off" spellcheck={false} />
+			<Input
+				id="variable-new-value"
+				bind:value={newValue}
+				maxlength={4096}
+				autocomplete="off"
+				spellcheck={false}
+				aria-invalid={addErrors.of('value') ? 'true' : undefined}
+				aria-describedby={describedBy(addErrors.of('value') && 'variable-new-value-error')}
+				oninput={() => addErrors.clear('value')}
+			/>
 		</div>
 		<Button type="submit" class="sm:mt-5" disabled={adding}>{adding ? m.settings_variables_adding() : m.settings_variables_add()}</Button>
-		{#if addError}<p role="alert" class="text-sm text-destructive sm:col-span-3">{addError}</p>{/if}
+		<!-- Under the whole row rather than under each input: the key column is
+		     12rem wide, and a sentence there wraps to four lines. Each input
+		     still names its own line. -->
+		{#if addErrors.of('key') || addErrors.of('value')}
+			<div class="grid gap-1 sm:col-span-3">
+				<FieldError id="variable-new-key-error" text={addErrors.of('key')} />
+				<FieldError id="variable-new-value-error" text={addErrors.of('value')} />
+			</div>
+		{/if}
+		{#if addErrors.form}<p role="alert" class="text-sm text-destructive sm:col-span-3">{addErrors.form}</p>{/if}
 	</form>
 
 	<div class="mt-4">
@@ -183,6 +230,8 @@
 				<Dialog.Title>{m.settings_variables_edit_title({ key: editing?.key ?? '' })}</Dialog.Title>
 			</Dialog.Header>
 			<form
+				bind:this={editForm}
+				novalidate
 				class="grid gap-4"
 				onsubmit={(event) => {
 					event.preventDefault();
@@ -191,13 +240,34 @@
 			>
 				<div class="grid gap-2">
 					<label for="variable-edit-key" class="text-sm font-medium">{m.settings_variables_key()}</label>
-					<Input id="variable-edit-key" bind:value={editKey} maxlength={64} autocomplete="off" spellcheck={false} class="font-mono" />
+					<Input
+						id="variable-edit-key"
+						bind:value={editKey}
+						maxlength={64}
+						autocomplete="off"
+						spellcheck={false}
+						class="font-mono"
+						aria-invalid={editErrors.of('key') ? 'true' : undefined}
+						aria-describedby={describedBy(editErrors.of('key') && 'variable-edit-key-error')}
+						oninput={() => editErrors.clear('key')}
+					/>
+					<FieldError id="variable-edit-key-error" text={editErrors.of('key')} />
 				</div>
 				<div class="grid gap-2">
 					<label for="variable-edit-value" class="text-sm font-medium">{m.settings_variables_value()}</label>
-					<Input id="variable-edit-value" bind:value={editValue} maxlength={4096} autocomplete="off" spellcheck={false} />
-					{#if editError}<p role="alert" class="text-sm text-destructive">{editError}</p>{/if}
+					<Input
+						id="variable-edit-value"
+						bind:value={editValue}
+						maxlength={4096}
+						autocomplete="off"
+						spellcheck={false}
+						aria-invalid={editErrors.of('value') ? 'true' : undefined}
+						aria-describedby={describedBy(editErrors.of('value') && 'variable-edit-value-error')}
+						oninput={() => editErrors.clear('value')}
+					/>
+					<FieldError id="variable-edit-value-error" text={editErrors.of('value')} />
 				</div>
+				{#if editErrors.form}<p role="alert" class="text-sm text-destructive">{editErrors.form}</p>{/if}
 				<Dialog.Footer>
 					<Button type="button" variant="outline" onclick={() => (editing = null)} disabled={saving}>{m.settings_cancel()}</Button>
 					<Button type="submit" disabled={saving}>{saving ? m.settings_variables_saving() : m.settings_variables_save()}</Button>

@@ -828,7 +828,7 @@ func (handler *Datastores) problem(ctx context.Context, err error) error {
 	// datastore" is still a name another table holds, not a missing table.
 	var taken *datastore.NameTakenError
 	if errors.As(err, &taken) {
-		return huma.Error409Conflict(fmt.Sprintf("A data table named “%s” already exists", taken.Name))
+		return fieldProblem(http.StatusConflict, "name", fmt.Sprintf("A data table named “%s” already exists", taken.Name))
 	}
 	if datastore.IsUnknown(err) {
 		return huma.Error404NotFound("datastore not found")
@@ -869,7 +869,7 @@ func (handler *Datastores) problem(ctx context.Context, err error) error {
 	if internalFailure(err) {
 		return serverProblem(ctx, "datastore operation failed", err)
 	}
-	return huma.Error422UnprocessableEntity(err.Error())
+	return invalidProblem(err, err.Error())
 }
 
 // ownsDatastore confines an embed session to its own datastore, in the shape

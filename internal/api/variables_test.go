@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -19,10 +20,28 @@ func TestVariablesAPI(t *testing.T) {
 		t.Fatalf("created = %v", created)
 	}
 
-	server.callJSON(t, http.MethodPost, "/api/v1/variables", acme,
-		map[string]any{"key": "API_BASE", "value": "again"}, http.StatusConflict)
-	server.callJSON(t, http.MethodPost, "/api/v1/variables", acme,
-		map[string]any{"key": "API-BASE", "value": "x"}, http.StatusUnprocessableEntity)
+	// Both refusals are about the key, and say so where the settings form reads
+	// it: errors[].location names the field. The conflict is the handler's own
+	// sentence and starts with the field's label; the 422 is the schema
+	// validator's, which the form's own check keeps a dashboard user from
+	// meeting.
+	for _, refused := range []struct {
+		key    string
+		status int
+		starts string
+	}{
+		{"API_BASE", http.StatusConflict, "Key is already used"},
+		{"API-BASE", http.StatusUnprocessableEntity, ""},
+	} {
+		recorder := server.call(t, http.MethodPost, "/api/v1/variables", acme, map[string]any{"key": refused.key, "value": "x"})
+		if recorder.Code != refused.status {
+			t.Fatalf("creating %q answered %d, want %d (body: %s)", refused.key, recorder.Code, refused.status, recorder.Body)
+		}
+		problem := decodeProblem(t, recorder)
+		if len(problem.Errors) != 1 || problem.Errors[0].Location != "body.key" || !strings.HasPrefix(problem.Errors[0].Message, refused.starts) {
+			t.Errorf("creating %q: errors = %+v, want one at body.key that starts with %q", refused.key, problem.Errors, refused.starts)
+		}
+	}
 
 	if listed := server.callArray(t, "/api/v1/variables", acme); len(listed) != 1 {
 		t.Fatalf("acme lists %v, want its one variable", listed)

@@ -39,6 +39,9 @@
 	"datastores_error_save_response": "Respons tidak terduga saat menyimpan tabel data",
 	"datastores_detail_page_title": "{name} · KilasFlow",
 	"datastores_load_failed": "Tabel data ini tidak dapat dimuat.",
+	"datastores_not_found": "Tabel data ini tidak ada",
+	"datastores_not_found_body": "Mungkin sudah dihapus, atau tautannya menunjuk ke tabel yang tidak pernah dibuat di sini.",
+	"datastores_back_to_datastores": "Kembali ke tabel data",
 	"datastores_columns_summary": [
 		{
 			"declarations": [
@@ -118,6 +121,12 @@
 	"datastores_column_name_placeholder": "mis. skor",
 	"datastores_type_label": "Tipe",
 	"datastores_error_column_name_required": "Beri nama kolom ini.",
+	"datastores_column_name_hint": "Awali dengan huruf, lalu gunakan huruf, angka, dan garis bawah. Maksimal 63 karakter, tanpa spasi.",
+	"datastores_error_column_name_start": "Awali nama dengan huruf.",
+	"datastores_error_column_name_characters": "Gunakan hanya huruf, angka, dan garis bawah, tanpa spasi.",
+	"datastores_error_column_name_length": "Gunakan paling banyak 63 karakter.",
+	"datastores_error_column_name_reserved": "“{name}” adalah nama yang dicadangkan. Pilih nama lain.",
+	"datastores_error_column_name_taken": "Tabel ini sudah punya kolom bernama “{name}”. Pilih nama lain.",
 	"datastores_delete_column_title": "Hapus kolom {column}?",
 	"datastores_delete_column_description": "Setiap nilai di kolom ini ikut terhapus. Tindakan ini tidak dapat dibatalkan.",
 	"datastores_delete_column_submit": "Hapus kolom",

@@ -258,3 +258,77 @@ test('the Help menu links the documentation, shows what is new and names the run
 	await expect(dialog.getByRole('listitem').first()).not.toBeEmpty();
 	await expect(dialog.getByRole('link', { name: 'Full changelog' }).first()).toHaveAttribute('href', /CHANGELOG\.md$/);
 });
+
+// FEAT-tjcr13: a refused form says so under the field it is about, in words,
+// and forgets it when the field is edited. It sits beside the list specs
+// because these are the dialogs those lists open; no spec covered the schedule
+// form before.
+test('the schedule form puts each refusal under its field and clears it on edit', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Scheduled'));
+
+	await page.goto(`${server.baseURL}/schedules`);
+	await page.getByRole('button', { name: 'New schedule' }).click();
+	const dialog = page.getByRole('dialog');
+	const cron = dialog.getByLabel('Cron expression');
+	const picker = dialog.getByLabel('Workflow');
+
+	// The rule is on screen before anything is submitted, and it is the
+	// parser's rule: five fields, or six with seconds first, and a TZ= prefix.
+	await expect(cron).toHaveAccessibleDescription(/Five fields: minute, hour, day of month, month, day of week\. Seconds can go first as a sixth\./);
+	await expect(dialog.getByText('TZ=Asia/Jakarta 0 9 * * *')).toBeVisible();
+
+	// The audit's input. The workflow is not activated either, so two fields
+	// are refused at once, and focus lands on the first of them.
+	await cron.fill('every day at 9');
+	await dialog.getByRole('button', { name: 'Save schedule' }).click();
+	await expect(cron).toHaveAttribute('aria-invalid', 'true');
+	await expect(cron).toHaveAccessibleDescription(/^A cron expression needs 5 fields, or 6 with seconds first\. This one has 4\./);
+	await expect(picker).toHaveAttribute('aria-invalid', 'true');
+	await expect(picker).toHaveAccessibleDescription(/not activated/);
+	await expect(picker).toBeFocused();
+	// A field's error is read with the field, so nothing is also a live region.
+	await expect(dialog.getByRole('alert')).toHaveCount(0);
+	await expect(dialog).not.toContainText('422');
+
+	// Editing a field forgets that field's error and leaves the other alone.
+	await cron.fill('0 9 * * 1-5');
+	await expect(cron).not.toHaveAttribute('aria-invalid', 'true');
+	await expect(picker).toHaveAttribute('aria-invalid', 'true');
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+	// What only the server can know comes back located on the same field. The
+	// workflow is activated first so the form has nothing of its own to refuse.
+	const activated = await fetch(`${server.baseURL}/api/v1/workflows/${workflow.id}/activate`, { method: 'POST' });
+	expect(activated.status).toBe(200);
+	await page.reload();
+	await page.getByRole('button', { name: 'New schedule' }).click();
+	await cron.fill('0 99 * * *');
+	await dialog.getByRole('button', { name: 'Save schedule' }).click();
+	await expect(cron).toHaveAccessibleDescription(/^Cron expression is not valid: end of range \(99\) above maximum \(23\)/);
+	await expect(cron).toBeFocused();
+	await expect(dialog).not.toContainText('422');
+	await expect(dialog.getByRole('alert')).toHaveCount(0);
+
+	await cron.fill('0 9 * * 1-5');
+	await expect(dialog.locator('[data-field-error]')).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Save schedule' }).click();
+	await expect(dialog).toBeHidden();
+	await expect(page.getByRole('list', { name: 'Schedules' }).getByText('0 9 * * 1-5')).toBeVisible();
+});
+
+// A page for something that is not there offers the way back to its list: a
+// retry cannot bring it back (FEAT-tjcr13). The workflow editor already did.
+for (const missing of [
+	{ path: '/app/workflows/wf_doesnotexist', heading: 'This workflow does not exist', back: 'Back to workflows', list: '/app/workflows' },
+	{ path: '/executions/exec_doesnotexist', heading: 'This execution does not exist', back: 'Back to executions', list: '/executions' },
+	{ path: '/datastores/ds_doesnotexist', heading: 'This data table does not exist', back: 'Back to data tables', list: '/datastores' }
+]) {
+	test(`${missing.path} offers the way back instead of a retry`, async ({ page, server }) => {
+		await page.goto(`${server.baseURL}${missing.path}`);
+		await expect(page.getByRole('heading', { name: missing.heading })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+		await expect(page.locator('#dashboard-content')).not.toContainText('404');
+		await page.getByRole('link', { name: missing.back }).click();
+		await expect(page).toHaveURL(`${server.baseURL}${missing.list}`);
+	});
+}

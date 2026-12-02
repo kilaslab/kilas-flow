@@ -127,7 +127,7 @@ func (e *Engine) Create(ctx context.Context, tenantID, name string, in []ColumnI
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return nil, errors.New("datastore: name is required")
+		return nil, errNameRequired()
 	}
 	// Counted before anything is minted or written, so a refused creation
 	// leaves neither a catalogue row nor a table and names what is full.
@@ -260,7 +260,7 @@ func (e *Engine) AddColumn(ctx context.Context, tenantID, id string, in ColumnIn
 	}
 	cols, err := normalizeColumns(append(columnInputs(existing), in))
 	if err != nil {
-		return err
+		return columnRequestError(err)
 	}
 	added := cols[len(cols)-1]
 	added.Position = len(existing)
@@ -323,7 +323,7 @@ func (e *Engine) RenameColumn(ctx context.Context, tenantID, id, oldName, newNam
 	}
 	renamed, err := normalizeColumns(append(others, ColumnInput{Name: newName, Type: string(target.Type)}))
 	if err != nil {
-		return err
+		return columnRequestError(err)
 	}
 	_ = renamed
 	table := PhysicalTableName(e.prefix, row.Surrogate)

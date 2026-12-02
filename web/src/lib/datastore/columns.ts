@@ -155,3 +155,33 @@ export function coerceValue(wire: string, column: string, raw: string): CoercedV
 			return { ok: true, value: raw };
 	}
 }
+
+/** Names the engine keeps for itself, in any case (internal/datastore/idents.go reservedColumns). */
+const RESERVED_COLUMNS = ['id', 'createdat', 'updatedat', 'dryrunstate'];
+
+/**
+ * Why the engine would refuse a column name, or null when it would take it.
+ *
+ * It is the engine's rule (internal/datastore/idents.go) said before the
+ * request rather than after: a letter first, then letters, digits and
+ * underscores, 63 at most, not a reserved word, and not a name the table
+ * already has in any case. The dialogs print this in the reader's language
+ * and under the Name field; the server stays the authority and says the same
+ * thing in English if this ever falls behind it.
+ *
+ * `existing` is the table's other columns. A rename leaves the column's own
+ * current name out, so a change of case alone is allowed, as it is server-side.
+ */
+export function columnNameProblem(name: string, existing: readonly string[]): string | null {
+	if (!name) return m.datastores_error_column_name_required();
+	// One sentence per broken part of the rule: the hint under the field already
+	// states the whole of it, and repeating it would not say which part.
+	if (!/^[a-zA-Z]/.test(name)) return m.datastores_error_column_name_start();
+	if (!/^[a-zA-Z0-9_]*$/.test(name)) return m.datastores_error_column_name_characters();
+	if (name.length > 63) return m.datastores_error_column_name_length();
+	const lower = name.toLowerCase();
+	if (RESERVED_COLUMNS.includes(lower)) return m.datastores_error_column_name_reserved({ name });
+	const taken = existing.find((other) => other.toLowerCase() === lower);
+	if (taken !== undefined) return m.datastores_error_column_name_taken({ name: taken });
+	return null;
+}
