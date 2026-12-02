@@ -83,11 +83,10 @@
 
 <!-- Capture phase: Svelte Flow stops the press on a node and on the pane from
      bubbling, which is how a menu that listened in the bubble phase stayed open
-     over the very thing the user clicked. The wheel is left alone on purpose:
-     it pans the canvas, the menu is placed in the canvas region rather than in
-     flow coordinates so it stays under the pointer, and a trackpad's
-     momentum scroll from just before the click would otherwise close it
-     the moment it opened. -->
+     over the very thing the user clicked. The wheel is not listened for here:
+     the editor closes the menu when a pan or zoom of the canvas starts, which
+     a trackpad's momentum scroll from just before the click does not count
+     as, so it cannot close the menu the moment it opened. -->
 <svelte:window onkeydown={onWindowKeydown} onpointerdowncapture={onOutsidePress} onresize={() => onClose({ restoreFocus: false })} onblur={() => onClose({ restoreFocus: false })} />
 
 <div

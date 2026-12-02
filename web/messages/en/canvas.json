@@ -61,6 +61,8 @@
 	"canvas_menu_duplicate": "Duplicate",
 	"canvas_menu_disable": "Disable",
 	"canvas_menu_enable": "Enable",
+	"canvas_menu_pin": "Pin data",
+	"canvas_menu_unpin": "Unpin data",
 	"canvas_menu_copy": "Copy",
 	"canvas_menu_delete": "Delete"
 }

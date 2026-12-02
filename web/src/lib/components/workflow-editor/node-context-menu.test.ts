@@ -15,7 +15,7 @@ import NodeContextMenu from './node-context-menu.svelte';
  */
 
 function html(options: { items?: ReturnType<typeof nodeMenuItems>; mac?: boolean } = {}): string {
-	const items = options.items ?? nodeMenuItems([{ id: 'a', annotation: false, disabled: false }], false);
+	const items = options.items ?? nodeMenuItems([{ id: 'a', annotation: false, disabled: false, pinned: false }], false);
 	const rendered = render(NodeContextMenu, {
 		props: {
 			at: { x: 40, y: 60 },
@@ -43,16 +43,16 @@ describe('the node context menu markup', () => {
 		const markup = html();
 		const actions = [...markup.matchAll(/data-menu-action="([^"]+)"/g)].map((match) => match[1]);
 
-		expect(actions).toEqual(['open', 'rename', 'duplicate', 'toggle-disabled', 'copy', 'delete']);
-		expect(markup.match(/role="menuitem"/g)).toHaveLength(6);
-		expect(markup.match(/role="menuitem" tabindex="-1"/g)).toHaveLength(6);
+		expect(actions).toEqual(['open', 'rename', 'duplicate', 'toggle-disabled', 'toggle-pinned', 'copy', 'delete']);
+		expect(markup.match(/role="menuitem"/g)).toHaveLength(7);
+		expect(markup.match(/role="menuitem" tabindex="-1"/g)).toHaveLength(7);
 		expect(markup).not.toContain('role="menuitem" tabindex="0"');
 	});
 
 	it('names the actions and sets the destructive one apart', () => {
 		const markup = html();
 
-		for (const label of ['Open', 'Rename', 'Duplicate', 'Disable', 'Copy', 'Delete']) expect(markup).toContain(`>${label}</span>`);
+		for (const label of ['Open', 'Rename', 'Duplicate', 'Disable', 'Pin data', 'Copy', 'Delete']) expect(markup).toContain(`>${label}</span>`);
 		expect(markup).toContain('role="separator"');
 		expect(markup.indexOf('role="separator"')).toBeLessThan(markup.indexOf('data-menu-action="delete"'));
 	});

@@ -13,7 +13,7 @@
 
 import * as m from '$lib/paraglide/messages.js';
 
-export type NodeMenuAction = 'open' | 'rename' | 'duplicate' | 'toggle-disabled' | 'copy' | 'delete';
+export type NodeMenuAction = 'open' | 'rename' | 'duplicate' | 'toggle-disabled' | 'toggle-pinned' | 'copy' | 'delete';
 
 /** What the menu needs to know about each node it acts on. */
 export type NodeMenuTarget = {
@@ -21,6 +21,8 @@ export type NodeMenuTarget = {
 	/** A sticky note: it takes no part in a run, so it is never disabled. */
 	annotation: boolean;
 	disabled: boolean;
+	/** The document pins this node's output: a run replays it instead of executing the node. */
+	pinned: boolean;
 };
 
 export type NodeMenuItem = {
@@ -82,6 +84,13 @@ export function nodeMenuItems(targets: readonly NodeMenuTarget[], locked: boolea
 			action: 'toggle-disabled',
 			label: enabling ? m.canvas_menu_enable() : m.canvas_menu_disable(),
 			keys: 'D'
+		});
+		// The same rule as the P key: unpin only when every node is already pinned.
+		const unpinning = steps.every((target) => target.pinned);
+		items.push({
+			action: 'toggle-pinned',
+			label: unpinning ? m.canvas_menu_unpin() : m.canvas_menu_pin(),
+			keys: 'P'
 		});
 	}
 	items.push({ action: 'copy', label: m.canvas_menu_copy(), keys: 'Mod+C' });

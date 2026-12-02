@@ -35,7 +35,7 @@ The document has `disabled: true` and the runner honours it (the Set passes `{}`
 # Acceptance Criteria
 - [x] Disabled nodes are visibly dimmed or struck through
 - [x] Disable/enable is available with D, from the node toolbar and from the context menu
-- [ ] A right-click context menu offers open, rename, duplicate, disable, pin, copy and delete
+- [x] A right-click context menu offers open, rename, duplicate, disable, pin, copy and delete
 - [x] Node notes can be edited and shown on the canvas (with notes round-trip, see the round-trip ticket)
 
 # Implementation Plan
@@ -74,3 +74,12 @@ Not done:
 Not exercised by any test: the menu's behaviour on a touch screen and on a narrow layout, where selecting the node also opens the inspector as a modal.
 
 Also learned: a `line-clamp` element with its own padding shows the top of the line it cut, so the note's padding is on a box around the clamped text.
+
+2026-12-02, on main 4657adcb. Criterion 3 is now complete.
+
+- Pin: the menu has "Pin data" / "Unpin data" between Disable and Copy, with the P hint. It runs the editor's existing `toggleSelectionPinned` (the P key's action), so nothing about pinned data was built here. It follows P's rule: it unpins only when every step in the selection is already pinned, is left out for sticky notes, and is hidden on a read-only canvas. This reverses the earlier note's choice to leave Pin out. The limit named there still holds and belongs to FEAT-70j6dn: pinning a node that has no pinned data pins an empty output (an existing pin, for example an imported one, is kept as it is), and there is still no UI to view or edit pinned items.
+- The menu now closes when a pan or zoom of the canvas starts (`onmovestart` on the flow), so it cannot be left floating away from its node. It is placed in the canvas region and clamped to it, as before.
+
+Verified: `pnpm check` (0 errors), `pnpm test` in web/ (92 files, 1320 tests), and `pnpm exec playwright test tests/node-states.spec.ts` in e2e/ (7 passed; the menu tests were extended for Pin, Unpin and close-on-pan). The item rules are in `node-menu.test.ts`, the markup in `node-context-menu.test.ts`.
+
+Still not done, and not asked for by a criterion: a pane context menu, the disabled look on the replay canvas, and tests for touch screens and the narrow layout. Closing on pinch-zoom was not exercised by a test, only wheel panning.

@@ -23,6 +23,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Right-click a node on the canvas (or press Shift+F10 or the context-menu
+  key on a focused node) for a menu with Open, Rename, Duplicate, Disable or
+  Enable, Pin data or Unpin data, Copy and Delete. Each item runs the same
+  action as its shortcut, a read-only canvas offers only Open and Copy, and
+  the menu closes when the canvas is panned or zoomed.
 - Rename a workflow from its title in the editor, and edit its settings
   (execution timeout or no limit, error workflow, timezone) in a Workflow
   settings dialog. Both edit the draft, so they undo and save with the rest
