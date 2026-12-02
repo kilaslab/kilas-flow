@@ -242,6 +242,26 @@ func TestCompileCarriesPinDataByName(t *testing.T) {
 	if _, err := workflow.Compile(document(map[string][]workflow.Item{"Nobody": {}}), catalog); err == nil {
 		t.Error("Compile() accepted the node under a pin naming no node, want the missing credential named")
 	}
+	// FEAT-70j6dn: a run that is not a manual one executes a pinned node for
+	// real, so the plan it compiles carries no pin and the node gets no
+	// exemption from what a node that runs must have.
+	if _, err := workflow.CompileUnpinned(document(pins), catalog); err == nil {
+		t.Error("CompileUnpinned() accepted a pinned node with no credential, want the missing credential named")
+	}
+	complete := document(pins)
+	complete.Nodes[1].Credentials = map[string]string{"someApi": "cred_1"}
+	unpinned, err := workflow.CompileUnpinned(complete, catalog)
+	if err != nil {
+		t.Fatalf("CompileUnpinned() of a complete pinned node = %v, want accepted", err)
+	}
+	for _, node := range unpinned.Nodes {
+		if node.Pinned != nil {
+			t.Errorf("CompileUnpinned() left node %q pinned, want no pin in the plan", node.ID)
+		}
+	}
+	if complete.PinData == nil {
+		t.Error("CompileUnpinned() cleared the caller's pinData")
+	}
 }
 
 // Two tools claiming one model-facing name must fail compilation naming both

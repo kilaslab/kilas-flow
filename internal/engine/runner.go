@@ -250,6 +250,10 @@ type Credential struct {
 type Request struct {
 	Input     workflow.Item
 	Execution ExecutionContext
+	// Partial narrows the run to what one node needs; see Partial. Nil runs
+	// the whole graph of the trigger, which is what every run but an editor's
+	// "Execute step" does.
+	Partial *Partial
 	// Env is the allowlisted environment exposed as `$env`. The runtime decides
 	// what enters it; nothing reads os.Environ during execution.
 	Env map[string]string
@@ -448,7 +452,10 @@ type NodeRun struct {
 	// its data: the pinned items were fed as its output. Like Skipped, it is
 	// recorded rather than omitted, so a trace reader can tell a node that
 	// never ran from one that did.
-	Pinned    bool
+	Pinned bool
+	// Reused marks a node a partial run did not invoke because an earlier
+	// run's output for it still holds: that output was fed as its own.
+	Reused    bool
 	ErrorCode string
 	// Response is the HTTP answer this node produced for a caller waiting on
 	// the run, captured from the node's own ResponseEventName event so it can
@@ -492,6 +499,25 @@ func NewRunner(executors *Registry) *Runner {
 // preparedGraph is the scheduling shape of one compiled run: the live nodes and
 // their edges partitioned both ways. Both lists are sorted once, here, because
 // the scheduler reads them in the order n8n would.
+// Partial is a run that stops at one node: the editor's "Execute step" and
+// "execute previous nodes".
+//
+// Only the destination and the nodes it needs execute. The walk goes back
+// from the destination and stops at a node whose output is already known — a
+// pinned one, or one named in Reused — which then starts the run by replaying
+// that output instead of executing, so nothing above it runs either.
+type Partial struct {
+	// DestinationNodeID is the node the run stops at.
+	DestinationNodeID string
+	// Exclusive stops before the destination: its item inputs are produced
+	// and the destination itself is left alone.
+	Exclusive bool
+	// Reused is, by node ID, the whole output a node produced in an earlier
+	// run of the same graph. The caller decides which outputs still hold; the
+	// runner only replays them.
+	Reused map[string]workflow.NodeOutput
+}
+
 type preparedGraph struct {
 	nodes    map[string]workflow.IRNode
 	incoming map[string][]workflow.IREdge
@@ -506,7 +532,7 @@ type preparedGraph struct {
 // prepareGraph builds the scheduling shape Run and Resume share from a
 // compiled graph: only the trigger's own subgraph executes, so a node fed by
 // two triggers waits only on the one that fired.
-func prepareGraph(ir workflow.IR, triggerNodeID string) (preparedGraph, error) {
+func prepareGraph(ir workflow.IR, triggerNodeID string, partial *Partial) (preparedGraph, error) {
 	if len(ir.Nodes) == 0 {
 		return preparedGraph{}, fmt.Errorf("compiled workflow graph is empty")
 	}
@@ -517,6 +543,15 @@ func prepareGraph(ir workflow.IR, triggerNodeID string) (preparedGraph, error) {
 	active, err := activeNodes(ir, triggerNodeID)
 	if err != nil {
 		return preparedGraph{}, err
+	}
+	// A partial run keeps only what its destination needs, and the nodes it
+	// replays start it: nothing feeds them here, whatever feeds them on the
+	// canvas.
+	var replayed map[string]struct{}
+	if partial != nil && partial.DestinationNodeID != "" {
+		if active, replayed, err = narrowToDestination(ir, active, *partial); err != nil {
+			return preparedGraph{}, err
+		}
 	}
 	nodes := make(map[string]workflow.IRNode, len(active))
 	for _, node := range ir.Nodes {
@@ -537,6 +572,9 @@ func prepareGraph(ir workflow.IR, triggerNodeID string) (preparedGraph, error) {
 			continue
 		}
 		if _, targetLive := active[edge.Target.NodeID]; !targetLive {
+			continue
+		}
+		if _, starts := replayed[edge.Target.NodeID]; starts {
 			continue
 		}
 		listed[edge] = index
@@ -588,7 +626,7 @@ func (runner *Runner) Run(ctx context.Context, ir workflow.IR, request Request) 
 	if runner == nil || runner.executors == nil {
 		return Result{}, fmt.Errorf("engine executor registry is required")
 	}
-	graph, err := prepareGraph(ir, request.TriggerNodeID)
+	graph, err := prepareGraph(ir, request.TriggerNodeID, request.Partial)
 	if err != nil {
 		return Result{}, err
 	}
@@ -1147,7 +1185,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	if checkpoint.TriggerNodeID != request.TriggerNodeID {
 		return failedResume(checkpoint, fmt.Errorf("wait checkpoint is for a different trigger"))
 	}
-	graph, err := prepareGraph(ir, request.TriggerNodeID)
+	graph, err := prepareGraph(ir, request.TriggerNodeID, request.Partial)
 	if err != nil {
 		return failedResume(checkpoint, err)
 	}
@@ -1383,6 +1421,14 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	if node.Pinned != nil {
 		state.complete(graph, node, invocation.input, pinnedOutput(node, node.Pinned), NodeRun{
 			NodeID: node.ID, Input: cloneInput(invocation.input), Pinned: true,
+		}, request)
+		return nil, nil
+	}
+	// Nor is a node a partial run reuses: the output it produced in the run
+	// this one builds on is fed again, and the row says so.
+	if output, reused := request.reused(node.ID); reused {
+		state.complete(graph, node, invocation.input, cloneOutput(output), NodeRun{
+			NodeID: node.ID, Input: cloneInput(invocation.input), Reused: true,
 		}, request)
 		return nil, nil
 	}
@@ -2106,6 +2152,8 @@ func cloneRequest(request Request) Request {
 		Input:         cloneItem(request.Input),
 		Execution:     request.Execution,
 		TriggerNodeID: request.TriggerNodeID,
+		// Shared, not copied: nothing writes a partial run's plan once it starts.
+		Partial:       request.Partial,
 		Workflow:      request.Workflow,
 		Binaries:      request.Binaries,
 		Credentials:   request.Credentials,
@@ -2958,4 +3006,88 @@ func workflowContextFor(ir workflow.IR, provided expression.WorkflowContext) exp
 		}
 	}
 	return provided
+}
+
+// reused is the earlier output a partial run feeds for a node instead of
+// executing it.
+func (request *Request) reused(nodeID string) (workflow.NodeOutput, bool) {
+	if request.Partial == nil {
+		return nil, false
+	}
+	return request.Partial.reused(nodeID)
+}
+
+// reused is the earlier output the plan feeds for a node. The destination a
+// run was asked to execute never has one: "Execute step" runs that step,
+// whatever it produced before.
+func (partial Partial) reused(nodeID string) (workflow.NodeOutput, bool) {
+	if nodeID == partial.DestinationNodeID && !partial.Exclusive {
+		return nil, false
+	}
+	output, found := partial.Reused[nodeID]
+	return output, found
+}
+
+// narrowToDestination keeps the part of the trigger's graph a partial run
+// executes, and names the nodes that start it by replaying a known output.
+//
+// The walk goes back from the destination over every kind of connection, so
+// an agent keeps its model and its tools. It stops at a node whose output is
+// known without running it, pinned or reused, because nothing above such a
+// node can change what it emits. A disabled node is walked through: it passes
+// its input on, so what feeds it still has to run.
+func narrowToDestination(ir workflow.IR, active map[string]struct{}, partial Partial) (needed, replayed map[string]struct{}, err error) {
+	destination := partial.DestinationNodeID
+	if _, live := active[destination]; !live {
+		return nil, nil, fmt.Errorf("execution names destination node %q, which is not in the graph this run starts", destination)
+	}
+	nodes := make(map[string]workflow.IRNode, len(active))
+	for _, node := range ir.Nodes {
+		if _, live := active[node.ID]; live {
+			nodes[node.ID] = node
+		}
+	}
+	sources := make(map[string][]workflow.IREdge, len(active))
+	for _, edge := range ir.Edges {
+		if _, live := active[edge.Source.NodeID]; !live {
+			continue
+		}
+		if _, live := active[edge.Target.NodeID]; live {
+			sources[edge.Target.NodeID] = append(sources[edge.Target.NodeID], edge)
+		}
+	}
+	needed = make(map[string]struct{}, len(active))
+	replayed = make(map[string]struct{})
+	pending := []string{destination}
+	if partial.Exclusive {
+		// Only what delivers items to the destination: its model and its tools
+		// are part of running it, and it is not being run.
+		pending = pending[:0]
+		for _, edge := range sources[destination] {
+			if edge.Kind == workflow.ConnectionMain {
+				pending = append(pending, edge.Source.NodeID)
+			}
+		}
+		if len(pending) == 0 {
+			return nil, nil, fmt.Errorf("destination node %q has no previous nodes to execute", destination)
+		}
+	}
+	for len(pending) > 0 {
+		current := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		if _, seen := needed[current]; seen {
+			continue
+		}
+		needed[current] = struct{}{}
+		node := nodes[current]
+		_, reused := partial.reused(current)
+		if !node.Disabled && (node.Pinned != nil || reused) {
+			replayed[current] = struct{}{}
+			continue
+		}
+		for _, edge := range sources[current] {
+			pending = append(pending, edge.Source.NodeID)
+		}
+	}
+	return needed, replayed, nil
 }

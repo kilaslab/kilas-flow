@@ -87,6 +87,17 @@ func TestWorkflowTagsTableNameSurvivesTheNamerRoundTrip(t *testing.T) {
 	}
 }
 
+func TestExecutionPlansTableNameSurvivesTheNamerRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	if got := (executionPlanModel{}).TableName(schema.NamingStrategy{}); got != "execution_plans" {
+		t.Fatalf("empty prefix: TableName = %q, want execution_plans", got)
+	}
+	if got := (executionPlanModel{}).TableName(schema.NamingStrategy{TablePrefix: "kflow_"}); got != "kflow_execution_plans" {
+		t.Fatalf("kflow_ prefix: TableName = %q, want kflow_execution_plans", got)
+	}
+}
+
 func TestHostEventSubscriptionsTableNameSurvivesTheNamerRoundTrip(t *testing.T) {
 	t.Parallel()
 

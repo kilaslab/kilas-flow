@@ -59,6 +59,10 @@ func (*idleExecutionStore) Get(context.Context, repository.TenantScope, string) 
 	return execution.Record{}, nil
 }
 
+func (*idleExecutionStore) RanDocument(context.Context, repository.TenantScope, execution.Record) (workflow.Document, error) {
+	return workflow.Document{}, nil
+}
+
 // This test only exercises worker startup, so the trigger queue is a stub.
 func (*idleExecutionStore) QueueTriggered(context.Context, repository.TenantScope, string, string, execution.Trigger, string, json.RawMessage) (execution.Record, error) {
 	return execution.Record{}, nil

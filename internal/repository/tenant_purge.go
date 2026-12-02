@@ -15,6 +15,9 @@ type TenantPurgeResult struct {
 	Executions int
 	NodeRuns   int
 	Waits      int
+	// Plans counts the partial-run and draft-run plans kept beside the
+	// tenant's executions, each of which may hold an unsaved workflow document.
+	Plans int
 	// IdempotencyKeys counts the request-idempotency keys the tenant owned.
 	IdempotencyKeys int
 }
@@ -57,6 +60,10 @@ func (store *GORMExecutionStore) PurgeTenant(ctx context.Context, tenant TenantS
 		if waits.Error != nil {
 			return fmt.Errorf("purge tenant waits: %w", waits.Error)
 		}
+		plans := tx.Where("tenant_id = ?", tenant.ID).Delete(&executionPlanModel{})
+		if plans.Error != nil {
+			return fmt.Errorf("purge tenant execution plans: %w", plans.Error)
+		}
 		executions := tx.Where("tenant_id = ?", tenant.ID).Delete(&executionModel{})
 		if executions.Error != nil {
 			return fmt.Errorf("purge tenant executions: %w", executions.Error)
@@ -72,6 +79,7 @@ func (store *GORMExecutionStore) PurgeTenant(ctx context.Context, tenant TenantS
 			Executions:      int(executions.RowsAffected),
 			NodeRuns:        int(nodeRuns.RowsAffected),
 			Waits:           int(waits.RowsAffected),
+			Plans:           int(plans.RowsAffected),
 			IdempotencyKeys: int(keys),
 		}
 		return nil
