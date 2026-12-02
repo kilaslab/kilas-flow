@@ -3,6 +3,7 @@
 
 	import * as m from '$lib/paraglide/messages.js';
 	import { appearanceProperties, brandDocument, resolveTheme, themeDocument } from '$lib/embed/brand-root';
+	import { holdTheme } from '$lib/design-system/theme.svelte';
 	import EmbedEditor from '$lib/embed/embed-editor.svelte';
 	import { embedSession } from '$lib/embed/session.svelte';
 
@@ -34,7 +35,19 @@
 	});
 	const theme = $derived(resolveTheme(branding.theme, prefersLight));
 	const appearance = $derived(appearanceProperties(branding));
-	$effect(() => themeDocument(document.documentElement, theme, appearance));
+	// A theme the host named is the host's decision: it holds `data-theme`
+	// against the reader's own stored choice for as long as it applies, and
+	// that choice is written back when the hold is released. A session that
+	// names no theme takes no hold, so the editor follows the reader's choice
+	// like the dashboard does.
+	$effect(() => {
+		const release = theme ? holdTheme() : undefined;
+		const undo = themeDocument(document.documentElement, theme, appearance);
+		return () => {
+			undo();
+			release?.();
+		};
+	});
 	const shellStyle = $derived(
 		[
 			branding.accent ? `--kf-accent-src: ${branding.accent};` : '',

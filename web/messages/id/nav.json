@@ -1,4 +1,5 @@
 {
+	"nav_overview": "Ringkasan",
 	"nav_workflows": "Alur kerja",
 	"nav_executions": "Eksekusi",
 	"nav_schedules": "Jadwal",
@@ -22,5 +23,10 @@
 	"nav_help_opens_new_tab": "(dibuka di tab baru)",
 	"nav_help_version": "Versi {version}",
 	"nav_help_version_unavailable": "Versi tidak tersedia",
-	"nav_help_shortcuts": "Pintasan keyboard"
+	"nav_help_shortcuts": "Pintasan keyboard",
+	"nav_theme": "Tema",
+	"nav_theme_current": "Tema: {theme}",
+	"nav_theme_system": "Sistem",
+	"nav_theme_light": "Terang",
+	"nav_theme_dark": "Gelap"
 }

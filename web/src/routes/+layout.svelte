@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { QueryClientProvider } from '@tanstack/svelte-query';
 
 	import '../app.css';
 	import { createKilasFlowQueryClient } from '$lib/query-client';
+	import { followSystemTheme } from '$lib/design-system/theme.svelte';
 	import { applyDocumentLanguage, currentLocale } from '$lib/i18n/locale.svelte';
 
 	let { children } = $props();
@@ -17,6 +19,12 @@
 		const value = currentLocale();
 		applyDocumentLanguage(value);
 	});
+
+	// app.html sets the reader's theme before the first paint; from here a
+	// "system" choice keeps following the OS while the app is open. Mounted
+	// above every route so the embedded editor follows it too, unless its
+	// host named a theme (see holdTheme).
+	onMount(followSystemTheme);
 </script>
 
 <QueryClientProvider client={queryClient}>
