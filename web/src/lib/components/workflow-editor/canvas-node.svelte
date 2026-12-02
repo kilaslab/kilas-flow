@@ -310,7 +310,7 @@
 			     accessible name, which Svelte Flow owns; this is the visible cue. -->
 			<span
 				aria-hidden="true"
-				class="absolute -bottom-1 -right-1 grid size-6 place-items-center rounded-full border-2 border-background bg-(--kf-danger-fill) text-(--kf-text-2xs) font-bold text-(--kf-danger-fill-fg)"
+				class="absolute -bottom-1 -right-1 grid size-6 place-items-center rounded-full border-2 border-background bg-(--kf-danger-fill) text-(length:--kf-text-2xs) font-bold text-(--kf-danger-fill-fg)"
 				title={data.validationMessage}
 			>
 				!
@@ -325,7 +325,7 @@
 			<button
 				type="button"
 				data-import-diagnostic={importSeverity}
-				class="nodrag absolute -right-1 -top-1 inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded-full border-2 px-1 text-(--kf-text-2xs) font-bold {importBadgeClass}"
+				class="nodrag absolute -right-1 -top-1 inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded-full border-2 px-1 text-(length:--kf-text-2xs) font-bold {importBadgeClass}"
 				title={importIssues.map((issue) => `${DIAGNOSTIC_SEVERITY_LABELS[issue.severity]}: ${issue.reason}`).join(' · ')}
 				aria-label={m.canvas_node_import_badge_aria({ summary: diagnosticSummaryLabel(importIssues), name: node.name })}
 				onclick={() => importReport?.().openReport()}

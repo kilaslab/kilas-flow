@@ -494,7 +494,7 @@
 								<span class="truncate text-sm font-medium">{credential.name}</span>
 								{#if state}
 									<StatusBadge
-										class="shrink-0 text-(length:--kf-text-2xs)"
+										class="shrink-0"
 										status={state === 'connected' ? 'active' : 'not-connected'}
 										label={state === 'connected' ? m.credentials_connected() : m.credentials_not_connected()}
 									/>
@@ -614,7 +614,7 @@
 							<p class="flex min-w-0 max-w-full items-center gap-2">
 								<span id="credential-account-label" class="shrink-0 text-sm font-medium">{m.credentials_account()}</span>
 								<StatusBadge
-									class="shrink-0 text-(length:--kf-text-2xs)"
+									class="shrink-0"
 									status={connection === 'connected' ? 'active' : 'not-connected'}
 									label={connection === 'connected' ? m.credentials_connected() : m.credentials_not_connected()}
 								/>
