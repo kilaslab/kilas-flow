@@ -5,6 +5,10 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 
+// Vite's native config loader needs the extension. `allowImportingTsExtensions`
+// would allow it, but orval reads that flag and writes `.ts` suffixes into
+// every generated API client import, so the one import is excused instead.
+// @ts-expect-error TS5097: a `.ts` import path
 import { parseLatestRelease } from './src/lib/dashboard/changelog.ts';
 
 // Production serves the API and the SPA from one origin. The dev proxy
