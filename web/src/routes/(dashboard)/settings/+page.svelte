@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Copy from '@lucide/svelte/icons/copy';
+	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import Check from '@lucide/svelte/icons/check';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import LogOut from '@lucide/svelte/icons/log-out';
@@ -24,6 +25,7 @@
 	import { PageHeader } from '$lib/components/ui/page-header';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '$lib/dashboard/cursor-page';
 	import { describedBy, focusFirstInvalid, FormErrors } from '$lib/dashboard/form-errors.svelte';
+	import { instanceConfigLinks } from '$lib/dashboard/help-links';
 	import { RequestGuard } from '$lib/dashboard/request-guard';
 	import * as m from '$lib/paraglide/messages.js';
 	import { formatTimestamp } from '$lib/workflow-editor/execution';
@@ -325,6 +327,26 @@
 		</section>
 
 		<VariablesSection />
+
+		<!-- Node packs, embedding and tenants have no form here on purpose
+		     (FEAT-a3dwj2): they are instance configuration, read at startup or
+		     held by the operator API, and the API offers a tenant no way to
+		     read or change them. The section says where they live. -->
+		<section aria-label={m.settings_instance()} class="rounded-xl border border-border bg-card p-4">
+			<h2 class="text-sm font-semibold">{m.settings_instance()}</h2>
+			<p class="mt-1 max-w-xl text-xs leading-5 text-muted-foreground">{m.settings_instance_body()}</p>
+			<ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+				{#each instanceConfigLinks as link (link.key)}
+					<li>
+						<a class="inline-flex items-center gap-1 text-(--kf-accent-text) underline underline-offset-2" href={link.href} target="_blank" rel="noreferrer">
+							{link.label()}
+							<ExternalLink aria-hidden="true" class="size-3" />
+							<span class="sr-only">{m.nav_help_opens_new_tab()}</span>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</section>
 
 		<section aria-label={m.settings_about()} class="rounded-xl border border-border bg-card p-4">
 			<h2 class="text-sm font-semibold">{m.settings_about()}</h2>

@@ -3,6 +3,7 @@ package api_test
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -105,5 +106,78 @@ func TestAScheduleCronReadsInUTCUnlessItCarriesATimezonePrefix(t *testing.T) {
 	// Jakarta is UTC+7 all year, so nine there is two in the morning in UTC.
 	if got := nextRun("TZ=Asia/Jakarta 0 9 * * *"); got.Hour() != 2 || got.Minute() != 0 {
 		t.Errorf("a TZ=Asia/Jakarta cron fires at %s, want 02:00 UTC", got.Format(time.RFC3339))
+	}
+}
+
+// The schedule dialog shows what a cron expression means before it is saved
+// (FEAT-3t112f), and it must be the scheduler's reading: the first previewed
+// time is the nextRunAt a schedule created from the same expression is given,
+// and an expression create-schedule refuses is refused here in the same words.
+func TestAPreviewedCronReadsAsTheSchedulerWillRunIt(t *testing.T) {
+	server, keys := newAuthenticatedAPI(t, "acme")
+	workflowID := server.createWorkflowAs(t, keys["acme"], "Previewed schedule")
+	previewPath := func(cron, extra string) string {
+		return "/api/v1/schedules/preview?cron=" + url.QueryEscape(cron) + extra
+	}
+
+	const cron = "TZ=Asia/Jakarta 0 9 * * 1-5"
+	preview := server.callJSON(t, http.MethodGet, previewPath(cron, ""), keys["acme"], nil, http.StatusOK)
+	if preview["timezone"] != "Asia/Jakarta" {
+		t.Errorf("timezone = %v, want Asia/Jakarta", preview["timezone"])
+	}
+	if preview["description"] != "At 09:00, Monday to Friday" {
+		t.Errorf("description = %v, want the expression in words", preview["description"])
+	}
+	runs, _ := preview["nextRuns"].([]any)
+	if len(runs) != 3 {
+		t.Fatalf("nextRuns = %v, want the next three", preview["nextRuns"])
+	}
+	created := server.callJSON(t, http.MethodPost, "/api/v1/schedules", keys["acme"], map[string]any{
+		"workflowId": workflowID, "nodeId": "manual", "cron": cron, "active": true,
+	}, http.StatusCreated)
+	if created["nextRunAt"] != runs[0] {
+		t.Errorf("a schedule created from the previewed cron is due at %v, the preview said %v", created["nextRunAt"], runs[0])
+	}
+
+	translated := server.callJSON(t, http.MethodGet, previewPath("*/5 * * * *", "&locale=id&count=1"), keys["acme"], nil, http.StatusOK)
+	if translated["description"] != "Setiap 5 menit" || translated["timezone"] != "UTC" {
+		t.Errorf("the Indonesian preview = %v in %v, want Setiap 5 menit in UTC", translated["description"], translated["timezone"])
+	}
+	if runs, _ := translated["nextRuns"].([]any); len(runs) != 1 {
+		t.Errorf("count=1 returned %d times", len(runs))
+	}
+
+	for _, testCase := range []struct{ cron, says string }{
+		{"every day at 9", "This one has 4."},
+		{"0 0 31 2 *", "never comes due"},
+		{"TZ=Mars/Olympus 0 9 * * *", "Cron expression is not valid"},
+	} {
+		recorder := server.call(t, http.MethodGet, previewPath(testCase.cron, ""), keys["acme"], nil)
+		if recorder.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("%q: status = %d, want 422 (body: %s)", testCase.cron, recorder.Code, recorder.Body)
+		}
+		problem := decodeProblem(t, recorder)
+		if len(problem.Errors) != 1 || problem.Errors[0].Location != "query.cron" || !strings.Contains(problem.Detail, testCase.says) {
+			t.Errorf("%q: problem = %+v, want one error at query.cron saying %q", testCase.cron, problem, testCase.says)
+		}
+	}
+}
+
+// The timezone picker offers what this endpoint lists, so every zone on it has
+// to be one a schedule can actually be created in.
+func TestEveryListedScheduleTimezoneIsAcceptedInACron(t *testing.T) {
+	server, keys := newAuthenticatedAPI(t, "acme")
+
+	listed := server.callJSON(t, http.MethodGet, "/api/v1/schedules/timezones", keys["acme"], nil, http.StatusOK)
+	zones, _ := listed["timezones"].([]any)
+	if len(zones) == 0 || zones[0] != "UTC" {
+		t.Fatalf("timezones = %v, want UTC first", zones)
+	}
+	// One request per zone would be several hundred; the scheduler package
+	// checks every zone against the parser, and this checks the wire.
+	last, _ := zones[len(zones)-1].(string)
+	preview := server.callJSON(t, http.MethodGet, "/api/v1/schedules/preview?cron="+url.QueryEscape("TZ="+last+" 0 9 * * *"), keys["acme"], nil, http.StatusOK)
+	if preview["timezone"] != last {
+		t.Errorf("a cron in the listed zone %q previews in %v", last, preview["timezone"])
 	}
 }

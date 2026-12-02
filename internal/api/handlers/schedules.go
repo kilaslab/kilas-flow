@@ -85,6 +85,29 @@ type deletedScheduleOutput struct {
 	Status int `status:"204"`
 }
 
+// SchedulePreviewResource is how the scheduler reads one cron expression.
+type SchedulePreviewResource struct {
+	Cron        string      `json:"cron" doc:"The expression that was read, trimmed"`
+	Timezone    string      `json:"timezone" doc:"The IANA zone the expression is read in: the one its TZ= prefix names, or UTC"`
+	Description string      `json:"description" doc:"The expression in plain words, in the requested locale. It names no zone: timezone does."`
+	NextRuns    []time.Time `json:"nextRuns" doc:"The next times the schedule would fire, soonest first, as instants in UTC"`
+}
+
+type previewScheduleInput struct {
+	Cron   string `query:"cron" required:"true" doc:"Cron expression to read, as create-schedule takes it: five fields, or six with a leading seconds field, optionally after a TZ=Area/City prefix"`
+	Locale string `query:"locale" enum:"en,id" default:"en" doc:"Language of the description"`
+	Count  int    `query:"count" minimum:"1" maximum:"10" default:"3" doc:"How many upcoming fire times to return"`
+}
+
+type schedulePreviewOutput struct{ Body SchedulePreviewResource }
+
+// ScheduleTimezonesResource is the zones a schedule may be read in.
+type ScheduleTimezonesResource struct {
+	Timezones []string `json:"timezones" doc:"IANA zone names this server can load, UTC first and the rest in alphabetical order. Any of them may follow TZ= in a cron expression."`
+}
+
+type scheduleTimezonesOutput struct{ Body ScheduleTimezonesResource }
+
 // Register wires schedule CRUD.
 func (handler *Schedules) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
@@ -103,6 +126,39 @@ func (handler *Schedules) Register(api huma.API) {
 		OperationID: "delete-schedule", Method: http.MethodDelete, Path: "/schedules/{id}", DefaultStatus: http.StatusNoContent,
 		Summary: "Delete a schedule", Description: "Removes a cron schedule.", Tags: []string{"Schedules"},
 	}, handler.Delete)
+	huma.Register(api, huma.Operation{
+		OperationID: "preview-schedule", Method: http.MethodGet, Path: "/schedules/preview",
+		Summary: "Preview a cron expression", Tags: []string{"Schedules"},
+		Description: "Reads a cron expression the way the scheduler will, without storing anything: the zone it is read in, the expression in plain words, and the next times it would fire. " +
+			"The times come from the same calculation that advances a stored schedule. An expression create-schedule would refuse is refused here with the same 422, located on `cron`.",
+	}, handler.Preview)
+	huma.Register(api, huma.Operation{
+		OperationID: "list-schedule-timezones", Method: http.MethodGet, Path: "/schedules/timezones",
+		Summary: "List schedule timezones", Tags: []string{"Schedules"},
+		Description: "Returns the IANA zones this server can read a schedule in, from the zone database of the host it runs on. A host without one answers UTC alone.",
+	}, handler.Timezones)
+}
+
+// Preview reads a cron expression back: its zone, its words and its next fire
+// times. It touches no store, so it answers on an instance without one.
+func (handler *Schedules) Preview(_ context.Context, input *previewScheduleInput) (*schedulePreviewOutput, error) {
+	expression := strings.TrimSpace(input.Cron)
+	times, err := scheduler.Upcoming(expression, time.Now().UTC(), input.Count)
+	if err != nil {
+		return nil, cronProblemAt("query.cron", expression, err)
+	}
+	description, err := scheduler.Describe(expression, input.Locale)
+	if err != nil {
+		return nil, cronProblemAt("query.cron", expression, err)
+	}
+	return &schedulePreviewOutput{Body: SchedulePreviewResource{
+		Cron: expression, Timezone: scheduler.Zone(expression), Description: description, NextRuns: times,
+	}}, nil
+}
+
+// Timezones lists the zones a TZ= prefix may name on this instance.
+func (handler *Schedules) Timezones(context.Context, *struct{}) (*scheduleTimezonesOutput, error) {
+	return &scheduleTimezonesOutput{Body: ScheduleTimezonesResource{Timezones: scheduler.Zones()}}, nil
 }
 
 // List returns one page of the tenant's schedules, oldest first.
@@ -206,18 +262,29 @@ func (handler *Schedules) nextRun(expression string, active bool) (*time.Time, e
 // every other one keeps the parser's reason behind the field's label, because
 // that reason names the value that is out of range.
 func cronProblem(expression string, err error) error {
+	return cronProblemAt("body.cron", expression, err)
+}
+
+// cronProblemAt is cronProblem for an expression that arrived somewhere other
+// than the body's cron field: the preview takes it as a query parameter.
+func cronProblemAt(location, expression string, err error) error {
+	located := func(message string) error {
+		return &huma.ErrorModel{
+			Status: http.StatusUnprocessableEntity, Title: http.StatusText(http.StatusUnprocessableEntity),
+			Detail: message, Errors: []*huma.ErrorDetail{{Message: message, Location: location}},
+		}
+	}
 	const fields = "Cron expression needs 5 fields (minute, hour, day of month, month, day of week), or 6 with seconds first"
 	if errors.Is(err, scheduler.ErrNeverFires) {
-		return fieldProblem(http.StatusUnprocessableEntity, "cron",
-			"Cron expression never comes due: no date matches it, such as the 31st of February. Change the day or the month.")
+		return located("Cron expression never comes due: no date matches it, such as the 31st of February. Change the day or the month.")
 	}
 	if count := scheduler.FieldCount(expression); count == 0 {
-		return fieldProblem(http.StatusUnprocessableEntity, "cron", fields+".")
+		return located(fields + ".")
 	} else if count < 5 || count > 6 {
-		return fieldProblem(http.StatusUnprocessableEntity, "cron", fmt.Sprintf("%s. This one has %d.", fields, count))
+		return located(fmt.Sprintf("%s. This one has %d.", fields, count))
 	}
 	reason := strings.TrimPrefix(err.Error(), "invalid cron expression: ")
-	return fieldProblem(http.StatusUnprocessableEntity, "cron", fmt.Sprintf("Cron expression is not valid: %s.", reason))
+	return located(fmt.Sprintf("Cron expression is not valid: %s.", reason))
 }
 
 func (handler *Schedules) problem(ctx context.Context, err error) error {

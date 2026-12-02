@@ -88,6 +88,9 @@ Every other operation is refused to every embed scope, with the sentence below. 
 | [`POST /api/v1/schedules`](/reference/api/schedules/) | 403 “This embed session cannot manage schedules.” |
 | [`PUT /api/v1/schedules/{id}`](/reference/api/schedules/) | 403 “This embed session cannot manage schedules.” |
 | [`DELETE /api/v1/schedules/{id}`](/reference/api/schedules/) | 403 “This embed session cannot manage schedules.” |
+| [`GET /api/v1/schedules/preview`](/reference/api/schedules/) | 403 “This embed session cannot manage schedules.” |
+| [`GET /api/v1/schedules/timezones`](/reference/api/schedules/) | 403 “This embed session cannot manage schedules.” |
+| [`GET /api/v1/overview`](/reference/api/overview/) | 403 “This embed session cannot read the workspace overview.” |
 | [`GET /api/v1/variables`](/reference/api/variables/) | 403 “This embed session cannot manage variables.” |
 | [`POST /api/v1/variables`](/reference/api/variables/) | 403 “This embed session cannot manage variables.” |
 | [`PUT /api/v1/variables/{id}`](/reference/api/variables/) | 403 “This embed session cannot manage variables.” |

@@ -11,6 +11,18 @@ until the server surface it targets is considered stable; see `README.md`.
   `AICallMessage`, `AICallToolRequest` and `AICallUsage`, and
   `ExecutionNodeRunResource` gains `aiLog`: the model and tool calls an AI
   node made during the run. A server without it leaves the field out.
+- **Additive**: `getOverview()` — `GET /api/v1/overview`, the caller's
+  tenant in counts: workflows and schedules with how many are active,
+  credentials, and the executions that started in the last 24 hours by
+  outcome with the five newest failures. The generated types gain
+  `OverviewResource` and its parts.
+- **Additive**: `previewSchedule({ cron, locale?, count? })` —
+  `GET /api/v1/schedules/preview`, how the scheduler reads a cron expression
+  without storing it: its `timezone`, a plain-language `description` (`en`
+  or `id`) and its `nextRuns`. `listScheduleTimezones()` —
+  `GET /api/v1/schedules/timezones`, the IANA zones a `TZ=` prefix may name
+  on that instance. The generated types gain `SchedulePreviewResource`,
+  `PreviewScheduleParams` and `ScheduleTimezonesResource`.
 - **Additive**: the generated types follow the credential catalogue. `Field`
   gains `kind` (`FieldKind`: `string`, `number`, `boolean`, `options`,
   `json`, `multiline`) and `options`; `CredentialTypeResource` gains

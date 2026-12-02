@@ -32,9 +32,9 @@ A searchable picker limited to activated workflows (or with those first), a cron
 "Workflow" is a native <select> listing every workflow (60+ here), preselected on "[ux-debug] bin binary download (not activated)", so the default path ends in "That workflow is not activated". The cron field shows no human reading ("Every hour at :00") and no "next 3 runs". The page says "Times are evaluated in UTC" and runs are listed in browser-local time with no zone label ("Next Sep 23, 04:00:00 PM" for `0 9 * * 1-5`). The scheduler does support a `TZ=Area/City` prefix (internal/scheduler/scheduler.go:101-103), but the form never mentions it.
 
 # Acceptance Criteria
-- [ ] A searchable picker, with active workflows first or only
-- [ ] A human cron description and the next 3 runs, from the server's Next()
-- [ ] A timezone select that writes the `TZ=` prefix, with times labelled with their zone
+- [x] A searchable picker, with active workflows first or only
+- [x] A human cron description and the next 3 runs, from the server's Next()
+- [x] A timezone select that writes the `TZ=` prefix, with times labelled with their zone
 
 # Implementation Plan
 
@@ -45,6 +45,13 @@ Filter or sort the options by active, render a cron description and next runs fr
 Related tickets: BUG-esb9sh
 
 Related (from the audit): BUG-esb9sh (done) covered the inactive-workflow refusal, which now works.
+
+## Progress (2026-12-03)
+
+- **Picker.** `search-select.svelte` (bits-ui Combobox around the dashboard's Select list parts) replaces the native select. Activated workflows come first; a workflow that is not activated is listed after them as "(not activated)" and cannot be chosen. Nothing is preselected unless exactly one workflow is activated, and a workspace with none says so under the field before submit. The client-side "that workflow is not activated" refusal is gone because the state can no longer be reached.
+- **Description and next runs.** Both come from the server: `GET /api/v1/schedules/preview?cron=…&locale=en|id&count=1..10` (`preview-schedule`). The times are `scheduler.Upcoming`, which walks the same `scheduler.Next` that `ClaimDue` advances a stored schedule with; the words are `scheduler.Describe`, written from the schedule robfig's parser built (its field bit sets), not from the text, in English and Indonesian. The browser holds no cron logic: it counts fields (as before) and splits or joins the `TZ=` prefix. A refusal is the same 422 sentence `create-schedule` gives, located at `query.cron`. Cost: one parse and a few `Next` calls per request, no store; the dialog waits 250 ms after typing.
+- **Timezone.** A second searchable select, filled from `GET /api/v1/schedules/timezones` (`list-schedule-timezones`): the Area/City names in the zone database the server process loads zones from (`$ZONEINFO`, then the system directories; the release image has `/usr/share/zoneinfo`), each confirmed with `time.LoadLocation`, UTC first, read once. A host with no zone database lists UTC alone. No zone list is vendored. Saving writes `TZ=Area/City ` unless the zone is UTC; a pasted prefix moves to the select; editing splits it again.
+- **Zone labels.** Preview times are shown on a clock in the schedule's zone and end in its short name. The schedule list shows next and last run on the viewer's clock, also labelled. The list cannot show a Schedule Trigger row in its own zone, because `ScheduleResource` does not report the zone such a row is read in; that would be an additive field on the resource.
 
 # Related Files
 

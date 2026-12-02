@@ -13,6 +13,7 @@
 	import DashboardNav from '$lib/components/dashboard/dashboard-nav.svelte';
 	import HelpMenu from '$lib/components/dashboard/help-menu.svelte';
 	import LocaleSwitcher from '$lib/components/dashboard/locale-switcher.svelte';
+	import ThemeMenu from '$lib/components/dashboard/theme-menu.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Sheet from '$lib/components/ui/sheet';
 	import { EDITOR_SIDEBAR_BREAKPOINT, isEditorRoute, sidebarCollapsed as collapsedFor } from '$lib/dashboard/sidebar';
@@ -130,6 +131,7 @@
 		</div>
 		<div class="grid gap-1 border-t border-sidebar-border {sidebarCollapsed ? 'px-1' : 'px-2'} py-2">
 			<HelpMenu collapsed={sidebarCollapsed} />
+			<ThemeMenu collapsed={sidebarCollapsed} />
 			<LocaleSwitcher />
 		</div>
 	</aside>
@@ -156,6 +158,7 @@
 					</div>
 					<div class="grid gap-1 border-t border-border px-2 py-2">
 						<HelpMenu />
+						<ThemeMenu />
 						<LocaleSwitcher />
 					</div>
 				</Sheet.Content>

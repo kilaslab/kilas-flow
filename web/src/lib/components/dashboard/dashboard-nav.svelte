@@ -6,6 +6,7 @@
 	import Database from '@lucide/svelte/icons/database';
 	import GitBranch from '@lucide/svelte/icons/git-branch';
 	import KeyRound from '@lucide/svelte/icons/key-round';
+	import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
 	import Settings from '@lucide/svelte/icons/settings';
 
 	import * as m from '$lib/paraglide/messages.js';
@@ -19,6 +20,7 @@
 	// Everything a reader sees — the hrefs and the labels — comes from the
 	// section registration above, which the header title reads too.
 	const ICONS: Record<SectionKey, Component> = {
+		overview: LayoutDashboard,
 		workflows: GitBranch,
 		executions: Activity,
 		schedules: CalendarClock,

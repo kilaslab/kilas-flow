@@ -8,6 +8,7 @@ import * as m from '$lib/paraglide/messages.js';
  * rendered, under another section's title. Both now read this module.
  */
 export type SectionKey =
+	| 'overview'
 	| 'workflows'
 	| 'executions'
 	| 'schedules'
@@ -17,6 +18,7 @@ export type SectionKey =
 
 /** Order is the order the sidebar and the mobile sheet render. */
 export const dashboardSections: { href: string; key: SectionKey }[] = [
+	{ href: '/overview', key: 'overview' },
 	{ href: '/app/workflows', key: 'workflows' },
 	{ href: '/executions', key: 'executions' },
 	{ href: '/schedules', key: 'schedules' },
@@ -30,6 +32,7 @@ export const dashboardSections: { href: string; key: SectionKey }[] = [
  * what keeps the tree-shaker able to drop the messages a build never reaches.
  */
 const SECTION_LABELS: Record<SectionKey, () => string> = {
+	overview: m.nav_overview,
 	workflows: m.nav_workflows,
 	executions: m.nav_executions,
 	schedules: m.nav_schedules,
@@ -46,8 +49,8 @@ export function sectionLabel(key: SectionKey): string {
  * The section a pathname belongs to: the longest declared href that is either
  * the pathname itself or a parent of it, so `/executions/42` is still
  * executions and `/settings-archive` is not settings. Anything else — an
- * unregistered route, the dashboard root — falls back to the first section,
- * which is also the one whose href is the app's landing route.
+ * unregistered route, the dashboard root — falls back to the workflow list,
+ * which is the app's landing route.
  */
 export function sectionForPath(pathname: string): SectionKey {
 	let match: { href: string; key: SectionKey } | null = null;

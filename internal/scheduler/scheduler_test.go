@@ -626,3 +626,125 @@ func TestAnUnnamedWorkflowTimezoneResolvesToTheInstanceZone(t *testing.T) {
 		t.Errorf("Next() error = %v, want a schedule that still fires", err)
 	}
 }
+
+// The schedule dialog's preview (FEAT-3t112f) reads its sentence and its times
+// from this package, so both are pinned here beside Next: the words come from
+// the parsed schedule, which is why three spellings of one set of weekdays
+// read as one sentence.
+func TestDescribeReadsTheParsedScheduleBackInWords(t *testing.T) {
+	t.Parallel()
+
+	for _, testCase := range []struct {
+		cron, locale, want string
+	}{
+		{"* * * * *", "en", "Every minute"},
+		{"*/5 * * * *", "en", "Every 5 minutes"},
+		{"0 * * * *", "en", "Every hour at :00"},
+		{"30 */6 * * *", "en", "Every 6 hours at :30"},
+		{"0 9 * * *", "en", "At 09:00, every day"},
+		{"0 9 * * 1-5", "en", "At 09:00, Monday to Friday"},
+		{"0 9 * * MON-FRI", "en", "At 09:00, Monday to Friday"},
+		{"0 9 * * 1,2,3,4,5", "en", "At 09:00, Monday to Friday"},
+		// The zone prefix changes when the schedule fires, not what it says.
+		{"TZ=Asia/Jakarta 0 9,17 * * 1,3", "en", "At 09:00 and 17:00, Monday and Wednesday"},
+		{"0 0 1 * *", "en", "At 00:00, on day 1 of the month"},
+		// Both day fields restricted: the parser fires on either.
+		{"0 0 1,15 * 1", "en", "At 00:00, on day 1 and 15 of the month or Monday"},
+		{"15 8 * 1-3 *", "en", "At 08:15, every day, in January to March"},
+		{"0 9-17 * * *", "en", "Every hour from 09:00 to 17:00, every day"},
+		{"*/15 9-17 * * 1-5", "en", "Every 15 minutes during hours 9 to 17, Monday to Friday"},
+		{"0,20 * * * *", "en", "At minutes 0 and 20 past every hour"},
+		{"*/30 * * * * *", "en", "Every 30 seconds"},
+		{"30 0 9 * * *", "en", "At 09:00, at seconds 30, every day"},
+		{"0 9 * * 1-5", "id", "Pukul 09.00, Senin sampai Jumat"},
+		{"*/5 * * * *", "id", "Setiap 5 menit"},
+		{"0 0 1 * *", "id", "Pukul 00.00, tanggal 1 setiap bulan"},
+		// An unknown locale reads as English rather than failing.
+		{"0 9 * * *", "fr", "At 09:00, every day"},
+	} {
+		got, err := scheduler.Describe(testCase.cron, testCase.locale)
+		if err != nil {
+			t.Errorf("Describe(%q) error = %v", testCase.cron, err)
+			continue
+		}
+		if got != testCase.want {
+			t.Errorf("Describe(%q, %q) = %q, want %q", testCase.cron, testCase.locale, got, testCase.want)
+		}
+	}
+
+	if _, err := scheduler.Describe("every day at 9", "en"); err == nil {
+		t.Error("Describe() accepted an expression the parser refuses")
+	}
+}
+
+func TestUpcomingWalksNextSoAPreviewMatchesTheScheduler(t *testing.T) {
+	t.Parallel()
+
+	after := time.Date(2026, 9, 4, 10, 0, 0, 0, time.UTC) // a Friday
+	const cron = "TZ=Asia/Jakarta 0 9 * * 1-5"
+	times, err := scheduler.Upcoming(cron, after, 3)
+	if err != nil {
+		t.Fatalf("Upcoming() error = %v", err)
+	}
+	// Nine in Jakarta is 02:00 UTC, and the weekend is skipped.
+	want := []time.Time{
+		time.Date(2026, 9, 7, 2, 0, 0, 0, time.UTC),
+		time.Date(2026, 9, 8, 2, 0, 0, 0, time.UTC),
+		time.Date(2026, 9, 9, 2, 0, 0, 0, time.UTC),
+	}
+	if len(times) != len(want) {
+		t.Fatalf("Upcoming() = %v, want %v", times, want)
+	}
+	cursor := after
+	for index, got := range times {
+		if !got.Equal(want[index]) {
+			t.Errorf("Upcoming()[%d] = %s, want %s", index, got, want[index])
+		}
+		// Each time is exactly what the scheduler's own Next answers.
+		next, err := scheduler.Next(cron, cursor)
+		if err != nil || !next.Equal(got) {
+			t.Errorf("Next(after %s) = %s, %v; the preview says %s", cursor, next, err, got)
+		}
+		cursor = got
+	}
+	if got := scheduler.Zone(cron); got != "Asia/Jakarta" {
+		t.Errorf("Zone() = %q, want Asia/Jakarta", got)
+	}
+	if got := scheduler.Zone("0 9 * * *"); got != "UTC" {
+		t.Errorf("Zone() without a prefix = %q, want UTC", got)
+	}
+
+	if _, err := scheduler.Upcoming("0 0 31 2 *", after, 3); !errors.Is(err, scheduler.ErrNeverFires) {
+		t.Errorf("Upcoming() of an impossible cron error = %v, want ErrNeverFires", err)
+	}
+	if many, err := scheduler.Upcoming("* * * * *", after, 500); err != nil || len(many) != scheduler.MaxUpcoming {
+		t.Errorf("Upcoming(500) returned %d times, %v; want the %d-time bound", len(many), err, scheduler.MaxUpcoming)
+	}
+}
+
+// Every zone the server offers must be one its scheduler reads: the list is
+// what the schedule dialog's timezone picker shows.
+func TestZonesListsOnlyZonesTheSchedulerAccepts(t *testing.T) {
+	t.Parallel()
+
+	zones := scheduler.Zones()
+	if len(zones) == 0 || zones[0] != "UTC" {
+		t.Fatalf("Zones() = %v, want UTC first", zones)
+	}
+	for _, zone := range zones {
+		if err := scheduler.Validate(scheduler.InZone("0 9 * * *", zone)); err != nil {
+			t.Errorf("Zones() offers %q, which the scheduler refuses: %v", zone, err)
+		}
+	}
+	// A host without a zone database lists UTC alone, which is why the check
+	// for a real zone is conditional on the database being there.
+	if _, err := time.LoadLocation("Asia/Jakarta"); err == nil && len(zones) > 1 {
+		found := false
+		for _, zone := range zones {
+			found = found || zone == "Asia/Jakarta"
+		}
+		if !found {
+			t.Errorf("Zones() has %d zones but not Asia/Jakarta", len(zones))
+		}
+	}
+}

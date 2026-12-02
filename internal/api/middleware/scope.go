@@ -420,6 +420,18 @@ func permits(subject subject, r *http.Request) (int, string) {
 		}
 		return refused(subject, subject.Allows(embed.ScopeWrite), "is read-only")
 
+	case path == "/overview":
+		// The overview counts every workflow, schedule, credential and
+		// execution of the tenant: a tenant-level read, refused to an embed
+		// session and a workflow-bound key exactly like the schedules above.
+		if subject.Kind() != kindKey || bound != "" {
+			return http.StatusForbidden, subject.Denial("cannot read the workspace overview")
+		}
+		if r.Method == http.MethodGet {
+			return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+		}
+		return http.StatusForbidden, subject.Denial("cannot use this endpoint")
+
 	case path == "/notifications" || strings.HasPrefix(path, "/notifications/"):
 		// The delivery log covers every workflow of the tenant, and its
 		// payloads name executions and workflows a confined credential was

@@ -2,7 +2,7 @@
 title: Notifications
 description: "The signed outbound notifications a tenant receives, and their delivery log. Generated from the live OpenAPI document."
 sidebar:
-  order: 7
+  order: 8
 ---
 
 <!-- Generated from the live OpenAPI document by scripts/generate-api-reference.mjs — do not edit by hand. -->

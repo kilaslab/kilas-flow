@@ -36,6 +36,31 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   cut is marked with its original size. Secret values of the credentials the
   node resolved are replaced with `[redacted]`; request headers and image
   contents are never recorded. Migration `000037` adds the column.
+- An Overview page, first in the sidebar. It shows how many workflows,
+  schedules and credentials the workspace holds and how many are active, and
+  how the executions that started in the last 24 hours went (succeeded,
+  failed, running or queued, waiting), with the five newest failures. Every
+  figure links to the list it counts. A workspace with no workflow is shown
+  one step to its first workflow instead of zeroes. The figures come from a
+  new operation, `GET /api/v1/overview` (`get-overview`, `getOverview()` in
+  the SDK), which counts only the caller's tenant. Opening the app still
+  lands on the workflow list.
+- A theme choice in the sidebar: System, Light or Dark. It is remembered per
+  browser and applied before the page first paints. Dark stays the default,
+  and the operating system's preference is followed only when System is
+  chosen. An embedded editor whose host names no `theme` follows the viewer's
+  choice; a `theme` the host names always wins.
+- The new schedule dialog reads the cron expression back in plain words
+  ("At 09:00, Monday to Friday") and lists its next three runs, both from the
+  server's scheduler, and has a Time zone field that writes the `TZ=` prefix.
+  Run times are labelled with their zone in the dialog and in the schedule
+  list. Two operations serve it: `GET /api/v1/schedules/preview`
+  (`preview-schedule`) and `GET /api/v1/schedules/timezones`
+  (`list-schedule-timezones`). The description is available in English and
+  Indonesian.
+- Settings has a "Node packs, embedding and tenants" section that says these
+  are set by the instance's operator and links to the pages that explain how.
+
 - The node picker finds a node by other names for it. Every node has search
   aliases, including the name the same node has in n8n: "edit fields" finds
   Set, "delay" finds Wait, "dedupe" finds Remove Duplicates, "email" finds
@@ -486,6 +511,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- The new schedule dialog's workflow field is searched by typing. Activated
+  workflows come first; a workflow that is not activated is listed as such and
+  cannot be chosen, so the dialog no longer opens on a workflow that cannot
+  be scheduled. Nothing is preselected unless exactly one workflow is
+  activated.
 - Dashboard forms say what is wrong under the field it is about, in words. A
   refused schedule, data table, column, variable, workflow name or API key
   label shows its message under that input instead of at the foot of the

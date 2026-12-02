@@ -1,23 +1,33 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 
 	import { message } from '$lib/api/http';
-	import { createSchedule, deleteSchedule, listSchedules, updateSchedule } from '$lib/api/generated/schedules/schedules';
+	import {
+		createSchedule,
+		deleteSchedule,
+		listSchedules,
+		listScheduleTimezones,
+		previewSchedule,
+		updateSchedule
+	} from '$lib/api/generated/schedules/schedules';
 	import { listWorkflows } from '$lib/api/generated/workflows/workflows';
-	import type { ScheduleResource, WorkflowSummary } from '$lib/api/generated/models';
+	import type { SchedulePreviewResource, ScheduleResource, WorkflowSummary } from '$lib/api/generated/models';
 	import FieldError from '$lib/components/dashboard/field-error.svelte';
 	import ListStates from '$lib/components/dashboard/list-states.svelte';
+	import SearchSelect from '$lib/components/dashboard/search-select.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
 	import { PageHeader } from '$lib/components/ui/page-header';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
-	import { cronFieldCount } from '$lib/dashboard/cron-fields';
+	import { cronFieldCount, DEFAULT_CRON_ZONE, formatRunTime, joinCronZone, splitCronZone } from '$lib/dashboard/cron-fields';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '$lib/dashboard/cursor-page';
 	import { describedBy, focusFirstInvalid, FormErrors } from '$lib/dashboard/form-errors.svelte';
 	import { RequestGuard } from '$lib/dashboard/request-guard';
+	import { currentLocale } from '$lib/i18n/locale.svelte';
 	import * as m from '$lib/paraglide/messages.js';
 	import { formatTimestamp } from '$lib/workflow-editor/execution';
 
@@ -71,13 +81,14 @@
 
 	onMount(() => void loadSchedules());
 
-	// A cron expression, not prose: it reads the same in every language.
-	const ZONE_EXAMPLE = 'TZ=Asia/Jakarta 0 9 * * *';
-
 	let editorOpen = $state(false);
 	let editing = $state<ScheduleResource | null>(null);
 	let workflowID = $state('');
+	// The form keeps the expression in two controls: the cron fields, and the
+	// zone they are read in. A schedule stores them as one string, the zone as
+	// a `TZ=` prefix, which is how the scheduler takes it.
 	let cron = $state('0 * * * *');
+	let zone = $state(DEFAULT_CRON_ZONE);
 	let active = $state(true);
 	let saving = $state(false);
 	// The form's fields by their path in the request body, which is how the
@@ -88,14 +99,94 @@
 	let deleteError = $state<string | null>(null);
 
 	const workflowNames = $derived(new Map(workflows.map((workflow) => [workflow.id, workflow.name])));
+	const activeWorkflows = $derived(workflows.filter((workflow) => workflow.active));
+	// Activated workflows first, since only they can be scheduled; the rest are
+	// listed after them, unchoosable and saying why, so a workflow that seems
+	// to be missing is explained instead of absent.
+	const workflowOptions = $derived(
+		[...workflows]
+			.sort((left, right) => Number(right.active) - Number(left.active) || left.name.localeCompare(right.name))
+			.map((workflow) => ({
+				value: workflow.id,
+				label: workflow.active ? workflow.name : m.schedules_option_not_activated({ name: workflow.name }),
+				disabled: !workflow.active
+			}))
+	);
+
+	// The zones the server can read a schedule in. Until they arrive, and if
+	// they never do, the picker still offers UTC and the schedule's own zone.
+	let zones = $state<string[]>([]);
+	const zoneOptions = $derived([...new Set([DEFAULT_CRON_ZONE, ...zones, zone])].map((name) => ({ value: name, label: name })));
+	async function loadZones() {
+		if (zones.length > 0) return;
+		try {
+			const response = await listScheduleTimezones();
+			if (response.status === 200) zones = response.data.timezones ?? [];
+		} catch {
+			// The picker keeps UTC and the current zone; a save still goes through.
+		}
+	}
+
+	// What the expression means and when it next runs, as the server's parser
+	// reads it: the page computes neither. A refusal is the parser's sentence.
+	let preview = $state<SchedulePreviewResource | null>(null);
+	let previewError = $state<string | null>(null);
+	const previewGuard = new RequestGuard();
+	$effect(() => {
+		if (!editorOpen) return;
+		const expression = joinCronZone(zone, cron);
+		const locale = currentLocale();
+		const fields = cronFieldCount(expression);
+		const token = previewGuard.start();
+		if (fields < 5 || fields > 6) {
+			preview = null;
+			previewError = null;
+			return;
+		}
+		// A short pause, so a request goes out for the expression someone
+		// stopped at and not for every key on the way there.
+		const timer = setTimeout(async () => {
+			try {
+				const response = await previewSchedule({ cron: expression, locale });
+				if (!previewGuard.holds(token)) return;
+				if (response.status !== 200) throw new Error(m.schedules_error_save());
+				preview = response.data;
+				previewError = null;
+			} catch (error) {
+				if (!previewGuard.holds(token)) return;
+				preview = null;
+				previewError = message(error);
+			}
+		}, 250);
+		return () => clearTimeout(timer);
+	});
+
+	/** A pasted `TZ=Area/City ` prefix moves to the zone picker, so the zone is only ever in one place. */
+	function onCronInput() {
+		errors.clear('cron');
+		if (!/^(TZ|CRON_TZ)=\S+\s/.test(cron)) return;
+		const split = splitCronZone(cron);
+		zone = split.zone;
+		cron = split.fields;
+	}
+
+	/** A stored run time on the reader's own clock, labelled with its zone. */
+	function rowTime(value: string | undefined): string {
+		if (!value || new Date(value).getUTCFullYear() <= 1) return formatTimestamp(value);
+		return formatRunTime(value);
+	}
 
 	function openCreate() {
 		editing = null;
-		workflowID = workflows[0]?.id ?? '';
+		// With one activated workflow there is nothing to choose; with several,
+		// the choice is the reader's, not whichever happens to sort first.
+		workflowID = activeWorkflows.length === 1 ? activeWorkflows[0].id : '';
 		cron = '0 * * * *';
+		zone = DEFAULT_CRON_ZONE;
 		active = true;
 		errors.reset();
 		editorOpen = true;
+		void loadZones();
 	}
 
 	/** A row owned by a Schedule Trigger node is edited on the canvas, never
@@ -116,20 +207,16 @@
 	function openEdit(schedule: ScheduleResource) {
 		editing = schedule;
 		workflowID = schedule.workflowId;
-		cron = schedule.cron;
+		({ zone, fields: cron } = splitCronZone(schedule.cron));
 		active = schedule.active;
 		errors.reset();
 		editorOpen = true;
+		void loadZones();
 	}
 
 	async function save() {
 		errors.reset();
-		if (!workflowID) {
-			errors.set('workflowId', m.schedules_error_choose_workflow());
-		} else if (!editing) {
-			const workflow = workflows.find((candidate) => candidate.id === workflowID);
-			if (workflow && !workflow.active) errors.set('workflowId', m.schedules_error_inactive_workflow());
-		}
+		if (!workflowID) errors.set('workflowId', m.schedules_error_choose_workflow());
 		// Only the field count is checked here; what each field may hold is the
 		// server parser's to say.
 		const fields = cronFieldCount(cron);
@@ -141,7 +228,7 @@
 		}
 		saving = true;
 		try {
-			const body = { workflowId: workflowID, cron: cron.trim(), active };
+			const body = { workflowId: workflowID, cron: joinCronZone(zone, cron), active };
 			const response = editing ? await updateSchedule(editing.id, body) : await createSchedule(body);
 			if (response.status !== 200 && response.status !== 201) throw new Error(m.schedules_error_save());
 			await loadSchedules();
@@ -211,9 +298,9 @@
 					<li class="flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-1">
 						<div class="min-w-0 flex-1">
 							<p class="truncate text-sm font-medium" title={workflowNames.get(schedule.workflowId) ?? schedule.workflowId}>{workflowNames.get(schedule.workflowId) ?? schedule.workflowId}</p>
-							<p class="truncate text-xs text-muted-foreground" title={`${schedule.cron} ${m.schedules_row_timing({ next: formatTimestamp(schedule.nextRunAt), last: formatTimestamp(schedule.lastRunAt) })}`}>
+							<p class="truncate text-xs text-muted-foreground" title={`${schedule.cron} ${m.schedules_row_timing({ next: rowTime(schedule.nextRunAt), last: rowTime(schedule.lastRunAt) })}`}>
 								<code class="font-mono">{schedule.cron}</code>
-								{m.schedules_row_timing({ next: formatTimestamp(schedule.nextRunAt), last: formatTimestamp(schedule.lastRunAt) })}
+								{m.schedules_row_timing({ next: rowTime(schedule.nextRunAt), last: rowTime(schedule.lastRunAt) })}
 							</p>
 							{#if triggerOwned(schedule)}
 								<p class="text-[0.625rem] text-muted-foreground">{m.schedules_trigger_managed()} <a class="text-(--kf-accent-text) underline underline-offset-2" href={`/app/workflows/${schedule.workflowId}`}>{m.schedules_open_in_editor()}</a>.</p>
@@ -252,20 +339,22 @@
 			<form bind:this={form} novalidate class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void save(); }}>
 				<div class="grid gap-2">
 					<label for="schedule-workflow" class="text-sm font-medium">{m.schedules_field_workflow()}</label>
-					<select
+					<SearchSelect
 						id="schedule-workflow"
 						bind:value={workflowID}
+						options={workflowOptions}
 						disabled={Boolean(editing)}
-						aria-invalid={errors.of('workflowId') ? 'true' : undefined}
-						aria-describedby={describedBy(errors.of('workflowId') && 'schedule-workflow-error')}
+						placeholder={m.schedules_workflow_placeholder()}
+						emptyText={m.schedules_workflow_no_match()}
+						toggleLabel={m.schedules_workflow_toggle()}
+						invalid={Boolean(errors.of('workflowId'))}
+						describedby={describedBy(errors.of('workflowId') && 'schedule-workflow-error', !editing && activeWorkflows.length === 0 && 'schedule-workflow-hint')}
 						onchange={() => errors.clear('workflowId')}
-						class="h-7 rounded-md border border-input bg-background px-2 text-xs disabled:opacity-60 aria-invalid:border-destructive"
-					>
-						{#each workflows as workflow (workflow.id)}
-							<option value={workflow.id}>{workflow.active ? workflow.name : m.schedules_option_not_activated({ name: workflow.name })}</option>
-						{/each}
-					</select>
+					/>
 					<FieldError id="schedule-workflow-error" text={errors.of('workflowId')} />
+					{#if !editing && activeWorkflows.length === 0}
+						<p id="schedule-workflow-hint" class="text-xs leading-5 text-muted-foreground">{m.schedules_no_active_workflows()}</p>
+					{/if}
 				</div>
 				<div class="grid gap-2">
 					<label for="schedule-cron" class="text-sm font-medium">{m.schedules_field_cron()}</label>
@@ -277,16 +366,44 @@
 						class="font-mono"
 						aria-invalid={errors.of('cron') ? 'true' : undefined}
 						aria-describedby={describedBy(errors.of('cron') && 'schedule-cron-error', 'schedule-cron-hint')}
-						oninput={() => errors.clear('cron')}
+						oninput={onCronInput}
 					/>
 					<FieldError id="schedule-cron-error" text={errors.of('cron')} />
 					<!-- What the hint promises is what internal/scheduler's parser takes:
-					     five fields, or six with seconds first, UTC unless a TZ= prefix
-					     names a zone. -->
-					<div id="schedule-cron-hint" class="text-xs leading-5 text-muted-foreground">
-						<p>{m.schedules_cron_hint_prefix()} <code class="font-mono">0 9 * * 1-5</code> {m.schedules_cron_hint_suffix()}</p>
-						<p>{m.schedules_cron_hint_zone_prefix()} <code class="font-mono">{ZONE_EXAMPLE}</code></p>
-					</div>
+					     five fields, or six with seconds first. -->
+					<p id="schedule-cron-hint" class="text-xs leading-5 text-muted-foreground">{m.schedules_cron_hint_prefix()} <code class="font-mono">0 9 * * 1-5</code> {m.schedules_cron_hint_suffix()}</p>
+				</div>
+				<div class="grid gap-2">
+					<label for="schedule-timezone" class="text-sm font-medium">{m.schedules_field_timezone()}</label>
+					<SearchSelect
+						id="schedule-timezone"
+						bind:value={zone}
+						options={zoneOptions}
+						placeholder={m.schedules_timezone_placeholder()}
+						emptyText={m.schedules_timezone_no_match()}
+						toggleLabel={m.schedules_timezone_toggle()}
+					/>
+				</div>
+				<!-- The server's reading of the expression above. It keeps its height
+				     whatever it holds, so the form does not jump as someone types. -->
+				<div data-schedule-preview aria-live="polite" class="min-h-28 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs leading-5">
+					<!-- A refusal already shown under the field is not said twice. -->
+					{#if previewError && !errors.of('cron')}
+						<p class="flex items-start gap-1 text-destructive">
+							<CircleAlert aria-hidden="true" class="mt-1 size-3 shrink-0" />
+							<span class="min-w-0 break-words">{previewError}</span>
+						</p>
+					{:else if preview && !previewError}
+						<p class="text-sm font-medium text-foreground">{preview.description}</p>
+						<p class="mt-1 text-muted-foreground">{m.schedules_preview_next()}</p>
+						<ol aria-label={m.schedules_preview_next()} class="tabular-nums">
+							{#each preview.nextRuns ?? [] as run (run)}
+								<li>{formatRunTime(run, preview.timezone)}</li>
+							{/each}
+						</ol>
+					{:else}
+						<p class="text-muted-foreground">{m.schedules_preview_pending()}</p>
+					{/if}
 				</div>
 				<label class="flex h-7 items-center gap-2 rounded-md border border-input px-2 text-xs">
 					<input type="checkbox" bind:checked={active} />

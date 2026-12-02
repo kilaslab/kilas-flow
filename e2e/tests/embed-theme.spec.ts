@@ -90,3 +90,26 @@ test('system follows the viewer, and an omitted theme keeps the dark default', a
 	const background = await plain.evaluate(() => getComputedStyle(document.querySelector('[data-embed-shell]') as HTMLElement).backgroundColor);
 	expect(lightness(background), background).toBeLessThan(0.2);
 });
+
+// FEAT-a3dwj2: the dashboard's theme choice is the reader's own, stored in the
+// browser. An embed whose host names no theme follows it; a host that names
+// one decides, and the reader's choice does not repaint its editor.
+test('a stored theme choice reaches an embed with no theme and never overrides a host that named one', async ({ page, server, stub }) => {
+	const rootTheme = (frame: Frame) => frame.evaluate(() => document.documentElement.getAttribute('data-theme'));
+	const shellLightness = async (frame: Frame) =>
+		lightness(await frame.evaluate(() => getComputedStyle(document.querySelector('[data-embed-shell]') as HTMLElement).backgroundColor));
+
+	// The frame's own storage: the choice is per browser and per origin.
+	const first = await openEmbed(page, server, stub, '');
+	await first.evaluate(() => localStorage.setItem('kilasflow.theme', 'light'));
+
+	const plain = await openEmbed(page, server, stub, '');
+	expect(await rootTheme(plain)).toBe('light');
+	expect(await plain.locator('[data-embed-shell]').getAttribute('data-theme')).toBeNull();
+	expect(await shellLightness(plain)).toBeGreaterThan(0.7);
+
+	const hosted = await openEmbed(page, server, stub, '&theme=dark');
+	await expect(hosted.locator('[data-embed-shell]')).toHaveAttribute('data-theme', 'dark');
+	expect(await rootTheme(hosted)).toBe('dark');
+	expect(await shellLightness(hosted)).toBeLessThan(0.2);
+});

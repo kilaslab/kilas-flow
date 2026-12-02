@@ -215,3 +215,89 @@ curl -X DELETE "$KILASFLOW_HOST/api/v1/schedules/{id}" \
 ```
 
 Embed: Deny — `403` “This embed session cannot manage schedules.”
+
+## Preview a cron expression (`preview-schedule`)
+
+`GET /api/v1/schedules/preview`
+
+Reads a cron expression the way the scheduler will, without storing anything: the zone it is read in, the expression in plain words, and the next times it would fire. The times come from the same calculation that advances a stored schedule. An expression create-schedule would refuse is refused here with the same 422, located on `cron`.
+
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `cron` | query | yes | string | Cron expression to read, as create-schedule takes it: five fields, or six with a leading seconds field, optionally after a TZ=Area/City prefix |
+| `locale` | query | no | string | Language of the description |
+| `count` | query | no | integer | How many upcoming fire times to return |
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | OK | `application/json` — `SchedulePreviewResource` |
+| `default` | Error | `application/problem+json` |
+
+Fields of the `SchedulePreviewResource` body:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `cron` | yes | `string` | The expression that was read, trimmed |
+| `description` | yes | `string` | The expression in plain words, in the requested locale. It names no zone: timezone does. |
+| `nextRuns` | yes | `array or null` | The next times the schedule would fire, soonest first, as instants in UTC |
+| `timezone` | yes | `string` | The IANA zone the expression is read in: the one its TZ= prefix names, or UTC |
+
+Response (skeleton — every field, placeholder values):
+
+```json
+{
+  "cron": "string",
+  "description": "string",
+  "nextRuns": [
+    "2026-01-02T15:04:05Z"
+  ],
+  "timezone": "string"
+}
+```
+
+```sh
+curl -X GET "$KILASFLOW_HOST/api/v1/schedules/preview" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+Embed: Deny — `403` “This embed session cannot manage schedules.”
+
+## List schedule timezones (`list-schedule-timezones`)
+
+`GET /api/v1/schedules/timezones`
+
+Returns the IANA zones this server can read a schedule in, from the zone database of the host it runs on. A host without one answers UTC alone.
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | OK | `application/json` — `ScheduleTimezonesResource` |
+| `default` | Error | `application/problem+json` |
+
+Fields of the `ScheduleTimezonesResource` body:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `timezones` | yes | `array or null` | IANA zone names this server can load, UTC first and the rest in alphabetical order. Any of them may follow TZ= in a cron expression. |
+
+Response (skeleton — every field, placeholder values):
+
+```json
+{
+  "timezones": [
+    "string"
+  ]
+}
+```
+
+```sh
+curl -X GET "$KILASFLOW_HOST/api/v1/schedules/timezones" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+Embed: Deny — `403` “This embed session cannot manage schedules.”

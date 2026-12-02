@@ -1,4 +1,5 @@
 {
+	"nav_overview": "Overview",
 	"nav_workflows": "Workflows",
 	"nav_executions": "Executions",
 	"nav_schedules": "Schedules",
@@ -22,5 +23,10 @@
 	"nav_help_opens_new_tab": "(opens in a new tab)",
 	"nav_help_version": "Version {version}",
 	"nav_help_version_unavailable": "Version unavailable",
-	"nav_help_shortcuts": "Keyboard shortcuts"
+	"nav_help_shortcuts": "Keyboard shortcuts",
+	"nav_theme": "Theme",
+	"nav_theme_current": "Theme: {theme}",
+	"nav_theme_system": "System",
+	"nav_theme_light": "Light",
+	"nav_theme_dark": "Dark"
 }

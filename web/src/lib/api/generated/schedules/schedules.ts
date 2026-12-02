@@ -24,8 +24,11 @@ import type {
 import type {
   ErrorModel,
   ListSchedulesParams,
+  PreviewScheduleParams,
   ScheduleBody,
-  ScheduleResource
+  SchedulePreviewResource,
+  ScheduleResource,
+  ScheduleTimezonesResource
 } from '../models';
 
 import { apiFetch } from '../../http';
@@ -272,7 +275,206 @@ export const createCreateSchedule = <TError = ErrorType<ErrorModel>,
       > => {
       return createMutation(() => ({ ...getCreateScheduleMutationOptions(options?.()) }), queryClient);
     }
-    export type deleteScheduleResponse204 = {
+    export type previewScheduleResponse200 = {
+  data: SchedulePreviewResource
+  status: 200
+}
+
+export type previewScheduleResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type previewScheduleResponseSuccess = (previewScheduleResponse200) & {
+  headers: Headers;
+};
+export type previewScheduleResponseError = (previewScheduleResponseDefault) & {
+  headers: Headers;
+};
+
+export type previewScheduleResponse = (previewScheduleResponseSuccess | previewScheduleResponseError)
+
+export const getPreviewScheduleUrl = (params: PreviewScheduleParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/schedules/preview?${stringifiedParams}` : `/api/v1/schedules/preview`
+}
+
+/**
+ * Reads a cron expression the way the scheduler will, without storing anything: the zone it is read in, the expression in plain words, and the next times it would fire. The times come from the same calculation that advances a stored schedule. An expression create-schedule would refuse is refused here with the same 422, located on `cron`.
+ * @summary Preview a cron expression
+ */
+export const previewSchedule = async (params: PreviewScheduleParams, options?: Parameters<typeof apiFetch>[1]): Promise<previewScheduleResponse> => {
+
+  return apiFetch<previewScheduleResponse>(getPreviewScheduleUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPreviewScheduleQueryKey = (params?: PreviewScheduleParams,) => {
+    return [
+    `/api/v1/schedules/preview`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPreviewScheduleQueryOptions = <TData = Awaited<ReturnType<typeof previewSchedule>>, TError = ErrorType<ErrorModel>>(params: PreviewScheduleParams, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof previewSchedule>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPreviewScheduleQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof previewSchedule>>> = ({ signal }) => previewSchedule(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof previewSchedule>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PreviewScheduleQueryResult = NonNullable<Awaited<ReturnType<typeof previewSchedule>>>
+export type PreviewScheduleQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * @summary Preview a cron expression
+ */
+
+export function createPreviewSchedule<TData = Awaited<ReturnType<typeof previewSchedule>>, TError = ErrorType<ErrorModel>>(
+ params: () =>  PreviewScheduleParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof previewSchedule>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+
+
+  const query = createQuery(() => getPreviewScheduleQueryOptions(params(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type listScheduleTimezonesResponse200 = {
+  data: ScheduleTimezonesResource
+  status: 200
+}
+
+export type listScheduleTimezonesResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listScheduleTimezonesResponseSuccess = (listScheduleTimezonesResponse200) & {
+  headers: Headers;
+};
+export type listScheduleTimezonesResponseError = (listScheduleTimezonesResponseDefault) & {
+  headers: Headers;
+};
+
+export type listScheduleTimezonesResponse = (listScheduleTimezonesResponseSuccess | listScheduleTimezonesResponseError)
+
+export const getListScheduleTimezonesUrl = () => {
+
+
+
+
+  return `/api/v1/schedules/timezones`
+}
+
+/**
+ * Returns the IANA zones this server can read a schedule in, from the zone database of the host it runs on. A host without one answers UTC alone.
+ * @summary List schedule timezones
+ */
+export const listScheduleTimezones = async ( options?: Parameters<typeof apiFetch>[1]): Promise<listScheduleTimezonesResponse> => {
+
+  return apiFetch<listScheduleTimezonesResponse>(getListScheduleTimezonesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListScheduleTimezonesQueryKey = () => {
+    return [
+    `/api/v1/schedules/timezones`
+    ] as const;
+    }
+
+
+export const getListScheduleTimezonesQueryOptions = <TData = Awaited<ReturnType<typeof listScheduleTimezones>>, TError = ErrorType<ErrorModel>>( options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listScheduleTimezones>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListScheduleTimezonesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listScheduleTimezones>>> = ({ signal }) => listScheduleTimezones({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listScheduleTimezones>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListScheduleTimezonesQueryResult = NonNullable<Awaited<ReturnType<typeof listScheduleTimezones>>>
+export type ListScheduleTimezonesQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * @summary List schedule timezones
+ */
+
+export function createListScheduleTimezones<TData = Awaited<ReturnType<typeof listScheduleTimezones>>, TError = ErrorType<ErrorModel>>(
+  options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listScheduleTimezones>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+
+
+  const query = createQuery(() => getListScheduleTimezonesQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type deleteScheduleResponse204 = {
   data: void
   status: 204
 }

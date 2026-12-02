@@ -4224,6 +4224,168 @@
         ],
         "type": "object"
       },
+      "OverviewActiveCount": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "How many of them are active",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "active"
+        ],
+        "type": "object"
+      },
+      "OverviewCount": {
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total"
+        ],
+        "type": "object"
+      },
+      "OverviewExecutions": {
+        "additionalProperties": false,
+        "properties": {
+          "cancelled": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "recentFailures": {
+            "description": "The newest failed executions of the window, newest first, at most five",
+            "items": {
+              "$ref": "#/components/schemas/OverviewFailure"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "running": {
+            "description": "Queued, running or cancelling: not finished yet",
+            "format": "int64",
+            "type": "integer"
+          },
+          "since": {
+            "description": "Start of the window: executions that started at or after this instant are counted",
+            "format": "date-time",
+            "type": "string"
+          },
+          "succeeded": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Every execution that started in the window, in any status",
+            "format": "int64",
+            "type": "integer"
+          },
+          "waiting": {
+            "description": "Paused on a wait, an approval or a form",
+            "format": "int64",
+            "type": "integer"
+          },
+          "windowHours": {
+            "description": "Length of the window in hours",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "since",
+          "windowHours",
+          "total",
+          "succeeded",
+          "failed",
+          "running",
+          "waiting",
+          "cancelled",
+          "recentFailures"
+        ],
+        "type": "object"
+      },
+      "OverviewFailure": {
+        "additionalProperties": false,
+        "properties": {
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string"
+          },
+          "workflowId": {
+            "type": "string"
+          },
+          "workflowName": {
+            "description": "The workflow's current name. Absent when the workflow has since been deleted.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workflowId",
+          "trigger",
+          "startedAt"
+        ],
+        "type": "object"
+      },
+      "OverviewResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/OverviewResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "credentials": {
+            "$ref": "#/components/schemas/OverviewCount"
+          },
+          "executions": {
+            "$ref": "#/components/schemas/OverviewExecutions"
+          },
+          "schedules": {
+            "$ref": "#/components/schemas/OverviewActiveCount"
+          },
+          "workflows": {
+            "$ref": "#/components/schemas/OverviewActiveCount"
+          }
+        },
+        "required": [
+          "workflows",
+          "schedules",
+          "credentials",
+          "executions"
+        ],
+        "type": "object"
+      },
       "PairedItem": {
         "additionalProperties": false,
         "properties": {
@@ -4981,6 +5143,50 @@
         ],
         "type": "object"
       },
+      "SchedulePreviewResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/SchedulePreviewResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "cron": {
+            "description": "The expression that was read, trimmed",
+            "type": "string"
+          },
+          "description": {
+            "description": "The expression in plain words, in the requested locale. It names no zone: timezone does.",
+            "type": "string"
+          },
+          "nextRuns": {
+            "description": "The next times the schedule would fire, soonest first, as instants in UTC",
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "timezone": {
+            "description": "The IANA zone the expression is read in: the one its TZ= prefix names, or UTC",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cron",
+          "timezone",
+          "description",
+          "nextRuns"
+        ],
+        "type": "object"
+      },
       "ScheduleResource": {
         "additionalProperties": false,
         "properties": {
@@ -5032,6 +5238,34 @@
           "active",
           "createdAt",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "ScheduleTimezonesResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/ScheduleTimezonesResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "timezones": {
+            "description": "IANA zone names this server can load, UTC first and the rest in alphabetical order. Any of them may follow TZ= in a cron expression.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "timezones"
         ],
         "type": "object"
       },
@@ -9572,6 +9806,38 @@
         ]
       }
     },
+    "/api/v1/overview": {
+      "get": {
+        "description": "Returns the tenant's counts in one request: workflows and schedules with how many are active, credentials, and the executions that started in the last 24 hours by outcome, with the five newest failures. The counts are aggregates over the caller's tenant only. The execution figures cover a fixed window so the request costs the same however long the instance has been running.",
+        "operationId": "get-overview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get the workspace overview",
+        "tags": [
+          "Overview"
+        ]
+      }
+    },
     "/api/v1/ready": {
       "get": {
         "description": "Reports whether the instance can serve requests. Verifies that the database is reachable and that no datastore is waiting on a schema migration; the body carries the datastore schema-version spread, counts only. Returns 503 when either check fails: a migration outstanding carries the same datastores block in the problem document, while an unreachable database — a catalogue that cannot be read — carries none.",
@@ -9728,6 +9994,112 @@
           }
         },
         "summary": "Create a schedule",
+        "tags": [
+          "Schedules"
+        ]
+      }
+    },
+    "/api/v1/schedules/preview": {
+      "get": {
+        "description": "Reads a cron expression the way the scheduler will, without storing anything: the zone it is read in, the expression in plain words, and the next times it would fire. The times come from the same calculation that advances a stored schedule. An expression create-schedule would refuse is refused here with the same 422, located on `cron`.",
+        "operationId": "preview-schedule",
+        "parameters": [
+          {
+            "description": "Cron expression to read, as create-schedule takes it: five fields, or six with a leading seconds field, optionally after a TZ=Area/City prefix",
+            "explode": false,
+            "in": "query",
+            "name": "cron",
+            "required": true,
+            "schema": {
+              "description": "Cron expression to read, as create-schedule takes it: five fields, or six with a leading seconds field, optionally after a TZ=Area/City prefix",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Language of the description",
+            "explode": false,
+            "in": "query",
+            "name": "locale",
+            "schema": {
+              "default": "en",
+              "description": "Language of the description",
+              "enum": [
+                "en",
+                "id"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many upcoming fire times to return",
+            "explode": false,
+            "in": "query",
+            "name": "count",
+            "schema": {
+              "default": 3,
+              "description": "How many upcoming fire times to return",
+              "format": "int64",
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchedulePreviewResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Preview a cron expression",
+        "tags": [
+          "Schedules"
+        ]
+      }
+    },
+    "/api/v1/schedules/timezones": {
+      "get": {
+        "description": "Returns the IANA zones this server can read a schedule in, from the zone database of the host it runs on. A host without one answers UTC alone.",
+        "operationId": "list-schedule-timezones",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleTimezonesResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List schedule timezones",
         "tags": [
           "Schedules"
         ]
