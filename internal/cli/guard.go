@@ -38,6 +38,7 @@ func requireConfirmation(v Verb, yes bool, _ Env) error {
 	return &ExitError{
 		Code:    ExitRefused,
 		ErrCode: confirmationCode,
-		Message: v.Path + " " + v.Refusal + "; pass --yes to confirm",
+		Message: v.Path + " " + v.Refusal,
+		Next:    nextActions[confirmationCode],
 	}
 }

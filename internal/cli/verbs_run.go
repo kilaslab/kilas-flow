@@ -5,6 +5,7 @@ import (
 	"flag"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -179,12 +180,30 @@ func readExecution(ctx *Context, executionID string) (json.RawMessage, string, e
 // pipeline that ran `kilasflow run --wait` asked a question and the answer is
 // "no", and an exit code of zero would make every `&&` chain continue past a
 // failed run. The record travels in error.detail.execution, so a caller that
-// wants to know why does not have to ask again.
+// wants to know why does not have to ask again, and the message names the first
+// node that failed and what it said, so a caller that reads only the message
+// still learns the reason.
 func executionFailed(executionID, status string, record json.RawMessage) *ExitError {
+	message := "execution " + executionID + " " + status
+	var parsed executionRecord
+	if json.Unmarshal(record, &parsed) == nil {
+		nodeID, reason := parsed.failure()
+		switch {
+		case nodeID != "" && reason != "":
+			message += " at node " + strconv.Quote(nodeID) + ": " + reason
+		case nodeID != "":
+			message += " at node " + strconv.Quote(nodeID)
+		case reason != "":
+			message += ": " + reason
+		}
+	}
+
 	return &ExitError{
-		Code:      ExitFailure,
-		ErrCode:   "execution_failed",
-		Message:   "execution " + executionID + " " + status,
+		Code:    ExitFailure,
+		ErrCode: "execution_failed",
+		Message: message,
+		Next: "read its node runs with `kilasflow exec get " + executionID + "`; `kilasflow exec retry " +
+			executionID + "` runs it again",
 		Execution: record,
 	}
 }
@@ -194,8 +213,8 @@ func runTimedOut(executionID string, deadline time.Duration) *ExitError {
 	return &ExitError{
 		Code:    ExitFailure,
 		ErrCode: "timeout",
-		Message: "execution " + executionID + " did not finish within " + deadline.String() +
-			"; keep watching it with `kilasflow exec get " + executionID + "`",
+		Message: "execution " + executionID + " did not finish within " + deadline.String(),
+		Next:    "keep watching it with `kilasflow exec get " + executionID + "`",
 	}
 }
 

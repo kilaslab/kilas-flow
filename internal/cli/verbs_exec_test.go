@@ -108,6 +108,32 @@ func TestExecGetReadsOneExecution(t *testing.T) {
 	if data, _ := doc["data"].(map[string]any); data["status"] != "succeeded" {
 		t.Fatalf("data = %v, want the execution", doc["data"])
 	}
+
+	// On a terminal a failed run says why, names the node that failed, and
+	// lists every node run with how long it took (CLI-8).
+	srv = stubAPI(t, map[string]http.HandlerFunc{
+		apiPrefix + "/executions/exec_1": jsonBody(http.StatusOK, failedExecution),
+	})
+	code, _, stdout, stderr = runCLI(t, Env{
+		Args:   []string{"exec", "get", "exec_1", "--url", srv.URL},
+		Getenv: homeEnv(t.TempDir(), nil),
+		TTY:    true,
+	})
+	if code != ExitOK {
+		t.Fatalf("exit = %d, want %d (stdout=%q stderr=%q)", code, ExitOK, stdout, stderr)
+	}
+	for _, want := range []string{
+		"duration     1500ms",
+		`error        execute node "Call API": connection refused`,
+		"failed node  call: connection refused",
+		"node    run  attempt  status     duration  error",
+		"manual  0    1        succeeded  2ms",
+		"call    0    1        failed     1498ms    connection refused",
+	} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("the human view has no line %q:\n%s", want, stdout)
+		}
+	}
 }
 
 func TestExecCancelPostsAndReportsTheAcceptedRequest(t *testing.T) {
@@ -412,6 +438,31 @@ func TestExecTailHumanModePrintsOneLinePerEvent(t *testing.T) {
 	}
 	if !strings.Contains(lines[1], "node=manual") {
 		t.Fatalf("line 2 = %q, want the node it belongs to", lines[1])
+	}
+
+	// The event that ends a failed run carries the reason, and both human
+	// views print it rather than a bare status (CLI-8).
+	const failedFrames = "id: 1\nevent: node.failed\ndata: {\"id\":1,\"type\":\"node.failed\",\"nodeId\":\"call\",\"status\":\"failed\"}\n\n" +
+		"id: 2\nevent: execution.failed\ndata: {\"id\":2,\"type\":\"execution.failed\",\"status\":\"failed\"," +
+		"\"data\":{\"code\":\"node.failed\",\"message\":\"execute node \\\"Call API\\\": connection refused\"}}\n\n"
+	srv = stubAPI(t, map[string]http.HandlerFunc{
+		apiPrefix + "/executions/exec_1/events": sseStub(failedFrames, false),
+	})
+	for _, verb := range []string{"tail", "trace"} {
+		code, _, stdout, stderr := runCLI(t, Env{
+			Args:   []string{"exec", verb, "exec_1", "--url", srv.URL},
+			Getenv: homeEnv(t.TempDir(), nil),
+			TTY:    true,
+		})
+		if code != ExitOK {
+			t.Fatalf("exec %s: exit = %d, want %d (stdout=%q stderr=%q)", verb, code, ExitOK, stdout, stderr)
+		}
+		if want := `execution.failed status=failed error="execute node \"Call API\": connection refused"`; !strings.Contains(stdout, want) {
+			t.Errorf("exec %s printed %q, want the line %q", verb, stdout, want)
+		}
+		if verb == "trace" && !strings.Contains(stdout, "`kilasflow exec get exec_1`") {
+			t.Errorf("exec trace printed %q, want it to name the verb that shows the node runs", stdout)
+		}
 	}
 }
 

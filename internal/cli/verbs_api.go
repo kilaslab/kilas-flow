@@ -136,7 +136,7 @@ func runAPI(ctx *Context, args []string) error {
 		}
 	} else {
 		if len(args) == 0 {
-			return usageError("no operation id: run `kilasflow api --list` to see what this server serves")
+			return usageError("no operation id").withNext("run `kilasflow api --list` to see what this server serves")
 		}
 		if len(args) > 1 {
 			return usageError("one operation id at a time; got %q and %q", args[0], args[1])

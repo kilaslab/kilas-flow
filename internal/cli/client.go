@@ -229,15 +229,11 @@ func mutating(method string) bool {
 // networkError is the failure a request that never produced a response has.
 //
 // The transport's own text says what went wrong but not what to do about it,
-// so the two failures a caller can fix from the command line get the next
-// step appended: nothing listening at the URL, and a host name that does not
-// resolve.
+// so the two failures a caller can fix from the command line name their own
+// next step: nothing listening at the URL, and a host name that does not
+// resolve. Every other one is reported with the code's step from nextActions.
 func networkError(message string, cause error) *ExitError {
-	if next := networkNextStep(cause); next != "" {
-		message += ": " + next
-	}
-
-	return &ExitError{Code: ExitFailure, ErrCode: "network_error", Message: message}
+	return &ExitError{Code: ExitFailure, ErrCode: "network_error", Message: message, Next: networkNextStep(cause)}
 }
 
 // networkNextStep names the action that fixes a transport failure, or "".

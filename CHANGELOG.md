@@ -311,6 +311,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- CLI: every error ends with what to do next. `error.message`, and the line
+  printed on a terminal, is the reason followed by a command to run or a flag
+  to pass: a `401` names `kilasflow auth login`, a `404` the listing of what
+  was asked for, a usage error the verb's `--help`. The server's own sentence
+  stays in `error.detail.problem`. A script that compared `error.message` with
+  an exact string needs `error.code` instead.
+- CLI: `kilasflow run --wait` names the node that failed and what it said in
+  `error.message` (`execution <id> failed at node "call": …`). On a terminal,
+  `exec get` prints the run's error, the failed node and a table of node runs
+  with durations, `exec trace` and `exec tail` print the error on the
+  `execution.failed` line, and `datastore rows` prints the rows' columns.
+- CLI: `kilasflow context` adds `credentials` (id, name and type), `skills`
+  (the bundle version, where it is installed and whether a copy has drifted)
+  and `approximate` on each listing, which marks a `count` that is only the
+  first page. With authentication off, `identity` is `{"authDisabled": true}`
+  instead of a `401` error.
 - Credentials and captured trigger values are sealed in a new, versioned
   format (key id, HKDF-derived key, bound to their tenant, id and type). A
   binary from before this release cannot open it: upgrade every replica

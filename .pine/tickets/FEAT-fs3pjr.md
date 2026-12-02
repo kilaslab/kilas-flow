@@ -187,10 +187,10 @@ BUG-719gaz
 
 # Acceptance Criteria
 - [x] `node describe httpRequest` and n8n type names resolve, with substring hints
-- [ ] Human output shows row data, the failing node and its message, and a node-run table with durations; `execution_failed` carries the first failed node in `error.message`
+- [x] Human output shows row data, the failing node and its message, and a node-run table with durations; `execution_failed` carries the first failed node in `error.message`
 - [x] `--help` shows usage with named arguments, one example per verb and per-noun help; an unknown flag returns a usage envelope in JSON mode
-- [ ] Every error message names the next action
-- [ ] `context` reports whether auth is disabled, scopes, counts and skills drift
+- [x] Every error message names the next action
+- [x] `context` reports whether auth is disabled, scopes, counts and skills drift
 
 # Implementation Plan
 
@@ -220,3 +220,11 @@ Related tickets: BUG-719gaz, BUG-b4cb1c, BUG-j7qrp2
 - AC3 done. `Verb.Example` holds one invocation per verb (62, `mcp serve` included), and `--help` prints it as `example:` under the usage line. 57 are copied verbatim from docs/reference/cli.md, whose examples `make smoke-cli-examples` executes. `TestEveryVerbHasATestedExample` fails if a verb lacks one, if it does not invoke that verb, or if it is not on the page. Four are exempt, each with its reason: `context`, `auth login` (the page pipes the token in), `ready` and `help`.
 - Still open: AC2 (human execution output), AC4 (audit of the remaining error messages), AC5 (`context` auth/scopes/counts/skills drift).
 - AC5 partly done. `context` now reports `server.authEnabled`, lifted from the health answer (`null` when it is absent), and a scoped key's `identity.scopes` and `identity.workflowId`. Counts were already there. Still missing: skills drift. `kilasflow skills check` has the comparison, but it needs a resolved install target, so `context` should report it only when one is configured.
+
+2026-12-02 (on `worktree-agent-a94c791336266dffc`):
+
+- AC2 done. `run --wait` builds the `execution_failed` message from the record: `execution <id> failed at node "call": <the node's message>`, falling back to the record's own error when no node run failed (internal/cli/verbs_run.go `executionFailed`, verbs_exec.go `executionRecord.failure`). On a terminal `exec get` prints `error`, `failed node` and a node-run table (`node`, `run`, `attempt`, `status`, `duration`, `error`); `exec trace` and `exec tail` print the run's error on the `execution.failed` line, which is the one event whose data is the error (a `node.failed` event carries the node's output); `datastore rows` prints every column the rows carry between `id` and the timestamps.
+- AC4 done. Every failure is reported as the reason and then the next action. The sentence is the failure's own `ExitError.Next` where the site knows something specific, else the row for the verb and code in `verbNextActions`, else the code's row in `nextActions` (internal/cli/next.go); a `404` points at `<noun> list` when the noun has one. `TestEveryErrorCodeHasANextAction` reads the source for every code the CLI raises and fails when one has no row, and `TestNextActionsNameRealCommands` fails when a row quotes a command that is not a verb. Two of CLI-14's suggested fixes are met by a pointer rather than by the value, because the value is the server's to give: a `403` names `kilasflow auth whoami` and not the missing scope (internal/api/middleware/scope.go `refused` does not carry the scope into its sentence), and an unknown `debug eval --node` names `kilasflow exec get <execution id>` and does not list the node ids.
+- AC5 done. `context` adds `credentials` (id, name, type), `skills` (`bundleVersion`, `installed`, `drift`, and one entry per harness directory that holds the bundle, with `skills check`'s verdict through the shared `inspectSkills`), and `approximate` on each listing. With `server.authEnabled` false, `identity` is `{"authDisabled": true}` rather than the `401`. The API has no total, so a cut-short listing's `count` stays the page size and `approximate: true` marks it as a lower bound; a true total needs a count from the API.
+- docs/reference/cli.md and CHANGELOG.md updated; the router skill's command reference regenerated (the `context` summary changed).
+- Verified: `go test ./internal/cli/... ./internal/docexamples/... ./scripts/...`, `make lint` (go vet, svelte-check, web tests), `make generate-skills-command-reference-check generate-skills-index-check generate-docs-facts-check`, `make skills-check`, `make smoke-cli`, `make smoke-cli-examples` (101 executed, 0 failed).

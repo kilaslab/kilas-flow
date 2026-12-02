@@ -63,7 +63,7 @@ func runNoun(env Env, noun string, family []Verb, rest []string) int {
 		}
 	}
 	if asked != "" {
-		return renderResult(env, ctx, usageError("unknown %s verb %q: run `kilasflow %s --help` for its verbs", noun, asked, noun))
+		return renderResult(env, ctx, usageError("unknown %s verb %q", noun, asked).withNext("run `kilasflow "+noun+" --help` for its verbs"))
 	}
 
 	rows := make([]verbSummary, 0, len(family))

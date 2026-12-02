@@ -221,27 +221,49 @@ CLI, the server, the caller, and what exists.
 $ kilasflow context --json
 ```
 
-`data` holds six sections:
+`data` holds eight sections:
 
 | Section | Holds |
 | --- | --- |
 | `cli` | the binary's `version` |
 | `server` | `url`, `ready`, the `get-health` body, and `authEnabled` lifted from it (`null` when the server does not say) |
-| `identity` | `tenantId`, `kind`, `label`, `keyId`, `userId`, and for a scoped key its `scopes` and bound `workflowId` |
-| `workflows` | `count`, `items` (`id`, `name`, `active`), `truncated` |
-| `datastores` | `count`, `items` (`id`, `name`), `truncated` |
+| `identity` | `tenantId`, `kind`, `label`, `keyId`, `userId`, and for a scoped key its `scopes` and bound `workflowId`; `authDisabled: true` and nothing else when the instance runs with authentication off |
+| `workflows` | `count`, `items` (`id`, `name`, `active`), `truncated`, `approximate` |
+| `datastores` | `count`, `items` (`id`, `name`), `truncated`, `approximate` |
+| `credentials` | `count`, `items` (`id`, `name`, `type`), `truncated`, `approximate` |
 | `nodeTypes` | `count` |
+| `skills` | `bundleVersion`, `installed`, `drift`, `installations` (`target`, `scope`, `path`, `ok`, `differences`) |
 
-The two listings are capped at 20 items and set `truncated` when the server says
-there is another page (`X-Next-Cursor`), so a briefing never turns into a
-download. `nodeTypes` reports the catalogue size only.
+The three listings are capped at 20 items and set `truncated` when the server
+says there is another page (`X-Next-Cursor`), so a briefing never turns into a
+download. `count` is how many items the section lists: the API reports no
+total, so `approximate: true` marks a `count` that is a lower bound, and
+`approximate: false` one that is the total. `credentials` names what a node can
+be wired to and never carries a value. `nodeTypes` reports the catalogue size
+only.
+
+`skills` says whether the bundle inside this binary is installed where a
+harness reads it. It looks in the three harness directories (`.claude/skills`,
+`.codex/skills`, `.agents/skills`) under the checkout and under the home
+directory, and lists each one that holds the bundle with the verdict
+`skills check` gives it. `installed: false` means no harness directory holds
+it (`kilasflow skills install`); `drift: true` means an installed copy differs
+from this binary's (`kilasflow skills check --target <target> --scope <scope>`
+names each difference). A directory that holds only other tools' skills is not
+an installation.
+
+On a terminal the briefing prints the same sections as lines, then the
+workflows, datastores and credentials it listed by name.
 
 Each section fails **independently**: a section the caller may not read, or one
 that is not configured, is recorded under its own `error.code` and the command
 still exits 0. "There are no workflows" and "listing workflows was refused" are
 different facts, and an agent that cannot tell them apart plans the wrong next
-step — an auth-disabled instance genuinely has no identity, so `get-me`'s `401`
-belongs in `identity.error`, not in the exit code. Readiness is the one
+step. An auth-disabled instance genuinely has no identity, so `get-me`'s `401`
+is not a failure of the briefing: when `server.authEnabled` is `false` the
+section reads `{"authDisabled": true}`, because no login would change it, and
+when the server did not say, the `401` is recorded in `identity.error`.
+Readiness is the one
 exception: when `get-ready` fails, the command fails with that status's exit
 code, because a briefing about an instance that cannot serve would only hide the
 reason.
@@ -405,7 +427,10 @@ kilasflow run "$WORKFLOW_ID" --revision "$VERSION_ID"                   # a pinn
   that **failed or was cancelled** exits 1 with
   `error.code = "execution_failed"` and the whole record under
   `error.detail.execution` — a pipeline that asked a question is told "no", and
-  the record explains why without a second request. `queued`, `running`,
+  the record explains why without a second request. `error.message` names the
+  first node that failed and what it said (`execution <id> failed at node
+  "call": connection refused`), so a caller that reads only the message learns
+  the reason too. `queued`, `running`,
   `cancelling` and `waiting` are not terminal: a cancellation that has been
   requested is not one that happened, and a run waiting on an external resume
   has not finished.
@@ -430,6 +455,10 @@ kilasflow exec tail "$EXECUTION_ID"
 
 - `exec list` takes `--workflow`, `--status` (repeatable), `--trigger`,
   `--limit` and `--cursor`.
+- `exec get` on a terminal prints the run's lines, then for a failed run its
+  `error` and the `failed node` with what that node said, then a table of every
+  node run: `node`, `run`, `attempt`, `status`, `duration` and `error`. The
+  envelope is the record itself, unchanged.
 - `exec cancel` is **not** guarded: it stops work rather than publishing or
   destroying anything, and it answers 202 because the server accepted the
   request, not because the run stopped. Read the execution back to see what
@@ -447,7 +476,9 @@ kilasflow exec tail "$EXECUTION_ID"
   resume from (`--from <lastEventId>`, sent as the standard `Last-Event-ID`
   header). `truncated: true` means the feed did not hold every event after
   `--from` — the ids skip, or the outcome frame was rebuilt from the execution
-  record — and `exec get` has the complete node runs.
+  record — and `exec get` has the complete node runs. On a terminal `trace` and
+  `tail` print one line per event, and the `execution.failed` line carries the
+  run's error (`error="…"`).
 - `exec tail` is the second documented exception to the one-envelope rule: it
   writes one JSON object per line (`{"id","event","data"}`) in JSON mode and one
   line of text otherwise, so events arrive before the run ends. It exits 0 when
@@ -612,7 +643,9 @@ kilasflow datastore delete "$DATASTORE_ID" --yes
 kilasflow datastore delete "$DATASTORE_ID"                     # exit 3: a guarded verb without --yes
 ```
 
-- `datastore rows` reads one page of a datastore's rows. The API's row filter
+- `datastore rows` reads one page of a datastore's rows. On a terminal it prints
+  a table of `id`, every column the rows carry, `createdAt` and `updatedAt`,
+  and the `nextCursor` when there is another page. The API's row filter
   (`match`, `columnName`, `condition`, `value`) is not exposed: it is a query
   language rather than a parameter, and `kilasflow api list-datastore-rows
   --query …` is the escape hatch for it.
@@ -952,6 +985,15 @@ Code 3 is the important one, because it is not one condition. Three different re
 | `unauthenticated` | a `401`: no usable credential was presented |
 | `confirmation_required` | a guarded verb was called without `--yes` |
 <!-- /generated:exit-codes -->
+
+Every failure says what to do next. `error.message`, and the line a terminal
+gets on stderr, is the reason followed by the next action: a command to run, a
+flag to pass, or "wait" or "report it" where that is the answer. A `401` names
+`kilasflow auth login`, a `404` the listing of the noun that was asked for
+(`kilasflow workflow list`), a usage error the verb's own `--help`, a refused
+connection `kilasflow serve` and `--url`. The server's own sentence is still
+carried unchanged in `error.detail.problem`. A test fails when the CLI can raise
+an error code that has no next action.
 
 The codes the CLI derives from a status, or raises for a local failure, are
 `usage`, `bad_request`, `not_found`, `conflict`, `not_ready`, `rate_limited`,
