@@ -255,6 +255,17 @@ func permits(subject subject, r *http.Request) (int, string) {
 		switch {
 		case action == "run":
 			return refused(subject, subject.Allows(embed.ScopeRun), "cannot run workflows")
+		case action == "run-draft":
+			// A run of a document the caller sends rather than of a saved
+			// revision. It does what a save followed by a run does, without
+			// leaving a revision, so it needs what both need: the run scope
+			// to execute anything, and the write scope to decide what the
+			// graph is. With the run scope alone a credential that may only
+			// run what its owner saved could run a graph of its own.
+			if !subject.Allows(embed.ScopeRun) {
+				return http.StatusForbidden, subject.Denial("cannot run workflows")
+			}
+			return refused(subject, subject.Allows(embed.ScopeWrite), "is read-only")
 		case action == "duplicate":
 			// A copy is a *new* workflow, which is outside any session's
 			// single-workflow authority and outside a bound key's: neither may

@@ -288,6 +288,12 @@ func (handler *Executions) Register(api huma.API) {
 		Summary: "Get a workflow execution", Description: "Returns durable execution state and its ordered node-run trace.", Tags: []string{"Executions"},
 	}, handler.Get)
 	huma.Register(api, huma.Operation{
+		OperationID: "get-execution-document", Method: http.MethodGet, Path: "/executions/{id}/document",
+		Summary:     "Get the workflow document an execution ran",
+		Description: "Returns the document the execution ran: the revision workflowVersionId names, or, for a run of an unsaved draft (draft: true), the draft itself, which no revision holds.",
+		Tags:        []string{"Executions"},
+	}, handler.Document)
+	huma.Register(api, huma.Operation{
 		OperationID: "cancel-execution", Method: http.MethodPost, Path: "/executions/{id}/cancel", DefaultStatus: http.StatusAccepted,
 		Summary: "Cancel a workflow execution", Description: "Requests cancellation of queued or running work.", Tags: []string{"Executions"},
 	}, handler.Cancel)
@@ -834,6 +840,48 @@ func (handler *Executions) Get(ctx context.Context, input *executionPathInput) (
 		}
 	}
 	return &executionOutput{Body: resource}, nil
+}
+
+// ExecutionDocumentResource is the workflow document one execution ran.
+type ExecutionDocumentResource struct {
+	Document workflow.Document `json:"document" doc:"The document the execution ran"`
+	Draft    bool              `json:"draft" doc:"True when the document is an unsaved draft the run was queued with, rather than a saved revision"`
+}
+
+type executionDocumentOutput struct {
+	Body ExecutionDocumentResource
+}
+
+// Document returns the workflow document an execution ran.
+//
+// It exists for the run of an unsaved draft, whose graph is in no revision:
+// without it an inspector would draw the revision recorded beside the run,
+// which is a different graph. It answers for every execution, so a reader
+// need not branch on which kind it has. The same ownership check as the
+// execution itself, because the document is part of it.
+func (handler *Executions) Document(ctx context.Context, input *executionPathInput) (*executionDocumentOutput, error) {
+	if handler.controller == nil {
+		return nil, huma.Error503ServiceUnavailable("execution runtime unavailable")
+	}
+	tenant := handler.tenants.Resolve(ctx)
+	record, err := handler.controller.Get(ctx, tenant, input.ID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, huma.Error404NotFound("execution not found")
+	}
+	if err != nil {
+		return nil, serverProblem(ctx, "execution lookup failed", err)
+	}
+	if err := handler.ownsExecution(ctx, record); err != nil {
+		return nil, err
+	}
+	document, err := handler.documentRan(ctx, tenant, record)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, huma.Error404NotFound("the document this execution ran no longer exists")
+	}
+	if err != nil {
+		return nil, serverProblem(ctx, "execution document lookup failed", err)
+	}
+	return &executionDocumentOutput{Body: ExecutionDocumentResource{Document: document, Draft: record.Draft}}, nil
 }
 
 // Cancel persists a cancellation request and interrupts a local worker when

@@ -8,7 +8,7 @@
 	import { listCredentials } from '$lib/api/generated/credentials/credentials';
 	import { createListNodeTypes } from '$lib/api/generated/nodes/nodes';
 	import { getExecution } from '$lib/api/generated/executions/executions';
-	import { activateWorkflow, deactivateWorkflow, runWorkflow } from '$lib/api/generated/workflow-lifecycle/workflow-lifecycle';
+	import { activateWorkflow, deactivateWorkflow, runWorkflow, runWorkflowDraft } from '$lib/api/generated/workflow-lifecycle/workflow-lifecycle';
 	import { createGetWorkflow, getWorkflow, updateWorkflow } from '$lib/api/generated/workflows/workflows';
 	import type { CredentialResource, Definition, ExecutionResource, WorkflowDocumentInput, WorkflowResource } from '$lib/api/generated/models';
 	import { Button } from '$lib/components/ui/button';
@@ -18,6 +18,7 @@
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '$lib/dashboard/cursor-page';
 	import { activationFailure, activationNotices, dismissNotice, type ActivationNoticeView } from '$lib/workflow-editor/activation';
 	import { cacheWorkflow } from '$lib/workflow-editor/workflow-cache';
+	import { runRequest } from '$lib/workflow-editor/run-trigger';
 	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '$lib/workflow-editor/validation';
 
 	// This component is mounted only after the host handshake has completed, so
@@ -414,14 +415,10 @@
 		try {
 			// Same rule as the dashboard: a named trigger runs that subgraph only.
 			// Chat sends the message payload on the same endpoint.
-			const body =
-				selection?.triggerNodeId || selection?.input !== undefined
-					? {
-							...(selection.triggerNodeId ? { triggerNodeId: selection.triggerNodeId } : {}),
-							...(selection.input !== undefined ? { input: selection.input } : {})
-						}
-					: undefined;
-			const queued = await runWorkflow(currentWorkflow.id, body);
+			// A dirty canvas arrives as `selection.document` and runs as a draft:
+			// what is on screen, without a revision being created for it.
+			const request = runRequest(selection);
+			const queued = request.draft ? await runWorkflowDraft(currentWorkflow.id, request.body) : await runWorkflow(currentWorkflow.id, request.body);
 			if (queued.status !== 202) throw new Error(m.workflows_unexpected_workflow_run());
 			lastExecutionId = queued.data.id;
 			runMessage = m.workflows_run_queued();

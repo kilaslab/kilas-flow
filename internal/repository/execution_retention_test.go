@@ -66,6 +66,37 @@ func (fixture retentionFixture) queue(t *testing.T) execution.Record {
 	return queued
 }
 
+// queueDraft puts one run of an unsaved draft on the queue: the execution that
+// carries a plan row, with a whole workflow document in it.
+func (fixture retentionFixture) queueDraft(t *testing.T) execution.Record {
+	t.Helper()
+	draft := workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion,
+		ID:            fixture.workflowID, Name: "Retention, unsaved",
+		Nodes: []workflow.Node{{
+			ID: "manual", Name: "Manual Trigger", Type: "kilasflow.manual", TypeVersion: workflow.V(1),
+		}},
+		Connections: []workflow.Connection{}, Settings: map[string]any{},
+	}
+	queued, err := fixture.executions.QueueManualRun(context.Background(), fixture.tenant, driverCatalog(),
+		repository.ManualRun{WorkflowID: fixture.workflowID, Draft: &draft})
+	if err != nil {
+		t.Fatalf("QueueManualRun(draft) error = %v", err)
+	}
+	return queued
+}
+
+// planCount counts the plan rows still attached to an execution.
+func planCount(t *testing.T, db *database.DB, executionID string) int64 {
+	t.Helper()
+	var count int64
+	if err := db.Table("execution_plans").
+		Where("execution_id = ?", executionID).Count(&count).Error; err != nil {
+		t.Fatalf("count execution plans: %v", err)
+	}
+	return count
+}
+
 // finish claims the oldest queued run, writes it a node run, and lands it on a
 // terminal status — the shape of every row a prune is meant to remove.
 func (fixture retentionFixture) finish(t *testing.T, worker string) execution.Record {
@@ -129,10 +160,15 @@ func nodeRunCount(t *testing.T, db *database.DB, executionID string) int64 {
 func TestRetentionRemovesAFinishedExecutionWithItsNodeRuns(t *testing.T) {
 	eachDriver(t, func(t *testing.T, db *database.DB) {
 		fixture := newRetentionFixture(t, db, "drv_retain")
-		fixture.queue(t)
+		// A run of an unsaved draft, so the execution also has a plan row
+		// holding that draft (FEAT-70j6dn): it must not outlive the run.
+		fixture.queueDraft(t)
 		finished := fixture.finish(t, "drv-worker")
 		if got := nodeRunCount(t, db, finished.ID); got != 1 {
 			t.Fatalf("node runs before the prune = %d, want 1", got)
+		}
+		if got := planCount(t, db, finished.ID); got != 1 {
+			t.Fatalf("execution plans before the prune = %d, want 1", got)
 		}
 
 		// A nanosecond of retention puts the cutoff in the immediate past, so
@@ -151,6 +187,9 @@ func TestRetentionRemovesAFinishedExecutionWithItsNodeRuns(t *testing.T) {
 		}
 		if got := nodeRunCount(t, db, finished.ID); got != 0 {
 			t.Errorf("node runs after the prune = %d, want 0 — the trace outlived its execution", got)
+		}
+		if got := planCount(t, db, finished.ID); got != 0 {
+			t.Errorf("execution plans after the prune = %d, want 0 — the unsaved draft outlived its execution", got)
 		}
 	})
 }
@@ -208,7 +247,8 @@ func TestRetentionNeverRemovesAQueuedRunningOrCancellingExecution(t *testing.T) 
 		ctx := context.Background()
 		fixture := newRetentionFixture(t, db, "drv_retain_active")
 
-		queued := fixture.queue(t)
+		// A draft run, so the kept execution has a plan to keep with it.
+		queued := fixture.queueDraft(t)
 
 		fixture.queue(t)
 		running, _, ok, err := fixture.executions.ClaimNext(ctx, "drv-worker-run", time.Now().Add(time.Hour))
@@ -243,6 +283,9 @@ func TestRetentionNeverRemovesAQueuedRunningOrCancellingExecution(t *testing.T) 
 			if fixture.gone(t, id) {
 				t.Errorf("the %s execution was pruned", name)
 			}
+		}
+		if got := planCount(t, db, queued.ID); got != 1 {
+			t.Errorf("the queued draft run has %d plans after the prune, want 1 — it would run its revision instead of its draft", got)
 		}
 	})
 }

@@ -17,12 +17,12 @@ When the two disagree, compare versions: every page here states the server versi
 
 ## Operations
 
-91 operations, all under `/api/v1`, in 14 groups. Paths, HTTP methods, and operation ids are stable — see [API contract and stability](/reference/api-contract/).
+93 operations, all under `/api/v1`, in 14 groups. Paths, HTTP methods, and operation ids are stable — see [API contract and stability](/reference/api-contract/).
 
 | Group | Operations | Contents |
 | --- | --- | --- |
-| [Workflows](/reference/api/workflows/) | 18 | Create, read, update, run, activate, and version workflows. |
-| [Executions](/reference/api/executions/) | 7 | List, inspect, cancel, retry, delete, and follow executions on the event stream. |
+| [Workflows](/reference/api/workflows/) | 19 | Create, read, update, run, activate, and version workflows. |
+| [Executions](/reference/api/executions/) | 8 | List, inspect, cancel, retry, delete, and follow executions on the event stream. |
 | [Credentials](/reference/api/credentials/) | 9 | Credential types and stored credentials. Reads never return values. |
 | [Authentication and keys](/reference/api/auth/) | 7 | Sessions, API keys, and stream tickets. |
 | [Schedules](/reference/api/schedules/) | 4 | Cron-style triggers owned by a workflow. |

@@ -141,5 +141,7 @@
   "executions_delete_partial": "{deleted} deleted. {failed} could not be deleted: {message}",
   "executions_dismiss": "Dismiss",
   "executions_unexpected_retry": "Unexpected retry response",
-  "executions_unexpected_delete": "Unexpected delete response"
+  "executions_unexpected_delete": "Unexpected delete response",
+  "executions_status_reused": "Reused",
+  "executions_draft_run": "unsaved draft"
 }

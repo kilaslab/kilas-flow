@@ -24,8 +24,8 @@ var finishedExecutionStatuses = []string{
 }
 
 // DeleteFinished deletes one finished execution of one tenant, with the node
-// runs that traced it, the waits it was suspended on and its stored binary
-// payloads.
+// runs that traced it, the waits it was suspended on, the plan a partial or
+// draft run kept beside it, and its stored binary payloads.
 //
 // It is the caller-requested twin of PruneExpired and shares that sweep's row
 // removal (deleteExecutionRows), so there is one answer to what deleting an
@@ -114,6 +114,13 @@ func (store *GORMExecutionStore) deleteExecutionRows(ctx context.Context, ids []
 		}
 		if err := tx.Where("execution_id IN ?", doomed).Delete(&executionWaitModel{}).Error; err != nil {
 			return fmt.Errorf("delete execution waits: %w", err)
+		}
+		// A plan goes with its execution, and the unsaved draft it may hold
+		// with it. No foreign key ties the two, so the order is free; it is
+		// limited to the executions chosen above, so a run the guard protects
+		// keeps its plan.
+		if err := tx.Where("execution_id IN ?", doomed).Delete(&executionPlanModel{}).Error; err != nil {
+			return fmt.Errorf("delete execution plans: %w", err)
 		}
 		result := guard(tx.Where("id IN ?", doomed)).Delete(&executionModel{})
 		if result.Error != nil {

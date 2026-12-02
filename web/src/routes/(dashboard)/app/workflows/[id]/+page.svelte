@@ -12,7 +12,7 @@
 	import { createGetExpressionGrammar, createListNodeTypes } from '$lib/api/generated/nodes/nodes';
 	import { getExecution } from '$lib/api/generated/executions/executions';
 	import { workflowDiagnostics } from '$lib/api/generated/interop/interop';
-	import { activateWorkflow, deactivateWorkflow, runWorkflow } from '$lib/api/generated/workflow-lifecycle/workflow-lifecycle';
+	import { activateWorkflow, deactivateWorkflow, runWorkflow, runWorkflowDraft } from '$lib/api/generated/workflow-lifecycle/workflow-lifecycle';
 	import { watchExecutionEvents } from '$lib/workflow-editor/execution-watch';
 	import { createGetWorkflow, getWorkflow, updateWorkflow } from '$lib/api/generated/workflows/workflows';
 	import type { CredentialResource, Definition, ExecutionResource, ExpressionGrammar, WorkflowDiagnosticsResource, WorkflowDocumentInput, WorkflowResource } from '$lib/api/generated/models';
@@ -28,6 +28,7 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { hasStatus } from '$lib/workflow-editor/save-feedback';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import { runRequest } from '$lib/workflow-editor/run-trigger';
 	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '$lib/workflow-editor/validation';
 	import * as m from '$lib/paraglide/messages.js';
 
@@ -494,14 +495,10 @@
 			// picked it, and the server runs every trigger when none is named.
 			// Chat sends the same endpoint with the message payload so Agent
 			// expressions see `$json.chatInput`.
-			const body =
-				selection?.triggerNodeId || selection?.input !== undefined
-					? {
-							...(selection.triggerNodeId ? { triggerNodeId: selection.triggerNodeId } : {}),
-							...(selection.input !== undefined ? { input: selection.input } : {})
-						}
-					: undefined;
-			const queued = await runWorkflow(currentWorkflow.id, body);
+			// A dirty canvas arrives as `selection.document` and runs as a draft:
+			// what is on screen, without a revision being created for it.
+			const request = runRequest(selection);
+			const queued = request.draft ? await runWorkflowDraft(currentWorkflow.id, request.body) : await runWorkflow(currentWorkflow.id, request.body);
 			if (queued.status !== 202) throw new Error(m.workflows_unexpected_workflow_run());
 			lastExecutionId = queued.data.id;
 			runMessage = m.workflows_run_queued();

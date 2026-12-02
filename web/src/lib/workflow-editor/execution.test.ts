@@ -488,6 +488,11 @@ describe('the run-state language (FEAT-4bvcrb)', () => {
 		expect(runState({ status: 'skipped' })).toBe('skipped');
 		// A pinned node never ran: the pin badge is its whole cue.
 		expect(runState({ status: 'pinned' })).toBeNull();
+		// Fed from the last run by a partial one: it has data, and the caption says whose.
+		expect(runState({ status: 'reused' })).toBe('success');
+		expect(runCaption({ status: 'reused', items: 2 })).toBe('from the last run');
+		expect(statusLabel('reused')).toBe('Reused');
+		expect(statusToken('reused')).toBe('neutral');
 		expect(runState(null)).toBeNull();
 	});
 

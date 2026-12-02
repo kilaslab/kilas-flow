@@ -19,6 +19,35 @@ document back from that pin. That is why editing a workflow cannot change what a
 run in flight is doing: the run is not holding a workflow ID and looking it up
 again, it is holding a version.
 
+One kind of run is the exception. `POST /api/v1/workflows/{id}/run-draft` runs
+the document in the request, which is how the editor's Execute works on unsaved
+edits. No version is created. The draft is stored with its execution only
+(`draft: true` on the record, `GET /executions/{id}/document` to read it back)
+and is deleted with it. The document passes the checks a save of it would, and
+a scoped key or an embed session needs `workflow:write` as well as
+`workflow:run`.
+
+## Pinned data and partial runs
+
+A document can pin a node's output (`pinData`, keyed by node name). **Only a
+manual run uses pins**: it feeds the pinned items as the node's output and
+records the node as `pinned` instead of executing it. A run started by a
+webhook, a schedule, a poll, a host event or another workflow ignores pins and
+executes every node, and so does a retry of such a run. Activation validates
+the workflow the same way, without its pins.
+
+A manual run can also stop at one node. `destinationNodeId` on the run request
+runs that node and the nodes it needs, and nothing after it;
+`destinationMode: "exclusive"` runs only the nodes before it. Such a run builds
+on the workflow's most recent finished manual run (`reusedExecutionId`): a node
+above the destination is fed its output from that run, and recorded as
+`reused`, when nothing that could change the output has changed. That means the
+node, the connections into it and every node above it are the same in both
+documents, and it ran once and succeeded. A trigger is reused when the new run
+names no input, or the same input. Anything else executes. Three kinds of
+output are never reused, because the stored trace is not what the node
+emitted: datastore rows, values the trace redacted, and binary attachments.
+
 ## Compilation happens before an execution record exists
 
 A document is validated in two stages, and the split matters because they refuse
@@ -462,7 +491,8 @@ instead. See the lease section above.
 
 ## API operations
 
-`POST /workflows/{id}/run`, `GET /executions`, `GET /executions/{id}`,
+`POST /workflows/{id}/run`, `POST /workflows/{id}/run-draft`, `GET /executions`,
+`GET /executions/{id}`, `GET /executions/{id}/document`,
 `POST /executions/{id}/cancel`, `GET /executions/{id}/events`. A waiting
 execution's `GET` also carries its `resumeUrl`, plus `approvalUrl` when it waits
 on an approval and `resumeAt` when it waits on a timer — the `/resume/{token}`

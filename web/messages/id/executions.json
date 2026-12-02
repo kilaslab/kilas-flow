@@ -141,5 +141,7 @@
   "executions_delete_partial": "{deleted} dihapus. {failed} tidak dapat dihapus: {message}",
   "executions_dismiss": "Tutup",
   "executions_unexpected_retry": "Respons percobaan ulang tidak terduga",
-  "executions_unexpected_delete": "Respons penghapusan tidak terduga"
+  "executions_unexpected_delete": "Respons penghapusan tidak terduga",
+  "executions_status_reused": "Dipakai ulang",
+  "executions_draft_run": "draf belum disimpan"
 }

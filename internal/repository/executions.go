@@ -27,6 +27,13 @@ type ExecutionRepository interface {
 	// instead of the newest one, so a caller can run a revision history has
 	// moved past — `run --revision`, and the retry of a finished execution.
 	QueueManualVersion(context.Context, TenantScope, string, string, workflow.Catalog, string, json.RawMessage) (execution.Record, error)
+	// QueueManualRun is the general manual run: any of the above, optionally
+	// stopping at a destination node, optionally of a draft that was never
+	// saved. The two calls above are this one with nothing optional named.
+	QueueManualRun(context.Context, TenantScope, workflow.Catalog, ManualRun) (execution.Record, error)
+	// RanDocument reads the document an execution ran: its revision's, or
+	// the unsaved draft it was queued with.
+	RanDocument(context.Context, TenantScope, execution.Record) (workflow.Document, error)
 	// QueueRetry queues a finished execution again: its workflow, trigger
 	// node and input, under the trigger it ran under, and records which
 	// execution it retries. The revision is the one the original ran, or the
@@ -171,7 +178,7 @@ func NewExecutionStore(db *gorm.DB) *GORMExecutionStore {
 func (store *GORMExecutionStore) QueueManualLatest(ctx context.Context, tenant TenantScope, workflowID string, catalog workflow.Catalog, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
 	// The revision is deliberately unnamed: queueManual resolves the workflow's
 	// latest one inside its own transaction.
-	return store.queueManual(ctx, tenant, workflowID, "", execution.TriggerManual, catalog, triggerNodeID, input, "")
+	return store.queueManual(ctx, tenant, execution.TriggerManual, catalog, ManualRun{WorkflowID: workflowID, TriggerNodeID: triggerNodeID, Input: input})
 }
 
 // QueueManualVersion validates one named revision and persists a queued manual
@@ -189,7 +196,13 @@ func (store *GORMExecutionStore) QueueManualVersion(ctx context.Context, tenant 
 	if strings.TrimSpace(versionID) == "" {
 		return execution.Record{}, fmt.Errorf("workflow version ID is required")
 	}
-	return store.queueManual(ctx, tenant, workflowID, versionID, execution.TriggerManual, catalog, triggerNodeID, input, "")
+	return store.queueManual(ctx, tenant, execution.TriggerManual, catalog, ManualRun{WorkflowID: workflowID, VersionID: versionID, TriggerNodeID: triggerNodeID, Input: input})
+}
+
+// QueueManualRun queues the manual run the request describes. See ManualRun
+// for what each field asks, and queueManual for the transaction they share.
+func (store *GORMExecutionStore) QueueManualRun(ctx context.Context, tenant TenantScope, catalog workflow.Catalog, run ManualRun) (execution.Record, error) {
+	return store.queueManual(ctx, tenant, execution.TriggerManual, catalog, run)
 }
 
 // QueueRetry queues a finished execution again: the revision it ran, from the
@@ -221,7 +234,39 @@ func (store *GORMExecutionStore) QueueRetry(ctx context.Context, tenant TenantSc
 	if trigger == "" || trigger == execution.TriggerSubworkflow {
 		trigger = execution.TriggerManual
 	}
-	return store.queueManual(ctx, tenant, original.WorkflowID, versionID, trigger, catalog, original.TriggerNodeID, original.Input, original.ID)
+	// A partial run, or a run of an unsaved draft, is retried as the run it
+	// was: the same destination, the same earlier run to build on, the same
+	// document. Without this a retry of a draft would run the saved revision
+	// beside it, which is a different graph.
+	run := ManualRun{
+		WorkflowID: original.WorkflowID, VersionID: versionID,
+		TriggerNodeID: original.TriggerNodeID, Input: original.Input,
+		retryOfExecution: original.ID,
+	}
+	plan, err := findExecutionPlan(store.db.WithContext(ctx), tenant.ID, original.ID)
+	if err != nil {
+		return execution.Record{}, err
+	}
+	switch {
+	case plan == nil:
+	case options.CurrentRevision:
+		// The caller asked for the saved workflow as it stands now, so the
+		// original's unsaved draft is exactly what must not run, and the
+		// earlier run it built on belongs to another graph. The destination
+		// is kept: a retry of "execute this step" stays that step, resolved
+		// afresh against the current revision, and is refused there if the
+		// node is gone rather than widened into a whole run.
+		run.DestinationNodeID = plan.DestinationNodeID
+		run.Exclusive = plan.DestinationMode == execution.DestinationExclusive
+	default:
+		if run.Draft, err = plan.draftDocument(); err != nil {
+			return execution.Record{}, err
+		}
+		run.DestinationNodeID = plan.DestinationNodeID
+		run.Exclusive = plan.DestinationMode == execution.DestinationExclusive
+		run.retryOf = plan
+	}
+	return store.queueManual(ctx, tenant, trigger, catalog, run)
 }
 
 // RetryOptions chooses what a retry runs.
@@ -247,11 +292,13 @@ type RetryOptions struct {
 // is checked against the revision being pinned here, so a choice that cannot
 // start a run is refused while the caller is still there to read why instead of
 // being discovered by a worker as a run that did the wrong thing.
-//
-// retryOf is the execution this run retries, empty for every other run.
-func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantScope, workflowID, versionID string, trigger execution.Trigger, catalog workflow.Catalog, triggerNodeID string, input json.RawMessage, retryOf string) (execution.Record, error) {
+func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantScope, trigger execution.Trigger, catalog workflow.Catalog, run ManualRun) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err
+	}
+	workflowID, versionID, triggerNodeID, input := run.WorkflowID, run.VersionID, run.TriggerNodeID, run.Input
+	if run.Draft != nil && versionID != "" && run.retryOf == nil {
+		return execution.Record{}, fmt.Errorf("a draft run names no revision: the draft is the document")
 	}
 	if workflowID == "" {
 		return execution.Record{}, fmt.Errorf("workflow ID is required")
@@ -271,6 +318,7 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 	actor := ActorFrom(ctx)
 
 	var model executionModel
+	var plan *executionPlanModel
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var parent workflowModel
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -297,7 +345,23 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 		if err != nil {
 			return err
 		}
-		ir, err := workflow.Compile(storedVersion.Document, catalog)
+		// The document this run executes: the revision's, or the caller's
+		// unsaved draft. A draft is compiled here exactly as a revision is,
+		// under the same catalogue, and it is held to this workflow by taking
+		// the workflow's id whatever the caller wrote in it.
+		document := storedVersion.Document
+		if run.Draft != nil {
+			document = *run.Draft
+			document.ID = parent.ID
+		}
+		// Only a manual run replays pinned data. A retry of a webhook or
+		// schedule run stays that kind of run, and executes its nodes.
+		var ir workflow.IR
+		if trigger == execution.TriggerManual {
+			ir, err = workflow.Compile(document, catalog)
+		} else {
+			ir, err = workflow.CompileUnpinned(document, catalog)
+		}
 		if err != nil {
 			return err
 		}
@@ -305,6 +369,9 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 			if err := manualStartProblem(ir, triggerNodeID); err != nil {
 				return err
 			}
+		}
+		if plan, err = newExecutionPlan(tx, tenant, executionID, parent.ID, ir, document, run); err != nil {
+			return err
 		}
 
 		model = executionModel{
@@ -315,7 +382,7 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 			Status:            string(execution.StatusQueued),
 			Trigger:           string(trigger),
 			TriggerNodeID:     triggerNodeID,
-			RetryOf:           retryOf,
+			RetryOf:           run.retryOfExecution,
 			Input:             inputPayload,
 			Output:            []byte("null"),
 			Error:             []byte("null"),
@@ -330,6 +397,11 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 		if err := tx.Create(&model).Error; err != nil {
 			return fmt.Errorf("create execution: %w", err)
 		}
+		if plan != nil {
+			if err := tx.Create(plan).Error; err != nil {
+				return fmt.Errorf("create execution plan: %w", err)
+			}
+		}
 		// pg_notify fires on commit, so a rolled-back queue never wakes a
 		// worker for a row that is not there.
 		return notifyExecutionQueued(tx, tenant.ID, executionID)
@@ -337,7 +409,9 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 	if err != nil {
 		return execution.Record{}, err
 	}
-	return executionFromModel(model), nil
+	record := executionFromModel(model)
+	plan.describe(&record)
+	return record, nil
 }
 
 // manualStartProblem refuses a manual run that names a node it cannot start
@@ -521,6 +595,11 @@ func (store *GORMExecutionStore) Get(ctx context.Context, tenant TenantScope, ex
 	for _, nodeModel := range nodeModels {
 		record.NodeRuns = append(record.NodeRuns, nodeRunFromModel(nodeModel))
 	}
+	plan, err := findExecutionPlan(store.db.WithContext(ctx), tenant.ID, executionID)
+	if err != nil {
+		return execution.Record{}, err
+	}
+	plan.describe(&record)
 	return record, nil
 }
 
@@ -635,6 +714,7 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 	}
 	leaseOwner := workerID + "/" + leaseID
 	var claimed executionModel
+	var claimedPlan *executionPlanModel
 	var document workflow.Document
 	found := false
 	now := time.Now().UTC()
@@ -736,6 +816,18 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 				return err
 			}
 			claimed, document, found = candidate, storedVersion.Document, true
+			// A partial run's plan, and the draft a run of an unsaved canvas
+			// executes instead of the revision beside it.
+			planned, err := findExecutionPlan(tx, candidate.TenantID, candidate.ID)
+			if err != nil {
+				return err
+			}
+			claimedPlan = planned
+			if draft, err := planned.draftDocument(); err != nil {
+				return err
+			} else if draft != nil {
+				document = *draft
+			}
 			return nil
 		}
 		return nil
@@ -752,7 +844,9 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 	if !found {
 		return execution.Record{}, workflow.Document{}, false, nil
 	}
-	return executionFromModel(claimed), document, true, nil
+	record := executionFromModel(claimed)
+	claimedPlan.describe(&record)
+	return record, document, true, nil
 }
 
 // settleCrashedExecution ends an execution whose lease expired more times than

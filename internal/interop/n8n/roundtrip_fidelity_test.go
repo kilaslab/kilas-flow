@@ -94,6 +94,35 @@ func TestPinDataSurvivesImportAndExport(t *testing.T) {
 		t.Errorf("exported authored pinData = %s, want n8n's item shape", encoded)
 	}
 
+	// FEAT-70j6dn's own reproduction: an HTTP Request node named "Call API"
+	// pinned so a test run does not hit the real service. The import used to
+	// report the pin dropped and the run then called the endpoint.
+	reproduction := importFixture(t, `{
+	  "name": "[ux-debug] p pinned import",
+	  "pinData": {"Call API": [{"json":{"ok":true,"pinned":"yes"}}]},
+	  "nodes": [
+	    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
+	    {"id":"b","name":"Call API","type":"n8n-nodes-base.httpRequest","typeVersion":4.2,"position":[220,0],
+	     "parameters":{"url":"https://service.invalid/orders","options":{}}}
+	  ],
+	  "connections": {"Manual": {"main": [[{"node":"Call API","type":"main","index":0}]]}}
+	}`)
+	if carried := reproduction.Document.PinData["Call API"]; len(carried) != 1 || carried[0].JSON["pinned"] != "yes" {
+		t.Errorf("Document.PinData[Call API] = %#v, want the pinned item", carried)
+	}
+	for _, issue := range reproduction.Unsupported {
+		if issue.Field == "pinData" {
+			t.Errorf("import reported %#v, want the pin carried without a diagnostic", issue)
+		}
+	}
+	back, err := n8n.Export(reproduction.Document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	if encoded, _ := json.Marshal(back.Document.PinData); string(encoded) != `{"Call API":[{"json":{"ok":true,"pinned":"yes"}}]}` {
+		t.Errorf("exported pinData = %s, want the pin written back as n8n wrote it", encoded)
+	}
+
 	// A paste still drops the pin and says so: it lands under names the
 	// workflow it joins may already use, and a pin keyed by the old name
 	// would point at nothing.

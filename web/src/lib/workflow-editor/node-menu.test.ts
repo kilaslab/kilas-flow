@@ -40,8 +40,18 @@ describe('menuTargetIDs', () => {
 });
 
 describe('nodeMenuItems', () => {
-	it('offers open, rename, duplicate, disable, pin, copy and delete for one node, in that order', () => {
-		expect(actions([target('a')])).toEqual(['open', 'rename', 'duplicate', 'toggle-disabled', 'toggle-pinned', 'copy', 'delete']);
+	it('offers open, rename, duplicate, disable, pin, edit pinned data, copy and delete for one node, in that order', () => {
+		expect(actions([target('a')])).toEqual(['open', 'rename', 'duplicate', 'toggle-disabled', 'toggle-pinned', 'edit-pinned', 'copy', 'delete']);
+	});
+
+	// FEAT-70j6dn: the step runs name one step, and only where the canvas can run.
+	it('offers the two step runs for one step on a canvas that can run', () => {
+		const runnable = (targets: NodeMenuTarget[], locked = false) => nodeMenuItems(targets, locked, true).map((item) => item.action);
+		expect(runnable([target('a')])).toEqual(['open', 'rename', 'duplicate', 'toggle-disabled', 'toggle-pinned', 'edit-pinned', 'run-step', 'run-previous', 'copy', 'delete']);
+		// A read-only session that may run still gets them; a selection and a sticky note do not.
+		expect(runnable([target('a')], true)).toEqual(['open', 'run-step', 'run-previous', 'copy']);
+		expect(runnable([target('a'), target('b')])).not.toContain('run-step');
+		expect(runnable([target('s', { annotation: true })])).not.toContain('run-step');
 	});
 
 	it('labels the pin for what it will do, by the P key’s rule', () => {

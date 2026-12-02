@@ -33,6 +33,14 @@ export type CanvasActions = {
 	open: (nodeID: string) => void;
 	/** Disables this node, or enables it when it is already disabled (its toolbar button). */
 	toggleDisabled: (nodeID: string) => void;
+	/** Whether the canvas can run a step now: the host can run, and nothing is running or previewed. */
+	canRun: () => boolean;
+	/** Runs up to and including this node, feeding what still holds from the last run (n8n's "Execute step"). */
+	runStep: (nodeID: string) => void;
+	/** Pins this node's last output, or unpins it; with no output to pin it opens the pinned-data editor. */
+	togglePinned: (nodeID: string) => void;
+	/** Opens the pinned-data editor on this node. */
+	editPinned: (nodeID: string) => void;
 	/** Writes back the size a sticky note was dragged to. */
 	resize: (nodeID: string, width: number, height: number) => void;
 };

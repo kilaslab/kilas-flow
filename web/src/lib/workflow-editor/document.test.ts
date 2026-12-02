@@ -17,7 +17,7 @@ import {
 	uniqueNodeName,
 	toWorkflowInput,
 	toggleNodesDisabled,
-	toggleNodesPinned,
+	setPinnedData,
 	updateNodeProperty,
 	workflowDocumentEquals
 } from './document';
@@ -505,42 +505,37 @@ describe('toggleNodesDisabled', () => {
 	});
 });
 
-// FEAT-jrrqs2: P pins the selection, the way n8n's P does. A pin is the
-// node's entry in the document's pinData, keyed by name; a run feeds the
-// pinned items instead of executing the node.
-describe('toggleNodesPinned', () => {
+// FEAT-jrrqs2 / FEAT-70j6dn: a pin is the node's entry in the document's
+// pinData, keyed by name; a manual run feeds the pinned items instead of
+// executing the node. What is pinned always comes from the caller.
+describe('setPinnedData', () => {
 	const node = (id: string) => ({ id, name: id, type: 'kilasflow.set', typeVersion: 1, position: { x: 0, y: 0 } });
 	const doc = (...nodes: ReturnType<typeof node>[]): Document => ({ schemaVersion: 1, name: 'w', nodes, connections: [], settings: {} }) as unknown as Document;
 
-	it('pins every named node when any of them is unpinned', () => {
-		const next = toggleNodesPinned(doc(node('a'), node('b')), ['a', 'b']);
-		expect(next.pinData).toEqual({ a: [], b: [] });
+	it('pins each named node with the items given for it', () => {
+		const next = setPinnedData(doc(node('a'), node('b')), new Map([['a', [{ json: { ran: 1 } }]], ['b', []]]));
+		expect(next.pinData).toEqual({ a: [{ json: { ran: 1 } }], b: [] });
 	});
 
-	it('keeps a pin the document already carried, next to a new empty one', () => {
-		const start = { ...doc(node('a'), node('b')), pinData: { b: [{ json: { kept: true } }] } } as Document;
-		const next = toggleNodesPinned(start, ['a', 'b']);
-		expect(next.pinData).toEqual({ a: [], b: [{ json: { kept: true } }] });
+	it('replaces a pin, and keeps the ones it was not given', () => {
+		const start = { ...doc(node('a'), node('b')), pinData: { a: [{ json: { old: true } }], b: [{ json: { kept: true } }] } } as Document;
+		const next = setPinnedData(start, new Map([['a', [{ json: { edited: true } }]]]));
+		expect(next.pinData).toEqual({ a: [{ json: { edited: true } }], b: [{ json: { kept: true } }] });
 	});
 
-	it('unpins them again when all of them are pinned, dropping the field', () => {
+	it('unpins on null, dropping the field with the last pin', () => {
 		const start = { ...doc(node('a'), node('b')), pinData: { a: [], b: [] } } as Document;
-		const next = toggleNodesPinned(start, ['a', 'b']);
+		expect(setPinnedData(start, new Map([['a', null]])).pinData).toEqual({ b: [] });
+		const next = setPinnedData(start, new Map([['a', null], ['b', null]]));
 		expect('pinData' in next).toBe(false);
-		// Twice-toggled is byte-identical: no empty map is left behind.
+		// Pinned and unpinned is byte-identical: no empty map is left behind.
 		expect(next).toEqual(doc(node('a'), node('b')));
 	});
 
-	it('unpins only the named nodes', () => {
-		const start = { ...doc(node('a'), node('b')), pinData: { a: [], b: [] } } as Document;
-		const next = toggleNodesPinned(start, ['a']);
-		expect(next.pinData).toEqual({ b: [] });
-	});
-
-	it('leaves an empty selection alone, and unknown names', () => {
+	it('leaves an empty request alone, and unknown names', () => {
 		const start = doc(node('a'));
-		expect(toggleNodesPinned(start, [])).toBe(start);
-		expect(toggleNodesPinned(start, ['missing'])).toBe(start);
+		expect(setPinnedData(start, new Map())).toBe(start);
+		expect(setPinnedData(start, new Map([['missing', []]]))).toBe(start);
 	});
 
 	it('carries a pin with a rename, the key pinData is keyed by', () => {

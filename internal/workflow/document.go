@@ -66,9 +66,10 @@ type Document struct {
 	Tags []string `json:"tags,omitempty"`
 	// PinData is node output the author pinned, keyed by node name exactly as
 	// n8n keys it: the editor's P writes and removes entries, an n8n import
-	// carries them, and a run feeds a pinned node's items as its output
-	// instead of executing the node. Optional, so every already-persisted
-	// document decodes unchanged.
+	// carries them, and a manual run feeds a pinned node's items as its
+	// output instead of executing the node. Every other run ignores them
+	// (CompileUnpinned). Optional, so every already-persisted document
+	// decodes unchanged.
 	PinData map[string][]Item `json:"pinData,omitempty"`
 }
 

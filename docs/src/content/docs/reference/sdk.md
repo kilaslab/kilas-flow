@@ -166,6 +166,14 @@ export interface RunWorkflowOptions extends IdempotentWriteOptions
 
 Options for a manual run: the idempotency key every retryable write takes, and the revision to run.
 
+#### `RunWorkflowDraftOptions`
+
+```ts
+export interface RunWorkflowDraftOptions
+```
+
+What a run of an unsaved draft may name beside the document itself.
+
 #### `PublishEvent`
 
 ```ts
@@ -327,6 +335,14 @@ async runWorkflow( workflowId: string, input?: unknown, options?: AbortSignal | 
 
 Queues a manual run and returns immediately with the execution record.
 
+#### `runWorkflowDraft`
+
+```ts
+runWorkflowDraft( workflowId: string, document: WorkflowDocumentInput, options: RunWorkflowDraftOptions = {} ): Promise<ExecutionRequestResource>
+```
+
+Queues a manual run of a document that is not saved: the workflow as an editor holds it, with its unsaved edits.
+
 #### `validateWorkflowDocument`
 
 ```ts
@@ -368,6 +384,14 @@ listExecutions(query: ExecutionListQuery = {}, signal?: AbortSignal): Promise<Ex
 ```ts
 getExecution(executionId: string, signal?: AbortSignal): Promise<ExecutionResource>
 ```
+
+#### `getExecutionDocument`
+
+```ts
+getExecutionDocument(executionId: string, signal?: AbortSignal): Promise<ExecutionDocumentResource>
+```
+
+Reads the workflow document an execution ran: the revision its `workflowVersionId` names, or, for a run of an unsaved draft (`draft: true`), the draft itself, which no revision holds.
 
 #### `cancelExecution`
 

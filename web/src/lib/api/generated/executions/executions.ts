@@ -25,6 +25,7 @@ import type {
   ErrorModel,
   EvalExpressionInputBody,
   EvalExpressionResource,
+  ExecutionDocumentResource,
   ExecutionListResource,
   ExecutionRequestResource,
   ExecutionResource,
@@ -461,7 +462,103 @@ export const createCancelExecution = <TError = ErrorType<ErrorModel>,
       > => {
       return createMutation(() => ({ ...getCancelExecutionMutationOptions(options?.()) }), queryClient);
     }
-    export type evalExpressionResponse200 = {
+    export type getExecutionDocumentResponse200 = {
+  data: ExecutionDocumentResource
+  status: 200
+}
+
+export type getExecutionDocumentResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getExecutionDocumentResponseSuccess = (getExecutionDocumentResponse200) & {
+  headers: Headers;
+};
+export type getExecutionDocumentResponseError = (getExecutionDocumentResponseDefault) & {
+  headers: Headers;
+};
+
+export type getExecutionDocumentResponse = (getExecutionDocumentResponseSuccess | getExecutionDocumentResponseError)
+
+export const getGetExecutionDocumentUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/executions/${id}/document`
+}
+
+/**
+ * Returns the document the execution ran: the revision workflowVersionId names, or, for a run of an unsaved draft (draft: true), the draft itself, which no revision holds.
+ * @summary Get the workflow document an execution ran
+ */
+export const getExecutionDocument = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<getExecutionDocumentResponse> => {
+
+  return apiFetch<getExecutionDocumentResponse>(getGetExecutionDocumentUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetExecutionDocumentQueryKey = (id: string,) => {
+    return [
+    `/api/v1/executions/${id}/document`
+    ] as const;
+    }
+
+
+export const getGetExecutionDocumentQueryOptions = <TData = Awaited<ReturnType<typeof getExecutionDocument>>, TError = ErrorType<ErrorModel>>(id: string, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getExecutionDocument>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetExecutionDocumentQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getExecutionDocument>>> = ({ signal }) => getExecutionDocument(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getExecutionDocument>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetExecutionDocumentQueryResult = NonNullable<Awaited<ReturnType<typeof getExecutionDocument>>>
+export type GetExecutionDocumentQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * @summary Get the workflow document an execution ran
+ */
+
+export function createGetExecutionDocument<TData = Awaited<ReturnType<typeof getExecutionDocument>>, TError = ErrorType<ErrorModel>>(
+ id: () =>  string, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getExecutionDocument>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+
+
+  const query = createQuery(() => getGetExecutionDocumentQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type evalExpressionResponse200 = {
   data: EvalExpressionResource
   status: 200
 }
