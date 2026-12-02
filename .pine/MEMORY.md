@@ -11,7 +11,7 @@ Ticket-scoped one-shots still use `pine learn --scope ticket`.
 ## Gotchas
 
 ## Log
-- 2026-08-29: Product name is KilasFlow; Go module github.com/kilaslabs/kilas-flow; binary/cmd/env use kilasflow / KILASFLOW_.
+- 2026-12-03: Product name is KilasFlow; the binary, command and environment prefix are kilasflow / KILASFLOW_. The Go module path is github.com/kilaslab/kilas-flow (re-verified against go.mod; the 2026-08-29 line that said kilaslabs was wrong).
 - 2026-09-05: UI/editor tickets have reference screenshots at design-refs/n8n-v2/ (17 shots, n8n 2.33.7, captured 2026-09-05) and design-refs/n8n/ (V1 set). Each INDEX.md maps every shot to the plan entries it informs — read the INDEX before designing any NDV, node-picker, expression-editor or version-history surface. The directory is gitignored third-party product UI: reference the interaction and information architecture, never copy n8n branding or visual style, and never commit the images. (cites: design-refs/n8n-v2/INDEX.md)
 - 2026-09-05: The licence boundary that governs all V2 work is memory/licensing.md — read it before adding any dependency, vendoring any file, or copying anything out of the n8n reference checkout.
 - 2026-09-05: Two different things in this repo share the word SDK and the confusion is live in ticket bodies: 'sdk/' is @kilasflow/sdk, the TypeScript HOST SDK a customer's app installs from npm to drive the API (Transport, KilasFlowClient, the iframe embed handshake, orval-generated types); 'pkg/sdk' is an empty placeholder reserved for the guest-side GO module a WebAssembly node-pack author imports (FEAT-48hreg). Neither is a version of the other and they have different audiences. FEAT-48hreg carries an amendment saying so.
