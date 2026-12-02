@@ -56,7 +56,7 @@ test('a pack node is picked from the node picker and saved', async ({ page, stub
 		// The installed pack is offered by the picker's registry listbox.
 		await page.getByRole('button', { name: 'Add step' }).click();
 		const dialog = page.getByRole('dialog');
-		await expect(dialog.getByRole('listbox', { name: 'Registered node types' })).toBeVisible();
+		await expect(dialog.getByRole('listbox', { name: 'Nodes' })).toBeVisible();
 		await page.locator('#node-picker-search').fill('E2E Hello');
 		await dialog.getByRole('option', { name: /E2E Hello/ }).click();
 

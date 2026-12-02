@@ -151,7 +151,7 @@ func manualTrigger() node.Definition {
 		IconColor:      "#6366f1",
 		Version:        workflow.V(1),
 		DisplayName:    "Manual Trigger",
-		Description:    "Starts a workflow from the editor or API.",
+		Description:    "Starts the workflow when you run it by hand.",
 		Category:       "Triggers",
 		Outputs:        mainOutput(),
 		SharedSettings: sharedSettings(),

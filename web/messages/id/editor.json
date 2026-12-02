@@ -84,6 +84,7 @@
 		}
 	],
 	"editor_renamed_taken": "Diganti nama menjadi “{name}” — nama itu sudah dipakai.",
+	"editor_reconnected": "{source} disambungkan kembali ke {target}.",
 	"editor_connections_removed": [
 		{
 			"declarations": [

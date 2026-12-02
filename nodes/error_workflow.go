@@ -50,7 +50,7 @@ func errorTriggerNode() node.Definition {
 		Version:     workflow.V(1),
 		DisplayName: "Error Trigger",
 		Description: "Starts an error workflow when another workflow fails.",
-		Category:    "Trigger",
+		Category:    "Triggers",
 		Group:       []node.NodeGroup{node.GroupTrigger},
 		Icon:        &node.NodeIcon{Light: "builtin:alert-triangle"},
 		IconColor:   "#ef4444",

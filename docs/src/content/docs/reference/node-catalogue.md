@@ -40,7 +40,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.emailReadImap`](#kilasflowemailreadimap) | Email Trigger (IMAP) | 1 | Triggers | builtin | — |
 | [`kilasflow.emailSend`](#kilasflowemailsend) | Send Email | 1 | Communication | builtin | — |
 | [`kilasflow.embeddings`](#kilasflowembeddings) | Embeddings | 1 | AI | builtin | — |
-| [`kilasflow.errorTrigger`](#kilasflowerrortrigger) | Error Trigger | 1 | Trigger | builtin | — |
+| [`kilasflow.errorTrigger`](#kilasflowerrortrigger) | Error Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.executeWorkflow`](#kilasflowexecuteworkflow) | Execute Sub-workflow | 1 | Flow | builtin | — |
 | [`kilasflow.executeWorkflowTrigger`](#kilasflowexecuteworkflowtrigger) | When Executed by Another Workflow | 1 | Triggers | builtin | — |
 | [`kilasflow.extractFromFile`](#kilasflowextractfromfile) | Extract From File | 1 | Core | builtin | — |
@@ -328,7 +328,7 @@ Parameters:
 
 ## kilasflow.code
 
-Runs restricted Go in an isolated WebAssembly sandbox.
+Runs Go code you write on the incoming items, in a sandbox.
 
 | | |
 | --- | --- |
@@ -491,7 +491,7 @@ Parameters:
 
 ## kilasflow.datastoreTool
 
-Reads and writes rows in a KilasFlow data table for an AI Agent. An Insert with no column values reads rows instead; set Operation to Get to make that explicit, or map columns to write.
+Lets an AI Agent read and write rows in a data table. An Insert with no column values reads rows instead; set Operation to Get to make that explicit, or map columns to write.
 
 | | |
 | --- | --- |
@@ -609,7 +609,7 @@ Parameters:
 
 ## kilasflow.editImage
 
-Resizes, crops, rotates, blurs, borders, writes text on or layers a picture in the item's binary data, makes a blank one, or reports a picture's size. Reads PNG, JPEG, GIF, BMP, TIFF and WebP; writes all but WebP. Draw, shear and transparent are not supported.
+Resizes, crops, rotates, blurs or borders a picture, writes text on it, layers pictures, makes a blank one, or reads a picture's size. Reads PNG, JPEG, GIF, BMP, TIFF and WebP; writes all but WebP.
 
 | | |
 | --- | --- |
@@ -653,7 +653,7 @@ Parameters:
 
 ## kilasflow.emailReadImap
 
-Starts a workflow when a mailbox receives a message. Polls with a leased cursor and a UID watermark, so two replicas cannot emit one mail twice.
+Starts a workflow when a new email arrives in a mailbox. Each email starts the workflow once.
 
 | | |
 | --- | --- |
@@ -708,7 +708,7 @@ Parameters:
 
 ## kilasflow.embeddings
 
-Turns text into embedding vectors through an OpenAI-compatible embeddings API. Connected as a cluster sub-node it emits a descriptor the Vector Store calls; connected on main it still embeds each item's text.
+Turns text into vectors through an OpenAI-compatible embeddings API. Attach it to a Vector Store, or use it as a step to embed each item's text.
 
 | | |
 | --- | --- |
@@ -735,7 +735,7 @@ Starts an error workflow when another workflow fails.
 | | |
 | --- | --- |
 | Display name | Error Trigger |
-| Category | Trigger (trigger) |
+| Category | Triggers (trigger) |
 | Versions | `1` |
 | Inputs | — |
 | Outputs | `main` (main) |
@@ -744,7 +744,7 @@ Starts an error workflow when another workflow fails.
 
 ## kilasflow.executeWorkflow
 
-Runs another workflow of this tenant and, optionally, returns its items.
+Runs another of your workflows and, if you want, returns its items.
 
 | | |
 | --- | --- |
@@ -856,7 +856,7 @@ Parameters:
 
 ## kilasflow.formTrigger
 
-Serves a hosted form at this workflow's URL and starts the run when it is submitted.
+Shows a form at the workflow's URL and starts the workflow when someone submits it.
 
 | | |
 | --- | --- |
@@ -887,7 +887,7 @@ Parameters:
 
 ## kilasflow.gmail
 
-Gets and sends Gmail messages. Drafts, labels, replies and attachments are not in this slice.
+Gets and sends Gmail messages. Drafts, labels, replies and attachments are not supported yet.
 
 | | |
 | --- | --- |
@@ -945,7 +945,7 @@ Parameters:
 
 ## kilasflow.gmailTrigger
 
-Starts a workflow when Gmail receives a message. Polls users.messages with a leased cursor so two replicas cannot emit the same email twice.
+Starts a workflow when a new email arrives in Gmail. Each email starts the workflow once.
 
 | | |
 | --- | --- |
@@ -968,7 +968,7 @@ Parameters:
 
 ## kilasflow.googleDrive
 
-Searches, downloads, moves and manages files in Google Drive. Shared drives are not supported in this slice.
+Searches, downloads, moves and manages files in Google Drive. Shared drives are not supported yet.
 
 | | |
 | --- | --- |
@@ -995,7 +995,7 @@ Parameters:
 
 ## kilasflow.googleDriveTrigger
 
-Starts a workflow when files in a Drive folder are created or updated. Polls with a leased cursor; Shared drives are not supported.
+Starts a workflow when a file in a Google Drive folder is created or updated. Shared drives are not supported yet.
 
 | | |
 | --- | --- |
@@ -1093,7 +1093,7 @@ Parameters:
 
 ## kilasflow.googleSheetsTool
 
-Lets an AI Agent look rows up, add them, change them and delete them in a Google Sheets tab. The spreadsheet, the tab and the columns are the author's; the model supplies values only.
+Lets an AI Agent look rows up, add them, change them and delete them in a Google Sheets tab. You choose the spreadsheet, the tab and the columns; the model only fills in values.
 
 | | |
 | --- | --- |
@@ -1138,7 +1138,7 @@ Parameters:
 
 ## kilasflow.googleSheetsTrigger
 
-Starts a workflow when a row is added or changed in a Google Sheets tab. Polls with a leased cursor and compares the sheet's values; the first poll only records what is already there. Rows are compared by position, so deleting a row reports the rows below it as updated.
+Starts a workflow when a row is added or changed in a Google Sheets tab. Rows already in the sheet when you turn the workflow on do not start it. Rows are compared by position, so deleting a row reports the rows below it as changed.
 
 | | |
 | --- | --- |
@@ -1168,7 +1168,7 @@ Parameters:
 
 ## kilasflow.hostEvent
 
-Starts a workflow when the host publishes an event this trigger listens for.
+Starts a workflow when the app KilasFlow is built into sends an event you choose.
 
 | | |
 | --- | --- |
@@ -1259,7 +1259,7 @@ Parameters:
 
 ## kilasflow.httpTool
 
-Exposes an HTTP Request to an AI Agent as a callable tool.
+Lets an AI Agent call an HTTP API as a tool.
 
 | | |
 | --- | --- |
@@ -1340,7 +1340,7 @@ Parameters:
 
 ## kilasflow.jsCode
 
-Runs JavaScript over the node's items, with n8n's Code-node globals, on the server's own engine; no Node.js.
+Runs JavaScript you write on the incoming items. Code written for n8n's Code node works here too.
 
 | | |
 | --- | --- |
@@ -1474,7 +1474,7 @@ Parameters:
 
 ## kilasflow.manual
 
-Starts a workflow from the editor or API.
+Starts the workflow when you run it by hand.
 
 | | |
 | --- | --- |
@@ -1528,7 +1528,7 @@ Parameters:
 
 ## kilasflow.mcpClientTool
 
-Exposes tools from a Model Context Protocol server to an AI Agent as callable tools.
+Lets an AI Agent use the tools of an MCP (Model Context Protocol) server.
 
 | | |
 | --- | --- |
@@ -1550,7 +1550,7 @@ Parameters:
 
 ## kilasflow.memoryBuffer
 
-Keeps a bounded window of conversation history for an AI Agent.
+Lets an AI Agent remember the last few messages of a conversation.
 
 | | |
 | --- | --- |
@@ -1692,7 +1692,7 @@ Parameters:
 
 ## kilasflow.outputParser
 
-Constrains the final answer to a JSON shape the model fills in.
+Makes the model answer in a JSON shape you define.
 
 | | |
 | --- | --- |
@@ -1762,7 +1762,7 @@ Parameters:
 
 ## kilasflow.postgresTool
 
-Lets an AI Agent select, insert, update and delete rows through the PostgreSQL node. The SQL is the author's; the model supplies values only.
+Lets an AI Agent select, insert, update and delete rows through the PostgreSQL node. You write the SQL; the model only fills in values.
 
 | | |
 | --- | --- |
@@ -1887,7 +1887,7 @@ Parameters:
 
 ## kilasflow.respondToWebhook
 
-Produces the HTTP response returned to the webhook caller.
+Sends the response back to whoever called the Webhook trigger.
 
 | | |
 | --- | --- |
@@ -1935,7 +1935,7 @@ Parameters:
 
 ## kilasflow.rssFeedReadTool
 
-Lets an AI Agent read an RSS or Atom feed through the RSS Read node. The URL is the author's; the model supplies values only.
+Lets an AI Agent read an RSS or Atom feed through the RSS Read node. You set the URL; the model only fills in values.
 
 | | |
 | --- | --- |
@@ -1959,7 +1959,7 @@ Parameters:
 
 ## kilasflow.rssFeedReadTrigger
 
-Starts a workflow when a feed publishes a new entry. Polls with a leased cursor and a GUID watermark.
+Starts a workflow when an RSS or Atom feed publishes a new entry. Each entry starts the workflow once.
 
 | | |
 | --- | --- |
@@ -1980,7 +1980,7 @@ Parameters:
 
 ## kilasflow.schedule
 
-Starts a workflow on a cron schedule.
+Starts a workflow on a schedule you set, such as every hour or every Monday.
 
 | | |
 | --- | --- |
@@ -2474,7 +2474,7 @@ Parameters:
 
 ## kilasflow.wait
 
-Pauses the workflow, then passes its items through unchanged. A time pause suspends the execution to storage, so hours or days cost no worker while it waits.
+Pauses the workflow for a set time, until a date, or until a webhook is called, then passes its items on unchanged. Waiting for hours or days is fine.
 
 | | |
 | --- | --- |
@@ -2503,7 +2503,7 @@ Parameters:
 
 ## kilasflow.webhook
 
-Starts a workflow from an inbound HTTP request.
+Starts a workflow when another service sends an HTTP request to its URL.
 
 | | |
 | --- | --- |
@@ -2600,7 +2600,7 @@ Parameters:
 
 ## kilasflow.workflowTool
 
-Calls another workflow of this tenant as an AI Agent tool.
+Lets an AI Agent run another of your workflows as a tool.
 
 | | |
 | --- | --- |

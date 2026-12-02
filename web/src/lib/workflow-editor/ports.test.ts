@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Connection, Definition, Node } from '$lib/api/generated/models';
+import type { Connection, Definition, Document, Node } from '$lib/api/generated/models';
 
-import { canConnect, connectionFromCanvas, portLabel, resolvedPorts } from './ports';
+import { canConnect, connectionFromCanvas, portLabel, removeNodesReconnecting, resolvedPorts } from './ports';
 
 const manual: Definition = {
 	type: 'kilasflow.manual',
@@ -431,5 +431,143 @@ describe('a node on continue-using-error-output', () => {
 	it('never duplicates an error port the document already declares', () => {
 		const withError: Definition = { ...definition, outputs: [{ name: 'main', kind: 'main' }, { name: 'error', kind: 'main' }] };
 		expect(resolvedPorts({ ...node, settings: { onError: 'continueErrorOutput' } }, withError).outputs.map((port) => port.name)).toEqual(['main', 'error']);
+	});
+});
+
+// FEAT-w7n7x6: deleting the middle of a chain left its neighbours unwired.
+describe('removeNodesReconnecting', () => {
+	const ifNode: Definition = {
+		...set,
+		type: 'kilasflow.if',
+		displayName: 'IF',
+		outputs: [
+			{ name: 'true', kind: 'main' },
+			{ name: 'false', kind: 'main' }
+		]
+	};
+	const merge: Definition = { ...set, type: 'kilasflow.merge', displayName: 'Merge' };
+	const model: Definition = { ...set, type: 'test.model', displayName: 'Model', inputs: [], outputs: [{ name: 'model', kind: 'ai_languageModel' }] };
+	const agent: Definition = {
+		...set,
+		type: 'test.agent',
+		displayName: 'Agent',
+		inputs: [
+			{ name: 'main', kind: 'main' },
+			{ name: 'model', kind: 'ai_languageModel', maxConnections: 1 }
+		]
+	};
+	const catalogue = [manual, set, ifNode, merge, model, agent];
+
+	const step = (id: string, definition: Definition = set, settings?: Node['settings']): Node => ({
+		id,
+		name: id,
+		type: definition.type,
+		typeVersion: 1,
+		position: { x: 0, y: 0 },
+		...(settings ? { settings } : {})
+	});
+	const wire = (id: string, from: string, to: string, sourcePort = 'main', targetPort = 'main', kind = 'main'): Connection => ({
+		id,
+		kind,
+		source: { nodeId: from, port: sourcePort },
+		target: { nodeId: to, port: targetPort }
+	});
+	const workflow = (nodeList: Node[], connections: Connection[]): Document => ({ id: 'w', schemaVersion: 1, name: 'w', nodes: nodeList, connections, settings: {} });
+	const ids = () => {
+		let next = 0;
+		return () => `bridge-${(next += 1)}`;
+	};
+	const pairs = (document: Document) => (document.connections ?? []).map((c) => `${c.source.nodeId}.${c.source.port}>${c.target.nodeId}.${c.target.port}`);
+
+	it('joins the single predecessor and successor of a removed middle node', () => {
+		const before = workflow([step('a', manual), step('b'), step('c')], [wire('1', 'a', 'b'), wire('2', 'b', 'c')]);
+		const { document: after, bridged } = removeNodesReconnecting(before, ['b'], catalogue, ids());
+
+		expect((after.nodes ?? []).map((node) => node.id)).toEqual(['a', 'c']);
+		expect(after.connections).toEqual([{ id: 'bridge-1', kind: 'main', source: { nodeId: 'a', port: 'main' }, target: { nodeId: 'c', port: 'main' } }]);
+		expect(bridged).toHaveLength(1);
+		// The input is not written to: the caller's draft is the undo step.
+		expect(before.connections).toHaveLength(2);
+	});
+
+	it('keeps the ports the wires used, so a branch stays on its branch', () => {
+		// IF.false → b → c: the bridge leaves from the false output, not the first.
+		const before = workflow([step('if', ifNode), step('b'), step('c')], [wire('1', 'if', 'b', 'false'), wire('2', 'b', 'c')]);
+		expect(pairs(removeNodesReconnecting(before, ['b'], catalogue, ids()).document)).toEqual(['if.false>c.main']);
+	});
+
+	it('only removes the wires at the ends of a chain', () => {
+		const before = workflow([step('a', manual), step('b'), step('c')], [wire('1', 'a', 'b'), wire('2', 'b', 'c')]);
+		expect(pairs(removeNodesReconnecting(before, ['a'], catalogue, ids()).document)).toEqual(['b.main>c.main']);
+		expect(pairs(removeNodesReconnecting(before, ['c'], catalogue, ids()).document)).toEqual(['a.main>b.main']);
+	});
+
+	it('does not guess when a node has several inputs or several outputs', () => {
+		// Two inputs: a Merge fed by two branches.
+		const fanIn = workflow([step('a', manual), step('x'), step('m', merge), step('c')], [wire('1', 'a', 'm'), wire('2', 'x', 'm'), wire('3', 'm', 'c')]);
+		expect(removeNodesReconnecting(fanIn, ['m'], catalogue, ids()).document.connections).toEqual([]);
+
+		// Two connected outputs: both branches of an IF.
+		const branches = workflow([step('a', manual), step('if', ifNode), step('t'), step('f')], [wire('1', 'a', 'if'), wire('2', 'if', 't', 'true'), wire('3', 'if', 'f', 'false')]);
+		expect(removeNodesReconnecting(branches, ['if'], catalogue, ids()).document.connections).toEqual([]);
+
+		// One output that fans out to two nodes.
+		const fanOut = workflow([step('a', manual), step('b'), step('c'), step('d')], [wire('1', 'a', 'b'), wire('2', 'b', 'c'), wire('3', 'b', 'd')]);
+		expect(removeNodesReconnecting(fanOut, ['b'], catalogue, ids()).document.connections).toEqual([]);
+	});
+
+	it('bridges an IF with one connected branch, which has one way through it', () => {
+		const before = workflow([step('a', manual), step('if', ifNode), step('t')], [wire('1', 'a', 'if'), wire('2', 'if', 't', 'true')]);
+		expect(pairs(removeNodesReconnecting(before, ['if'], catalogue, ids()).document)).toEqual(['a.main>t.main']);
+	});
+
+	it('never carries an error output over, and does not let it block the main path', () => {
+		const failing = { onError: 'continueErrorOutput' };
+		// Main path and an error branch: the main path is joined, the error wire goes.
+		const both = workflow([step('a', manual), step('b', set, failing), step('c'), step('handler')], [wire('1', 'a', 'b'), wire('2', 'b', 'c'), wire('3', 'b', 'handler', 'error')]);
+		expect(pairs(removeNodesReconnecting(both, ['b'], catalogue, ids()).document)).toEqual(['a.main>c.main']);
+
+		// Only an error branch: joining it would send every item to the handler.
+		const onlyError = workflow([step('a', manual), step('b', set, failing), step('handler')], [wire('1', 'a', 'b'), wire('2', 'b', 'handler', 'error')]);
+		expect(removeNodesReconnecting(onlyError, ['b'], catalogue, ids()).document.connections).toEqual([]);
+	});
+
+	it('leaves attachment connections out of it', () => {
+		// An agent with a model attached, in the middle of a chain: the main path
+		// is joined and the model is left on the canvas, unwired.
+		const before = workflow([step('a', manual), step('agent', agent), step('gpt', model), step('c')], [wire('1', 'a', 'agent'), wire('2', 'agent', 'c'), wire('3', 'gpt', 'agent', 'model', 'model', 'ai_languageModel')]);
+		const after = removeNodesReconnecting(before, ['agent'], catalogue, ids()).document;
+		expect(pairs(after)).toEqual(['a.main>c.main']);
+		expect((after.nodes ?? []).map((node) => node.id)).toEqual(['a', 'gpt', 'c']);
+
+		// Removing the sub-node itself joins nothing.
+		const withoutModel = removeNodesReconnecting(before, ['gpt'], catalogue, ids());
+		expect(pairs(withoutModel.document)).toEqual(['a.main>agent.main', 'agent.main>c.main']);
+		expect(withoutModel.bridged).toEqual([]);
+	});
+
+	it('does not add a wire the canvas would refuse', () => {
+		// a already reaches c directly: the bridge would be a duplicate.
+		const duplicate = workflow([step('a', manual), step('b'), step('c')], [wire('1', 'a', 'b'), wire('2', 'b', 'c'), wire('3', 'a', 'c')]);
+		expect(pairs(removeNodesReconnecting(duplicate, ['b'], catalogue, ids()).document)).toEqual(['a.main>c.main']);
+		expect(removeNodesReconnecting(duplicate, ['b'], catalogue, ids()).bridged).toEqual([]);
+
+		// A two-node loop: the bridge would wire a node to itself.
+		const loop = workflow([step('a'), step('b')], [wire('1', 'a', 'b'), wire('2', 'b', 'a')]);
+		expect(removeNodesReconnecting(loop, ['b'], catalogue, ids()).document.connections).toEqual([]);
+	});
+
+	it('joins what is left when several neighbours are removed together', () => {
+		const before = workflow([step('a', manual), step('b'), step('c'), step('d')], [wire('1', 'a', 'b'), wire('2', 'b', 'c'), wire('3', 'c', 'd')]);
+		const result = removeNodesReconnecting(before, ['b', 'c'], catalogue, ids());
+		expect(pairs(result.document)).toEqual(['a.main>d.main']);
+		// The wire made for the first removal went with the second; one is reported.
+		expect(result.bridged).toHaveLength(1);
+		expect(pairs(removeNodesReconnecting(before, ['c', 'b'], catalogue, ids()).document)).toEqual(['a.main>d.main']);
+	});
+
+	it('ignores an id that is not in the document', () => {
+		const before = workflow([step('a', manual), step('b')], [wire('1', 'a', 'b')]);
+		expect(removeNodesReconnecting(before, ['missing'], catalogue, ids()).document).toEqual(before);
 	});
 });

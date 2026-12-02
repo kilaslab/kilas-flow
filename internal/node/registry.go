@@ -407,6 +407,9 @@ func (registry *Registry) register(definition Definition, source Source) error {
 	}
 	// Set here, never read from the definition.
 	definition.Source = source
+	// The picker's search terms come from the catalogue's own table, whatever
+	// registered the definition; see catalogueAliases.
+	definition = withCatalogueAliases(definition)
 
 	if source != SourceBuiltin && strings.HasPrefix(definition.Type, BuiltinPrefix) {
 		return fmt.Errorf("node type %q claims the reserved %q namespace, which only built-in nodes may use", definition.Type, BuiltinPrefix)

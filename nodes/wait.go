@@ -78,8 +78,8 @@ func waitNode() node.Definition {
 		Type:        WaitNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Wait",
-		Description: "Pauses the workflow, then passes its items through unchanged. A time pause suspends " +
-			"the execution to storage, so hours or days cost no worker while it waits.",
+		Description: "Pauses the workflow for a set time, until a date, or until a webhook is called, " +
+			"then passes its items on unchanged. Waiting for hours or days is fine.",
 		Category:  "Flow",
 		Group:     []node.NodeGroup{node.GroupTransform},
 		Icon:      &node.NodeIcon{Light: "builtin:pause"},
