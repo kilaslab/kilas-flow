@@ -23,6 +23,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Documentation: an [Embed quickstart](docs/src/content/docs/guides/embed-quickstart.md)
+  that goes from a built binary to the editor embedded in the reference host on
+  another origin, with a workflow saved and run. CI runs the page's commands as
+  written and does its browser steps (`e2e/tests/embed-quickstart.spec.ts`), and
+  runs every command of the SaaS integration playbook against a server with
+  authentication on (`e2e/tests/saas-playbook.spec.ts`). `make
+  docs-snippets-check` type-checks those pages' SDK calls against the SDK and
+  checks that every other page's `js`/`ts` blocks parse.
 - Rename a workflow from its title in the editor, and edit its settings
   (execution timeout or no limit, error workflow, timezone) in a Workflow
   settings dialog. Both edit the draft, so they undo and save with the rest
@@ -513,6 +521,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- Documentation: two code samples that did not parse (the import call in
+  Embedding and multi-tenancy, and the editor mount in the SDK README) are
+  closed, the playbook's contract example shows a real version id (`wfv_…`),
+  and the SDK README's Install section labels the release and checkout paths.
+  The reference host's state file, which holds webhook secrets, is now in
+  `.gitignore`, as its README said it was.
 - PostgreSQL: an API key whose label, or a user whose email, is longer than 64
   characters can save, publish, unpublish and restore workflows again. Each of
   those writes failed with `500` because the legacy `createdBy` and publish

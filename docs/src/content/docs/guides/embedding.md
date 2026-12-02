@@ -11,6 +11,7 @@ exists; this page assembles them into one feature. The code it quotes runs:
 `sdk/examples/reference-host` is a minimal host that serves two tenants
 from one process, and every snippet below is copied from it.
 
+To run that host first, follow the [Embed quickstart](/guides/embed-quickstart/).
 For the whole integration in order, from provisioning a tenant to going to
 production, read the [SaaS integration playbook](/guides/saas-playbook/). This
 page is the detail behind its embedding steps.
@@ -82,6 +83,7 @@ const imported = await tenant.client.importWorkflow({
     ],
     connections: {}
   }
+});
 const workflowId = imported.workflow.id;
 const webhookUrl = imported.webhooks?.[0]?.url; // e.g. "/webhook/<opaque route>"
 ```

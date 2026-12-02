@@ -222,6 +222,17 @@ sdk-package-check: ## Pack the SDK and check the tarball as a consumer receives 
 sdk-example-check: ## Run the host-page example against the packed SDK
 	cd $(SDK_DIR) && node scripts/check-example.mjs
 
+# The documentation's code blocks, held to the product. On the two fully
+# verified pages (the embed quickstart and the SaaS playbook) every `js`/`ts`
+# block is type-checked against the SDK's sources and every block copied from
+# the reference host is compared with it; on every other hand-written page and
+# in sdk/README.md each block must at least parse. The commands on those two
+# pages are run by e2e/tests/embed-quickstart.spec.ts and saas-playbook.spec.ts.
+# Uses the SDK's own TypeScript, so it needs `pnpm install` in sdk/.
+.PHONY: docs-snippets-check
+docs-snippets-check: ## Type-check the docs' SDK snippets and compare quoted code with its source
+	node $(DOCS_DIR)/scripts/check-snippets.mjs
+
 # The registry half of the same check, for after a release. Expected to fail
 # with npm E404 until the first release is published, which is why Criterion 1
 # is not ticked; SDK_SPEC=@kilasflow/sdk@0.2.0 checks another version.

@@ -286,6 +286,7 @@ const editor = mountWorkflowEditor({
       });
     }
   }
+});
 
 // Removes the iframe, its message listener, and its handshake timer.
 editor.unmount();
@@ -306,7 +307,8 @@ both cases mint a replacement on your backend and hand it over — the editor
 is not reloaded, and the user's canvas, selection and viewport survive:
 
 ```ts
-onEvent(event) {
+// Passed to mountWorkflowEditor as `onEvent`.
+async function onEvent(event: EditorEvent) {
   if (event.type === 'session-expiring' || event.type === 'unauthorized') {
     const session = await fetch('/api/embed-session').then((r) => r.json());
     editor.setSession(session); // swaps the token in place, no reload
@@ -353,14 +355,31 @@ async function fetchTicket(executionId: string): Promise<string> {
 
 ## Install
 
+There are two ways to install the package. This README ships inside the package
+and never changes after a release, so it does not say which of them works today.
+[Using the host SDK](https://github.com/kilaslab/kilas-flow/blob/main/docs/src/content/docs/guides/sdk.md)
+does.
+
+**From a release.** A release is cut from an `sdk-vX.Y.Z` tag. Once the version
+you want has one:
+
 ```sh
 npm install @kilasflow/sdk
 ```
 
-Pin the exact version in production. Releases are cut from `sdk-vX.Y.Z` tags
-with npm provenance attested (`npm audit signatures` verifies it), and every
-entry in [CHANGELOG.md](./CHANGELOG.md) states whether it is additive, a fix,
-or breaking.
+Pin the exact version in production. Releases carry attested npm provenance
+(`npm audit signatures` verifies it), and every entry in
+[CHANGELOG.md](./CHANGELOG.md) states whether it is additive, a fix, or
+breaking.
+
+**From a checkout.** Before a version is released, and whenever you need what
+`main` has ahead of the latest release, build the package from a checkout of the
+repository and install the tarball it produces:
+
+```sh
+cd sdk && pnpm install && npm pack --pack-destination <dir>
+npm install <dir>/kilasflow-sdk-X.Y.Z.tgz
+```
 
 ### Requirements
 
@@ -384,16 +403,6 @@ What the type checker needs depends on the entry point:
 A Node-only project should import from `@kilasflow/sdk/server`, not the root.
 `skipLibCheck: true` silences all of the above; `make sdk-package-check` runs
 that variant as well.
-
-### Unreleased changes
-
-`main` may be ahead of the latest release. To use what `main` has, build the
-package from a checkout and install the tarball it produces:
-
-```sh
-cd sdk && pnpm install && npm pack --pack-destination <dir>
-npm install <dir>/kilasflow-sdk-X.Y.Z.tgz
-```
 
 ## Versioning
 

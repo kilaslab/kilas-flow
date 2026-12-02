@@ -1,6 +1,6 @@
 ---
 topic: e2e
-updated: 2026-09-20T03:53:01Z
+updated: 2026-12-02T16:37:44Z
 ---
 
 # e2e
@@ -10,3 +10,4 @@ updated: 2026-09-20T03:53:01Z
 - 2026-10-09: Two traps when checking build output and screenshots: ripgrep skips gitignored paths, so `rg data-force web/build` or `internal/web/dist` reports nothing whether or not the string is there; use `rg --no-ignore` (and check a positive control). And Playwright 1.63 FAILS the run that writes a missing toHaveScreenshot baseline even with updateSnapshots 'missing' (the docs say it passes); the second run passes. The CI visual step is continue-on-error until e2e/visual/__screenshots__/linux/ is committed for that reason. (cites: e2e/playwright.visual.config.ts)
 - 2026-10-09: The Playwright global setup runs `make build-all`, so a fresh worktree needs `pnpm install --frozen-lockfile` in web/ as well as in e2e/ — without web/node_modules the build stops at vendor-docs with "standalone.js not found" before any test runs. A run's error names the failing node by its name, not its id (`execute node "Stop": …`), and a sticky note has no run record, so assert both that way. (cites: internal/engine/runner.go)
 - 2026-10-09: The e2e global setup builds with KILASFLOW_DESIGN_HARNESS=1, so the binary it leaves in bin/ serves the /design/states state matrix. Locally it then rebuilds web/build and internal/web/dist WITHOUT the harness, so a later Go-only `make build` embeds a release SPA; with KILASFLOW_E2E_PREBUILT=1 (or after an interrupted setup) check with `rg --no-ignore -l data-force internal/web/dist` and run `make build-web` before shipping a local binary. Release and Docker builds never set the flag. (cites: e2e/global-setup.ts)
+- 2026-12-02: The embed quickstart and the SaaS playbook are run from their own markdown: a block marked '<!-- snippet: e2e <id> -->' is executed by e2e/tests/embed-quickstart.spec.ts or saas-playbook.spec.ts (helpers/doc-snippets.ts), and a block added without a spec step fails the spec. Editing a command on those pages means running that spec. 'make docs-snippets-check' type-checks their js/ts blocks; it runs in the CI drift job, not the Host SDK job, because sdk/test/release-workflow.test.mjs holds that job's make targets equal to sdk-release-check.
