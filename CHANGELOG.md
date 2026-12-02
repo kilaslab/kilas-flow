@@ -36,10 +36,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   and WebP input, with no ImageMagick on the host. Draw, shear, transparent and
   WebP output are not supported and fail by name. Text is drawn in Go Regular.
   A picture over 32 MiB or 40 million pixels is refused.
+- Extract From File: a **Replace item data** option (`replaceJson`, off by
+  default) for the JSON operation makes the JSON object in the file the item's
+  whole data instead of writing it to a field. A file that holds an array or a
+  single value fails the node and says which.
 - n8n import: the legacy Move Binary Data node maps onto Extract From File
-  (binary to one JSON field) and Convert to File (JSON to binary). Modes with
-  no native equivalent, including its default of replacing the item's whole
-  JSON with the file's, import as a placeholder that says why.
+  (binary to JSON, including its default of replacing the item's whole JSON
+  with the file's) and Convert to File (JSON to binary). Modes with no native
+  equivalent import as a placeholder that says why.
 - Rename a workflow from its title in the editor, and edit its settings
   (execution timeout or no limit, error workflow, timezone) in a Workflow
   settings dialog. Both edit the draft, so they undo and save with the rest

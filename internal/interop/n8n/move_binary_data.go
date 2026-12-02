@@ -15,11 +15,13 @@ import (
 // What the legacy node did, written down from its documented behaviour:
 //
 //   - binaryToJson with "set all data" (the default) parses the file as JSON
-//     and makes it the item's whole JSON. Without it, the file's text goes to
-//     one destination field, optionally parsed as JSON or kept as base64.
+//     and makes it the item's whole JSON, whatever the file held. Without it,
+//     the file's text goes to one destination field, optionally parsed as
+//     JSON or kept as base64.
 //   - jsonToBinary with "convert all data" (the default) writes the item's
-//     whole JSON to a file. Without it, one source field is written: text as
-//     it is, anything else as JSON, or a base64 string decoded.
+//     whole JSON to a file. Without it, one source field is written as JSON
+//     text, so a string arrives in the file inside quotes; "use raw data"
+//     writes a string as it is, and "data is base64" decodes one.
 //   - Both directions take the source away once it is moved (the binary field,
 //     the whole JSON, or the source field) unless "keep source" is on. The
 //     native nodes always keep it.
@@ -97,11 +99,8 @@ func refuseUnsupportedMoveBinaryData(node Node) string {
 	}
 
 	if mode == "binaryToJson" {
-		if all, _ := moveBinaryDataFlag(node.Parameters, "setAllData", true); all {
-			return "this Move Binary Data node replaces the item's whole JSON with the JSON read from the file, which no KilasFlow node does: " +
-				"Extract From File (kilasflow.extractFromFile) reads a JSON file into one field of the item, so use its JSON operation and read the data from that field" + moveBinaryDataTail
-		}
-		if base64, _ := moveBinaryDataFlag(options, "keepAsBase64", false); base64 {
+		all, _ := moveBinaryDataFlag(node.Parameters, "setAllData", true)
+		if base64, _ := moveBinaryDataFlag(options, "keepAsBase64", false); !all && base64 {
 			return "this Move Binary Data node writes the file to a field as a base64 string, which KilasFlow does not: " +
 				"Extract From File (kilasflow.extractFromFile) writes an object holding the base64 and the media type with its binaryToProperty operation" + moveBinaryDataTail
 		}
@@ -111,22 +110,23 @@ func refuseUnsupportedMoveBinaryData(node Node) string {
 			if strings.HasPrefix(name, "=") {
 				return "this Move Binary Data node names its " + key + " with an expression, and Extract From File (kilasflow.extractFromFile) reads its field names as written" + moveBinaryDataTail
 			}
-			if key == "destinationKey" && strings.Contains(name, ".") {
+			if key == "destinationKey" && !all && strings.Contains(name, ".") {
 				return "this Move Binary Data node writes to the nested field " + name + ", and Extract From File (kilasflow.extractFromFile) writes to a top-level field" + moveBinaryDataTail
 			}
 		}
 		return ""
 	}
 
-	if raw, _ := moveBinaryDataFlag(options, "useRawData", false); raw {
-		return "this Move Binary Data node writes its data without converting it (useRawData), which Convert to File (kilasflow.convertToFile) does not do" + moveBinaryDataTail
-	}
 	all, _ := moveBinaryDataFlag(node.Parameters, "convertAllData", true)
+	isBase64, _ := moveBinaryDataFlag(options, "dataIsBase64", false)
+	if raw, _ := moveBinaryDataFlag(options, "useRawData", false); !all && !isBase64 && !raw {
+		return "this Move Binary Data node writes one field to a file as JSON text, so a string is written inside quotes, which Convert to File (kilasflow.convertToFile) does not do: " +
+			"it writes a text field as it is (the legacy node's Use Raw Data), or the whole item as JSON" + moveBinaryDataTail
+	}
 	mimeType := stringParameter(options, "mimeType")
 	if all && mimeType != "" && mimeType != "application/json" {
 		return "this Move Binary Data node labels the JSON file it writes " + mimeType + ", and Convert to File (kilasflow.convertToFile) labels a JSON file application/json" + moveBinaryDataTail
 	}
-	isBase64, _ := moveBinaryDataFlag(options, "dataIsBase64", false)
 	if addBOM, _ := moveBinaryDataFlag(options, "addBOM", false); !all && isBase64 && addBOM {
 		return "this Move Binary Data node adds a byte order mark to a file decoded from base64, which Convert to File (kilasflow.convertToFile) does not do" + moveBinaryDataTail
 	}
@@ -145,12 +145,17 @@ func moveBinaryDataToKilas(node Node) (map[string]any, []Unsupported) {
 	destinationKey := fromN8NValue(defaultString(stringParameter(node.Parameters, "destinationKey"), "data"))
 
 	if moveBinaryDataMode(node) != "jsonToBinary" {
+		if !keepSource {
+			lossy("options.keepSource", "this node took the file off the item once it was read; Extract From File leaves the file on the item")
+		}
+		if all, _ := moveBinaryDataFlag(node.Parameters, "setAllData", true); all {
+			// The legacy default: the file's JSON becomes the item's data.
+			lossy("setAllData", "this node made whatever JSON the file held the item's data; Extract From File does that for a JSON object, and fails on a file that holds an array or a single value")
+			return map[string]any{"operation": "json", "binaryPropertyName": sourceKey, "replaceJson": true}, issues
+		}
 		converted := map[string]any{"operation": "text", "binaryPropertyName": sourceKey, "destinationKey": destinationKey}
 		if parse, _ := moveBinaryDataFlag(options, "jsonParse", false); parse {
 			converted["operation"] = "json"
-		}
-		if !keepSource {
-			lossy("options.keepSource", "this node took the file off the item once it was read; Extract From File leaves the file on the item")
 		}
 		if strip, _ := moveBinaryDataFlag(options, "stripBOM", true); strip {
 			lossy("options.stripBOM", "this node dropped a byte order mark from the start of the file; Extract From File keeps it in the text, and does not parse a JSON file that starts with one")
@@ -186,10 +191,10 @@ func moveBinaryDataToKilas(node Node) (map[string]any, []Unsupported) {
 	default:
 		converted["operation"], converted["sourceProperty"] = "toText", sourceKey
 		carry("fileName", "addBOM")
-		if mimeType := defaultString(stringParameter(options, "mimeType"), "application/json"); mimeType != "text/plain" {
+		if mimeType := stringParameter(options, "mimeType"); mimeType != "" && mimeType != "text/plain" {
 			lossy("options.mimeType", "this node labelled the file "+mimeType+"; Convert to File labels a text file text/plain")
 		}
-		lossy("sourceKey", "this node wrote a field that is not text as JSON; Convert to File fails on one, naming the field")
+		lossy("sourceKey", "this node also wrote a number, and an object as JSON; Convert to File writes text, and fails on a field that is not text, naming the field")
 	}
 	if !all && !keepSource {
 		lossy("options.keepSource", "this node removed the source field from the item's JSON once the file was written; Convert to File keeps it")

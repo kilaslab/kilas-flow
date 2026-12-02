@@ -67,6 +67,11 @@ func extractFromFileNode() node.Definition {
 				Key: "destinationKey", Label: "Destination key", Kind: node.PropertyString, Default: "text",
 				Description: "JSON field the extracted text is written to.",
 			},
+			{
+				Key: "replaceJson", Label: "Replace item data", Kind: node.PropertyBoolean, Default: false,
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ExtractOperationJSON}},
+				Description: "Make the JSON object in the file the item's whole data, in place of the data the item had, instead of writing it to the destination key. The file must hold a JSON object: an array, a string, a number, true, false or null fails the node, because an item's data is an object. A byte order mark at the start of the file is skipped. JSON operation only.",
+			},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     ExtractFromFileExecutorID,
@@ -79,9 +84,35 @@ func validateExtractFromFile(n workflow.Node) error {
 	switch operation {
 	case ExtractOperationPDF, ExtractOperationText, ExtractOperationJSON, ExtractOperationCSV, ExtractOperationXLSX, strings.ToLower(ExtractOperationToBinary),
 		"extractfrompdf", "extractfromfile", "extractfromjson":
-		return nil
 	default:
 		return fmt.Errorf("operation must be pdf, text, json, csv, xlsx or binaryToProperty")
+	}
+	if replace, set := n.Parameters["replaceJson"]; set {
+		enabled, isBool := replace.(bool)
+		if !isBool {
+			return fmt.Errorf("replaceJson must be true or false")
+		}
+		if enabled && extractOperation(n.Parameters["operation"]) != ExtractOperationJSON {
+			return fmt.Errorf("replaceJson needs the json operation: only a JSON object can become an item's data")
+		}
+	}
+	return nil
+}
+
+// jsonKindName names what a decoded JSON document is, for an error a person
+// reads.
+func jsonKindName(value any) string {
+	switch value.(type) {
+	case nil:
+		return "null"
+	case []any:
+		return "a JSON array"
+	case string:
+		return "a JSON string"
+	case bool:
+		return "true or false"
+	default:
+		return "a JSON number"
 	}
 }
 
@@ -105,6 +136,11 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 	if destination == "" {
 		destination = "text"
 	}
+	// Replacing the item's data is opt-in and for the JSON operation only.
+	replace := boolValue(ir.Parameters["replaceJson"])
+	if replace && operation != ExtractOperationJSON {
+		return nil, fmt.Errorf("node %q: replaceJson needs the json operation: only a JSON object can become an item's data", ir.Name)
+	}
 	output := make([]workflow.Item, 0, len(items))
 	for index, item := range items {
 		ref, found := firstBinary(item, propertyName)
@@ -120,9 +156,21 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 		if readErr != nil {
 			return nil, fmt.Errorf("node %q: item %d could not be read: %w", ir.Name, index+1, readErr)
 		}
+		if replace {
+			// A byte order mark is not part of the document.
+			payload = bytes.TrimPrefix(payload, []byte{0xEF, 0xBB, 0xBF})
+		}
 		extracted, err := extractBytes(operation, payload, meta.MediaType)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+		}
+		if replace {
+			object, isObject := extracted.(map[string]any)
+			if !isObject {
+				return nil, fmt.Errorf("node %q: item %d: the file holds %s, not a JSON object, so it cannot become the item's data; turn replaceJson off to write it to a field", ir.Name, index+1, jsonKindName(extracted))
+			}
+			output = append(output, workflow.Item{JSON: object, Binary: item.Binary, Paired: item.Paired})
+			continue
 		}
 		// CSV and XLSX read tables, and n8n emits one item per row with the
 		// columns as the item's fields — not a single item holding an array of
