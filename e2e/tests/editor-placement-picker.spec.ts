@@ -66,9 +66,16 @@ test('Tab with a node selected adds the next step connected, selected, and in vi
 	const limit = tile(page, 'Limit');
 	await expect(limit).toBeVisible();
 	await expect(wire(page, 'HTTP Request', 'Limit')).toHaveCount(1);
-	const source = (await tile(page, 'HTTP Request').boundingBox())!;
-	const added = (await limit.boundingBox())!;
-	expect(added.x, 'the new step sits to the right of its source').toBeGreaterThan(source.x + source.width);
+	// Polled: the canvas pans to reveal the new node, and two boxes read either
+	// side of a frame of that pan are not in the same place (the gap came out
+	// 11 px negative on a CI runner).
+	await expect
+		.poll(async () => {
+			const source = (await tile(page, 'HTTP Request').boundingBox())!;
+			const added = (await limit.boundingBox())!;
+			return added.x - (source.x + source.width);
+		}, { message: 'the new step sits to the right of its source' })
+		.toBeGreaterThan(0);
 
 	// The new node is the selection, and the inspector is its inspector.
 	await expect(limit).toHaveClass(/selected/);
