@@ -549,7 +549,13 @@ test('the theme choice applies at once and is already there on the next load', a
 	const options = page.getByRole('menuitemradio');
 	await expect(options).toHaveText(['System', 'Light', 'Dark']);
 	await expect(page.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true');
-	await page.getByRole('menuitemradio', { name: 'Light' }).focus();
+	// The menu moves focus to an item of its own once it has opened. Focusing
+	// Light before that has happened loses the race: the menu then takes focus
+	// back and Enter picks its item (System) instead.
+	await expect(page.locator('[role="menuitemradio"]:focus')).toHaveCount(1);
+	const light = page.getByRole('menuitemradio', { name: 'Light' });
+	await light.focus();
+	await expect(light).toBeFocused();
 	await page.keyboard.press('Enter');
 
 	await expect.poll(theme).toBe('light');
