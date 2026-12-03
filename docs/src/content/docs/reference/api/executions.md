@@ -370,7 +370,7 @@ resp, err := http.DefaultClient.Do(req)
 
 :::
 
-Embed: Allow with `workflow:read` (every other workflow scope carries it). Which workflow an execution belongs to is known only after loading it, so the handler checks it. An execution of another workflow answers `404`, not `403`; a sub-workflow run started from the session’s own workflow is readable.
+Embed: Allow with `workflow:run`. Which workflow an execution belongs to is known only after loading it, so the handler checks it. An execution of another workflow answers `404`, not `403`; a sub-workflow run started from the session’s own workflow is readable.
 
 ## Retry a finished execution (`retry-execution`)
 

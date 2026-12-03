@@ -146,6 +146,7 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		// below to need the run scope.
 		{"evaluates against an execution", http.MethodPost, "/api/v1/executions/ex_1/eval", reader, 0, ""},
 		{"retries an execution", http.MethodPost, "/api/v1/executions/ex_1/retry", runner, 0, ""},
+		{"cancels an execution", http.MethodPost, "/api/v1/executions/ex_1/cancel", runner, 0, ""},
 		{"creates a workflow", http.MethodPost, "/api/v1/workflows", writer, 0, ""},
 		{"updates a workflow", http.MethodPut, "/api/v1/workflows/wf_1", writer, 0, ""},
 		// A copy is a create, so it needs the scope a create needs — and only
@@ -188,6 +189,8 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		// than to the read the rest of the executions prefix takes.
 		{"read cannot retry", http.MethodPost, "/api/v1/executions/ex_1/retry", reader, http.StatusForbidden, "cannot run workflows"},
 		{"write cannot retry", http.MethodPost, "/api/v1/executions/ex_1/retry", writer, http.StatusForbidden, "cannot run workflows"},
+		{"read cannot cancel", http.MethodPost, "/api/v1/executions/ex_1/cancel", reader, http.StatusForbidden, "cannot cancel executions"},
+		{"write cannot cancel", http.MethodPost, "/api/v1/executions/ex_1/cancel", writer, http.StatusForbidden, "cannot cancel executions"},
 		// A copy is a new workflow, so it is the write scope or nothing.
 		{"read cannot duplicate", http.MethodPost, "/api/v1/workflows/wf_1/duplicate", reader, http.StatusForbidden, "is read-only"},
 		// A datastore scope reaches no workflow at all, which is how the

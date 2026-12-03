@@ -109,30 +109,38 @@
         "datastore:read": {
           "allow": false,
           "status": 403,
-          "detail": "This embed session cannot read executions."
+          "detail": "This embed session cannot cancel executions."
         },
         "datastore:write": {
           "allow": false,
           "status": 403,
-          "detail": "This embed session cannot read executions."
+          "detail": "This embed session cannot cancel executions."
         },
         "workflow:activate": {
-          "allow": true
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot cancel executions."
         },
         "workflow:publish": {
-          "allow": true
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot cancel executions."
         },
         "workflow:read": {
-          "allow": true
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot cancel executions."
         },
         "workflow:run": {
           "allow": true
         },
         "workflow:write": {
-          "allow": true
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot cancel executions."
         }
       },
-      "requires": "workflow:read"
+      "requires": "workflow:run"
     },
     "clear-datastore": {
       "method": "POST",

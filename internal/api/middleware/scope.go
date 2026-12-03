@@ -330,8 +330,14 @@ func permits(subject subject, r *http.Request) (int, string) {
 		// rather than to the read the rest of this prefix takes. Evaluating an
 		// expression stays a read — it is the same data `GET
 		// /executions/{id}` returns, re-read.
-		if _, action, _ := strings.Cut(strings.TrimPrefix(path, "/executions/"), "/"); action == "retry" {
+		//
+		// Cancelling is not a read either: it stops work, and whoever may not
+		// start a run may not stop one. It is held to the run scope too.
+		switch _, action, _ := strings.Cut(strings.TrimPrefix(path, "/executions/"), "/"); action {
+		case "retry":
 			return refused(subject, subject.Allows(embed.ScopeRun), "cannot run workflows")
+		case "cancel":
+			return refused(subject, subject.Allows(embed.ScopeRun), "cannot cancel executions")
 		}
 		// Deleting an execution destroys the record of what a run did, and
 		// no scope grants that: it is refused the way deleting a workflow is,

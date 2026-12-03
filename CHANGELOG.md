@@ -533,6 +533,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- Help → Documentation and the Settings pointers open the published
+  documentation site (<https://kilaslab.github.io/kilas-flow/>) instead of the
+  docs folder on GitHub.
+
 - The new schedule dialog's workflow field is searched by typing. Activated
   workflows come first; a workflow that is not activated is listed as such and
   cannot be chosen, so the dialog no longer opens on a workflow that cannot
@@ -1090,6 +1094,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- Cancelling an execution needs the run scope. It was held to the read scope,
+  so a read-only embed session or scoped key could stop runs of its workflow.
+  A host that lets read-only sessions cancel must add `workflow:run` to them;
+  the refusal is `403` with "cannot cancel executions". The dashboard and an
+  unscoped tenant key are unaffected.
 - Cancelling an execution checks who it belongs to before it cancels. An embed
   session or a workflow-bound key that named another workflow's execution was
   answered `404`, as intended, but the run had already been cancelled. Any

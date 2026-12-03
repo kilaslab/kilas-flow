@@ -16,7 +16,8 @@ describe('the Help menu links', () => {
 	it('opens only the off-site documentation in a new tab', () => {
 		expect(helpLinks.filter((link) => link.newTab).map((link) => link.key)).toEqual(['docs']);
 		expect(helpLinks.find((link) => link.key === 'docs')?.href).toBe(DOCS_URL);
-		expect(new URL(DOCS_URL).pathname).toMatch(/\/docs\/src\/content\/docs$/);
+		// The published site, which is built with this base path (docs/astro.config.mjs).
+		expect(DOCS_URL).toBe('https://kilaslab.github.io/kilas-flow');
 		expect(new URL(CHANGELOG_URL).pathname).toMatch(/\/CHANGELOG\.md$/);
 	});
 
@@ -31,7 +32,9 @@ describe('the Help menu links', () => {
 		expect(instanceConfigLinks.map((link) => link.key)).toEqual(['node-packs', 'embedding', 'tenants']);
 		for (const link of instanceConfigLinks) {
 			expect(link.href.startsWith(`${DOCS_URL}/`), link.href).toBe(true);
-			expect(existsSync(`${docsRoot}${link.href.slice(DOCS_URL.length)}`), link.href).toBe(true);
+			// A site page `/guides/embedding/` is built from `guides/embedding.md`.
+			expect(link.href.endsWith('/'), link.href).toBe(true);
+			expect(existsSync(`${docsRoot}${link.href.slice(DOCS_URL.length, -1)}.md`), link.href).toBe(true);
 			expect(link.label().trim()).not.toBe('');
 		}
 	});

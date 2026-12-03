@@ -353,7 +353,7 @@ test('the Help menu links the documentation, shows what is new and names the run
 	const health = (await (await page.request.get(`${server.baseURL}/api/v1/health`)).json()) as { version: string };
 
 	await page.getByRole('button', { name: 'Help' }).click();
-	await expect(page.getByRole('menuitem', { name: 'Documentation' })).toHaveAttribute('href', /\/docs\/src\/content\/docs$/);
+	await expect(page.getByRole('menuitem', { name: 'Documentation' })).toHaveAttribute('href', 'https://kilaslab.github.io/kilas-flow');
 	await expect(page.getByRole('menuitem', { name: 'API reference' })).toHaveAttribute('href', '/docs');
 	await expect(page.getByText(`Version ${health.version}`, { exact: true })).toBeVisible();
 
