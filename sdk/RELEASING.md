@@ -158,9 +158,13 @@ Finally run `sdk/examples/host-page` against a published image per its README.
 
 ## 5. After the FIRST publish only
 
-These statements become false the moment `0.1.0` is on the registry. Flip them
-in the same change that follows the first release (line numbers as of the first
-release):
+Done for 0.1.0 on 2026-12-07, in the change after the first release. Kept as a
+record. One item was done differently: `sdk/examples/reference-host/package.json`
+keeps `file:../..`, because CI runs the embed quickstart against the SDK of the
+checkout, and a registry version would stop it testing SDK changes.
+
+These statements became false the moment `0.1.0` was on the registry (line
+numbers as of the first release):
 
 - `CHANGELOG.md:10` (root) — the `[Unreleased]` / release note saying
   `@kilaslab/flow-sdk` is not on npm.

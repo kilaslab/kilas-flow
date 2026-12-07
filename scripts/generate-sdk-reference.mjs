@@ -250,7 +250,7 @@ sidebar:
 
 > **Generated reference — \`@kilaslab/flow-sdk\` \`${sdkVersion}\`.** Produced from the SDK's committed source (JSDoc included), not hand-written. To regenerate, run \`make generate-sdk-reference\`. The guide is [Using the host SDK](/guides/sdk/).
 
-The SDK is ESM-only, with no runtime dependencies, and is not yet published to npm — the [install instructions](/guides/sdk/#install-from-a-checkout-until-the-first-release) cover the pre-release path.
+The SDK is ESM-only, with no runtime dependencies. Install it with \`npm install @kilaslab/flow-sdk\`; the [install instructions](/guides/sdk/#install) cover the other paths.
 
 ## Entry points
 

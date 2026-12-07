@@ -56,8 +56,8 @@ host that the [Embed quickstart](/guides/embed-quickstart/) runs. The generated
 [API reference](/reference/api/) shows every field of every operation, and the
 [configuration reference](/operate/configuration-reference/) lists every key.
 
-The SDK is not on npm yet, so install it from a checkout
-([Using the host SDK](/guides/sdk/#install-from-a-checkout-until-the-first-release)).
+Install the SDK with `npm install @kilaslab/flow-sdk`
+([Using the host SDK](/guides/sdk/#install)).
 Every call below is also a plain HTTP request, and the curl form is shown where
 the SDK form is not obvious.
 

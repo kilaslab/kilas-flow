@@ -14,8 +14,9 @@ cd kilas-flow
 
 cp .env.example .env
 printf 'KILASFLOW_ENCRYPTION_KEY=%s\n' "$(openssl rand -base64 32)" >> .env
+printf 'KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:v0.1.0\n' >> .env
 
-docker compose -f compose.yaml -f compose.build.yaml up -d --build
+docker compose up -d
 ```
 
 Wait for the server to answer, then open the editor:
@@ -42,24 +43,18 @@ The editor is at **http://localhost:8080/app/workflows**, the API reference the
 running server generates for itself is at **http://localhost:8080/docs**, and
 `docker compose logs -f` follows the server.
 
-:::note[Why this builds instead of pulling]
-The multi-architecture image pipeline and the release workflow are both in the
-tree, and `scripts/docker-tags.sh` already defines what each published tag
-means. But no version tag has ever been pushed, so
-`ghcr.io/kilaslab/kilasflow` holds nothing and there is no image to pull. The
-`compose.build.yaml` overlay is how you get one until that changes.
+:::note[Pin the version, or build from source]
+`KILASFLOW_IMAGE` pins the exact release. Pin the full `vX.Y.Z`. The `vX.Y` and
+`latest` tags both move forward onto later releases, so a stack tracking either
+can change during a restart you did not mean as an upgrade. The releases are
+listed in the [changelog](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md).
 
-When the first release lands, set `KILASFLOW_IMAGE` in `.env` to the exact
-version and drop the overlay — `docker compose up -d` then pulls in seconds
-rather than building in minutes:
+To run the current `main` instead, build the image from the checkout with the
+`compose.build.yaml` overlay (about a minute):
 
 ```sh
-KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:v1.2.3
+docker compose -f compose.yaml -f compose.build.yaml up -d --build
 ```
-
-Pin the full `vX.Y.Z`. The `vX.Y` and `latest` tags both move forward onto later
-releases, so a stack tracking either can change during a restart you did not
-mean as an upgrade.
 :::
 
 ### How long it really takes

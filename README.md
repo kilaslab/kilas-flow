@@ -66,8 +66,10 @@ Docker is all you need: no Go, Node or pnpm.
 cp .env.example .env
 printf 'KILASFLOW_ENCRYPTION_KEY=%s\n' "$(openssl rand -base64 32)" >> .env
 
-# No image has been published yet, so this builds one locally (about a minute).
-docker compose -f compose.yaml -f compose.build.yaml up -d --build
+# Pull the released image. To build from source instead (about a minute):
+# docker compose -f compose.yaml -f compose.build.yaml up -d --build
+printf 'KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:v0.1.0\n' >> .env
+docker compose up -d
 
 curl -fsS http://localhost:8080/api/v1/ready
 ```
@@ -115,7 +117,7 @@ cover every key.
 | REST API | `/api/v1/*`. Browse it at `/docs`, or fetch `/api/openapi.json` (3.1; a 3.0 copy is at `/api/openapi-3.0.json`) |
 | Webhooks | `/webhook/{route}` triggers a workflow; `/resume/{token}` and `/approve/{token}` continue a waiting run. See [Webhooks](docs/src/content/docs/concepts/webhooks.md) |
 | Health | `GET /api/v1/health` (liveness) and `GET /api/v1/ready` (readiness) |
-| Host SDK | [`sdk/`](sdk): the TypeScript client and iframe embed handshake (`@kilaslab/flow-sdk`, not on npm yet) |
+| Host SDK | [`sdk/`](sdk): the TypeScript client and iframe embed handshake (`npm install @kilaslab/flow-sdk`) |
 | CLI | `kilasflow help` lists the verbs: `workflow`, `run`, `exec`, `debug eval`, `credential`, `datastore` and more |
 | MCP server | `kilasflow mcp serve` exposes the same verbs to a coding agent over stdio |
 | Agent skills | `kilasflow skills install --target claude` (or `codex`, `agents`) installs the bundled skills for a coding agent |

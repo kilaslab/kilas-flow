@@ -56,12 +56,3 @@ The example mints an embed session for anyone who can reach its port. In a real
 host, deciding who may open the editor is an authorization decision the host
 makes, not one the server can make for it — see the `examples/reference-host`
 README.
-
-<!-- Delete this block after the first release is published; sdk/RELEASING.md
-     lists it among the statements that flip the moment 0.1.0 is on npm. -->
-> **Before the first release is published.** Neither the image nor the package
-> exists yet, so build both from a checkout of this repository: `make docker`
-> instead of the `docker run` above, and `npm install --no-save <path to the
-> packed tarball>` instead of the plain `npm install`, which would 404 on the
-> unpublished `0.1.0` pin (`cd sdk && pnpm install && npm pack
-> --pack-destination <dir>` makes the tarball).

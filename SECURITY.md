@@ -2,12 +2,14 @@
 
 ## Supported versions
 
-No release tag has been cut yet: `git tag` is empty, nothing is published to
-`ghcr.io/kilaslab/kilasflow`, and `@kilaslab/flow-sdk` is not on npm. There is
-therefore no supported version to patch — every security fix lands on `main`,
-and `main` is the only version anyone should be running.
+| Artefact | Supported |
+| --- | --- |
+| Image `ghcr.io/kilaslab/kilasflow`, latest `v0.1.x` | Yes |
+| `@kilaslab/flow-sdk`, latest `0.1.x` | Yes |
+| Anything older | No |
 
-Once tags exist, this section will name the versions that still receive fixes.
+Before 1.0, only the latest patch release of the latest minor version receives
+security fixes. A fix lands on `main` and ships as a new patch release.
 
 ## Reporting a vulnerability
 
