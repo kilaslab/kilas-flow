@@ -49,3 +49,13 @@ Confirmed by use: on a machine with Docker and no Go or pnpm (kilas-dev), `make 
 - The owner chose the npm name `@kilaslab/flow-sdk` (not `@kilasflow/sdk`). Rename in PR #69 (51 files); open tickets, the roadmap and Pine memory use the new name. Done tickets keep the old name as history.
 - The owner stored `NPM_TOKEN` as a repository secret (seen in `gh secret list` at 08:19 UTC).
 - Plan (owner's choice): PR #69, CI green, merge, then `sdk-v0.1.0` on the merge commit.
+
+## SDK released (2026-12-07 15:46 WIB)
+
+- PR #69 merged as `ba87aef4`; `ci.yml` on main green (10 of 10 jobs).
+- `sdk-v0.1.0`: annotated tag on `ba87aef4`, pushed. Release run `47782500171`: "Publish SDK" succeeded, provenance in the Sigstore log (index 4286054445).
+- The registry served the package about 5 minutes after the publish ("being processed").
+- Second check from kilas-dev, clean npm cache, empty project: `npm view` gives `@kilaslab/flow-sdk` 0.1.0, `latest`, Apache-2.0; `npm install` works; the root, `/server` and `/browser` subpaths import; `SDK_VERSION` is 0.1.0; `npm audit signatures` reports one verified attestation.
+- Criterion 3 is met. Criterion 2 is not: the image still answers `unauthorized` to an anonymous pull (owner must set the package public).
+- npm warned in the publish log that tokens that bypass 2FA are being restricted for direct publishing. Do `sdk/RELEASING.md` section 2, steps (d) and (e) (trusted publisher, then delete `NPM_TOKEN`) before the next release.
+- Next: the post-release change in `sdk/RELEASING.md` section 5, plus `README.md` lines 69 and 118. Do the image statements after the image is public.
