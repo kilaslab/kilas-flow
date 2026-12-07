@@ -65,3 +65,7 @@ Confirmed by use: on a machine with Docker and no Go or pnpm (kilas-dev), `make 
 - The owner set the `kilasflow` package public.
 - Second check from kilas-dev with no registry login: `docker pull ghcr.io/kilaslab/kilasflow:v0.1.0` works; `-version` prints `v0.1.0`; the manifest list has `linux/amd64` and `linux/arm64`; `v0.1` and `latest` have the same digest (`sha256:0784578c…`). `make smoke-docker-published VERSION=v0.1.0` passed. arm64 was not run, only listed.
 - Criteria 1 to 3 are met. Criterion 4 (FEAT-3taswf evidence) and criterion 5 (README) remain: the post-release docs are PR #70.
+
+## Post-release docs (2026-12-07 16:12 WIB)
+
+PR #70 merged. Not checked yet: CI on main for the merge commit. Next session: check it, then close this ticket and FEAT-3taswf with evidence. Owner to do: npm trusted publisher, then delete `NPM_TOKEN`; review the supported-versions policy in `SECURITY.md`. Next work not chosen yet (p1 options: BUG-mhqdqs, FEAT-7qyqv4, FEAT-2yrjm2, FEAT-vyh8r4 with FEAT-9t0bgz).
