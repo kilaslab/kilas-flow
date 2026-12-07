@@ -24,13 +24,11 @@ from the code that ran. The test is `e2e/tests/embed-quickstart.spec.ts`.
 
 | Path | KilasFlow | The SDK | Use it |
 | --- | --- | --- | --- |
-| **Pre-release: build from source** | `bin/kilasflow`, built from a checkout | built from `sdk/` in the same checkout | today |
-| **Post-release: published image and npm** | `ghcr.io/kilaslab/kilasflow:vX.Y.Z` | `npm install @kilaslab/flow-sdk` | after the first release |
+| **From source** | `bin/kilasflow`, built from a checkout | built from `sdk/` in the same checkout | to test a change on `main` |
+| **Released** | `ghcr.io/kilaslab/kilasflow:v0.1.0` | `npm install @kilaslab/flow-sdk` | for a real host |
 
-No release has been cut yet: no image is published and the SDK is not on npm.
-So the steps below are the pre-release path, and it is the one CI runs.
-[The post-release path](#the-post-release-path) says what changes once a release
-exists.
+The steps below are the source path, because CI runs it on every change.
+[The released path](#the-released-path) names the two steps that change.
 
 ## Before you start
 
@@ -289,19 +287,19 @@ root of the checkout:
 rm -rf .env.quickstart quickstart-data sdk/examples/reference-host/.reference-state.json
 ```
 
-## The post-release path
+## The released path
 
-This part is not tested, because nothing is published yet. Once a release
-exists, two steps change and the rest stays the same:
+CI does not run this path; it runs the source path above. Two steps change and
+the rest stays the same:
 
 - **Step 2.** Run the published image with the same settings file in place of
   the binary: `docker run --rm -p 8080:8080 --env-file .env.quickstart` with a
-  volume for `/app/data` and the image `ghcr.io/kilaslab/kilasflow:vX.Y.Z`. Set
+  volume for `/app/data` and the image `ghcr.io/kilaslab/kilasflow:v0.1.0`. Set
   `KILASFLOW_SERVER_HOST=0.0.0.0` in the file, because the process listens
   inside the container, and remove the `KILASFLOW_DATABASE_DSN` line.
 - **Step 4.** Skip the SDK build. In the host's `package.json`, replace the
-  `file:../..` dependency with the released version of `@kilaslab/flow-sdk`, then
-  run `npm install`.
+  `file:../..` dependency with `"@kilaslab/flow-sdk": "0.1.0"`, then run
+  `npm install`.
 
 Pin both: the full image tag, not `latest`, and the exact SDK version.
 

@@ -6,9 +6,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## How this file is kept
 
-- **No release has been cut yet.** `git tag` is empty, nothing is published to
-  `ghcr.io/kilaslab/kilasflow`, and `@kilaslab/flow-sdk` is not on npm, so `main` is
-  what everyone runs and `[Unreleased]` is currently the whole history.
+- **Releases.** The first release is `v0.1.0` (the image
+  `ghcr.io/kilaslab/kilasflow:v0.1.0`) with `sdk-v0.1.0` (`@kilaslab/flow-sdk`
+  0.1.0 on npm), cut on 2026-12-07. `[0.1.0]` holds everything before it.
 - A change a user can observe gets its entry under `[Unreleased]` in the pull
   request that makes it, under one of `Added`, `Changed`, `Deprecated`,
   `Removed`, `Fixed` or `Security`.
@@ -20,6 +20,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   file is the product.
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-07
 
 ### Added
 

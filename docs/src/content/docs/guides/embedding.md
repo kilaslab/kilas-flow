@@ -331,10 +331,8 @@ than your editor assumed. Mint the next session with the resource in
 
 ### 4. Mount the editor, watch the run
 
-The SDK is not on npm yet, so the import below resolves only after building it
-from the checkout: `cd sdk && pnpm install && pnpm build`, then
-`pnpm add file:/path/to/kilas-flow/sdk` in the host. The pre-release install
-path, entry points and protocol are [Using the host SDK](/guides/sdk/).
+Install the SDK in the host with `npm install @kilaslab/flow-sdk`. The install
+options, entry points and protocol are [Using the host SDK](/guides/sdk/).
 
 ```js
 import { mountWorkflowEditor, subscribeExecutionEvents } from '@kilaslab/flow-sdk/browser';

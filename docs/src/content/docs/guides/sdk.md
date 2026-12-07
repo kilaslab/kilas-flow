@@ -13,13 +13,23 @@ SDK cannot describe an endpoint the server does not serve.
 The full API surface, symbol by symbol, is the generated
 [Host SDK reference](/reference/sdk/). This page is the guide: what the two
 entry points are for, how the embed handshake works, and how to install the
-package in its current, not-yet-published state.
+package.
 
-## Install (from a checkout, until the first release)
+## Install
 
-**The package is not on npm yet.** `npm install @kilaslab/flow-sdk` fails with
-`E404` today; no release tag exists, and publishing happens by pushing an
-`sdk-vX.Y.Z` tag. Until then, install a tarball packed from a checkout:
+Install the released package and pin the exact version:
+
+```sh
+npm install --save-exact @kilaslab/flow-sdk@0.1.0
+```
+
+Each release comes from an `sdk-vX.Y.Z` tag, with npm provenance attested
+(`npm audit signatures` checks it). The versions are in the SDK changelog.
+
+### From a checkout
+
+To use an SDK change that is on `main` but not yet released, install a tarball
+packed from a checkout:
 
 ```sh
 git clone https://github.com/kilaslab/kilas-flow.git
@@ -31,13 +41,8 @@ npm install /tmp/kilaslab-flow-sdk-0.1.0.tgz
 
 The tarball carries the built output (`dist/`), the README and the licence —
 `pnpm pack` runs the build first, so what you install is what `prepack`
-produced. Pin the exact tarball in production, and re-pack after pulling:
-the SDK tracks `main`, and so do its types.
-
-After the first release this section flips: `npm install @kilaslab/flow-sdk`
-with the version pinned, releases cut from `sdk-vX.Y.Z` tags with npm
-provenance attested. Until a tag exists, treat any `npm install` instruction
-you find elsewhere as describing that future, not the present.
+produced. Re-pack after pulling: a checkout tracks `main`, and so do its
+types.
 
 ## Two entry points, on purpose
 

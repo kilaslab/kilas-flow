@@ -14,22 +14,17 @@ only a short-lived, workflow-scoped token for its own tenant.
 
 The [Embed quickstart](../../../docs/src/content/docs/guides/embed-quickstart.md)
 walks through running this host against a binary built from the checkout, step
-by step, and CI runs that page as written. The commands below are the same
-setup with the container image.
+by step, and CI runs that page as written.
 
-Nothing is published yet: `ghcr.io/kilaslab/kilasflow` holds no image and
-`@kilaslab/flow-sdk` is not on npm, so both come from the checkout for now —
-`make docker` for the image, and `pnpm install && pnpm build` in `sdk/`
-for the package this directory depends on by path. The commands below are
-the published shape, with the local build noted where it differs.
+The commands below are the same setup with the released image. This directory depends on the SDK
+by path (`file:../..`), so CI tests the SDK of the checkout with it: build the
+SDK first with `pnpm install && pnpm build` in `sdk/`.
 
 ```sh
-# 1. Build the image from the checkout and give it the registry name. The tag
-#    below is the exact version `make docker` stamps — its VERSION default,
-#    `git describe --tags --always --dirty` — because what it builds is
-#    `kilasflow:<that>`, not the published name.
-make docker
-docker tag "kilasflow:$(git describe --tags --always --dirty)" ghcr.io/kilaslab/kilasflow:v0.1.0
+# 1. Pull the released image. To test the checkout instead, run `make docker`
+#    and tag its output: docker tag "kilasflow:$(git describe --tags --always
+#    --dirty)" ghcr.io/kilaslab/kilasflow:v0.1.0
+docker pull ghcr.io/kilaslab/kilasflow:v0.1.0
 
 # 2. KilasFlow itself: authentication and embedding for this origin, credential
 #    storage (the host stores a header credential per tenant — without the
@@ -76,9 +71,8 @@ op -X POST $KILASFLOW_URL/api/v1/tenants/birch/users \
 op -X POST $KILASFLOW_URL/api/v1/tenants/acme/api-keys -d '{"label":"reference host"}'
 op -X POST $KILASFLOW_URL/api/v1/tenants/birch/api-keys -d '{"label":"reference host"}'
 
-# 4. Point the host at those two keys and start it. The SDK is not on npm yet:
-#    `cd ../../ && pnpm install && pnpm build` first, then `pnpm install` here
-#    (package.json depends on it by path).
+# 4. Point the host at those two keys and start it. package.json depends on the
+#    SDK by path: `cd ../../ && pnpm install && pnpm build` first.
 npm install
 KILASFLOW_URL=http://127.0.0.1:8080 \
   TENANT_A_API_KEY=kfa1_<acme prefix>_<acme secret> \
@@ -89,11 +83,10 @@ KILASFLOW_URL=http://127.0.0.1:8080 \
 #    its own editor, webhook, and signups list.
 ```
 
-Pin both versions in production once both are published: the exact image
-tag (`v0.1.0`, not `latest`) and the exact SDK version in `package.json`.
-Until then `package.json` names the SDK by path (`file:../..`), which is
-what makes this directory runnable from the checkout — switch it back to a
-version range on the day the package is on npm.
+Pin both versions in production: the exact image tag (`v0.1.0`, not `latest`)
+and the exact SDK version. A host outside this repository replaces the
+`file:../..` dependency with `"@kilaslab/flow-sdk": "0.1.0"`. This directory
+keeps the path, so CI tests each change to the SDK with it.
 
 On first boot the server provisions each tenant idempotently — import a
 webhook workflow (the import response reports the minted webhook address in
