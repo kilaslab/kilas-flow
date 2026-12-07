@@ -15,7 +15,7 @@ updated: "2026-12-07T08:08:43Z"
 
 # Description
 
-No version of KilasFlow is tagged (`git tag` is empty). There is no published image and `npm view @kilasflow/sdk` answers E404. The release pipeline exists: `release.yml` publishes the image on a `v*` tag and the SDK on an `sdk-v*` tag. FEAT-3taswf is blocked only on the first tag.
+No version of KilasFlow is tagged (`git tag` is empty). There is no published image and `npm view @kilaslab/flow-sdk` answers E404. The release pipeline exists: `release.yml` publishes the image on a `v*` tag and the SDK on an `sdk-v*` tag. FEAT-3taswf is blocked only on the first tag.
 
 Push `v0.1.0` and `sdk-v0.1.0`. Pushing a tag publishes to public registries and cannot be undone, so the owner gives the go-ahead for each tag.
 
@@ -23,7 +23,7 @@ Push `v0.1.0` and `sdk-v0.1.0`. Pushing a tag publishes to public registries and
 
 - [ ] The owner approved the two tags.
 - [ ] `v0.1.0` is pushed and the image pulls from the registry on amd64 and arm64.
-- [ ] `sdk-v0.1.0` is pushed and `npm install @kilasflow/sdk` resolves in an empty project.
+- [ ] `sdk-v0.1.0` is pushed and `npm install @kilaslab/flow-sdk` resolves in an empty project.
 - [ ] FEAT-3taswf criteria 1, 5 and 7 are ticked with the run evidence. FEAT-3taswf closes after this ticket.
 - [ ] The README status note no longer says that no image or package is published.
 
@@ -40,6 +40,12 @@ Confirmed by use: on a machine with Docker and no Go or pnpm (kilas-dev), `make 
 
 - `v0.1.0`: annotated tag on `bcf01113` (main, `ci.yml` green on that commit), pushed. Release run `47777053235`: "Publish image" succeeded (build, sign, smoke of the published image inside the run).
 - Second check from kilas-dev: `docker pull ghcr.io/kilaslab/kilasflow:v0.1.0` with no login answers `unauthorized`. The package is not public yet. The owner must set the package visibility to public (GitHub, organisation `kilaslab`, Packages, `kilasflow`, Package settings); the agent token has no package scope. Until then the pull criterion is not met, and amd64 and arm64 were not checked from outside the run.
-- `sdk-v0.1.0`: NOT pushed. The repository has 0 Actions secrets, so `NPM_TOKEN` is absent (organisation secrets could not be read), and `npm view @kilasflow/sdk` still answers E404. The publish job would fail. The owner must do `sdk/RELEASING.md` section 2, steps (a) to (c): own the npm scope `@kilasflow`, make the granular token, store it as `NPM_TOKEN`. Then push the tag.
+- `sdk-v0.1.0`: NOT pushed. The repository has 0 Actions secrets, so `NPM_TOKEN` is absent (organisation secrets could not be read), and `npm view @kilaslab/flow-sdk` still answers E404. The publish job would fail. The owner must do `sdk/RELEASING.md` section 2, steps (a) to (c): own the npm scope `@kilasflow`, make the granular token, store it as `NPM_TOKEN`. Then push the tag.
 - Known problems that ship in `v0.1.0`: BUG-mhqdqs, FEAT-7qyqv4 (owner accepted; fix in `v0.1.1`).
 - Not done yet: the post-release change (root `CHANGELOG.md` heading for 0.1.0, `README.md` lines 69 and 118, `SECURITY.md` lines 5 and 6, and the list in `sdk/RELEASING.md` section 5). Do it after the package is public and the SDK is on npm.
+
+## Update 2026-12-07 15:20 WIB
+
+- The owner chose the npm name `@kilaslab/flow-sdk` (not `@kilasflow/sdk`). Rename in PR #69 (51 files); open tickets, the roadmap and Pine memory use the new name. Done tickets keep the old name as history.
+- The owner stored `NPM_TOKEN` as a repository secret (seen in `gh secret list` at 08:19 UTC).
+- Plan (owner's choice): PR #69, CI green, merge, then `sdk-v0.1.0` on the merge commit.

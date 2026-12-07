@@ -840,7 +840,7 @@ by inspection on 2026-09-05 rather than assumed:
   every generated client is built from. The `Dockerfile` builds a good three-stage distroless
   image with no platform handling at all, and `make docker` tags it with no registry
   namespace and never pushes.
-- **The SDK exists and cannot be installed.** `sdk/` is `@kilasflow/sdk` 0.1.0 with a real
+- **The SDK exists and cannot be installed.** `sdk/` is `@kilaslab/flow-sdk` 0.1.0 with a real
   design — `Transport`, RFC 9457 errors, an iframe embed handshake, an SSE subscriber, 2724
   lines of orval-generated types — but `dist/` is gitignored, the root `Makefile` has no SDK
   target, nothing publishes it, and `KilasFlowClient` exposes **16 of the API's 33
@@ -906,7 +906,7 @@ describes only the server side.
 amendment. Typed filter builder over a closed operator set, a cursor iterator shared with
 executions, and a signature that makes a filterless row delete unrepresentable.
 
-**V2-p10-8 · Publish `@kilasflow/sdk` to npm** (`FEAT-3taswf`, deps p10-5, p10-2). Provenance,
+**V2-p10-8 · Publish `@kilaslab/flow-sdk` to npm** (`FEAT-3taswf`, deps p10-5, p10-2). Provenance,
 CHANGELOG, the missing manifest fields, a check that `SDK_VERSION` and the manifest agree, and
 `examples/host-page` repointed at a published image. Stay on `0.x` until the contract is
 stable — claiming `1.0.0` before `FEAT-ddzk2k` would promise an authentication story that does

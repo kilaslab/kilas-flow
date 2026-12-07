@@ -27,7 +27,7 @@ That scenario is the definition of done for the entire V2 programme and it exist
 
 V2-p11-3 through V2-p11-7 each prove one dimension against stubs and local substitutes, which is right for a suite that runs often. This ticket is the other kind of test: the one that uses the real Telegram Bot API, a real WAHA server, a real published image and a real published npm package, runs rarely and on demand, and answers the question the stubbed suites deliberately do not.
 
-The gap between the two is not academic. A stub proves KilasFlow sends what it believes it should send. It cannot prove that Telegram accepts the `setWebhook` call and delivers to the URL, that WAHA's HMAC is computed over the bytes the trigger expects, that the published image's distroless runtime has what it needs, or that `npm install @kilasflow/sdk` resolves in a project that is not this one.
+The gap between the two is not academic. A stub proves KilasFlow sends what it believes it should send. It cannot prove that Telegram accepts the `setWebhook` call and delivers to the URL, that WAHA's HMAC is computed over the bytes the trigger expects, that the published image's distroless runtime has what it needs, or that `npm install @kilaslab/flow-sdk` resolves in a project that is not this one.
 
 There is also a reporting job here that no individual suite can do. The corpus baseline reports `imported / activatable / runnable / blocked` counts, and V2-p10-19 publishes them as a fidelity statement. That statement is only trustworthy if something regularly re-measures it against the shipped artefact rather than the working tree.
 
@@ -78,7 +78,7 @@ current tree (2026-09-21), the blocking facts are:
   is not published, so criteria 1 and 7's "shipped artefact" half cannot be measured. The
   capstone targets no longer invent a commit-derived tag (that defect is fixed), so with no
   published image the run reports the proofs unavailable and exits 2.
-- `npm view @kilasflow/sdk version` answers E404: the external-consumer proof (criterion 5)
+- `npm view @kilaslab/flow-sdk version` answers E404: the external-consumer proof (criterion 5)
   cannot install a published package. The registry code path is proven against a local
   tarball instead.
 - Criteria 2 and 3 need a real Telegram bot token and a real WAHA server; the credential table
@@ -331,11 +331,11 @@ found and fixed; the fixes are the commit this section belongs to.
    `capstone proof 3 - datastore on PostgreSQL` and `proof 3 - a second tenant
    reads nothing` both `passed` on a container-side database.
 5. **External consumer installs the published npm package** — *blocked on
-   publication*. `npm view @kilasflow/sdk version` → `E404 Not Found`. The
+   publication*. `npm view @kilaslab/flow-sdk version` → `E404 Not Found`. The
    registry code path is proven without publishing (machinery test
    `registry mode …` installs from a fake registry serving the real
    `npm pack ./sdk` bytes). Once published, the proving command is
-   `KILASFLOW_CAPSTONE_SDK_SPEC=@kilasflow/sdk@latest make test-e2e-capstone`;
+   `KILASFLOW_CAPSTONE_SDK_SPEC=@kilaslab/flow-sdk@latest make test-e2e-capstone`;
    today proof 4 runs against `tarball` and passes.
 6. **No Node.js process in or beside the server, for all four proofs** —
    *ticked, re-proven here*. All four proof bodies call `assertNoNodeOk`

@@ -1,6 +1,6 @@
 ---
 id: FEAT-3taswf
-title: Publish @kilasflow/sdk to npm
+title: Publish @kilaslab/flow-sdk to npm
 status: todo
 priority: high
 labels:
@@ -18,10 +18,10 @@ updated: "2026-12-06T16:14:21Z"
 ---
 
 > **Reopened 2026-10-08 (BUG-b4cb1c): blocked on the first `sdk-v*` release tag.**
-> This ticket was closed on 2026-09-20 with criteria 1 ("`npm install @kilasflow/sdk`
+> This ticket was closed on 2026-09-20 with criteria 1 ("`npm install @kilaslab/flow-sdk`
 > resolves"), 5 ("publishing is driven by a git tag … with npm provenance") and 7
 > (the example runs against a published image and package) unticked, and
-> `npm view @kilasflow/sdk version` still answers E404. Everything a publish
+> `npm view @kilaslab/flow-sdk version` still answers E404. Everything a publish
 > needs is in place (manifest, `make sdk-release-check`, the `sdk` job in
 > `release.yml` on `sdk-v*` tags); what is missing is the first tag being pushed
 > and that job publishing. It stays `todo` with the `blocked` label (the board
@@ -30,7 +30,7 @@ updated: "2026-12-06T16:14:21Z"
 
 ## Scope
 
-`@kilasflow/sdk` is a finished package that no one can install. It has three export subpaths (`.`, `./server`, `./browser`) with `types` and `import` conditions on each, a `files` array naming `dist` and `README.md`, a build (`tsc -p tsconfig.build.json`), a typecheck, a vitest suite, and a runnable example under `examples/host-page`. It is not marked `private`. Everything about the manifest says "intended for publication".
+`@kilaslab/flow-sdk` is a finished package that no one can install. It has three export subpaths (`.`, `./server`, `./browser`) with `types` and `import` conditions on each, a `files` array naming `dist` and `README.md`, a build (`tsc -p tsconfig.build.json`), a typecheck, a vitest suite, and a runnable example under `examples/host-page`. It is not marked `private`. Everything about the manifest says "intended for publication".
 
 Nothing publishes it, and several things would have to be true first.
 
@@ -44,7 +44,7 @@ The example is worth fixing at the same time, because it is the first thing an e
 
 ## Acceptance criteria
 
-- [ ] `npm install @kilasflow/sdk` in an empty project resolves, and importing all three subpaths type-checks under `moduleResolution: bundler` and under `node16`.
+- [ ] `npm install @kilaslab/flow-sdk` in an empty project resolves, and importing all three subpaths type-checks under `moduleResolution: bundler` and under `node16`.
 - [x] The published tarball contains `dist` and `README.md` and nothing else — no source, no tests, no `.tmp`, no generated intermediate. Read as `dist` plus `README.md`, `CHANGELOG.md`, `LICENSE` and the manifest (criterion 6 requires the changelog to ship; Apache-2.0 requires the licence text). Proved by `make sdk-package-check`.
 - [x] `package.json` and `src/version.ts` cannot disagree: a check fails the build when `SDK_VERSION` and the manifest version differ. `make sdk-version-check` (already on main) and `sdk/test/version.test.mjs` both fail on drift; re-proved this stage with SDK_VERSION alone changed to 0.1.1.
 - [x] The manifest declares `repository`, `homepage`, `bugs` and a licence that matches the repository's, per the decision recorded in V2-p10-4. All four are in `sdk/package.json`; `sdk/test/release.test.mjs` asserts them under the canonical source read out of `scripts/check-coordinates.sh`, and `scripts/check-coordinates.sh` check 3 fails if any of the three URLs moves; `sdk/LICENSE` now ships byte-identical to the repository `LICENSE`.
@@ -109,7 +109,7 @@ Closed by `pine close --evidence` on 2026-09-20.
 
 - Base: `053214bc` (last commit at or before ticket created 2026-09-05)
 - Commits (5):
-  - `2afb3e4c` — FEAT-3taswf: make @kilasflow/sdk publishable, with gates that prove the tarball
+  - `2afb3e4c` — FEAT-3taswf: make @kilaslab/flow-sdk publishable, with gates that prove the tarball
   - `b3c9f3f9` — chore(pine): start the board — the open tickets move to doing before the parallel wave
   - `f8156140` — chore(pine): record the ticket board — the new tickets, memory entries and their notes
   - `e661549c` — merge: publish the SDK and make it a host credential (FEAT-3taswf, FEAT-jq84xk)
@@ -1406,7 +1406,7 @@ tick/untick state is honest about what shipped — the manifest metadata, the ch
 version-agreement check and the Makefile SDK targets are on `main` and proved — but three
 criteria are still unproven and the deliverable the title names does not exist:
 
-- criterion 1, `npm install @kilasflow/sdk` resolves: `npm view @kilasflow/sdk version` answers
+- criterion 1, `npm install @kilaslab/flow-sdk` resolves: `npm view @kilaslab/flow-sdk version` answers
   `E404 Not Found` and `git tag` is empty.
 - criterion 5, publishing driven by a git tag with provenance: `release.yml`'s sdk job exists and
   is tied to `sdk-release-check`, but it has never run, and npm provenance can only be attested

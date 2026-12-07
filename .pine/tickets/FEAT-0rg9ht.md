@@ -27,7 +27,7 @@ Keep the slice thin. The purpose is to find integration problems, not to deliver
 
 # Acceptance Criteria
 
-- [ ] The MitraChat backend mints an embed session with `@kilasflow/sdk` from npm, with actor identity and confinement.
+- [ ] The MitraChat backend mints an embed session with `@kilaslab/flow-sdk` from npm, with actor identity and confinement.
 - [ ] A user of the pilot organisation builds "inbound message, then send reply" in the embedded editor and activates it.
 - [ ] A real inbound message starts the workflow, and the reply arrives on the channel.
 - [ ] The user can see the result of the run.

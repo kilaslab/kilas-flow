@@ -155,7 +155,7 @@ Each finding became a child ticket of this epic. Related findings with one fix w
 - FEAT-a3dwj2 [medium] 'Dashboard IA: Overview with stats, Help menu, theme toggle (light palette unreachable), packs/embed settings'
 - FEAT-m7aw75 [medium] '$vars is always empty: add a Variables store (API + Settings page) or flag $vars on import'
 - BUG-rs0xq1 [medium] Published workflow JSON Schema allows 4 connection kinds; the engine accepts 13 (RAG/parser docs fail validation)
-- BUG-b4cb1c [medium] 'Board/doc drift: FEAT-3taswf ''done'' but @kilasflow/sdk not on npm; stale node counts; CLI help nouns'
+- BUG-b4cb1c [medium] 'Board/doc drift: FEAT-3taswf ''done'' but @kilaslab/flow-sdk not on npm; stale node counts; CLI help nouns'
 - BUG-605n21 [low] 'Data table polish: duplicate column headers, raw ISO datetimes, id-based export filename, ''Datastores'' vs ''Data table'' copy'
 - BUG-namghh [low] 'Low-contrast text: root links 1.48:1, datastore type labels and ''Failed'' badge under WCAG AA'
 - BUG-719gaz [low] 'Auth-off consistency: API-key copy contradicts behaviour, /login claims auth required, 401 on /auth/me every page'

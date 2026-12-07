@@ -21,7 +21,7 @@ The MitraChat-side work (embed page, session minting, node pack) is in the Mitra
 
 # Goals
 
-- MitraChat installs a released KilasFlow version (image and `@kilasflow/sdk`). It does not copy source.
+- MitraChat installs a released KilasFlow version (image and `@kilaslab/flow-sdk`). It does not copy source.
 - One MitraChat organisation builds and runs a workflow end to end in the embedded editor.
 - A MitraChat agent can call a KilasFlow workflow as a tool.
 - KilasFlow runs in MitraChat production with authentication on and one tenant for each organisation.

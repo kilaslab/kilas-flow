@@ -59,7 +59,7 @@ Two proofs, in this order.
 
 3. **Datastore, the storage proof.** A datastore created through the API, its columns edited in the editor, rows written and read by a workflow node, the same workflow imported from an n8n export that used a Data Table, and a second tenant proven unable to read the first one's rows.
 
-4. **The external consumer, the product proof.** An application outside this repository uses KilasFlow with no checkout of it: `docker run` the published image, `npm install @kilasflow/sdk`, create a workflow and a datastore through the SDK, mount the embedded editor in a host page, import an n8n workflow through the editor rather than through `curl`, and install a community node pack by placing it in a directory.
+4. **The external consumer, the product proof.** An application outside this repository uses KilasFlow with no checkout of it: `docker run` the published image, `npm install @kilaslab/flow-sdk`, create a workflow and a datastore through the SDK, mount the embedded editor in a host page, import an n8n workflow through the editor rather than through `curl`, and install a community node pack by placing it in a directory.
 
 All four must run with no Node.js process anywhere. p11 makes this scenario executable rather than a judgement call: `FEAT-5fhj6p` runs all four proofs against the published artefacts.
 
