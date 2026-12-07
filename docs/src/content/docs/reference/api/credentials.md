@@ -127,7 +127,7 @@ curl -X GET "$KILASFLOW_HOST/api/v1/credentials" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const credentials = await client.listCredentials(); // names only; values never leave the server
 ```
 
@@ -225,7 +225,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/credentials" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const credential = await client.createCredential({
   name: "Acme production", type: "httpHeaderAuth",
   fields: { name: "X-Api-Key", value: apiKey },

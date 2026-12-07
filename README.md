@@ -115,7 +115,7 @@ cover every key.
 | REST API | `/api/v1/*`. Browse it at `/docs`, or fetch `/api/openapi.json` (3.1; a 3.0 copy is at `/api/openapi-3.0.json`) |
 | Webhooks | `/webhook/{route}` triggers a workflow; `/resume/{token}` and `/approve/{token}` continue a waiting run. See [Webhooks](docs/src/content/docs/concepts/webhooks.md) |
 | Health | `GET /api/v1/health` (liveness) and `GET /api/v1/ready` (readiness) |
-| Host SDK | [`sdk/`](sdk): the TypeScript client and iframe embed handshake (`@kilasflow/sdk`, not on npm yet) |
+| Host SDK | [`sdk/`](sdk): the TypeScript client and iframe embed handshake (`@kilaslab/flow-sdk`, not on npm yet) |
 | CLI | `kilasflow help` lists the verbs: `workflow`, `run`, `exec`, `debug eval`, `credential`, `datastore` and more |
 | MCP server | `kilasflow mcp serve` exposes the same verbs to a coding agent over stdio |
 | Agent skills | `kilasflow skills install --target claude` (or `codex`, `agents`) installs the bundled skills for a coding agent |
@@ -142,7 +142,7 @@ internal/        engine, API, importer, expression evaluator, credentials, AI ru
 nodes/           built-in node definitions and executors
 packs/           declarative node packs (Telegram, WAHA)
 web/             the SvelteKit editor, embedded into the binary at build time
-sdk/             @kilasflow/sdk, the TypeScript host SDK
+sdk/             @kilaslab/flow-sdk, the TypeScript host SDK
 sidecar/         the JavaScript sidecar for n8n community nodes
 skills/          agent skills bundled into the binary
 docs/            the documentation site

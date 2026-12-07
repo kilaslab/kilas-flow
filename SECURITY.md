@@ -3,7 +3,7 @@
 ## Supported versions
 
 No release tag has been cut yet: `git tag` is empty, nothing is published to
-`ghcr.io/kilaslab/kilasflow`, and `@kilasflow/sdk` is not on npm. There is
+`ghcr.io/kilaslab/kilasflow`, and `@kilaslab/flow-sdk` is not on npm. There is
 therefore no supported version to patch — every security fix lands on `main`,
 and `main` is the only version anyone should be running.
 

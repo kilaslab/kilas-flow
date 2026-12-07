@@ -1,4 +1,4 @@
-# @kilasflow/sdk
+# @kilaslab/flow-sdk
 
 Host integration SDK for KilasFlow: workflow management, embedded editor
 sessions, and typed execution events.
@@ -13,8 +13,8 @@ They are separate on purpose, and nothing imports across the boundary.
 
 | Import | Runs on | Needs a credential |
 | --- | --- | --- |
-| `@kilasflow/sdk/server` | your backend | yes — the host's API key |
-| `@kilasflow/sdk/browser` | the page | no |
+| `@kilaslab/flow-sdk/server` | your backend | yes — the host's API key |
+| `@kilaslab/flow-sdk/browser` | the page | no |
 
 A browser bundle built from `/browser` cannot carry a server credential even by
 mistake, because there is no import path from it to the server client.
@@ -22,7 +22,7 @@ mistake, because there is no import path from it to the server client.
 ## Backend: manage workflows and mint a session
 
 ```ts
-import { KilasFlowClient } from '@kilasflow/sdk/server';
+import { KilasFlowClient } from '@kilaslab/flow-sdk/server';
 
 const kilasflow = new KilasFlowClient({
   baseUrl: 'https://flows.example',
@@ -165,7 +165,7 @@ refusal, so the builder holds the set and a misspelling fails to compile.
 `isEmpty` and `isNotEmpty` take no value; the builder withholds the slot.
 
 ```ts
-import { datastoreFilter } from '@kilasflow/sdk/server';
+import { datastoreFilter } from '@kilaslab/flow-sdk/server';
 
 const filter = datastoreFilter('and', [
   { columnName: 'tier', condition: 'eq', value: 'pro' },
@@ -228,7 +228,7 @@ is not a model anything supports. Build one client per key with
 returns a function from tenant key to client:
 
 ```ts
-import { tenantClientFactory } from '@kilasflow/sdk/server';
+import { tenantClientFactory } from '@kilaslab/flow-sdk/server';
 
 const forTenant = tenantClientFactory({ baseUrl: 'https://flows.example' });
 
@@ -268,7 +268,7 @@ gets an unauthenticated request rather than a surprise.
 ## Browser: mount the editor and watch a run
 
 ```ts
-import { mountWorkflowEditor, subscribeExecutionEvents } from '@kilasflow/sdk/browser';
+import { mountWorkflowEditor, subscribeExecutionEvents } from '@kilaslab/flow-sdk/browser';
 
 const editor = mountWorkflowEditor({
   container: document.getElementById('editor')!,
@@ -365,7 +365,7 @@ does.
 you want has one:
 
 ```sh
-npm install @kilasflow/sdk
+npm install @kilaslab/flow-sdk
 ```
 
 Pin the exact version in production. Releases carry attested npm provenance
@@ -379,7 +379,7 @@ repository and install the tarball it produces:
 
 ```sh
 cd sdk && pnpm install && npm pack --pack-destination <dir>
-npm install <dir>/kilasflow-sdk-X.Y.Z.tgz
+npm install <dir>/kilaslab-flow-sdk-X.Y.Z.tgz
 ```
 
 ### Requirements
@@ -392,16 +392,16 @@ cannot see the subpaths' `exports` entries. At runtime it needs a global
 
 What the type checker needs depends on the entry point:
 
-- `@kilasflow/sdk/server` on its own references `Headers` and `RequestInit` in
+- `@kilaslab/flow-sdk/server` on its own references `Headers` and `RequestInit` in
   `generated/models.d.ts`, so it needs fetch types — either `lib DOM` or
   `@types/node`. Without either, `tsc` reports TS2304 on those two; with
   `@types/node` it is clean.
-- The root entry and `@kilasflow/sdk/browser` additionally reference
+- The root entry and `@kilaslab/flow-sdk/browser` additionally reference
   `HTMLElement`, `HTMLIFrameElement` and `Event` in `browser.d.ts`, so they
   need `lib DOM` even when `@types/node` is present — a root import with
   `@types/node` still fails with two TS2304.
 
-A Node-only project should import from `@kilasflow/sdk/server`, not the root.
+A Node-only project should import from `@kilaslab/flow-sdk/server`, not the root.
 `skipLibCheck: true` silences all of the above; `make sdk-package-check` runs
 that variant as well.
 

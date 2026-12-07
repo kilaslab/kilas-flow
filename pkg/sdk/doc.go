@@ -13,7 +13,7 @@
 //
 //   - pkg/sdk (this module) is the guest-side Go module a WASM pack author
 //     imports. Audience: node authors. Runtime: inside the sandbox.
-//   - sdk/ (@kilasflow/sdk on npm) is the TypeScript host SDK a host
+//   - sdk/ (@kilaslab/flow-sdk on npm) is the TypeScript host SDK a host
 //     application installs to drive KilasFlow's API. Audience: embedding
 //     developers. Runtime: outside the server.
 //

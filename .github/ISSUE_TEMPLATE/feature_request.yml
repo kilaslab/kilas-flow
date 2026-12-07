@@ -35,7 +35,7 @@ body:
         - REST API
         - Editor / canvas
         - Embedding and white-label
-        - Host SDK (@kilasflow/sdk)
+        - Host SDK (@kilaslab/flow-sdk)
         - n8n import / export
         - Documentation
         - Not sure

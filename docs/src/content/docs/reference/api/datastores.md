@@ -126,7 +126,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/datastores" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const datastore = await client.createDatastore({
   name: "orders",
   columns: [{ name: "email", type: "string" }],
@@ -480,7 +480,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/datastores/{id}/rows" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const row = await client.insertDatastoreRow(datastoreId, { email: "user@example.com" },
   { idempotencyKey: crypto.randomUUID() });
 ```
@@ -574,7 +574,7 @@ curl -X GET "$KILASFLOW_HOST/api/v1/datastores/{id}/rows" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 for await (const row of client.iterateDatastoreRows(datastoreId)) {
   console.log(row);
 }
@@ -743,7 +743,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/datastores/{id}/rows/upsert" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const result = await client.upsertDatastoreRow(datastoreId,
   datastoreFilter("and", [{ column: "email", operator: "eq", value: "user@example.com" }]),
   { email: "user@example.com", plan: "pro" },

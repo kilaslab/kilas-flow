@@ -1,7 +1,7 @@
 /**
  * Renders the host SDK's API reference into the docs site from its source.
  *
- * The SDK (@kilasflow/sdk, sdk/) is TypeScript whose documentation lives in
+ * The SDK (@kilaslab/flow-sdk, sdk/) is TypeScript whose documentation lives in
  * JSDoc blocks beside the declarations it describes. TypeDoc would render
  * those blocks, but it is not a dependency of any project in this repository
  * and the docs build stays Node-only, so this script does what the other
@@ -219,36 +219,36 @@ async function main() {
 	};
 
 	const serverPage = renderModule(
-		'Server entry point (`@kilasflow/sdk/server`)',
+		'Server entry point (`@kilaslab/flow-sdk/server`)',
 		'The backend client. It carries the host\'s API credentials, so it must never be bundled into a browser. Construct once per credential: `new KilasFlowClient({ baseUrl, apiKey })`.',
 		server
 	);
 	const browserPage = renderModule(
-		'Browser entry point (`@kilasflow/sdk/browser`)',
+		'Browser entry point (`@kilaslab/flow-sdk/browser`)',
 		'The page half: mount the embedded editor, drive it, and watch a run. Nothing here needs or accepts a privileged API key.',
 		browser
 	);
 	const sharedPage = renderModule(
-		'Shared (`@kilasflow/sdk`)',
-		'What both halves use. The root entry point re-exports the server and browser modules plus the generated model types, so a non-browser-restricted bundle imports `@kilasflow/sdk` once.',
+		'Shared (`@kilaslab/flow-sdk`)',
+		'What both halves use. The root entry point re-exports the server and browser modules plus the generated model types, so a non-browser-restricted bundle imports `@kilaslab/flow-sdk` once.',
 		http
 	);
 
 	const entryRows = Object.entries(pkg.exports ?? {})
-		.map(([subpath, conditions]) => `| \`@kilasflow/sdk${subpath === '.' ? '' : subpath.replace(/^\./, '')}\` | \`${conditions.import}\` |`)
+		.map(([subpath, conditions]) => `| \`@kilaslab/flow-sdk${subpath === '.' ? '' : subpath.replace(/^\./, '')}\` | \`${conditions.import}\` |`)
 		.join('\n');
 
 	const counted = (declarations, kind) => declarations.filter((entry) => entry.kind === kind).length;
 	const page = `---
 title: Host SDK
-description: The @kilasflow/sdk API reference, generated from the SDK's own source — every export of the server and browser entry points, with the JSDoc that documents them.
+description: The @kilaslab/flow-sdk API reference, generated from the SDK's own source — every export of the server and browser entry points, with the JSDoc that documents them.
 sidebar:
   order: 6
 ---
 
 <!-- Generated from sdk/src and sdk/package.json by scripts/generate-sdk-reference.mjs — do not edit by hand. -->
 
-> **Generated reference — \`@kilasflow/sdk\` \`${sdkVersion}\`.** Produced from the SDK's committed source (JSDoc included), not hand-written. To regenerate, run \`make generate-sdk-reference\`. The guide is [Using the host SDK](/guides/sdk/).
+> **Generated reference — \`@kilaslab/flow-sdk\` \`${sdkVersion}\`.** Produced from the SDK's committed source (JSDoc included), not hand-written. To regenerate, run \`make generate-sdk-reference\`. The guide is [Using the host SDK](/guides/sdk/).
 
 The SDK is ESM-only, with no runtime dependencies, and is not yet published to npm — the [install instructions](/guides/sdk/#install-from-a-checkout-until-the-first-release) cover the pre-release path.
 

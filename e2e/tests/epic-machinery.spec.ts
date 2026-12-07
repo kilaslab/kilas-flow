@@ -522,7 +522,7 @@ test('registry mode: the scratch project installs from a fake registry and resol
 						name: sdk.name,
 						version: sdk.version,
 						dist: {
-							tarball: `http://127.0.0.1:${(server.address() as { port: number }).port}/@kilasflow/sdk/-/sdk-${sdk.version}.tgz`,
+							tarball: `http://127.0.0.1:${(server.address() as { port: number }).port}/@kilaslab/flow-sdk/-/sdk-${sdk.version}.tgz`,
 							integrity
 						}
 					}
@@ -560,7 +560,7 @@ test('registry mode: the scratch project installs from a fake registry and resol
 		// The fake registry served both the packument and the tarball: an install
 		// that fell back to the public registry, or that resolved the tarball
 		// from a warm cache, would not have touched this server at all.
-		expect(requests.some((url) => url.includes('@kilasflow'))).toBe(true);
+		expect(requests.some((url) => url.includes('@kilaslab'))).toBe(true);
 		expect(requests.some((url) => url.endsWith('.tgz'))).toBe(true);
 	} finally {
 		if (previousCache === undefined) delete process.env.npm_config_cache;

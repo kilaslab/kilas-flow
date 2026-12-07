@@ -4,7 +4,7 @@
 // one optional parameter for the image host).
 //
 // The epic's fourth proof is an application outside this repository using
-// KilasFlow with no checkout of it: `npm install @kilasflow/sdk`, drive a
+// KilasFlow with no checkout of it: `npm install @kilaslab/flow-sdk`, drive a
 // workflow and a datastore through the SDK, mount the embedded editor in a
 // host page, resolve the package's subpaths the way a consumer's bundler does.
 // This file scaffolds that application for real — a scratch directory under
@@ -50,7 +50,7 @@ const execFileAsync = promisify(execFile);
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-const SDK_PACKAGE = '@kilasflow/sdk';
+const SDK_PACKAGE = '@kilaslab/flow-sdk';
 
 // Runs `fn` with extra environment variables visible to the child processes
 // it spawns — the same mechanism e2e/fixtures/pack-install.ts uses to point

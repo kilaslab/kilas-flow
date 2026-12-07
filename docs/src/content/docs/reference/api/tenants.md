@@ -119,7 +119,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/tenants" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const tenant = await client.createTenant({ id: "acme", name: "Acme" }); // operator credential
 ```
 
