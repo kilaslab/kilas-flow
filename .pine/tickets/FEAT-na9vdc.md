@@ -59,3 +59,9 @@ Confirmed by use: on a machine with Docker and no Go or pnpm (kilas-dev), `make 
 - Criterion 3 is met. Criterion 2 is not: the image still answers `unauthorized` to an anonymous pull (owner must set the package public).
 - npm warned in the publish log that tokens that bypass 2FA are being restricted for direct publishing. Do `sdk/RELEASING.md` section 2, steps (d) and (e) (trusted publisher, then delete `NPM_TOKEN`) before the next release.
 - Next: the post-release change in `sdk/RELEASING.md` section 5, plus `README.md` lines 69 and 118. Do the image statements after the image is public.
+
+## Image public (2026-12-07 16:00 WIB)
+
+- The owner set the `kilasflow` package public.
+- Second check from kilas-dev with no registry login: `docker pull ghcr.io/kilaslab/kilasflow:v0.1.0` works; `-version` prints `v0.1.0`; the manifest list has `linux/amd64` and `linux/arm64`; `v0.1` and `latest` have the same digest (`sha256:0784578c…`). `make smoke-docker-published VERSION=v0.1.0` passed. arm64 was not run, only listed.
+- Criteria 1 to 3 are met. Criterion 4 (FEAT-3taswf evidence) and criterion 5 (README) remain: the post-release docs are PR #70.
