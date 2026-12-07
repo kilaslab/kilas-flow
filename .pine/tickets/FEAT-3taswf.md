@@ -10,10 +10,11 @@ labels:
 deps:
     - FEAT-yx0qt6
     - FEAT-53fht8
+    - FEAT-na9vdc
 parent: EPIC-m42s3g
 phase: p10
 created: "2026-09-05T11:51:49Z"
-updated: "2026-10-08T16:25:00Z"
+updated: "2026-12-06T16:14:21Z"
 ---
 
 > **Reopened 2026-10-08 (BUG-b4cb1c): blocked on the first `sdk-v*` release tag.**

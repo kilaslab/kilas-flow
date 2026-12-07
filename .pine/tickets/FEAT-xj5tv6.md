@@ -1,8 +1,8 @@
 ---
 id: FEAT-xj5tv6
-title: "Canvas visual language: category glyph colours, universal selection, neutral ports and edges, edge-label pills, dark stickies"
+title: 'Canvas visual language: category glyph colours, universal selection, neutral ports and edges, edge-label pills, dark stickies'
 status: todo
-priority: high
+priority: medium
 labels:
     - frontend
     - editor
@@ -10,7 +10,7 @@ labels:
     - visual-revamp
 parent: EPIC-3en6xr
 created: "2026-09-23T03:05:16Z"
-updated: "2026-09-23T03:05:16Z"
+updated: "2026-12-07T07:57:34Z"
 ---
 
 # Description

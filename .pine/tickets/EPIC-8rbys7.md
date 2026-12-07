@@ -2,14 +2,14 @@
 id: EPIC-8rbys7
 title: 'n8n parity & UX audit (2026-09-23): findings backlog'
 status: todo
-priority: high
+priority: medium
 labels:
     - audit
     - n8n
     - parity
     - ux
 created: "2026-09-23T01:16:36Z"
-updated: "2026-09-23T01:16:36Z"
+updated: "2026-12-07T07:57:34Z"
 ---
 
 # Description

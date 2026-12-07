@@ -1,8 +1,8 @@
 ---
 id: FEAT-egm8bf
-title: "Visual regression harness (Playwright screenshots, both themes, two viewports) and a token lint with value budgets"
+title: Visual regression harness (Playwright screenshots, both themes, two viewports) and a token lint with value budgets
 status: todo
-priority: high
+priority: medium
 labels:
     - frontend
     - testing
@@ -11,7 +11,7 @@ labels:
     - visual-revamp
 parent: EPIC-3en6xr
 created: "2026-09-23T03:05:15Z"
-updated: "2026-09-23T03:05:15Z"
+updated: "2026-12-07T07:57:34Z"
 ---
 
 # Description

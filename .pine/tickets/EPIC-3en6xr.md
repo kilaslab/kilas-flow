@@ -1,14 +1,14 @@
 ---
 id: EPIC-3en6xr
-title: "Frontend visual revamp: compact, smooth, distinctive (\"Kunyit\")"
+title: 'Frontend visual revamp: compact, smooth, distinctive ("Kunyit")'
 status: todo
-priority: high
+priority: medium
 labels:
     - frontend
     - design-system
     - visual-revamp
 created: "2026-09-23T03:05:15Z"
-updated: "2026-09-23T03:05:15Z"
+updated: "2026-12-07T07:57:34Z"
 ---
 
 # Description

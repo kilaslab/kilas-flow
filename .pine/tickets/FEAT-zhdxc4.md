@@ -1,8 +1,8 @@
 ---
 id: FEAT-zhdxc4
-title: "Motion system and smoothness: tokens, panel choreography, animated viewport actions, skeletons, a real reduced-motion path"
+title: 'Motion system and smoothness: tokens, panel choreography, animated viewport actions, skeletons, a real reduced-motion path'
 status: todo
-priority: high
+priority: medium
 labels:
     - frontend
     - motion
@@ -11,7 +11,7 @@ labels:
     - visual-revamp
 parent: EPIC-3en6xr
 created: "2026-09-23T03:05:16Z"
-updated: "2026-09-23T03:05:16Z"
+updated: "2026-12-07T07:57:34Z"
 ---
 
 # Description

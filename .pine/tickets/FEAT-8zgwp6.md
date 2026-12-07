@@ -2,14 +2,16 @@
 id: FEAT-8zgwp6
 title: Usage metering API
 status: todo
-priority: medium
+priority: high
 labels:
     - saas
     - tenancy
     - metering
-parent: EPIC-7c3ry9
+    - mitrachat
+parent: EPIC-vyjv20
+phase: p3
 created: "2026-09-23T02:07:00Z"
-updated: "2026-09-23T02:07:00Z"
+updated: "2026-12-07T07:57:33Z"
 ---
 
 # Description
@@ -35,3 +37,7 @@ Valid. No `/usage` route. LLM tokens live only in node output JSON (nodes/ai.go:
 # Related Files
 
 # Attachments
+
+## Priority note (PO, 2026-12-07)
+
+Raised to high and moved to EPIC-vyjv20, phase p3 (before general availability, not before the pilot). Owner decision: workflow runs have a quota in each MitraChat plan. The MitraChat-side ticket is `FEAT-4e4taa` in the MitraChat repository.

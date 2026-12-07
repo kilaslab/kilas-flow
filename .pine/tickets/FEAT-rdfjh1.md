@@ -2,18 +2,20 @@
 id: FEAT-rdfjh1
 title: Per-tenant quotas, limit overrides and fair scheduling
 status: todo
-priority: medium
+priority: high
 labels:
     - saas
     - tenancy
     - quotas
+    - mitrachat
 deps:
     - FEAT-4fp51b
     - FEAT-g33qf6
     - FEAT-2npfgy
-parent: EPIC-7c3ry9
+parent: EPIC-vyjv20
+phase: p3
 created: "2026-09-23T02:07:00Z"
-updated: "2026-09-25T10:08:26Z"
+updated: "2026-12-07T07:57:33Z"
 ---
 
 # Description
@@ -41,3 +43,7 @@ Stale ref, gap real. The quota line moved to tenancy-and-embedding.md:281-284. S
 # Related Files
 
 # Attachments
+
+## Priority note (PO, 2026-12-07)
+
+Raised to high and moved to EPIC-vyjv20, phase p3 (before general availability, not before the pilot). Owner decision: workflow runs have a quota in each MitraChat plan. The MitraChat-side ticket is `FEAT-4e4taa` in the MitraChat repository.

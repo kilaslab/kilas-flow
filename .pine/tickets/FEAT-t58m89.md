@@ -2,14 +2,17 @@
 id: FEAT-t58m89
 title: Embeddable execution history and inspector
 status: todo
-priority: medium
+priority: high
 labels:
     - saas
     - embedding
     - executions
-parent: EPIC-7c3ry9
+    - mitrachat
+    - dogfood
+parent: EPIC-vyjv20
+phase: p1
 created: "2026-09-23T02:07:00Z"
-updated: "2026-09-23T02:07:00Z"
+updated: "2026-12-07T07:57:32Z"
 ---
 
 # Description
@@ -35,3 +38,7 @@ Valid, UI/SDK only. Server authz is already done: embeds may list their own work
 # Related Files
 
 # Attachments
+
+## Dogfood 2026-12-07 (EPIC-vyjv20)
+
+Confirmed by use: the embed header has no way to open a past run. After an `order.paid` event started a run in the background, the open editor showed nothing about it. Raised to high and moved to EPIC-vyjv20, phase p1: a workflow that runs on events is blind without this. Check FEAT-35bf3e for where the storyboard shows past runs, and add the frame if none exists.

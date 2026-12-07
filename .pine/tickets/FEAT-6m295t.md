@@ -1,17 +1,18 @@
 ---
 id: FEAT-6m295t
-title: "Light theme parity: a composed light palette (not an inversion), the same brand hue, and contrast-clean on every surface"
+title: 'Light theme parity: a composed light palette (not an inversion), the same brand hue, and contrast-clean on every surface'
 status: todo
-priority: medium
+priority: high
 labels:
     - frontend
     - theming
     - light-theme
     - accessibility
     - visual-revamp
+    - mitrachat
 parent: EPIC-3en6xr
 created: "2026-09-23T03:05:16Z"
-updated: "2026-09-23T03:05:16Z"
+updated: "2026-12-07T07:57:33Z"
 ---
 
 # Description
@@ -36,3 +37,7 @@ Source: the 2026-09-23 frontend visual audit. The owner chose direction A, "Kuny
 # Related Files
 
 # Attachments
+
+# Priority note (PO, 2026-12-07)
+
+Raised to high. FEAT-2yrjm2 depends on this ticket, and the owner decided that the embedded editor follows the MitraChat theme colours in light and in dark (EPIC-vyjv20). The rest of EPIC-3en6xr was lowered to medium while the MitraChat work is open.
