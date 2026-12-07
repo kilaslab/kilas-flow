@@ -106,9 +106,9 @@ async function typeProblems(blocks) {
 			types: [],
 			skipLibCheck: true,
 			paths: {
-				'@kilasflow/sdk': [join(sdkDir, 'src', 'index.ts')],
-				'@kilasflow/sdk/server': [join(sdkDir, 'src', 'server.ts')],
-				'@kilasflow/sdk/browser': [join(sdkDir, 'src', 'browser.ts')]
+				'@kilaslab/flow-sdk': [join(sdkDir, 'src', 'index.ts')],
+				'@kilaslab/flow-sdk/server': [join(sdkDir, 'src', 'server.ts')],
+				'@kilaslab/flow-sdk/browser': [join(sdkDir, 'src', 'browser.ts')]
 			}
 		});
 		return ts.getPreEmitDiagnostics(program).map((diagnostic) => {

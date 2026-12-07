@@ -78,7 +78,7 @@ curl -X GET "$KILASFLOW_HOST/api/v1/executions" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 for await (const execution of client.iterateExecutions({ workflowId })) {
   console.log(execution.id, execution.status);
 }
@@ -204,7 +204,7 @@ curl -X GET "$KILASFLOW_HOST/api/v1/executions/{id}" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const execution = await client.getExecution(executionId);
 ```
 
@@ -359,7 +359,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/executions/{id}/cancel" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 await client.cancelExecution(executionId);
 ```
 
@@ -500,7 +500,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/executions/{id}/retry" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const retry = await client.retryExecution(executionId, { useCurrentRevision: true });
 console.log(retry.id, retry.retryOf);
 ```
@@ -540,7 +540,7 @@ curl -X DELETE "$KILASFLOW_HOST/api/v1/executions/{id}" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 await client.deleteExecution(executionId);
 ```
 

@@ -6,7 +6,7 @@ name: Release
 # the only way to publish. This file publishes two artefacts:
 #
 #   v*      the container image, via scripts/docker-tags.sh and `make docker-release`
-#   sdk-v*  the @kilasflow/sdk package, via the sdk job below
+#   sdk-v*  the @kilaslab/flow-sdk package, via the sdk job below
 #
 # The tag is the input: `make docker-release` is handed `VERSION=<the tag>`,
 # scripts/docker-tags.sh turns it into the three published tags, and the
@@ -188,7 +188,7 @@ jobs:
       #
       # BOOTSTRAP ONLY — delete this step's `env:` and the shell `if` below once
       # the trusted publisher is configured and the NPM_TOKEN secret is removed.
-      - name: Publish @kilasflow/sdk
+      - name: Publish @kilaslab/flow-sdk
         working-directory: sdk
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}

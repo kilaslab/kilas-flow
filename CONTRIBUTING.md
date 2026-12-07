@@ -42,7 +42,7 @@ product needs. The SDK and the documentation site are separate pnpm projects and
 only matter if you touch them:
 
 ```bash
-cd sdk  && pnpm install   # @kilasflow/sdk
+cd sdk  && pnpm install   # @kilaslab/flow-sdk
 cd docs && pnpm install   # the documentation site
 ```
 

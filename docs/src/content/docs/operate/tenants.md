@@ -96,7 +96,7 @@ to the caller's own tenant. Store it then. With the SDK the same three calls
 are:
 
 ```ts
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 // Every method here requires the operator credential.
 const tenant = await client.createTenant({ id: "acme", name: "Acme" });
 const user = await client.createTenantUser(tenant.id, {

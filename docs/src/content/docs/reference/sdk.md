@@ -1,13 +1,13 @@
 ---
 title: Host SDK
-description: The @kilasflow/sdk API reference, generated from the SDK's own source — every export of the server and browser entry points, with the JSDoc that documents them.
+description: The @kilaslab/flow-sdk API reference, generated from the SDK's own source — every export of the server and browser entry points, with the JSDoc that documents them.
 sidebar:
   order: 6
 ---
 
 <!-- Generated from sdk/src and sdk/package.json by scripts/generate-sdk-reference.mjs — do not edit by hand. -->
 
-> **Generated reference — `@kilasflow/sdk` `0.1.0`.** Produced from the SDK's committed source (JSDoc included), not hand-written. To regenerate, run `make generate-sdk-reference`. The guide is [Using the host SDK](/guides/sdk/).
+> **Generated reference — `@kilaslab/flow-sdk` `0.1.0`.** Produced from the SDK's committed source (JSDoc included), not hand-written. To regenerate, run `make generate-sdk-reference`. The guide is [Using the host SDK](/guides/sdk/).
 
 The SDK is ESM-only, with no runtime dependencies, and is not yet published to npm — the [install instructions](/guides/sdk/#install-from-a-checkout-until-the-first-release) cover the pre-release path.
 
@@ -17,11 +17,11 @@ The `exports` map in `sdk/package.json` is the authority; both current subpaths,
 
 | Import | Module |
 | --- | --- |
-| `@kilasflow/sdk` | `./dist/index.js` |
-| `@kilasflow/sdk/server` | `./dist/server.js` |
-| `@kilasflow/sdk/browser` | `./dist/browser.js` |
+| `@kilaslab/flow-sdk` | `./dist/index.js` |
+| `@kilaslab/flow-sdk/server` | `./dist/server.js` |
+| `@kilaslab/flow-sdk/browser` | `./dist/browser.js` |
 
-## Server entry point (`@kilasflow/sdk/server`)
+## Server entry point (`@kilaslab/flow-sdk/server`)
 
 The backend client. It carries the host's API credentials, so it must never be bundled into a browser. Construct once per credential: `new KilasFlowClient({ baseUrl, apiKey })`.
 
@@ -983,7 +983,7 @@ async createEmbedSession(request: EmbedSessionRequest, signal?: AbortSignal): Pr
 Mints a short-lived session for one host origin, scoped to one workflow or one datastore.
 
 
-## Browser entry point (`@kilasflow/sdk/browser`)
+## Browser entry point (`@kilaslab/flow-sdk/browser`)
 
 The page half: mount the embedded editor, drive it, and watch a run. Nothing here needs or accepts a privileged API key.
 
@@ -1083,9 +1083,9 @@ export function subscribeExecutionEvents(options: ExecutionEventOptions): () => 
 Subscribes to an execution's live events.
 
 
-## Shared (`@kilasflow/sdk`)
+## Shared (`@kilaslab/flow-sdk`)
 
-What both halves use. The root entry point re-exports the server and browser modules plus the generated model types, so a non-browser-restricted bundle imports `@kilasflow/sdk` once.
+What both halves use. The root entry point re-exports the server and browser modules plus the generated model types, so a non-browser-restricted bundle imports `@kilaslab/flow-sdk` once.
 
 
 ### Exports

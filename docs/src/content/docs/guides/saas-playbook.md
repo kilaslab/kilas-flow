@@ -140,7 +140,7 @@ show it again.
   ([reference host](https://github.com/kilaslab/kilas-flow/blob/main/sdk/examples/reference-host/server.mjs)):
 
 ```js
-import { tenantClientFactory } from '@kilasflow/sdk/server';
+import { tenantClientFactory } from '@kilaslab/flow-sdk/server';
 
 const forTenant = tenantClientFactory({ baseUrl: process.env.KILASFLOW_URL });
 const client = forTenant(await secrets.tenantKey(organisationId));

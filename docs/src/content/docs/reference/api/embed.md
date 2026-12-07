@@ -118,7 +118,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/embed-sessions" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const session = await client.createEmbedSession({
   workflowId,
   scopes: ["workflow:read", "workflow:write"],

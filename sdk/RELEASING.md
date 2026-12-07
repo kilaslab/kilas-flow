@@ -1,4 +1,4 @@
-# Releasing `@kilasflow/sdk`
+# Releasing `@kilaslab/flow-sdk`
 
 This file is for whoever cuts the release. It is **not** shipped in the package —
 `sdk/package.json`'s `files` is an allowlist (`dist`, `README.md`,
@@ -30,8 +30,8 @@ ruleset — both owner-only.
 Do these in order. Steps (c) and (d) exist because of an ordering problem that
 the npm CLI states plainly and nothing can work around.
 
-**(a) The npm scope.** `@kilasflow` requires an npm org or user named
-`kilasflow` that you own (npmjs.com/org/create). `npm view @kilasflow/sdk`
+**(a) The npm scope.** `@kilaslab` requires an npm org or user named
+`kilaslab` that you own (npmjs.com/org/create). `npm view @kilaslab/flow-sdk`
 answers `E404` today, but whether the scope itself is taken cannot be checked
 without a login — confirm ownership before the first tag.
 
@@ -43,7 +43,7 @@ publisher can only be configured for a package that **already exists** —
 later). So the first `sdk-v0.1.0` tag cannot authenticate by OIDC alone. To
 bootstrap:
 
-1. Create a **granular** npm token with read-write on the `@kilasflow` scope. It
+1. Create a **granular** npm token with read-write on the `@kilaslab` scope. It
    must be scope-scoped, not package-scoped, because the package does not exist
    yet and a package-scoped token cannot be created before it does.
 2. Enable "bypass two-factor authentication" on it — CI cannot answer an OTP
@@ -74,7 +74,7 @@ npm publish --ignore-scripts --provenance=false --access public
 web UI, or:
 
 ```sh
-npm trust github @kilasflow/sdk --file release.yml --repo kilaslab/kilas-flow
+npm trust github @kilaslab/flow-sdk --file release.yml --repo kilaslab/kilas-flow
 ```
 
 Owner `kilaslab`, repo `kilas-flow`, workflow filename `release.yml`, environment
@@ -97,7 +97,7 @@ and the changelog agree — which is a consistency check, not an authorization.
 1. Bump all three version literals together:
    - `sdk/package.json` → `version`
    - `sdk/src/version.ts` → `SDK_VERSION`
-   - `sdk/examples/host-page/package.json` → the `@kilasflow/sdk` dependency
+   - `sdk/examples/host-page/package.json` → the `@kilaslab/flow-sdk` dependency
 
    `make sdk-version-check` and `sdk/test/version.test.mjs` fail if the first two
    disagree; `sdk/test/release.test.mjs` fails if the example pin drifts.
@@ -123,7 +123,7 @@ and the changelog agree — which is a consistency check, not an authorization.
 
    ```sh
    git switch main && git pull --ff-only
-   git tag -a sdk-vX.Y.Z -m "@kilasflow/sdk X.Y.Z"
+   git tag -a sdk-vX.Y.Z -m "@kilaslab/flow-sdk X.Y.Z"
    git push origin sdk-vX.Y.Z
    ```
 
@@ -133,10 +133,10 @@ and the changelog agree — which is a consistency check, not an authorization.
 ## 4. Post-publish verification
 
 ```sh
-npm view @kilasflow/sdk@X.Y.Z version dist-tags
-npm view @kilasflow/sdk@X.Y.Z dist.attestations
+npm view @kilaslab/flow-sdk@X.Y.Z version dist-tags
+npm view @kilaslab/flow-sdk@X.Y.Z dist.attestations
 make sdk-verify-published                 # registry install + the three-resolution typecheck
-make sdk-verify-published SDK_SPEC=@kilasflow/sdk@X.Y.Z   # a different version
+make sdk-verify-published SDK_SPEC=@kilaslab/flow-sdk@X.Y.Z   # a different version
 ```
 
 `make sdk-verify-published` installs from the registry into a scratch project
@@ -150,7 +150,7 @@ Then, in an empty directory:
 
 ```sh
 npm init -y
-npm install @kilasflow/sdk
+npm install @kilaslab/flow-sdk
 npm audit signatures
 ```
 
@@ -163,7 +163,7 @@ in the same change that follows the first release (line numbers as of the first
 release):
 
 - `CHANGELOG.md:10` (root) — the `[Unreleased]` / release note saying
-  `@kilasflow/sdk` is not on npm.
+  `@kilaslab/flow-sdk` is not on npm.
 - `SECURITY.md:6` — the same claim.
 - `docs/src/content/docs/guides/embedding.md:146-149` — "The SDK is not on npm
   yet".

@@ -18,7 +18,7 @@ by step, and CI runs that page as written. The commands below are the same
 setup with the container image.
 
 Nothing is published yet: `ghcr.io/kilaslab/kilasflow` holds no image and
-`@kilasflow/sdk` is not on npm, so both come from the checkout for now —
+`@kilaslab/flow-sdk` is not on npm, so both come from the checkout for now —
 `make docker` for the image, and `pnpm install && pnpm build` in `sdk/`
 for the package this directory depends on by path. The commands below are
 the published shape, with the local build noted where it differs.

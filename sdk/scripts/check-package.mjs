@@ -20,7 +20,7 @@
  * Flags:
  *   --tarball <path>   check this tarball instead of packing one (mutation proofs)
  *   --registry [spec]  install from the registry instead of the tarball;
- *                      default spec @kilasflow/sdk@<manifest version>
+ *                      default spec @kilaslab/flow-sdk@<manifest version>
  *                      (KILASFLOW_SDK_SPEC is read when the flag is absent)
  *   --keep             keep the scratch project for inspection
  */
@@ -72,14 +72,14 @@ function parseArgs(argv) {
 /** The consumer the README describes: the three subpaths and no deep import. */
 const consumerSource = [
 	'// A consumer, exactly as the README describes one.',
-	"import { API_VERSION, KilasFlowClient, SDK_VERSION } from '@kilasflow/sdk';",
+	"import { API_VERSION, KilasFlowClient, SDK_VERSION } from '@kilaslab/flow-sdk';",
 	'import {',
 	'	KilasFlowClient as ServerClient,',
 	'	KilasFlowError,',
 	'	datastoreFilter,',
 	'	tenantClientFactory',
-	"} from '@kilasflow/sdk/server';",
-	"import { mountWorkflowEditor, subscribeExecutionEvents } from '@kilasflow/sdk/browser';",
+	"} from '@kilaslab/flow-sdk/server';",
+	"import { mountWorkflowEditor, subscribeExecutionEvents } from '@kilaslab/flow-sdk/browser';",
 	'',
 	'const v: string = SDK_VERSION;',
 	'const api: string = API_VERSION;',
@@ -96,7 +96,7 @@ const consumerSource = [
 	'const subscribe: typeof subscribeExecutionEvents = subscribeExecutionEvents;',
 	'',
 	'// @ts-expect-error the exports map must block deep imports',
-	"import type {} from '@kilasflow/sdk/dist/server.js';",
+	"import type {} from '@kilaslab/flow-sdk/dist/server.js';",
 	'',
 	'export { api, failure, filter, mount, perTenant, subscribe, v, workflows };',
 	''
@@ -116,18 +116,18 @@ const typecheckVariants = [
  */
 const runtimeSource = [
 	"import { readFile } from 'node:fs/promises';",
-	"const root = await import('@kilasflow/sdk');",
-	"const server = await import('@kilasflow/sdk/server');",
-	"const browser = await import('@kilasflow/sdk/browser');",
-	"const installed = JSON.parse(await readFile('node_modules/@kilasflow/sdk/package.json', 'utf8'));",
+	"const root = await import('@kilaslab/flow-sdk');",
+	"const server = await import('@kilaslab/flow-sdk/server');",
+	"const browser = await import('@kilaslab/flow-sdk/browser');",
+	"const installed = JSON.parse(await readFile('node_modules/@kilaslab/flow-sdk/package.json', 'utf8'));",
 	'const expectExports = (from, mod, names) => {',
 	'	for (const name of names) {',
 	"		if (!(name in mod)) throw new Error(from + ' does not export ' + name);",
 	'	}',
 	'};',
-	"expectExports('@kilasflow/sdk', root, ['SDK_VERSION', 'API_VERSION', 'KilasFlowClient']);",
-	"expectExports('@kilasflow/sdk/server', server, ['KilasFlowClient', 'KilasFlowError', 'datastoreFilter', 'tenantClientFactory']);",
-	"expectExports('@kilasflow/sdk/browser', browser, ['mountWorkflowEditor', 'subscribeExecutionEvents']);",
+	"expectExports('@kilaslab/flow-sdk', root, ['SDK_VERSION', 'API_VERSION', 'KilasFlowClient']);",
+	"expectExports('@kilaslab/flow-sdk/server', server, ['KilasFlowClient', 'KilasFlowError', 'datastoreFilter', 'tenantClientFactory']);",
+	"expectExports('@kilaslab/flow-sdk/browser', browser, ['mountWorkflowEditor', 'subscribeExecutionEvents']);",
 	"if (root.SDK_VERSION !== installed.version) {",
 	"	throw new Error('dist reports ' + root.SDK_VERSION + ' but the installed manifest says ' + installed.version);",
 	'}',
@@ -199,7 +199,7 @@ async function main() {
 			options.tarball === null
 				? options.registry === null
 					? 'packing sdk/'
-					: `checking the registry package ${options.registry === '' ? `@kilasflow/sdk@${manifest.version}` : options.registry}`
+					: `checking the registry package ${options.registry === '' ? `@kilaslab/flow-sdk@${manifest.version}` : options.registry}`
 				: `checking the tarball ${resolve(options.tarball)}`
 		);
 
@@ -219,7 +219,7 @@ async function main() {
 			files = packed.files;
 			console.log(`packed ${packed.name}@${packed.version}`);
 		} else {
-			spec = options.registry === '' ? `@kilasflow/sdk@${manifest.version}` : options.registry;
+			spec = options.registry === '' ? `@kilaslab/flow-sdk@${manifest.version}` : options.registry;
 		}
 
 		if (files !== null) {

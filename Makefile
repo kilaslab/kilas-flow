@@ -6,7 +6,7 @@ DOCS_DIR    := docs
 DIST_DIR    := internal/web/dist
 BIN_DIR     := bin
 # The registry spec `make sdk-verify-published` checks. Empty means
-# @kilasflow/sdk@<the version in sdk/package.json>.
+# @kilaslab/flow-sdk@<the version in sdk/package.json>.
 SDK_SPEC    ?=
 VERSION     ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo "0.1.0-dev")
 # Read from the environment for the reason IMAGE_ARGS is: a git ref name may
@@ -235,10 +235,10 @@ docs-snippets-check: ## Type-check the docs' SDK snippets and compare quoted cod
 
 # The registry half of the same check, for after a release. Expected to fail
 # with npm E404 until the first release is published, which is why Criterion 1
-# is not ticked; SDK_SPEC=@kilasflow/sdk@0.2.0 checks another version.
+# is not ticked; SDK_SPEC=@kilaslab/flow-sdk@0.2.0 checks another version.
 .PHONY: sdk-verify-published
 sdk-verify-published: export KILASFLOW_SDK_SPEC = $(SDK_SPEC)
-sdk-verify-published: ## Install @kilasflow/sdk from npm and check it (needs a published release)
+sdk-verify-published: ## Install @kilaslab/flow-sdk from npm and check it (needs a published release)
 	cd $(SDK_DIR) && node scripts/check-package.mjs --registry "$$KILASFLOW_SDK_SPEC"
 
 # One list, run by a laptop and by the release workflow, so the two cannot

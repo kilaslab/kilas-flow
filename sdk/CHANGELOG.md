@@ -132,8 +132,8 @@ First published release.
 - **Additive**: the full operation surface — workflows and versions (including
   diagnostics), executions, credentials, API keys, schedules, node catalogue,
   interop, datastores, tenants and accounts (the operator surface), embed
-  sessions, system — across `@kilasflow/sdk`, `@kilasflow/sdk/server` and
-  `@kilasflow/sdk/browser`.
+  sessions, system — across `@kilaslab/flow-sdk`, `@kilaslab/flow-sdk/server` and
+  `@kilaslab/flow-sdk/browser`.
 - **Additive**: `apiKey` on `TransportOptions`, a convenience sending
   `Authorization: Bearer <key>` beside the existing `headers` escape hatch,
   which remains supported and wins on conflict.

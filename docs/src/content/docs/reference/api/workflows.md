@@ -193,7 +193,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const workflow = await client.createWorkflow(document);
 ```
 
@@ -346,7 +346,7 @@ curl -X GET "$KILASFLOW_HOST/api/v1/workflows" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const workflows = await client.listWorkflows();
 ```
 
@@ -483,7 +483,7 @@ curl -X GET "$KILASFLOW_HOST/api/v1/workflows/{id}" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const workflow = await client.getWorkflow(workflowId);
 ```
 
@@ -776,7 +776,7 @@ curl -X PUT "$KILASFLOW_HOST/api/v1/workflows/{id}" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const workflow = await client.updateWorkflow(workflowId, document);
 ```
 
@@ -901,7 +901,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/run" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const { id: executionId } = await client.runWorkflow(workflowId, input);
 ```
 
@@ -1311,7 +1311,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/activate" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 await client.activateWorkflow(workflowId);
 ```
 

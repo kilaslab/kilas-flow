@@ -25,7 +25,7 @@ from the code that ran. The test is `e2e/tests/embed-quickstart.spec.ts`.
 | Path | KilasFlow | The SDK | Use it |
 | --- | --- | --- | --- |
 | **Pre-release: build from source** | `bin/kilasflow`, built from a checkout | built from `sdk/` in the same checkout | today |
-| **Post-release: published image and npm** | `ghcr.io/kilaslab/kilasflow:vX.Y.Z` | `npm install @kilasflow/sdk` | after the first release |
+| **Post-release: published image and npm** | `ghcr.io/kilaslab/kilasflow:vX.Y.Z` | `npm install @kilaslab/flow-sdk` | after the first release |
 
 No release has been cut yet: no image is published and the SDK is not on npm.
 So the steps below are the pre-release path, and it is the one CI runs.
@@ -300,7 +300,7 @@ exists, two steps change and the rest stays the same:
   `KILASFLOW_SERVER_HOST=0.0.0.0` in the file, because the process listens
   inside the container, and remove the `KILASFLOW_DATABASE_DSN` line.
 - **Step 4.** Skip the SDK build. In the host's `package.json`, replace the
-  `file:../..` dependency with the released version of `@kilasflow/sdk`, then
+  `file:../..` dependency with the released version of `@kilaslab/flow-sdk`, then
   run `npm install`.
 
 Pin both: the full image tag, not `latest`, and the exact SDK version.

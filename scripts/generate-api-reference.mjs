@@ -698,7 +698,7 @@ function renderOperation(path, method, operation, schemas, permits) {
 		lines.push('```');
 		lines.push('');
 		lines.push('```ts title="TypeScript"');
-		lines.push('// import { KilasFlowClient } from "@kilasflow/sdk/server";');
+		lines.push('// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";');
 		lines.push(...sample.sdk);
 		lines.push('```');
 		lines.push('');

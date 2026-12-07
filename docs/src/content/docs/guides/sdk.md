@@ -1,9 +1,9 @@
 ---
 title: Using the host SDK
-description: Drive KilasFlow from your own product with @kilasflow/sdk — the server client, the browser mount, the embed handshake protocol, and install instructions that match the release state.
+description: Drive KilasFlow from your own product with @kilaslab/flow-sdk — the server client, the browser mount, the embed handshake protocol, and install instructions that match the release state.
 ---
 
-`@kilasflow/sdk` is the TypeScript SDK for a host product embedding
+`@kilaslab/flow-sdk` is the TypeScript SDK for a host product embedding
 KilasFlow: one thin, typed client method per API operation on the backend
 side, and the iframe mount, session handshake and event subscription on the
 browser side. It has no runtime dependencies, ships as ESM only, and every
@@ -17,7 +17,7 @@ package in its current, not-yet-published state.
 
 ## Install (from a checkout, until the first release)
 
-**The package is not on npm yet.** `npm install @kilasflow/sdk` fails with
+**The package is not on npm yet.** `npm install @kilaslab/flow-sdk` fails with
 `E404` today; no release tag exists, and publishing happens by pushing an
 `sdk-vX.Y.Z` tag. Until then, install a tarball packed from a checkout:
 
@@ -26,7 +26,7 @@ git clone https://github.com/kilaslab/kilas-flow.git
 cd kilas-flow/sdk
 pnpm install
 pnpm pack --pack-destination /tmp
-npm install /tmp/kilasflow-sdk-0.1.0.tgz
+npm install /tmp/kilaslab-flow-sdk-0.1.0.tgz
 ```
 
 The tarball carries the built output (`dist/`), the README and the licence —
@@ -34,7 +34,7 @@ The tarball carries the built output (`dist/`), the README and the licence —
 produced. Pin the exact tarball in production, and re-pack after pulling:
 the SDK tracks `main`, and so do its types.
 
-After the first release this section flips: `npm install @kilasflow/sdk`
+After the first release this section flips: `npm install @kilaslab/flow-sdk`
 with the version pinned, releases cut from `sdk-vX.Y.Z` tags with npm
 provenance attested. Until a tag exists, treat any `npm install` instruction
 you find elsewhere as describing that future, not the present.
@@ -47,14 +47,14 @@ the browser module back to the server one:
 
 | Import | For | Carries |
 | --- | --- | --- |
-| `@kilasflow/sdk/server` | your backend | the host's API key, every operation |
-| `@kilasflow/sdk/browser` | your page | no credential at all — only short-lived session tokens |
-| `@kilasflow/sdk` | both, when the bundle is not browser-restricted | re-exports the two plus the generated model types |
+| `@kilaslab/flow-sdk/server` | your backend | the host's API key, every operation |
+| `@kilaslab/flow-sdk/browser` | your page | no credential at all — only short-lived session tokens |
+| `@kilaslab/flow-sdk` | both, when the bundle is not browser-restricted | re-exports the two plus the generated model types |
 
 ## The server client
 
 ```ts
-import { KilasFlowClient, KilasFlowError } from "@kilasflow/sdk/server";
+import { KilasFlowClient, KilasFlowError } from "@kilaslab/flow-sdk/server";
 
 const client = new KilasFlowClient({
   baseUrl: "https://flows.example", // no trailing path: the SDK adds /api/v1
@@ -86,7 +86,7 @@ either. The writes that accept an idempotency key take it as an option —
 The browser entry point mounts the embedded editor and nothing else:
 
 ```ts
-import { mountWorkflowEditor } from "@kilasflow/sdk/browser";
+import { mountWorkflowEditor } from "@kilaslab/flow-sdk/browser";
 
 const editor = mountWorkflowEditor({
   container: document.getElementById("editor")!,
@@ -136,7 +136,7 @@ The event stream is an SSE endpoint, and `EventSource` cannot send an
 `Authorization` header. On an authenticated server the ticket is the answer:
 
 ```ts
-import { subscribeExecutionEvents } from "@kilasflow/sdk/browser";
+import { subscribeExecutionEvents } from "@kilaslab/flow-sdk/browser";
 
 const stop = subscribeExecutionEvents({
   baseUrl: "https://flows.example",

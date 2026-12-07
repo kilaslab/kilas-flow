@@ -295,7 +295,7 @@ describe('manifest', () => {
 
 	it('the host-page example pins exactly the version being released', async () => {
 		const example = await readJson(join(sdkDir, 'examples', 'host-page', 'package.json'));
-		expect(example.dependencies['@kilasflow/sdk']).toBe(manifest.version);
+		expect(example.dependencies['@kilaslab/flow-sdk']).toBe(manifest.version);
 	});
 });
 

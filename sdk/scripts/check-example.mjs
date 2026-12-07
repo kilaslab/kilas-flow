@@ -212,7 +212,7 @@ async function main() {
 		}
 		const manifestPath = join(exampleDir, 'package.json');
 		const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-		manifest.dependencies['@kilasflow/sdk'] = `file:${packed.tarball}`;
+		manifest.dependencies['@kilaslab/flow-sdk'] = `file:${packed.tarball}`;
 		await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
 		const installed = await step('install the packed SDK into the copied example', async () => {
@@ -238,8 +238,8 @@ async function main() {
 
 		await step('the installed SDK is served to the page', async () => {
 			for (const path of [
-				'/node_modules/@kilasflow/sdk/dist/browser.js',
-				'/node_modules/@kilasflow/sdk/dist/http.js'
+				'/node_modules/@kilaslab/flow-sdk/dist/browser.js',
+				'/node_modules/@kilaslab/flow-sdk/dist/http.js'
 			]) {
 				const { status } = await rawRequest({ port, path });
 				if (status !== 200) throw new Error(`GET ${path} answered ${status}`);
@@ -265,9 +265,9 @@ async function main() {
 
 		await step('the static route refuses to serve outside the SDK dist directory', async () => {
 			const probes = [
-				'/node_modules/@kilasflow/sdk/dist/..%2f..%2f..%2fpackage.json',
-				'/node_modules/@kilasflow/sdk/dist/..%2f..%2f..%2f..%2fserver.mjs',
-				'/node_modules/@kilasflow/sdk/dist/missing.js'
+				'/node_modules/@kilaslab/flow-sdk/dist/..%2f..%2f..%2fpackage.json',
+				'/node_modules/@kilaslab/flow-sdk/dist/..%2f..%2f..%2f..%2fserver.mjs',
+				'/node_modules/@kilaslab/flow-sdk/dist/missing.js'
 			];
 			for (const path of probes) {
 				const { status, body } = await rawRequest({ port, path });
@@ -286,7 +286,7 @@ async function main() {
 			if (example.child.exitCode !== null) {
 				throw new Error(`the example exited (${example.child.exitCode}) on a missing index.html`);
 			}
-			const after = await rawRequest({ port, path: '/node_modules/@kilasflow/sdk/dist/browser.js' });
+			const after = await rawRequest({ port, path: '/node_modules/@kilaslab/flow-sdk/dist/browser.js' });
 			if (after.status !== 200) {
 				throw new Error(`the example stopped serving after the 500: GET dist/browser.js answered ${after.status}`);
 			}

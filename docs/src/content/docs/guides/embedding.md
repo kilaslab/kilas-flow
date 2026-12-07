@@ -337,7 +337,7 @@ from the checkout: `cd sdk && pnpm install && pnpm build`, then
 path, entry points and protocol are [Using the host SDK](/guides/sdk/).
 
 ```js
-import { mountWorkflowEditor, subscribeExecutionEvents } from '@kilasflow/sdk/browser';
+import { mountWorkflowEditor, subscribeExecutionEvents } from '@kilaslab/flow-sdk/browser';
 
 const editor = mountWorkflowEditor({
   container: document.getElementById('editor'),
