@@ -1,7 +1,7 @@
 ---
 id: FEAT-na9vdc
 title: 'Push the first release tags: v0.1.0 image and sdk-v0.1.0 on npm'
-status: todo
+status: doing
 priority: critical
 labels:
     - release
@@ -10,7 +10,7 @@ labels:
 parent: EPIC-g2xm4b
 phase: p0
 created: "2026-12-06T16:14:20Z"
-updated: "2026-12-07T07:57:33Z"
+updated: "2026-12-07T08:08:43Z"
 ---
 
 # Description
@@ -35,3 +35,11 @@ Push `v0.1.0` and `sdk-v0.1.0`. Pushing a tag publishes to public registries and
 # Dogfood 2026-12-07 (EPIC-vyjv20)
 
 Confirmed by use: on a machine with Docker and no Go or pnpm (kilas-dev), `make build-all` fails and the only way to a running server is `make docker`, a build from source. A host developer has no source tree. This ticket is phase p0: every MitraChat-side step in MitraChat `EPIC-r9sdq1` waits for the image and the npm package. The go-ahead for the two tags is still the owner's.
+
+# Release state (2026-12-07, after the owner's go-ahead for the two tags)
+
+- `v0.1.0`: annotated tag on `bcf01113` (main, `ci.yml` green on that commit), pushed. Release run `47777053235`: "Publish image" succeeded (build, sign, smoke of the published image inside the run).
+- Second check from kilas-dev: `docker pull ghcr.io/kilaslab/kilasflow:v0.1.0` with no login answers `unauthorized`. The package is not public yet. The owner must set the package visibility to public (GitHub, organisation `kilaslab`, Packages, `kilasflow`, Package settings); the agent token has no package scope. Until then the pull criterion is not met, and amd64 and arm64 were not checked from outside the run.
+- `sdk-v0.1.0`: NOT pushed. The repository has 0 Actions secrets, so `NPM_TOKEN` is absent (organisation secrets could not be read), and `npm view @kilasflow/sdk` still answers E404. The publish job would fail. The owner must do `sdk/RELEASING.md` section 2, steps (a) to (c): own the npm scope `@kilasflow`, make the granular token, store it as `NPM_TOKEN`. Then push the tag.
+- Known problems that ship in `v0.1.0`: BUG-mhqdqs, FEAT-7qyqv4 (owner accepted; fix in `v0.1.1`).
+- Not done yet: the post-release change (root `CHANGELOG.md` heading for 0.1.0, `README.md` lines 69 and 118, `SECURITY.md` lines 5 and 6, and the list in `sdk/RELEASING.md` section 5). Do it after the package is public and the SDK is on npm.
