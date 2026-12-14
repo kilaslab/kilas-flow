@@ -114,6 +114,7 @@ const OPERATION_COVERAGE = {
 	'clear-datastore': 'clearDatastore',
 	'add-datastore-column': 'addDatastoreColumn',
 	'rename-datastore-column': 'renameDatastoreColumn',
+	'set-datastore-column-unique': 'setDatastoreColumnUnique',
 	'delete-datastore-column': 'deleteDatastoreColumn',
 	'update-datastore-rows': 'updateDatastoreRows',
 	'delete-datastore-rows': 'deleteDatastoreRows',

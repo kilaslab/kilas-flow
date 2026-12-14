@@ -46,7 +46,8 @@ Response (skeleton — every field, placeholder values):
       "columns": [
         {
           "name": "string",
-          "type": "string"
+          "type": "string",
+          "unique": false
         }
       ],
       "id": "string",
@@ -108,7 +109,8 @@ Response (skeleton — every field, placeholder values):
   "columns": [
     {
       "name": "string",
-      "type": "string"
+      "type": "string",
+      "unique": false
     }
   ],
   "id": "string",
@@ -176,7 +178,8 @@ Response (skeleton — every field, placeholder values):
   "columns": [
     {
       "name": "string",
-      "type": "string"
+      "type": "string",
+      "unique": false
     }
   ],
   "id": "string",
@@ -241,7 +244,8 @@ Response (skeleton — every field, placeholder values):
   "columns": [
     {
       "name": "string",
-      "type": "string"
+      "type": "string",
+      "unique": false
     }
   ],
   "id": "string",
@@ -304,6 +308,7 @@ Request fields:
 | --- | --- | --- | --- |
 | `name` | yes | `string` | Column name |
 | `type` | yes | `string` | Column type: string, number, boolean or date |
+| `unique` | no | `boolean` | Refuse a second row with the same non-empty value. Not for boolean columns |
 
 Responses:
 
@@ -318,6 +323,7 @@ Fields of the `DatastoreColumnResource` body:
 | --- | --- | --- | --- |
 | `name` | yes | `string` | — |
 | `type` | yes | `string` | — |
+| `unique` | no | `boolean` | No two rows may hold the same non-empty value |
 
 Request (minimal — required fields only):
 
@@ -333,7 +339,8 @@ Response (skeleton — every field, placeholder values):
 ```json
 {
   "name": "string",
-  "type": "string"
+  "type": "string",
+  "unique": false
 }
 ```
 
@@ -380,6 +387,7 @@ Fields of the `DatastoreColumnResource` body:
 | --- | --- | --- | --- |
 | `name` | yes | `string` | — |
 | `type` | yes | `string` | — |
+| `unique` | no | `boolean` | No two rows may hold the same non-empty value |
 
 Request (minimal — required fields only):
 
@@ -394,7 +402,8 @@ Response (skeleton — every field, placeholder values):
 ```json
 {
   "name": "string",
-  "type": "string"
+  "type": "string",
+  "unique": false
 }
 ```
 
@@ -403,6 +412,69 @@ curl -X PUT "$KILASFLOW_HOST/api/v1/datastores/{id}/columns/{name}" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY" \
   -H "content-type: application/json" \
   -d '{"name":"string"}'
+```
+
+Embed: Deny — `403` “This embed session cannot manage datastores.” Renaming, dropping, clearing and editing columns reshape the table itself, not its contents.
+
+## Make a column unique (`set-datastore-column-unique`)
+
+`PUT /api/v1/datastores/{id}/columns/{name}/unique`
+
+Makes one user column refuse repeated values, or allow them again. Making a column unique over rows that already repeat a value answers 409 and changes nothing.
+
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string | Datastore identifier |
+| `name` | path | yes | string | Column name |
+
+Request body: `application/json` — `SetDatastoreColumnUniqueInputBody` (required)
+
+Request fields:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `unique` | yes | `boolean` | true to refuse repeated values, false to allow them again |
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | OK | `application/json` — `DatastoreColumnResource` |
+| `default` | Error | `application/problem+json` |
+
+Fields of the `DatastoreColumnResource` body:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `name` | yes | `string` | — |
+| `type` | yes | `string` | — |
+| `unique` | no | `boolean` | No two rows may hold the same non-empty value |
+
+Request (minimal — required fields only):
+
+```json
+{
+  "unique": false
+}
+```
+
+Response (skeleton — every field, placeholder values):
+
+```json
+{
+  "name": "string",
+  "type": "string",
+  "unique": false
+}
+```
+
+```sh
+curl -X PUT "$KILASFLOW_HOST/api/v1/datastores/{id}/columns/{name}/unique" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{"unique":false}'
 ```
 
 Embed: Deny — `403` “This embed session cannot manage datastores.” Renaming, dropping, clearing and editing columns reshape the table itself, not its contents.
@@ -728,7 +800,7 @@ Embed: Allow with `datastore:write`. On the session’s own datastore only: the 
 
 `POST /api/v1/datastores/{id}/rows/upsert`
 
-Updates every row matching the filter, or inserts one row when nothing matches. When the filter is exactly one condition, id equals a value between 1 and 9007199254740991, this is a single INSERT ... ON CONFLICT statement on both drivers: it never inserts the same id twice and a missing id is created at exactly that id. Matched on any other column it is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses increment. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
+Updates every row matching the filter, or inserts one row when nothing matches. When the filter is exactly one condition, id equals a value between 1 and 9007199254740991, this is a single INSERT ... ON CONFLICT statement on both drivers: it never inserts the same id twice and a missing id is created at exactly that id. The same holds for exactly one eq condition with a non-empty value on a unique column: one statement that inserts the key once and updates it after. Matched on any other column it is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses increment. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
 
 Parameters:
 

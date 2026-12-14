@@ -11,4 +11,6 @@ export interface DatastoreColumnResource {
   readonly $schema?: string;
   name: string;
   type: string;
+  /** No two rows may hold the same non-empty value */
+  unique?: boolean;
 }

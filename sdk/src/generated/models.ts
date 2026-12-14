@@ -637,6 +637,8 @@ export interface DatastoreColumnInput {
      * @minLength 1
      */
   type: string;
+  /** Refuse a second row with the same non-empty value. Not for boolean columns */
+  unique?: boolean;
 }
 
 export interface CreateDatastoreInputBody {
@@ -873,6 +875,8 @@ export interface DatastoreColumnResource {
   readonly $schema?: string;
   name: string;
   type: string;
+  /** No two rows may hold the same non-empty value */
+  unique?: boolean;
 }
 
 export interface DatastoreResource {
@@ -2278,6 +2282,13 @@ export interface ScheduleTimezonesResource {
      * @nullable
      */
   timezones: string[] | null;
+}
+
+export interface SetDatastoreColumnUniqueInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** true to refuse repeated values, false to allow them again */
+  unique: boolean;
 }
 
 export interface SetUserPasswordInputBody {
@@ -4897,6 +4908,58 @@ export const renameDatastoreColumn = async (id: string,
 
 
 
+export type setDatastoreColumnUniqueResponse200 = {
+  data: DatastoreColumnResource
+  status: 200
+}
+
+export type setDatastoreColumnUniqueResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type setDatastoreColumnUniqueResponseSuccess = (setDatastoreColumnUniqueResponse200) & {
+  headers: Headers;
+};
+export type setDatastoreColumnUniqueResponseError = (setDatastoreColumnUniqueResponseDefault) & {
+  headers: Headers;
+};
+
+export type setDatastoreColumnUniqueResponse = (setDatastoreColumnUniqueResponseSuccess | setDatastoreColumnUniqueResponseError)
+
+export const getSetDatastoreColumnUniqueUrl = (id: string,
+    name: string,) => {
+
+
+
+
+  return `/api/v1/datastores/${id}/columns/${name}/unique`
+}
+
+/**
+ * Makes one user column refuse repeated values, or allow them again. Making a column unique over rows that already repeat a value answers 409 and changes nothing.
+ * @summary Make a column unique
+ */
+export const setDatastoreColumnUnique = async (id: string,
+    name: string,
+    setDatastoreColumnUniqueInputBody: NonReadonly<SetDatastoreColumnUniqueInputBody>, options?: RequestInit): Promise<setDatastoreColumnUniqueResponse> => {
+
+  const res = await fetch(getSetDatastoreColumnUniqueUrl(id,name),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', setDatastoreColumnUniqueInputBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setDatastoreColumnUniqueResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as setDatastoreColumnUniqueResponse
+}
+
+
+
 export type deleteDatastoreRowsResponse200 = {
   data: DeleteRowsOutputBody
   status: 200
@@ -5356,7 +5419,7 @@ export const getUpsertDatastoreRowUrl = (id: string,) => {
 }
 
 /**
- * Updates every row matching the filter, or inserts one row when nothing matches. When the filter is exactly one condition, id equals a value between 1 and 9007199254740991, this is a single INSERT ... ON CONFLICT statement on both drivers: it never inserts the same id twice and a missing id is created at exactly that id. Matched on any other column it is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses increment. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
+ * Updates every row matching the filter, or inserts one row when nothing matches. When the filter is exactly one condition, id equals a value between 1 and 9007199254740991, this is a single INSERT ... ON CONFLICT statement on both drivers: it never inserts the same id twice and a missing id is created at exactly that id. The same holds for exactly one eq condition with a non-empty value on a unique column: one statement that inserts the key once and updates it after. Matched on any other column it is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses increment. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
  * @summary Upsert rows
  */
 export const upsertDatastoreRow = async (id: string,

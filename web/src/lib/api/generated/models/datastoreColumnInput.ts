@@ -19,4 +19,6 @@ export interface DatastoreColumnInput {
      * @minLength 1
      */
   type: string;
+  /** Refuse a second row with the same non-empty value. Not for boolean columns */
+  unique?: boolean;
 }

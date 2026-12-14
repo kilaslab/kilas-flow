@@ -1600,6 +1600,10 @@
             "description": "Column type: string, number, boolean or date",
             "minLength": 1,
             "type": "string"
+          },
+          "unique": {
+            "description": "Refuse a second row with the same non-empty value. Not for boolean columns",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1625,6 +1629,10 @@
           },
           "type": {
             "type": "string"
+          },
+          "unique": {
+            "description": "No two rows may hold the same non-empty value",
+            "type": "boolean"
           }
         },
         "required": [
@@ -5356,6 +5364,28 @@
         ],
         "type": "object"
       },
+      "SetDatastoreColumnUniqueInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/SetDatastoreColumnUniqueInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "unique": {
+            "description": "true to refuse repeated values, false to allow them again",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "unique"
+        ],
+        "type": "object"
+      },
       "SetUserPasswordInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -8174,6 +8204,72 @@
         ]
       }
     },
+    "/api/v1/datastores/{id}/columns/{name}/unique": {
+      "put": {
+        "description": "Makes one user column refuse repeated values, or allow them again. Making a column unique over rows that already repeat a value answers 409 and changes nothing.",
+        "operationId": "set-datastore-column-unique",
+        "parameters": [
+          {
+            "description": "Datastore identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Datastore identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Column name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "Column name",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDatastoreColumnUniqueInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatastoreColumnResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make a column unique",
+        "tags": [
+          "Datastore columns"
+        ]
+      }
+    },
     "/api/v1/datastores/{id}/rows": {
       "delete": {
         "description": "Removes every row matching the filter. An empty filter is refused and removes nothing. One statement, atomic per row on both drivers: the last writer wins and no row lock is taken. Pass ifUpdatedAt — a row's updatedAt exactly as a previous read returned it — to make the delete conditional: the filter must then match exactly one row and the delete lands only if the row is unchanged. A stale stamp answers 409 with the row's current updatedAt in errors[0].value, so the caller retries against the new stamp without a second read.",
@@ -8789,7 +8885,7 @@
     },
     "/api/v1/datastores/{id}/rows/upsert": {
       "post": {
-        "description": "Updates every row matching the filter, or inserts one row when nothing matches. When the filter is exactly one condition, id equals a value between 1 and 9007199254740991, this is a single INSERT ... ON CONFLICT statement on both drivers: it never inserts the same id twice and a missing id is created at exactly that id. Matched on any other column it is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses increment. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.",
+        "description": "Updates every row matching the filter, or inserts one row when nothing matches. When the filter is exactly one condition, id equals a value between 1 and 9007199254740991, this is a single INSERT ... ON CONFLICT statement on both drivers: it never inserts the same id twice and a missing id is created at exactly that id. The same holds for exactly one eq condition with a non-empty value on a unique column: one statement that inserts the key once and updates it after. Matched on any other column it is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses increment. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.",
         "operationId": "upsert-datastore-row",
         "parameters": [
           {

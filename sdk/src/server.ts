@@ -272,6 +272,8 @@ export type DatastoreColumnType = 'string' | 'number' | 'boolean' | 'date';
 export interface DatastoreColumn {
 	name: string;
 	type: DatastoreColumnType;
+	/** Refuse a second row with the same non-empty value. Not for boolean columns. */
+	unique?: boolean;
 }
 
 /**
@@ -1468,6 +1470,26 @@ export class KilasFlowClient {
 			'PUT',
 			`/datastores/${encodeURIComponent(datastoreId)}/columns/${encodeURIComponent(columnName)}`,
 			{ body: { name: newName }, signal }
+		);
+	}
+
+	/**
+	 * Makes one user column refuse repeated values, or allow them again.
+	 * Making it unique over rows that already repeat a value rejects with a
+	 * 409 and changes nothing. While a column is unique, an
+	 * `upsertDatastoreRow` whose filter is one `eq` on it runs as one
+	 * statement, so concurrent upserts of the same key make one row.
+	 */
+	setDatastoreColumnUnique(
+		datastoreId: string,
+		columnName: string,
+		unique: boolean,
+		signal?: AbortSignal
+	): Promise<DatastoreColumnResource> {
+		return this.#transport.request(
+			'PUT',
+			`/datastores/${encodeURIComponent(datastoreId)}/columns/${encodeURIComponent(columnName)}/unique`,
+			{ body: { unique }, signal }
 		);
 	}
 

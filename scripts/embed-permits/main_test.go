@@ -71,6 +71,7 @@ func TestTheTableStatesTheServersVerdicts(t *testing.T) {
 		{"export-datastore-rows", "datastore:read", true, ""},
 		{"import-datastore-rows", "datastore:write", true, ""},
 		{"clear-datastore", "datastore:write", false, "This embed session cannot manage datastores."},
+		{"set-datastore-column-unique", "datastore:write", false, "This embed session cannot manage datastores."},
 		{"list-datastores", "datastore:read", false, "This embed session cannot manage datastores."},
 		{"get-workflow", "workflow:read", true, ""},
 		{"get-workflow", "workflow:run", true, ""},
