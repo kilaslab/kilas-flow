@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { EMBED_PROTOCOL_VERSION, mountWorkflowEditor, subscribeExecutionEvents, type EditorEvent } from '../src/browser.js';
+import { EMBED_PROTOCOL_VERSION, mountExecutions, mountWorkflowEditor, subscribeExecutionEvents, type EditorEvent } from '../src/browser.js';
 
 const EDITOR_ORIGIN = 'https://flows.example';
 
@@ -394,6 +394,124 @@ describe('mountWorkflowEditor protocol v2', () => {
 		]);
 		expect(events.at(-1)).toMatchObject({ code: 'save-failed', message: '409 — stale revision' });
 		mounted.unmount();
+	});
+});
+
+describe('mountWorkflowEditor with an executionId', () => {
+	it('opens the read-only trace of that run on the same embed route', () => {
+		const { mounted } = mount({ executionId: 'exec_01/x y' });
+		// The id is escaped into the query, so nothing in it can reach the
+		// path or add a parameter of its own.
+		expect(mounted.iframe.src).toBe(`${EDITOR_ORIGIN}/embed/wf-1?execution=exec_01%2Fx%20y`);
+		mounted.unmount();
+	});
+
+	it('performs the same handshake as the editor', () => {
+		const { mounted, frameWindow } = mount({ executionId: 'exec_1' });
+		announce(frameWindow);
+		const [payload, targetOrigin] = postedTo(frameWindow)[0]!;
+		expect(payload).toMatchObject({ type: 'kilasflow:embed-session', token: 'kfe1.a.b', workflowId: 'wf-1' });
+		expect(targetOrigin).toBe(EDITOR_ORIGIN);
+		mounted.unmount();
+	});
+});
+
+function mountList(options: Partial<Parameters<typeof mountExecutions>[0]> = {}) {
+	const container = document.createElement('div');
+	document.body.appendChild(container);
+	const mounted = mountExecutions({ container, baseUrl: EDITOR_ORIGIN, session: session(), ...options });
+	const frameWindow = fakeFrameWindow();
+	Object.defineProperty(mounted.iframe, 'contentWindow', { value: frameWindow, configurable: true });
+	return { container, mounted, frameWindow };
+}
+
+describe('mountExecutions', () => {
+	it('frames the session workflow run list, sandboxed like the editor', () => {
+		const { mounted, container } = mountList();
+		expect(container.contains(mounted.iframe)).toBe(true);
+		expect(mounted.iframe.src).toBe(`${EDITOR_ORIGIN}/embed/wf-1/executions`);
+		expect(mounted.iframe.title).toBe('Workflow runs');
+		const sandbox = mounted.iframe.getAttribute('sandbox') ?? '';
+		expect(sandbox).toContain('allow-scripts');
+		expect(sandbox).not.toContain('allow-top-navigation');
+		expect(sandbox).not.toContain('allow-popups');
+		mounted.unmount();
+	});
+
+	it('opens filtered when the host names a status and a trigger', () => {
+		const { mounted } = mountList({ filters: { status: 'failed', trigger: 'hostEvent' }, workflowId: 'wf 2', session: session({ embedUrl: '/embed/wf%202' }) });
+		expect(mounted.iframe.src).toBe(`${EDITOR_ORIGIN}/embed/wf%202/executions?status=failed&trigger=hostEvent`);
+		mounted.unmount();
+	});
+
+	it('sends the session only after the frame announces itself, to its exact origin', () => {
+		const events: EditorEvent[] = [];
+		const { mounted, frameWindow } = mountList({ locale: 'id', onEvent: (event) => events.push(event) });
+		expect(frameWindow.postMessage).not.toHaveBeenCalled();
+
+		// Another origin is ignored before its payload is read.
+		window.dispatchEvent(
+			new MessageEvent('message', { origin: 'https://evil.example', source: frameWindow, data: { type: 'kilasflow:embed-ready', workflowId: 'wf-1' } })
+		);
+		expect(frameWindow.postMessage).not.toHaveBeenCalled();
+
+		announce(frameWindow);
+		const [payload, targetOrigin] = postedTo(frameWindow)[0]!;
+		expect(payload).toMatchObject({ type: 'kilasflow:embed-session', protocol: EMBED_PROTOCOL_VERSION, token: 'kfe1.a.b', workflowId: 'wf-1', locale: 'id' });
+		expect(targetOrigin).toBe(EDITOR_ORIGIN);
+		expect(events[0]).toMatchObject({ type: 'ready', workflowId: 'wf-1' });
+		mounted.unmount();
+	});
+
+	it('forwards execution-selected to the host', () => {
+		const onEvent = vi.fn();
+		const { mounted, frameWindow } = mountList({ onEvent });
+		announce(frameWindow);
+		onEvent.mockClear();
+
+		window.dispatchEvent(
+			new MessageEvent('message', {
+				origin: EDITOR_ORIGIN,
+				source: frameWindow,
+				data: { type: 'kilasflow:execution-selected', workflowId: 'wf-1', executionId: 'exec_7' }
+			})
+		);
+		expect(onEvent).toHaveBeenCalledWith({ type: 'execution-selected', workflowId: 'wf-1', executionId: 'exec_7' });
+		mounted.unmount();
+	});
+
+	it('refreshes the token in place and refuses a session for another workflow', () => {
+		const { mounted, frameWindow } = mountList();
+		announce(frameWindow);
+		clearPosted(frameWindow);
+
+		mounted.setSession(session({ token: 'kfe1.c.d' }));
+		expect(postedTo(frameWindow)[0]![0]).toMatchObject({ type: 'kilasflow:embed-session', token: 'kfe1.c.d' });
+		expect(() => mounted.setSession(session({ token: 'ok', embedUrl: '/embed/wf-9' }))).toThrow(/wf-9/);
+		mounted.unmount();
+	});
+
+	it('reports a handshake that never completes, and stops listening once unmounted', () => {
+		vi.useFakeTimers();
+		const onError = vi.fn();
+		const onEvent = vi.fn();
+		const { mounted, container, frameWindow } = mountList({ onError, onEvent, handshakeTimeoutMs: 1000 });
+		vi.advanceTimersByTime(1000);
+		expect(onError).toHaveBeenCalledTimes(1);
+
+		mounted.unmount();
+		expect(container.querySelector('iframe')).toBeNull();
+		announce(frameWindow);
+		expect(onEvent).not.toHaveBeenCalled();
+	});
+
+	it('refuses to mount without what it needs, naming itself', () => {
+		const container = document.createElement('div');
+		expect(() => mountExecutions({ container, baseUrl: EDITOR_ORIGIN, session: session({ token: '' }) })).toThrow(/mountExecutions needs an embed session token/);
+		expect(() =>
+			mountExecutions({ container, baseUrl: EDITOR_ORIGIN, session: session({ embedUrl: '', scopes: ['datastore:read'], datastoreId: 'datastore_1' }) })
+		).toThrow(/mountExecutions cannot open/);
+		expect(container.querySelector('iframe')).toBeNull();
 	});
 });
 
