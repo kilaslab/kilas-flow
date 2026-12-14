@@ -775,13 +775,37 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 			// server receives ends ORDER BY started_at ASC, id ASC,
 			// "executions"."id" LIMIT 1 — any EXPLAIN evidence must use that
 			// spelling, not the two-column Order above.
-			query := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: clause.LockingOptionsSkipLocked}).
-				Where("status = ? OR ((status = ? OR status = ?) AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?)",
-					string(execution.StatusQueued), string(execution.StatusRunning), string(execution.StatusCancelling), now)
-			if len(excluded) > 0 {
-				query = query.Where("tenant_id NOT IN ?", excluded)
+			//
+			// Fair claiming narrows the queued half of that predicate to one
+			// tenant, the least loaded (fairClaimTenant); a reclaim of any
+			// tenant stays in it, oldest first as before, because its run
+			// already holds a slot. When every queued row of that tenant is
+			// locked by another claim, the global oldest-first select runs
+			// instead, so a claim never comes back empty while work is waiting.
+			preferred, fair, err := fairClaimTenant(tx, excluded)
+			if err != nil {
+				return err
 			}
-			err := query.Order("started_at ASC, id ASC").First(&candidate).Error
+			candidateQuery := func(tenantID string) *gorm.DB {
+				query := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: clause.LockingOptionsSkipLocked})
+				if tenantID != "" {
+					query = query.Where("(status = ? AND tenant_id = ?) OR ((status = ? OR status = ?) AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?)",
+						string(execution.StatusQueued), tenantID, string(execution.StatusRunning), string(execution.StatusCancelling), now)
+				} else {
+					query = query.Where("status = ? OR ((status = ? OR status = ?) AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?)",
+						string(execution.StatusQueued), string(execution.StatusRunning), string(execution.StatusCancelling), now)
+				}
+				if len(excluded) > 0 {
+					query = query.Where("tenant_id NOT IN ?", excluded)
+				}
+				return query.Order("started_at ASC, id ASC")
+			}
+			if fair {
+				err = candidateQuery(preferred).First(&candidate).Error
+			}
+			if !fair || errors.Is(err, gorm.ErrRecordNotFound) {
+				err = candidateQuery("").First(&candidate).Error
+			}
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil
 			}
