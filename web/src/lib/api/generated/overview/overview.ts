@@ -84,9 +84,10 @@ export const getOverview = async ( options?: Parameters<typeof apiFetch>[1]): Pr
 
 
 export const getGetOverviewQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/v1/overview`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getOverview>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -105,7 +106,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getOverview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getOverview>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOverview>>, TError> }
 }
 
 export type GetOverviewQueryResult = NonNullable<Awaited<ReturnType<typeof getOverview>>>
@@ -113,17 +114,17 @@ export type GetOverviewQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns the tenant's counts in one request: workflows and schedules with how many are active, credentials, and the executions that started in the last 24 hours by outcome, with the five newest failures. The counts are aggregates over the caller's tenant only. The execution figures cover a fixed window so the request costs the same however long the instance has been running.
  * @summary Get the workspace overview
  */
-
 export function createGetOverview<TData = Awaited<ReturnType<typeof getOverview>>, TError = ErrorType<ErrorModel>>(
   options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getOverview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOverview>>, TError> } {
 
 
 
-  const query = createQuery(() => getGetOverviewQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getGetOverviewQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getOverview>>, TError> };
 
   return query
 }

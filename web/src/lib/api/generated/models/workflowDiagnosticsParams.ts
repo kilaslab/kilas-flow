@@ -7,8 +7,6 @@
  */
 
 export type WorkflowDiagnosticsParams = {
-/**
- * Revision to read; defaults to the newest
- */
-versionId?: string;
+  /** Revision to read; defaults to the newest */
+  versionId?: string;
 };

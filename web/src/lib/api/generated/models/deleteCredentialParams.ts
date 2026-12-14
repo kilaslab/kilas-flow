@@ -7,8 +7,6 @@
  */
 
 export type DeleteCredentialParams = {
-/**
- * Delete the credential even though workflows attach it. Without it, deleting a credential in use is refused with 409 and the workflows named.
- */
-force?: boolean;
+  /** Delete the credential even though workflows attach it. Without it, deleting a credential in use is refused with 409 and the workflows named. */
+  force?: boolean;
 };

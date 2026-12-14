@@ -7,9 +7,9 @@
  */
 
 export type StreamExecutionEventsParams = {
-/**
- * Resume after this event ID when a header cannot be set
- * @minimum 0
- */
-from?: number;
+  /**
+   * Resume after this event ID when a header cannot be set
+   * @minimum 0
+   */
+  from?: number;
 };

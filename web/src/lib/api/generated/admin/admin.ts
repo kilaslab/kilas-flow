@@ -61,11 +61,27 @@ type UnionToIntersection<U> =
 type DistributeReadOnlyOverUnions<T> = T extends any ? NonReadonly<T> : never;
 
 type Writable<T> = Pick<T, WritableKeys<T>>;
-type NonReadonly<T> = [T] extends [UnionToIntersection<T>] ? {
-  [P in keyof Writable<T>]: T[P] extends object
+type NonReadonly<T> = T extends string | number | boolean | bigint | symbol | null | undefined ? T
+: T extends (...args: never[]) => unknown ? T
+: T extends Blob ? T
+: T extends readonly unknown[] ? (
+  number extends T['length']
+    ? '0' extends keyof T
+      ? { [P in keyof T]: NonReadonly<T[P]> }
+      : T extends readonly [...unknown[], unknown]
+        ? { [P in keyof T]: NonReadonly<T[P]> }
+        : T extends unknown[]
+          ? Array<NonReadonly<T[number]>>
+          : ReadonlyArray<NonReadonly<T[number]>>
+    : { [P in keyof T]: NonReadonly<T[P]> }
+)
+: T extends object ? [T] extends [UnionToIntersection<T>] ? {
+  [P in keyof Writable<T>]: T[P] extends Blob
+    ? T[P]
+    : T[P] extends object
     ? NonReadonly<NonNullable<T[P]>>
     : T[P];
-} : DistributeReadOnlyOverUnions<T>;
+} : DistributeReadOnlyOverUnions<T> : T;
 
 
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
@@ -78,6 +94,26 @@ export type HTTPStatusCodes = HTTPStatusCode1xx | HTTPStatusCode2xx | HTTPStatus
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 export type listTenantsResponse200 = {
@@ -127,9 +163,10 @@ export const listTenants = async ( options?: Parameters<typeof apiFetch>[1]): Pr
 
 
 export const getListTenantsQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/v1/tenants`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listTenants>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -148,7 +185,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listTenants>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listTenants>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTenants>>, TError> }
 }
 
 export type ListTenantsQueryResult = NonNullable<Awaited<ReturnType<typeof listTenants>>>
@@ -156,17 +193,17 @@ export type ListTenantsQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Every tenant in this deployment with its account count, oldest first. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
  * @summary List tenants
  */
-
 export function createListTenants<TData = Awaited<ReturnType<typeof listTenants>>, TError = ErrorType<ErrorModel>>(
   options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listTenants>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTenants>>, TError> } {
 
 
 
-  const query = createQuery(() => getListTenantsQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getListTenantsQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTenants>>, TError> };
 
   return query
 }
@@ -209,17 +246,11 @@ export const getCreateTenantUrl = () => {
  */
 export const createTenant = async (createTenantInputBody: NonReadonly<CreateTenantInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<createTenantResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<createTenantResponse>(getCreateTenantUrl(),
+  return apiFetch<createTenantResponse>(getCreateTenantUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(createTenantInputBody)
   }
 );}
@@ -263,6 +294,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateTenantMutationVariables = {data: NonReadonly<CreateTenantInputBody>}
 
     /**
+ * Adds a customer. Answers 409 if the ID is taken, so a mistyped create is never mistaken for a successful one. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
  * @summary Create a tenant
  */
 export const createCreateTenant = <TError = ErrorType<ErrorModel>,
@@ -356,6 +388,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteTenantMutationVariables = {id: string}
 
     /**
+ * Deletes a customer: its executions and their payload files, workflows and their versions, credentials and secret bindings, schedules, webhook deliveries and routes, datastores and their physical tables, vector rows, accounts, keys and finally the tenant row itself. This is irreversible, and it is reserved for the operator credential: a customer's key is refused like any other non-operator principal. The call is idempotent — repeat it until every count is zero and tenantRemoved is false, which is also how a deletion that a client timeout interrupted is resumed. An unknown id answers 200 with zero counts rather than 404: a deletion means "remove everything keyed to this id", and that has to clean up rows an earlier partial deletion or a stale embed session left behind. The operator's own tenant is refused with 409, because deleting it deletes the credential the caller is using. The tenant's keys and accounts are locked out first, so nothing can write while its rows are going, and a deletion that fails leaves it locked out — the safe direction. A failure names the step it stopped in and the same request resumes from there; the deletion also runs on past the client's own timeout, so a caller that gives up early should send the request again rather than assume it stopped. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
  * @summary Delete a tenant and everything it owns
  */
 export const createDeleteTenant = <TError = ErrorType<ErrorModel>,
@@ -415,9 +448,10 @@ export const getTenant = async (id: string, options?: Parameters<typeof apiFetch
 
 
 export const getGetTenantQueryKey = (id: string,) => {
-    return [
+    const queryKey = [
     `/api/v1/tenants/${id}`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getTenant>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -436,7 +470,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getTenant>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getTenant>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTenant>>, TError> }
 }
 
 export type GetTenantQueryResult = NonNullable<Awaited<ReturnType<typeof getTenant>>>
@@ -444,17 +478,17 @@ export type GetTenantQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * The resource the create response points at. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
  * @summary Read one tenant
  */
-
 export function createGetTenant<TData = Awaited<ReturnType<typeof getTenant>>, TError = ErrorType<ErrorModel>>(
  id: () =>  string, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getTenant>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTenant>>, TError> } {
 
 
 
-  const query = createQuery(() => getGetTenantQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getGetTenantQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTenant>>, TError> };
 
   return query
 }
@@ -498,17 +532,11 @@ export const getUpdateTenantUrl = (id: string,) => {
 export const updateTenant = async (id: string,
     updateTenantInputBody: NonReadonly<UpdateTenantInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<updateTenantResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<updateTenantResponse>(getUpdateTenantUrl(id),
+  return apiFetch<updateTenantResponse>(getUpdateTenantUrl(id),
   {
     ...options,
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(updateTenantInputBody)
   }
 );}
@@ -552,6 +580,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateTenantMutationVariables = {id: string;data: NonReadonly<UpdateTenantInputBody>}
 
     /**
+ * Changes a tenant's settings. The body's settings object is merged into the stored one section by section, as a JSON merge patch (RFC 7396): a section set to null is removed, so the tenant falls back to the deployment configuration for it; an object is merged field by field, and a field set to null is removed. A section or field this server does not accept is refused with tenant_settings_unknown_key, a value its section rejects with tenant_settings_invalid, both as 422 with one error per problem located at body.settings.<section>.<field>; a patch with any problem writes nothing. A write that changes the document bumps settingsVersion by one, and an unchanged one keeps it. A change applies at once on the process that served it and within 5 s on every other process. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused. Sections this server accepts: limits, nodes, notifications, rateLimit.
  * @summary Update a tenant's settings
  */
 export const createUpdateTenant = <TError = ErrorType<ErrorModel>,
@@ -598,17 +627,11 @@ export const getCreateTenantApiKeyUrl = (id: string,) => {
 export const createTenantApiKey = async (id: string,
     createTenantAPIKeyInputBody: NonReadonly<CreateTenantAPIKeyInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<createTenantApiKeyResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<createTenantApiKeyResponse>(getCreateTenantApiKeyUrl(id),
+  return apiFetch<createTenantApiKeyResponse>(getCreateTenantApiKeyUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(createTenantAPIKeyInputBody)
   }
 );}
@@ -652,6 +675,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateTenantApiKeyMutationVariables = {id: string;data: NonReadonly<CreateTenantAPIKeyInputBody>}
 
     /**
+ * Mints a key on another tenant's behalf. The existing /api-keys endpoint can only mint for the caller, so without this a new tenant could be created and then never used. The token is returned exactly once and is never listed. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
  * @summary Mint an API key for a tenant
  */
 export const createCreateTenantApiKey = <TError = ErrorType<ErrorModel>,
@@ -721,9 +745,10 @@ export const getTenantUsage = async (id: string,
 
 export const getGetTenantUsageQueryKey = (id: string,
     params?: GetTenantUsageParams,) => {
-    return [
+    const queryKey = [
     `/api/v1/tenants/${id}/usage`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getTenantUsage>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -743,7 +768,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getTenantUsage>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getTenantUsage>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTenantUsage>>, TError> }
 }
 
 export type GetTenantUsageQueryResult = NonNullable<Awaited<ReturnType<typeof getTenantUsage>>>
@@ -751,19 +776,19 @@ export type GetTenantUsageQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers zeros: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
  * @summary Get a tenant's usage
  */
-
 export function createGetTenantUsage<TData = Awaited<ReturnType<typeof getTenantUsage>>, TError = ErrorType<ErrorModel>>(
  id: () =>  string,
     params?: () =>  GetTenantUsageParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getTenantUsage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTenantUsage>>, TError> } {
 
 
 
   const query = createQuery(() => getGetTenantUsageQueryOptions(id(),
-    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTenantUsage>>, TError> };
 
   return query
 }
@@ -820,9 +845,10 @@ export const listTenantUsers = async (id: string, options?: Parameters<typeof ap
 
 
 export const getListTenantUsersQueryKey = (id: string,) => {
-    return [
+    const queryKey = [
     `/api/v1/tenants/${id}/users`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listTenantUsers>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -841,7 +867,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listTenantUsers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listTenantUsers>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTenantUsers>>, TError> }
 }
 
 export type ListTenantUsersQueryResult = NonNullable<Awaited<ReturnType<typeof listTenantUsers>>>
@@ -849,17 +875,17 @@ export type ListTenantUsersQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Reads one tenant's accounts. No password hash is ever included. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
  * @summary List a tenant's accounts
  */
-
 export function createListTenantUsers<TData = Awaited<ReturnType<typeof listTenantUsers>>, TError = ErrorType<ErrorModel>>(
  id: () =>  string, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listTenantUsers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTenantUsers>>, TError> } {
 
 
 
-  const query = createQuery(() => getListTenantUsersQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getListTenantUsersQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTenantUsers>>, TError> };
 
   return query
 }
@@ -903,17 +929,11 @@ export const getCreateTenantUserUrl = (id: string,) => {
 export const createTenantUser = async (id: string,
     createTenantUserInputBody: NonReadonly<CreateTenantUserInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<createTenantUserResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<createTenantUserResponse>(getCreateTenantUserUrl(id),
+  return apiFetch<createTenantUserResponse>(getCreateTenantUserUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(createTenantUserInputBody)
   }
 );}
@@ -957,6 +977,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateTenantUserMutationVariables = {id: string;data: NonReadonly<CreateTenantUserInputBody>}
 
     /**
+ * Creates a dashboard account that can sign in immediately. This is the path that used to be reachable only through the one-time bootstrap or a raw insert. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
  * @summary Create an account in a tenant
  */
 export const createCreateTenantUser = <TError = ErrorType<ErrorModel>,
@@ -1052,6 +1073,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DisableTenantUserMutationVariables = {id: string;userId: string}
 
     /**
+ * Stops the account signing in from the next request onwards. The row is kept so the workflows and executions it authored still have a name. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
  * @summary Disable an account
  */
 export const createDisableTenantUser = <TError = ErrorType<ErrorModel>,
@@ -1147,6 +1169,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type EnableTenantUserMutationVariables = {id: string;userId: string}
 
     /**
+ * Clears the offboarding marker, so the account signs in again with its existing password. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
  * @summary Re-enable an account
  */
 export const createEnableTenantUser = <TError = ErrorType<ErrorModel>,
@@ -1195,17 +1218,11 @@ export const setTenantUserPassword = async (id: string,
     userId: string,
     setUserPasswordInputBody: NonReadonly<SetUserPasswordInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<setTenantUserPasswordResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<setTenantUserPasswordResponse>(getSetTenantUserPasswordUrl(id,userId),
+  return apiFetch<setTenantUserPasswordResponse>(getSetTenantUserPasswordUrl(id,userId),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(setUserPasswordInputBody)
   }
 );}
@@ -1249,6 +1266,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetTenantUserPasswordMutationVariables = {id: string;userId: string;data: NonReadonly<SetUserPasswordInputBody>}
 
     /**
+ * Sets a new password. This is the operator's reset: the old password stops working at once, and sessions minted under it are cut loose by the account's password version. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
  * @summary Replace an account's password
  */
 export const createSetTenantUserPassword = <TError = ErrorType<ErrorModel>,

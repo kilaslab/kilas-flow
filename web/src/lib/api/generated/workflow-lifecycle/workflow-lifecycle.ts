@@ -55,11 +55,27 @@ type UnionToIntersection<U> =
 type DistributeReadOnlyOverUnions<T> = T extends any ? NonReadonly<T> : never;
 
 type Writable<T> = Pick<T, WritableKeys<T>>;
-type NonReadonly<T> = [T] extends [UnionToIntersection<T>] ? {
-  [P in keyof Writable<T>]: T[P] extends object
+type NonReadonly<T> = T extends string | number | boolean | bigint | symbol | null | undefined ? T
+: T extends (...args: never[]) => unknown ? T
+: T extends Blob ? T
+: T extends readonly unknown[] ? (
+  number extends T['length']
+    ? '0' extends keyof T
+      ? { [P in keyof T]: NonReadonly<T[P]> }
+      : T extends readonly [...unknown[], unknown]
+        ? { [P in keyof T]: NonReadonly<T[P]> }
+        : T extends unknown[]
+          ? Array<NonReadonly<T[number]>>
+          : ReadonlyArray<NonReadonly<T[number]>>
+    : { [P in keyof T]: NonReadonly<T[P]> }
+)
+: T extends object ? [T] extends [UnionToIntersection<T>] ? {
+  [P in keyof Writable<T>]: T[P] extends Blob
+    ? T[P]
+    : T[P] extends object
     ? NonReadonly<NonNullable<T[P]>>
     : T[P];
-} : DistributeReadOnlyOverUnions<T>;
+} : DistributeReadOnlyOverUnions<T> : T;
 
 
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
@@ -72,6 +88,26 @@ export type HTTPStatusCodes = HTTPStatusCode1xx | HTTPStatusCode2xx | HTTPStatus
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 export type activateWorkflowResponse200 = {
@@ -155,6 +191,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ActivateWorkflowMutationVariables = {id: string}
 
     /**
+ * Compiles the latest revision before pinning it as active. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
  * @summary Activate latest workflow revision
  */
 export const createActivateWorkflow = <TError = ErrorType<ErrorModel>,
@@ -248,6 +285,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeactivateWorkflowMutationVariables = {id: string}
 
     /**
+ * Idempotently disables trigger execution while retaining published history.
  * @summary Deactivate workflow
  */
 export const createDeactivateWorkflow = <TError = ErrorType<ErrorModel>,
@@ -307,9 +345,10 @@ export const listWorkflowPublishEvents = async (id: string, options?: Parameters
 
 
 export const getListWorkflowPublishEventsQueryKey = (id: string,) => {
-    return [
+    const queryKey = [
     `/api/v1/workflows/${id}/publish-events`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listWorkflowPublishEvents>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -328,7 +367,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listWorkflowPublishEvents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listWorkflowPublishEvents>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkflowPublishEvents>>, TError> }
 }
 
 export type ListWorkflowPublishEventsQueryResult = NonNullable<Awaited<ReturnType<typeof listWorkflowPublishEvents>>>
@@ -336,17 +375,17 @@ export type ListWorkflowPublishEventsQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns every publish, unpublish and restore recorded for a workflow, newest first.
  * @summary List a workflow's publish history
  */
-
 export function createListWorkflowPublishEvents<TData = Awaited<ReturnType<typeof listWorkflowPublishEvents>>, TError = ErrorType<ErrorModel>>(
  id: () =>  string, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listWorkflowPublishEvents>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkflowPublishEvents>>, TError> } {
 
 
 
-  const query = createQuery(() => getListWorkflowPublishEventsQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getListWorkflowPublishEventsQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkflowPublishEvents>>, TError> };
 
   return query
 }
@@ -390,17 +429,11 @@ export const getRunWorkflowUrl = (id: string,) => {
 export const runWorkflow = async (id: string,
     runWorkflowInputBody?: NonReadonly<RunWorkflowInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<runWorkflowResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<runWorkflowResponse>(getRunWorkflowUrl(id),
+  return apiFetch<runWorkflowResponse>(getRunWorkflowUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(runWorkflowInputBody)
   }
 );}
@@ -444,6 +477,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RunWorkflowMutationVariables = {id: string;data?: NonReadonly<RunWorkflowInputBody>}
 
     /**
+ * Validates and queues a saved revision without requiring activation. Body.workflowVersionId pins the revision to run; omit it to run the latest. Body.triggerNodeId selects the trigger to start from; omit it to run every trigger, and a node that cannot start a run is refused with 422. Body.destinationNodeId runs only up to one node, reusing what still holds from the workflow's last manual run. Pinned data replays in a manual run only. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
  * @summary Queue a manual workflow run
  */
 export const createRunWorkflow = <TError = ErrorType<ErrorModel>,
@@ -490,17 +524,11 @@ export const getRunWorkflowDraftUrl = (id: string,) => {
 export const runWorkflowDraft = async (id: string,
     runWorkflowDraftInputBody: NonReadonly<RunWorkflowDraftInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<runWorkflowDraftResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<runWorkflowDraftResponse>(getRunWorkflowDraftUrl(id),
+  return apiFetch<runWorkflowDraftResponse>(getRunWorkflowDraftUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(runWorkflowDraftInputBody)
   }
 );}
@@ -544,6 +572,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RunWorkflowDraftMutationVariables = {id: string;data: NonReadonly<RunWorkflowDraftInputBody>}
 
     /**
+ * Validates and queues the workflow document in the request body as a manual run of this workflow, without saving it: no revision is created, and the document is kept only with the execution it was queued for. The document is held to everything a save and a run are held to, so the caller needs both the write and the run scope. The execution reads draft: true, and its workflowVersionId names the revision that was the latest when it was queued. It takes no Idempotency-Key: it is the editor's test run, not an integration's.
  * @summary Queue a manual run of an unsaved draft
  */
 export const createRunWorkflowDraft = <TError = ErrorType<ErrorModel>,
@@ -592,17 +621,11 @@ export const publishWorkflowVersion = async (id: string,
     versionId: string,
     publishVersionInputBody?: NonReadonly<PublishVersionInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<publishWorkflowVersionResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<publishWorkflowVersionResponse>(getPublishWorkflowVersionUrl(id,versionId),
+  return apiFetch<publishWorkflowVersionResponse>(getPublishWorkflowVersionUrl(id,versionId),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(publishVersionInputBody)
   }
 );}
@@ -646,6 +669,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PublishWorkflowVersionMutationVariables = {id: string;versionId: string;data?: NonReadonly<PublishVersionInputBody>}
 
     /**
+ * Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
  * @summary Publish one workflow revision
  */
 export const createPublishWorkflowVersion = <TError = ErrorType<ErrorModel>,
@@ -694,17 +718,11 @@ export const restoreWorkflowVersion = async (id: string,
     versionId: string,
     publishVersionInputBody?: NonReadonly<PublishVersionInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<restoreWorkflowVersionResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<restoreWorkflowVersionResponse>(getRestoreWorkflowVersionUrl(id,versionId),
+  return apiFetch<restoreWorkflowVersionResponse>(getRestoreWorkflowVersionUrl(id,versionId),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(publishVersionInputBody)
   }
 );}
@@ -748,6 +766,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RestoreWorkflowVersionMutationVariables = {id: string;versionId: string;data?: NonReadonly<PublishVersionInputBody>}
 
     /**
+ * Appends a new revision carrying an older snapshot's document. History is append-only: the restored-from revision is left unchanged.
  * @summary Restore one workflow revision
  */
 export const createRestoreWorkflowVersion = <TError = ErrorType<ErrorModel>,

@@ -7,14 +7,12 @@
  */
 
 export type ListApiKeysParams = {
-/**
- * Maximum keys to return (default 100)
- * @minimum 1
- * @maximum 500
- */
-limit?: number;
-/**
- * Opaque cursor from the previous page's X-Next-Cursor header
- */
-cursor?: string;
+  /**
+   * Maximum keys to return (default 100)
+   * @minimum 1
+   * @maximum 500
+   */
+  limit?: number;
+  /** Opaque cursor from the previous page's X-Next-Cursor header */
+  cursor?: string;
 };

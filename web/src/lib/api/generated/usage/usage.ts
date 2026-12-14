@@ -92,9 +92,10 @@ export const getUsage = async (params?: GetUsageParams, options?: Parameters<typ
 
 
 export const getGetUsageQueryKey = (params?: GetUsageParams,) => {
-    return [
+    const queryKey = [
     `/api/v1/usage`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getUsage>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -113,7 +114,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getUsage>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getUsage>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUsage>>, TError> }
 }
 
 export type GetUsageQueryResult = NonNullable<Awaited<ReturnType<typeof getUsage>>>
@@ -121,17 +122,17 @@ export type GetUsageQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns the caller's tenant's executions, node runs, run time, model calls and tokens over a range of UTC days, for showing a customer what they used or checking a quota. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet.
  * @summary Get the workspace's usage
  */
-
 export function createGetUsage<TData = Awaited<ReturnType<typeof getUsage>>, TError = ErrorType<ErrorModel>>(
  params?: () =>  GetUsageParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getUsage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUsage>>, TError> } {
 
 
 
-  const query = createQuery(() => getGetUsageQueryOptions(params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getGetUsageQueryOptions(params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUsage>>, TError> };
 
   return query
 }

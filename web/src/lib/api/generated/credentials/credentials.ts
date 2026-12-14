@@ -56,11 +56,27 @@ type UnionToIntersection<U> =
 type DistributeReadOnlyOverUnions<T> = T extends any ? NonReadonly<T> : never;
 
 type Writable<T> = Pick<T, WritableKeys<T>>;
-type NonReadonly<T> = [T] extends [UnionToIntersection<T>] ? {
-  [P in keyof Writable<T>]: T[P] extends object
+type NonReadonly<T> = T extends string | number | boolean | bigint | symbol | null | undefined ? T
+: T extends (...args: never[]) => unknown ? T
+: T extends Blob ? T
+: T extends readonly unknown[] ? (
+  number extends T['length']
+    ? '0' extends keyof T
+      ? { [P in keyof T]: NonReadonly<T[P]> }
+      : T extends readonly [...unknown[], unknown]
+        ? { [P in keyof T]: NonReadonly<T[P]> }
+        : T extends unknown[]
+          ? Array<NonReadonly<T[number]>>
+          : ReadonlyArray<NonReadonly<T[number]>>
+    : { [P in keyof T]: NonReadonly<T[P]> }
+)
+: T extends object ? [T] extends [UnionToIntersection<T>] ? {
+  [P in keyof Writable<T>]: T[P] extends Blob
+    ? T[P]
+    : T[P] extends object
     ? NonReadonly<NonNullable<T[P]>>
     : T[P];
-} : DistributeReadOnlyOverUnions<T>;
+} : DistributeReadOnlyOverUnions<T> : T;
 
 
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
@@ -73,6 +89,26 @@ export type HTTPStatusCodes = HTTPStatusCode1xx | HTTPStatusCode2xx | HTTPStatus
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 export type listCredentialTypesResponse200 = {
@@ -122,9 +158,10 @@ export const listCredentialTypes = async ( options?: Parameters<typeof apiFetch>
 
 
 export const getListCredentialTypesQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/v1/credential-types`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listCredentialTypes>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -143,7 +180,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listCredentialTypes>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listCredentialTypes>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCredentialTypes>>, TError> }
 }
 
 export type ListCredentialTypesQueryResult = NonNullable<Awaited<ReturnType<typeof listCredentialTypes>>>
@@ -151,17 +188,17 @@ export type ListCredentialTypesQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns the server-defined credential types and their editor field metadata.
  * @summary List credential types
  */
-
 export function createListCredentialTypes<TData = Awaited<ReturnType<typeof listCredentialTypes>>, TError = ErrorType<ErrorModel>>(
   options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listCredentialTypes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCredentialTypes>>, TError> } {
 
 
 
-  const query = createQuery(() => getListCredentialTypesQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getListCredentialTypesQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCredentialTypes>>, TError> };
 
   return query
 }
@@ -205,17 +242,11 @@ export const getTestCredentialPayloadUrl = (type: string,) => {
 export const testCredentialPayload = async (type: string,
     testPayloadBody: NonReadonly<TestPayloadBody>, options?: Parameters<typeof apiFetch>[1]): Promise<testCredentialPayloadResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<testCredentialPayloadResponse>(getTestCredentialPayloadUrl(type),
+  return apiFetch<testCredentialPayloadResponse>(getTestCredentialPayloadUrl(type),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(testPayloadBody)
   }
 );}
@@ -259,6 +290,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type TestCredentialPayloadMutationVariables = {type: string;data: NonReadonly<TestPayloadBody>}
 
     /**
+ * Runs a credential type's probe against a payload that has not been saved. Send credentialId alongside the redaction placeholder to test an edit against stored secrets. A placeholder is filled only while host, port, baseUrl and url match the stored values, and a test that uses a stored secret runs under the stored allowedDomains narrowed by the ones sent. A tenant runs at most four tests at once; one more is answered 429.
  * @summary Test an unsaved credential
  */
 export const createTestCredentialPayload = <TError = ErrorType<ErrorModel>,
@@ -325,9 +357,10 @@ export const listCredentials = async (params?: ListCredentialsParams, options?: 
 
 
 export const getListCredentialsQueryKey = (params?: ListCredentialsParams,) => {
-    return [
+    const queryKey = [
     `/api/v1/credentials`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listCredentials>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -346,7 +379,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listCredentials>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listCredentials>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCredentials>>, TError> }
 }
 
 export type ListCredentialsQueryResult = NonNullable<Awaited<ReturnType<typeof listCredentials>>>
@@ -354,17 +387,17 @@ export type ListCredentialsQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns stored credentials without any secret value.
  * @summary List credentials
  */
-
 export function createListCredentials<TData = Awaited<ReturnType<typeof listCredentials>>, TError = ErrorType<ErrorModel>>(
  params?: () =>  ListCredentialsParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listCredentials>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCredentials>>, TError> } {
 
 
 
-  const query = createQuery(() => getListCredentialsQueryOptions(params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getListCredentialsQueryOptions(params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCredentials>>, TError> };
 
   return query
 }
@@ -407,17 +440,11 @@ export const getCreateCredentialUrl = () => {
  */
 export const createCredential = async (credentialBody: NonReadonly<CredentialBody>, options?: Parameters<typeof apiFetch>[1]): Promise<createCredentialResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<createCredentialResponse>(getCreateCredentialUrl(),
+  return apiFetch<createCredentialResponse>(getCreateCredentialUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(credentialBody)
   }
 );}
@@ -461,6 +488,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateCredentialMutationVariables = {data: NonReadonly<CredentialBody>}
 
     /**
+ * Stores an encrypted credential payload.
  * @summary Create a credential
  */
 export const createCreateCredential = <TError = ErrorType<ErrorModel>,
@@ -563,6 +591,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteCredentialMutationVariables = {id: string;params?: DeleteCredentialParams}
 
     /**
+ * Permanently removes a stored credential. A credential that a workflow's draft or published version attaches is not deleted: the request is refused with 409, one error per workflow, unless force=true is sent.
  * @summary Delete a credential
  */
 export const createDeleteCredential = <TError = ErrorType<ErrorModel>,
@@ -622,9 +651,10 @@ export const getCredential = async (id: string, options?: Parameters<typeof apiF
 
 
 export const getGetCredentialQueryKey = (id: string,) => {
-    return [
+    const queryKey = [
     `/api/v1/credentials/${id}`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getCredential>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -643,7 +673,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getCredential>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getCredential>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCredential>>, TError> }
 }
 
 export type GetCredentialQueryResult = NonNullable<Awaited<ReturnType<typeof getCredential>>>
@@ -651,17 +681,17 @@ export type GetCredentialQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns one credential without any secret value.
  * @summary Get a credential
  */
-
 export function createGetCredential<TData = Awaited<ReturnType<typeof getCredential>>, TError = ErrorType<ErrorModel>>(
  id: () =>  string, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getCredential>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCredential>>, TError> } {
 
 
 
-  const query = createQuery(() => getGetCredentialQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getGetCredentialQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getCredential>>, TError> };
 
   return query
 }
@@ -705,17 +735,11 @@ export const getUpdateCredentialUrl = (id: string,) => {
 export const updateCredential = async (id: string,
     credentialBody: NonReadonly<CredentialBody>, options?: Parameters<typeof apiFetch>[1]): Promise<updateCredentialResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<updateCredentialResponse>(getUpdateCredentialUrl(id),
+  return apiFetch<updateCredentialResponse>(getUpdateCredentialUrl(id),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(credentialBody)
   }
 );}
@@ -759,6 +783,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateCredentialMutationVariables = {id: string;data: NonReadonly<CredentialBody>}
 
     /**
+ * Replaces the name, and the scope and fields the request sends. A field or scope the request leaves out keeps its stored value.
  * @summary Update a credential
  */
 export const createUpdateCredential = <TError = ErrorType<ErrorModel>,
@@ -852,6 +877,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type StartCredentialOauthMutationVariables = {id: string}
 
     /**
+ * Returns the Google authorization URL for this credential. Open it in a popup (window.open), not an iframe: Google blocks OAuth inside frames. The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. The authorization request uses PKCE (S256).
  * @summary Start Google OAuth
  */
 export const createStartCredentialOauth = <TError = ErrorType<ErrorModel>,
@@ -945,6 +971,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type TestCredentialMutationVariables = {id: string}
 
     /**
+ * Runs the credential type's declared probe and reports pass or fail. No secret and no remote response body is returned.
  * @summary Test a credential
  */
 export const createTestCredential = <TError = ErrorType<ErrorModel>,
