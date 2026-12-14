@@ -15,7 +15,7 @@ The node catalogue, icons, load-options, load-schema, and the expression grammar
 
 `GET /api/v1/node-types`
 
-Returns the server-defined, versioned node catalogue used by the workflow editor and compiler, narrowed to the caller's tenant. A node type scoped to other tenants is absent, exactly as if it were not registered; an embed session sees what its own tenant sees.
+Returns the server-defined, versioned node catalogue used by the workflow editor and compiler, narrowed to the caller's tenant. A node type scoped to other tenants is absent, exactly as if it were not registered; an embed session sees what its own tenant sees, narrowed further to the node types its host declared at mint (`allow.nodeTypes`), if any.
 
 Responses:
 

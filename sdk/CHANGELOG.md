@@ -11,6 +11,9 @@ until the server surface it targets is considered stable; see `README.md`.
   refuse repeated values or allow them again, and `addDatastoreColumn` /
   `createDatastore` take `unique: true` on a column. Column resources carry
   `unique: true` when it is set. A repeat rejects with `409`.
+- **Additive**: `createEmbedSession({ allow: { nodeTypes } })` limits the
+  node types an embedded editor offers and accepts (exact types or a prefix
+  ending in `*`). Omit it for the whole catalogue, as before.
 - **Additive**: `countDatastoreRows(id, filter?)` answers how many rows
   match the same flat filter triples `listDatastoreRows` takes, or the whole
   table without a filter, so a host can show "41 of 1,200" without paging.

@@ -376,3 +376,44 @@ func TestEmbedScopeIssuesHonoursATenantWideGrant(t *testing.T) {
 		t.Fatalf("issues = %v, want the table operation and the expression target refused", issues)
 	}
 }
+
+// A host-declared node-type list refuses every other type by name, including a
+// disabled node (one save from running), and never a sticky note.
+func TestEmbedScopeIssuesRefusesNodeTypesOutsideTheDeclaredList(t *testing.T) {
+	confinement := embed.Confinement{NodeTypes: []string{"kilasflow.manual", "kilasflow.set"}}
+	code := embedTestNode("kilasflow.code", "script", nil)
+	code.Disabled = true
+	document := workflow.Document{Nodes: []workflow.Node{
+		embedTestNode("kilasflow.manual", "start", nil),
+		embedTestNode("kilasflow.set", "shape", nil),
+		embedTestNode(StickyNoteNodeType, "note", nil),
+		code,
+		embedTestNode("kilasflow.httpRequest", "call", map[string]any{"url": "https://partner.test"}),
+	}}
+	issues := EmbedScopeIssues(document, confinement)
+	if len(issues) != 2 {
+		t.Fatalf("issues = %q, want the Code and HTTP Request nodes", issues)
+	}
+	joined := strings.Join(issues, "\n")
+	for _, want := range []string{"kilasflow.code", "kilasflow.httpRequest", "may not use"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("issues do not mention %q: %q", want, issues)
+		}
+	}
+	if issues := EmbedScopeIssues(document, embed.Confinement{}); len(issues) != 0 {
+		t.Errorf("with no list the same document has issues: %q", issues)
+	}
+}
+
+func TestDocumentNodeTypesListsEachTypeOnce(t *testing.T) {
+	document := workflow.Document{Nodes: []workflow.Node{
+		embedTestNode("kilasflow.set", "a", nil),
+		embedTestNode("kilasflow.manual", "b", nil),
+		embedTestNode("kilasflow.set", "c", nil),
+		embedTestNode(" ", "d", nil),
+	}}
+	got := DocumentNodeTypes(document)
+	if strings.Join(got, ",") != "kilasflow.manual,kilasflow.set" {
+		t.Fatalf("DocumentNodeTypes() = %v", got)
+	}
+}
