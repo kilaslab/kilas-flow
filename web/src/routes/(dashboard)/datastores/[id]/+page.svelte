@@ -8,13 +8,15 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Upload from '@lucide/svelte/icons/upload';
+	import KeyRound from '@lucide/svelte/icons/key-round';
 
 	import { fieldErrors, message } from '#lib/api/http.js';
 	import { getDatastore } from '#lib/api/generated/datastores/datastores.js';
 	import {
 		addDatastoreColumn,
 		deleteDatastoreColumn,
-		renameDatastoreColumn
+		renameDatastoreColumn,
+		setDatastoreColumnUnique
 	} from '#lib/api/generated/datastore-columns/datastore-columns.js';
 	import {
 		deleteDatastoreRows,
@@ -463,6 +465,24 @@
 		}
 	}
 
+	// Making a column unique over rows that already repeat a value answers 409
+	// and changes nothing; the server's message says so and shows above the
+	// grid like any other header failure.
+	let togglingUnique = $state<string | null>(null);
+	async function toggleUnique(column: GridColumn) {
+		togglingUnique = column.name;
+		headerError = null;
+		try {
+			const response = await setDatastoreColumnUnique(id, column.name, { unique: !column.unique });
+			if (response.status !== 200) throw new Error(m.datastores_error_column_unique_response());
+			await refresh();
+		} catch (error) {
+			headerError = message(error);
+		} finally {
+			togglingUnique = null;
+		}
+	}
+
 	async function removeColumn() {
 		if (!deletingColumn) return;
 		removingColumn = true;
@@ -739,6 +759,25 @@
 													<span class="font-normal text-muted-foreground">· {displayType(column.type)}</span>
 													{#if column.unique}
 														<span class="rounded border border-border px-1 text-[10px] font-normal text-muted-foreground" title={m.datastores_unique_title()}>{m.datastores_unique_badge()}</span>
+													{/if}
+													{#if column.type !== 'boolean'}
+														<Button
+															type="button"
+															variant="ghost"
+															size="icon"
+															class="size-6 {column.unique ? 'text-foreground' : 'text-muted-foreground'}"
+															aria-pressed={column.unique ? 'true' : 'false'}
+															aria-label={column.unique
+																? m.datastores_unique_off_aria({ column: column.name })
+																: m.datastores_unique_on_aria({ column: column.name })}
+															title={column.unique
+																? m.datastores_unique_off_aria({ column: column.name })
+																: m.datastores_unique_on_aria({ column: column.name })}
+															disabled={togglingUnique === column.name}
+															onclick={() => toggleUnique(column)}
+														>
+															<KeyRound aria-hidden="true" class="size-3" />
+														</Button>
 													{/if}
 													<Button
 														type="button"

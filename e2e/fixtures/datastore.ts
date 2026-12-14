@@ -32,6 +32,7 @@ import { gate } from './gates';
 export interface DatastoreColumn {
 	name: string;
 	type: string;
+	unique?: boolean;
 }
 
 export interface DatastoreResource {
