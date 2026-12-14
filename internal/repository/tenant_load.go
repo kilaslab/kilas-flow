@@ -1,0 +1,53 @@
+package repository
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/kilaslab/kilas-flow/internal/execution"
+)
+
+// tenantCount is one row of a per-tenant count.
+type tenantCount struct {
+	TenantID string
+	Total    int64
+}
+
+// QueuedByTenant counts the executions waiting for a worker, per tenant. It is
+// QueueDepth split by whose work it is: the shared queue's total says how deep
+// it is, this says who is waiting, which is the question fair claiming and the
+// per-tenant concurrency quota raise. A tenant with nothing queued is absent.
+// For the metrics gauge, read at scrape time.
+func (store *GORMExecutionStore) QueuedByTenant(ctx context.Context) (map[string]int64, error) {
+	return store.countByTenant(ctx, "count queued executions per tenant",
+		"status = ?", string(execution.StatusQueued))
+}
+
+// InProgressByTenant counts the executions running or being cancelled, per
+// tenant, top-level only: the same load the per-tenant concurrency quota
+// enforces and fair claiming orders tenants by, since an inline sub-workflow
+// run holds its parent's worker rather than one of its own. Unlike the
+// per-process running gauge this is read from the database, so it is the
+// deployment's total whichever process scrapes it. A tenant with nothing in
+// progress is absent.
+func (store *GORMExecutionStore) InProgressByTenant(ctx context.Context) (map[string]int64, error) {
+	return store.countByTenant(ctx, "count in-progress executions per tenant",
+		"status IN ? AND COALESCE(parent_execution_id, '') = ''",
+		[]string{string(execution.StatusRunning), string(execution.StatusCancelling)})
+}
+
+func (store *GORMExecutionStore) countByTenant(ctx context.Context, what, where string, args ...any) (map[string]int64, error) {
+	var rows []tenantCount
+	if err := store.db.WithContext(ctx).Model(&executionModel{}).
+		Select("tenant_id, COUNT(*) AS total").
+		Where(where, args...).
+		Group("tenant_id").
+		Scan(&rows).Error; err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	counts := make(map[string]int64, len(rows))
+	for _, row := range rows {
+		counts[row.TenantID] = row.Total
+	}
+	return counts, nil
+}

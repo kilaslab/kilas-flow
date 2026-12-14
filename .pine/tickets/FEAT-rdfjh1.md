@@ -1,7 +1,7 @@
 ---
 id: FEAT-rdfjh1
 title: Per-tenant quotas, limit overrides and fair scheduling
-status: doing
+status: done
 priority: medium
 labels:
     - saas
@@ -13,7 +13,7 @@ deps:
     - FEAT-2npfgy
 parent: EPIC-7c3ry9
 created: "2026-09-23T02:07:00Z"
-updated: "2026-12-14T17:50:00Z"
+updated: "2026-12-14T19:20:00Z"
 ---
 
 # Description
@@ -21,12 +21,13 @@ updated: "2026-12-14T17:50:00Z"
 There are no per-tenant quotas (`docs/src/content/docs/concepts/tenancy-and-embedding.md:265-268`), and the worker pool is shared (`execution.max_concurrent`), so one tenant can starve the rest. Data-table limits are deployment-wide, while a SaaS sells plan tiers.
 
 # Acceptance Criteria
-- [ ] The tenant API accepts `limits { maxConcurrentExecutions, maxActiveWorkflows, maxDatastores, maxRowsPerDatastore, webhookRatePerMinute }`, enforced with named problem codes.
+- [x] The tenant API accepts `limits { maxConcurrentExecutions, maxActiveWorkflows, maxDatastores, maxRowsPerDatastore, webhookRatePerMinute }`, enforced with named problem codes.
   - PARTIAL (feat/tenant-limits): `limits.maxActiveWorkflows` (refused with 409 `active_workflow_limit_reached`) and `limits.maxConcurrentExecutions` (runs past it stay queued; nothing to refuse) are delivered, operator-only. `webhookRatePerMinute` already exists as `rateLimit.webhookPerMinute` (FEAT-4fp51b). `limits.maxDatastores` and `limits.maxRowsPerDatastore` are delivered too (feat/tenant-datastore-limits): a positive value replaces the deployment's `datastore.max_datastores_per_tenant` / `datastore.max_rows_per_datastore` for that tenant, up or down; absent or 0 keeps the deployment's bound. Read from tenants.settings on every create/insert/upsert-by-id (no cache), so a PATCH holds on the next write.
 - [x] Execution claiming is fair across tenants.
   - A tenant at its `maxConcurrentExecutions` is passed over by the claim (its runs stay queued, other tenants' newer runs are claimed), so a capped tenant cannot hog the shared pool.
   - Below the caps (feat/fair-claim, 2026-12-14): `fairClaimTenant` picks the tenant with the fewest top-level runs in progress (ties: oldest queued run), and the claim takes that tenant's oldest queued run; expired-lease reclaims of any tenant stay eligible oldest-first; if the picked tenant's rows are all locked the global oldest-first select runs. Tests: `fair_claim_test.go` (both drivers, mutation-checked). Not weighted by plan: a weight per tenant would be a follow-up if hosts ask for it.
-- [ ] Per-tenant metrics are exposed. (Not started; FEAT-2npfgy.)
+- [x] Per-tenant metrics are exposed.
+  - The executions, claim, node and webhook series already carry an opt-in, top-N-bounded `tenant` label (FEAT-2npfgy). feat/tenant-load-gauges (2026-12-14) adds the two the limits and fair claiming needed: `kilasflow_tenant_executions_queued` and `kilasflow_tenant_executions_in_progress`, per tenant, read from the database at scrape time, so an operator sees whose work waits and whose holds the workers. Rendered only with the tenant label on or top; under top the rest fold into `tenant="other"` and still sum to the total.
 
 # Implementation Plan
 
