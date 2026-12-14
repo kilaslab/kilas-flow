@@ -482,15 +482,6 @@ func TestClientIgnoresProxyEnvironment(t *testing.T) {
 	}
 }
 
-func mustHostname(t *testing.T, rawURL string) string {
-	t.Helper()
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		t.Fatalf("parse %q: %v", rawURL, err)
-	}
-	return parsed.Hostname()
-}
-
 // TestPathSegmentKeepsAValueInsideOneSegment: a value written into a URL path
 // is data, and a slash, a question mark or a percent sign in it must not become
 // structure — each would change which endpoint a request carrying a credential

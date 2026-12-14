@@ -162,19 +162,34 @@ func TestRefusalTableNamesTheCodesCodeThreeCarries(t *testing.T) {
 func raisedErrorCodes(t *testing.T) map[string]string {
 	t.Helper()
 	fileSet := token.NewFileSet()
-	packages, err := parser.ParseDir(fileSet, ".", func(info os.FileInfo) bool {
-		return !strings.HasSuffix(info.Name(), "_test.go")
-	}, 0)
+	// Every non-test Go file in the directory that belongs to package cli,
+	// keyed by its name. parser.ParseDir did this before it was deprecated;
+	// like it, this reads every file regardless of build tags, which is what
+	// a scan for every code the CLI can raise wants.
+	entries, err := os.ReadDir(".")
 	if err != nil {
-		t.Fatalf("parse internal/cli: %v", err)
+		t.Fatalf("read internal/cli: %v", err)
 	}
-	pkg, found := packages["cli"]
-	if !found {
+	files := map[string]*ast.File{}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fileSet, name, nil, 0)
+		if err != nil {
+			t.Fatalf("parse internal/cli: %v", err)
+		}
+		if file.Name.Name == "cli" {
+			files[name] = file
+		}
+	}
+	if len(files) == 0 {
 		t.Fatal("package cli not found in the working directory")
 	}
 
 	constants := map[string]string{}
-	for _, file := range pkg.Files {
+	for _, file := range files {
 		for _, declaration := range file.Decls {
 			general, ok := declaration.(*ast.GenDecl)
 			if !ok || general.Tok != token.CONST {
@@ -224,7 +239,7 @@ func raisedErrorCodes(t *testing.T) map[string]string {
 		}
 	}
 
-	for name, file := range pkg.Files {
+	for name, file := range files {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch current := node.(type) {
 			case *ast.CompositeLit:

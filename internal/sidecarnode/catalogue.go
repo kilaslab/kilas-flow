@@ -89,14 +89,11 @@ type PackageError struct {
 	Severity string `json:"severity"`
 }
 
-const (
-	// severityFile is a per-file failure: that node is excluded, the package
-	// is not.
-	severityFile = "file"
-	// severityFatal is a package-level failure: nothing in it can be trusted,
-	// so the boot is refused rather than quietly serving a partial package.
-	severityFatal = "fatal"
-)
+// severityFatal is a package-level failure: nothing in it can be trusted, so
+// the boot is refused rather than quietly serving a partial package. Any other
+// severity, "file" among them, is a per-file failure: that node is excluded,
+// the package is not.
+const severityFatal = "fatal"
 
 // discover describes the community packages and decodes the catalogue.
 //

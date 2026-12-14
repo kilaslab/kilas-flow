@@ -459,6 +459,15 @@ lint: ## Vet Go code and typecheck the frontend
 	cd $(WEB_DIR) && pnpm check
 	cd $(WEB_DIR) && pnpm test
 
+# Separate from lint because golangci-lint is not a module dependency: lint
+# keeps working on a machine without it, and CI runs this gate through the
+# golangci-lint action. The configuration is .golangci.yml; install the
+# version CI pins with
+#   go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
+.PHONY: lint-go
+lint-go: ## Run golangci-lint over the Go code (needs golangci-lint v2.14.0)
+	golangci-lint run ./...
+
 .PHONY: tidy
 tidy: ## Tidy go.mod
 	$(GO) mod tidy

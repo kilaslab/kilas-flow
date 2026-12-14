@@ -816,18 +816,6 @@ func allowedInQuery(letter byte) bool {
 	}
 }
 
-// responseHeaders keeps one value per header. Credential material in a
-// response is redacted again at the persistence boundary.
-func responseHeaders(response *http.Response) map[string]any {
-	headers := make(map[string]any, len(response.Header))
-	for key, values := range response.Header {
-		if len(values) > 0 {
-			headers[key] = values[0]
-		}
-	}
-	return headers
-}
-
 func decodeBody(contents []byte, format, contentType string) any {
 	wantsJSON := format == "json" || (format == "autodetect" && strings.Contains(strings.ToLower(contentType), "json"))
 	if wantsJSON {

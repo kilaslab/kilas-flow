@@ -397,18 +397,6 @@ func (recorder *spawnRecorder) spawn() sidecar.SpawnFunc {
 	}
 }
 
-// captured returns every raw line the recorder saw, so a test can look for a
-// secret anywhere in the stream rather than in one field.
-func (recorder *spawnRecorder) captured() []string {
-	recorder.mu.Lock()
-	defer recorder.mu.Unlock()
-	lines := make([]string, 0)
-	for _, spawn := range recorder.spawns {
-		lines = append(lines, spawn.lines...)
-	}
-	return lines
-}
-
 func (recorder *spawnRecorder) count() int {
 	recorder.mu.Lock()
 	defer recorder.mu.Unlock()

@@ -267,6 +267,49 @@ func TestIMAPSelectSearchFetchAndMarkSeen(t *testing.T) {
 	}
 }
 
+// A plain connection to a server that offers STARTTLS is upgraded before the
+// password is sent: LOGIN must never travel in the clear when the server
+// could have protected it.
+func TestIMAPUpgradesWithStartTLSBeforeLogin(t *testing.T) {
+	t.Parallel()
+
+	server := startFakeIMAP(t, "ops", "secret", map[uint32]string{1: sampleMessage(1)}).withStartTLS(t)
+	host, port := server.hostPort()
+	client, err := mail.DialIMAP(context.Background(), mail.IMAPSettings{
+		Host: host, Port: port, User: "ops", Password: "secret",
+		InsecureCerts: true, Policy: loopbackPolicy(),
+	})
+	if err != nil {
+		t.Fatalf("DialIMAP() error = %v", err)
+	}
+	defer client.Close()
+	if _, err := client.Select("INBOX"); err != nil {
+		t.Fatalf("Select() after the upgrade error = %v", err)
+	}
+
+	commands := server.recorded()
+	sawTLS, sawLogin := false, false
+	for _, command := range commands {
+		fields := strings.Fields(command)
+		if len(fields) < 2 {
+			continue
+		}
+		verb := strings.ToUpper(strings.Join(fields[1:], " "))
+		if strings.HasPrefix(verb, "STARTTLS") {
+			sawTLS = true
+		}
+		if strings.HasPrefix(verb, "LOGIN") {
+			if !sawTLS {
+				t.Fatalf("LOGIN ran before STARTTLS: %#v", commands)
+			}
+			sawLogin = true
+		}
+	}
+	if !sawTLS || !sawLogin {
+		t.Errorf("commands = %#v, want STARTTLS and then LOGIN", commands)
+	}
+}
+
 func TestIMAPRefusesAWrongPassword(t *testing.T) {
 	t.Parallel()
 
