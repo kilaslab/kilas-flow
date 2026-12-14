@@ -117,7 +117,9 @@ func TestTenantLimitsAreValidatedWithNamedCodes(t *testing.T) {
 		{`{"settings":{"limits":{"maxConcurrentExecutions":10001}}}`, "body.settings.limits.maxConcurrentExecutions", tenantsettings.CodeInvalid},
 		{`{"settings":{"limits":{"maxConcurrentExecutions":"two"}}}`, "body.settings.limits.maxConcurrentExecutions", tenantsettings.CodeInvalid},
 		{`{"settings":{"limits":{"maxConcurrentExecutions":1.5}}}`, "body.settings.limits.maxConcurrentExecutions", tenantsettings.CodeInvalid},
-		{`{"settings":{"limits":{"maxDatastores":1}}}`, "body.settings.limits.maxDatastores", tenantsettings.CodeUnknownKey},
+		{`{"settings":{"limits":{"maxDatastores":100001}}}`, "body.settings.limits.maxDatastores", tenantsettings.CodeInvalid},
+		{`{"settings":{"limits":{"maxRowsPerDatastore":-1}}}`, "body.settings.limits.maxRowsPerDatastore", tenantsettings.CodeInvalid},
+		{`{"settings":{"limits":{"maxWebhooks":1}}}`, "body.settings.limits.maxWebhooks", tenantsettings.CodeUnknownKey},
 	}
 	for _, tc := range cases {
 		raw := settingsPatch(t, server, operator, "acme", tc.patch, http.StatusUnprocessableEntity)
