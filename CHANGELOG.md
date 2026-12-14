@@ -23,6 +23,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Keyed CSV import. `POST /api/v1/datastores/{id}/rows/import?upsertOn=<column>`
+  makes each row an upsert on a unique column the file carries, so a re-run
+  of the same file or a migration that keeps the old system's id updates rows
+  instead of repeating them. The report gains `updated`. A row with an empty
+  key, a key the file repeats, or a key column that is missing, unknown or
+  not unique refuses the import before any row is written.
 - Nested AND/OR groups in data table filters. A filter level may carry
   `groups`, more filters of the same shape joined by that level's `type`, so
   `status = open AND (tier = pro OR seats > 10)` is one filter. Writes take it

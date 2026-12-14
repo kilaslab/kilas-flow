@@ -78,9 +78,12 @@ type CSVImportIssue struct {
 // Failed is never nil, so a client renders one shape on success and on
 // refusal alike.
 type CSVImportReport struct {
-	Inserted int              `json:"inserted"`
-	Skipped  int              `json:"skipped"`
-	Failed   []CSVImportIssue `json:"failed"`
+	Inserted int `json:"inserted"`
+	// Updated counts rows that matched an existing row on the upsertOn
+	// column and were updated in place. Always 0 without upsertOn.
+	Updated int              `json:"updated"`
+	Skipped int              `json:"skipped"`
+	Failed  []CSVImportIssue `json:"failed"`
 }
 
 type exportDatastoreRowsInput struct {
@@ -97,6 +100,10 @@ type importDatastoreRowsInput struct {
 	// would inflate the payload by a third and hide the media type from the
 	// generated clients.
 	RawBody []byte `contentType:"text/csv" doc:"The CSV file: a header row naming user columns, then one record per row"`
+	// UpsertOn turns every row into an upsert keyed on one unique column, so
+	// a re-run of the same file, or a migration that keeps the old system's
+	// external id in a unique column, updates rows instead of repeating them.
+	UpsertOn string `query:"upsertOn" doc:"A unique column the file carries: each row updates the row holding the same value there, or is inserted when none does. Every row needs a value in it, and the file may name each value once"`
 }
 
 type importDatastoreRowsOutput struct {
@@ -137,7 +144,7 @@ func (handler *Datastores) registerDatastoreTransfer(api huma.API) {
 		Method:       http.MethodPost,
 		Path:         "/datastores/{id}/rows/import",
 		Summary:      "Import rows from CSV",
-		Description:  "Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number.",
+		Description:  "Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number. With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does.",
 		Tags:         []string{"Datastore rows"},
 		MaxBodyBytes: csvImportMaxBodyBytes,
 	}, handler.ImportRows)
@@ -223,8 +230,18 @@ func (handler *Datastores) ImportRows(ctx context.Context, input *importDatastor
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
+	var key datastore.ColumnDef
+	if input.UpsertOn != "" {
+		if key, err = csvUpsertColumn(input.UpsertOn, definition.Columns, input.RawBody); err != nil {
+			return nil, huma.Error422UnprocessableEntity(err.Error())
+		}
+		failed = append(failed, csvUpsertKeyIssues(key, rows)...)
+	}
 	if len(failed) > 0 {
 		return &importDatastoreRowsOutput{Body: CSVImportReport{Failed: failed, Skipped: skipped}}, nil
+	}
+	if input.UpsertOn != "" {
+		return handler.importByKey(ctx, tenant, input.ID, key, rows, skipped)
 	}
 	for index, decoded := range rows {
 		if _, err := handler.store.Insert(ctx, tenant, input.ID, decoded.values); err != nil {
@@ -237,6 +254,86 @@ func (handler *Datastores) ImportRows(ctx context.Context, input *importDatastor
 		}
 	}
 	return &importDatastoreRowsOutput{Body: CSVImportReport{Inserted: len(rows), Skipped: skipped, Failed: []CSVImportIssue{}}}, nil
+}
+
+// importByKey writes each validated row as an upsert on the key column.
+// The filter is one eq on a unique column, so the engine runs each row as a
+// single INSERT ... ON CONFLICT statement: two imports of the same file
+// racing each other still leave one row per key.
+func (handler *Datastores) importByKey(ctx context.Context, tenant, datastoreID string, key datastore.ColumnDef, rows []csvDecodedRow, skipped int) (*importDatastoreRowsOutput, error) {
+	report := CSVImportReport{Skipped: skipped, Failed: []CSVImportIssue{}}
+	for index, decoded := range rows {
+		filter := &datastore.Filter{Type: "and", Conditions: []datastore.FilterCondition{{
+			Column: key.Name, Condition: datastore.CondEq, Value: decoded.values[key.Name],
+		}}}
+		result, err := handler.store.Upsert(ctx, tenant, datastoreID, filter, decoded.values, false)
+		if err != nil {
+			return nil, huma.Error422UnprocessableEntity(fmt.Sprintf(
+				"csv import stopped at file line %d: %s; %d of %d rows were written before the failure (%d inserted, %d updated)",
+				decoded.line, err.Error(), index, len(rows), report.Inserted, report.Updated))
+		}
+		if result.Inserted {
+			report.Inserted++
+		} else {
+			report.Updated++
+		}
+	}
+	return &importDatastoreRowsOutput{Body: report}, nil
+}
+
+// csvUpsertColumn resolves upsertOn to a column that can key an upsert: it
+// must exist, be unique (otherwise one value could match many rows and the
+// import would rewrite all of them), and appear in the file's header.
+func csvUpsertColumn(name string, cols []datastore.ColumnDef, body []byte) (datastore.ColumnDef, error) {
+	var key *datastore.ColumnDef
+	for index := range cols {
+		if strings.EqualFold(cols[index].Name, name) {
+			key = &cols[index]
+			break
+		}
+	}
+	if key == nil {
+		return datastore.ColumnDef{}, fmt.Errorf("upsertOn names unknown column %q", name)
+	}
+	if !key.Unique {
+		return datastore.ColumnDef{}, fmt.Errorf("upsertOn column %q is not unique: make it unique first so each value names at most one row", key.Name)
+	}
+	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))
+	header, err := csv.NewReader(bytes.NewReader(body)).Read()
+	if err != nil {
+		return datastore.ColumnDef{}, fmt.Errorf("csv import cannot read the header row: %s", csvParseDetail(err))
+	}
+	for _, cell := range header {
+		if strings.EqualFold(cell, key.Name) {
+			return *key, nil
+		}
+	}
+	return datastore.ColumnDef{}, fmt.Errorf("upsertOn column %q is not in the file's header: every row needs its value to find the row it updates", key.Name)
+}
+
+// csvUpsertKeyIssues refuses rows that cannot key an upsert: an empty key
+// matches nothing and would insert a row the next run cannot find again, and
+// a key the file repeats would have its later row silently overwrite the
+// earlier one. Each issue names the line to fix.
+func csvUpsertKeyIssues(key datastore.ColumnDef, rows []csvDecodedRow) []CSVImportIssue {
+	var issues []CSVImportIssue
+	firstLine := map[string]int{}
+	for _, row := range rows {
+		value, present := row.values[key.Name]
+		if !present || value == nil || value == "" {
+			issues = append(issues, CSVImportIssue{Line: row.line, Column: key.Name, Severity: "blocking",
+				Reason: "the upsertOn column is empty, so the row has no key to match"})
+			continue
+		}
+		spelled := fmt.Sprint(value)
+		if first, repeated := firstLine[spelled]; repeated {
+			issues = append(issues, CSVImportIssue{Line: row.line, Column: key.Name, Severity: "blocking",
+				Reason: fmt.Sprintf("the upsertOn value %q already appears on line %d; the file may name each key once", spelled, first)})
+			continue
+		}
+		firstLine[spelled] = row.line
+	}
+	return issues
 }
 
 // csvExportDisposition names the download after the table, the way n8n names

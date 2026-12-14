@@ -528,6 +528,7 @@ export interface CSVImportReport {
   failed: CSVImportIssue[] | null;
   inserted: number;
   skipped: number;
+  updated: number;
 }
 
 export interface ClearedDatastoreOutputBody {
@@ -2896,6 +2897,11 @@ export type CountDatastoreRowsParams = {
 export type ExportDatastoreRowsParams = {
   /** Include the id, createdAt and updatedAt columns */
   includeSystemColumns?: boolean;
+};
+
+export type ImportDatastoreRowsParams = {
+  /** A unique column the file carries: each row updates the row holding the same value there, or is inserted when none does. Every row needs a value in it, and the file may name each value once */
+  upsertOn?: string;
 };
 
 export type GetDatastoreRow200 = {[key: string]: unknown};
@@ -5323,22 +5329,31 @@ export type importDatastoreRowsResponseError = (importDatastoreRowsResponseDefau
 
 export type importDatastoreRowsResponse = (importDatastoreRowsResponseSuccess | importDatastoreRowsResponseError)
 
-export const getImportDatastoreRowsUrl = (id: string,) => {
+export const getImportDatastoreRowsUrl = (id: string,
+    params?: ImportDatastoreRowsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/datastores/${id}/rows/import`
+  return stringifiedParams.length > 0 ? `/api/v1/datastores/${id}/rows/import?${stringifiedParams}` : `/api/v1/datastores/${id}/rows/import`
 }
 
 /**
- * Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number.
+ * Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number. With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does.
  * @summary Import rows from CSV
  */
 export const importDatastoreRows = async (id: string,
-    importDatastoreRowsBody: Blob, options?: RequestInit): Promise<importDatastoreRowsResponse> => {
+    importDatastoreRowsBody: Blob,
+    params?: ImportDatastoreRowsParams, options?: RequestInit): Promise<importDatastoreRowsResponse> => {
 
-  const res = await fetch(getImportDatastoreRowsUrl(id),
+  const res = await fetch(getImportDatastoreRowsUrl(id,params),
   {
     ...options,
     method: 'POST',

@@ -17,6 +17,7 @@ import (
 // csvImportReport mirrors the transfer report for response decoding.
 type csvImportReport struct {
 	Inserted int `json:"inserted"`
+	Updated  int `json:"updated"`
 	Skipped  int `json:"skipped"`
 	Failed   []struct {
 		Line     int    `json:"line"`
@@ -383,5 +384,74 @@ func TestExportUnknownDatastoreIs404(t *testing.T) {
 	handler.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("export = %d, want 404 (body: %s)", recorder.Code, recorder.Body)
+	}
+}
+
+// importCSVKeyed uploads a file with upsertOn and returns the status and the
+// decoded report.
+func importCSVKeyed(t *testing.T, handler http.Handler, id, upsertOn, file string) (int, csvImportReport, string) {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/datastores/"+id+"/rows/import?upsertOn="+upsertOn, strings.NewReader(file))
+	request.Header.Set("Content-Type", "text/csv")
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	var report csvImportReport
+	if recorder.Code == http.StatusOK {
+		if err := json.Unmarshal(recorder.Body.Bytes(), &report); err != nil {
+			t.Fatalf("decode import report: %v (body: %s)", err, recorder.Body)
+		}
+	}
+	return recorder.Code, report, recorder.Body.String()
+}
+
+// A migration keeps the old system's id in a unique column and imports with
+// upsertOn: the first run inserts, a re-run with changes updates in place, and
+// no run ever makes a second row for one key.
+func TestImportUpsertOnAUniqueColumnUpdatesInsteadOfRepeating(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	created := createDatastore(t, handler, "Contacts")
+	requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/columns",
+		map[string]any{"name": "externalId", "type": "string", "unique": true}, http.StatusOK)
+	requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/columns",
+		map[string]any{"name": "name", "type": "string"}, http.StatusOK)
+
+	status, report, body := importCSVKeyed(t, handler, created.ID, "externalId", "externalId,name\nc-1,Ada\nc-2,Bo\n")
+	if status != http.StatusOK || report.Inserted != 2 || report.Updated != 0 {
+		t.Fatalf("first import = %d %+v %s, want 2 inserted", status, report, body)
+	}
+	status, report, body = importCSVKeyed(t, handler, created.ID, "externalId", "externalId,name\nc-2,Bo Updated\nc-3,Cy\n")
+	if status != http.StatusOK || report.Inserted != 1 || report.Updated != 1 {
+		t.Fatalf("re-run = %d %+v %s, want 1 inserted and 1 updated", status, report, body)
+	}
+	if count := rowCount(t, handler, created.ID); count != 3 {
+		t.Fatalf("rows = %d, want 3 (one per key)", count)
+	}
+	listed := requestJSON[struct {
+		Items []map[string]any `json:"items"`
+	}](t, handler, http.MethodGet, "/api/v1/datastores/"+created.ID+"/rows?columnName=externalId&condition=eq&value=c-2", nil, http.StatusOK)
+	if len(listed.Items) != 1 || listed.Items[0]["name"] != "Bo Updated" {
+		t.Fatalf("c-2 = %+v, want the updated name", listed.Items)
+	}
+
+	// Rows that cannot key an upsert refuse the whole file, each named.
+	status, report, body = importCSVKeyed(t, handler, created.ID, "externalId", "externalId,name\nc-9,New\n,No key\nc-9,Again\n")
+	if status != http.StatusOK || report.Inserted != 0 || len(report.Failed) != 2 ||
+		report.Failed[0].Line != 3 || report.Failed[1].Line != 4 || !strings.Contains(report.Failed[1].Reason, "line 2") {
+		t.Fatalf("bad keys = %d %+v %s, want lines 3 and 4 refused and nothing written", status, report, body)
+	}
+	if count := rowCount(t, handler, created.ID); count != 3 {
+		t.Fatalf("rows after refusal = %d, want 3", count)
+	}
+
+	// The key column must exist, be unique, and be in the file.
+	for _, bad := range []struct{ upsertOn, file, want string }{
+		{"nope", "externalId,name\nc-1,A\n", "unknown column"},
+		{"name", "externalId,name\nc-1,A\n", "is not unique"},
+		{"externalId", "name\nA\n", "not in the file's header"},
+	} {
+		status, _, body := importCSVKeyed(t, handler, created.ID, bad.upsertOn, bad.file)
+		if status != http.StatusUnprocessableEntity || !strings.Contains(body, bad.want) {
+			t.Errorf("upsertOn=%s = %d %s, want 422 with %q", bad.upsertOn, status, body, bad.want)
+		}
 	}
 }

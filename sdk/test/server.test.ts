@@ -578,6 +578,18 @@ describe('datastore CSV transfer', () => {
 		expect(report).toMatchObject({ inserted: 2, skipped: 0 });
 	});
 
+	it('keys an import on a unique column with upsertOn and still takes a bare signal', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: { inserted: 1, updated: 1, skipped: 0, failed: [] } });
+		const sdk = client(fetchImpl);
+
+		const report = await sdk.importDatastoreRows('datastore_1', 'externalId,name\nc-1,Ada\n', { upsertOn: 'externalId' });
+		await sdk.importDatastoreRows('datastore_1', 'externalId\n', new AbortController().signal);
+
+		expect(new URL(calls[0]!.url).searchParams.get('upsertOn')).toBe('externalId');
+		expect(new URL(calls[1]!.url).searchParams.has('upsertOn')).toBe(false);
+		expect(report).toMatchObject({ inserted: 1, updated: 1 });
+	});
+
 	it('sends the host apiKey as a bearer token on the transfer pair', async () => {
 		const { calls, fetchImpl } = recordingFetch({ body: { inserted: 0, skipped: 0, failed: [] } });
 		const host = new KilasFlowClient({ baseUrl: 'https://flows.example', fetch: fetchImpl, apiKey: 'kfa1.acme.secret' });

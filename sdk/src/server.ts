@@ -341,6 +341,10 @@ export function datastoreFilter(
  */
 type WithFilterObject<P extends { filter?: string }> = Omit<P, 'filter'> & { filter?: Filter | string };
 
+function isAbortSignal(value: unknown): value is AbortSignal {
+	return typeof AbortSignal !== 'undefined' && value instanceof AbortSignal;
+}
+
 function filterQueryValue(filter: Filter | string | undefined): string | undefined {
 	if (filter === undefined) return undefined;
 	return typeof filter === 'string' ? filter : JSON.stringify(filter);
@@ -1632,11 +1636,24 @@ export class KilasFlowClient {
 	 * row imports nothing, and the report names each failure with its line
 	 * number. Row contents stay in the request body — never in error
 	 * messages — so a refused import cannot leak row values into logs.
+	 *
+	 * `upsertOn` names a unique column the file carries: each row then
+	 * updates the row holding its value there, or is inserted when none
+	 * does, and the report counts `updated` beside `inserted`. A re-run of
+	 * the same file changes rows rather than repeating them.
 	 */
-	importDatastoreRows(datastoreId: string, csv: string, signal?: AbortSignal): Promise<CSVImportReport> {
+	importDatastoreRows(
+		datastoreId: string,
+		csv: string,
+		options: AbortSignal | { upsertOn?: string; signal?: AbortSignal } = {}
+	): Promise<CSVImportReport> {
+		// The third argument was the signal alone before upsertOn existed, and
+		// still may be.
+		const { upsertOn, signal } = isAbortSignal(options) ? { upsertOn: undefined, signal: options } : options;
 		return this.#transport.request('POST', `/datastores/${encodeURIComponent(datastoreId)}/rows/import`, {
 			body: csv,
 			contentType: 'text/csv',
+			query: { upsertOn },
 			signal
 		});
 	}

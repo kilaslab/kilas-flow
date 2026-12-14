@@ -912,10 +912,15 @@
           "skipped": {
             "format": "int64",
             "type": "integer"
+          },
+          "updated": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
           "inserted",
+          "updated",
           "skipped",
           "failed"
         ],
@@ -8814,7 +8819,7 @@
     },
     "/api/v1/datastores/{id}/rows/import": {
       "post": {
-        "description": "Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number.",
+        "description": "Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number. With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does.",
         "operationId": "import-datastore-rows",
         "parameters": [
           {
@@ -8825,6 +8830,16 @@
             "schema": {
               "description": "Datastore identifier",
               "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A unique column the file carries: each row updates the row holding the same value there, or is inserted when none does. Every row needs a value in it, and the file may name each value once",
+            "explode": false,
+            "in": "query",
+            "name": "upsertOn",
+            "schema": {
+              "description": "A unique column the file carries: each row updates the row holding the same value there, or is inserted when none does. Every row needs a value in it, and the file may name each value once",
               "type": "string"
             }
           }
