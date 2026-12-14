@@ -60,6 +60,9 @@ import type {
 	ReadyOutputBody,
 	RowListOutputBody,
 	OverviewResource,
+	GetTenantUsageParams,
+	GetUsageParams,
+	UsageResource,
 	PreviewScheduleParams,
 	ScheduleBody,
 	SchedulePreviewResource,
@@ -916,6 +919,19 @@ export class KilasFlowClient {
 	}
 
 	/**
+	 * One tenant's metered usage, the same report as `getUsage`, so a host can
+	 * bill every customer from the operator key. A tenant's ledger is removed
+	 * with the tenant: read it before `deleteTenant` if it still has to be
+	 * billed.
+	 */
+	getTenantUsage(tenantId: string, params: GetTenantUsageParams = {}, signal?: AbortSignal): Promise<UsageResource> {
+		return this.#transport.request('GET', `/tenants/${encodeURIComponent(tenantId)}/usage`, {
+			query: { ...params },
+			signal
+		});
+	}
+
+	/**
 	 * Changes a tenant's settings and answers with the tenant as stored. The
 	 * `settings` object is a merge patch, section by section: an object is
 	 * merged field by field, and `null` removes a field or a whole section so
@@ -1064,6 +1080,19 @@ export class KilasFlowClient {
 	 */
 	getOverview(signal?: AbortSignal): Promise<OverviewResource> {
 		return this.#transport.request('GET', '/overview', { signal });
+	}
+
+	// --- Usage -------------------------------------------------------------------
+
+	/**
+	 * The caller's tenant's metered usage over a range of UTC days: executions
+	 * by trigger and final status, their run time and node runs, and model
+	 * calls and tokens per model. `from` defaults to the first day of the
+	 * current month and `to` to today; `granularity` groups by `day`, `month`
+	 * or into one `total`. Retention and deletion never lower these numbers.
+	 */
+	getUsage(params: GetUsageParams = {}, signal?: AbortSignal): Promise<UsageResource> {
+		return this.#transport.request('GET', '/usage', { query: { ...params }, signal });
 	}
 
 	// --- Variables ---------------------------------------------------------------

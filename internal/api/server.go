@@ -73,6 +73,9 @@ type Deps struct {
 	// Overview reads the dashboard summary. A nil store answers the endpoint
 	// with 503.
 	Overview repository.OverviewRepository
+	// Usage reads the metered usage ledger. A nil store answers the usage
+	// endpoints with 503.
+	Usage repository.UsageRepository
 	// NotificationLog is the tenant's outbound notification delivery log. A
 	// nil log answers the endpoint with 503.
 	NotificationLog handlers.DeliveryLog

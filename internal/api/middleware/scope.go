@@ -448,6 +448,18 @@ func permits(subject subject, r *http.Request) (int, string) {
 		}
 		return http.StatusForbidden, subject.Denial("cannot use this endpoint")
 
+	case path == "/usage":
+		// Usage is metered for the whole tenant, so it is a tenant-level read
+		// like the overview: refused to an embed session and a workflow-bound
+		// key, allowed to an unbound key that may read.
+		if subject.Kind() != kindKey || bound != "" {
+			return http.StatusForbidden, subject.Denial("cannot read usage")
+		}
+		if r.Method == http.MethodGet {
+			return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+		}
+		return http.StatusForbidden, subject.Denial("cannot use this endpoint")
+
 	case path == "/notifications" || strings.HasPrefix(path, "/notifications/"):
 		// The delivery log covers every workflow of the tenant, and its
 		// payloads name executions and workflows a confined credential was

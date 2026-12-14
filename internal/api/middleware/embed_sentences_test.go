@@ -31,6 +31,8 @@ func TestEmbedSentencesAreUnchangedByTheSharedTable(t *testing.T) {
 		{http.MethodGet, "/api/v1/schedules", "This embed session cannot manage schedules."},
 		{http.MethodGet, "/api/v1/schedules/preview?cron=0+9+*+*+*", "This embed session cannot manage schedules."},
 		{http.MethodGet, "/api/v1/overview", "This embed session cannot read the workspace overview."},
+		{http.MethodGet, "/api/v1/usage", "This embed session cannot read usage."},
+		{http.MethodGet, "/api/v1/tenants/acme/usage", "This embed session cannot use this endpoint."},
 		{http.MethodGet, "/api/v1/notifications/deliveries", "This embed session cannot read notification deliveries."},
 	} {
 		request := httptest.NewRequest(route.method, route.path, nil)

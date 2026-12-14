@@ -572,6 +572,14 @@ getTenant(tenantId: string, signal?: AbortSignal): Promise<TenantResource>
 
 Reads one tenant, such as the resource a create answered with.
 
+#### `getTenantUsage`
+
+```ts
+getTenantUsage(tenantId: string, params: GetTenantUsageParams = {}, signal?: AbortSignal): Promise<UsageResource>
+```
+
+One tenant's metered usage, the same report as `getUsage`, so a host can bill every customer from the operator key.
+
 #### `updateTenant`
 
 ```ts
@@ -689,6 +697,17 @@ getOverview(signal?: AbortSignal): Promise<OverviewResource>
 ```
 
 The tenant in counts: workflows and schedules with how many are active, credentials, and the last 24 hours of executions by outcome with the five newest failures.
+
+
+### Usage
+
+#### `getUsage`
+
+```ts
+getUsage(params: GetUsageParams = {}, signal?: AbortSignal): Promise<UsageResource>
+```
+
+The caller's tenant's metered usage over a range of UTC days: executions by trigger and final status, their run time and node runs, and model calls and tokens per model. `from` defaults to the first day of the current month and `to` to today; `granularity` groups by `day`, `month` or into one `total`.
 
 
 ### Variables

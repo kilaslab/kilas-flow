@@ -27,12 +27,14 @@ import type {
   CreateTenantUserInputBody,
   CreatedAPIKeyResource,
   ErrorModel,
+  GetTenantUsageParams,
   ListTenantUsersOutputBody,
   ListTenantsOutputBody,
   SetUserPasswordInputBody,
   TenantDeletionResource,
   TenantResource,
   UpdateTenantInputBody,
+  UsageResource,
   UserResource
 } from '../models';
 
@@ -662,7 +664,116 @@ export const createCreateTenantApiKey = <TError = ErrorType<ErrorModel>,
       > => {
       return createMutation(() => ({ ...getCreateTenantApiKeyMutationOptions(options?.()) }), queryClient);
     }
-    export type listTenantUsersResponse200 = {
+    export type getTenantUsageResponse200 = {
+  data: UsageResource
+  status: 200
+}
+
+export type getTenantUsageResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getTenantUsageResponseSuccess = (getTenantUsageResponse200) & {
+  headers: Headers;
+};
+export type getTenantUsageResponseError = (getTenantUsageResponseDefault) & {
+  headers: Headers;
+};
+
+export type getTenantUsageResponse = (getTenantUsageResponseSuccess | getTenantUsageResponseError)
+
+export const getGetTenantUsageUrl = (id: string,
+    params?: GetTenantUsageParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tenants/${id}/usage?${stringifiedParams}` : `/api/v1/tenants/${id}/usage`
+}
+
+/**
+ * The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers zeros: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
+ * @summary Get a tenant's usage
+ */
+export const getTenantUsage = async (id: string,
+    params?: GetTenantUsageParams, options?: Parameters<typeof apiFetch>[1]): Promise<getTenantUsageResponse> => {
+
+  return apiFetch<getTenantUsageResponse>(getGetTenantUsageUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTenantUsageQueryKey = (id: string,
+    params?: GetTenantUsageParams,) => {
+    return [
+    `/api/v1/tenants/${id}/usage`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetTenantUsageQueryOptions = <TData = Awaited<ReturnType<typeof getTenantUsage>>, TError = ErrorType<ErrorModel>>(id: string,
+    params?: GetTenantUsageParams, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getTenantUsage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTenantUsageQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTenantUsage>>> = ({ signal }) => getTenantUsage(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getTenantUsage>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetTenantUsageQueryResult = NonNullable<Awaited<ReturnType<typeof getTenantUsage>>>
+export type GetTenantUsageQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * @summary Get a tenant's usage
+ */
+
+export function createGetTenantUsage<TData = Awaited<ReturnType<typeof getTenantUsage>>, TError = ErrorType<ErrorModel>>(
+ id: () =>  string,
+    params?: () =>  GetTenantUsageParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getTenantUsage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+
+
+  const query = createQuery(() => getGetTenantUsageQueryOptions(id(),
+    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type listTenantUsersResponse200 = {
   data: ListTenantUsersOutputBody
   status: 200
 }
