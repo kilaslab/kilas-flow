@@ -6,11 +6,11 @@ cd e2e && pnpm test:showcase
 
 Running 7 tests using 2 workers
 
-[1/7] showcase/tour.spec.ts:114:1 › 01 workflows list
-[2/7] showcase/tour.spec.ts:122:1 › 02 editor with an AI agent
+[1/7] showcase/tour.spec.ts:122:1 › 02 editor with an AI agent
+[2/7] showcase/tour.spec.ts:114:1 › 01 workflows list
 [3/7] showcase/tour.spec.ts:129:1 › 03 editor after a run, node detail open
 [4/7] showcase/tour.spec.ts:140:1 › 05 executions list and one run
 [5/7] showcase/tour.spec.ts:154:1 › 07 credentials
 [6/7] showcase/tour.spec.ts:161:1 › 08 editor embedded in a host page
 [7/7] showcase/tour.spec.ts:175:1 › 09 overview
-  7 passed (1.3m)
+  7 passed (41.0s)
