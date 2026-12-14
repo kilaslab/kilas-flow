@@ -31,6 +31,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   another sort answers `400`. The SDK's `listDatastoreRows` takes `sort`, and
   a column header in the data table page now sorts the whole table, not only
   the rows already loaded.
+- Data table listings can return only some columns, and rows can be counted.
+  `GET /datastores/{id}/rows` takes `select` (repeated, at most 100 names;
+  `id`, `createdAt` and `updatedAt` always come back), and
+  `GET /datastores/{id}/rows/count` answers how many rows match the same
+  filter triples. Both are open to an embed datastore session on its own
+  table. The SDK has `countDatastoreRows` and `select` on
+  `listDatastoreRows`.
 - The Data table node's Get operation has an Order By option (up to five
   columns, ascending or descending), and the AI datastore tool takes a `sort`
   argument limited to the table's own columns plus id, createdAt and
