@@ -44,7 +44,7 @@ Delivered on branch feat/tenant-limits (no migration needed; the section lives i
 
 - Webhook rate: already `rateLimit.webhookPerMinute`.
 - Per-tenant metrics (FEAT-2npfgy / FEAT-8zgwp6).
-- True fair-share claiming below the caps (e.g. oldest queued run among the tenants with the fewest running). Skipped on purpose: it needs a per-tenant aggregate in the claim query and a different index strategy; the cap-based exclusion already stops one tenant from hogging the pool.
+- ~~True fair-share claiming below the caps.~~ Done 2026-12-14 in #88 (`fairClaimTenant`, see the criterion above); kept here so the earlier reasoning stays readable.
 - Known cost: when many capped tenants hold large backlogs older than every claimable run, each claim scans past their rows (NOT IN filter on the status index); more than 32 such tenants make a claim return empty until the next poll.
 
 # Notes
