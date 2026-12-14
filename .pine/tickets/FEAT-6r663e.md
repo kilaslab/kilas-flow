@@ -39,7 +39,11 @@ Partly done. A synchronous CSV import exists at `POST /datastores/{id}/rows/impo
 
 - `?upsertOn=<column>` on the existing CSV import: the column must exist, be unique and be in the header (else 422). Rows with an empty key or a key repeated in the file are reported per line and nothing is written. Each row is one `INSERT ... ON CONFLICT` through the unique-column upsert path, so two concurrent runs of one file still make one row per key. Report gains `updated`.
 - SDK: `importDatastoreRows(id, csv, { upsertOn })`.
-- Still open: JSON/NDJSON bodies and an asynchronous status resource for large files; the write loop is still row by row outside one transaction.
+- Still open: JSON/NDJSON bodies and an asynchronous status resource for large files.
+
+## Progress 2026-12-14 (atomic plain import)
+
+- A plain import now writes through `Engine.InsertAll`: one transaction, the row ceiling checked for the whole batch first, a refused row rolls back the rest and the 422 names its file line. Keyed (`upsertOn`) imports still upsert row by row; making those atomic needs a transactional variant of the unique-column upsert path.
 
 # Related Files
 
