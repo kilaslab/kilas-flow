@@ -26,11 +26,27 @@ type UnionToIntersection<U> =
 type DistributeReadOnlyOverUnions<T> = T extends any ? NonReadonly<T> : never;
 
 type Writable<T> = Pick<T, WritableKeys<T>>;
-type NonReadonly<T> = [T] extends [UnionToIntersection<T>] ? {
-  [P in keyof Writable<T>]: T[P] extends object
+type NonReadonly<T> = T extends string | number | boolean | bigint | symbol | null | undefined ? T
+: T extends (...args: never[]) => unknown ? T
+: T extends Blob ? T
+: T extends readonly unknown[] ? (
+  number extends T['length']
+    ? '0' extends keyof T
+      ? { [P in keyof T]: NonReadonly<T[P]> }
+      : T extends readonly [...unknown[], unknown]
+        ? { [P in keyof T]: NonReadonly<T[P]> }
+        : T extends unknown[]
+          ? Array<NonReadonly<T[number]>>
+          : ReadonlyArray<NonReadonly<T[number]>>
+    : { [P in keyof T]: NonReadonly<T[P]> }
+)
+: T extends object ? [T] extends [UnionToIntersection<T>] ? {
+  [P in keyof Writable<T>]: T[P] extends Blob
+    ? T[P]
+    : T[P] extends object
     ? NonReadonly<NonNullable<T[P]>>
     : T[P];
-} : DistributeReadOnlyOverUnions<T>;
+} : DistributeReadOnlyOverUnions<T> : T;
 
 export interface AIAgentCompletedEvent {
   at: string;
@@ -2758,164 +2774,136 @@ export interface WorkflowVersionListResource {
 }
 
 export type ListApiKeysParams = {
-/**
- * Maximum keys to return (default 100)
- * @minimum 1
- * @maximum 500
- */
-limit?: number;
-/**
- * Opaque cursor from the previous page's X-Next-Cursor header
- */
-cursor?: string;
+  /**
+   * Maximum keys to return (default 100)
+   * @minimum 1
+   * @maximum 500
+   */
+  limit?: number;
+  /** Opaque cursor from the previous page's X-Next-Cursor header */
+  cursor?: string;
 };
 
 export type ListCredentialsParams = {
-/**
- * Maximum credentials to return (default 100)
- * @minimum 1
- * @maximum 500
- */
-limit?: number;
-/**
- * Opaque cursor from a previous listing's X-Next-Cursor header
- */
-cursor?: string;
+  /**
+   * Maximum credentials to return (default 100)
+   * @minimum 1
+   * @maximum 500
+   */
+  limit?: number;
+  /** Opaque cursor from a previous listing's X-Next-Cursor header */
+  cursor?: string;
 };
 
 export type DeleteCredentialParams = {
-/**
- * Delete the credential even though workflows attach it. Without it, deleting a credential in use is refused with 409 and the workflows named.
- */
-force?: boolean;
+  /** Delete the credential even though workflows attach it. Without it, deleting a credential in use is refused with 409 and the workflows named. */
+  force?: boolean;
 };
 
 export type ListDatastoresParams = {
-/**
- * Maximum datastores to return (default 100)
- * @minimum 1
- * @maximum 500
- */
-limit?: number;
-/**
- * Opaque cursor from the previous page's X-Next-Cursor header
- */
-cursor?: string;
+  /**
+   * Maximum datastores to return (default 100)
+   * @minimum 1
+   * @maximum 500
+   */
+  limit?: number;
+  /** Opaque cursor from the previous page's X-Next-Cursor header */
+  cursor?: string;
 };
 
 export type ListDatastoreRowsParams = {
-/**
- * Page size; clamped to the store maximum
- */
-limit?: number;
-/**
- * Opaque cursor from a previous page
- */
-cursor?: string;
-/**
- * Any Condition matches any, All Conditions matches all; default Any Condition
- */
-match?: string;
-/**
- * Filter column, repeated; zipped with condition and value by position
- * @nullable
- */
-columnName?: string[] | null;
-/**
- * Filter operator, repeated
- * @nullable
- */
-condition?: string[] | null;
-/**
- * Filter value as JSON, repeated; unquoted text stays a string
- * @nullable
- */
-value?: string[] | null;
-/**
- * Sort key as column or column:asc or column:desc, repeated or comma-separated, at most 5; id ascending breaks ties. NULL sorts first ascending and last descending. A cursor is valid only with the sort that issued it
- * @nullable
- */
-sort?: string[] | null;
-/**
- * Columns to return, repeated or comma-separated, at most 100; id, createdAt and updatedAt are always returned. Absent returns every column
- * @nullable
- */
-select?: string[] | null;
+  /** Page size; clamped to the store maximum */
+  limit?: number;
+  /** Opaque cursor from a previous page */
+  cursor?: string;
+  /** Any Condition matches any, All Conditions matches all; default Any Condition */
+  match?: string;
+  /**
+   * Filter column, repeated; zipped with condition and value by position
+   * @nullable
+   */
+  columnName?: string[] | null;
+  /**
+   * Filter operator, repeated
+   * @nullable
+   */
+  condition?: string[] | null;
+  /**
+   * Filter value as JSON, repeated; unquoted text stays a string
+   * @nullable
+   */
+  value?: string[] | null;
+  /**
+   * Sort key as column or column:asc or column:desc, repeated or comma-separated, at most 5; id ascending breaks ties. NULL sorts first ascending and last descending. A cursor is valid only with the sort that issued it
+   * @nullable
+   */
+  sort?: string[] | null;
+  /**
+   * Columns to return, repeated or comma-separated, at most 100; id, createdAt and updatedAt are always returned. Absent returns every column
+   * @nullable
+   */
+  select?: string[] | null;
 };
 
 export type InsertDatastoreRow201 = {[key: string]: unknown};
 
 export type CountDatastoreRowsParams = {
-/**
- * Any Condition matches any, All Conditions matches all; default Any Condition
- */
-match?: string;
-/**
- * Filter column, repeated; zipped with condition and value by position
- * @nullable
- */
-columnName?: string[] | null;
-/**
- * Filter operator, repeated
- * @nullable
- */
-condition?: string[] | null;
-/**
- * Filter value as JSON, repeated; unquoted text stays a string
- * @nullable
- */
-value?: string[] | null;
+  /** Any Condition matches any, All Conditions matches all; default Any Condition */
+  match?: string;
+  /**
+   * Filter column, repeated; zipped with condition and value by position
+   * @nullable
+   */
+  columnName?: string[] | null;
+  /**
+   * Filter operator, repeated
+   * @nullable
+   */
+  condition?: string[] | null;
+  /**
+   * Filter value as JSON, repeated; unquoted text stays a string
+   * @nullable
+   */
+  value?: string[] | null;
 };
 
 export type ExportDatastoreRowsParams = {
-/**
- * Include the id, createdAt and updatedAt columns
- */
-includeSystemColumns?: boolean;
+  /** Include the id, createdAt and updatedAt columns */
+  includeSystemColumns?: boolean;
 };
 
 export type GetDatastoreRow200 = {[key: string]: unknown};
 
 export type ListExecutionsParams = {
-/**
- * Only list executions of this workflow
- */
-workflowId?: string;
-/**
- * Only list executions in these statuses
- * @nullable
- */
-status?: string[] | null;
-/**
- * Only list executions started by this trigger
- */
-trigger?: string;
-/**
- * Only list executions that started at or after this RFC 3339 time
- */
-startedAfter?: string;
-/**
- * Only list executions that started before this RFC 3339 time
- */
-startedBefore?: string;
-/**
- * Maximum executions to return (default 25)
- * @minimum 1
- * @maximum 100
- */
-limit?: number;
-/**
- * Opaque cursor from a previous listing's nextCursor
- */
-cursor?: string;
+  /** Only list executions of this workflow */
+  workflowId?: string;
+  /**
+   * Only list executions in these statuses
+   * @nullable
+   */
+  status?: string[] | null;
+  /** Only list executions started by this trigger */
+  trigger?: string;
+  /** Only list executions that started at or after this RFC 3339 time */
+  startedAfter?: string;
+  /** Only list executions that started before this RFC 3339 time */
+  startedBefore?: string;
+  /**
+   * Maximum executions to return (default 25)
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+  /** Opaque cursor from a previous listing's nextCursor */
+  cursor?: string;
 };
 
 export type StreamExecutionEventsParams = {
-/**
- * Resume after this event ID when a header cannot be set
- * @minimum 0
- */
-from?: number;
+  /**
+   * Resume after this event ID when a header cannot be set
+   * @minimum 0
+   */
+  from?: number;
 };
 
 export type StreamExecutionEvents200Item = {
@@ -3089,14 +3077,10 @@ export type StreamExecutionEvents200Item = {
 };
 
 export type GetNodeIconParams = {
-/**
- * Node type version. Omit for the registered default.
- */
-version?: string;
-/**
- * Which variant to serve. A node shipping one variant serves it for both.
- */
-theme?: GetNodeIconTheme;
+  /** Node type version. Omit for the registered default. */
+  version?: string;
+  /** Which variant to serve. A node shipping one variant serves it for both. */
+  theme?: GetNodeIconTheme;
 };
 
 export type GetNodeIconTheme = typeof GetNodeIconTheme[keyof typeof GetNodeIconTheme];
@@ -3108,16 +3092,14 @@ export const GetNodeIconTheme = {
 } as const;
 
 export type ListNotificationDeliveriesParams = {
-/**
- * Only events in this state
- */
-status?: ListNotificationDeliveriesStatus;
-/**
- * Maximum events to return (default 50)
- * @minimum 1
- * @maximum 200
- */
-limit?: number;
+  /** Only events in this state */
+  status?: ListNotificationDeliveriesStatus;
+  /**
+   * Maximum events to return (default 50)
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
 };
 
 export type ListNotificationDeliveriesStatus = typeof ListNotificationDeliveriesStatus[keyof typeof ListNotificationDeliveriesStatus];
@@ -3130,33 +3112,27 @@ export const ListNotificationDeliveriesStatus = {
 } as const;
 
 export type ListSchedulesParams = {
-/**
- * Maximum schedules to return (default 100)
- * @minimum 1
- * @maximum 500
- */
-limit?: number;
-/**
- * Opaque cursor from the previous page's X-Next-Cursor header
- */
-cursor?: string;
+  /**
+   * Maximum schedules to return (default 100)
+   * @minimum 1
+   * @maximum 500
+   */
+  limit?: number;
+  /** Opaque cursor from the previous page's X-Next-Cursor header */
+  cursor?: string;
 };
 
 export type PreviewScheduleParams = {
-/**
- * Cron expression to read, as create-schedule takes it: five fields, or six with a leading seconds field, optionally after a TZ=Area/City prefix
- */
-cron: string;
-/**
- * Language of the description
- */
-locale?: PreviewScheduleLocale;
-/**
- * How many upcoming fire times to return
- * @minimum 1
- * @maximum 10
- */
-count?: number;
+  /** Cron expression to read, as create-schedule takes it: five fields, or six with a leading seconds field, optionally after a TZ=Area/City prefix */
+  cron: string;
+  /** Language of the description */
+  locale?: PreviewScheduleLocale;
+  /**
+   * How many upcoming fire times to return
+   * @minimum 1
+   * @maximum 10
+   */
+  count?: number;
 };
 
 export type PreviewScheduleLocale = typeof PreviewScheduleLocale[keyof typeof PreviewScheduleLocale];
@@ -3168,18 +3144,12 @@ export const PreviewScheduleLocale = {
 } as const;
 
 export type GetTenantUsageParams = {
-/**
- * First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month.
- */
-from?: string;
-/**
- * Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from.
- */
-to?: string;
-/**
- * Group by UTC day, by UTC month, or into one total
- */
-granularity?: GetTenantUsageGranularity;
+  /** First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month. */
+  from?: string;
+  /** Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from. */
+  to?: string;
+  /** Group by UTC day, by UTC month, or into one total */
+  granularity?: GetTenantUsageGranularity;
 };
 
 export type GetTenantUsageGranularity = typeof GetTenantUsageGranularity[keyof typeof GetTenantUsageGranularity];
@@ -3192,18 +3162,12 @@ export const GetTenantUsageGranularity = {
 } as const;
 
 export type GetUsageParams = {
-/**
- * First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month.
- */
-from?: string;
-/**
- * Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from.
- */
-to?: string;
-/**
- * Group by UTC day, by UTC month, or into one total
- */
-granularity?: GetUsageGranularity;
+  /** First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month. */
+  from?: string;
+  /** Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from. */
+  to?: string;
+  /** Group by UTC day, by UTC month, or into one total */
+  granularity?: GetUsageGranularity;
 };
 
 export type GetUsageGranularity = typeof GetUsageGranularity[keyof typeof GetUsageGranularity];
@@ -3216,54 +3180,46 @@ export const GetUsageGranularity = {
 } as const;
 
 export type ListWorkflowsParams = {
-/**
- * Maximum workflows to return (default 100)
- * @minimum 1
- * @maximum 500
- */
-limit?: number;
-/**
- * Opaque cursor from the previous page's X-Next-Cursor header
- */
-cursor?: string;
-/**
- * Keep only workflows whose latest revision carries this tag; case is ignored
- * @maxLength 255
- */
-tag?: string;
-/**
- * Keep only workflows whose host metadata matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.
- * @maxItems 32
- * @nullable
- */
-metadata?: string[] | null;
+  /**
+   * Maximum workflows to return (default 100)
+   * @minimum 1
+   * @maximum 500
+   */
+  limit?: number;
+  /** Opaque cursor from the previous page's X-Next-Cursor header */
+  cursor?: string;
+  /**
+   * Keep only workflows whose latest revision carries this tag; case is ignored
+   * @maxLength 255
+   */
+  tag?: string;
+  /**
+   * Keep only workflows whose host metadata matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.
+   * @maxItems 32
+   * @nullable
+   */
+  metadata?: string[] | null;
 };
 
 export type WorkflowDiagnosticsParams = {
-/**
- * Revision to read; defaults to the newest
- */
-versionId?: string;
+  /** Revision to read; defaults to the newest */
+  versionId?: string;
 };
 
 export type ExportWorkflowParams = {
-/**
- * Only "n8n" is supported
- */
-format?: string;
+  /** Only "n8n" is supported */
+  format?: string;
 };
 
 export type ListWorkflowVersionsParams = {
-/**
- * Maximum revisions to return (default 25)
- * @minimum 1
- * @maximum 100
- */
-limit?: number;
-/**
- * Opaque cursor from a previous listing's nextCursor
- */
-cursor?: string;
+  /**
+   * Maximum revisions to return (default 25)
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+  /** Opaque cursor from a previous listing's nextCursor */
+  cursor?: string;
 };
 
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
@@ -3272,6 +3228,429 @@ export type HTTPStatusCode3xx = 300 | 301 | 302 | 303 | 304 | 305 | 307 | 308;
 export type HTTPStatusCode4xx = 400 | 401 | 402 | 403 | 404 | 405 | 406 | 407 | 408 | 409 | 410 | 411 | 412 | 413 | 414 | 415 | 416 | 417 | 418 | 419 | 420 | 421 | 422 | 423 | 424 | 426 | 428 | 429 | 431 | 451;
 export type HTTPStatusCode5xx = 500 | 501 | 502 | 503 | 504 | 505 | 507 | 511;
 export type HTTPStatusCodes = HTTPStatusCode1xx | HTTPStatusCode2xx | HTTPStatusCode3xx | HTTPStatusCode4xx | HTTPStatusCode5xx;
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
+const createEventStream = <T>(
+  initialResponse: Response,
+  fetchFn: (url: string, init?: RequestInit) => Promise<Response>,
+  url: string,
+  init: RequestInit,
+  sseOptions?: {
+    retryDelay?: number | undefined;
+    maxRetryDelay?: number | undefined;
+    reconnect?: boolean | undefined;
+  },
+  reviver?: (key: string, value: unknown) => unknown,
+  isNoContentStatus?: (status: number) => boolean,
+  parseModes:
+    | 'json'
+    | 'text'
+    | 'auto'
+    | Partial<Record<string, 'json' | 'text' | 'auto'>> = 'json',
+  transformEvent?: (data: T) => T,
+): AsyncIterable<T> => ({
+  async *[Symbol.asyncIterator]() {
+    const g = globalThis as unknown as {
+      TextDecoder: new () => {
+        decode(input?: Uint8Array, options?: { stream?: boolean }): string;
+      };
+      TextEncoder: new () => {
+        encode(input?: string): Uint8Array;
+      };
+      setTimeout: (cb: () => void, ms: number) => unknown;
+      clearTimeout: (id: unknown) => void;
+    };
+    const MAX_SSE_BUFFER_SIZE = 16 * 1024 * 1024;
+    const signal =
+      (
+        init as {
+          signal?: {
+            readonly aborted: boolean;
+            addEventListener(
+              type: 'abort',
+              listener: () => void,
+              options?: { once?: boolean },
+            ): void;
+            removeEventListener(type: 'abort', listener: () => void): void;
+          } | null;
+        }
+      ).signal ?? undefined;
+    const initialStatus = initialResponse.status;
+    const statusKey = String(initialStatus);
+    const parseMode =
+      typeof parseModes === 'string'
+        ? parseModes
+        : (parseModes[statusKey] ??
+          parseModes[`${statusKey.charAt(0)}XX`] ??
+          'auto');
+    const method = (init.method ?? 'GET').toUpperCase();
+    // A stream body is consumed by the first request and cannot be resent.
+    const hasStreamBody =
+      typeof (init.body as { getReader?: unknown } | null | undefined)
+        ?.getReader === 'function';
+    const canReconnect =
+      !hasStreamBody &&
+      (sseOptions?.reconnect ?? (method !== 'POST' && method !== 'PATCH'));
+    // Timers treat delays above 2^31 - 1 ms as 1 ms.
+    const maxDelay = Math.min(
+      2147483647,
+      Math.max(0, sseOptions?.maxRetryDelay ?? 30000),
+    );
+    let baseDelay = Math.max(0, sseOptions?.retryDelay ?? 3000);
+    let currentDelay = Math.min(baseDelay, maxDelay);
+    let lastEventId = '';
+    let lastEventIdBuffer = '';
+    let hasServerEventId = false;
+    let hasServerEventIdBuffer = false;
+    let res: Response | undefined = initialResponse;
+    let isInitial = true;
+
+    const cancelBody = (response: Response) => {
+      const body = (
+        response as { body?: { cancel?(): Promise<unknown> } | null }
+      ).body;
+      void body?.cancel?.().catch(() => {});
+    };
+
+    if (signal?.aborted) {
+      cancelBody(res);
+      return;
+    }
+
+    const waitDelay = (ms: number) =>
+      new Promise<boolean>((resolve) => {
+        if (signal?.aborted) {
+          resolve(false);
+          return;
+        }
+        const onAbort = () => {
+          g.clearTimeout(timer);
+          resolve(false);
+        };
+        const timer = g.setTimeout(() => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve(true);
+        }, ms);
+        signal?.addEventListener('abort', onAbort, { once: true });
+      });
+
+    const mergeLastEventId = (
+      headers: RequestInit['headers'],
+      id: string,
+    ): NonNullable<RequestInit['headers']> => {
+      const entries: [string, string][] = [];
+      if (headers) {
+        const raw =
+          headers instanceof Headers
+            ? headers.entries()
+            : Symbol.iterator in headers
+              ? Array.from(
+                  headers as Iterable<Iterable<string>>,
+                  (entry) => Array.from(entry) as [string, string],
+                )
+              : Object.entries(headers as Record<string, string>);
+        for (const [k, v] of raw) {
+          if (k.toLowerCase() !== 'last-event-id') entries.push([k, v]);
+        }
+      }
+      if (id) {
+        const encodedId = Array.from(
+          new g.TextEncoder().encode(id),
+          (byte) => String.fromCharCode(byte),
+        ).join('');
+        entries.push(['Last-Event-ID', encodedId]);
+      }
+      return Object.fromEntries(entries) as NonNullable<RequestInit['headers']>;
+    };
+
+    while (!signal?.aborted) {
+      if (!res) {
+        if (!canReconnect) return;
+        const shouldContinue = await waitDelay(currentDelay);
+        if (!shouldContinue || signal?.aborted) return;
+        const reconnectInit: RequestInit =
+          lastEventId || hasServerEventId
+            ? { ...init, headers: mergeLastEventId(init.headers, lastEventId) }
+            : init;
+        try {
+          res = await fetchFn(url, reconnectInit);
+        } catch (err) {
+          if (signal?.aborted) return;
+          if (
+            (err as { orvalSseFatal?: unknown } | null)?.orvalSseFatal === true
+          ) {
+            throw err;
+          }
+          currentDelay = Math.min(currentDelay * 2, maxDelay);
+          continue;
+        }
+      }
+
+      const wasInitial = isInitial;
+      isInitial = false;
+      if (res.status === 204 || isNoContentStatus?.(res.status)) {
+        cancelBody(res);
+        return;
+      }
+      if (!res.ok) {
+        const status = res.status;
+        cancelBody(res);
+        res = undefined;
+        if (
+          wasInitial ||
+          (status >= 400 && status < 500 && status !== 408 && status !== 429)
+        ) {
+          return;
+        }
+        currentDelay = Math.min(currentDelay * 2, maxDelay);
+        continue;
+      }
+      if (!wasInitial && res.status !== initialStatus) {
+        cancelBody(res);
+        return;
+      }
+
+      const mediaType =
+        res.headers
+          .get('content-type')
+          ?.split(';', 1)[0]
+          ?.trim()
+          .toLowerCase() ?? '';
+      if (mediaType !== 'text/event-stream') {
+        cancelBody(res);
+        return;
+      }
+
+      const body = (
+        res as {
+          body?: {
+            getReader(): {
+              read(): Promise<{ done: boolean; value?: Uint8Array }>;
+              cancel(): Promise<unknown>;
+              releaseLock(): void;
+            };
+          } | null;
+        }
+      ).body;
+      res = undefined;
+      if (!body) {
+        if (!wasInitial) currentDelay = Math.min(currentDelay * 2, maxDelay);
+        continue;
+      }
+
+      lastEventIdBuffer = lastEventId;
+      hasServerEventIdBuffer = hasServerEventId;
+      const reader = body.getReader();
+      const decoder = new g.TextDecoder();
+      let lineParts: string[] = [];
+      let lineLength = 0;
+      let isFirstChunk = true;
+      let skipLeadingLf = false;
+      let dataLines: string[] = [];
+      let dataLength = 0;
+      let eventType = '';
+      let receivedEvent = false;
+      let receivedRetry = false;
+      let streamDone = false;
+      let isFatal = false;
+
+      const onAbortRead = () => {
+        void reader.cancel().catch(() => {});
+      };
+      signal?.addEventListener('abort', onAbortRead, { once: true });
+
+      const dispatchEvent = (): { data: string; event: string } | undefined => {
+        if (hasServerEventIdBuffer) {
+          lastEventId = lastEventIdBuffer;
+          hasServerEventId = true;
+        }
+        const type = eventType || 'message';
+        eventType = '';
+        if (dataLines.length === 0) return undefined;
+        const data = dataLines.join('\n');
+        dataLines = [];
+        dataLength = 0;
+        if (data === '' && parseMode === 'json') return undefined;
+        return { data, event: type };
+      };
+
+      const processLine = (
+        line: string,
+      ): { data: string; event: string } | undefined => {
+        if (line === '') return dispatchEvent();
+        if (line.startsWith(':')) return undefined;
+        const colonIdx = line.indexOf(':');
+        const field = colonIdx === -1 ? line : line.slice(0, colonIdx);
+        let value = colonIdx === -1 ? '' : line.slice(colonIdx + 1);
+        if (value.startsWith(' ')) value = value.slice(1);
+        if (field === 'data') {
+          dataLength += (dataLines.length > 0 ? 1 : 0) + value.length;
+          if (dataLength > MAX_SSE_BUFFER_SIZE) {
+            isFatal = true;
+            throw new globalThis.Error('SSE event data buffer limit exceeded');
+          }
+          dataLines.push(value);
+        } else if (field === 'event') {
+          eventType = value;
+        } else if (field === 'id') {
+          if (!value.includes('\0')) {
+            lastEventIdBuffer = value;
+            hasServerEventIdBuffer = true;
+          }
+        } else if (field === 'retry') {
+          if (/^\d+$/.test(value)) {
+            baseDelay = Number(value);
+            currentDelay = Math.min(baseDelay, maxDelay);
+            receivedRetry = true;
+          }
+        }
+        return undefined;
+      };
+
+      try {
+        while (!signal?.aborted) {
+          const { done, value } = await reader.read();
+          if (signal?.aborted) return;
+          if (done) {
+            streamDone = true;
+            break;
+          }
+          let text = decoder.decode(value, { stream: true });
+          if (text.length === 0) continue;
+          if (isFirstChunk) {
+            isFirstChunk = false;
+            if (text.startsWith('\uFEFF')) text = text.slice(1);
+            if (text.length === 0) continue;
+          }
+          let start = 0;
+          if (skipLeadingLf) {
+            skipLeadingLf = false;
+            if (text.charCodeAt(0) === 10) start = 1;
+          }
+          for (let i = start; i < text.length; i++) {
+            const code = text.charCodeAt(i);
+            if (code === 13 || code === 10) {
+              if (lineLength + (i - start) > MAX_SSE_BUFFER_SIZE) {
+                isFatal = true;
+                throw new globalThis.Error('SSE line buffer limit exceeded');
+              }
+              if (i > start) lineParts.push(text.slice(start, i));
+              const line =
+                lineParts.length === 0
+                  ? ''
+                  : lineParts.length === 1
+                    ? (lineParts[0] ?? '')
+                    : lineParts.join('');
+              lineParts = [];
+              lineLength = 0;
+              if (code === 13) {
+                if (i + 1 < text.length) {
+                  if (text.charCodeAt(i + 1) === 10) i++;
+                } else {
+                  skipLeadingLf = true;
+                }
+              }
+              start = i + 1;
+              const event = processLine(line);
+              if (event) {
+                receivedEvent = true;
+                currentDelay = Math.min(baseDelay, maxDelay);
+                let parsed: T;
+                if (parseMode === 'text') {
+                  parsed = event.data as T;
+                } else {
+                  // The reviver only runs once the text is valid JSON, so
+                  // an error after it was called is fatal even in auto mode.
+                  let reviverCalled = false;
+                  try {
+                    parsed = JSON.parse(
+                      event.data,
+                      reviver
+                        ? function (this: unknown, key: string, value: unknown) {
+                            reviverCalled = true;
+                            return reviver.call(this, key, value);
+                          }
+                        : undefined,
+                    ) as T;
+                  } catch (err) {
+                    if (parseMode === 'auto' && !reviverCalled) {
+                      parsed = event.data as T;
+                    } else {
+                      isFatal = true;
+                      throw err;
+                    }
+                  }
+                }
+                if (transformEvent) {
+                  try {
+                    parsed = transformEvent(parsed);
+                  } catch (err) {
+                    isFatal = true;
+                    throw err;
+                  }
+                }
+                yield parsed;
+                if (signal?.aborted) return;
+              }
+            }
+          }
+          if (start < text.length) {
+            lineLength += text.length - start;
+            if (lineLength > MAX_SSE_BUFFER_SIZE) {
+              isFatal = true;
+              throw new globalThis.Error('SSE line buffer limit exceeded');
+            }
+            lineParts.push(start === 0 ? text : text.slice(start));
+          }
+        }
+      } catch (err) {
+        if (isFatal) throw err;
+        if (signal?.aborted) return;
+        if (!canReconnect) throw err;
+      } finally {
+        signal?.removeEventListener('abort', onAbortRead);
+        if (!streamDone) {
+          try {
+            await reader.cancel();
+          } catch {
+            // ignore cancel errors
+          }
+        }
+        reader.releaseLock();
+      }
+
+      if (signal?.aborted) return;
+      if (!wasInitial && !receivedEvent && !receivedRetry) {
+        currentDelay = Math.min(currentDelay * 2, maxDelay);
+      }
+    }
+  },
+});
+
+const jsonRequestOptions = <Method extends string>(method: Method, body: unknown, headers: globalThis.Parameters<typeof getHeaders>[number]) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+});
 
 export type listApiKeysResponse200 = {
   data: ListAPIKeysOutputBody
@@ -3364,18 +3743,10 @@ export const getCreateApiKeyUrl = () => {
  */
 export const createApiKey = async (createAPIKeyInputBody: NonReadonly<CreateAPIKeyInputBody>, options?: RequestInit): Promise<createApiKeyResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getCreateApiKeyUrl(),
+  const res = await fetch(getCreateApiKeyUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(createAPIKeyInputBody)
+    ...jsonRequestOptions('POST', createAPIKeyInputBody, options?.headers)
   }
 )
 
@@ -3472,18 +3843,10 @@ export const getLoginUrl = () => {
  */
 export const login = async (loginInputBody: NonReadonly<LoginInputBody>, options?: RequestInit): Promise<loginResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getLoginUrl(),
+  const res = await fetch(getLoginUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(loginInputBody)
+    ...jsonRequestOptions('POST', loginInputBody, options?.headers)
   }
 )
 
@@ -3683,18 +4046,10 @@ export const getTestCredentialPayloadUrl = (type: string,) => {
 export const testCredentialPayload = async (type: string,
     testPayloadBody: NonReadonly<TestPayloadBody>, options?: RequestInit): Promise<testCredentialPayloadResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getTestCredentialPayloadUrl(type),
+  const res = await fetch(getTestCredentialPayloadUrl(type),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(testPayloadBody)
+    ...jsonRequestOptions('POST', testPayloadBody, options?.headers)
   }
 )
 
@@ -3798,18 +4153,10 @@ export const getCreateCredentialUrl = () => {
  */
 export const createCredential = async (credentialBody: NonReadonly<CredentialBody>, options?: RequestInit): Promise<createCredentialResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getCreateCredentialUrl(),
+  const res = await fetch(getCreateCredentialUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(credentialBody)
+    ...jsonRequestOptions('POST', credentialBody, options?.headers)
   }
 )
 
@@ -3967,18 +4314,10 @@ export const getUpdateCredentialUrl = (id: string,) => {
 export const updateCredential = async (id: string,
     credentialBody: NonReadonly<CredentialBody>, options?: RequestInit): Promise<updateCredentialResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getUpdateCredentialUrl(id),
+  const res = await fetch(getUpdateCredentialUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(credentialBody)
+    ...jsonRequestOptions('PUT', credentialBody, options?.headers)
   }
 )
 
@@ -4184,18 +4523,10 @@ export const getCreateDatastoreUrl = () => {
  */
 export const createDatastore = async (createDatastoreInputBody: NonReadonly<CreateDatastoreInputBody>, options?: RequestInit): Promise<createDatastoreResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getCreateDatastoreUrl(),
+  const res = await fetch(getCreateDatastoreUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(createDatastoreInputBody)
+    ...jsonRequestOptions('POST', createDatastoreInputBody, options?.headers)
   }
 )
 
@@ -4344,18 +4675,10 @@ export const getRenameDatastoreUrl = (id: string,) => {
 export const renameDatastore = async (id: string,
     renameDatastoreInputBody: NonReadonly<RenameDatastoreInputBody>, options?: RequestInit): Promise<renameDatastoreResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getRenameDatastoreUrl(id),
+  const res = await fetch(getRenameDatastoreUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(renameDatastoreInputBody)
+    ...jsonRequestOptions('PUT', renameDatastoreInputBody, options?.headers)
   }
 )
 
@@ -4453,18 +4776,10 @@ export const getAddDatastoreColumnUrl = (id: string,) => {
 export const addDatastoreColumn = async (id: string,
     datastoreColumnInput: NonReadonly<DatastoreColumnInput>, options?: RequestInit): Promise<addDatastoreColumnResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getAddDatastoreColumnUrl(id),
+  const res = await fetch(getAddDatastoreColumnUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(datastoreColumnInput)
+    ...jsonRequestOptions('POST', datastoreColumnInput, options?.headers)
   }
 )
 
@@ -4566,18 +4881,10 @@ export const renameDatastoreColumn = async (id: string,
     name: string,
     renameDatastoreColumnInputBody: NonReadonly<RenameDatastoreColumnInputBody>, options?: RequestInit): Promise<renameDatastoreColumnResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getRenameDatastoreColumnUrl(id,name),
+  const res = await fetch(getRenameDatastoreColumnUrl(id,name),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(renameDatastoreColumnInputBody)
+    ...jsonRequestOptions('PUT', renameDatastoreColumnInputBody, options?.headers)
   }
 )
 
@@ -4624,18 +4931,10 @@ export const getDeleteDatastoreRowsUrl = (id: string,) => {
 export const deleteDatastoreRows = async (id: string,
     deleteRowsInputBody: NonReadonly<DeleteRowsInputBody>, options?: RequestInit): Promise<deleteDatastoreRowsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getDeleteDatastoreRowsUrl(id),
+  const res = await fetch(getDeleteDatastoreRowsUrl(id),
   {
     ...options,
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(deleteRowsInputBody)
+    ...jsonRequestOptions('DELETE', deleteRowsInputBody, options?.headers)
   }
 )
 
@@ -4742,18 +5041,10 @@ export const getInsertDatastoreRowUrl = (id: string,) => {
 export const insertDatastoreRow = async (id: string,
     insertRowInputBody: NonReadonly<InsertRowInputBody>, options?: RequestInit): Promise<insertDatastoreRowResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getInsertDatastoreRowUrl(id),
+  const res = await fetch(getInsertDatastoreRowUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(insertRowInputBody)
+    ...jsonRequestOptions('POST', insertRowInputBody, options?.headers)
   }
 )
 
@@ -4800,18 +5091,10 @@ export const getUpdateDatastoreRowsUrl = (id: string,) => {
 export const updateDatastoreRows = async (id: string,
     updateRowsInputBody: NonReadonly<UpdateRowsInputBody>, options?: RequestInit): Promise<updateDatastoreRowsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getUpdateDatastoreRowsUrl(id),
+  const res = await fetch(getUpdateDatastoreRowsUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateRowsInputBody)
+    ...jsonRequestOptions('PUT', updateRowsInputBody, options?.headers)
   }
 )
 
@@ -4977,17 +5260,11 @@ export const getImportDatastoreRowsUrl = (id: string,) => {
 export const importDatastoreRows = async (id: string,
     importDatastoreRowsBody: Blob, options?: RequestInit): Promise<importDatastoreRowsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getImportDatastoreRowsUrl(id),
+  const res = await fetch(getImportDatastoreRowsUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'text/csv', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'text/csv' }, options?.headers),
     body: importDatastoreRowsBody
   }
 )
@@ -5035,18 +5312,10 @@ export const getIncrementDatastoreRowsUrl = (id: string,) => {
 export const incrementDatastoreRows = async (id: string,
     incrementRowsInputBody: NonReadonly<IncrementRowsInputBody>, options?: RequestInit): Promise<incrementDatastoreRowsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getIncrementDatastoreRowsUrl(id),
+  const res = await fetch(getIncrementDatastoreRowsUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(incrementRowsInputBody)
+    ...jsonRequestOptions('POST', incrementRowsInputBody, options?.headers)
   }
 )
 
@@ -5093,18 +5362,10 @@ export const getUpsertDatastoreRowUrl = (id: string,) => {
 export const upsertDatastoreRow = async (id: string,
     upsertRowInputBody: NonReadonly<UpsertRowInputBody>, options?: RequestInit): Promise<upsertDatastoreRowResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getUpsertDatastoreRowUrl(id),
+  const res = await fetch(getUpsertDatastoreRowUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(upsertRowInputBody)
+    ...jsonRequestOptions('POST', upsertRowInputBody, options?.headers)
   }
 )
 
@@ -5203,18 +5464,10 @@ export const getCreateEmbedSessionUrl = () => {
  */
 export const createEmbedSession = async (embedSessionBody: NonReadonly<EmbedSessionBody>, options?: RequestInit): Promise<createEmbedSessionResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getCreateEmbedSessionUrl(),
+  const res = await fetch(getCreateEmbedSessionUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(embedSessionBody)
+    ...jsonRequestOptions('POST', embedSessionBody, options?.headers)
   }
 )
 
@@ -5260,18 +5513,10 @@ export const getPublishEventUrl = () => {
  */
 export const publishEvent = async (publishEventInputBody: NonReadonly<PublishEventInputBody>, options?: RequestInit): Promise<publishEventResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getPublishEventUrl(),
+  const res = await fetch(getPublishEventUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(publishEventInputBody)
+    ...jsonRequestOptions('POST', publishEventInputBody, options?.headers)
   }
 )
 
@@ -5580,18 +5825,10 @@ export const getEvalExpressionUrl = (id: string,) => {
 export const evalExpression = async (id: string,
     evalExpressionInputBody: NonReadonly<EvalExpressionInputBody>, options?: RequestInit): Promise<evalExpressionResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getEvalExpressionUrl(id),
+  const res = await fetch(getEvalExpressionUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(evalExpressionInputBody)
+    ...jsonRequestOptions('POST', evalExpressionInputBody, options?.headers)
   }
 )
 
@@ -5605,7 +5842,7 @@ const res = await fetch(getEvalExpressionUrl(id),
 
 
 export type streamExecutionEventsResponse200 = {
-  data: StreamExecutionEvents200Item[]
+  stream: AsyncIterable<StreamExecutionEvents200Item[]>
   status: 200
 }
 
@@ -5644,22 +5881,37 @@ export const getStreamExecutionEventsUrl = (id: string,
  * @summary Stream execution events
  */
 export const streamExecutionEvents = async (id: string,
-    params?: StreamExecutionEventsParams, options?: RequestInit): Promise<streamExecutionEventsResponse> => {
+    params?: StreamExecutionEventsParams, options?: RequestInit & { retryDelay?: number; maxRetryDelay?: number; reconnect?: boolean }): Promise<streamExecutionEventsResponse> => {
 
-  const res = await fetch(getStreamExecutionEventsUrl(id,params),
-  {
-    ...options,
-    method: 'GET'
+  const { retryDelay: _sseRetryDelay, maxRetryDelay: _sseMaxRetryDelay, reconnect: _sseReconnect, ..._sseFetchOptions } = options ?? {};
+  const _sseUrl = getStreamExecutionEventsUrl(id,params);
+  const requestInit: globalThis.RequestInit = {
+    ..._sseFetchOptions,
+    method: 'GET',
+    headers: getHeaders({ Accept: 'text/event-stream' }, _sseFetchOptions?.headers)
 
-
+  };
+  const res = await fetch(_sseUrl, requestInit);
+  if (!res.ok) {
+    const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
+    const errorMediaType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+    const isJsonError = errorMediaType === 'application/json' || errorMediaType.endsWith('+json') || errorMediaType === 'application/x-ndjson' || errorMediaType === 'application/nd-json';
+    let errorData: unknown = {};
+    if (errorBody) {
+      if (isJsonError) {
+        try {
+          errorData = JSON.parse(errorBody);
+        } catch {
+          errorData = errorBody;
+        }
+      } else {
+        errorData = errorBody;
+      }
+    }
+    return { data: errorData, status: res.status, headers: res.headers } as streamExecutionEventsResponse;
   }
-)
-
-  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: streamExecutionEventsResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  return { data, status: res.status, headers: res.headers } as streamExecutionEventsResponse
+  const _sseStream = createEventStream<StreamExecutionEvents200Item[]>(res, fetch, _sseUrl, requestInit, { retryDelay: _sseRetryDelay, maxRetryDelay: _sseMaxRetryDelay, reconnect: _sseReconnect });
+  return { status: res.status, stream: _sseStream, headers: res.headers } as streamExecutionEventsResponse;
 }
 
 
@@ -5698,18 +5950,10 @@ export const getRetryExecutionUrl = (id: string,) => {
 export const retryExecution = async (id: string,
     retryExecutionInputBody?: NonReadonly<RetryExecutionInputBody>, options?: RequestInit): Promise<retryExecutionResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getRetryExecutionUrl(id),
+  const res = await fetch(getRetryExecutionUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(retryExecutionInputBody)
+    ...jsonRequestOptions('POST', retryExecutionInputBody, options?.headers)
   }
 )
 
@@ -5969,18 +6213,10 @@ export const getLoadNodePropertyOptionsUrl = (type: string,) => {
 export const loadNodePropertyOptions = async (type: string,
     loadOptionsInputBody: NonReadonly<LoadOptionsInputBody>, options?: RequestInit): Promise<loadNodePropertyOptionsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getLoadNodePropertyOptionsUrl(type),
+  const res = await fetch(getLoadNodePropertyOptionsUrl(type),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(loadOptionsInputBody)
+    ...jsonRequestOptions('POST', loadOptionsInputBody, options?.headers)
   }
 )
 
@@ -6027,18 +6263,10 @@ export const getLoadNodePropertySchemaUrl = (type: string,) => {
 export const loadNodePropertySchema = async (type: string,
     loadOptionsInputBody: NonReadonly<LoadOptionsInputBody>, options?: RequestInit): Promise<loadNodePropertySchemaResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getLoadNodePropertySchemaUrl(type),
+  const res = await fetch(getLoadNodePropertySchemaUrl(type),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(loadOptionsInputBody)
+    ...jsonRequestOptions('POST', loadOptionsInputBody, options?.headers)
   }
 )
 
@@ -6307,18 +6535,10 @@ export const getCreateScheduleUrl = () => {
  */
 export const createSchedule = async (scheduleBody: NonReadonly<ScheduleBody>, options?: RequestInit): Promise<createScheduleResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getCreateScheduleUrl(),
+  const res = await fetch(getCreateScheduleUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(scheduleBody)
+    ...jsonRequestOptions('POST', scheduleBody, options?.headers)
   }
 )
 
@@ -6525,18 +6745,10 @@ export const getUpdateScheduleUrl = (id: string,) => {
 export const updateSchedule = async (id: string,
     scheduleBody: NonReadonly<ScheduleBody>, options?: RequestInit): Promise<updateScheduleResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getUpdateScheduleUrl(id),
+  const res = await fetch(getUpdateScheduleUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(scheduleBody)
+    ...jsonRequestOptions('PUT', scheduleBody, options?.headers)
   }
 )
 
@@ -6582,18 +6794,10 @@ export const getCreateStreamTicketUrl = () => {
  */
 export const createStreamTicket = async (createStreamTicketInputBody: NonReadonly<CreateStreamTicketInputBody>, options?: RequestInit): Promise<createStreamTicketResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getCreateStreamTicketUrl(),
+  const res = await fetch(getCreateStreamTicketUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(createStreamTicketInputBody)
+    ...jsonRequestOptions('POST', createStreamTicketInputBody, options?.headers)
   }
 )
 
@@ -6690,18 +6894,10 @@ export const getCreateTenantUrl = () => {
  */
 export const createTenant = async (createTenantInputBody: NonReadonly<CreateTenantInputBody>, options?: RequestInit): Promise<createTenantResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getCreateTenantUrl(),
+  const res = await fetch(getCreateTenantUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(createTenantInputBody)
+    ...jsonRequestOptions('POST', createTenantInputBody, options?.headers)
   }
 )
 
@@ -6850,18 +7046,10 @@ export const getUpdateTenantUrl = (id: string,) => {
 export const updateTenant = async (id: string,
     updateTenantInputBody: NonReadonly<UpdateTenantInputBody>, options?: RequestInit): Promise<updateTenantResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getUpdateTenantUrl(id),
+  const res = await fetch(getUpdateTenantUrl(id),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateTenantInputBody)
+    ...jsonRequestOptions('PATCH', updateTenantInputBody, options?.headers)
   }
 )
 
@@ -6908,18 +7096,10 @@ export const getCreateTenantApiKeyUrl = (id: string,) => {
 export const createTenantApiKey = async (id: string,
     createTenantAPIKeyInputBody: NonReadonly<CreateTenantAPIKeyInputBody>, options?: RequestInit): Promise<createTenantApiKeyResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getCreateTenantApiKeyUrl(id),
+  const res = await fetch(getCreateTenantApiKeyUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(createTenantAPIKeyInputBody)
+    ...jsonRequestOptions('POST', createTenantAPIKeyInputBody, options?.headers)
   }
 )
 
@@ -7077,18 +7257,10 @@ export const getCreateTenantUserUrl = (id: string,) => {
 export const createTenantUser = async (id: string,
     createTenantUserInputBody: NonReadonly<CreateTenantUserInputBody>, options?: RequestInit): Promise<createTenantUserResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getCreateTenantUserUrl(id),
+  const res = await fetch(getCreateTenantUserUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(createTenantUserInputBody)
+    ...jsonRequestOptions('POST', createTenantUserInputBody, options?.headers)
   }
 )
 
@@ -7243,18 +7415,10 @@ export const setTenantUserPassword = async (id: string,
     userId: string,
     setUserPasswordInputBody: NonReadonly<SetUserPasswordInputBody>, options?: RequestInit): Promise<setTenantUserPasswordResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getSetTenantUserPasswordUrl(id,userId),
+  const res = await fetch(getSetTenantUserPasswordUrl(id,userId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(setUserPasswordInputBody)
+    ...jsonRequestOptions('POST', setUserPasswordInputBody, options?.headers)
   }
 )
 
@@ -7409,18 +7573,10 @@ export const getCreateVariableUrl = () => {
  */
 export const createVariable = async (variableBody: NonReadonly<VariableBody>, options?: RequestInit): Promise<createVariableResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getCreateVariableUrl(),
+  const res = await fetch(getCreateVariableUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(variableBody)
+    ...jsonRequestOptions('POST', variableBody, options?.headers)
   }
 )
 
@@ -7518,18 +7674,10 @@ export const getUpdateVariableUrl = (id: string,) => {
 export const updateVariable = async (id: string,
     variableBody: NonReadonly<VariableBody>, options?: RequestInit): Promise<updateVariableResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getUpdateVariableUrl(id),
+  const res = await fetch(getUpdateVariableUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(variableBody)
+    ...jsonRequestOptions('PUT', variableBody, options?.headers)
   }
 )
 
@@ -7633,18 +7781,10 @@ export const getCreateWorkflowUrl = () => {
  */
 export const createWorkflow = async (workflowCreateInput: NonReadonly<WorkflowCreateInput>, options?: RequestInit): Promise<createWorkflowResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getCreateWorkflowUrl(),
+  const res = await fetch(getCreateWorkflowUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(workflowCreateInput)
+    ...jsonRequestOptions('POST', workflowCreateInput, options?.headers)
   }
 )
 
@@ -7690,18 +7830,10 @@ export const getConvertWorkflowFragmentUrl = () => {
  */
 export const convertWorkflowFragment = async (convertFragmentInputBody: NonReadonly<ConvertFragmentInputBody>, options?: RequestInit): Promise<convertWorkflowFragmentResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getConvertWorkflowFragmentUrl(),
+  const res = await fetch(getConvertWorkflowFragmentUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(convertFragmentInputBody)
+    ...jsonRequestOptions('POST', convertFragmentInputBody, options?.headers)
   }
 )
 
@@ -7747,18 +7879,10 @@ export const getImportWorkflowUrl = () => {
  */
 export const importWorkflow = async (importWorkflowInputBody: NonReadonly<ImportWorkflowInputBody>, options?: RequestInit): Promise<importWorkflowResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getImportWorkflowUrl(),
+  const res = await fetch(getImportWorkflowUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(importWorkflowInputBody)
+    ...jsonRequestOptions('POST', importWorkflowInputBody, options?.headers)
   }
 )
 
@@ -7804,18 +7928,10 @@ export const getValidateWorkflowDocumentUrl = () => {
  */
 export const validateWorkflowDocument = async (workflowDocumentInput: NonReadonly<WorkflowDocumentInput>, options?: RequestInit): Promise<validateWorkflowDocumentResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getValidateWorkflowDocumentUrl(),
+  const res = await fetch(getValidateWorkflowDocumentUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(workflowDocumentInput)
+    ...jsonRequestOptions('POST', workflowDocumentInput, options?.headers)
   }
 )
 
@@ -7964,18 +8080,10 @@ export const getUpdateWorkflowUrl = (id: string,) => {
 export const updateWorkflow = async (id: string,
     workflowDocumentInput: NonReadonly<WorkflowDocumentInput>, options?: RequestInit): Promise<updateWorkflowResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getUpdateWorkflowUrl(id),
+  const res = await fetch(getUpdateWorkflowUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(workflowDocumentInput)
+    ...jsonRequestOptions('PUT', workflowDocumentInput, options?.headers)
   }
 )
 
@@ -8235,18 +8343,10 @@ export const getDuplicateWorkflowUrl = (id: string,) => {
 export const duplicateWorkflow = async (id: string,
     duplicateWorkflowInputBody?: NonReadonly<DuplicateWorkflowInputBody>, options?: RequestInit): Promise<duplicateWorkflowResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getDuplicateWorkflowUrl(id),
+  const res = await fetch(getDuplicateWorkflowUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(duplicateWorkflowInputBody)
+    ...jsonRequestOptions('POST', duplicateWorkflowInputBody, options?.headers)
   }
 )
 
@@ -8353,18 +8453,10 @@ export const getSetWorkflowMetadataUrl = (id: string,) => {
 export const setWorkflowMetadata = async (id: string,
     setWorkflowMetadataInputBody: NonReadonly<SetWorkflowMetadataInputBody>, options?: RequestInit): Promise<setWorkflowMetadataResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getSetWorkflowMetadataUrl(id),
+  const res = await fetch(getSetWorkflowMetadataUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(setWorkflowMetadataInputBody)
+    ...jsonRequestOptions('PUT', setWorkflowMetadataInputBody, options?.headers)
   }
 )
 
@@ -8462,18 +8554,10 @@ export const getRunWorkflowUrl = (id: string,) => {
 export const runWorkflow = async (id: string,
     runWorkflowInputBody?: NonReadonly<RunWorkflowInputBody>, options?: RequestInit): Promise<runWorkflowResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getRunWorkflowUrl(id),
+  const res = await fetch(getRunWorkflowUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(runWorkflowInputBody)
+    ...jsonRequestOptions('POST', runWorkflowInputBody, options?.headers)
   }
 )
 
@@ -8520,18 +8604,10 @@ export const getRunWorkflowDraftUrl = (id: string,) => {
 export const runWorkflowDraft = async (id: string,
     runWorkflowDraftInputBody: NonReadonly<RunWorkflowDraftInputBody>, options?: RequestInit): Promise<runWorkflowDraftResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getRunWorkflowDraftUrl(id),
+  const res = await fetch(getRunWorkflowDraftUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(runWorkflowDraftInputBody)
+    ...jsonRequestOptions('POST', runWorkflowDraftInputBody, options?.headers)
   }
 )
 
@@ -8693,18 +8769,10 @@ export const publishWorkflowVersion = async (id: string,
     versionId: string,
     publishVersionInputBody?: NonReadonly<PublishVersionInputBody>, options?: RequestInit): Promise<publishWorkflowVersionResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getPublishWorkflowVersionUrl(id,versionId),
+  const res = await fetch(getPublishWorkflowVersionUrl(id,versionId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(publishVersionInputBody)
+    ...jsonRequestOptions('POST', publishVersionInputBody, options?.headers)
   }
 )
 
@@ -8753,18 +8821,10 @@ export const restoreWorkflowVersion = async (id: string,
     versionId: string,
     publishVersionInputBody?: NonReadonly<PublishVersionInputBody>, options?: RequestInit): Promise<restoreWorkflowVersionResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-const res = await fetch(getRestoreWorkflowVersionUrl(id,versionId),
+  const res = await fetch(getRestoreWorkflowVersionUrl(id,versionId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(publishVersionInputBody)
+    ...jsonRequestOptions('POST', publishVersionInputBody, options?.headers)
   }
 )
 
