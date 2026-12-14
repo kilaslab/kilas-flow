@@ -1352,7 +1352,7 @@ Embed: Deny — `403` “This embed session cannot duplicate workflows.” Creat
 
 `POST /api/v1/workflows/{id}/activate`
 
-Compiles the latest revision before pinning it as active.
+Compiles the latest revision before pinning it as active. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
 
 Parameters:
 
@@ -1777,7 +1777,7 @@ Embed: Allow with `workflow:read` (every other workflow scope carries it), on th
 
 `POST /api/v1/workflows/{id}/versions/{versionId}/publish`
 
-Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back.
+Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
 
 Parameters:
 

@@ -7,6 +7,14 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: `updateTenant` accepts a `limits` settings section,
+  `{ maxActiveWorkflows?, maxConcurrentExecutions? }` (0 or absent is no
+  limit), on a server that registers it; the settings body stays untyped, so
+  no generated type changes beyond the operation descriptions. An
+  `activateWorkflow` or `publishWorkflowVersion` past `maxActiveWorkflows`
+  rejects with a `409` whose `problem.errors[0].value.code` is
+  `active_workflow_limit_reached` (with `limit` and `active`). A run past
+  `maxConcurrentExecutions` is still accepted and stays `queued`.
 - **Additive**: `mountExecutions({ session, filters?, … })` frames the
   session workflow's run history — status and trigger filters, cursor
   paging, and a read-only trace of the run the reader opens — and returns
