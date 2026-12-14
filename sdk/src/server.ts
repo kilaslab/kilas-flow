@@ -321,11 +321,29 @@ export type DatastoreFilterCondition =
  * produces it rather than inventing a friendlier dialect. The same object
  * the row-listing query triples express; the writes take it as JSON.
  */
-export function datastoreFilter(type: 'and' | 'or', conditions: DatastoreFilterCondition[]): Filter {
+export function datastoreFilter(
+	type: 'and' | 'or',
+	conditions: DatastoreFilterCondition[],
+	groups: Filter[] = []
+): Filter {
 	return {
 		type,
-		filters: conditions.map((predicate): FilterCondition => ({ ...predicate })) as FilterCondition[]
+		filters: conditions.map((predicate): FilterCondition => ({ ...predicate })) as FilterCondition[],
+		...(groups.length > 0 ? { groups } : {})
 	};
+}
+
+/**
+ * The `filter` query parameter of {@link KilasFlowClient.listDatastoreRows}
+ * and {@link KilasFlowClient.countDatastoreRows} also takes the filter
+ * object itself (groups included); the client sends it as JSON. Use it
+ * instead of the flat triples, not beside them.
+ */
+type WithFilterObject<P extends { filter?: string }> = Omit<P, 'filter'> & { filter?: Filter | string };
+
+function filterQueryValue(filter: Filter | string | undefined): string | undefined {
+	if (filter === undefined) return undefined;
+	return typeof filter === 'string' ? filter : JSON.stringify(filter);
 }
 
 /** One page of a cursor-paged listing: items plus the cursor for the next. */
@@ -1351,13 +1369,13 @@ export class KilasFlowClient {
 	 */
 	listDatastoreRows(
 		datastoreId: string,
-		query: ListDatastoreRowsParams = {},
+		query: WithFilterObject<ListDatastoreRowsParams> = {},
 		signal?: AbortSignal
 	): Promise<RowListOutputBody> {
 		// The generated params mark the repeated triples nullable; the
 		// transport has no encoding for null, so a null triple is sent as
 		// absent rather than as a value.
-		const { limit, cursor, match, columnName, condition, value, sort, select } = query;
+		const { limit, cursor, match, columnName, condition, value, sort, select, filter } = query;
 		return this.#transport.request('GET', `/datastores/${encodeURIComponent(datastoreId)}/rows`, {
 			query: {
 				limit,
@@ -1368,6 +1386,7 @@ export class KilasFlowClient {
 				...(value ? { value } : {}),
 				...(sort ? { sort } : {}),
 				...(select ? { select } : {}),
+				...(filter ? { filter: filterQueryValue(filter) } : {}),
 			},
 			signal,
 		});
@@ -1381,16 +1400,17 @@ export class KilasFlowClient {
 	 */
 	countDatastoreRows(
 		datastoreId: string,
-		query: CountDatastoreRowsParams = {},
+		query: WithFilterObject<CountDatastoreRowsParams> = {},
 		signal?: AbortSignal
 	): Promise<RowCountOutputBody> {
-		const { match, columnName, condition, value } = query;
+		const { match, columnName, condition, value, filter } = query;
 		return this.#transport.request('GET', `/datastores/${encodeURIComponent(datastoreId)}/rows/count`, {
 			query: {
 				match,
 				...(columnName ? { columnName } : {}),
 				...(condition ? { condition } : {}),
 				...(value ? { value } : {}),
+				...(filter ? { filter: filterQueryValue(filter) } : {}),
 			},
 			signal,
 		});
@@ -1628,7 +1648,7 @@ export class KilasFlowClient {
 	 */
 	async *iterateDatastoreRows<TRow extends DatastoreRow = DatastoreRow>(
 		datastoreId: string,
-		query: ListDatastoreRowsParams = {},
+		query: WithFilterObject<ListDatastoreRowsParams> = {},
 		signal?: AbortSignal
 	): AsyncGenerator<TRow, void, void> {
 		const { cursor: _, ...rest } = query;

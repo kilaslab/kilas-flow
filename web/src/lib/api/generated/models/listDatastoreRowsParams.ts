@@ -19,6 +19,8 @@ export type ListDatastoreRowsParams = {
   condition?: string[];
   /** Filter value as JSON, repeated; unquoted text stays a string */
   value?: string[];
+  /** A whole filter as JSON, {type, filters, groups}, for nested AND/OR groups (at most 4 levels deep and 100 conditions); use it instead of the repeated triples, not beside them */
+  filter?: string;
   /** Sort key as column or column:asc or column:desc, repeated or comma-separated, at most 5; id ascending breaks ties. NULL sorts first ascending and last descending. A cursor is valid only with the sort that issued it */
   sort?: string[];
   /** Columns to return, repeated or comma-separated, at most 100; id, createdAt and updatedAt are always returned. Absent returns every column */

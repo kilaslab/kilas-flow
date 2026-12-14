@@ -1085,6 +1085,11 @@ export interface FilterCondition {
 export interface Filter {
   /** @nullable */
   filters: FilterCondition[] | null;
+  /**
+     * Nested groups, each {type, filters, groups}, joined to the filters by this level's type. At most 4 levels deep and 100 conditions in all
+     * @nullable
+     */
+  groups?: Filter[] | null;
   type: string;
 }
 
@@ -2850,6 +2855,8 @@ export type ListDatastoreRowsParams = {
    * @nullable
    */
   value?: string[] | null;
+  /** A whole filter as JSON, {type, filters, groups}, for nested AND/OR groups (at most 4 levels deep and 100 conditions); use it instead of the repeated triples, not beside them */
+  filter?: string;
   /**
    * Sort key as column or column:asc or column:desc, repeated or comma-separated, at most 5; id ascending breaks ties. NULL sorts first ascending and last descending. A cursor is valid only with the sort that issued it
    * @nullable
@@ -2882,6 +2889,8 @@ export type CountDatastoreRowsParams = {
    * @nullable
    */
   value?: string[] | null;
+  /** A whole filter as JSON, {type, filters, groups}, for nested AND/OR groups (at most 4 levels deep and 100 conditions); use it instead of the repeated triples, not beside them */
+  filter?: string;
 };
 
 export type ExportDatastoreRowsParams = {

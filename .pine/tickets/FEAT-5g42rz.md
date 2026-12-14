@@ -10,7 +10,7 @@ deps:
     - FEAT-z90r5a
 parent: EPIC-7c3ry9
 created: "2026-09-23T02:07:00Z"
-updated: "2026-12-14T21:00:00Z"
+updated: "2026-12-14T22:10:00Z"
 ---
 
 # Description
@@ -18,7 +18,7 @@ updated: "2026-12-14T21:00:00Z"
 Rows are returned in id order only (`docs/src/content/docs/reference/api/datastores.md:237`), and filters are flat any/all.
 
 # Acceptance Criteria
-- [ ] Multi-key `sort`, nested AND/OR groups with a depth cap, `select`, and `offset` or `count`.
+- [x] Multi-key `sort`, nested AND/OR groups with a depth cap, `select`, and `offset` or `count`.
 - [ ] One model shared by the API, SDK, Data table node and datastore tool.
 
 # Implementation Plan
@@ -47,6 +47,14 @@ Valid; ref datastores.md:237 accurate. `ORDER BY id` hard-coded at internal/data
 - `GET /datastores/{id}/rows/count` takes the same filter triples as the listing and answers `{count}`; embed datastore sessions may call it on their own table. SDK: `countDatastoreRows`, and `select` on `listDatastoreRows`.
 - `offset` stays out on purpose: keyset cursors are the paging model, and `count` covers the "41 of 1,200" need that offset is usually asked for.
 - Still open: nested AND/OR groups (needs a POST query endpoint or a JSON param).
+
+## Progress 2026-12-14 (nested groups landed)
+
+- `Filter.groups`: nested filters joined by each level's `type`, compiled recursively with every level parenthesised. Caps: 4 levels, 100 conditions; an empty group is refused rather than matching everything. `IsEmpty` is recursive, so a filter of empty groups is still refused by every write.
+- Reads take the whole filter as the `filter` query parameter (JSON), exclusive with the triples; unknown keys are a 422. Chosen over a POST query endpoint so listing stays a cacheable GET and the cursor, sort and select stay as they are.
+- SDK: `datastoreFilter(type, conditions, groups)`, `filter` on list/count/iterate.
+- A grouped filter never takes the one-statement upsert paths (id or unique key).
+- Still open: the node's conditions panel and the AI datastore tool stay flat (UI work).
 
 # Related Files
 

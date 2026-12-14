@@ -49,10 +49,47 @@ type FilterCondition struct {
 	Value     any       `json:"value,omitempty"`
 }
 
-// Filter is the service-API envelope: {type: and|or, filters: [...]}.
+// Filter is the service-API envelope: {type: and|or, filters: [...]}, with
+// optional nested groups joined by the same type. A group is a Filter of its
+// own, so "status = open AND (tier = pro OR seats > 10)" is one condition and
+// one group.
 type Filter struct {
 	Type       string            `json:"type"`
 	Conditions []FilterCondition `json:"filters"`
+	Groups     []Filter          `json:"groups,omitempty" doc:"Nested groups, each {type, filters, groups}, joined to the filters by this level's type. At most 4 levels deep and 100 conditions in all"`
+}
+
+const (
+	// MaxFilterDepth bounds how deeply groups nest, counting the top level.
+	MaxFilterDepth = 4
+	// MaxFilterConditions bounds the conditions across every level, so one
+	// request cannot compile to a statement the database spends seconds
+	// planning.
+	MaxFilterConditions = 100
+)
+
+// IsEmpty is true when the filter holds no condition at any level: it would
+// compile to no predicate. A write refuses such a filter rather than
+// touching every row.
+func (f *Filter) IsEmpty() bool {
+	if f == nil {
+		return true
+	}
+	if len(f.Conditions) > 0 {
+		return false
+	}
+	for i := range f.Groups {
+		if !f.Groups[i].IsEmpty() {
+			return false
+		}
+	}
+	return true
+}
+
+// isFlatSingle is true for a filter that is exactly one condition and no
+// groups: the shape the single-statement upserts recognise.
+func (f *Filter) isFlatSingle() bool {
+	return f != nil && len(f.Conditions) == 1 && len(f.Groups) == 0
 }
 
 // NodeFilterCondition is one condition row in the node's parameter shape,
@@ -204,8 +241,33 @@ func resolveFilterColumn(name string, cols []ColumnDef) (ColumnDef, error) {
 // of a supplied value. An unknown column or operator aborts before any
 // statement is emitted.
 func buildFilterClause(dialect string, cols []ColumnDef, filter *Filter) (string, []any, error) {
-	if filter == nil || len(filter.Conditions) == 0 {
+	if filter.IsEmpty() {
+		if filter != nil && len(filter.Groups) > 0 {
+			return "", nil, fmt.Errorf("datastore: a filter group needs at least one condition")
+		}
 		return "", nil, nil
+	}
+	count := 0
+	expr, args, err := buildFilterGroup(dialect, cols, filter, 1, &count)
+	if err != nil {
+		return "", nil, err
+	}
+	return " WHERE " + expr, args, nil
+}
+
+// buildFilterGroup renders one level of a filter, parenthesised, and its
+// groups below it. depth counts the top level as 1; count runs across every
+// level so the cap holds for the whole tree.
+func buildFilterGroup(dialect string, cols []ColumnDef, filter *Filter, depth int, count *int) (string, []any, error) {
+	if depth > MaxFilterDepth {
+		return "", nil, fmt.Errorf("datastore: filter groups nest at most %d levels deep", MaxFilterDepth)
+	}
+	if len(filter.Conditions) == 0 && len(filter.Groups) == 0 {
+		return "", nil, fmt.Errorf("datastore: a filter group needs at least one condition")
+	}
+	*count += len(filter.Conditions)
+	if *count > MaxFilterConditions {
+		return "", nil, fmt.Errorf("datastore: a filter holds at most %d conditions across all groups", MaxFilterConditions)
 	}
 	joiner := ""
 	switch strings.ToLower(strings.TrimSpace(filter.Type)) {
@@ -216,7 +278,7 @@ func buildFilterClause(dialect string, cols []ColumnDef, filter *Filter) (string
 	default:
 		return "", nil, fmt.Errorf("datastore: unknown filter type %q, want and or or", filter.Type)
 	}
-	parts := make([]string, 0, len(filter.Conditions))
+	parts := make([]string, 0, len(filter.Conditions)+len(filter.Groups))
 	var args []any
 	for _, c := range filter.Conditions {
 		col, err := resolveFilterColumn(c.Column, cols)
@@ -268,7 +330,15 @@ func buildFilterClause(dialect string, cols []ColumnDef, filter *Filter) (string
 			args = append(args, arg)
 		}
 	}
-	return " WHERE (" + strings.Join(parts, joiner) + ")", args, nil
+	for i := range filter.Groups {
+		expr, groupArgs, err := buildFilterGroup(dialect, cols, &filter.Groups[i], depth+1, count)
+		if err != nil {
+			return "", nil, err
+		}
+		parts = append(parts, expr)
+		args = append(args, groupArgs...)
+	}
+	return "(" + strings.Join(parts, joiner) + ")", args, nil
 }
 
 // coerceFilterValue coerces a filter value the way the write path coerces

@@ -261,6 +261,36 @@ describe('datastore methods', () => {
 		expect(result.count).toBe(3);
 	});
 
+	it('sends a filter object with nested groups as one JSON filter parameter', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: { items: [] } });
+		const filter = datastoreFilter('and', [{ columnName: 'status', condition: 'eq', value: 'open' }], [
+			datastoreFilter('or', [
+				{ columnName: 'tier', condition: 'eq', value: 'pro' },
+				{ columnName: 'seats', condition: 'gt', value: 10 }
+			])
+		]);
+		await client(fetchImpl).listDatastoreRows('datastore_1', { filter, limit: 5 });
+		await client(fetchImpl).countDatastoreRows('datastore_1', { filter: JSON.stringify(filter) });
+
+		for (const call of calls) {
+			const url = new URL(call.url);
+			expect(JSON.parse(url.searchParams.get('filter')!)).toEqual({
+				type: 'and',
+				filters: [{ columnName: 'status', condition: 'eq', value: 'open' }],
+				groups: [
+					{
+						type: 'or',
+						filters: [
+							{ columnName: 'tier', condition: 'eq', value: 'pro' },
+							{ columnName: 'seats', condition: 'gt', value: 10 }
+						]
+					}
+				]
+			});
+			expect(url.searchParams.has('columnName')).toBe(false);
+		}
+	});
+
 	it('counts the whole table when no filter is given', async () => {
 		const { calls, fetchImpl } = recordingFetch({ body: { count: 11 } });
 		await client(fetchImpl).countDatastoreRows('datastore_1');

@@ -612,6 +612,7 @@ Parameters:
 | `columnName` | query | no | array or null | Filter column, repeated; zipped with condition and value by position |
 | `condition` | query | no | array or null | Filter operator, repeated |
 | `value` | query | no | array or null | Filter value as JSON, repeated; unquoted text stays a string |
+| `filter` | query | no | string | A whole filter as JSON, {type, filters, groups}, for nested AND/OR groups (at most 4 levels deep and 100 conditions); use it instead of the repeated triples, not beside them |
 | `sort` | query | no | array or null | Sort key as column or column:asc or column:desc, repeated or comma-separated, at most 5; id ascending breaks ties. NULL sorts first ascending and last descending. A cursor is valid only with the sort that issued it |
 | `select` | query | no | array or null | Columns to return, repeated or comma-separated, at most 100; id, createdAt and updatedAt are always returned. Absent returns every column |
 
@@ -677,6 +678,7 @@ Parameters:
 | `columnName` | query | no | array or null | Filter column, repeated; zipped with condition and value by position |
 | `condition` | query | no | array or null | Filter operator, repeated |
 | `value` | query | no | array or null | Filter value as JSON, repeated; unquoted text stays a string |
+| `filter` | query | no | string | A whole filter as JSON, {type, filters, groups}, for nested AND/OR groups (at most 4 levels deep and 100 conditions); use it instead of the repeated triples, not beside them |
 
 Responses:
 
@@ -740,6 +742,7 @@ Request fields:
 | --- | --- | --- | --- |
 | `filter` | yes | `Filter` | Rows to update; an empty filter is refused |
 | `filter.filters` | yes | `array or null` | — |
+| `filter.groups` | no | `array or null` | Nested groups, each {type, filters, groups}, joined to the filters by this level's type. At most 4 levels deep and 100 conditions in all |
 | `filter.type` | yes | `string` | — |
 | `ifUpdatedAt` | no | `string` | A row's updatedAt exactly as a previous read returned it; when present the filter must match exactly one row and the write lands only if that row is unchanged |
 | `values` | yes | `object` | Columns to set |
@@ -770,6 +773,17 @@ Request (minimal — required fields only):
         "value": null
       }
     ],
+    "groups": [
+      {
+        "filters": [
+          {}
+        ],
+        "groups": [
+          {}
+        ],
+        "type": "string"
+      }
+    ],
     "type": "string"
   },
   "values": {}
@@ -791,7 +805,7 @@ Response (skeleton — every field, placeholder values):
 curl -X PUT "$KILASFLOW_HOST/api/v1/datastores/{id}/rows" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY" \
   -H "content-type: application/json" \
-  -d '{"filter":{"filters":[{"columnName":"string","condition":"string","value":null}],"type":"string"},"values":{}}'
+  -d '{"filter":{"filters":[{"columnName":"string","condition":"string","value":null}],"groups":[{"filters":[{}],"groups":[{}],"type":"string"}],"type":"string"},"values":{}}'
 ```
 
 Embed: Allow with `datastore:write`. On the session’s own datastore only: the handler answers another datastore’s id with `404`, not `403`, so a session cannot probe ids.
@@ -817,6 +831,7 @@ Request fields:
 | --- | --- | --- | --- |
 | `filter` | yes | `Filter` | Rows to match; on no match one row is inserted |
 | `filter.filters` | yes | `array or null` | — |
+| `filter.groups` | no | `array or null` | Nested groups, each {type, filters, groups}, joined to the filters by this level's type. At most 4 levels deep and 100 conditions in all |
 | `filter.type` | yes | `string` | — |
 | `values` | yes | `object` | Columns to set or to insert with |
 
@@ -847,6 +862,17 @@ Request (minimal — required fields only):
         "value": null
       }
     ],
+    "groups": [
+      {
+        "filters": [
+          {}
+        ],
+        "groups": [
+          {}
+        ],
+        "type": "string"
+      }
+    ],
     "type": "string"
   },
   "values": {}
@@ -871,7 +897,7 @@ Response (skeleton — every field, placeholder values):
 curl -X POST "$KILASFLOW_HOST/api/v1/datastores/{id}/rows/upsert" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY" \
   -H "content-type: application/json" \
-  -d '{"filter":{"filters":[{"columnName":"string","condition":"string","value":null}],"type":"string"},"values":{}}'
+  -d '{"filter":{"filters":[{"columnName":"string","condition":"string","value":null}],"groups":[{"filters":[{}],"groups":[{}],"type":"string"}],"type":"string"},"values":{}}'
 ```
 
 ```ts title="TypeScript"
@@ -915,6 +941,7 @@ Request fields:
 | `column` | yes | `string` | The number column to add to |
 | `filter` | yes | `Filter` | Rows to increment; an empty filter is refused |
 | `filter.filters` | yes | `array or null` | — |
+| `filter.groups` | no | `array or null` | Nested groups, each {type, filters, groups}, joined to the filters by this level's type. At most 4 levels deep and 100 conditions in all |
 | `filter.type` | yes | `string` | — |
 
 Responses:
@@ -944,6 +971,17 @@ Request (minimal — required fields only):
         "value": null
       }
     ],
+    "groups": [
+      {
+        "filters": [
+          {}
+        ],
+        "groups": [
+          {}
+        ],
+        "type": "string"
+      }
+    ],
     "type": "string"
   }
 }
@@ -964,7 +1002,7 @@ Response (skeleton — every field, placeholder values):
 curl -X POST "$KILASFLOW_HOST/api/v1/datastores/{id}/rows/increment" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY" \
   -H "content-type: application/json" \
-  -d '{"column":"string","filter":{"filters":[{"columnName":"string","condition":"string","value":null}],"type":"string"}}'
+  -d '{"column":"string","filter":{"filters":[{"columnName":"string","condition":"string","value":null}],"groups":[{"filters":[{}],"groups":[{}],"type":"string"}],"type":"string"}}'
 ```
 
 Embed: Allow with `datastore:write`. On the session’s own datastore only: the handler answers another datastore’s id with `404`, not `403`, so a session cannot probe ids.
@@ -989,6 +1027,7 @@ Request fields:
 | --- | --- | --- | --- |
 | `filter` | yes | `Filter` | Rows to delete; an empty filter is refused and removes nothing |
 | `filter.filters` | yes | `array or null` | — |
+| `filter.groups` | no | `array or null` | Nested groups, each {type, filters, groups}, joined to the filters by this level's type. At most 4 levels deep and 100 conditions in all |
 | `filter.type` | yes | `string` | — |
 | `ifUpdatedAt` | no | `string` | A row's updatedAt exactly as a previous read returned it; when present the filter must match exactly one row and the delete lands only if that row is unchanged |
 
@@ -1018,6 +1057,17 @@ Request (minimal — required fields only):
         "value": null
       }
     ],
+    "groups": [
+      {
+        "filters": [
+          {}
+        ],
+        "groups": [
+          {}
+        ],
+        "type": "string"
+      }
+    ],
     "type": "string"
   }
 }
@@ -1038,7 +1088,7 @@ Response (skeleton — every field, placeholder values):
 curl -X DELETE "$KILASFLOW_HOST/api/v1/datastores/{id}/rows" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY" \
   -H "content-type: application/json" \
-  -d '{"filter":{"filters":[{"columnName":"string","condition":"string","value":null}],"type":"string"}}'
+  -d '{"filter":{"filters":[{"columnName":"string","condition":"string","value":null}],"groups":[{"filters":[{}],"groups":[{}],"type":"string"}],"type":"string"}}'
 ```
 
 Embed: Allow with `datastore:write`. On the session’s own datastore only: the handler answers another datastore’s id with `404`, not `403`, so a session cannot probe ids.

@@ -129,7 +129,7 @@ One filter predicate. `isEmpty` and `isNotEmpty` take no value — they test for
 #### `datastoreFilter`
 
 ```ts
-export function datastoreFilter(type: 'and' | 'or', conditions: DatastoreFilterCondition[]): Filter
+export function datastoreFilter( type: 'and' | 'or', conditions: DatastoreFilterCondition[], groups: Filter[] = [] ): Filter
 ```
 
 Builds the wire filter `{type, filters: [{columnName, condition, value}]}` verbatim — the server is the authority on the shape, so the builder produces it rather than inventing a friendlier dialect.
@@ -874,7 +874,7 @@ Reads one datastore with its live columns in definition order.
 #### `listDatastoreRows`
 
 ```ts
-listDatastoreRows( datastoreId: string, query: ListDatastoreRowsParams = {}, signal?: AbortSignal ): Promise<RowListOutputBody>
+listDatastoreRows( datastoreId: string, query: WithFilterObject<ListDatastoreRowsParams> = {}, signal?: AbortSignal ): Promise<RowListOutputBody>
 ```
 
 Lists one datastore's rows with the cursor for the next page, in id order or in the order of `sort` (`'column'`, `'column:asc'` or `'column:desc'`, at most 5 keys; id breaks ties, NULL sorts first ascending and last descending).
@@ -882,7 +882,7 @@ Lists one datastore's rows with the cursor for the next page, in id order or in 
 #### `countDatastoreRows`
 
 ```ts
-countDatastoreRows( datastoreId: string, query: CountDatastoreRowsParams = {}, signal?: AbortSignal ): Promise<RowCountOutputBody>
+countDatastoreRows( datastoreId: string, query: WithFilterObject<CountDatastoreRowsParams> = {}, signal?: AbortSignal ): Promise<RowCountOutputBody>
 ```
 
 Counts the rows that match the same flat filter triples {@link listDatastoreRows} takes; with no filter it counts the whole table.

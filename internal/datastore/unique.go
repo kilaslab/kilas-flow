@@ -209,7 +209,7 @@ func (e *Engine) SetColumnUnique(ctx context.Context, tenantID, id, name string,
 // non-null value. Anything else is false, and the upsert keeps its
 // read-then-write path.
 func uniqueAddressed(filter *Filter, cols []ColumnDef) (ColumnDef, any, bool) {
-	if filter == nil || len(filter.Conditions) != 1 {
+	if !filter.isFlatSingle() {
 		return ColumnDef{}, nil, false
 	}
 	condition := filter.Conditions[0]

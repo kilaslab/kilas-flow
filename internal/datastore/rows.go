@@ -799,7 +799,7 @@ func (e *Engine) Delete(ctx context.Context, tenantID, dsID string, filter *Filt
 // is read-then-write inside no single transaction, so two concurrent upserts
 // against the same filter may both insert.
 func (e *Engine) Upsert(ctx context.Context, tenantID, dsID string, filter *Filter, values map[string]any, dryRun bool) (*UpsertResult, error) {
-	if filter == nil || len(filter.Conditions) == 0 {
+	if filter.IsEmpty() {
 		return nil, fmt.Errorf("datastore: upsert needs a filter with at least one condition")
 	}
 	if id, ok := idAddressed(filter); ok && len(values) > 0 {

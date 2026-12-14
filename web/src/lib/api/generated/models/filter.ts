@@ -10,5 +10,10 @@ import type { FilterCondition } from './filterCondition';
 export interface Filter {
   /** @nullable */
   filters: FilterCondition[] | null;
+  /**
+     * Nested groups, each {type, filters, groups}, joined to the filters by this level's type. At most 4 levels deep and 100 conditions in all
+     * @nullable
+     */
+  groups?: Filter[] | null;
   type: string;
 }
