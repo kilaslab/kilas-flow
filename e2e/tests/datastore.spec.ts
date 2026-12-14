@@ -90,6 +90,39 @@ test('columns are added with the verbatim n8n types', async ({ page, server }) =
 	}
 });
 
+// FEAT-z90r5a: a column is made unique in Add column, shows its badge, and the
+// key button in its header turns uniqueness off and on. Turning it on over
+// rows that repeat a value is refused on screen and changes nothing.
+test('a column is made unique in the editor and toggled from its header', async ({ page, server }) => {
+	const store = await createDatastore(server.baseURL, uniqueName('E2E Unique'));
+	await page.goto(`${server.baseURL}/datastores/${store.id}`);
+	await expect(page.getByRole('heading', { name: store.name })).toBeVisible();
+
+	await page.locator('#dashboard-content').getByRole('button', { name: 'Add column' }).click();
+	const dialog = page.getByRole('dialog');
+	await page.locator('#column-name').fill('email');
+	await page.locator('#column-type').selectOption('string');
+	await dialog.getByLabel(/Unique values/).check();
+	await dialog.getByRole('button', { name: 'Add column', exact: true }).click();
+	await expect(page.getByText('1 user column').first()).toBeVisible();
+	expect((await getDatastore(server.baseURL, store.id)).columns[0]).toMatchObject({ name: 'email', unique: true });
+
+	await insertRow(server.baseURL, store.id, { email: 'ada@example.com' });
+	expect((await apiStatus(server.baseURL, 'POST', `/datastores/${store.id}/rows`, { values: { email: 'ada@example.com' } })).status).toBe(409);
+	await insertRow(server.baseURL, store.id, { email: 'bo@example.com' });
+
+	await page.reload();
+	await expect(page.getByRole('columnheader', { name: /email/ })).toContainText('unique');
+	await page.getByRole('button', { name: 'Allow repeated values in email' }).click();
+	await expect(page.getByRole('button', { name: 'Make email unique' })).toBeVisible();
+	expect((await getDatastore(server.baseURL, store.id)).columns[0].unique).toBeFalsy();
+
+	await insertRow(server.baseURL, store.id, { email: 'ada@example.com' });
+	await page.getByRole('button', { name: 'Make email unique' }).click();
+	await expect(page.getByRole('alert').filter({ hasText: 'cannot be made unique' })).toBeVisible();
+	expect((await getDatastore(server.baseURL, store.id)).columns[0].unique).toBeFalsy();
+});
+
 // FEAT-tjcr13: the audit's two inputs. "full name" used to come back as
 // `422 — datastore: invalid column name "full name", want 1-63 bytes matching
 // ^[a-zA-Z]…`, and a second "email" as "collides with email differing only in
