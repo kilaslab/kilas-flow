@@ -575,7 +575,10 @@ func (store *PostgresVectorStore) ExplainSearch(ctx context.Context, tenant, col
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	// The transaction exists only to scope SET LOCAL to the EXPLAIN, and is
+	// always rolled back: nothing in it is meant to persist, so a rollback
+	// that fails has nothing left to undo.
+	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
 		return nil, err
 	}

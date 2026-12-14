@@ -179,12 +179,3 @@ func refuseUnknownGOWAOperation(node Node) string {
 		"content to real contacts. Replace this node with the GOWA REST call you need (see "+
 		"packs/gowa/GAPS.md).", resource, operation)
 }
-
-func isGOWANodeType(t string) bool {
-	switch t {
-	case "@aldinokemal2104/n8n-nodes-gowa.gowa", "n8n-nodes-gowa.gowa":
-		return true
-	default:
-		return false
-	}
-}

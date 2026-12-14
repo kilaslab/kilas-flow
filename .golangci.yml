@@ -1,0 +1,31 @@
+# golangci-lint v2. `make lint-go` runs it, and so does CI's lint job.
+#
+# The set is chosen to catch bugs, not to restyle the code base: errcheck,
+# ineffassign, staticcheck's correctness checks (SA) and simplifications (S),
+# unused, and go vet. Style checks (ST) and quick-fix suggestions (QF) are
+# off; gofmt already owns formatting.
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+  settings:
+    staticcheck:
+      checks:
+        - all
+        - -ST*
+        - -QF*
+  exclusions:
+    # Ignoring the error of a deferred Close, of printing to a terminal, or of
+    # removing a temporary file is the standard Go idiom, not a bug.
+    presets:
+      - std-error-handling
+    generated: lax

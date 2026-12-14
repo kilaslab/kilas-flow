@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -373,14 +374,28 @@ func (handler *Executions) gateStreamRecord(ctx huma.Context, next func(huma.Con
 			next(ctx)
 			return
 		}
-		huma.WriteErr(handler.api, ctx, http.StatusNotFound, "execution not found")
+		handler.refuseStream(ctx)
 		return
 	}
 	if err := handler.ownsExecution(ctx.Context(), record); err != nil {
-		huma.WriteErr(handler.api, ctx, http.StatusNotFound, "execution not found")
+		handler.refuseStream(ctx)
 		return
 	}
 	next(huma.WithValue(ctx, streamRecordKey{}, record))
+}
+
+// refuseStream answers a stream the caller may not open with the 404 problem
+// body. The stream never opens either way; a body that could not be written,
+// most often because the client already went away, is logged beside the
+// request ID rather than dropped, since there is no response left to put the
+// failure in.
+func (handler *Executions) refuseStream(ctx huma.Context) {
+	if err := huma.WriteErr(handler.api, ctx, http.StatusNotFound, "execution not found"); err != nil {
+		slog.WarnContext(ctx.Context(), "writing a refused stream's problem body failed",
+			slog.String("request_id", middleware.RequestIDFrom(ctx.Context())),
+			slog.String("error", err.Error()),
+		)
+	}
 }
 
 // streamRecord reads the durable execution a stream would describe.

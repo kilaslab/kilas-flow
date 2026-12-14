@@ -47,7 +47,7 @@ type TenantSettings struct {
 func (registry *Registry) RegisterSettings(settings *tenantsettings.Registry) error {
 	return tenantsettings.RegisterChecked(settings, SettingsSection, nil, func(section TenantSettings) error {
 		var problems []error
-		for _, problem := range registry.CheckTenantAvailability(TenantAvailability{Allow: section.Allow, Deny: section.Deny}) {
+		for _, problem := range registry.CheckTenantAvailability(TenantAvailability(section)) {
 			problems = append(problems, &tenantsettings.FieldError{
 				Field:   fmt.Sprintf("%s[%d]", problem.List, problem.Index),
 				Message: problem.Err.Error(),
@@ -75,5 +75,5 @@ func (source SettingsAvailability) TenantAvailability(tenantID string) (TenantAv
 	if !ok {
 		return TenantAvailability{}, nil
 	}
-	return TenantAvailability{Allow: settings.Allow, Deny: settings.Deny}, nil
+	return TenantAvailability(settings), nil
 }
