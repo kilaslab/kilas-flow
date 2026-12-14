@@ -41,9 +41,10 @@ type Registry struct {
 	// config-time snapshot that a burst could invalidate.
 	tenantTotals map[string]uint64
 
-	counters map[string]*counterSeries
-	gauges   map[string]*gaugeSeries
-	histos   map[string]*histogramSeries
+	counters     map[string]*counterSeries
+	gauges       map[string]*gaugeSeries
+	tenantGauges map[string]*tenantGaugeSeries
+	histos       map[string]*histogramSeries
 }
 
 // counterSeries is one counter metric: a value per label set.
@@ -89,6 +90,21 @@ type histogramValue struct {
 // collector could not reach.
 type GaugeCollector func(ctx context.Context) (float64, error)
 
+// TenantGaugeCollector reads one gauge's value per tenant at scrape time. A
+// tenant missing from the map has no sample, which for a count reads the same
+// as zero. An error leaves the whole family out of that scrape, as for
+// GaugeCollector.
+type TenantGaugeCollector func(ctx context.Context) (map[string]float64, error)
+
+// tenantGaugeSeries is a gauge read per tenant at render time. It exists only
+// while the tenant label is on: with the label off it would have nothing to
+// say that the deployment-wide gauges do not already say, so it is left out of
+// the exposition rather than rendered as one unlabelled sum.
+type tenantGaugeSeries struct {
+	help      string
+	collector TenantGaugeCollector
+}
+
 // NewRegistry builds a registry carrying the fixed series. tenantLabel is one
 // of the TenantLabel modes; an unknown value is Off. topTenants applies to
 // the top mode and defaults when zero.
@@ -102,6 +118,7 @@ func NewRegistry(tenantLabel string, topTenants int) *Registry {
 		tenantTotals: map[string]uint64{},
 		counters:     map[string]*counterSeries{},
 		gauges:       map[string]*gaugeSeries{},
+		tenantGauges: map[string]*tenantGaugeSeries{},
 		histos:       map[string]*histogramSeries{},
 	}
 	registry.fixedSeries()
@@ -130,11 +147,32 @@ func (registry *Registry) fixedSeries() {
 func (registry *Registry) RegisterGauge(name, help string, collector GaugeCollector) error {
 	registry.mu.Lock()
 	defer registry.mu.Unlock()
-	if _, exists := registry.gauges[name]; exists {
+	if registry.gaugeNamedLocked(name) {
 		return fmt.Errorf("a gauge named %q is already registered", name)
 	}
 	registry.gauges[name] = &gaugeSeries{help: help, collector: collector}
 	return nil
+}
+
+// RegisterTenantGauge adds one gauge read per tenant at scrape time, rendered
+// with a tenant label under the same mode as every other tenant series: one
+// sample per tenant when on, the top-N tenants plus a summed "other" when top,
+// and nothing at all when off. Registering a name twice, as either kind of
+// gauge, is an error.
+func (registry *Registry) RegisterTenantGauge(name, help string, collector TenantGaugeCollector) error {
+	registry.mu.Lock()
+	defer registry.mu.Unlock()
+	if registry.gaugeNamedLocked(name) {
+		return fmt.Errorf("a gauge named %q is already registered", name)
+	}
+	registry.tenantGauges[name] = &tenantGaugeSeries{help: help, collector: collector}
+	return nil
+}
+
+func (registry *Registry) gaugeNamedLocked(name string) bool {
+	_, plain := registry.gauges[name]
+	_, perTenant := registry.tenantGauges[name]
+	return plain || perTenant
 }
 
 func (registry *Registry) counter(name, help string, labels []string) {
@@ -276,11 +314,14 @@ func (registry *Registry) Render(ctx context.Context) string {
 	registry.mu.Lock()
 	defer registry.mu.Unlock()
 
-	names := make([]string, 0, len(registry.counters)+len(registry.gauges)+len(registry.histos))
+	names := make([]string, 0, len(registry.counters)+len(registry.gauges)+len(registry.tenantGauges)+len(registry.histos))
 	for name := range registry.counters {
 		names = append(names, name)
 	}
 	for name := range registry.gauges {
+		names = append(names, name)
+	}
+	for name := range registry.tenantGauges {
 		names = append(names, name)
 	}
 	for name := range registry.histos {
@@ -301,6 +342,17 @@ func (registry *Registry) Render(ctx context.Context) string {
 				continue
 			}
 			writeFamily(&out, name, gauge.help, "gauge", []sample{{value: value}})
+			continue
+		}
+		if gauge, isTenantGauge := registry.tenantGauges[name]; isTenantGauge {
+			if registry.tenantLabel == TenantLabelOff {
+				continue
+			}
+			values, err := gauge.collector(ctx)
+			if err != nil {
+				continue
+			}
+			writeFamily(&out, name, gauge.help, "gauge", tenantGaugeSamples(values, allowed))
 			continue
 		}
 		histogram := registry.histos[name]
@@ -432,6 +484,30 @@ func renderHistogram(out *strings.Builder, name string, series *histogramSeries,
 		return strings.Join(samples[left].values, "\x00") < strings.Join(samples[right].values, "\x00")
 	})
 	writeFamily(out, name, series.help, "histogram", samples)
+}
+
+// tenantGaugeSamples renders one per-tenant gauge, sorted by tenant so two
+// scrapes of the same state read the same. Under the top-N fold the tenants
+// outside the allowed set are summed into one TenantOther sample: a gauge's
+// folded value is the total of what it folded, the same way a counter's is.
+func tenantGaugeSamples(values map[string]float64, allowed map[string]bool) []sample {
+	merged := make(map[string]float64, len(values))
+	for tenant, value := range values {
+		if allowed != nil && !allowed[tenant] {
+			tenant = TenantOther
+		}
+		merged[tenant] += value
+	}
+	tenants := make([]string, 0, len(merged))
+	for tenant := range merged {
+		tenants = append(tenants, tenant)
+	}
+	sort.Strings(tenants)
+	samples := make([]sample, 0, len(tenants))
+	for _, tenant := range tenants {
+		samples = append(samples, sample{labels: []string{tenantKey}, values: []string{tenant}, value: merged[tenant]})
+	}
+	return samples
 }
 
 // foldTenant replaces the tenant value of a label set with TenantOther when

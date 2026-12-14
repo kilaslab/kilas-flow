@@ -7,8 +7,6 @@
  */
 
 export type ExportWorkflowParams = {
-/**
- * Only "n8n" is supported
- */
-format?: string;
+  /** Only "n8n" is supported */
+  format?: string;
 };

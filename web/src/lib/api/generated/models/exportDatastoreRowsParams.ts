@@ -7,8 +7,6 @@
  */
 
 export type ExportDatastoreRowsParams = {
-/**
- * Include the id, createdAt and updatedAt columns
- */
-includeSystemColumns?: boolean;
+  /** Include the id, createdAt and updatedAt columns */
+  includeSystemColumns?: boolean;
 };

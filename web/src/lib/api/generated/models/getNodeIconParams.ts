@@ -8,12 +8,8 @@
 import type { GetNodeIconTheme } from './getNodeIconTheme';
 
 export type GetNodeIconParams = {
-/**
- * Node type version. Omit for the registered default.
- */
-version?: string;
-/**
- * Which variant to serve. A node shipping one variant serves it for both.
- */
-theme?: GetNodeIconTheme;
+  /** Node type version. Omit for the registered default. */
+  version?: string;
+  /** Which variant to serve. A node shipping one variant serves it for both. */
+  theme?: GetNodeIconTheme;
 };

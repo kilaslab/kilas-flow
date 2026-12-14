@@ -7,28 +7,16 @@
  */
 
 export type ListDatastoreRowsParams = {
-/**
- * Page size; clamped to the store maximum
- */
-limit?: number;
-/**
- * Opaque cursor from a previous page
- */
-cursor?: string;
-/**
- * Any Condition matches any, All Conditions matches all; default Any Condition
- */
-match?: string;
-/**
- * Filter column, repeated; zipped with condition and value by position
- */
-columnName?: string[];
-/**
- * Filter operator, repeated
- */
-condition?: string[];
-/**
- * Filter value as JSON, repeated; unquoted text stays a string
- */
-value?: string[];
+  /** Page size; clamped to the store maximum */
+  limit?: number;
+  /** Opaque cursor from a previous page */
+  cursor?: string;
+  /** Any Condition matches any, All Conditions matches all; default Any Condition */
+  match?: string;
+  /** Filter column, repeated; zipped with condition and value by position */
+  columnName?: string[];
+  /** Filter operator, repeated */
+  condition?: string[];
+  /** Filter value as JSON, repeated; unquoted text stays a string */
+  value?: string[];
 };

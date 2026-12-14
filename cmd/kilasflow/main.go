@@ -882,6 +882,9 @@ func run(args []string) error {
 			}); err != nil {
 			return fmt.Errorf("register the capacity gauge: %w", err)
 		}
+		if err := registerTenantLoadGauges(metricsRegistry, executions); err != nil {
+			return err
+		}
 	}
 	// The host → workflow fan-out: one published event, one execution per
 	// active workflow listening for it. Built from the same store that keeps
@@ -2095,4 +2098,48 @@ func startMetricsListener(ctx context.Context, cfg config.Config, registry *metr
 		}
 	}()
 	return server
+}
+
+// tenantLoad is the per-tenant read the tenant load gauges take: the
+// execution store's two counts, as an interface so the wiring can be tested
+// without a database.
+type tenantLoad interface {
+	QueuedByTenant(ctx context.Context) (map[string]int64, error)
+	InProgressByTenant(ctx context.Context) (map[string]int64, error)
+}
+
+// registerTenantLoadGauges adds the two gauges that say whose work is waiting
+// and whose is running: queued and in-progress executions per tenant, read
+// from the database at scrape time. They render only with the tenant label on
+// or top, like every other tenant series; with it off the deployment-wide
+// queue depth already says everything they could.
+func registerTenantLoadGauges(registry *metrics.Registry, load tenantLoad) error {
+	gauges := []struct {
+		name, help string
+		read       func(context.Context) (map[string]int64, error)
+	}{
+		{"kilasflow_tenant_executions_queued",
+			"Executions waiting for a worker, per tenant. Read from the database at scrape time.",
+			load.QueuedByTenant},
+		{"kilasflow_tenant_executions_in_progress",
+			"Top-level executions running or being cancelled, per tenant, across every process: the load the concurrency quota and fair claiming count.",
+			load.InProgressByTenant},
+	}
+	for _, gauge := range gauges {
+		read := gauge.read
+		if err := registry.RegisterTenantGauge(gauge.name, gauge.help, func(ctx context.Context) (map[string]float64, error) {
+			counts, err := read(ctx)
+			if err != nil {
+				return nil, err
+			}
+			values := make(map[string]float64, len(counts))
+			for tenant, count := range counts {
+				values[tenant] = float64(count)
+			}
+			return values, nil
+		}); err != nil {
+			return fmt.Errorf("register the %s gauge: %w", gauge.name, err)
+		}
+	}
+	return nil
 }
