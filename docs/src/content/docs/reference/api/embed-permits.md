@@ -50,6 +50,7 @@ What this table cannot show is what a handler adds after the gate lets a request
 | [`POST /api/v1/datastores/{id}/rows`](/reference/api/datastores/) | — | — | — | — | — | — | Allow |
 | [`GET /api/v1/datastores/{id}/rows/{rowId}`](/reference/api/datastores/) | — | — | — | — | — | Allow | Allow |
 | [`GET /api/v1/datastores/{id}/rows`](/reference/api/datastores/) | — | — | — | — | — | Allow | Allow |
+| [`GET /api/v1/datastores/{id}/rows/count`](/reference/api/datastores/) | — | — | — | — | — | Allow | Allow |
 | [`PUT /api/v1/datastores/{id}/rows`](/reference/api/datastores/) | — | — | — | — | — | — | Allow |
 | [`POST /api/v1/datastores/{id}/rows/upsert`](/reference/api/datastores/) | — | — | — | — | — | — | Allow |
 | [`POST /api/v1/datastores/{id}/rows/increment`](/reference/api/datastores/) | — | — | — | — | — | — | Allow |

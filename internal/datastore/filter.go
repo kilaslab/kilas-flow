@@ -316,6 +316,9 @@ type RowQuery struct {
 	// Sort orders the listing by these keys, then by id ascending. Empty
 	// keeps id order and the v1 cursor.
 	Sort []SortKey
+	// Select limits each returned row to these user columns plus id,
+	// createdAt and updatedAt. Empty returns every column.
+	Select []string
 }
 
 // RowPage is one page of rows in the query's order with the cursor for the

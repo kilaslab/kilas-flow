@@ -56,6 +56,17 @@ func TestDatastoreSessionReadsItsOwnRows(t *testing.T) {
 	if len(rows.Items) != 1 || rows.Items[0]["email"] != "ada@example.com" {
 		t.Fatalf("rows = %+v, want the one inserted row", rows.Items)
 	}
+	// Counting is a read of the same rows, so the read scope covers it.
+	counted := embedRequest(t, handler, token, http.MethodGet, "/api/v1/datastores/"+created.ID+"/rows/count", nil)
+	if counted.Code != http.StatusOK {
+		t.Fatalf("count status = %d, want 200 (body: %s)", counted.Code, counted.Body)
+	}
+	var count struct {
+		Count int64 `json:"count"`
+	}
+	if err := json.Unmarshal(counted.Body.Bytes(), &count); err != nil || count.Count != 1 {
+		t.Fatalf("count = %+v (%v), want 1", count, err)
+	}
 }
 
 func TestDatastoreSessionReadsNoOtherDatastore(t *testing.T) {
@@ -73,6 +84,7 @@ func TestDatastoreSessionReadsNoOtherDatastore(t *testing.T) {
 		{http.MethodGet, "/api/v1/datastores/" + theirs.ID},
 		{http.MethodGet, "/api/v1/datastores/" + theirs.ID + "/rows?limit=100"},
 		{http.MethodGet, "/api/v1/datastores/" + theirs.ID + "/rows/export"},
+		{http.MethodGet, "/api/v1/datastores/" + theirs.ID + "/rows/count"},
 	} {
 		if got := embedRequest(t, handler, token, route[0], route[1], nil); got.Code != http.StatusNotFound {
 			t.Errorf("%s %s status = %d, want 404 (body: %s)", route[0], route[1], got.Code, got.Body)

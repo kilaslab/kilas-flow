@@ -879,6 +879,14 @@ listDatastoreRows( datastoreId: string, query: ListDatastoreRowsParams = {}, sig
 
 Lists one datastore's rows with the cursor for the next page, in id order or in the order of `sort` (`'column'`, `'column:asc'` or `'column:desc'`, at most 5 keys; id breaks ties, NULL sorts first ascending and last descending).
 
+#### `countDatastoreRows`
+
+```ts
+countDatastoreRows( datastoreId: string, query: CountDatastoreRowsParams = {}, signal?: AbortSignal ): Promise<RowCountOutputBody>
+```
+
+Counts the rows that match the same flat filter triples {@link listDatastoreRows} takes; with no filter it counts the whole table.
+
 #### `getDatastoreRow`
 
 ```ts

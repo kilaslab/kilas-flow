@@ -2125,6 +2125,13 @@ export interface RetryExecutionInputBody {
   useCurrentRevision?: boolean;
 }
 
+export interface RowCountOutputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Rows matching the filter; every row when there is none */
+  count: number;
+}
+
 export type RowListOutputBodyItemsItem = {[key: string]: unknown};
 
 export interface RowListOutputBody {
@@ -2831,9 +2838,34 @@ export type ListDatastoreRowsParams = {
    * @nullable
    */
   sort?: string[] | null;
+  /**
+   * Columns to return, repeated or comma-separated, at most 100; id, createdAt and updatedAt are always returned. Absent returns every column
+   * @nullable
+   */
+  select?: string[] | null;
 };
 
 export type InsertDatastoreRow201 = {[key: string]: unknown};
+
+export type CountDatastoreRowsParams = {
+  /** Any Condition matches any, All Conditions matches all; default Any Condition */
+  match?: string;
+  /**
+   * Filter column, repeated; zipped with condition and value by position
+   * @nullable
+   */
+  columnName?: string[] | null;
+  /**
+   * Filter operator, repeated
+   * @nullable
+   */
+  condition?: string[] | null;
+  /**
+   * Filter value as JSON, repeated; unquoted text stays a string
+   * @nullable
+   */
+  value?: string[] | null;
+};
 
 export type ExportDatastoreRowsParams = {
   /** Include the id, createdAt and updatedAt columns */
@@ -5071,6 +5103,66 @@ export const updateDatastoreRows = async (id: string,
 
   const data: updateDatastoreRowsResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as updateDatastoreRowsResponse
+}
+
+
+
+export type countDatastoreRowsResponse200 = {
+  data: RowCountOutputBody
+  status: 200
+}
+
+export type countDatastoreRowsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type countDatastoreRowsResponseSuccess = (countDatastoreRowsResponse200) & {
+  headers: Headers;
+};
+export type countDatastoreRowsResponseError = (countDatastoreRowsResponseDefault) & {
+  headers: Headers;
+};
+
+export type countDatastoreRowsResponse = (countDatastoreRowsResponseSuccess | countDatastoreRowsResponseError)
+
+export const getCountDatastoreRowsUrl = (id: string,
+    params?: CountDatastoreRowsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/datastores/${id}/rows/count?${stringifiedParams}` : `/api/v1/datastores/${id}/rows/count`
+}
+
+/**
+ * Returns how many rows match the filter, with the same filter parameters list-datastore-rows takes; without a filter it counts the whole table. A count and a listing taken at different moments can differ when rows are written in between.
+ * @summary Count rows
+ */
+export const countDatastoreRows = async (id: string,
+    params?: CountDatastoreRowsParams, options?: RequestInit): Promise<countDatastoreRowsResponse> => {
+
+  const res = await fetch(getCountDatastoreRowsUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: countDatastoreRowsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as countDatastoreRowsResponse
 }
 
 

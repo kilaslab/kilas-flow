@@ -541,6 +541,7 @@ Parameters:
 | `condition` | query | no | array or null | Filter operator, repeated |
 | `value` | query | no | array or null | Filter value as JSON, repeated; unquoted text stays a string |
 | `sort` | query | no | array or null | Sort key as column or column:asc or column:desc, repeated or comma-separated, at most 5; id ascending breaks ties. NULL sorts first ascending and last descending. A cursor is valid only with the sort that issued it |
+| `select` | query | no | array or null | Columns to return, repeated or comma-separated, at most 100; id, createdAt and updatedAt are always returned. Absent returns every column |
 
 Responses:
 
@@ -583,6 +584,64 @@ for await (const row of client.iterateDatastoreRows(datastoreId)) {
 
 ```go title="Go"
 resp, err := http.Get(baseURL + "/api/v1/datastores/" + url.PathEscape(datastoreId) + "/rows?limit=100")
+```
+
+:::
+
+Embed: Allow with `datastore:read` (every other datastore scope carries it). On the session’s own datastore only: the handler answers another datastore’s id with `404`, not `403`, so a session cannot probe ids.
+
+## Count rows (`count-datastore-rows`)
+
+`GET /api/v1/datastores/{id}/rows/count`
+
+Returns how many rows match the filter, with the same filter parameters list-datastore-rows takes; without a filter it counts the whole table. A count and a listing taken at different moments can differ when rows are written in between.
+
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string | Datastore identifier |
+| `match` | query | no | string | Any Condition matches any, All Conditions matches all; default Any Condition |
+| `columnName` | query | no | array or null | Filter column, repeated; zipped with condition and value by position |
+| `condition` | query | no | array or null | Filter operator, repeated |
+| `value` | query | no | array or null | Filter value as JSON, repeated; unquoted text stays a string |
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | OK | `application/json` — `RowCountOutputBody` |
+| `default` | Error | `application/problem+json` |
+
+Fields of the `RowCountOutputBody` body:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `count` | yes | `integer` | Rows matching the filter; every row when there is none |
+
+Response (skeleton — every field, placeholder values):
+
+```json
+{
+  "count": 0
+}
+```
+
+:::code
+
+```sh title="curl"
+curl -X GET "$KILASFLOW_HOST/api/v1/datastores/{id}/rows/count" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+```ts title="TypeScript"
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
+const { count } = await client.countDatastoreRows(datastoreId,
+  { match: "and", columnName: ["plan"], condition: ["eq"], value: ["pro"] });
+```
+
+```go title="Go"
+resp, err := http.Get(baseURL + "/api/v1/datastores/" + url.PathEscape(datastoreId) + "/rows/count?match=and&columnName=plan&condition=eq&value=pro")
 ```
 
 :::
