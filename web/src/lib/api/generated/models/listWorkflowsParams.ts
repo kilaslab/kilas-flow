@@ -25,7 +25,6 @@ tag?: string;
 /**
  * Keep only workflows whose host metadata matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.
  * @maxItems 32
- * @nullable
  */
-metadata?: string[] | null;
+metadata?: string[];
 };

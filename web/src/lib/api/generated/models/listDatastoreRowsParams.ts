@@ -21,17 +21,14 @@ cursor?: string;
 match?: string;
 /**
  * Filter column, repeated; zipped with condition and value by position
- * @nullable
  */
-columnName?: string[] | null;
+columnName?: string[];
 /**
  * Filter operator, repeated
- * @nullable
  */
-condition?: string[] | null;
+condition?: string[];
 /**
  * Filter value as JSON, repeated; unquoted text stays a string
- * @nullable
  */
-value?: string[] | null;
+value?: string[];
 };

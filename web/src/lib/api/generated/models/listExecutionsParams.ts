@@ -13,9 +13,8 @@ export type ListExecutionsParams = {
 workflowId?: string;
 /**
  * Only list executions in these statuses
- * @nullable
  */
-status?: string[] | null;
+status?: string[];
 /**
  * Only list executions started by this trigger
  */
