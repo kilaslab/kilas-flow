@@ -10,7 +10,7 @@
     "test:showcase": "playwright test -c playwright.showcase.config.ts"
   },
   "devDependencies": {
-    "@playwright/test": "^1.55.0",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^24.13.3"
   }
 }
