@@ -72,6 +72,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   another sort answers `400`. The SDK's `listDatastoreRows` takes `sort`, and
   a column header in the data table page now sorts the whole table, not only
   the rows already loaded.
+- Hosts can limit which nodes an embedded editor offers. `allow.nodeTypes` on
+  `POST /embed-sessions` lists exact node types or prefixes ending in `*`; the
+  node picker shows only those, and a save, publish or run of a document with
+  another type answers `403` naming the node. The types the published
+  revision already uses and the sticky note are always allowed, and without
+  the field a session keeps the whole catalogue.
 - Data table listings can return only some columns, and rows can be counted.
   `GET /datastores/{id}/rows` takes `select` (repeated, at most 100 names;
   `id`, `createdAt` and `updatedAt` always come back), and

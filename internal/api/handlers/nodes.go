@@ -3,12 +3,12 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"fmt"
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
@@ -16,6 +16,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // NodeTypes exposes the server-owned node catalogue to API clients.
@@ -122,7 +123,7 @@ func (handler *NodeTypes) Register(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        "/node-types",
 		Summary:     "List supported node types",
-		Description: "Returns the server-defined, versioned node catalogue used by the workflow editor and compiler, narrowed to the caller's tenant. A node type scoped to other tenants is absent, exactly as if it were not registered; an embed session sees what its own tenant sees.",
+		Description: "Returns the server-defined, versioned node catalogue used by the workflow editor and compiler, narrowed to the caller's tenant. A node type scoped to other tenants is absent, exactly as if it were not registered; an embed session sees what its own tenant sees, narrowed further to the node types its host declared at mint (`allow.nodeTypes`), if any.",
 		Tags:        []string{"Nodes"},
 	}, handler.List)
 }
@@ -137,6 +138,17 @@ func (handler *NodeTypes) List(ctx context.Context, _ *struct{}) (*NodeTypesOutp
 	// same body to everyone: a node type scoped to other tenants is absent,
 	// exactly as if it were not registered at all.
 	definitions := handler.registry.ListFor(handler.tenants.Resolve(ctx).ID)
+	// An embed session whose host declared node types sees only those, so
+	// the picker never offers a node a save would then refuse.
+	if session, embedded := middleware.EmbedSessionFrom(ctx); embedded && session.Confinement.RestrictsNodeTypes() {
+		allowed := definitions[:0:0]
+		for _, definition := range definitions {
+			if nodes.EmbedAllowsNodeType(session.Confinement, definition.Type) {
+				allowed = append(allowed, definition)
+			}
+		}
+		definitions = allowed
+	}
 	if handler.availability != nil {
 		// Stamped here rather than stored on the definition: the catalogue is
 		// static and assembled once at startup, while whether a node can run is

@@ -15,6 +15,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
 
@@ -358,4 +359,135 @@ func listEmbedCredentials(t *testing.T, handler http.Handler, token string) map[
 		ids[credential.ID] = true
 	}
 	return ids
+}
+
+// A host that declares node types gets a narrower editor: the catalogue lists
+// only those (plus what the published revision already uses, and a sticky
+// note), and a save carrying any other type answers 403 naming the node.
+func TestDeclaredNodeTypesNarrowTheCatalogueAndTheSave(t *testing.T) {
+	server := newAllowAPI(t)
+
+	open := server.mintWithAllow(t, nil, "workflow:write")
+	if open.Code != http.StatusCreated {
+		t.Fatalf("mint without allow = %d (body: %s)", open.Code, open.Body)
+	}
+	if server.session(t, open.Token).Confinement.RestrictsNodeTypes() {
+		t.Fatal("a session minted without allow.nodeTypes restricts node types")
+	}
+	if types := listEmbedNodeTypes(t, server.a, open.Token); !types[nodes.NoOpNodeType] || !types["kilasflow.httpRequest"] {
+		t.Fatalf("an unrestricted session's catalogue lacks core nodes: %d types", len(types))
+	}
+
+	minted := server.mintWithAllow(t, map[string]any{"nodeTypes": []string{"kilasflow.noOp", "kilasflow.if"}},
+		"workflow:write", "workflow:run")
+	if minted.Code != http.StatusCreated {
+		t.Fatalf("mint with allow.nodeTypes = %d (body: %s)", minted.Code, minted.Body)
+	}
+	// The published (here: only) revision uses the manual trigger, so the
+	// token carries it beside the declared two.
+	if got := strings.Join(server.session(t, minted.Token).Confinement.NodeTypes, ","); got != "kilasflow.if,kilasflow.manual,kilasflow.noOp" {
+		t.Fatalf("token node types = %s", got)
+	}
+
+	types := listEmbedNodeTypes(t, server.a, minted.Token)
+	for _, want := range []string{"kilasflow.noOp", "kilasflow.if", "kilasflow.manual", nodes.StickyNoteNodeType} {
+		if !types[want] {
+			t.Errorf("the restricted catalogue lacks %s", want)
+		}
+	}
+	if len(types) != 4 {
+		t.Errorf("the restricted catalogue lists %d types, want 4: %v", len(types), types)
+	}
+
+	allowed := embedRequest(t, server.a, minted.Token, http.MethodPut, "/api/v1/workflows/"+server.workflow,
+		workflowDraft(documentReferencing("Embeddable",
+			workflow.Node{ID: "pass", Name: "pass", Type: "kilasflow.noOp", TypeVersion: workflow.V(1)})))
+	if allowed.Code != http.StatusOK {
+		t.Fatalf("save with declared node types = %d, want 200 (body: %s)", allowed.Code, allowed.Body)
+	}
+
+	refused := embedRequest(t, server.a, minted.Token, http.MethodPut, "/api/v1/workflows/"+server.workflow,
+		workflowDraft(documentReferencing("Embeddable", embedWorkflowNode("collect", ""))))
+	if refused.Code != http.StatusForbidden {
+		t.Fatalf("save with an undeclared node type = %d, want 403 (body: %s)", refused.Code, refused.Body)
+	}
+	if !strings.Contains(refused.Body.String(), "kilasflow.httpRequest") || !strings.Contains(refused.Body.String(), "may not use") {
+		t.Errorf("the refusal does not name the node type: %s", refused.Body)
+	}
+}
+
+func TestDeclaredNodeTypesAreValidated(t *testing.T) {
+	server := newAllowAPI(t)
+	for name, list := range map[string]any{
+		"empty":        []string{},
+		"two stars":    []string{"kilas*flow"},
+		"space":        []string{"kilasflow set"},
+		"not an array": "kilasflow.set",
+	} {
+		if got := server.mintWithAllow(t, map[string]any{"nodeTypes": list}, "workflow:write"); got.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s: mint = %d, want 422 (body: %s)", name, got.Code, got.Body)
+		}
+	}
+	tooMany := make([]string, 101)
+	for index := range tooMany {
+		tooMany[index] = "kilasflow.set"
+	}
+	if got := server.mintWithAllow(t, map[string]any{"nodeTypes": tooMany}, "workflow:write"); got.Code != http.StatusUnprocessableEntity {
+		t.Errorf("101 entries: mint = %d, want 422", got.Code)
+	}
+}
+
+func listEmbedNodeTypes(t *testing.T, handler http.Handler, token string) map[string]bool {
+	t.Helper()
+	recorder := embedRequest(t, handler, token, http.MethodGet, "/api/v1/node-types", nil)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("list node types = %d (body: %s)", recorder.Code, recorder.Body)
+	}
+	var definitions []struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &definitions); err != nil {
+		t.Fatalf("decode node types: %v", err)
+	}
+	types := map[string]bool{}
+	for _, definition := range definitions {
+		types[definition.Type] = true
+	}
+	return types
+}
+
+// FEAT-3kwr8j's decision, pinned: workflow:write alone may author a node that
+// writes rows into a table the session was granted, because the datastore
+// scopes govern the datastore API and the confinement governs the document. A
+// host that wants no row-writing nodes leaves the Data table types out of
+// allow.nodeTypes.
+func TestRowWritingNodesFollowTheConfinementNotTheDatastoreScopes(t *testing.T) {
+	server := newAllowAPI(t)
+	leads := createDatastoreWithColumns(t, server.a, "Leads", [2]string{"email", "string"})
+	insert := workflowDraft(documentReferencing("Embeddable", embedDatastoreNode("write", "insert", "id", leads.ID)))
+
+	granted := server.mintWithAllow(t, map[string]any{"datastores": []string{leads.ID}}, "workflow:write")
+	if granted.Code != http.StatusCreated {
+		t.Fatalf("mint = %d (body: %s)", granted.Code, granted.Body)
+	}
+	if saved := embedRequest(t, server.a, granted.Token, http.MethodPut, "/api/v1/workflows/"+server.workflow, insert); saved.Code != http.StatusOK {
+		t.Fatalf("workflow:write saving a row insert into a granted table = %d, want 200 (body: %s)", saved.Code, saved.Body)
+	}
+
+	// A fresh workflow: the one above now has a draft holding the insert, and
+	// a never-activated workflow's latest draft is what a session's derived
+	// grants (node types included) are read from.
+	fresh := newAllowAPI(t)
+	freshLeads := createDatastoreWithColumns(t, fresh.a, "Leads", [2]string{"email", "string"})
+	narrowed := fresh.mintWithAllow(t, map[string]any{
+		"datastores": []string{freshLeads.ID}, "nodeTypes": []string{"kilasflow.set"},
+	}, "workflow:write")
+	if narrowed.Code != http.StatusCreated {
+		t.Fatalf("mint = %d (body: %s)", narrowed.Code, narrowed.Body)
+	}
+	refused := embedRequest(t, fresh.a, narrowed.Token, http.MethodPut, "/api/v1/workflows/"+fresh.workflow,
+		workflowDraft(documentReferencing("Embeddable", embedDatastoreNode("write", "insert", "id", freshLeads.ID))))
+	if refused.Code != http.StatusForbidden || !strings.Contains(refused.Body.String(), "kilasflow.datastore") {
+		t.Fatalf("a row insert outside allow.nodeTypes = %d, want 403 naming the type (body: %s)", refused.Code, refused.Body)
+	}
 }

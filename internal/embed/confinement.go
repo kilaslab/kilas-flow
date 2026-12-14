@@ -59,6 +59,73 @@ type Confinement struct {
 	TenantCredentials bool `json:"tcr,omitempty"`
 	TenantDatastores  bool `json:"tds,omitempty"`
 	TenantWorkflows   bool `json:"twf,omitempty"`
+
+	// NodeTypes, when not empty, is the only node types the document may
+	// contain: exact types ("kilasflow.httpRequest") or a prefix ending in
+	// "*" ("kilasflow.*", "@acme/*"). It is how a host keeps a Code node or an
+	// HTTP Request out of its customers' editor.
+	//
+	// Unlike the three kinds above it restricts rather than grants, so empty
+	// reads as "no node-type restriction", not as "nothing": every token
+	// minted before this field existed, and every host that never declares a
+	// list, keeps the full catalogue. A node type reaches no tenant resource by
+	// itself; the kinds above still bound what an allowed node may touch.
+	NodeTypes []string `json:"ntp,omitempty"`
+}
+
+// MaxNodeTypePatterns bounds a declared node-type list, for the same reason
+// the id lists are bounded: the token travels on every request.
+const MaxNodeTypePatterns = 100
+
+// ValidNodeTypePattern reports whether a declared entry is a node type or a
+// prefix ending in "*". It admits the characters node types are spelled with
+// and nothing that could read as a second wildcard.
+func ValidNodeTypePattern(pattern string) bool {
+	if pattern == "" || len(pattern) > 128 {
+		return false
+	}
+	body := strings.TrimSuffix(pattern, "*")
+	if body == "" && pattern != "*" {
+		return false
+	}
+	for _, char := range body {
+		switch {
+		case char >= 'a' && char <= 'z', char >= 'A' && char <= 'Z', char >= '0' && char <= '9':
+		case char == '.', char == '-', char == '_', char == '/', char == '@':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// RestrictsNodeTypes reports whether the confinement narrows the catalogue.
+func (confinement Confinement) RestrictsNodeTypes() bool {
+	return len(confinement.NodeTypes) > 0
+}
+
+// AllowsNodeType reports whether a document may contain a node of this type.
+// With no declared list every type is allowed.
+func (confinement Confinement) AllowsNodeType(nodeType string) bool {
+	if !confinement.RestrictsNodeTypes() {
+		return true
+	}
+	nodeType = strings.TrimSpace(nodeType)
+	if nodeType == "" {
+		return false
+	}
+	for _, pattern := range confinement.NodeTypes {
+		if prefix, wildcard := strings.CutSuffix(pattern, "*"); wildcard {
+			if strings.HasPrefix(nodeType, prefix) {
+				return true
+			}
+			continue
+		}
+		if pattern == nodeType {
+			return true
+		}
+	}
+	return false
 }
 
 // AllowsCredential reports whether the confinement grants a credential id.
@@ -113,7 +180,17 @@ func (confinement Confinement) Union(other Confinement) Confinement {
 		TenantCredentials: confinement.TenantCredentials || other.TenantCredentials,
 		TenantDatastores:  confinement.TenantDatastores || other.TenantDatastores,
 		TenantWorkflows:   confinement.TenantWorkflows || other.TenantWorkflows,
+		NodeTypes:         unionNodeTypes(confinement.NodeTypes, other.NodeTypes),
 	}
+}
+
+// unionNodeTypes widens like the kinds above: a side with no list allows every
+// type, so the union does too; two lists allow what either allows.
+func unionNodeTypes(left, right []string) []string {
+	if len(left) == 0 || len(right) == 0 {
+		return nil
+	}
+	return append(append([]string(nil), left...), right...)
 }
 
 // normalized returns the confinement with duplicates, blanks, and stray
@@ -127,6 +204,7 @@ func (confinement Confinement) normalized(selfWorkflowID string) Confinement {
 		TenantCredentials: confinement.TenantCredentials,
 		TenantDatastores:  confinement.TenantDatastores,
 		TenantWorkflows:   confinement.TenantWorkflows,
+		NodeTypes:         trimSorted(confinement.NodeTypes),
 	}
 	if !confinement.TenantCredentials {
 		normalized.Credentials = trimSorted(confinement.Credentials)
