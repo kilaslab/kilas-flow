@@ -147,6 +147,7 @@
 	import { nodeRunsByNode, preferredNodeRun } from '$lib/workflow-editor/execution';
 	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '$lib/workflow-editor/ai-log.svelte';
 	import { pinnableOutput, pinnedDataLimitLabel } from '$lib/workflow-editor/pinned-data';
+	import { debugPins } from '$lib/workflow-editor/debug-execution';
 	import { createRunOverlay, setRunOverlay, syncRunViews } from '$lib/workflow-editor/run-overlay.svelte';
 	import { toast } from 'svelte-sonner';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -1061,6 +1062,8 @@
 				? m.editor_pinned_binary_output()
 				: output.blocked === 'too-large'
 					? m.editor_pinned_large_output({ limit: pinnedDataLimitLabel() })
+					: output.blocked === 'redacted'
+						? m.editor_pinned_redacted_output()
 					: output.blocked === 'none'
 						? m.editor_pinned_no_output()
 						: null;
@@ -1683,6 +1686,29 @@
 	 * canvas, so the host's promise can say so instead of silently panning
 	 * nowhere.
 	 */
+	/**
+	 * "Debug in editor" (FEAT-ry8scj): loads a finished execution's node
+	 * outputs onto the canvas as pinned data and shows that run on it. The pins
+	 * are a draft edit like any other: nothing is saved until the user saves,
+	 * and Undo takes them off. Returns false when the canvas cannot take edits.
+	 */
+	export function debugExecution(execution: ExecutionResource): boolean {
+		if (locked || previewing) return false;
+		const { pins, skipped } = debugPins(draft.nodes ?? [], definitions, execution.nodeRuns, draft.pinData);
+		if (pins.size > 0) replaceDraft(setPinnedData(draft, pins));
+		clearRun();
+		runGraph = draft;
+		lastRun = execution;
+		drawRun(execution.nodeRuns, []);
+		aiLog.seed(execution.nodeRuns);
+		if (pins.size > 0) toast.success(m.editor_debug_loaded({ count: pins.size }));
+		else toast.message(m.editor_debug_nothing());
+		if (skipped.length > 0) {
+			toast.message(m.editor_debug_skipped({ names: skipped.map((skip) => skip.name).join(', '), limit: pinnedDataLimitLabel() }));
+		}
+		return true;
+	}
+
 	export function focusNode(nodeID: string): boolean {
 		const present = (displayed.nodes ?? []).some((node) => node.id === nodeID);
 		if (!present) return false;

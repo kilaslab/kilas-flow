@@ -62,6 +62,13 @@ describe('pinnableOutput', () => {
 		expect(pinnableOutput({ status: 'succeeded', output: [[]] })).toEqual({ items: [] });
 	});
 
+	it('refuses an output the server stored with a secret redacted, at any depth', () => {
+		expect(pinnableOutput({ status: 'succeeded', output: [[{ json: { token: '[redacted]' } }]] })).toEqual({ blocked: 'redacted' });
+		expect(pinnableOutput({ status: 'succeeded', output: [[{ json: { auth: { headers: ['x', '[redacted]'] } } }]] })).toEqual({ blocked: 'redacted' });
+		// The marker inside a longer string is someone's data, not the marker.
+		expect(pinnableOutput({ status: 'succeeded', output: [[{ json: { note: 'was [redacted] here' } }]] })).toEqual({ items: [{ json: { note: 'was [redacted] here' } }] });
+	});
+
 	it('has nothing to pin for a node that did not produce output', () => {
 		expect(pinnableOutput(null)).toEqual({ blocked: 'none' });
 		expect(pinnableOutput({ status: 'failed', output: [[{ json: {} }]] })).toEqual({ blocked: 'none' });
