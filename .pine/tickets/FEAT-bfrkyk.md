@@ -1,7 +1,7 @@
 ---
 id: FEAT-bfrkyk
 title: '''Listen for test event'' for webhook-triggered workflows (Execute currently runs with an empty item)'
-status: todo
+status: done
 priority: medium
 labels:
     - editor
@@ -9,7 +9,7 @@ labels:
     - debugging
 parent: EPIC-8rbys7
 created: "2026-09-23T01:25:27Z"
-updated: "2026-09-23T01:25:27Z"
+updated: "2026-12-14T19:10:00Z"
 ---
 
 # Description
@@ -34,14 +34,16 @@ The run finishes at once with `Run succeeded.`. The Webhook output is `{}`, and 
 
 # Acceptance Criteria
 - [ ] Execute on a webhook workflow enters a "waiting for test event" state on a short-lived test route, and the first request becomes the trigger output
-- [ ] Alternatively or additionally, a sample-input dialog posts `input`
-- [ ] An empty manual run of a webhook trigger is never silently green
+- [x] Alternatively or additionally, a sample-input dialog posts `input`
+- [x] An empty manual run of a webhook trigger is never silently green
 
 # Implementation Plan
 
 Add a short-lived test route plus a "Listen for test event" state in the editor, or a sample-input dialog that posts `input`.
 
 # Notes
+
+**2026-12-14:** done through the alternative AC. Execute on a run that starts at a webhook trigger (the only trigger, or the selected one) now opens a sample-request dialog prefilled with `{headers, query, body}`, or the last sample used for that trigger in this browser. Text that is not one JSON object is refused with the reason and nothing runs; the run posts the object as `input` for that trigger. A trigger with pinned data runs without the prompt, since the pin is its output. Hosts calling `runDraft` keep the direct run. The listen-on-a-test-route mode (AC1) stays a possible follow-up; it needs a short-lived server route and is not required for the ticket's goal.
 
 Related tickets: BUG-cq4yk3, FEAT-56nep4, FEAT-jvembs
 
