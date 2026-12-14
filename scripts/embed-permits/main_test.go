@@ -67,6 +67,7 @@ func TestTheTableStatesTheServersVerdicts(t *testing.T) {
 		{"insert-datastore-row", "datastore:read", false, "This embed session is read-only."},
 		{"list-datastore-rows", "datastore:read", true, ""},
 		{"list-datastore-rows", "datastore:write", true, ""},
+		{"count-datastore-rows", "datastore:read", true, ""},
 		{"export-datastore-rows", "datastore:read", true, ""},
 		{"import-datastore-rows", "datastore:write", true, ""},
 		{"clear-datastore", "datastore:write", false, "This embed session cannot manage datastores."},

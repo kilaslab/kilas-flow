@@ -10,6 +10,12 @@ until the server surface it targets is considered stable; see `README.md`.
 - **Additive**: `createEmbedSession({ allow: { nodeTypes } })` limits the
   node types an embedded editor offers and accepts (exact types or a prefix
   ending in `*`). Omit it for the whole catalogue, as before.
+- **Additive**: `countDatastoreRows(id, filter?)` answers how many rows
+  match the same flat filter triples `listDatastoreRows` takes, or the whole
+  table without a filter, so a host can show "41 of 1,200" without paging.
+- **Additive**: `listDatastoreRows(id, { select })` returns only the named
+  columns plus `id`, `createdAt` and `updatedAt`; an unknown column is
+  refused with `422`. Paging and sort are unchanged.
 - **Additive**: `listDatastoreRows(id, { sort })` orders rows by up to five
   keys (`'column'`, `'column:asc'`, `'column:desc'`), with id as the final
   tiebreaker and NULL first ascending, last descending. Paging stays keyset;

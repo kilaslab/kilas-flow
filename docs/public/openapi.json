@@ -5065,6 +5065,29 @@
         },
         "type": "object"
       },
+      "RowCountOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/RowCountOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "count": {
+            "description": "Rows matching the filter; every row when there is none",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "type": "object"
+      },
       "RowListOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -8325,6 +8348,22 @@
                 "null"
               ]
             }
+          },
+          {
+            "description": "Columns to return, repeated or comma-separated, at most 100; id, createdAt and updatedAt are always returned. Absent returns every column",
+            "explode": true,
+            "in": "query",
+            "name": "select",
+            "schema": {
+              "description": "Columns to return, repeated or comma-separated, at most 100; id, createdAt and updatedAt are always returned. Absent returns every column",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -8482,6 +8521,109 @@
           }
         },
         "summary": "Update rows",
+        "tags": [
+          "Datastore rows"
+        ]
+      }
+    },
+    "/api/v1/datastores/{id}/rows/count": {
+      "get": {
+        "description": "Returns how many rows match the filter, with the same filter parameters list-datastore-rows takes; without a filter it counts the whole table. A count and a listing taken at different moments can differ when rows are written in between.",
+        "operationId": "count-datastore-rows",
+        "parameters": [
+          {
+            "description": "Datastore identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Datastore identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Any Condition matches any, All Conditions matches all; default Any Condition",
+            "explode": false,
+            "in": "query",
+            "name": "match",
+            "schema": {
+              "description": "Any Condition matches any, All Conditions matches all; default Any Condition",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter column, repeated; zipped with condition and value by position",
+            "explode": true,
+            "in": "query",
+            "name": "columnName",
+            "schema": {
+              "description": "Filter column, repeated; zipped with condition and value by position",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Filter operator, repeated",
+            "explode": true,
+            "in": "query",
+            "name": "condition",
+            "schema": {
+              "description": "Filter operator, repeated",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Filter value as JSON, repeated; unquoted text stays a string",
+            "explode": true,
+            "in": "query",
+            "name": "value",
+            "schema": {
+              "description": "Filter value as JSON, repeated; unquoted text stays a string",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowCountOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Count rows",
         "tags": [
           "Datastore rows"
         ]

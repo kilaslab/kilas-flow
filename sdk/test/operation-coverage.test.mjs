@@ -104,6 +104,7 @@ const OPERATION_COVERAGE = {
 	// subset starts.
 	'get-datastore': 'getDatastore',
 	'list-datastore-rows': 'listDatastoreRows',
+	'count-datastore-rows': 'countDatastoreRows',
 	'get-datastore-row': 'getDatastoreRow',
 	'insert-datastore-row': 'insertDatastoreRow',
 	'list-datastores': 'listDatastores',

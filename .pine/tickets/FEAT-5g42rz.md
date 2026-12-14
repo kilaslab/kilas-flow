@@ -39,7 +39,14 @@ Valid; ref datastores.md:237 accurate. `ORDER BY id` hard-coded at internal/data
 - Cursor v2 (`row-v2`) carries the sorted values and the sort signature; a cursor replayed under another sort is a 400. Unsorted listings keep the v1 cursor.
 - Found on the way: the repeated filter triples were read comma-separated (huma's default), so a second triple was silently dropped. The query parameters are now `explode`.
 - The Data table node (Get → Order By) and the AI datastore tool (`sort`, columns from the table's schema) pass the same keys to the engine.
-- Still open: nested AND/OR groups (needs a POST query endpoint or a JSON param), `select`, `offset`/`count`.
+- (Superseded below.)
+
+## Progress 2026-12-14 (select and count landed)
+
+- `select` on `GET /datastores/{id}/rows`: repeated or comma-separated, at most 100 names, checked against the live columns (unknown or reserved names are a 422). `id`, `createdAt` and `updatedAt` always come back so a cursor and an edit still work. Trimming happens after the cursor is built, so paging and sort behave as without `select`.
+- `GET /datastores/{id}/rows/count` takes the same filter triples as the listing and answers `{count}`; embed datastore sessions may call it on their own table. SDK: `countDatastoreRows`, and `select` on `listDatastoreRows`.
+- `offset` stays out on purpose: keyset cursors are the paging model, and `count` covers the "41 of 1,200" need that offset is usually asked for.
+- Still open: nested AND/OR groups (needs a POST query endpoint or a JSON param).
 
 # Related Files
 

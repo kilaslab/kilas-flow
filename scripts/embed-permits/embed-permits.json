@@ -215,6 +215,44 @@
       },
       "requires": "workflow:read"
     },
+    "count-datastore-rows": {
+      "method": "GET",
+      "path": "/api/v1/datastores/{id}/rows/count",
+      "verdicts": {
+        "datastore:read": {
+          "allow": true
+        },
+        "datastore:write": {
+          "allow": true
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read."
+        }
+      },
+      "requires": "datastore:read"
+    },
     "create-api-key": {
       "method": "POST",
       "path": "/api/v1/api-keys",

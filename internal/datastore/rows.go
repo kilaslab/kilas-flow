@@ -566,6 +566,10 @@ func (e *Engine) List(ctx context.Context, tenantID, dsID string, q RowQuery) (R
 	if err != nil {
 		return RowPage{}, err
 	}
+	keep, err := resolveSelect(cols, q.Select)
+	if err != nil {
+		return RowPage{}, err
+	}
 	orderBy := orderByClause(dialect, keys, endsOnID)
 	if q.ReturnAll {
 		rows, err := e.selectProjection(ctx, dialect, table, cols, clause+orderBy, args...)
@@ -575,6 +579,7 @@ func (e *Engine) List(ctx context.Context, tenantID, dsID string, q RowQuery) (R
 		if rows == nil {
 			rows = []Row{}
 		}
+		applySelect(rows, keep)
 		return RowPage{Rows: rows}, nil
 	}
 	if q.Cursor != "" {
@@ -627,6 +632,7 @@ func (e *Engine) List(ctx context.Context, tenantID, dsID string, q RowQuery) (R
 	if page.Rows == nil {
 		page.Rows = []Row{}
 	}
+	applySelect(page.Rows, keep)
 	return page, nil
 }
 
