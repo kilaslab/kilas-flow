@@ -1199,8 +1199,8 @@ ship". Priority order from here, each item a ticket:
    FEAT-kfnt0e), the showcase captures the product on every UI change.
 3. **n8n fidelity (EPIC-m42s3g).** Import and node parity stay the reason
    users try it; continue p1-p5 as written above.
-4. **Distribution (FEAT-s9hn2f).** A first tagged release is the owner's
-   decision and the last missing piece for evaluation by outside teams.
+4. **Distribution (FEAT-s9hn2f).** v0.1.0 is out; v0.2 would put the host
+   operations above in an installable version. Tagging is the owner's call.
 
 Rules that keep this direction: every feature is written for any host
 (never for one customer), every host-facing API lands with SDK methods, docs
