@@ -193,6 +193,33 @@ test('the editor grid shows the rows a workflow wrote', async ({ page, server })
 	await expect(page.getByRole('cell', { name: /^Edit score in row \d+: 87$/ })).toBeVisible();
 });
 
+test('a column header sorts the whole table on the server, not only the loaded page', async ({ page, server }) => {
+	const name = uniqueName('E2E Sort');
+	const store = await createDatastore(server.baseURL, name);
+	await addColumn(server.baseURL, store.id, 'score', 'number');
+	// More rows than one page (20): in id order the highest scores sit on a
+	// page the grid has not loaded, so a sort of the loaded rows alone would
+	// never show them first.
+	for (let score = 1; score <= 25; score++) {
+		await insertRow(server.baseURL, store.id, { score });
+	}
+	await page.goto(`${server.baseURL}/datastores/${store.id}`);
+	await expect(page.getByRole('heading', { name })).toBeVisible();
+	const firstScore = page.getByRole('cell', { name: /^Edit score in row \d+: \d+$/ }).first();
+	await expect(firstScore).toHaveAccessibleName(/: 1$/);
+
+	const header = page.getByRole('button', { name: /sort.*score/i });
+	const sorted = page.waitForRequest((request) => new URL(request.url()).searchParams.get('sort') === 'score:asc');
+	await header.click();
+	await sorted;
+	await expect(firstScore).toHaveAccessibleName(/: 1$/);
+
+	const descending = page.waitForRequest((request) => new URL(request.url()).searchParams.get('sort') === 'score:desc');
+	await header.click();
+	await descending;
+	await expect(firstScore).toHaveAccessibleName(/: 25$/);
+});
+
 test('rows import from an n8n-style CSV export and re-export byte-identical', async ({
 	page,
 	server

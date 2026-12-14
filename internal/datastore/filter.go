@@ -313,9 +313,13 @@ type RowQuery struct {
 	Cursor    string
 	Limit     int
 	ReturnAll bool
+	// Sort orders the listing by these keys, then by id ascending. Empty
+	// keeps id order and the v1 cursor.
+	Sort []SortKey
 }
 
-// RowPage is one page of rows in id order with the cursor for the next.
+// RowPage is one page of rows in the query's order with the cursor for the
+// next.
 type RowPage struct {
 	Rows       []Row
 	NextCursor string

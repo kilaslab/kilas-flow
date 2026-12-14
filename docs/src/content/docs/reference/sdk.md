@@ -877,7 +877,7 @@ Reads one datastore with its live columns in definition order.
 listDatastoreRows( datastoreId: string, query: ListDatastoreRowsParams = {}, signal?: AbortSignal ): Promise<RowListOutputBody>
 ```
 
-Lists one datastore's rows in id order with the cursor for the next page.
+Lists one datastore's rows with the cursor for the next page, in id order or in the order of `sort` (`'column'`, `'column:asc'` or `'column:desc'`, at most 5 keys; id breaks ties, NULL sorts first ascending and last descending).
 
 #### `getDatastoreRow`
 

@@ -165,6 +165,8 @@
 		const current = id;
 		detail = null;
 		search = '';
+		sortColumn = '';
+		sortDirection = 'asc';
 		untrack(() => {
 			void loadDetail(current);
 			void load(current);
@@ -231,20 +233,30 @@
 		}
 	}
 
-	/** Server-side text filter plus client-side column sort. The list API
-	 * carries one filter triple per user column, so a search fans out as an
-	 * OR across every text column; sorting stays client-side because the
-	 * list endpoint has no order parameter. */
-	function listParams(): { limit: number; match?: string; columnName?: string[]; condition?: string[]; value?: string[] } {
+	/** Server-side text filter and column sort. The list API carries one
+	 * filter triple per user column, so a search fans out as an OR across
+	 * every text column. The sort is sent only while its column still
+	 * exists, so renaming or deleting the sorted column falls back to id
+	 * order instead of a refused query. */
+	function listParams(): {
+		limit: number;
+		match?: string;
+		columnName?: string[];
+		condition?: string[];
+		value?: string[];
+		sort?: string[];
+	} {
+		const sorted = sortColumn && headers.some((column) => column.name === sortColumn);
+		const base = sorted ? { limit: PAGE_SIZE, sort: [`${sortColumn}:${sortDirection}`] } : { limit: PAGE_SIZE };
 		const trimmed = search.trim();
-		if (!trimmed) return { limit: PAGE_SIZE };
+		if (!trimmed) return base;
 		const textColumns = userColumns.filter((column) => column.type === 'text' || column.type === 'string');
 		const targets = textColumns.length > 0 ? textColumns : userColumns;
-		if (targets.length === 0) return { limit: PAGE_SIZE };
+		if (targets.length === 0) return base;
 		// The store speaks ilike, not contains: a wrapped %pattern% keeps the
 		// search a substring match on both drivers.
 		return {
-			limit: PAGE_SIZE,
+			...base,
 			match: 'any',
 			columnName: targets.map((column) => column.name),
 			condition: targets.map(() => 'ilike'),
@@ -252,27 +264,18 @@
 		};
 	}
 
-	const visibleItems = $derived.by(() => {
-		const items = [...rows.items];
-		if (!sortColumn) return items;
-		const direction = sortDirection === 'asc' ? 1 : -1;
-		return items.sort((a, b) => {
-			const left = a[sortColumn];
-			const right = b[sortColumn];
-			if (left === null || left === undefined) return 1;
-			if (right === null || right === undefined) return -1;
-			if (typeof left === 'number' && typeof right === 'number') return (left - right) * direction;
-			return String(left).localeCompare(String(right)) * direction;
-		});
-	});
+	// Rows arrive in the server's order: the sort is a query parameter, so
+	// it orders the whole table rather than only the pages already loaded.
+	const visibleItems = $derived(rows.items);
 
 	function toggleSort(column: string) {
 		if (sortColumn !== column) {
 			sortColumn = column;
 			sortDirection = 'asc';
-			return;
+		} else {
+			sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
 		}
-		sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+		void load(id);
 	}
 
 	function startCellEdit(rowID: string, column: GridColumn, current: unknown) {

@@ -8206,7 +8206,7 @@
         ]
       },
       "get": {
-        "description": "Returns one page of rows in id order with the cursor for the next.",
+        "description": "Returns one page of rows with the cursor for the next, in id order or in the order the sort keys give with id as the final tiebreaker. Paging is keyset, so rows written while a client pages never shift onto a page already read.",
         "operationId": "list-datastore-rows",
         "parameters": [
           {
@@ -8253,7 +8253,7 @@
           },
           {
             "description": "Filter column, repeated; zipped with condition and value by position",
-            "explode": false,
+            "explode": true,
             "in": "query",
             "name": "columnName",
             "schema": {
@@ -8269,7 +8269,7 @@
           },
           {
             "description": "Filter operator, repeated",
-            "explode": false,
+            "explode": true,
             "in": "query",
             "name": "condition",
             "schema": {
@@ -8285,11 +8285,27 @@
           },
           {
             "description": "Filter value as JSON, repeated; unquoted text stays a string",
-            "explode": false,
+            "explode": true,
             "in": "query",
             "name": "value",
             "schema": {
               "description": "Filter value as JSON, repeated; unquoted text stays a string",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Sort key as column or column:asc or column:desc, repeated or comma-separated, at most 5; id ascending breaks ties. NULL sorts first ascending and last descending. A cursor is valid only with the sort that issued it",
+            "explode": true,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "description": "Sort key as column or column:asc or column:desc, repeated or comma-separated, at most 5; id ascending breaks ties. NULL sorts first ascending and last descending. A cursor is valid only with the sort that issued it",
               "items": {
                 "type": "string"
               },

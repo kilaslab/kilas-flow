@@ -237,6 +237,14 @@ export const getListDatastoreRowsUrl = (id: string,
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["columnName","condition","value","sort"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
 
     if (value !== undefined) {
       normalizedParams.append(key, value === null ? 'null' : String(value))
@@ -249,7 +257,7 @@ export const getListDatastoreRowsUrl = (id: string,
 }
 
 /**
- * Returns one page of rows in id order with the cursor for the next.
+ * Returns one page of rows with the cursor for the next, in id order or in the order the sort keys give with id as the final tiebreaker. Paging is keyset, so rows written while a client pages never shift onto a page already read.
  * @summary List rows
  */
 export const listDatastoreRows = async (id: string,
@@ -301,7 +309,7 @@ export type ListDatastoreRowsQueryError = ErrorType<ErrorModel>
 
 
 /**
- * Returns one page of rows in id order with the cursor for the next.
+ * Returns one page of rows with the cursor for the next, in id order or in the order the sort keys give with id as the final tiebreaker. Paging is keyset, so rows written while a client pages never shift onto a page already read.
  * @summary List rows
  */
 export function createListDatastoreRows<TData = Awaited<ReturnType<typeof listDatastoreRows>>, TError = ErrorType<ErrorModel>>(

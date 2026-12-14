@@ -2826,6 +2826,11 @@ export type ListDatastoreRowsParams = {
    * @nullable
    */
   value?: string[] | null;
+  /**
+   * Sort key as column or column:asc or column:desc, repeated or comma-separated, at most 5; id ascending breaks ties. NULL sorts first ascending and last descending. A cursor is valid only with the sort that issued it
+   * @nullable
+   */
+  sort?: string[] | null;
 };
 
 export type InsertDatastoreRow201 = {[key: string]: unknown};
@@ -4946,7 +4951,7 @@ export const getListDatastoreRowsUrl = (id: string,
 }
 
 /**
- * Returns one page of rows in id order with the cursor for the next.
+ * Returns one page of rows with the cursor for the next, in id order or in the order the sort keys give with id as the final tiebreaker. Paging is keyset, so rows written while a client pages never shift onto a page already read.
  * @summary List rows
  */
 export const listDatastoreRows = async (id: string,
