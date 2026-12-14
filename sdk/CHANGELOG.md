@@ -17,6 +17,17 @@ until the server surface it targets is considered stable; see `README.md`.
   The postMessage protocol stays at version 2: the trace and list are new
   frames on the same handshake, and they answer commands with
   `code: 'unavailable'`.
+- **Additive**: host metadata on workflows. `setWorkflowMetadata(workflowId,
+  metadata)` — `PUT /api/v1/workflows/{id}/metadata`, which replaces a
+  workflow's host-owned key/value labels (`{}` clears them) without appending a
+  revision; only the tenant's own key may call it (`403` for an embed session
+  or a scoped key). `createWorkflow` takes the new generated
+  `WorkflowCreateInput`, which is `WorkflowDocumentInput` plus an optional
+  `metadata`. `listWorkflows` accepts a `WorkflowListQuery` (`limit`, `cursor`,
+  `tag`, `metadata`) in place of the bare `AbortSignal`, which still works.
+  `WorkflowResource`, `WorkflowSummary`, `PublishEventMatch` and
+  `PublishEventFilter` gain `metadata`; a server without it leaves the field
+  out.
 - **Additive**: the generated types gain `AICallLog`, `AICall`,
   `AICallMessage`, `AICallToolRequest` and `AICallUsage`, and
   `ExecutionNodeRunResource` gains `aiLog`: the model and tool calls an AI

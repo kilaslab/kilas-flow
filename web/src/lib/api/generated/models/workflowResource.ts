@@ -5,6 +5,7 @@
  * Embeddable workflow automation engine. Every operation available in the editor is available here: the canvas is a client of this API, not the owner of workflow state.
  * OpenAPI spec version: 0.1.0-dev
  */
+import type { WorkflowResourceMetadata } from './workflowResourceMetadata';
 import type { WorkflowVersionResource } from './workflowVersionResource';
 
 export interface WorkflowResource {
@@ -15,6 +16,8 @@ export interface WorkflowResource {
   createdAt: string;
   id: string;
   latestVersion: WorkflowVersionResource;
+  /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. */
+  metadata?: WorkflowResourceMetadata;
   name: string;
   updatedAt: string;
 }

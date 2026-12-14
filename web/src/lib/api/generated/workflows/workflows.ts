@@ -26,9 +26,11 @@ import type {
   ErrorModel,
   ListWorkflowVersionsParams,
   ListWorkflowsParams,
+  SetWorkflowMetadataInputBody,
   ValidateWorkflowResource,
   WebhookRouteResource,
   WorkflowContract,
+  WorkflowCreateInput,
   WorkflowDocumentInput,
   WorkflowResource,
   WorkflowSummary,
@@ -113,7 +115,7 @@ export const getListWorkflowsUrl = (params?: ListWorkflowsParams,) => {
 }
 
 /**
- * Returns one page of workflow summaries, newest first. The next page's cursor is in the X-Next-Cursor response header, empty on the last page.
+ * Returns one page of workflow summaries, newest first. The next page's cursor is in the X-Next-Cursor response header, empty on the last page. ?tag= and ?metadata= narrow the list; every filter given must match.
  * @summary List workflows
  */
 export const listWorkflows = async (params?: ListWorkflowsParams, options?: Parameters<typeof apiFetch>[1]): Promise<listWorkflowsResponse> => {
@@ -209,10 +211,10 @@ export const getCreateWorkflowUrl = () => {
 }
 
 /**
- * Creates revision 1 of a canonical workflow document.
+ * Creates revision 1 of a canonical workflow document. Body.metadata optionally sets the workflow's host metadata in the same request; an embed session and an agent token may not set it.
  * @summary Create a workflow draft
  */
-export const createWorkflow = async (workflowDocumentInput: NonReadonly<WorkflowDocumentInput>, options?: Parameters<typeof apiFetch>[1]): Promise<createWorkflowResponse> => {
+export const createWorkflow = async (workflowCreateInput: NonReadonly<WorkflowCreateInput>, options?: Parameters<typeof apiFetch>[1]): Promise<createWorkflowResponse> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -225,7 +227,7 @@ return apiFetch<createWorkflowResponse>(getCreateWorkflowUrl(),
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(workflowDocumentInput)
+    body: JSON.stringify(workflowCreateInput)
   }
 );}
 
@@ -263,9 +265,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type CreateWorkflowMutationResult = NonNullable<Awaited<ReturnType<typeof createWorkflow>>>
-    export type CreateWorkflowMutationBody = NonReadonly<WorkflowDocumentInput>
+    export type CreateWorkflowMutationBody = NonReadonly<WorkflowCreateInput>
     export type CreateWorkflowMutationError = ErrorType<ErrorModel>
-    export type CreateWorkflowMutationVariables = {data: NonReadonly<WorkflowDocumentInput>}
+    export type CreateWorkflowMutationVariables = {data: NonReadonly<WorkflowCreateInput>}
 
     /**
  * @summary Create a workflow draft
@@ -792,7 +794,7 @@ export const getDuplicateWorkflowUrl = (id: string,) => {
 }
 
 /**
- * Copies a workflow's latest revision into a new workflow of the same tenant, named after the source with (copy) after it unless the request names one.
+ * Copies a workflow's latest revision, and its host metadata, into a new workflow of the same tenant, named after the source with (copy) after it unless the request names one.
  * @summary Duplicate a workflow
  */
 export const duplicateWorkflow = async (id: string,
@@ -863,6 +865,106 @@ export const createDuplicateWorkflow = <TError = ErrorType<ErrorModel>,
         TContext
       > => {
       return createMutation(() => ({ ...getDuplicateWorkflowMutationOptions(options?.()) }), queryClient);
+    }
+    export type setWorkflowMetadataResponse200 = {
+  data: WorkflowResource
+  status: 200
+}
+
+export type setWorkflowMetadataResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type setWorkflowMetadataResponseSuccess = (setWorkflowMetadataResponse200) & {
+  headers: Headers;
+};
+export type setWorkflowMetadataResponseError = (setWorkflowMetadataResponseDefault) & {
+  headers: Headers;
+};
+
+export type setWorkflowMetadataResponse = (setWorkflowMetadataResponseSuccess | setWorkflowMetadataResponseError)
+
+export const getSetWorkflowMetadataUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/metadata`
+}
+
+/**
+ * Replaces the workflow's host metadata — the host's own key/value labels, such as an external reference, a folder or a flag — with the map in the body, and answers the workflow. Keys the body leaves out are removed; an empty object clears it. No revision is appended and updatedAt is unchanged: metadata is the host's, not part of the workflow document. Only the tenant's own key or the dashboard may set it; an embed session and an agent token are refused with 403. The host's own key/value labels for this workflow, such as an external reference, a folder or a flag. At most 32 keys; each key 1 to 64 characters from A-Z, a-z, 0-9, _ . : and -; each value at most 512 bytes; at most 8 KiB as JSON. Not part of the workflow document or its revisions. Set only with the tenant's own key or the dashboard: an embed session or an agent token is refused with 403. Filter the list by it with ?metadata=key=value.
+ * @summary Set a workflow's host metadata
+ */
+export const setWorkflowMetadata = async (id: string,
+    setWorkflowMetadataInputBody: NonReadonly<SetWorkflowMetadataInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<setWorkflowMetadataResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Array.isArray(h)) return Object.fromEntries(h);
+    return h;
+  };
+return apiFetch<setWorkflowMetadataResponse>(getSetWorkflowMetadataUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(setWorkflowMetadataInputBody)
+  }
+);}
+
+
+
+
+
+export const getSetWorkflowMetadataMutationKey = () => ['setWorkflowMetadata'] as const;
+
+export const getSetWorkflowMetadataMutationOptions = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof setWorkflowMetadata>>, TError,SetWorkflowMetadataMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): CreateMutationOptions<Awaited<ReturnType<typeof setWorkflowMetadata>>, TError,SetWorkflowMetadataMutationVariables, TContext> => {
+
+const mutationKey = getSetWorkflowMetadataMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setWorkflowMetadata>>, SetWorkflowMetadataMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  setWorkflowMetadata(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetWorkflowMetadataMutationResult = NonNullable<Awaited<ReturnType<typeof setWorkflowMetadata>>>
+    export type SetWorkflowMetadataMutationBody = NonReadonly<SetWorkflowMetadataInputBody>
+    export type SetWorkflowMetadataMutationError = ErrorType<ErrorModel>
+    export type SetWorkflowMetadataMutationVariables = {id: string;data: NonReadonly<SetWorkflowMetadataInputBody>}
+
+    /**
+ * @summary Set a workflow's host metadata
+ */
+export const createSetWorkflowMetadata = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof setWorkflowMetadata>>, TError,SetWorkflowMetadataMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient): CreateMutationResult<
+        Awaited<ReturnType<typeof setWorkflowMetadata>>,
+        TError,
+        SetWorkflowMetadataMutationVariables,
+        TContext
+      > => {
+      return createMutation(() => ({ ...getSetWorkflowMetadataMutationOptions(options?.()) }), queryClient);
     }
     export type listWorkflowVersionsResponse200 = {
   data: WorkflowVersionListResource

@@ -33,6 +33,7 @@ const OPERATION_COVERAGE = {
 	'list-workflows': 'listWorkflows',
 	'get-workflow': 'getWorkflow',
 	'update-workflow': 'updateWorkflow',
+	'set-workflow-metadata': 'setWorkflowMetadata',
 	'delete-workflow': 'deleteWorkflow',
 	'run-workflow': 'runWorkflow',
 	'activate-workflow': 'activateWorkflow',

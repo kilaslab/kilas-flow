@@ -3333,6 +3333,47 @@
         }
       }
     },
+    "set-workflow-metadata": {
+      "method": "PUT",
+      "path": "/api/v1/workflows/{id}/metadata",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot set host metadata."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot set host metadata."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot set host metadata."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot set host metadata."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot set host metadata."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot set host metadata."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot set host metadata."
+        }
+      }
+    },
     "start-credential-oauth": {
       "method": "POST",
       "path": "/api/v1/credentials/{id}/oauth/start",

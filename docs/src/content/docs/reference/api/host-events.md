@@ -64,6 +64,7 @@ Response (skeleton — every field, placeholder values):
     {
       "detail": "string",
       "executionId": "string",
+      "metadata": {},
       "reason": "duplicate",
       "workflowId": "string"
     }
@@ -71,6 +72,7 @@ Response (skeleton — every field, placeholder values):
   "matched": [
     {
       "executionId": "string",
+      "metadata": {},
       "workflowId": "string"
     }
   ]

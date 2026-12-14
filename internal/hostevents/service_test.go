@@ -331,3 +331,44 @@ func TestExtractReadsTheBuiltInTrigger(t *testing.T) {
 		t.Errorf("Extract(schedule) = %+v, want none", triggers)
 	}
 }
+
+// Every entry the fan-out reports, run or not, carries its workflow's host
+// metadata, so a host can match each execution to its own record without
+// reading every workflow back (FEAT-7t0xks).
+func TestPublishReportsEachWorkflowsMetadata(t *testing.T) {
+	ran := map[string]string{"externalRef": "rule-1", "folder": "sales"}
+	inactive := map[string]string{"externalRef": "rule-2"}
+	duplicate := map[string]string{"externalRef": "rule-3"}
+	subscriptions := fakeSubscriptions{byType: map[string][]repository.HostEventTarget{
+		"message.received": {
+			{WorkflowID: "wf_a", WorkflowVersionID: "v1", NodeID: "n1", Metadata: ran},
+			{WorkflowID: "wf_b", WorkflowVersionID: "v1", NodeID: "n2", Metadata: inactive},
+			{WorkflowID: "wf_c", WorkflowVersionID: "v1", NodeID: "n3", Metadata: duplicate},
+			{WorkflowID: "wf_d", WorkflowVersionID: "v1", NodeID: "n4"},
+		},
+	}}
+	claims := &fakeClaims{
+		claimed:  map[string]string{"evt-1\x00wf_c": "exec_old"},
+		existing: map[string]string{"evt-1\x00wf_c": "exec_old"},
+	}
+	runner := &fakeRunner{failWith: map[string]error{"wf_b": errNotFound}}
+	service := NewService(subscriptions, claims, runner, time.Minute)
+
+	result, err := service.Publish(context.Background(), repository.TenantScope{ID: "tenant"}, Event{ID: "evt-1", Type: "message.received"})
+	if err != nil {
+		t.Fatalf("Publish() error = %v", err)
+	}
+	want := Result{
+		Matched: []Matched{
+			{WorkflowID: "wf_a", ExecutionID: "exec_a", Metadata: ran},
+			{WorkflowID: "wf_d", ExecutionID: "exec_b"},
+		},
+		Filtered: []Filtered{
+			{WorkflowID: "wf_b", Reason: FilteredInactive, Metadata: inactive},
+			{WorkflowID: "wf_c", Reason: FilteredDuplicate, ExecutionID: "exec_old", Metadata: duplicate},
+		},
+	}
+	if !reflect.DeepEqual(result, want) {
+		t.Fatalf("Publish() = %+v, want %+v", result, want)
+	}
+}

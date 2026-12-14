@@ -419,3 +419,51 @@ describe('host events', () => {
 		expect(new Headers(calls[0]!.init.headers).get('Idempotency-Key')).toBeNull();
 	});
 });
+
+describe('host metadata', () => {
+	it('creates with metadata and replaces it without a revision body', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: {} });
+		const sdk = client(fetchImpl);
+
+		await sdk.createWorkflow({
+			schemaVersion: 1,
+			name: 'Sales reply',
+			nodes: [],
+			connections: [],
+			settings: {},
+			metadata: { externalRef: 'rule-7', folder: 'sales' }
+		});
+		await sdk.setWorkflowMetadata('wf 1', { folder: 'archive' });
+		await sdk.setWorkflowMetadata('wf-1', {});
+
+		expect(JSON.parse(String(calls[0]!.init.body)).metadata).toEqual({ externalRef: 'rule-7', folder: 'sales' });
+		expect(calls[1]!.init.method).toBe('PUT');
+		expect(pathOf(calls[1]!)).toBe('/api/v1/workflows/wf%201/metadata');
+		expect(JSON.parse(String(calls[1]!.init.body))).toEqual({ metadata: { folder: 'archive' } });
+		// An empty map is sent, not dropped: it is how a host clears the labels.
+		expect(JSON.parse(String(calls[2]!.init.body))).toEqual({ metadata: {} });
+	});
+
+	it('filters the list by repeated metadata parameters', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: [] });
+		const sdk = client(fetchImpl);
+
+		await sdk.listWorkflows({ metadata: { folder: 'sales', 'acme:takesOverReply': true, ref: 'a=b,c' }, limit: 50 });
+		const url = new URL(calls[0]!.url);
+		expect(url.searchParams.getAll('metadata')).toEqual(['folder=sales', 'acme:takesOverReply', 'ref=a=b,c']);
+		expect(url.searchParams.get('limit')).toBe('50');
+
+		// The signal-only call it took before still works and sends no query.
+		const controller = new AbortController();
+		await sdk.listWorkflows(controller.signal);
+		expect(pathOf(calls[1]!)).toBe('/api/v1/workflows');
+		controller.abort();
+		expect(calls[1]!.init.signal?.aborted).toBe(true);
+	});
+
+	it('refuses a filter key the server would read as a different key', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: [] });
+		await expect(client(fetchImpl).listWorkflows({ metadata: { 'a=b': 'c' } })).rejects.toThrow(/cannot hold "="/);
+		expect(calls).toHaveLength(0);
+	});
+});

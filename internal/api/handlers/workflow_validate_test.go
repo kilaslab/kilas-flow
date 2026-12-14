@@ -43,7 +43,7 @@ func validationHandler(t *testing.T, checker CodeChecker) *Workflows {
 }
 
 func codeNodeDocument(source string) *validateWorkflowInput {
-	return &validateWorkflowInput{Body: workflowDocumentInput{
+	return &validateWorkflowInput{Body: WorkflowDocumentInput{
 		SchemaVersion: workflow.CurrentSchemaVersion,
 		Name:          "Explode",
 		Nodes: []workflow.Node{

@@ -68,6 +68,10 @@ type Event struct {
 type Matched struct {
 	WorkflowID  string `json:"workflowId"`
 	ExecutionID string `json:"executionId"`
+	// Metadata is the workflow's host metadata, so a host can tell which of
+	// its own records each execution belongs to without a second read. Nil
+	// when the workflow carries none.
+	Metadata map[string]string `json:"metadata,omitempty"`
 }
 
 // FilteredReason names why a considered workflow did not run.
@@ -95,6 +99,8 @@ type Filtered struct {
 	// ExecutionID is the execution a duplicate was collapsed with, when it is
 	// known. Empty when the first publish had not recorded its execution yet.
 	ExecutionID string `json:"executionId,omitempty"`
+	// Metadata is the workflow's host metadata, as on Matched.
+	Metadata map[string]string `json:"metadata,omitempty"`
 }
 
 // Result is what publishing one event did.
@@ -162,6 +168,7 @@ func (service *Service) Publish(ctx context.Context, tenant repository.TenantSco
 				reached[target.WorkflowID] = true
 				result.Filtered = append(result.Filtered, Filtered{
 					WorkflowID: target.WorkflowID, Reason: FilteredCondition, Detail: check.Reason,
+					Metadata: target.Metadata,
 				})
 			}
 			continue
@@ -176,6 +183,7 @@ func (service *Service) Publish(ctx context.Context, tenant repository.TenantSco
 			if !claimed {
 				result.Filtered = append(result.Filtered, Filtered{
 					WorkflowID: target.WorkflowID, Reason: FilteredDuplicate, ExecutionID: owner,
+					Metadata: target.Metadata,
 				})
 				continue
 			}
@@ -187,7 +195,7 @@ func (service *Service) Publish(ctx context.Context, tenant repository.TenantSco
 			// workflow was deactivated, or its active version replaced, in
 			// the window between the two reads.
 			result.Filtered = append(result.Filtered, Filtered{
-				WorkflowID: target.WorkflowID, Reason: FilteredInactive,
+				WorkflowID: target.WorkflowID, Reason: FilteredInactive, Metadata: target.Metadata,
 			})
 			continue
 		}
@@ -197,7 +205,9 @@ func (service *Service) Publish(ctx context.Context, tenant repository.TenantSco
 		if event.ID != "" {
 			_ = service.claims.RecordEventExecution(ctx, tenant.ID, event.ID, target.WorkflowID, record.ID)
 		}
-		result.Matched = append(result.Matched, Matched{WorkflowID: target.WorkflowID, ExecutionID: record.ID})
+		result.Matched = append(result.Matched, Matched{
+			WorkflowID: target.WorkflowID, ExecutionID: record.ID, Metadata: target.Metadata,
+		})
 	}
 	return result, nil
 }

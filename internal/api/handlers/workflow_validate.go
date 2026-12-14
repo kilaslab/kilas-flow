@@ -71,7 +71,7 @@ type CodeChecker interface {
 }
 
 type validateWorkflowInput struct {
-	Body workflowDocumentInput
+	Body WorkflowDocumentInput
 }
 
 type validateWorkflowOutput struct {

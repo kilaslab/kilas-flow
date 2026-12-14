@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0-dev
  */
 import type { ActivationNotice } from './activationNotice';
+import type { ActivationResourceMetadata } from './activationResourceMetadata';
 import type { WorkflowVersionResource } from './workflowVersionResource';
 
 export interface ActivationResource {
@@ -16,6 +17,8 @@ export interface ActivationResource {
   createdAt: string;
   id: string;
   latestVersion: WorkflowVersionResource;
+  /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. */
+  metadata?: ActivationResourceMetadata;
   name: string;
   /** @nullable */
   notices: ActivationNotice[] | null;

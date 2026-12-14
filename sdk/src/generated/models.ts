@@ -313,6 +313,11 @@ export interface ActivationNotice {
   nodeType: string;
 }
 
+/**
+ * The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session.
+ */
+export type ActivationResourceMetadata = {[key: string]: string};
+
 export interface Endpoint {
   nodeId: string;
   port: string;
@@ -412,6 +417,8 @@ export interface ActivationResource {
   createdAt: string;
   id: string;
   latestVersion: WorkflowVersionResource;
+  /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. */
+  metadata?: ActivationResourceMetadata;
   name: string;
   /** @nullable */
   notices: ActivationNotice[] | null;
@@ -1544,6 +1551,11 @@ export interface WebhookRouteResource {
   url: string;
 }
 
+/**
+ * The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session.
+ */
+export type WorkflowResourceMetadata = {[key: string]: string};
+
 export interface WorkflowResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -1552,6 +1564,8 @@ export interface WorkflowResource {
   createdAt: string;
   id: string;
   latestVersion: WorkflowVersionResource;
+  /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. */
+  metadata?: WorkflowResourceMetadata;
   name: string;
   updatedAt: string;
 }
@@ -1966,6 +1980,11 @@ export interface PrincipalResource {
   workflowId?: string;
 }
 
+/**
+ * The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none.
+ */
+export type PublishEventFilterMetadata = {[key: string]: string};
+
 export type PublishEventFilterReason = typeof PublishEventFilterReason[keyof typeof PublishEventFilterReason];
 
 
@@ -1980,6 +1999,8 @@ export interface PublishEventFilter {
   detail?: string;
   /** The execution a duplicate was collapsed with, when it is known. */
   executionId?: string;
+  /** The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none. */
+  metadata?: PublishEventFilterMetadata;
   reason: PublishEventFilterReason;
   /** The workflow that was considered. */
   workflowId: string;
@@ -2005,9 +2026,16 @@ export interface PublishEventInputBody {
   type: string;
 }
 
+/**
+ * The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none.
+ */
+export type PublishEventMatchMetadata = {[key: string]: string};
+
 export interface PublishEventMatch {
   /** The queued execution, followable on the event stream. */
   executionId: string;
+  /** The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none. */
+  metadata?: PublishEventMatchMetadata;
   /** The workflow that queued an execution. */
   workflowId: string;
 }
@@ -2230,6 +2258,18 @@ export interface SetUserPasswordInputBody {
      * @maxLength 1024
      */
   password: string;
+}
+
+/**
+ * The workflow's whole host metadata after this request: keys absent here are removed, and an empty object clears it.
+ */
+export type SetWorkflowMetadataInputBodyMetadata = {[key: string]: string};
+
+export interface SetWorkflowMetadataInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** The workflow's whole host metadata after this request: keys absent here are removed, and an empty object clears it. */
+  metadata: SetWorkflowMetadataInputBodyMetadata;
 }
 
 export interface StreamTicketResource {
@@ -2530,6 +2570,42 @@ export interface WorkflowContract {
   workflowId: string;
 }
 
+/**
+ * Host metadata the new workflow starts with. Absent or empty means none. Set it in the same request rather than afterwards so the workflow never exists unlabelled. Same rules as PUT /workflows/{id}/metadata.
+ */
+export type WorkflowCreateInputMetadata = {[key: string]: string};
+
+/**
+ * Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them
+ */
+export type WorkflowCreateInputPinData = {[key: string]: Item[] | null};
+
+export type WorkflowCreateInputSettings = {[key: string]: unknown};
+
+export interface WorkflowCreateInput {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Latest version ID the editor saved from; a save from a stale revision is refused with 409 */
+  baseVersionId?: string;
+  /** @nullable */
+  connections: Connection[] | null;
+  /** Host metadata the new workflow starts with. Absent or empty means none. Set it in the same request rather than afterwards so the workflow never exists unlabelled. Same rules as PUT /workflows/{id}/metadata. */
+  metadata?: WorkflowCreateInputMetadata;
+  name: string;
+  /** @nullable */
+  nodes: Node[] | null;
+  /** Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them */
+  pinData?: WorkflowCreateInputPinData;
+  schemaVersion: number;
+  settings: WorkflowCreateInputSettings;
+  /**
+     * Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag=
+     * @maxItems 20
+     * @nullable
+     */
+  tags?: string[] | null;
+}
+
 export interface WorkflowDiagnosticsResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -2599,10 +2675,17 @@ export interface WorkflowSavedEvent {
   workflowId?: string;
 }
 
+/**
+ * The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none.
+ */
+export type WorkflowSummaryMetadata = {[key: string]: string};
+
 export interface WorkflowSummary {
   active: boolean;
   id: string;
   latestRevision: number;
+  /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none. */
+  metadata?: WorkflowSummaryMetadata;
   name: string;
   /** The latest revision's tags, in the order they were written; empty when it has none */
   tags: string[];
@@ -3101,6 +3184,12 @@ cursor?: string;
  * @maxLength 255
  */
 tag?: string;
+/**
+ * Keep only workflows whose host metadata matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.
+ * @maxItems 32
+ * @nullable
+ */
+metadata?: string[] | null;
 };
 
 export type WorkflowDiagnosticsParams = {
@@ -7381,7 +7470,7 @@ export const getListWorkflowsUrl = (params?: ListWorkflowsParams,) => {
 }
 
 /**
- * Returns one page of workflow summaries, newest first. The next page's cursor is in the X-Next-Cursor response header, empty on the last page.
+ * Returns one page of workflow summaries, newest first. The next page's cursor is in the X-Next-Cursor response header, empty on the last page. ?tag= and ?metadata= narrow the list; every filter given must match.
  * @summary List workflows
  */
 export const listWorkflows = async (params?: ListWorkflowsParams, options?: RequestInit): Promise<listWorkflowsResponse> => {
@@ -7432,10 +7521,10 @@ export const getCreateWorkflowUrl = () => {
 }
 
 /**
- * Creates revision 1 of a canonical workflow document.
+ * Creates revision 1 of a canonical workflow document. Body.metadata optionally sets the workflow's host metadata in the same request; an embed session and an agent token may not set it.
  * @summary Create a workflow draft
  */
-export const createWorkflow = async (workflowDocumentInput: NonReadonly<WorkflowDocumentInput>, options?: RequestInit): Promise<createWorkflowResponse> => {
+export const createWorkflow = async (workflowCreateInput: NonReadonly<WorkflowCreateInput>, options?: RequestInit): Promise<createWorkflowResponse> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -7448,7 +7537,7 @@ const res = await fetch(getCreateWorkflowUrl(),
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(workflowDocumentInput)
+    body: JSON.stringify(workflowCreateInput)
   }
 )
 
@@ -8033,7 +8122,7 @@ export const getDuplicateWorkflowUrl = (id: string,) => {
 }
 
 /**
- * Copies a workflow's latest revision into a new workflow of the same tenant, named after the source with (copy) after it unless the request names one.
+ * Copies a workflow's latest revision, and its host metadata, into a new workflow of the same tenant, named after the source with (copy) after it unless the request names one.
  * @summary Duplicate a workflow
  */
 export const duplicateWorkflow = async (id: string,
@@ -8119,6 +8208,64 @@ export const exportWorkflow = async (id: string,
 
   const data: exportWorkflowResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as exportWorkflowResponse
+}
+
+
+
+export type setWorkflowMetadataResponse200 = {
+  data: WorkflowResource
+  status: 200
+}
+
+export type setWorkflowMetadataResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type setWorkflowMetadataResponseSuccess = (setWorkflowMetadataResponse200) & {
+  headers: Headers;
+};
+export type setWorkflowMetadataResponseError = (setWorkflowMetadataResponseDefault) & {
+  headers: Headers;
+};
+
+export type setWorkflowMetadataResponse = (setWorkflowMetadataResponseSuccess | setWorkflowMetadataResponseError)
+
+export const getSetWorkflowMetadataUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/metadata`
+}
+
+/**
+ * Replaces the workflow's host metadata — the host's own key/value labels, such as an external reference, a folder or a flag — with the map in the body, and answers the workflow. Keys the body leaves out are removed; an empty object clears it. No revision is appended and updatedAt is unchanged: metadata is the host's, not part of the workflow document. Only the tenant's own key or the dashboard may set it; an embed session and an agent token are refused with 403. The host's own key/value labels for this workflow, such as an external reference, a folder or a flag. At most 32 keys; each key 1 to 64 characters from A-Z, a-z, 0-9, _ . : and -; each value at most 512 bytes; at most 8 KiB as JSON. Not part of the workflow document or its revisions. Set only with the tenant's own key or the dashboard: an embed session or an agent token is refused with 403. Filter the list by it with ?metadata=key=value.
+ * @summary Set a workflow's host metadata
+ */
+export const setWorkflowMetadata = async (id: string,
+    setWorkflowMetadataInputBody: NonReadonly<SetWorkflowMetadataInputBody>, options?: RequestInit): Promise<setWorkflowMetadataResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Array.isArray(h)) return Object.fromEntries(h);
+    return h;
+  };
+const res = await fetch(getSetWorkflowMetadataUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(setWorkflowMetadataInputBody)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setWorkflowMetadataResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as setWorkflowMetadataResponse
 }
 
 
