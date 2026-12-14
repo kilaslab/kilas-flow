@@ -3,7 +3,7 @@
 // document. This covers what a form then does with it, in a new module.
 import { describe, expect, it } from 'vitest';
 
-import { ApiError } from '$lib/api/http';
+import { ApiError } from '#lib/api/http.js';
 
 import { cronFieldCount } from './cron-fields';
 import { describedBy, FormErrors } from './form-errors.svelte';

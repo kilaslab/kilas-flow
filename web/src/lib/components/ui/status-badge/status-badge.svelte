@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { cn } from '$lib/utils.js';
-	import { statusIcon, statusLabel, statusTone } from '$lib/workflow-editor/execution';
+	import { cn } from '#lib/utils.js';
+	import { statusIcon, statusLabel, statusTone } from '#lib/workflow-editor/execution.js';
 
 	// One status pill for every surface that names a state (FEAT-r8ph93): the
 	// execution lists and replay, the version panel's roles and the schedules'

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import type { Connection, Definition, Document, Node, Port } from '$lib/api/generated/models';
+import type { Connection, Definition, Document, Node, Port } from '#lib/api/generated/models/index.js';
 
 import { documentFromCanvas, reconcileCanvas, updateNodeProperty, type EditorFlowNode } from './document';
 import { mainPorts, attachmentPorts } from './node-visual';

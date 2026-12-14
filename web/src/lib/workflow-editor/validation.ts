@@ -1,4 +1,4 @@
-import type { Node } from '$lib/api/generated/models';
+import type { Node } from '#lib/api/generated/models/index.js';
 
 export type CanvasValidationIssue = {
 	message: string;

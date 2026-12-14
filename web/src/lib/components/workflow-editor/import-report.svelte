@@ -2,9 +2,9 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
 
-	import type { ImportIssue, WebhookRouteResource } from '$lib/api/generated/models';
-	import { Button } from '$lib/components/ui/button';
-	import * as m from '$lib/paraglide/messages.js';
+	import type { ImportIssue, WebhookRouteResource } from '#lib/api/generated/models/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	import DiagnosticsSection from './diagnostics-section.svelte';
 

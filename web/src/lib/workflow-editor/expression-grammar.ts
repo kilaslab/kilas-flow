@@ -1,5 +1,5 @@
-import type { ExpressionGrammar } from '$lib/api/generated/models';
-import * as m from '$lib/paraglide/messages.js';
+import type { ExpressionGrammar } from '#lib/api/generated/models/index.js';
+import * as m from '#lib/paraglide/messages.js';
 
 /**
  * The expression surface the server accepts, fetched rather than duplicated.

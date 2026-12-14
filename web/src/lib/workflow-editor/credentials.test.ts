@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { ApiError } from '$lib/api/http';
-import type { CredentialResource, Definition } from '$lib/api/generated/models';
+import { ApiError } from '#lib/api/http.js';
+import type { CredentialResource, Definition } from '#lib/api/generated/models/index.js';
 
 import { credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, probeCredentials } from './credentials';
 

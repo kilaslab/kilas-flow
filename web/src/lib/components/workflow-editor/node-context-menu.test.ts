@@ -1,7 +1,7 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 
-import { nodeMenuItems } from '$lib/workflow-editor/node-menu';
+import { nodeMenuItems } from '#lib/workflow-editor/node-menu.js';
 
 import NodeContextMenu from './node-context-menu.svelte';
 

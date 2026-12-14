@@ -5,26 +5,26 @@
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import FilePlus2 from '@lucide/svelte/icons/file-plus-2';
 
-	import { message } from '$lib/api/http';
-	import { activateWorkflow, deactivateWorkflow } from '$lib/api/generated/workflow-lifecycle/workflow-lifecycle';
+	import { message } from '#lib/api/http.js';
+	import { activateWorkflow, deactivateWorkflow } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
 	import {
 		createWorkflow,
 		deleteWorkflow,
 		getWorkflow,
 		listWorkflows,
 		updateWorkflow
-	} from '$lib/api/generated/workflows/workflows';
-	import type { WorkflowDocumentInput, WorkflowSummary } from '$lib/api/generated/models';
-	import FieldError from '$lib/components/dashboard/field-error.svelte';
-	import ListStates from '$lib/components/dashboard/list-states.svelte';
-	import WorkflowTagChips from '$lib/components/dashboard/workflow-tag-chips.svelte';
-	import ActivationNotices from '$lib/components/workflow-editor/activation-notices.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as Dropdown from '$lib/components/ui/dropdown-menu';
-	import { Input } from '$lib/components/ui/input';
-	import { PageHeader } from '$lib/components/ui/page-header';
-	import { activationFailure, activationNotices, dismissNotice, type ActivationNoticeView } from '$lib/workflow-editor/activation';
+	} from '#lib/api/generated/workflows/workflows.js';
+	import type { WorkflowDocumentInput, WorkflowSummary } from '#lib/api/generated/models/index.js';
+	import FieldError from '#lib/components/dashboard/field-error.svelte';
+	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import WorkflowTagChips from '#lib/components/dashboard/workflow-tag-chips.svelte';
+	import ActivationNotices from '#lib/components/workflow-editor/activation-notices.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as Dropdown from '#lib/components/ui/dropdown-menu/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { PageHeader } from '#lib/components/ui/page-header/index.js';
+	import { activationFailure, activationNotices, dismissNotice, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 	import {
 		buildWorkflowListSearch,
 		defaultWorkflowListQuery,
@@ -41,12 +41,12 @@
 		WORKFLOWS_PER_PAGE,
 		workflowCountLabel,
 		workflowTagOptions
-	} from '$lib/dashboard/workflow-list';
-	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '$lib/dashboard/cursor-page';
-	import { describedBy, focusFirstInvalid, FormErrors } from '$lib/dashboard/form-errors.svelte';
-	import { RequestGuard } from '$lib/dashboard/request-guard';
-	import type { SampleWorkflow } from '$lib/dashboard/sample-workflows';
-	import * as m from '$lib/paraglide/messages.js';
+	} from '#lib/dashboard/workflow-list.js';
+	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
+	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
+	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import type { SampleWorkflow } from '#lib/dashboard/sample-workflows.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import ImportDialog from './import-dialog.svelte';
 	import SampleWorkflows from './sample-workflows.svelte';
 

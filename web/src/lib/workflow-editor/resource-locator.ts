@@ -1,4 +1,4 @@
-import type { PropertyDefinition, PropertyMode } from '$lib/api/generated/models';
+import type { PropertyDefinition, PropertyMode } from '#lib/api/generated/models/index.js';
 
 /**
  * Reading and writing a resource locator — the control that picks one resource

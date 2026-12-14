@@ -1,11 +1,11 @@
 <script lang="ts">
 	import FileWarning from '@lucide/svelte/icons/file-warning';
 
-	import type { WorkflowDiagnosticsResource } from '$lib/api/generated/models';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import * as m from '$lib/paraglide/messages.js';
+	import type { WorkflowDiagnosticsResource } from '#lib/api/generated/models/index.js';
+	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import * as m from '#lib/paraglide/messages.js';
 
-	import ImportReport from '$lib/components/workflow-editor/import-report.svelte';
+	import ImportReport from '#lib/components/workflow-editor/import-report.svelte';
 
 	/**
 	 * The import report, reopened from the workflow it created.

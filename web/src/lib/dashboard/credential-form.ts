@@ -1,4 +1,4 @@
-import type { CredentialResource, Field, PropertyOption } from '$lib/api/generated/models';
+import type { CredentialResource, Field, PropertyOption } from '#lib/api/generated/models/index.js';
 
 /**
  * The control one credential field is edited with.

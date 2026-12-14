@@ -2,9 +2,9 @@ import { QueryClient } from '@tanstack/svelte-query';
 import { render } from 'svelte/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { CredentialResource, Definition, Node, WebhookRouteResource } from '$lib/api/generated/models';
-import { credentialPresenceKey } from '$lib/workflow-editor/credentials';
-import { getListWorkflowWebhooksQueryKey } from '$lib/api/generated/workflows/workflows';
+import type { CredentialResource, Definition, Node, WebhookRouteResource } from '#lib/api/generated/models/index.js';
+import { credentialPresenceKey } from '#lib/workflow-editor/credentials.js';
+import { getListWorkflowWebhooksQueryKey } from '#lib/api/generated/workflows/workflows.js';
 
 import Harness from './panel-query-harness.svelte';
 

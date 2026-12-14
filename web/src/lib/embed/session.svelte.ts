@@ -8,10 +8,10 @@
  * frame's state to whatever page happened to embed it.
  */
 
-import { setEmbedToken } from '$lib/api/http';
-import * as m from '$lib/paraglide/messages.js';
-import { baseLocale, isLocale, type Locale } from '$lib/paraglide/runtime.js';
-import { setLocale } from '$lib/i18n/locale.svelte';
+import { setEmbedToken } from '#lib/api/http.js';
+import * as m from '#lib/paraglide/messages.js';
+import { baseLocale, isLocale, type Locale } from '#lib/paraglide/runtime.js';
+import { setLocale } from '#lib/i18n/locale.svelte.js';
 
 export type EmbedTheme = 'light' | 'dark' | 'system';
 export type EmbedFontFamily = 'default' | 'system' | 'serif';

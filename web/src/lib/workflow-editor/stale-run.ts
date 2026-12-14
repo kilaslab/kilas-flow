@@ -1,4 +1,4 @@
-import type { Document, Node } from '$lib/api/generated/models';
+import type { Document, Node } from '#lib/api/generated/models/index.js';
 
 /** The parts of a graph a run's badges speak for. */
 export type RunGraph = Pick<Document, 'nodes' | 'connections'> & Partial<Pick<Document, 'pinData'>>;

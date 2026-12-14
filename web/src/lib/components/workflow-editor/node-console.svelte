@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { consoleTone, formatTimestamp, type ConsoleLine } from '$lib/workflow-editor/execution';
-	import * as m from '$lib/paraglide/messages.js';
+	import { consoleTone, formatTimestamp, type ConsoleLine } from '#lib/workflow-editor/execution.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	let { lines, truncated }: { lines: ConsoleLine[]; truncated: boolean } = $props();
 </script>

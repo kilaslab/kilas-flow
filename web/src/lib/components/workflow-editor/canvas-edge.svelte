@@ -3,10 +3,10 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 
-	import * as m from '$lib/paraglide/messages.js';
-	import { getCanvasActions } from '$lib/workflow-editor/canvas-actions';
-	import type { EditorFlowEdge } from '$lib/workflow-editor/document';
-	import { getRunOverlay } from '$lib/workflow-editor/run-overlay.svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import { getCanvasActions } from '#lib/workflow-editor/canvas-actions.js';
+	import type { EditorFlowEdge } from '#lib/workflow-editor/document.js';
+	import { getRunOverlay } from '#lib/workflow-editor/run-overlay.svelte.js';
 
 	/**
 	 * A connection with the two actions n8n puts on one: insert a step in the

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/svelte';
 
-	import * as m from '$lib/paraglide/messages.js';
-	import type { EditorFlowNode } from '$lib/workflow-editor/document';
-	import { runCaption, runState } from '$lib/workflow-editor/execution';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { EditorFlowNode } from '#lib/workflow-editor/document.js';
+	import { runCaption, runState } from '#lib/workflow-editor/execution.js';
 	import {
 		TILE,
 		attachmentPorts,
@@ -17,9 +17,9 @@
 		nodeVisual,
 		placeholderDefinition,
 		portOffset
-	} from '$lib/workflow-editor/node-visual';
-	import { portLabel, resolvedPorts } from '$lib/workflow-editor/ports';
-	import { getRunOverlay } from '$lib/workflow-editor/run-overlay.svelte';
+	} from '#lib/workflow-editor/node-visual.js';
+	import { portLabel, resolvedPorts } from '#lib/workflow-editor/ports.js';
+	import { getRunOverlay } from '#lib/workflow-editor/run-overlay.svelte.js';
 
 	import RunStateDecoration from './run-state-decoration.svelte';
 

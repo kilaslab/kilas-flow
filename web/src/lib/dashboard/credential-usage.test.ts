@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ApiError } from '$lib/api/http';
+import { ApiError } from '#lib/api/http.js';
 
 import { deleteParams, isInUseConflict, usageOf } from './credential-usage';
 

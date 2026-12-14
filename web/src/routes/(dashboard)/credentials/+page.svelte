@@ -5,7 +5,7 @@
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 
-	import { message } from '$lib/api/http';
+	import { message } from '#lib/api/http.js';
 	import {
 		createCredential,
 		createListCredentialTypes,
@@ -15,16 +15,16 @@
 		testCredentialPayload,
 		updateCredential,
 		startCredentialOauth
-	} from '$lib/api/generated/credentials/credentials';
-	import type { CredentialResource, CredentialTypeResource, Field } from '$lib/api/generated/models';
-	import CredentialField from '$lib/components/dashboard/credential-field.svelte';
-	import FieldError from '$lib/components/dashboard/field-error.svelte';
-	import ListStates from '$lib/components/dashboard/list-states.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { PageHeader } from '$lib/components/ui/page-header';
-	import { StatusBadge } from '$lib/components/ui/status-badge';
+	} from '#lib/api/generated/credentials/credentials.js';
+	import type { CredentialResource, CredentialTypeResource, Field } from '#lib/api/generated/models/index.js';
+	import CredentialField from '#lib/components/dashboard/credential-field.svelte';
+	import FieldError from '#lib/components/dashboard/field-error.svelte';
+	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { PageHeader } from '#lib/components/ui/page-header/index.js';
+	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
 	import {
 		connectedAccount,
 		connectionState,
@@ -33,14 +33,14 @@
 		redirectReach,
 		shownFields,
 		type FieldProblem
-	} from '$lib/dashboard/credential-form';
-	import { defaultScope } from '$lib/dashboard/credential-scope';
-	import { canTest, testVerdict, type TestVerdict } from '$lib/dashboard/credential-test';
-	import { deleteParams, isInUseConflict, usageOf, type CredentialUsage } from '$lib/dashboard/credential-usage';
-	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '$lib/dashboard/cursor-page';
-	import { describedBy, focusFirstInvalid, FormErrors } from '$lib/dashboard/form-errors.svelte';
-	import { RequestGuard } from '$lib/dashboard/request-guard';
-	import * as m from '$lib/paraglide/messages.js';
+	} from '#lib/dashboard/credential-form.js';
+	import { defaultScope } from '#lib/dashboard/credential-scope.js';
+	import { canTest, testVerdict, type TestVerdict } from '#lib/dashboard/credential-test.js';
+	import { deleteParams, isInUseConflict, usageOf, type CredentialUsage } from '#lib/dashboard/credential-usage.js';
+	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
+	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
+	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	// The listing is paged by the server, so one request is only its first
 	// page: the rows are read to the end before they are shown, or a credential

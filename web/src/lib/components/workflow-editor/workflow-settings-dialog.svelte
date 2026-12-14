@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 
-	import { listWorkflows } from '$lib/api/generated/workflows/workflows';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '$lib/dashboard/cursor-page';
-	import * as m from '$lib/paraglide/messages.js';
+	import { listWorkflows } from '#lib/api/generated/workflows/workflows.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import {
 		errorWorkflowOptions,
 		timezoneOptions,
 		type SettingsProblem,
 		type WorkflowSettingsForm
-	} from '$lib/workflow-editor/workflow-settings';
+	} from '#lib/workflow-editor/workflow-settings.js';
 
 	/**
 	 * The workflow's settings the engine honours: its own run budget, the error

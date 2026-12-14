@@ -4,9 +4,9 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import X from '@lucide/svelte/icons/x';
 
-	import { cn } from '$lib/utils';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { ActivationNoticeView } from '$lib/workflow-editor/activation';
+	import { cn } from '#lib/utils.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 
 	let {
 		notices,

@@ -1,6 +1,6 @@
 import { tick } from 'svelte';
 
-import { fieldErrors, message } from '$lib/api/http';
+import { fieldErrors, message } from '#lib/api/http.js';
 
 /**
  * Where a form's refusals are shown: under the field each is about, or in the

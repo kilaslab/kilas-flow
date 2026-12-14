@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Definition, Document, Node as WorkflowNode } from '$lib/api/generated/models';
+import type { Definition, Document, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 
 import { executeIntent, isTriggerNode, runRequest, runTriggerNodeID } from './run-trigger';
 

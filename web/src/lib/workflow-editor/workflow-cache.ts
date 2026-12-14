@@ -4,8 +4,8 @@ import {
 	getListWorkflowsQueryKey,
 	getGetWorkflowQueryKey,
 	type getWorkflowResponseSuccess
-} from '$lib/api/generated/workflows/workflows';
-import type { WorkflowResource } from '$lib/api/generated/models';
+} from '#lib/api/generated/workflows/workflows.js';
+import type { WorkflowResource } from '#lib/api/generated/models/index.js';
 
 /**
  * The shape `apiFetch` answers with.

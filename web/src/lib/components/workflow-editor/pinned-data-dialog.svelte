@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 
-	import type { Item } from '$lib/api/generated/models';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as m from '$lib/paraglide/messages.js';
-	import { formatPinnedData, parsePinnedData, pinnedDataLimitLabel } from '$lib/workflow-editor/pinned-data';
+	import type { Item } from '#lib/api/generated/models/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { formatPinnedData, parsePinnedData, pinnedDataLimitLabel } from '#lib/workflow-editor/pinned-data.js';
 
 	import CodeEditor from './code-editor.svelte';
 

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { nudgeRailWidth, startRailResize } from '$lib/workflow-editor/rail-width.svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import { nudgeRailWidth, startRailResize } from '#lib/workflow-editor/rail-width.svelte.js';
 
 	// The right rail's resize grip: pointer-dragged, arrow-key nudged. The
 	// WAI-ARIA window-splitter pattern — role=separator, focusable, arrows —

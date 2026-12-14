@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { SvelteSet } from 'svelte/reactivity';
 
-	import type { AICallMessage } from '$lib/api/generated/models';
-	import * as m from '$lib/paraglide/messages.js';
-	import { payloadText, totalTokens, type AiCall } from '$lib/workflow-editor/ai-log.svelte';
-	import { formatBytes, formatDuration, formatTimestamp } from '$lib/workflow-editor/execution';
+	import type { AICallMessage } from '#lib/api/generated/models/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { payloadText, totalTokens, type AiCall } from '#lib/workflow-editor/ai-log.svelte.js';
+	import { formatBytes, formatDuration, formatTimestamp } from '#lib/workflow-editor/execution.js';
 
 	/**
 	 * What one call took in and gave back.

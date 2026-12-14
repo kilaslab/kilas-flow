@@ -1,4 +1,4 @@
-import { embedEventSource } from '$lib/api/http';
+import { embedEventSource } from '#lib/api/http.js';
 import { EXECUTION_EVENT_NAMES, isTerminal, type ExecutionEvent } from './event-stream.svelte';
 
 export { EXECUTION_EVENT_NAMES };

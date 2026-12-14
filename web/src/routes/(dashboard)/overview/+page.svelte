@@ -2,14 +2,14 @@
 	import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 
-	import { createGetOverview } from '$lib/api/generated/overview/overview';
-	import type { OverviewResource } from '$lib/api/generated/models';
-	import ListStates from '$lib/components/dashboard/list-states.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { ListRow } from '$lib/components/ui/list-row';
-	import { PageHeader } from '$lib/components/ui/page-header';
-	import * as m from '$lib/paraglide/messages.js';
-	import { formatTimestamp } from '$lib/workflow-editor/execution';
+	import { createGetOverview } from '#lib/api/generated/overview/overview.js';
+	import type { OverviewResource } from '#lib/api/generated/models/index.js';
+	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { ListRow } from '#lib/components/ui/list-row/index.js';
+	import { PageHeader } from '#lib/components/ui/page-header/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { formatTimestamp } from '#lib/workflow-editor/execution.js';
 
 	/**
 	 * The Overview (FEAT-a3dwj2): what the workspace holds and how the last

@@ -7,9 +7,9 @@
 	import Wrench from '@lucide/svelte/icons/wrench';
 	import X from '@lucide/svelte/icons/x';
 
-	import * as m from '$lib/paraglide/messages.js';
-	import { totalTokens, type AiLog } from '$lib/workflow-editor/ai-log.svelte';
-	import { formatDuration } from '$lib/workflow-editor/execution';
+	import * as m from '#lib/paraglide/messages.js';
+	import { totalTokens, type AiLog } from '#lib/workflow-editor/ai-log.svelte.js';
+	import { formatDuration } from '#lib/workflow-editor/execution.js';
 
 	/**
 	 * The calls of one AI node as a tree: a model call, the tools it asked

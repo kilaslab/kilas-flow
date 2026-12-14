@@ -6,22 +6,22 @@
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 
-	import { message } from '$lib/api/http';
-	import { cancelExecution, createGetExecution, createGetExecutionDocument } from '$lib/api/generated/executions/executions';
-	import { createListNodeTypes } from '$lib/api/generated/nodes/nodes';
-	import type { Definition, ExecutionDocumentResource, ExecutionResource } from '$lib/api/generated/models';
-	import ExecutionDeleteDialog from '$lib/components/dashboard/execution-delete-dialog.svelte';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
-	import * as Dropdown from '$lib/components/ui/dropdown-menu';
-	import { StatusBadge } from '$lib/components/ui/status-badge';
-	import ExecutionTrace from '$lib/components/workflow-editor/execution-trace.svelte';
-	import { deleteRun, retryRun } from '$lib/dashboard/execution-actions';
-	import { isFinishedStatus } from '$lib/dashboard/execution-list';
-	import { hasStatus } from '$lib/workflow-editor/save-feedback';
-	import { actorName } from '$lib/workflow-editor/version-history';
-	import * as m from '$lib/paraglide/messages.js';
-	import { executionEvents, isTerminalStatus, latestExecutionStatus } from '$lib/workflow-editor/event-stream.svelte';
-	import { executionDurationMs, formatDuration, formatTimestamp, statusLabel, waitingNotice } from '$lib/workflow-editor/execution';
+	import { message } from '#lib/api/http.js';
+	import { cancelExecution, createGetExecution, createGetExecutionDocument } from '#lib/api/generated/executions/executions.js';
+	import { createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
+	import type { Definition, ExecutionDocumentResource, ExecutionResource } from '#lib/api/generated/models/index.js';
+	import ExecutionDeleteDialog from '#lib/components/dashboard/execution-delete-dialog.svelte';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
+	import * as Dropdown from '#lib/components/ui/dropdown-menu/index.js';
+	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
+	import ExecutionTrace from '#lib/components/workflow-editor/execution-trace.svelte';
+	import { deleteRun, retryRun } from '#lib/dashboard/execution-actions.js';
+	import { isFinishedStatus } from '#lib/dashboard/execution-list.js';
+	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
+	import { actorName } from '#lib/workflow-editor/version-history.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { executionEvents, isTerminalStatus, latestExecutionStatus } from '#lib/workflow-editor/event-stream.svelte.js';
+	import { executionDurationMs, formatDuration, formatTimestamp, statusLabel, waitingNotice } from '#lib/workflow-editor/execution.js';
 
 	const execution = createGetExecution<ExecutionResource>(() => page.params.id ?? '', () => ({
 		query: {

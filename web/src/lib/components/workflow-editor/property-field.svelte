@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { MapperColumn as MapperColumnShape } from '$lib/api/generated/models';
+	import type { MapperColumn as MapperColumnShape } from '#lib/api/generated/models/index.js';
 
 	// Shared across every field of every node on the page, and bounded inside
 	// `loadSoon`: the same loader with the same dependencies and the same
@@ -17,10 +17,10 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
 
-	import type { MapperColumn, PropertyDefinition } from '$lib/api/generated/models';
+	import type { MapperColumn, PropertyDefinition } from '#lib/api/generated/models/index.js';
 	// Self-import rather than <svelte:self>, which Svelte 5 deprecates.
 	import PropertyField from './property-field.svelte';
-	import { renameKeyValue } from '$lib/workflow-editor/key-value';
+	import { renameKeyValue } from '#lib/workflow-editor/key-value.js';
 	import {
 		ASSIGNMENT_TYPES,
 		defaultForType,
@@ -29,9 +29,9 @@
 		writeAssignments,
 		type Assignment,
 		type AssignmentType
-	} from '$lib/workflow-editor/assignments';
-import { validateExpressionShape } from '$lib/workflow-editor/expression-grammar';
-import { assistKey, completionInsertion, expressionCompletions, previewStep, type CompletionCandidate } from '$lib/workflow-editor/expression-assist';
+	} from '#lib/workflow-editor/assignments.js';
+import { validateExpressionShape } from '#lib/workflow-editor/expression-grammar.js';
+import { assistKey, completionInsertion, expressionCompletions, previewStep, type CompletionCandidate } from '#lib/workflow-editor/expression-assist.js';
 	import {
 		VALUELESS_OPERATORS,
 		moveCondition,
@@ -44,8 +44,8 @@ import { assistKey, completionInsertion, expressionCompletions, previewStep, typ
 		type Condition,
 		type ConditionOperator,
 		type ConditionValueType
-	} from '$lib/workflow-editor/conditions';
-	import { currentMode, readLocator, switchMode, writeLocator } from '$lib/workflow-editor/resource-locator';
+	} from '#lib/workflow-editor/conditions.js';
+	import { currentMode, readLocator, switchMode, writeLocator } from '#lib/workflow-editor/resource-locator.js';
 	import {
 		MAPPING_MANUAL,
 		columnControl,
@@ -60,14 +60,14 @@ import { assistKey, completionInsertion, expressionCompletions, previewStep, typ
 		wholeExpressionTemplate,
 		writableColumns,
 		writeMapping
-	} from '$lib/workflow-editor/resource-mapper';
+	} from '#lib/workflow-editor/resource-mapper.js';
 	import {
 		groupEntries,
 		newGroupEntry,
 		repeatedGroup,
 		visibleGroupFields,
 		writeGroupEntries
-	} from '$lib/workflow-editor/fixed-collection';
+	} from '#lib/workflow-editor/fixed-collection.js';
 	import {
 		addOption,
 		addableOptions,
@@ -77,11 +77,11 @@ import { assistKey, completionInsertion, expressionCompletions, previewStep, typ
 		setOptions,
 		strandedOptions,
 		unreadable
-	} from '$lib/workflow-editor/collection';
-import { asExpression, asFixed, expressionTemplate, isExpression, needsMultiline } from '$lib/workflow-editor/parameter';
+	} from '#lib/workflow-editor/collection.js';
+import { asExpression, asFixed, expressionTemplate, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
 	import CodeEditor from './code-editor.svelte';
-import { loadSoon, loaderSignature } from '$lib/workflow-editor/loader-cache';
-	import * as m from '$lib/paraglide/messages.js';
+import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	let {
 		property,

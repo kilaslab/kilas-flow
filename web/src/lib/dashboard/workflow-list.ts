@@ -7,9 +7,9 @@
  * pages the complete list in memory; it owns the decisions and stays
  * unit-testable without a browser.
  */
-import * as m from '$lib/paraglide/messages.js';
-import type { Document, WorkflowDocumentInput, WorkflowSummary } from '$lib/api/generated/models';
-import { toWorkflowInput } from '$lib/workflow-editor/workflow-input';
+import * as m from '#lib/paraglide/messages.js';
+import type { Document, WorkflowDocumentInput, WorkflowSummary } from '#lib/api/generated/models/index.js';
+import { toWorkflowInput } from '#lib/workflow-editor/workflow-input.js';
 
 export type WorkflowActiveFilter = 'all' | 'active' | 'draft';
 

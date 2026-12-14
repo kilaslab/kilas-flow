@@ -2,13 +2,13 @@
 	import CircleHelp from '@lucide/svelte/icons/circle-help';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 
-	import { createGetHealth } from '$lib/api/generated/system/system';
-	import type { HealthOutputBody } from '$lib/api/generated/models';
-	import * as Dropdown from '$lib/components/ui/dropdown-menu';
-	import WhatsNewDialog from '$lib/components/dashboard/whats-new-dialog.svelte';
-	import { helpLinks } from '$lib/dashboard/help-links';
-	import { requestShortcuts, shortcutsBridge } from '$lib/workflow-editor/shortcuts-bridge.svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import { createGetHealth } from '#lib/api/generated/system/system.js';
+	import type { HealthOutputBody } from '#lib/api/generated/models/index.js';
+	import * as Dropdown from '#lib/components/ui/dropdown-menu/index.js';
+	import WhatsNewDialog from '#lib/components/dashboard/whats-new-dialog.svelte';
+	import { helpLinks } from '#lib/dashboard/help-links.js';
+	import { requestShortcuts, shortcutsBridge } from '#lib/workflow-editor/shortcuts-bridge.svelte.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	/**
 	 * The Help menu (FEAT-p01rcw): the documentation, the API reference, the

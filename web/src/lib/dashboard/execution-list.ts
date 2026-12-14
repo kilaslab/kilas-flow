@@ -9,7 +9,7 @@
  * list holds" line. The page owns fetching, polling and navigation; this module owns the
  * decisions.
  */
-import type { ListExecutionsParams } from '$lib/api/generated/models';
+import type { ListExecutionsParams } from '#lib/api/generated/models/index.js';
 
 /** Statuses the list can filter by. Mirrors the page's STATUSES. */
 export const EXECUTION_STATUSES = [

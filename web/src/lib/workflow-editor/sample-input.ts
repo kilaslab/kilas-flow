@@ -1,5 +1,5 @@
-import type { Definition, Node as WorkflowNode } from '$lib/api/generated/models';
-import * as m from '$lib/paraglide/messages.js';
+import type { Definition, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
+import * as m from '#lib/paraglide/messages.js';
 
 import { resolveDefinition } from './document';
 import { executableTriggerNodes } from './run-trigger';

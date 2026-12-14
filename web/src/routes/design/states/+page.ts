@@ -9,7 +9,7 @@ import type { PageLoad } from './$types';
 // chunk, is dropped from the bundle; the route then answers 404.
 export const load: PageLoad = async ({ url }) => {
 	if (import.meta.env.DEV || __KF_DESIGN_HARNESS__) {
-		const { default: StateMatrix } = await import('$lib/design-system/state-matrix.svelte');
+		const { default: StateMatrix } = await import('#lib/design-system/state-matrix.svelte');
 		return { StateMatrix, section: url.searchParams.get('section') ?? 'button' };
 	}
 	error(404, 'Not found');

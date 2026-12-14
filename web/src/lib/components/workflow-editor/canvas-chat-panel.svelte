@@ -11,12 +11,12 @@
 	import Send from '@lucide/svelte/icons/send';
 	import X from '@lucide/svelte/icons/x';
 
-	import type { ExecutionResource } from '$lib/api/generated/models';
-	import * as m from '$lib/paraglide/messages.js';
-	import { chatReplyFromExecution, newChatSessionId, type ChatSendPayload } from '$lib/workflow-editor/chat';
-	import { reduceChatStream, type ChatToolStep } from '$lib/workflow-editor/chat-stream';
-	import type { ExecutionEvent } from '$lib/workflow-editor/event-stream.svelte';
-	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '$lib/workflow-editor/validation';
+	import type { ExecutionResource } from '#lib/api/generated/models/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { chatReplyFromExecution, newChatSessionId, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
+	import { reduceChatStream, type ChatToolStep } from '#lib/workflow-editor/chat-stream.js';
+	import type { ExecutionEvent } from '#lib/workflow-editor/event-stream.svelte.js';
+	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
 
 	import ChatMarkdown from './chat-markdown.svelte';
 

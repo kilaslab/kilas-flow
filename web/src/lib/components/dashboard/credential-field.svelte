@@ -2,14 +2,14 @@
 	import type { Component } from 'svelte';
 	import { onMount } from 'svelte';
 
-	import type { Field } from '$lib/api/generated/models';
-	import FieldError from '$lib/components/dashboard/field-error.svelte';
-	import { Input } from '$lib/components/ui/input';
-	import { Switch } from '$lib/components/ui/switch';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { booleanValue, fieldControl, selectOptions } from '$lib/dashboard/credential-form';
-	import { describedBy } from '$lib/dashboard/form-errors.svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import type { Field } from '#lib/api/generated/models/index.js';
+	import FieldError from '#lib/components/dashboard/field-error.svelte';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import { booleanValue, fieldControl, selectOptions } from '#lib/dashboard/credential-form.js';
+	import { describedBy } from '#lib/dashboard/form-errors.svelte.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	/**
 	 * One credential field, rendered as the control its kind names
@@ -67,7 +67,7 @@
 	let CodeEditor = $state<CodeEditorComponent | null>(null);
 	onMount(() => {
 		if (control !== 'json') return;
-		void import('$lib/components/workflow-editor/code-editor.svelte').then((module) => {
+		void import('#lib/components/workflow-editor/code-editor.svelte').then((module) => {
 			CodeEditor = module.default as unknown as CodeEditorComponent;
 		});
 	});

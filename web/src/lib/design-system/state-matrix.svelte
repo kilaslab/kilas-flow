@@ -17,21 +17,21 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 
-	import type { Definition, Port } from '$lib/api/generated/models';
-	import DashboardNav from '$lib/components/dashboard/dashboard-nav.svelte';
-	import CanvasEdge from '$lib/components/workflow-editor/canvas-edge.svelte';
-	import CanvasNode from '$lib/components/workflow-editor/canvas-node.svelte';
-	import ExecutionCanvasNode from '$lib/components/workflow-editor/execution-canvas-node.svelte';
-	import { Button, type ButtonVariant } from '$lib/components/ui/button';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Input } from '$lib/components/ui/input';
-	import { ListRow } from '$lib/components/ui/list-row';
-	import * as Select from '$lib/components/ui/select';
-	import { Switch } from '$lib/components/ui/switch';
-	import * as Tabs from '$lib/components/ui/tabs';
-	import type { EditorFlowNode } from '$lib/workflow-editor/document';
-	import type { NodeRunView } from '$lib/workflow-editor/execution';
-	import { createRunOverlay, setRunOverlay } from '$lib/workflow-editor/run-overlay.svelte';
+	import type { Definition, Port } from '#lib/api/generated/models/index.js';
+	import DashboardNav from '#lib/components/dashboard/dashboard-nav.svelte';
+	import CanvasEdge from '#lib/components/workflow-editor/canvas-edge.svelte';
+	import CanvasNode from '#lib/components/workflow-editor/canvas-node.svelte';
+	import ExecutionCanvasNode from '#lib/components/workflow-editor/execution-canvas-node.svelte';
+	import { Button, type ButtonVariant } from '#lib/components/ui/button/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { ListRow } from '#lib/components/ui/list-row/index.js';
+	import * as Select from '#lib/components/ui/select/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import type { EditorFlowNode } from '#lib/workflow-editor/document.js';
+	import type { NodeRunView } from '#lib/workflow-editor/execution.js';
+	import { createRunOverlay, setRunOverlay } from '#lib/workflow-editor/run-overlay.svelte.js';
 
 	let { section = 'button' }: { section?: string } = $props();
 

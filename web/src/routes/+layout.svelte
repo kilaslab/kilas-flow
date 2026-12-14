@@ -3,9 +3,9 @@
 	import { QueryClientProvider } from '@tanstack/svelte-query';
 
 	import '../app.css';
-	import { createKilasFlowQueryClient } from '$lib/query-client';
-	import { followSystemTheme } from '$lib/design-system/theme.svelte';
-	import { applyDocumentLanguage, currentLocale } from '$lib/i18n/locale.svelte';
+	import { createKilasFlowQueryClient } from '#lib/query-client.js';
+	import { followSystemTheme } from '#lib/design-system/theme.svelte.js';
+	import { applyDocumentLanguage, currentLocale } from '#lib/i18n/locale.svelte.js';
 
 	let { children } = $props();
 	const queryClient = createKilasFlowQueryClient();

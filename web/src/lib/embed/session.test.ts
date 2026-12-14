@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { apiDownload, apiFetch, setEmbedToken } from '$lib/api/http';
+import { apiDownload, apiFetch, setEmbedToken } from '#lib/api/http.js';
 import {
 	SCOPE_ACTIVATE,
 	SCOPE_PUBLISH,

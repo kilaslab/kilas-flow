@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ImportIssue } from '$lib/api/generated/models';
+import type { ImportIssue } from '#lib/api/generated/models/index.js';
 import { diagnosticSummaryLabel, summarizeDiagnostics, worstSeverity } from './import-diagnostics';
 
 const issue = (severity: ImportIssue['severity'], extra: Partial<ImportIssue> = {}): ImportIssue => ({

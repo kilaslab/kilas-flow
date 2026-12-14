@@ -3,12 +3,12 @@
 	import Search from '@lucide/svelte/icons/search';
 	import X from '@lucide/svelte/icons/x';
 
-	import type { Definition } from '$lib/api/generated/models';
-	import * as m from '$lib/paraglide/messages.js';
+	import type { Definition } from '#lib/api/generated/models/index.js';
+	import * as m from '#lib/paraglide/messages.js';
 
-	import { catalogEntries, fallbackEntry, matchedAlias, searchCatalog } from '$lib/workflow-editor/catalog';
-	import { buildPickerRows } from '$lib/workflow-editor/picker-rows';
-	import { railWidth } from '$lib/workflow-editor/rail-width.svelte';
+	import { catalogEntries, fallbackEntry, matchedAlias, searchCatalog } from '#lib/workflow-editor/catalog.js';
+	import { buildPickerRows } from '#lib/workflow-editor/picker-rows.js';
+	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 
 	import NodeIcon from './node-icon.svelte';
 

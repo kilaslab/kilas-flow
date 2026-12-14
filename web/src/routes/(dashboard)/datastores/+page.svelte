@@ -4,24 +4,24 @@
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 
-	import { message } from '$lib/api/http';
+	import { message } from '#lib/api/http.js';
 	import {
 		createDatastore,
 		deleteDatastore,
 		listDatastores,
 		renameDatastore
-	} from '$lib/api/generated/datastores/datastores';
-	import type { DatastoreResource } from '$lib/api/generated/models';
-	import FieldError from '$lib/components/dashboard/field-error.svelte';
-	import ListStates from '$lib/components/dashboard/list-states.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { PageHeader } from '$lib/components/ui/page-header';
-	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '$lib/dashboard/cursor-page';
-	import { describedBy, focusFirstInvalid, FormErrors } from '$lib/dashboard/form-errors.svelte';
-	import { RequestGuard } from '$lib/dashboard/request-guard';
-	import * as m from '$lib/paraglide/messages.js';
+	} from '#lib/api/generated/datastores/datastores.js';
+	import type { DatastoreResource } from '#lib/api/generated/models/index.js';
+	import FieldError from '#lib/components/dashboard/field-error.svelte';
+	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { PageHeader } from '#lib/components/ui/page-header/index.js';
+	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
+	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
+	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	// The listing is paged by the server, so one request is only its first page:
 	// the rows are read to the end before they are shown, or a datastore past it

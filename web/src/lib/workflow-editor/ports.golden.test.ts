@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import type { Definition, Node, Port } from '$lib/api/generated/models';
+import type { Definition, Node, Port } from '#lib/api/generated/models/index.js';
 
 import { resolvedPorts } from './ports';
 

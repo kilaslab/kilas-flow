@@ -2,22 +2,22 @@
 	import { goto } from '$app/navigation';
 	import Upload from '@lucide/svelte/icons/upload';
 
-	import { message } from '$lib/api/http';
-	import { importWorkflow } from '$lib/api/generated/interop/interop';
-	import type { ImportedWorkflowResource } from '$lib/api/generated/models';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { fetchImportText, ImportUrlError } from '$lib/dashboard/import-url';
-	import * as m from '$lib/paraglide/messages.js';
+	import { message } from '#lib/api/http.js';
+	import { importWorkflow } from '#lib/api/generated/interop/interop.js';
+	import type { ImportedWorkflowResource } from '#lib/api/generated/models/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import { fetchImportText, ImportUrlError } from '#lib/dashboard/import-url.js';
+	import * as m from '#lib/paraglide/messages.js';
 
-	import ImportReport from '$lib/components/workflow-editor/import-report.svelte';
+	import ImportReport from '#lib/components/workflow-editor/import-report.svelte';
 
 	/**
 	 * n8n import beside workflow creation: a file upload, a URL and a paste box
 	 * that send the document to the importer exactly as given. A URL is read by
-	 * the browser ($lib/dashboard/import-url), so it reaches the importer through
+	 * the browser (#lib/dashboard/import-url), so it reaches the importer through
 	 * the same request as the other two. The browser parses
 	 * the text only to build the request value — it never judges the document,
 	 * because the importer is the authority on what is valid n8n JSON and it

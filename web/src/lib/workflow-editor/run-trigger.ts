@@ -1,4 +1,4 @@
-import type { Definition, Document, Node as WorkflowNode, RunWorkflowDraftInputBody, RunWorkflowInputBody } from '$lib/api/generated/models';
+import type { Definition, Document, Node as WorkflowNode, RunWorkflowDraftInputBody, RunWorkflowInputBody } from '#lib/api/generated/models/index.js';
 
 import { CHAT_TRIGGER_TYPE } from './chat';
 import { resolveDefinition } from './document';

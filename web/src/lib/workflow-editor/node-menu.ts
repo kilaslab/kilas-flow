@@ -11,7 +11,7 @@
  * something from its menu that it cannot do from the keyboard.
  */
 
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 
 export type NodeMenuAction = 'open' | 'rename' | 'duplicate' | 'toggle-disabled' | 'toggle-pinned' | 'edit-pinned' | 'run-step' | 'run-previous' | 'copy' | 'delete';
 

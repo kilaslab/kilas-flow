@@ -1,9 +1,9 @@
 <script lang="ts">
 	import FileWarning from '@lucide/svelte/icons/file-warning';
 
-	import type { ImportIssue } from '$lib/api/generated/models';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import * as m from '$lib/paraglide/messages.js';
+	import type { ImportIssue } from '#lib/api/generated/models/index.js';
+	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	import ImportReport from './import-report.svelte';
 

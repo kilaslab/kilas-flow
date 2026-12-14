@@ -8,18 +8,18 @@
 	import Square from '@lucide/svelte/icons/square';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 
-	import { message } from '$lib/api/http';
-	import { cancelExecution, listExecutions } from '$lib/api/generated/executions/executions';
-	import { listWorkflows } from '$lib/api/generated/workflows/workflows';
-	import type { ExecutionSummary, WorkflowSummary } from '$lib/api/generated/models';
-	import ExecutionDeleteDialog from '$lib/components/dashboard/execution-delete-dialog.svelte';
-	import FieldError from '$lib/components/dashboard/field-error.svelte';
-	import ListStates from '$lib/components/dashboard/list-states.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dropdown from '$lib/components/ui/dropdown-menu';
-	import { PageHeader } from '$lib/components/ui/page-header';
-	import { StatusBadge } from '$lib/components/ui/status-badge';
-	import * as Table from '$lib/components/ui/table';
+	import { message } from '#lib/api/http.js';
+	import { cancelExecution, listExecutions } from '#lib/api/generated/executions/executions.js';
+	import { listWorkflows } from '#lib/api/generated/workflows/workflows.js';
+	import type { ExecutionSummary, WorkflowSummary } from '#lib/api/generated/models/index.js';
+	import ExecutionDeleteDialog from '#lib/components/dashboard/execution-delete-dialog.svelte';
+	import FieldError from '#lib/components/dashboard/field-error.svelte';
+	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dropdown from '#lib/components/ui/dropdown-menu/index.js';
+	import { PageHeader } from '#lib/components/ui/page-header/index.js';
+	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
 	import {
 		appendPageIfCurrent,
 		canLoadMore,
@@ -30,7 +30,7 @@
 		mergeHead,
 		readPage,
 		type CursorPage
-	} from '$lib/dashboard/cursor-page';
+	} from '#lib/dashboard/cursor-page.js';
 	import {
 		EXECUTION_STATUSES,
 		HEAD_POLL_INTERVAL_MS,
@@ -48,12 +48,12 @@
 		shouldPollHead,
 		type ExecutionFilters,
 		type HeadPollSignals
-	} from '$lib/dashboard/execution-list';
-	import { deleteRuns, retryRun } from '$lib/dashboard/execution-actions';
-	import { failedBesideRows } from '$lib/dashboard/list-state';
-	import { RequestGuard } from '$lib/dashboard/request-guard';
-	import * as m from '$lib/paraglide/messages.js';
-	import { formatDuration, formatTimestamp, statusLabel } from '$lib/workflow-editor/execution';
+	} from '#lib/dashboard/execution-list.js';
+	import { deleteRuns, retryRun } from '#lib/dashboard/execution-actions.js';
+	import { failedBesideRows } from '#lib/dashboard/list-state.js';
+	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { formatDuration, formatTimestamp, statusLabel } from '#lib/workflow-editor/execution.js';
 
 	// Names, the filter's options and the "deleted" badge all come from the
 	// workflow listing, which the server pages: reading one page would put every

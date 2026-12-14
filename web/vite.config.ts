@@ -50,7 +50,7 @@ export default defineConfig({
 		__KF_CHANGELOG__: JSON.stringify(changelog)
 	},
 
-	// The strategy is deliberately reduced to the base locale: `$lib/i18n`
+	// The strategy is deliberately reduced to the base locale: `#lib/i18n`
 	// owns the runtime locale by overriding the generated getLocale, so
 	// paraglide's own detection must not be able to read navigator, a cookie,
 	// a URL pattern or localStorage. With no urlPatterns the generated runtime
@@ -58,7 +58,7 @@ export default defineConfig({
 	//
 	// outdir is untracked on purpose — the generated runtime writes its own
 	// `.gitignore` containing `*` — so `i18n:compile` runs before check and
-	// test, and a fresh clone can resolve `$lib/paraglide/*`.
+	// test, and a fresh clone can resolve `#lib/paraglide/*`.
 	plugins: [
 		tailwindcss(),
 		// SvelteKit 3 takes its configuration here; svelte.config.js is no
@@ -68,9 +68,6 @@ export default defineConfig({
 		// link.
 		sveltekit({
 			preprocess: vitePreprocess(),
-			// Kit 3 drops the built-in $lib alias in favour of #lib; the code
-			// base and the generated API client use $lib throughout.
-			alias: { $lib: 'src/lib' },
 			adapter: adapter({
 				pages: 'build',
 				assets: 'build',

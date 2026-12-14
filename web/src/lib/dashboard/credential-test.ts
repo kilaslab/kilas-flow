@@ -1,4 +1,4 @@
-import type { CredentialTypeResource, TestCredentialResource } from '$lib/api/generated/models';
+import type { CredentialTypeResource, TestCredentialResource } from '#lib/api/generated/models/index.js';
 
 /**
  * What a credential test answered, as one of the three answers the server

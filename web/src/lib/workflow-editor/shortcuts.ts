@@ -10,7 +10,7 @@
  * knows from a map.
  */
 
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 
 export type CanvasShortcut =
 	| 'undo'

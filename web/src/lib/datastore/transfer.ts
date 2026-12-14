@@ -1,5 +1,5 @@
-import * as m from '$lib/paraglide/messages.js';
-import { apiDownload, apiFetch } from '$lib/api/http';
+import * as m from '#lib/paraglide/messages.js';
+import { apiDownload, apiFetch } from '#lib/api/http.js';
 
 /**
  * CSV transfer for one datastore: the download and upload the detail page's

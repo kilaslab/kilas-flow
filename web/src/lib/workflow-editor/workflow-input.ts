@@ -1,4 +1,4 @@
-import type { Document, WorkflowDocumentInput } from '$lib/api/generated/models';
+import type { Document, WorkflowDocumentInput } from '#lib/api/generated/models/index.js';
 
 /**
  * The body of a draft save: the document without its server-owned identity.

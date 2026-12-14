@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Connection, Node } from '$lib/api/generated/models';
+import type { Connection, Node } from '#lib/api/generated/models/index.js';
 
 import { staleRunNodes, type RunGraph } from './stale-run';
 

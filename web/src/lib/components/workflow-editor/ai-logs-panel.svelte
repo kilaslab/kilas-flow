@@ -2,8 +2,8 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 
-	import * as m from '$lib/paraglide/messages.js';
-	import { rootKey, type AiLog, type CallGroup } from '$lib/workflow-editor/ai-log.svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import { rootKey, type AiLog, type CallGroup } from '#lib/workflow-editor/ai-log.svelte.js';
 
 	import AiCallBrowser from './ai-call-browser.svelte';
 

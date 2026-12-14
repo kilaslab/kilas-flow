@@ -1,10 +1,10 @@
 <script lang="ts">
 	import Paperclip from '@lucide/svelte/icons/paperclip';
 
-	import type { ExecutionNodeRunResource } from '$lib/api/generated/models';
-	import { Button } from '$lib/components/ui/button';
-	import * as m from '$lib/paraglide/messages.js';
-	import { binaryAttachments, errorDetail, errorTitle, executionDurationMs, formatBytes, formatDuration, formatTimestamp, prettyJSON } from '$lib/workflow-editor/execution';
+	import type { ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { binaryAttachments, errorDetail, errorTitle, executionDurationMs, formatBytes, formatDuration, formatTimestamp, prettyJSON } from '#lib/workflow-editor/execution.js';
 
 	/**
 	 * What one run of a node recorded: its error, input, output and

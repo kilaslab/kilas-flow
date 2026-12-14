@@ -8,10 +8,10 @@
  * own fetching and rendering; this module owns the rules.
  */
 
-import type { ListExecutionsParams } from '$lib/api/generated/models';
-import { EXECUTION_STATUSES, type ExecutionStatusFilter } from '$lib/dashboard/execution-list';
-import { isTerminalStatus } from '$lib/workflow-editor/event-stream.svelte';
-import { EXECUTION_TRIGGERS, type ExecutionTrigger } from '$lib/workflow-editor/execution';
+import type { ListExecutionsParams } from '#lib/api/generated/models/index.js';
+import { EXECUTION_STATUSES, type ExecutionStatusFilter } from '#lib/dashboard/execution-list.js';
+import { isTerminalStatus } from '#lib/workflow-editor/event-stream.svelte.js';
+import { EXECUTION_TRIGGERS, type ExecutionTrigger } from '#lib/workflow-editor/execution.js';
 
 /** The query parameter that turns an embed frame into a trace of one run. */
 export const EXECUTION_PARAM = 'execution';

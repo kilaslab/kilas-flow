@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import * as m from '$lib/paraglide/messages.js';
-import { baseLocale, strategy } from '$lib/paraglide/runtime.js';
+import * as m from '#lib/paraglide/messages.js';
+import { baseLocale, strategy } from '#lib/paraglide/runtime.js';
 import {
 	applyDocumentLanguage,
 	currentLocale,
@@ -10,7 +10,7 @@ import {
 	readStoredLocale,
 	rememberLocale,
 	setLocale
-} from '$lib/i18n/locale.svelte';
+} from '#lib/i18n/locale.svelte.js';
 
 describe('the locale layer', () => {
 	afterEach(() => {

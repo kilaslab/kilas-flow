@@ -12,7 +12,7 @@ import {
 	isSystemColumn,
 	wireType
 } from './columns';
-import { formatTimestamp } from '$lib/workflow-editor/execution';
+import { formatTimestamp } from '#lib/workflow-editor/execution.js';
 
 describe('isSystemColumn', () => {
 	it.each([['id'], ['createdAt'], ['updatedAt']])('treats %s as system', (name) => {

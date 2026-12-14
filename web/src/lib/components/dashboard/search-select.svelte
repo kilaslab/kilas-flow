@@ -21,8 +21,8 @@
 	import { Combobox } from 'bits-ui';
 	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
 
-	import * as Select from '$lib/components/ui/select';
-	import { cn } from '$lib/utils';
+	import * as Select from '#lib/components/ui/select/index.js';
+	import { cn } from '#lib/utils.js';
 
 	/**
 	 * A select the reader can type into (FEAT-3t112f): the schedule form's

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { parseChatMarkdown, type ChatInline } from '$lib/workflow-editor/chat-markdown';
+	import { parseChatMarkdown, type ChatInline } from '#lib/workflow-editor/chat-markdown.js';
 
 	// Elements only, never {@html}: whatever a model or a tool put in a reply
 	// is rendered as text inside these tags, so it can never become markup.
