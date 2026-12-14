@@ -24,6 +24,7 @@
 	let {
 		id,
 		type,
+		source,
 		sourceX,
 		sourceY,
 		targetX,
@@ -41,6 +42,8 @@
 	// Read by key, so a live event redraws only the wires it is about.
 	const overlay = getRunOverlay();
 	const run = $derived(overlay?.edges.get(id) ?? null);
+	// The count on a wire out of an edited node is from before the edit.
+	const stale = $derived(overlay?.stale.has(source) ?? false);
 	const geometry = $derived(
 		type === 'default'
 			? getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
@@ -70,7 +73,7 @@
 	{#if run?.items !== undefined && !showActions}
 		<!-- The count gives way to the actions while the wire is hovered: both
 		     sit on its midpoint. The edge's accessible name carries the count. -->
-		<EdgeLabel x={geometry[1]} y={geometry[2]} data-edge-items={id} onmouseenter={enter} onmouseleave={leave}>{m.common_item_count({ count: run.items })}</EdgeLabel>
+		<EdgeLabel x={geometry[1]} y={geometry[2]} data-edge-items={id} data-run-stale={stale ? 'true' : undefined} title={stale ? m.canvas_run_stale() : undefined} onmouseenter={enter} onmouseleave={leave}>{m.common_item_count({ count: run.items })}</EdgeLabel>
 	{/if}
 	{#if showActions}
 		<EdgeLabel x={geometry[1]} y={geometry[2]} class="nodrag nopan" onmouseenter={enter} onmouseleave={leave}>

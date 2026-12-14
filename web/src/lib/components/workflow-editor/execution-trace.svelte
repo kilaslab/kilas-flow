@@ -16,7 +16,7 @@
 	import { cn } from '$lib/utils';
 	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '$lib/workflow-editor/ai-log.svelte';
 	import { applyEvents, liveConsole, type ExecutionEvent } from '$lib/workflow-editor/event-stream.svelte';
-	import { CODE_NODE_TYPE, errorDetail, errorTitle, latestNodeRuns, nodeRunsByNode, parseConsole, preferredNodeRun, prettyJSON } from '$lib/workflow-editor/execution';
+	import { CODE_NODE_TYPE, errorDetail, errorTitle, latestNodeRuns, nodeRunsByNode, parseConsole, preferredNodeRun, prettyJSON, selectableNodeRuns } from '$lib/workflow-editor/execution';
 	import { railWidth } from '$lib/workflow-editor/rail-width.svelte';
 
 	/**
@@ -71,7 +71,7 @@
 	// the inspector offers them all through a Run N of M selector instead of
 	// pinning the tile to whatever the last row happened to be.
 	const runGroups = $derived(nodeRunsByNode(execution.nodeRuns));
-	const selectedNodeRuns = $derived(selectedNodeID ? (runGroups.get(selectedNodeID) ?? []) : []);
+	const selectedNodeRuns = $derived(selectedNodeID ? selectableNodeRuns(runGroups.get(selectedNodeID) ?? []) : []);
 	// null = the default (the latest run that has data); picking from the
 	// selector pins a specific iteration until another node is chosen.
 	let selectedRunIndex = $state<number | null>(null);

@@ -950,6 +950,25 @@
 	animation: kf-run-march var(--kf-march) linear infinite;
 }
 
+/* A run's badge on a node edited since, or downstream of an edit
+   (FEAT-p1k6ve): the tile drops its run border, and the badge, the caption
+   and the counts on the wires it feeds fade. The badge's name says so too,
+   so the cue does not rest on the fade alone. The pin is the document's,
+   not the run's, and stays as it is. */
+[data-run-stale='true'] {
+	--run-border: var(--border);
+}
+
+[data-run-stale='true'] .kf-run-badge:not([data-run-badge='pin']),
+[data-run-stale='true'] .kf-run-caption,
+[data-edge-items][data-run-stale='true'] {
+	opacity: 0.45;
+}
+
+[data-run-stale='true'] .kf-run-caption {
+	font-style: italic;
+}
+
 @keyframes kf-run-march {
 	to {
 		stroke-dashoffset: -20;

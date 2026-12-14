@@ -17,11 +17,12 @@
 	 * the tile's own accessible name belongs to Svelte Flow, and a badge that
 	 * is only a `title` reaches nobody who cannot hover.
 	 */
-	let { view = null, pinned = false }: { view?: NodeRunView | null; pinned?: boolean } = $props();
+	let { view = null, pinned = false, stale = false }: { view?: NodeRunView | null; pinned?: boolean; stale?: boolean } = $props();
 
 	const visual = $derived(runState(view));
 	const Icon = $derived(runStateIcon(visual));
-	const label = $derived(view ? runStateLabel(view) : '');
+	// A badge from before an edit says so in its name, not only in its fade.
+	const label = $derived(view ? (stale ? `${runStateLabel(view)}, ${m.canvas_run_stale()}` : runStateLabel(view)) : '');
 	// Only the success pill has room for a count; a warning says its reason
 	// in its name, and an empty output is said by the triangle, not by a zero.
 	const count = $derived(view && visual === 'success' && view.items !== undefined ? view.items : null);
