@@ -48,7 +48,7 @@
 
 	/** Moves the frame to a state of this list, keeping the host's history clean. */
 	function show(next: EmbedRunFilters, executionId: string | null = null) {
-		void goto(embedRunsPath(session.workflowId, next, executionId), { replaceState: true, keepFocus: true, noScroll: true });
+		void goto(embedRunsPath(session.workflowId, next, executionId), { replace: true, reset: false });
 	}
 
 	function setStatus(value: string) {

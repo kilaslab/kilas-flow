@@ -269,7 +269,7 @@
 	});
 
 	async function loadDebug(id: string, target: NonNullable<typeof editor>, workflowID: string) {
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		url.searchParams.delete('debug');
 		replaceState(url, page.state);
 		try {

@@ -277,10 +277,11 @@ docs: ## Run the documentation site dev server
 docs-build: ## Build the documentation site, validating internal links
 	cd $(DOCS_DIR) && pnpm build
 
-# orval loads web/tsconfig.json, which extends the generated
-# .svelte-kit/tsconfig.json. That file is gitignored, so on a fresh clone — and
-# on every CI runner — the API generators die with "File
-# './.svelte-kit/tsconfig.json' not found" before they ever reach the spec.
+# orval loads web/tsconfig.json, which extends the generated $app/tsconfig
+# (SvelteKit 3 writes it under node_modules; SvelteKit 2 wrote
+# .svelte-kit/tsconfig.json). It does not exist until a sync, so on a fresh
+# clone — and on every CI runner — the API generators die on the missing
+# parent config before they ever reach the spec.
 # `pnpm check` happens to sync as a side effect, which is why this only bites
 # when the generators run on their own.
 .PHONY: web-sync

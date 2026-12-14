@@ -25,7 +25,7 @@
 	onMount(() => {
 		void authMode.authEnabled().then((enabled) => {
 			if (enabled) authRequired = true;
-			else void goto(next, { replaceState: true });
+			else void goto(next, { replace: true });
 		});
 	});
 
