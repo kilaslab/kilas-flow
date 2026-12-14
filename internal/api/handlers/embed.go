@@ -16,6 +16,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // EmbedSessionResource is what a host integration needs and nothing more.
@@ -95,6 +96,7 @@ type EmbedAllow struct {
 	Credentials *EmbedAllowList `json:"credentials,omitempty" doc:"Credential ids the document may attach, or \"tenant\" for every credential in the tenant. The embedded credential picker lists exactly these plus the ones the published revision uses."`
 	Datastores  *EmbedAllowList `json:"datastores,omitempty" doc:"Data table ids the document may address (by id, or by the table's name), or \"tenant\" for every data table in the tenant. No session may create, rename, list, clear or drop a table whatever this says."`
 	Workflows   *EmbedAllowList `json:"workflows,omitempty" doc:"Workflow ids an Execute Sub-workflow or Workflow Tool node may call, or \"tenant\" for every workflow in the tenant. A called workflow runs with what its own document uses."`
+	NodeTypes   []string        `json:"nodeTypes,omitempty" maxItems:"100" doc:"The only node types the document may contain: exact types (\"kilasflow.httpRequest\") or a prefix ending in \"*\" (\"kilasflow.*\"). Omit it for the whole catalogue. The node picker lists only these, and a save, publish or run of a document with any other type answers 403. The types the published revision already uses are added, so the owner's document always saves back; a sticky note is always allowed."`
 }
 
 // maxDeclaredIDs bounds one kind's id list. The ids travel inside the token,
@@ -200,12 +202,14 @@ func (handler *EmbedSessions) Create(ctx context.Context, input *createEmbedSess
 	// instead would let a poisoned revision authorise itself, and the whole
 	// point of the confinement is that the document is not its own authority.
 	confinement := embed.Confinement{}
+	var publishedNodeTypes []string
 	if input.Body.WorkflowID != "" && handler.workflows != nil {
 		stored, err := handler.workflows.Get(ctx, tenant, input.Body.WorkflowID)
 		if err != nil {
 			return nil, huma.Error404NotFound("workflow not found")
 		}
 		confinement = embedConfinementOf(stored)
+		publishedNodeTypes = nodes.DocumentNodeTypes(embedRevisionOf(stored).Document)
 	}
 	if input.Body.DatastoreID != "" && handler.datastores != nil {
 		if _, err := handler.datastores.GetDatastore(ctx, tenant.ID, input.Body.DatastoreID); err != nil {
@@ -220,6 +224,13 @@ func (handler *EmbedSessions) Create(ctx context.Context, input *createEmbedSess
 		return nil, err
 	}
 	confinement = confinement.Union(declared)
+	// A node-type list restricts rather than grants, so the union above, which
+	// only widens, drops it whenever the derived half has none — which is
+	// always. It is set here instead, widened by the types the published
+	// revision uses so that document always saves back.
+	if declared.RestrictsNodeTypes() {
+		confinement.NodeTypes = append(append([]string(nil), declared.NodeTypes...), publishedNodeTypes...)
+	}
 
 	scopes := make([]embed.Scope, 0, len(input.Body.Scopes))
 	for _, scope := range input.Body.Scopes {
@@ -278,6 +289,23 @@ func (handler *EmbedSessions) declaredConfinement(ctx context.Context, tenant re
 			"allow applies to a workflow session only: a datastore session has no document to confine")
 	}
 	declared := embed.Confinement{}
+	if allow.NodeTypes != nil {
+		if len(allow.NodeTypes) == 0 {
+			return embed.Confinement{}, huma.Error422UnprocessableEntity(
+				"allow.nodeTypes is empty: omit it for the whole catalogue, or list the types the session may use")
+		}
+		if len(allow.NodeTypes) > embed.MaxNodeTypePatterns {
+			return embed.Confinement{}, huma.Error422UnprocessableEntity(fmt.Sprintf(
+				"allow.nodeTypes lists %d entries, more than %d: use a prefix ending in \"*\"", len(allow.NodeTypes), embed.MaxNodeTypePatterns))
+		}
+		for _, pattern := range allow.NodeTypes {
+			if !embed.ValidNodeTypePattern(strings.TrimSpace(pattern)) {
+				return embed.Confinement{}, huma.Error422UnprocessableEntity(fmt.Sprintf(
+					"allow.nodeTypes: %q is not a node type or a prefix ending in \"*\"", pattern))
+			}
+			declared.NodeTypes = append(declared.NodeTypes, strings.TrimSpace(pattern))
+		}
+	}
 	kinds := []struct {
 		field string
 		list  *EmbedAllowList

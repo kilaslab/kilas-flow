@@ -2018,6 +2018,17 @@
               }
             ]
           },
+          "nodeTypes": {
+            "description": "The only node types the document may contain: exact types (\"kilasflow.httpRequest\") or a prefix ending in \"*\" (\"kilasflow.*\"). Omit it for the whole catalogue. The node picker lists only these, and a save, publish or run of a document with any other type answers 403. The types the published revision already uses are added, so the owner's document always saves back; a sticky note is always allowed.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "workflows": {
             "description": "Workflow ids an Execute Sub-workflow or Workflow Tool node may call, or \"tenant\" for every workflow in the tenant. A called workflow runs with what its own document uses.",
             "oneOf": [
@@ -10110,7 +10121,7 @@
     },
     "/api/v1/node-types": {
       "get": {
-        "description": "Returns the server-defined, versioned node catalogue used by the workflow editor and compiler, narrowed to the caller's tenant. A node type scoped to other tenants is absent, exactly as if it were not registered; an embed session sees what its own tenant sees.",
+        "description": "Returns the server-defined, versioned node catalogue used by the workflow editor and compiler, narrowed to the caller's tenant. A node type scoped to other tenants is absent, exactly as if it were not registered; an embed session sees what its own tenant sees, narrowed further to the node types its host declared at mint (`allow.nodeTypes`), if any.",
         "operationId": "list-node-types",
         "responses": {
           "200": {

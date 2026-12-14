@@ -156,11 +156,17 @@ func (handler *Workflows) confinedDocumentProblem(ctx context.Context, document 
 // latest draft references. That draft predates the session, so it was authored
 // by the owner.
 func embedConfinementOf(stored workflow.StoredWorkflow) embed.Confinement {
+	return nodes.DocumentReferences(embedRevisionOf(stored).Document)
+}
+
+// embedRevisionOf is the revision a session's derived grants are read from:
+// the active one, or the latest draft of a workflow never activated.
+func embedRevisionOf(stored workflow.StoredWorkflow) workflow.Version {
 	revision := stored.LatestVersion
 	if stored.ActiveVersion != nil {
 		revision = *stored.ActiveVersion
 	}
-	return nodes.DocumentReferences(revision.Document)
+	return revision
 }
 
 // confinedVersionProblem checks a stored revision a confined caller is about to

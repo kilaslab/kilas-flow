@@ -289,6 +289,12 @@ await tenant.client.createEmbedSession({
 - The embedded credential picker lists exactly the credentials the
   confinement grants: the derived ones plus the declared ones, or every
   credential in the tenant under `"tenant"`.
+- `allow.nodeTypes` works the other way round: it narrows the node picker to
+  the types you list (exact types or a prefix ending in `*`, at most 100), and
+  a document with any other type is refused. The published revision's own
+  types and the sticky note are always added. Leave it out for the whole
+  catalogue. See [Limiting which nodes the editor
+  offers](/guides/embed-sessions/#limiting-which-nodes-the-editor-offers).
 - A server older than this field refuses a mint body that carries `allow`
   with a `422`, so upgrade KilasFlow before your host starts sending it.
 

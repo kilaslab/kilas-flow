@@ -234,7 +234,7 @@ export const getListNodeTypesUrl = () => {
 }
 
 /**
- * Returns the server-defined, versioned node catalogue used by the workflow editor and compiler, narrowed to the caller's tenant. A node type scoped to other tenants is absent, exactly as if it were not registered; an embed session sees what its own tenant sees.
+ * Returns the server-defined, versioned node catalogue used by the workflow editor and compiler, narrowed to the caller's tenant. A node type scoped to other tenants is absent, exactly as if it were not registered; an embed session sees what its own tenant sees, narrowed further to the node types its host declared at mint (`allow.nodeTypes`), if any.
  * @summary List supported node types
  */
 export const listNodeTypes = async ( options?: Parameters<typeof apiFetch>[1]): Promise<listNodeTypesResponse> => {
@@ -283,7 +283,7 @@ export type ListNodeTypesQueryError = ErrorType<ErrorModel>
 
 
 /**
- * Returns the server-defined, versioned node catalogue used by the workflow editor and compiler, narrowed to the caller's tenant. A node type scoped to other tenants is absent, exactly as if it were not registered; an embed session sees what its own tenant sees.
+ * Returns the server-defined, versioned node catalogue used by the workflow editor and compiler, narrowed to the caller's tenant. A node type scoped to other tenants is absent, exactly as if it were not registered; an embed session sees what its own tenant sees, narrowed further to the node types its host declared at mint (`allow.nodeTypes`), if any.
  * @summary List supported node types
  */
 export function createListNodeTypes<TData = Awaited<ReturnType<typeof listNodeTypes>>, TError = ErrorType<ErrorModel>>(

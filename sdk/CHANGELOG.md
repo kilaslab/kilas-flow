@@ -7,6 +7,9 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: `createEmbedSession({ allow: { nodeTypes } })` limits the
+  node types an embedded editor offers and accepts (exact types or a prefix
+  ending in `*`). Omit it for the whole catalogue, as before.
 - **Additive**: `listDatastoreRows(id, { sort })` orders rows by up to five
   keys (`'column'`, `'column:asc'`, `'column:desc'`), with id as the final
   tiebreaker and NULL first ascending, last descending. Paging stays keyset;

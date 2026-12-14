@@ -1,14 +1,14 @@
 ---
 id: FEAT-3kwr8j
 title: an embed session has no datastore write scope at the document level
-status: todo
+status: done
 priority: low
 labels:
     - embed
     - datastore
 parent: EPIC-8rbys7
 created: "2026-09-23T07:35:21Z"
-updated: "2026-09-23T07:35:37Z"
+updated: "2026-12-14T21:05:00Z"
 ---
 
 # Description
@@ -20,8 +20,8 @@ An embed session carrying `workflow:write` can already save step-node and tool w
 So today, an embed session with `workflow:write` and without `datastore:write` can still author nodes that write rows, because that authoring happens entirely within the document-scoped write path, not through a `datastore:write`-gated API route.
 
 # Acceptance Criteria
-- [ ] A decision is recorded: whether `workflow:write` alone should continue to permit authoring data-writing nodes inside the session's own document, or whether that should require `datastore:write` (or a new document-level equivalent) as well
-- [ ] The embed scope model and its tests reflect that decision explicitly, rather than leaving it as an implicit side effect of `workflow:write`
+- [x] A decision is recorded: whether `workflow:write` alone should continue to permit authoring data-writing nodes inside the session's own document, or whether that should require `datastore:write` (or a new document-level equivalent) as well
+- [x] The embed scope model and its tests reflect that decision explicitly, rather than leaving it as an implicit side effect of `workflow:write`
 
 # Implementation Plan
 
@@ -36,3 +36,9 @@ Decide whether embedded editors may author data-writing nodes (Data table step n
 internal/embed/embed.go ~33-41 (`ScopeWrite`, `ScopeDatastoreRead`, `ScopeDatastoreWrite` definitions and comments)
 internal/api/middleware/scope.go — the datastore-management routes gated on `ScopeDatastoreWrite`
 nodes/datastore.go — the step-node and tool write paths reachable purely through `workflow:write`
+
+## Decision 2026-12-14
+
+`workflow:write` alone keeps permitting data-writing nodes inside the session's own document. The datastore scopes govern the datastore API (a datastore session's direct row reads and writes); what a document may reach is governed by the confinement, which already bounds a Data table node to the tables the session was granted and refuses every table-management operation. A host that wants no row-writing nodes now says so directly: `allow.nodeTypes` at mint, leaving `kilasflow.datastore` and `kilasflow.datastoreTool` out (FEAT-n7ytpe).
+
+Pinned by `TestRowWritingNodesFollowTheConfinementNotTheDatastoreScopes` (internal/api/embed_allow_test.go).

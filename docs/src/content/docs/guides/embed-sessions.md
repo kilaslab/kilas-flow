@@ -187,6 +187,36 @@ it, because later sessions derive their confinement from that revision. If one
 workflow is shared by users with different entitlements, give each user their own
 workflow.
 
+### Limiting which nodes the editor offers
+
+A host often wants its customers to build with a few steps, not the whole
+catalogue: no Code node, no free HTTP Request. Declare the node types in the
+same `allow` set:
+
+```js
+await client.createEmbedSession({
+  workflowId: workflow.id,
+  scopes: ['workflow:read', 'workflow:write', 'workflow:run'],
+  origin,
+  allow: { nodeTypes: ['kilasflow.webhook', 'kilasflow.if', 'kilasflow.set', '@acme/*'] }
+});
+```
+
+Each entry is an exact node type or a prefix ending in `*` (at most 100
+entries). The node picker then lists only those, and a save, publish or run of a
+document holding any other type answers `403`. Two things are always added: the
+types the workflow's published revision already uses, so the owner's document
+saves back, and the sticky note, which never runs. Without `nodeTypes` the
+session keeps the whole catalogue, as every session minted before this option
+did. A node type grants nothing by itself: an allowed Data table node still
+reaches only the tables the session was granted.
+
+The published revision's types are read the same way as its credentials: from
+the active revision, or from the latest draft of a workflow never activated. So
+mint every session for a workflow with the same `nodeTypes`; a draft saved under
+a broader session widens what the next session derives, as a declared
+credential does.
+
 ### The refusal texts
 
 A document that reaches outside the confinement is refused with a `403` problem.
@@ -202,6 +232,7 @@ The messages a node can add, as the server writes them (`%s` is the node's name,
 
 | Cause | Text |
 | --- | --- |
+| A node type outside `allow.nodeTypes` | `node %s is a %s node, which this embed session may not use` |
 | A credential outside the grant | `node %s attaches credential %s, which this embed session was not granted` |
 | A table by id | `node %s addresses data table %s, which this embed session was not granted` |
 | A table by name | `node %s addresses the data table named %q, which this embed session was not granted` |

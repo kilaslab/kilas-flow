@@ -11,6 +11,12 @@ export interface EmbedAllow {
   credentials?: string[] | 'tenant';
   /** Data table ids the document may address (by id, or by the table's name), or "tenant" for every data table in the tenant. No session may create, rename, list, clear or drop a table whatever this says. */
   datastores?: string[] | 'tenant';
+  /**
+     * The only node types the document may contain: exact types ("kilasflow.httpRequest") or a prefix ending in "*" ("kilasflow.*"). Omit it for the whole catalogue. The node picker lists only these, and a save, publish or run of a document with any other type answers 403. The types the published revision already uses are added, so the owner's document always saves back; a sticky note is always allowed.
+     * @maxItems 100
+     * @nullable
+     */
+  nodeTypes?: string[] | null;
   /** Workflow ids an Execute Sub-workflow or Workflow Tool node may call, or "tenant" for every workflow in the tenant. A called workflow runs with what its own document uses. */
   workflows?: string[] | 'tenant';
 }

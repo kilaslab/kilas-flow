@@ -78,6 +78,11 @@ func DocumentReferences(document workflow.Document) embed.Confinement {
 func EmbedScopeIssues(document workflow.Document, confinement embed.Confinement) []string {
 	var issues []string
 	for _, node := range document.Nodes {
+		if !EmbedAllowsNodeType(confinement, node.Type) {
+			issues = append(issues, fmt.Sprintf(
+				"node %s is a %s node, which this embed session may not use",
+				embedNodeLabel(node), node.Type))
+		}
 		for _, credentialID := range credentialIDs(node) {
 			if !confinement.AllowsCredential(credentialID) {
 				issues = append(issues, fmt.Sprintf(
@@ -101,6 +106,35 @@ func EmbedScopeIssues(document workflow.Document, confinement embed.Confinement)
 		issues = append(issues, subworkflowConfinementIssues(call, confinement)...)
 	}
 	return issues
+}
+
+// EmbedAllowsNodeType reports whether a session may place a node of this type.
+//
+// A sticky note is always allowed: it is documentation on the canvas, never
+// runs, and a host listing the steps its customers may use should not also
+// have to list the annotation they write beside them.
+func EmbedAllowsNodeType(confinement embed.Confinement, nodeType string) bool {
+	return nodeType == StickyNoteNodeType || confinement.AllowsNodeType(nodeType)
+}
+
+// DocumentNodeTypes lists the distinct node types a document uses, sorted.
+//
+// A session whose host declares a node-type list is also granted these, read
+// off the revision the workflow's owner published, so that the owner's own
+// document always saves back: the same rule the credential grant follows.
+func DocumentNodeTypes(document workflow.Document) []string {
+	seen := map[string]bool{}
+	var types []string
+	for _, node := range document.Nodes {
+		nodeType := strings.TrimSpace(node.Type)
+		if nodeType == "" || seen[nodeType] {
+			continue
+		}
+		seen[nodeType] = true
+		types = append(types, nodeType)
+	}
+	sort.Strings(types)
+	return types
 }
 
 // CredentialLookup reads one stored credential — its type and its scope, never
