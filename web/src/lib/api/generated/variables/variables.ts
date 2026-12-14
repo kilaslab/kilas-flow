@@ -50,11 +50,27 @@ type UnionToIntersection<U> =
 type DistributeReadOnlyOverUnions<T> = T extends any ? NonReadonly<T> : never;
 
 type Writable<T> = Pick<T, WritableKeys<T>>;
-type NonReadonly<T> = [T] extends [UnionToIntersection<T>] ? {
-  [P in keyof Writable<T>]: T[P] extends object
+type NonReadonly<T> = T extends string | number | boolean | bigint | symbol | null | undefined ? T
+: T extends (...args: never[]) => unknown ? T
+: T extends Blob ? T
+: T extends readonly unknown[] ? (
+  number extends T['length']
+    ? '0' extends keyof T
+      ? { [P in keyof T]: NonReadonly<T[P]> }
+      : T extends readonly [...unknown[], unknown]
+        ? { [P in keyof T]: NonReadonly<T[P]> }
+        : T extends unknown[]
+          ? Array<NonReadonly<T[number]>>
+          : ReadonlyArray<NonReadonly<T[number]>>
+    : { [P in keyof T]: NonReadonly<T[P]> }
+)
+: T extends object ? [T] extends [UnionToIntersection<T>] ? {
+  [P in keyof Writable<T>]: T[P] extends Blob
+    ? T[P]
+    : T[P] extends object
     ? NonReadonly<NonNullable<T[P]>>
     : T[P];
-} : DistributeReadOnlyOverUnions<T>;
+} : DistributeReadOnlyOverUnions<T> : T;
 
 
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
@@ -67,6 +83,26 @@ export type HTTPStatusCodes = HTTPStatusCode1xx | HTTPStatusCode2xx | HTTPStatus
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 export type listVariablesResponse200 = {
@@ -116,9 +152,10 @@ export const listVariables = async ( options?: Parameters<typeof apiFetch>[1]): 
 
 
 export const getListVariablesQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/v1/variables`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listVariables>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -137,7 +174,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listVariables>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listVariables>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listVariables>>, TError> }
 }
 
 export type ListVariablesQueryResult = NonNullable<Awaited<ReturnType<typeof listVariables>>>
@@ -145,17 +182,17 @@ export type ListVariablesQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns every variable of the tenant, ordered by key. Every workflow of the tenant reads them as `$vars.KEY`. The list is not paged: a tenant holds at most 500 variables.
  * @summary List variables
  */
-
 export function createListVariables<TData = Awaited<ReturnType<typeof listVariables>>, TError = ErrorType<ErrorModel>>(
   options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listVariables>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listVariables>>, TError> } {
 
 
 
-  const query = createQuery(() => getListVariablesQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getListVariablesQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listVariables>>, TError> };
 
   return query
 }
@@ -198,17 +235,11 @@ export const getCreateVariableUrl = () => {
  */
 export const createVariable = async (variableBody: NonReadonly<VariableBody>, options?: Parameters<typeof apiFetch>[1]): Promise<createVariableResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<createVariableResponse>(getCreateVariableUrl(),
+  return apiFetch<createVariableResponse>(getCreateVariableUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(variableBody)
   }
 );}
@@ -252,6 +283,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateVariableMutationVariables = {data: NonReadonly<VariableBody>}
 
     /**
+ * Adds a variable. A key the tenant already has answers 409. The next execution that starts reads it.
  * @summary Create a variable
  */
 export const createCreateVariable = <TError = ErrorType<ErrorModel>,
@@ -345,6 +377,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteVariableMutationVariables = {id: string}
 
     /**
+ * Removes a variable. A workflow that still reads it gets an empty value from the next execution on.
  * @summary Delete a variable
  */
 export const createDeleteVariable = <TError = ErrorType<ErrorModel>,
@@ -391,17 +424,11 @@ export const getUpdateVariableUrl = (id: string,) => {
 export const updateVariable = async (id: string,
     variableBody: NonReadonly<VariableBody>, options?: Parameters<typeof apiFetch>[1]): Promise<updateVariableResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<updateVariableResponse>(getUpdateVariableUrl(id),
+  return apiFetch<updateVariableResponse>(getUpdateVariableUrl(id),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(variableBody)
   }
 );}
@@ -445,6 +472,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateVariableMutationVariables = {id: string;data: NonReadonly<VariableBody>}
 
     /**
+ * Replaces a variable's key and value. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.
  * @summary Update a variable
  */
 export const createUpdateVariable = <TError = ErrorType<ErrorModel>,

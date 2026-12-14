@@ -1,6 +1,10 @@
 import type { QueryClient } from '@tanstack/svelte-query';
 
-import { getListWorkflowsQueryKey, getGetWorkflowQueryKey } from '$lib/api/generated/workflows/workflows';
+import {
+	getListWorkflowsQueryKey,
+	getGetWorkflowQueryKey,
+	type getWorkflowResponseSuccess
+} from '$lib/api/generated/workflows/workflows';
 import type { WorkflowResource } from '$lib/api/generated/models';
 
 /**
@@ -11,7 +15,7 @@ import type { WorkflowResource } from '$lib/api/generated/models';
  * rebuild one. Writing the bare workflow instead would make the next mount of
  * the editor throw on `response.status`.
  */
-export type WorkflowQueryEnvelope = { status: number; data: WorkflowResource; headers: Headers };
+export type WorkflowQueryEnvelope = getWorkflowResponseSuccess;
 
 /**
  * Publishes a mutation's answer into the shared cache.

@@ -7,24 +7,22 @@
  */
 
 export type ListWorkflowsParams = {
-/**
- * Maximum workflows to return (default 100)
- * @minimum 1
- * @maximum 500
- */
-limit?: number;
-/**
- * Opaque cursor from the previous page's X-Next-Cursor header
- */
-cursor?: string;
-/**
- * Keep only workflows whose latest revision carries this tag; case is ignored
- * @maxLength 255
- */
-tag?: string;
-/**
- * Keep only workflows whose host metadata matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.
- * @maxItems 32
- */
-metadata?: string[];
+  /**
+   * Maximum workflows to return (default 100)
+   * @minimum 1
+   * @maximum 500
+   */
+  limit?: number;
+  /** Opaque cursor from the previous page's X-Next-Cursor header */
+  cursor?: string;
+  /**
+   * Keep only workflows whose latest revision carries this tag; case is ignored
+   * @maxLength 255
+   */
+  tag?: string;
+  /**
+   * Keep only workflows whose host metadata matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.
+   * @maxItems 32
+   */
+  metadata?: string[];
 };

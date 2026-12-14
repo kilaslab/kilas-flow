@@ -57,11 +57,27 @@ type UnionToIntersection<U> =
 type DistributeReadOnlyOverUnions<T> = T extends any ? NonReadonly<T> : never;
 
 type Writable<T> = Pick<T, WritableKeys<T>>;
-type NonReadonly<T> = [T] extends [UnionToIntersection<T>] ? {
-  [P in keyof Writable<T>]: T[P] extends object
+type NonReadonly<T> = T extends string | number | boolean | bigint | symbol | null | undefined ? T
+: T extends (...args: never[]) => unknown ? T
+: T extends Blob ? T
+: T extends readonly unknown[] ? (
+  number extends T['length']
+    ? '0' extends keyof T
+      ? { [P in keyof T]: NonReadonly<T[P]> }
+      : T extends readonly [...unknown[], unknown]
+        ? { [P in keyof T]: NonReadonly<T[P]> }
+        : T extends unknown[]
+          ? Array<NonReadonly<T[number]>>
+          : ReadonlyArray<NonReadonly<T[number]>>
+    : { [P in keyof T]: NonReadonly<T[P]> }
+)
+: T extends object ? [T] extends [UnionToIntersection<T>] ? {
+  [P in keyof Writable<T>]: T[P] extends Blob
+    ? T[P]
+    : T[P] extends object
     ? NonReadonly<NonNullable<T[P]>>
     : T[P];
-} : DistributeReadOnlyOverUnions<T>;
+} : DistributeReadOnlyOverUnions<T> : T;
 
 
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
@@ -74,6 +90,26 @@ export type HTTPStatusCodes = HTTPStatusCode1xx | HTTPStatusCode2xx | HTTPStatus
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 export type listApiKeysResponse200 = {
@@ -130,9 +166,10 @@ export const listApiKeys = async (params?: ListApiKeysParams, options?: Paramete
 
 
 export const getListApiKeysQueryKey = (params?: ListApiKeysParams,) => {
-    return [
+    const queryKey = [
     `/api/v1/api-keys`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listApiKeys>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -151,7 +188,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listApiKeys>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listApiKeys>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listApiKeys>>, TError> }
 }
 
 export type ListApiKeysQueryResult = NonNullable<Awaited<ReturnType<typeof listApiKeys>>>
@@ -159,17 +196,17 @@ export type ListApiKeysQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Lists one page of this tenant's keys, newest first. No secret is ever included. The next page's cursor is in the X-Next-Cursor response header, empty on the last page.
  * @summary List API keys
  */
-
 export function createListApiKeys<TData = Awaited<ReturnType<typeof listApiKeys>>, TError = ErrorType<ErrorModel>>(
  params?: () =>  ListApiKeysParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listApiKeys>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listApiKeys>>, TError> } {
 
 
 
-  const query = createQuery(() => getListApiKeysQueryOptions(params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getListApiKeysQueryOptions(params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listApiKeys>>, TError> };
 
   return query
 }
@@ -212,17 +249,11 @@ export const getCreateApiKeyUrl = () => {
  */
 export const createApiKey = async (createAPIKeyInputBody: NonReadonly<CreateAPIKeyInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<createApiKeyResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<createApiKeyResponse>(getCreateApiKeyUrl(),
+  return apiFetch<createApiKeyResponse>(getCreateApiKeyUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(createAPIKeyInputBody)
   }
 );}
@@ -266,6 +297,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateApiKeyMutationVariables = {data: NonReadonly<CreateAPIKeyInputBody>}
 
     /**
+ * Mints a key scoped to the calling tenant and returns it in full exactly once. The server keeps only a hash and cannot show it again.
  * @summary Create an API key
  */
 export const createCreateApiKey = <TError = ErrorType<ErrorModel>,
@@ -359,6 +391,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RevokeApiKeyMutationVariables = {id: string}
 
     /**
+ * Stops a key authenticating, immediately and permanently. The row is kept so an audit still has something to name.
  * @summary Revoke an API key
  */
 export const createRevokeApiKey = <TError = ErrorType<ErrorModel>,
@@ -404,17 +437,11 @@ export const getLoginUrl = () => {
  */
 export const login = async (loginInputBody: NonReadonly<LoginInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<loginResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<loginResponse>(getLoginUrl(),
+  return apiFetch<loginResponse>(getLoginUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(loginInputBody)
   }
 );}
@@ -458,6 +485,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type LoginMutationVariables = {data: NonReadonly<LoginInputBody>}
 
     /**
+ * Exchanges an email and password for a session cookie. The cookie is HttpOnly, so the browser can never read it back.
  * @summary Sign in
  */
 export const createLogin = <TError = ErrorType<ErrorModel>,
@@ -551,6 +579,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
     /**
+ * Clears the session cookie in this browser. The session token itself is stateless and stays valid until it expires, so a copy taken beforehand is not revoked.
  * @summary Sign out
  */
 export const createLogout = <TError = ErrorType<ErrorModel>,
@@ -610,9 +639,10 @@ export const getMe = async ( options?: Parameters<typeof apiFetch>[1]): Promise<
 
 
 export const getGetMeQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/v1/auth/me`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getMe>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -631,7 +661,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getMe>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getMe>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMe>>, TError> }
 }
 
 export type GetMeQueryResult = NonNullable<Awaited<ReturnType<typeof getMe>>>
@@ -639,17 +669,17 @@ export type GetMeQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Reports the tenant and identity this request authenticated as.
  * @summary Describe the current caller
  */
-
 export function createGetMe<TData = Awaited<ReturnType<typeof getMe>>, TError = ErrorType<ErrorModel>>(
   options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getMe>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMe>>, TError> } {
 
 
 
-  const query = createQuery(() => getGetMeQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getGetMeQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getMe>>, TError> };
 
   return query
 }
@@ -692,17 +722,11 @@ export const getCreateStreamTicketUrl = () => {
  */
 export const createStreamTicket = async (createStreamTicketInputBody: NonReadonly<CreateStreamTicketInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<createStreamTicketResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<createStreamTicketResponse>(getCreateStreamTicketUrl(),
+  return apiFetch<createStreamTicketResponse>(getCreateStreamTicketUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(createStreamTicketInputBody)
   }
 );}
@@ -746,6 +770,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateStreamTicketMutationVariables = {data: NonReadonly<CreateStreamTicketInputBody>}
 
     /**
+ * EventSource cannot send an Authorization header, so a caller exchanges its credential for a single-use ticket and spends it on the events endpoint. Tickets live for seconds and name one execution.
  * @summary Mint an execution stream ticket
  */
 export const createCreateStreamTicket = <TError = ErrorType<ErrorModel>,

@@ -45,11 +45,27 @@ type UnionToIntersection<U> =
 type DistributeReadOnlyOverUnions<T> = T extends any ? NonReadonly<T> : never;
 
 type Writable<T> = Pick<T, WritableKeys<T>>;
-type NonReadonly<T> = [T] extends [UnionToIntersection<T>] ? {
-  [P in keyof Writable<T>]: T[P] extends object
+type NonReadonly<T> = T extends string | number | boolean | bigint | symbol | null | undefined ? T
+: T extends (...args: never[]) => unknown ? T
+: T extends Blob ? T
+: T extends readonly unknown[] ? (
+  number extends T['length']
+    ? '0' extends keyof T
+      ? { [P in keyof T]: NonReadonly<T[P]> }
+      : T extends readonly [...unknown[], unknown]
+        ? { [P in keyof T]: NonReadonly<T[P]> }
+        : T extends unknown[]
+          ? Array<NonReadonly<T[number]>>
+          : ReadonlyArray<NonReadonly<T[number]>>
+    : { [P in keyof T]: NonReadonly<T[P]> }
+)
+: T extends object ? [T] extends [UnionToIntersection<T>] ? {
+  [P in keyof Writable<T>]: T[P] extends Blob
+    ? T[P]
+    : T[P] extends object
     ? NonReadonly<NonNullable<T[P]>>
     : T[P];
-} : DistributeReadOnlyOverUnions<T>;
+} : DistributeReadOnlyOverUnions<T> : T;
 
 
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
@@ -62,6 +78,26 @@ export type HTTPStatusCodes = HTTPStatusCode1xx | HTTPStatusCode2xx | HTTPStatus
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 export type addDatastoreColumnResponse200 = {
@@ -98,17 +134,11 @@ export const getAddDatastoreColumnUrl = (id: string,) => {
 export const addDatastoreColumn = async (id: string,
     datastoreColumnInput: NonReadonly<DatastoreColumnInput>, options?: Parameters<typeof apiFetch>[1]): Promise<addDatastoreColumnResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<addDatastoreColumnResponse>(getAddDatastoreColumnUrl(id),
+  return apiFetch<addDatastoreColumnResponse>(getAddDatastoreColumnUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(datastoreColumnInput)
   }
 );}
@@ -152,6 +182,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type AddDatastoreColumnMutationVariables = {id: string;data: NonReadonly<DatastoreColumnInput>}
 
     /**
+ * Appends one user column to a data table.
  * @summary Add a column
  */
 export const createAddDatastoreColumn = <TError = ErrorType<ErrorModel>,
@@ -247,6 +278,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteDatastoreColumnMutationVariables = {id: string;name: string}
 
     /**
+ * Removes one user column from a data table.
  * @summary Delete a column
  */
 export const createDeleteDatastoreColumn = <TError = ErrorType<ErrorModel>,
@@ -295,17 +327,11 @@ export const renameDatastoreColumn = async (id: string,
     name: string,
     renameDatastoreColumnInputBody: NonReadonly<RenameDatastoreColumnInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<renameDatastoreColumnResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<renameDatastoreColumnResponse>(getRenameDatastoreColumnUrl(id,name),
+  return apiFetch<renameDatastoreColumnResponse>(getRenameDatastoreColumnUrl(id,name),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(renameDatastoreColumnInputBody)
   }
 );}
@@ -349,6 +375,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RenameDatastoreColumnMutationVariables = {id: string;name: string;data: NonReadonly<RenameDatastoreColumnInputBody>}
 
     /**
+ * Renames one user column of a data table.
  * @summary Rename a column
  */
 export const createRenameDatastoreColumn = <TError = ErrorType<ErrorModel>,

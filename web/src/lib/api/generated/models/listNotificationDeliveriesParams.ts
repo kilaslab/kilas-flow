@@ -8,14 +8,12 @@
 import type { ListNotificationDeliveriesStatus } from './listNotificationDeliveriesStatus';
 
 export type ListNotificationDeliveriesParams = {
-/**
- * Only events in this state
- */
-status?: ListNotificationDeliveriesStatus;
-/**
- * Maximum events to return (default 50)
- * @minimum 1
- * @maximum 200
- */
-limit?: number;
+  /** Only events in this state */
+  status?: ListNotificationDeliveriesStatus;
+  /**
+   * Maximum events to return (default 50)
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
 };

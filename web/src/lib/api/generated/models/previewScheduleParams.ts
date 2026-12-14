@@ -8,18 +8,14 @@
 import type { PreviewScheduleLocale } from './previewScheduleLocale';
 
 export type PreviewScheduleParams = {
-/**
- * Cron expression to read, as create-schedule takes it: five fields, or six with a leading seconds field, optionally after a TZ=Area/City prefix
- */
-cron: string;
-/**
- * Language of the description
- */
-locale?: PreviewScheduleLocale;
-/**
- * How many upcoming fire times to return
- * @minimum 1
- * @maximum 10
- */
-count?: number;
+  /** Cron expression to read, as create-schedule takes it: five fields, or six with a leading seconds field, optionally after a TZ=Area/City prefix */
+  cron: string;
+  /** Language of the description */
+  locale?: PreviewScheduleLocale;
+  /**
+   * How many upcoming fire times to return
+   * @minimum 1
+   * @maximum 10
+   */
+  count?: number;
 };

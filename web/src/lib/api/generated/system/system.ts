@@ -86,9 +86,10 @@ export const getHealth = async ( options?: Parameters<typeof apiFetch>[1]): Prom
 
 
 export const getGetHealthQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/v1/health`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getHealth>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -107,7 +108,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError> }
 }
 
 export type GetHealthQueryResult = NonNullable<Awaited<ReturnType<typeof getHealth>>>
@@ -115,17 +116,17 @@ export type GetHealthQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Reports that the process is up. Does not check dependencies; use /ready for that.
  * @summary Liveness probe
  */
-
 export function createGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = ErrorType<ErrorModel>>(
   options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError> } {
 
 
 
-  const query = createQuery(() => getGetHealthQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getGetHealthQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError> };
 
   return query
 }
@@ -187,9 +188,10 @@ export const getReady = async ( options?: Parameters<typeof apiFetch>[1]): Promi
 
 
 export const getGetReadyQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/v1/ready`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getReady>>, ErrorType<NotReadyProblem | ErrorModel>>;
     }
 
 
@@ -208,7 +210,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getReady>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getReady>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReady>>, TError> }
 }
 
 export type GetReadyQueryResult = NonNullable<Awaited<ReturnType<typeof getReady>>>
@@ -216,17 +218,17 @@ export type GetReadyQueryError = ErrorType<NotReadyProblem | ErrorModel>
 
 
 /**
+ * Reports whether the instance can serve requests. Verifies that the database is reachable and that no datastore is waiting on a schema migration; the body carries the datastore schema-version spread, counts only. Returns 503 when either check fails: a migration outstanding carries the same datastores block in the problem document, while an unreachable database — a catalogue that cannot be read — carries none.
  * @summary Readiness probe
  */
-
 export function createGetReady<TData = Awaited<ReturnType<typeof getReady>>, TError = ErrorType<NotReadyProblem | ErrorModel>>(
   options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getReady>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReady>>, TError> } {
 
 
 
-  const query = createQuery(() => getGetReadyQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getGetReadyQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReady>>, TError> };
 
   return query
 }

@@ -54,11 +54,27 @@ type UnionToIntersection<U> =
 type DistributeReadOnlyOverUnions<T> = T extends any ? NonReadonly<T> : never;
 
 type Writable<T> = Pick<T, WritableKeys<T>>;
-type NonReadonly<T> = [T] extends [UnionToIntersection<T>] ? {
-  [P in keyof Writable<T>]: T[P] extends object
+type NonReadonly<T> = T extends string | number | boolean | bigint | symbol | null | undefined ? T
+: T extends (...args: never[]) => unknown ? T
+: T extends Blob ? T
+: T extends readonly unknown[] ? (
+  number extends T['length']
+    ? '0' extends keyof T
+      ? { [P in keyof T]: NonReadonly<T[P]> }
+      : T extends readonly [...unknown[], unknown]
+        ? { [P in keyof T]: NonReadonly<T[P]> }
+        : T extends unknown[]
+          ? Array<NonReadonly<T[number]>>
+          : ReadonlyArray<NonReadonly<T[number]>>
+    : { [P in keyof T]: NonReadonly<T[P]> }
+)
+: T extends object ? [T] extends [UnionToIntersection<T>] ? {
+  [P in keyof Writable<T>]: T[P] extends Blob
+    ? T[P]
+    : T[P] extends object
     ? NonReadonly<NonNullable<T[P]>>
     : T[P];
-} : DistributeReadOnlyOverUnions<T>;
+} : DistributeReadOnlyOverUnions<T> : T;
 
 
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
@@ -71,6 +87,26 @@ export type HTTPStatusCodes = HTTPStatusCode1xx | HTTPStatusCode2xx | HTTPStatus
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 export type listSchedulesResponse200 = {
@@ -127,9 +163,10 @@ export const listSchedules = async (params?: ListSchedulesParams, options?: Para
 
 
 export const getListSchedulesQueryKey = (params?: ListSchedulesParams,) => {
-    return [
+    const queryKey = [
     `/api/v1/schedules`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listSchedules>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -148,7 +185,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listSchedules>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listSchedules>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listSchedules>>, TError> }
 }
 
 export type ListSchedulesQueryResult = NonNullable<Awaited<ReturnType<typeof listSchedules>>>
@@ -156,17 +193,17 @@ export type ListSchedulesQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns one page of cron schedules, oldest first. The next page's cursor is in the X-Next-Cursor response header, empty on the last page.
  * @summary List schedules
  */
-
 export function createListSchedules<TData = Awaited<ReturnType<typeof listSchedules>>, TError = ErrorType<ErrorModel>>(
  params?: () =>  ListSchedulesParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listSchedules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listSchedules>>, TError> } {
 
 
 
-  const query = createQuery(() => getListSchedulesQueryOptions(params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getListSchedulesQueryOptions(params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listSchedules>>, TError> };
 
   return query
 }
@@ -209,17 +246,11 @@ export const getCreateScheduleUrl = () => {
  */
 export const createSchedule = async (scheduleBody: NonReadonly<ScheduleBody>, options?: Parameters<typeof apiFetch>[1]): Promise<createScheduleResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<createScheduleResponse>(getCreateScheduleUrl(),
+  return apiFetch<createScheduleResponse>(getCreateScheduleUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(scheduleBody)
   }
 );}
@@ -263,6 +294,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateScheduleMutationVariables = {data: NonReadonly<ScheduleBody>}
 
     /**
+ * Binds a cron expression to a workflow.
  * @summary Create a schedule
  */
 export const createCreateSchedule = <TError = ErrorType<ErrorModel>,
@@ -329,9 +361,10 @@ export const previewSchedule = async (params: PreviewScheduleParams, options?: P
 
 
 export const getPreviewScheduleQueryKey = (params?: PreviewScheduleParams,) => {
-    return [
+    const queryKey = [
     `/api/v1/schedules/preview`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof previewSchedule>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -350,7 +383,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof previewSchedule>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof previewSchedule>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof previewSchedule>>, TError> }
 }
 
 export type PreviewScheduleQueryResult = NonNullable<Awaited<ReturnType<typeof previewSchedule>>>
@@ -358,17 +391,17 @@ export type PreviewScheduleQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Reads a cron expression the way the scheduler will, without storing anything: the zone it is read in, the expression in plain words, and the next times it would fire. The times come from the same calculation that advances a stored schedule. An expression create-schedule would refuse is refused here with the same 422, located on `cron`.
  * @summary Preview a cron expression
  */
-
 export function createPreviewSchedule<TData = Awaited<ReturnType<typeof previewSchedule>>, TError = ErrorType<ErrorModel>>(
  params: () =>  PreviewScheduleParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof previewSchedule>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof previewSchedule>>, TError> } {
 
 
 
-  const query = createQuery(() => getPreviewScheduleQueryOptions(params(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getPreviewScheduleQueryOptions(params(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof previewSchedule>>, TError> };
 
   return query
 }
@@ -425,9 +458,10 @@ export const listScheduleTimezones = async ( options?: Parameters<typeof apiFetc
 
 
 export const getListScheduleTimezonesQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/v1/schedules/timezones`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listScheduleTimezones>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -446,7 +480,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listScheduleTimezones>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listScheduleTimezones>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listScheduleTimezones>>, TError> }
 }
 
 export type ListScheduleTimezonesQueryResult = NonNullable<Awaited<ReturnType<typeof listScheduleTimezones>>>
@@ -454,17 +488,17 @@ export type ListScheduleTimezonesQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns the IANA zones this server can read a schedule in, from the zone database of the host it runs on. A host without one answers UTC alone.
  * @summary List schedule timezones
  */
-
 export function createListScheduleTimezones<TData = Awaited<ReturnType<typeof listScheduleTimezones>>, TError = ErrorType<ErrorModel>>(
   options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listScheduleTimezones>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listScheduleTimezones>>, TError> } {
 
 
 
-  const query = createQuery(() => getListScheduleTimezonesQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getListScheduleTimezonesQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listScheduleTimezones>>, TError> };
 
   return query
 }
@@ -555,6 +589,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteScheduleMutationVariables = {id: string}
 
     /**
+ * Removes a cron schedule.
  * @summary Delete a schedule
  */
 export const createDeleteSchedule = <TError = ErrorType<ErrorModel>,
@@ -601,17 +636,11 @@ export const getUpdateScheduleUrl = (id: string,) => {
 export const updateSchedule = async (id: string,
     scheduleBody: NonReadonly<ScheduleBody>, options?: Parameters<typeof apiFetch>[1]): Promise<updateScheduleResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<updateScheduleResponse>(getUpdateScheduleUrl(id),
+  return apiFetch<updateScheduleResponse>(getUpdateScheduleUrl(id),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(scheduleBody)
   }
 );}
@@ -655,6 +684,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateScheduleMutationVariables = {id: string;data: NonReadonly<ScheduleBody>}
 
     /**
+ * Replaces the cron expression and activation state.
  * @summary Update a schedule
  */
 export const createUpdateSchedule = <TError = ErrorType<ErrorModel>,
