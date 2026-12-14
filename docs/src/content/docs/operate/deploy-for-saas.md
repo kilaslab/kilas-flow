@@ -196,8 +196,11 @@ whatever worker is free. There is no tenant-to-worker pinning.
   queued while the workers serve other tenants, so selling plan tiers is a
   settings `PATCH`, and `limits.maxActiveWorkflows` caps its active workflows
   the same way (see [Tenant settings](/operate/tenants/#tenant-settings)).
-  Below the caps the queue is still oldest-first across tenants, not divided
-  evenly between them. Plan capacity for the sum of tenants, and watch
+  Below the caps the queue is fair across tenants: a free worker takes the
+  oldest queued run of the tenant with the fewest runs in progress, so one
+  customer's burst drains in the capacity the others leave free instead of
+  holding every worker until it is done. Plan capacity for the sum of
+  tenants, and watch
   `kilasflow_executions_running` against `kilasflow_execution_worker_capacity`
   on the [metrics endpoint](/operate/metrics/) to know when to raise
   `execution.max_concurrent`.

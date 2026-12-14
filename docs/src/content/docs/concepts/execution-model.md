@@ -151,6 +151,17 @@ claims nothing rather than trampling the winner. Eligible means either
 `status = 'queued'`, or `running` (or `cancelling`) with a `lease_expires_at`
 that has already passed.
 
+Queued rows are claimed fairly across tenants. Before it selects, the claim
+picks the tenant with the fewest runs in progress (running or cancelling,
+top-level only, since an inline sub-workflow run holds its parent's worker), and
+the oldest queued run among that tenant's is the candidate; a tie goes to the
+tenant whose oldest queued run has waited longest. A row past its lease is
+eligible whatever its tenant, oldest first, because its run already holds a
+slot. If every queued row of the picked tenant is locked by another worker, the
+claim falls back to the oldest eligible row of any tenant, so a claim never
+comes back empty while work is waiting. A tenant at its
+`limits.maxConcurrentExecutions` is passed over by the same loop.
+
 That second arm is the recovery path. A worker claims its lease for two run
 timeouts — with a floor, so a short timeout does not make the claim shorter than
 a database round trip — and then *renews* it by a heartbeat for as long as the

@@ -23,8 +23,9 @@ There are no per-tenant quotas (`docs/src/content/docs/concepts/tenancy-and-embe
 # Acceptance Criteria
 - [ ] The tenant API accepts `limits { maxConcurrentExecutions, maxActiveWorkflows, maxDatastores, maxRowsPerDatastore, webhookRatePerMinute }`, enforced with named problem codes.
   - PARTIAL (feat/tenant-limits): `limits.maxActiveWorkflows` (refused with 409 `active_workflow_limit_reached`) and `limits.maxConcurrentExecutions` (runs past it stay queued; nothing to refuse) are delivered, operator-only. `webhookRatePerMinute` already exists as `rateLimit.webhookPerMinute` (FEAT-4fp51b). `limits.maxDatastores` and `limits.maxRowsPerDatastore` are delivered too (feat/tenant-datastore-limits): a positive value replaces the deployment's `datastore.max_datastores_per_tenant` / `datastore.max_rows_per_datastore` for that tenant, up or down; absent or 0 keeps the deployment's bound. Read from tenants.settings on every create/insert/upsert-by-id (no cache), so a PATCH holds on the next write.
-- [ ] Execution claiming is fair across tenants.
-  - PARTIAL: a tenant at its `maxConcurrentExecutions` is passed over by the claim (its runs stay queued, other tenants' newer runs are claimed), so a capped tenant cannot hog the shared pool. Below the caps the queue is still a global oldest-first FIFO; weighted/round-robin claiming across tenants is NOT done.
+- [x] Execution claiming is fair across tenants.
+  - A tenant at its `maxConcurrentExecutions` is passed over by the claim (its runs stay queued, other tenants' newer runs are claimed), so a capped tenant cannot hog the shared pool.
+  - Below the caps (feat/fair-claim, 2026-12-14): `fairClaimTenant` picks the tenant with the fewest top-level runs in progress (ties: oldest queued run), and the claim takes that tenant's oldest queued run; expired-lease reclaims of any tenant stay eligible oldest-first; if the picked tenant's rows are all locked the global oldest-first select runs. Tests: `fair_claim_test.go` (both drivers, mutation-checked). Not weighted by plan: a weight per tenant would be a follow-up if hosts ask for it.
 - [ ] Per-tenant metrics are exposed. (Not started; FEAT-2npfgy.)
 
 # Implementation Plan

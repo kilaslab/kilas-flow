@@ -109,14 +109,15 @@ func TestAClaimLeavesATenantAtItsConcurrencyLimitQueued(t *testing.T) {
 		executions := repository.NewExecutionStore(db.DB)
 
 		cappedRuns := queueRuns(t, executions, capped, cappedFlow.ID, 4)
-		freeRuns := queueRuns(t, executions, free, freeFlow.ID, 1)
 
 		first, _ := claim(t, executions, "w1")
 		second, _ := claim(t, executions, "w2")
 		if first.ID != cappedRuns[0] || second.ID != cappedRuns[1] {
 			t.Fatalf("claimed %s, %s; want the capped tenant's two oldest", first.ID, second.ID)
 		}
-		// The capped tenant's older runs are passed over for the free one's.
+		// Queued only now, so the capped tenant's two older queued runs are
+		// ahead of it in age: it is claimed because they are held back.
+		freeRuns := queueRuns(t, executions, free, freeFlow.ID, 1)
 		third, ok := claim(t, executions, "w3")
 		if !ok || third.ID != freeRuns[0] {
 			t.Fatalf("third claim = (%s, %v), want the other tenant's run %s", third.ID, ok, freeRuns[0])
