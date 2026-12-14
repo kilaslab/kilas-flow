@@ -126,11 +126,11 @@ func (e *Engine) Increment(ctx context.Context, tenantID, dsID string, filter *F
 	e.emit(statement)
 	sqlRows, err := e.db.WithContext(ctx).Raw(statement, append([]any{coerced}, filterArgs...)...).Rows()
 	if err != nil {
-		return nil, fmt.Errorf("datastore: increment rows: %w", err)
+		return nil, e.uniqueViolation(fmt.Errorf("datastore: increment rows: %w", err), dsID, table, cols)
 	}
 	rows, err := scanRows(sqlRows, cols)
 	if err != nil {
-		return nil, err
+		return nil, e.uniqueViolation(err, dsID, table, cols)
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i]["id"].(int64) < rows[j]["id"].(int64) })
 	if rows == nil {
@@ -192,7 +192,7 @@ func (e *Engine) UpdateWithPrecondition(ctx context.Context, tenantID, dsID stri
 	e.emit(statement)
 	res := e.db.WithContext(ctx).Exec(statement, append(args, approvedID, stamp)...)
 	if res.Error != nil {
-		return nil, fmt.Errorf("datastore: preconditioned update: %w", res.Error)
+		return nil, e.uniqueViolation(fmt.Errorf("datastore: preconditioned update: %w", res.Error), dsID, table, cols)
 	}
 	switch {
 	case res.RowsAffected == 1:

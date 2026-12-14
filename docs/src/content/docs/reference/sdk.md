@@ -954,6 +954,14 @@ renameDatastoreColumn( datastoreId: string, columnName: string, newName: string,
 
 Renames one user column.
 
+#### `setDatastoreColumnUnique`
+
+```ts
+setDatastoreColumnUnique( datastoreId: string, columnName: string, unique: boolean, signal?: AbortSignal ): Promise<DatastoreColumnResource>
+```
+
+Makes one user column refuse repeated values, or allow them again.
+
 #### `deleteDatastoreColumn`
 
 ```ts

@@ -516,11 +516,11 @@ func (e *Engine) Insert(ctx context.Context, tenantID, dsID string, values map[s
 	e.emit(statement)
 	sqlRows, err := e.db.WithContext(ctx).Raw(statement, args...).Rows()
 	if err != nil {
-		return nil, fmt.Errorf("datastore: insert row: %w", err)
+		return nil, e.uniqueViolation(fmt.Errorf("datastore: insert row: %w", err), dsID, table, cols)
 	}
 	rows, err := scanRows(sqlRows, cols)
 	if err != nil {
-		return nil, err
+		return nil, e.uniqueViolation(err, dsID, table, cols)
 	}
 	if len(rows) == 0 {
 		return nil, fmt.Errorf("datastore: insert row: the statement returned no row")
@@ -734,7 +734,7 @@ func (e *Engine) Update(ctx context.Context, tenantID, dsID string, filter *Filt
 	e.emit(statement)
 	res := e.db.WithContext(ctx).Exec(statement, append(args, filterArgs...)...)
 	if res.Error != nil {
-		return nil, fmt.Errorf("datastore: update rows: %w", res.Error)
+		return nil, e.uniqueViolation(fmt.Errorf("datastore: update rows: %w", res.Error), dsID, table, cols)
 	}
 	ids := make([]int64, 0, len(before))
 	for _, row := range before {
@@ -808,6 +808,11 @@ func (e *Engine) Upsert(ctx context.Context, tenantID, dsID string, filter *Filt
 	_, cols, table, err := e.gatedLookup(ctx, tenantID, dsID)
 	if err != nil {
 		return nil, err
+	}
+	// A filter that names one value of a unique column addresses at most one
+	// row, so the upsert is one statement that conflicts on that column.
+	if key, value, ok := uniqueAddressed(filter, cols); ok {
+		return e.upsertOnUnique(ctx, tenantID, dsID, table, cols, key, value, values, dryRun)
 	}
 	dialect := e.dialect()
 	matching, err := e.matchIDsAndRows(ctx, dialect, table, cols, filter)

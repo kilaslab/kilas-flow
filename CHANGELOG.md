@@ -23,6 +23,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Unique data table columns. A column can be marked unique when it is added
+  (`"unique": true`) or later with
+  `PUT /api/v1/datastores/{id}/columns/{name}/unique`. A write that repeats a
+  value answers 409 naming the column; empty cells never conflict; making a
+  column unique over rows that already repeat a value is refused and changes
+  nothing. An upsert whose filter is one `eq` on a unique column now runs as
+  a single `INSERT ... ON CONFLICT` statement, so concurrent upserts of the
+  same key make one row instead of one each. Boolean columns cannot be
+  unique.
 - Usage metering for hosts. Every execution is metered once, when it ends,
   into a ledger that survives execution retention. `GET /api/v1/usage` (tenant
   key) and `GET /api/v1/tenants/{id}/usage` (operator key) return executions by

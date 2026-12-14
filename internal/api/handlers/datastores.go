@@ -44,6 +44,11 @@ func NewDatastores(store *datastore.Engine, tenants TenantResolver) *Datastores 
 type DatastoreColumnResource struct {
 	Name string `json:"name"`
 	Type string `json:"type"`
+	// Unique is true when no two rows may hold the same non-empty value in
+	// the column. An upsert whose filter is one equality on a unique column
+	// runs as a single statement, so concurrent upserts of a key make one
+	// row between them.
+	Unique bool `json:"unique,omitempty" doc:"No two rows may hold the same non-empty value"`
 }
 
 // DatastoreResource is one datastore with its live columns in definition
@@ -59,8 +64,9 @@ type datastorePathInput struct {
 }
 
 type datastoreColumnInput struct {
-	Name string `json:"name" minLength:"1" doc:"Column name"`
-	Type string `json:"type" minLength:"1" doc:"Column type: string, number, boolean or date"`
+	Name   string `json:"name" minLength:"1" doc:"Column name"`
+	Type   string `json:"type" minLength:"1" doc:"Column type: string, number, boolean or date"`
+	Unique bool   `json:"unique,omitempty" doc:"Refuse a second row with the same non-empty value. Not for boolean columns"`
 }
 
 type createDatastoreInput struct {
@@ -118,6 +124,14 @@ type renameDatastoreColumnInput struct {
 	Name string `path:"name" minLength:"1" doc:"Column name"`
 	Body struct {
 		Name string `json:"name" minLength:"1" doc:"New column name"`
+	}
+}
+
+type setDatastoreColumnUniqueInput struct {
+	ID   string `path:"id" minLength:"1" doc:"Datastore identifier"`
+	Name string `path:"name" minLength:"1" doc:"Column name"`
+	Body struct {
+		Unique bool `json:"unique" doc:"true to refuse repeated values, false to allow them again"`
 	}
 }
 
@@ -302,6 +316,10 @@ func (handler *Datastores) Register(api huma.API) {
 		Summary: "Rename a column", Description: "Renames one user column of a data table.", Tags: []string{"Datastore columns"},
 	}, handler.RenameColumn)
 	huma.Register(api, huma.Operation{
+		OperationID: "set-datastore-column-unique", Method: http.MethodPut, Path: "/datastores/{id}/columns/{name}/unique",
+		Summary: "Make a column unique", Description: "Makes one user column refuse repeated values, or allow them again. Making a column unique over rows that already repeat a value answers 409 and changes nothing.", Tags: []string{"Datastore columns"},
+	}, handler.SetColumnUnique)
+	huma.Register(api, huma.Operation{
 		OperationID: "delete-datastore-column", Method: http.MethodDelete, Path: "/datastores/{id}/columns/{name}", DefaultStatus: http.StatusNoContent,
 		Summary: "Delete a column", Description: "Removes one user column from a data table.", Tags: []string{"Datastore columns"},
 	}, handler.DropColumn)
@@ -331,7 +349,7 @@ func (handler *Datastores) Register(api huma.API) {
 	}, handler.DeleteRows)
 	huma.Register(api, huma.Operation{
 		OperationID: "upsert-datastore-row", Method: http.MethodPost, Path: "/datastores/{id}/rows/upsert",
-		Summary: "Upsert rows", Description: "Updates every row matching the filter, or inserts one row when nothing matches. When the filter is exactly one condition, id equals a value between 1 and 9007199254740991, this is a single INSERT ... ON CONFLICT statement on both drivers: it never inserts the same id twice and a missing id is created at exactly that id. Matched on any other column it is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses increment. Send Idempotency-Key to make a retry safe: " + idempotencyKeyDoc, Tags: []string{"Datastore rows"},
+		Summary: "Upsert rows", Description: "Updates every row matching the filter, or inserts one row when nothing matches. When the filter is exactly one condition, id equals a value between 1 and 9007199254740991, this is a single INSERT ... ON CONFLICT statement on both drivers: it never inserts the same id twice and a missing id is created at exactly that id. The same holds for exactly one eq condition with a non-empty value on a unique column: one statement that inserts the key once and updates it after. Matched on any other column it is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses increment. Send Idempotency-Key to make a retry safe: " + idempotencyKeyDoc, Tags: []string{"Datastore rows"},
 	}, handler.UpsertRow)
 	huma.Register(api, huma.Operation{
 		OperationID: "increment-datastore-rows", Method: http.MethodPost, Path: "/datastores/{id}/rows/increment",
@@ -369,7 +387,7 @@ func (handler *Datastores) Create(ctx context.Context, input *createDatastoreInp
 	}
 	columns := make([]datastore.ColumnInput, 0, len(input.Body.Columns))
 	for _, column := range input.Body.Columns {
-		columns = append(columns, datastore.ColumnInput{Name: column.Name, Type: column.Type})
+		columns = append(columns, datastore.ColumnInput{Name: column.Name, Type: column.Type, Unique: column.Unique})
 	}
 	definition, err := handler.store.Create(ctx, handler.tenants.Resolve(ctx).ID, input.Body.Name, columns)
 	if err != nil {
@@ -451,10 +469,32 @@ func (handler *Datastores) AddColumn(ctx context.Context, input *addDatastoreCol
 		return nil, huma.Error503ServiceUnavailable("datastore storage unavailable")
 	}
 	tenant := handler.tenants.Resolve(ctx).ID
-	if err := handler.store.AddColumn(ctx, tenant, input.ID, datastore.ColumnInput{Name: input.Body.Name, Type: input.Body.Type}); err != nil {
+	if err := handler.store.AddColumn(ctx, tenant, input.ID, datastore.ColumnInput{Name: input.Body.Name, Type: input.Body.Type, Unique: input.Body.Unique}); err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	return &datastoreColumnOutput{Body: DatastoreColumnResource{Name: input.Body.Name, Type: input.Body.Type}}, nil
+	return &datastoreColumnOutput{Body: DatastoreColumnResource{Name: input.Body.Name, Type: input.Body.Type, Unique: input.Body.Unique}}, nil
+}
+
+// SetColumnUnique makes one user column unique, or lets it repeat values
+// again. It answers with the column as it now stands.
+func (handler *Datastores) SetColumnUnique(ctx context.Context, input *setDatastoreColumnUniqueInput) (*datastoreColumnOutput, error) {
+	if handler.store == nil {
+		return nil, huma.Error503ServiceUnavailable("datastore storage unavailable")
+	}
+	tenant := handler.tenants.Resolve(ctx).ID
+	if err := handler.store.SetColumnUnique(ctx, tenant, input.ID, input.Name, input.Body.Unique); err != nil {
+		return nil, handler.problem(ctx, err)
+	}
+	definition, err := handler.store.GetDatastore(ctx, tenant, input.ID)
+	if err != nil {
+		return nil, handler.problem(ctx, err)
+	}
+	for _, column := range definition.Columns {
+		if strings.EqualFold(column.Name, input.Name) {
+			return &datastoreColumnOutput{Body: DatastoreColumnResource{Name: column.Name, Type: string(column.Type), Unique: column.Unique}}, nil
+		}
+	}
+	return nil, huma.Error404NotFound("column not found")
 }
 
 // RenameColumn renames one user column.
@@ -883,6 +923,23 @@ func (handler *Datastores) problem(ctx context.Context, err error) error {
 	if errors.As(err, &taken) {
 		return fieldProblem(http.StatusConflict, "name", fmt.Sprintf("A data table named “%s” already exists", taken.Name))
 	}
+	// A repeated value in a unique column is a conflict with the row that
+	// holds it. It is matched before IsUnknown so a value that happens to
+	// read "unknown datastore" cannot be taken for a missing table.
+	var repeat *datastore.UniqueViolationError
+	if errors.As(err, &repeat) {
+		location := "body"
+		if repeat.Column != "" {
+			location = "body." + repeat.Column
+		}
+		message := strings.TrimPrefix(repeat.Error(), "datastore: ")
+		return &huma.ErrorModel{
+			Status: http.StatusConflict,
+			Title:  "Conflict",
+			Detail: message,
+			Errors: []*huma.ErrorDetail{{Message: message, Location: location}},
+		}
+	}
 	if datastore.IsUnknown(err) {
 		return huma.Error404NotFound("datastore not found")
 	}
@@ -950,7 +1007,7 @@ func (handler *Datastores) ownsDatastore(ctx context.Context, datastoreID string
 func datastoreResource(definition datastore.Datastore) DatastoreResource {
 	columns := make([]DatastoreColumnResource, 0, len(definition.Columns))
 	for _, column := range definition.Columns {
-		columns = append(columns, DatastoreColumnResource{Name: column.Name, Type: string(column.Type)})
+		columns = append(columns, DatastoreColumnResource{Name: column.Name, Type: string(column.Type), Unique: column.Unique})
 	}
 	return DatastoreResource{ID: definition.ID, Name: definition.Name, Columns: columns}
 }

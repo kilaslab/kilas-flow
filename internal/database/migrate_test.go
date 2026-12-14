@@ -740,7 +740,7 @@ func TestADatabaseAheadOfTheBinaryRefusesToStart(t *testing.T) {
 	}
 	if err := db.Exec(
 		"INSERT INTO `schema_migrations` (version, name, applied_at) VALUES (?, ?, ?)",
-		42, "from_a_newer_build", time.Now().UTC(),
+		9999, "from_a_newer_build", time.Now().UTC(),
 	).Error; err != nil {
 		t.Fatalf("stamp a future version: %v", err)
 	}
@@ -757,7 +757,7 @@ func TestADatabaseAheadOfTheBinaryRefusesToStart(t *testing.T) {
 		t.Fatalf("loadMigrations: %v", loadErr)
 	}
 	newest := fmt.Sprintf("%d", all[len(all)-1].version)
-	for _, want := range []string{"42", newest} {
+	for _, want := range []string{"9999", newest} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("refusal %q does not name version %s", err, want)
 		}

@@ -7,6 +7,10 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: `setDatastoreColumnUnique(id, column, unique)` makes a column
+  refuse repeated values or allow them again, and `addDatastoreColumn` /
+  `createDatastore` take `unique: true` on a column. Column resources carry
+  `unique: true` when it is set. A repeat rejects with `409`.
 - **Additive**: `createEmbedSession({ allow: { nodeTypes } })` limits the
   node types an embedded editor offers and accepts (exact types or a prefix
   ending in `*`). Omit it for the whole catalogue, as before.

@@ -1033,6 +1033,7 @@ func TestDatastoreOperationDescriptionsStateTheirConcurrency(t *testing.T) {
 		}},
 		{"/api/v1/datastores/{id}/rows/upsert", "post", []string{
 			"ON CONFLICT", "9007199254740991", "read-then-write in no single transaction",
+			"unique column",
 			"uses increment",
 		}},
 		{"/api/v1/datastores/{id}/rows/increment", "post", []string{
@@ -1046,5 +1047,62 @@ func TestDatastoreOperationDescriptionsStateTheirConcurrency(t *testing.T) {
 				t.Errorf("%s %s description lacks %q: %s", test.method, test.path, phrase, got)
 			}
 		}
+	}
+}
+
+func TestUniqueColumnsOverHTTP(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	created := createDatastore(t, handler, "Customers")
+	column := requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/columns",
+		map[string]any{"name": "email", "type": "string", "unique": true}, http.StatusOK)
+	if column["unique"] != true {
+		t.Fatalf("add column = %+v, want unique true", column)
+	}
+	requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/columns",
+		map[string]any{"name": "tier", "type": "string"}, http.StatusOK)
+	read := requestJSON[map[string]any](t, handler, http.MethodGet, "/api/v1/datastores/"+created.ID, nil, http.StatusOK)
+	columns, _ := read["columns"].([]any)
+	if len(columns) != 2 || columns[0].(map[string]any)["unique"] != true || columns[1].(map[string]any)["unique"] != nil {
+		t.Fatalf("columns = %+v, want email unique and tier without the flag", read["columns"])
+	}
+
+	requestJSON[rowResource](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/rows",
+		map[string]any{"values": map[string]any{"email": "ada@example.com"}}, http.StatusCreated)
+	recorder := doJSON(t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/rows",
+		map[string]any{"values": map[string]any{"email": "ada@example.com"}})
+	if recorder.Code != http.StatusConflict {
+		t.Fatalf("repeat insert = %d, want 409 (body: %s)", recorder.Code, recorder.Body)
+	}
+	problem := decodeProblem(t, recorder)
+	if len(problem.Errors) != 1 || problem.Errors[0].Location != "body.email" || strings.Contains(problem.Detail, "datastore:") {
+		t.Fatalf("problem = %+v, want one error at body.email with no engine prefix", problem)
+	}
+
+	filter := map[string]any{"type": "and", "filters": []any{map[string]any{"columnName": "email", "condition": "eq", "value": "bo@example.com"}}}
+	first := requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/rows/upsert",
+		map[string]any{"filter": filter, "values": map[string]any{"tier": "free"}}, http.StatusOK)
+	second := requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/rows/upsert",
+		map[string]any{"filter": filter, "values": map[string]any{"tier": "pro"}}, http.StatusOK)
+	if first["inserted"] != true || second["inserted"] != false {
+		t.Fatalf("upserts = %+v then %+v, want an insert then an update", first, second)
+	}
+
+	// tier repeats nothing yet, then does: making it unique is refused and
+	// changes nothing, and works once the repeat is gone.
+	requestJSON[rowResource](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/rows",
+		map[string]any{"values": map[string]any{"tier": "pro"}}, http.StatusCreated)
+	recorder = doJSON(t, handler, http.MethodPut, "/api/v1/datastores/"+created.ID+"/columns/tier/unique", map[string]any{"unique": true})
+	if recorder.Code != http.StatusConflict || !strings.Contains(recorder.Body.String(), "cannot be made unique") {
+		t.Fatalf("unique over repeats = %d %s, want 409 naming the repeats", recorder.Code, recorder.Body)
+	}
+	off := requestJSON[map[string]any](t, handler, http.MethodPut, "/api/v1/datastores/"+created.ID+"/columns/email/unique",
+		map[string]any{"unique": false}, http.StatusOK)
+	if off["name"] != "email" || off["unique"] != nil {
+		t.Fatalf("unique off = %+v, want email without the flag", off)
+	}
+	requestJSON[rowResource](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/rows",
+		map[string]any{"values": map[string]any{"email": "ada@example.com"}}, http.StatusCreated)
+	if recorder := doJSON(t, handler, http.MethodPut, "/api/v1/datastores/"+created.ID+"/columns/nope/unique", map[string]any{"unique": true}); recorder.Code != http.StatusUnprocessableEntity && recorder.Code != http.StatusNotFound {
+		t.Fatalf("unknown column = %d, want 404 or 422 (body: %s)", recorder.Code, recorder.Body)
 	}
 }

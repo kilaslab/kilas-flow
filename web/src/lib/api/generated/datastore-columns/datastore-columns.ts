@@ -19,7 +19,8 @@ import type {
   DatastoreColumnInput,
   DatastoreColumnResource,
   ErrorModel,
-  RenameDatastoreColumnInputBody
+  RenameDatastoreColumnInputBody,
+  SetDatastoreColumnUniqueInputBody
 } from '../models';
 
 import { apiFetch } from '../../http';
@@ -387,4 +388,101 @@ export const createRenameDatastoreColumn = <TError = ErrorType<ErrorModel>,
         TContext
       > => {
       return createMutation(() => ({ ...getRenameDatastoreColumnMutationOptions(options?.()) }), queryClient);
+    }
+    export type setDatastoreColumnUniqueResponse200 = {
+  data: DatastoreColumnResource
+  status: 200
+}
+
+export type setDatastoreColumnUniqueResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type setDatastoreColumnUniqueResponseSuccess = (setDatastoreColumnUniqueResponse200) & {
+  headers: Headers;
+};
+export type setDatastoreColumnUniqueResponseError = (setDatastoreColumnUniqueResponseDefault) & {
+  headers: Headers;
+};
+
+export type setDatastoreColumnUniqueResponse = (setDatastoreColumnUniqueResponseSuccess | setDatastoreColumnUniqueResponseError)
+
+export const getSetDatastoreColumnUniqueUrl = (id: string,
+    name: string,) => {
+
+
+
+
+  return `/api/v1/datastores/${id}/columns/${name}/unique`
+}
+
+/**
+ * Makes one user column refuse repeated values, or allow them again. Making a column unique over rows that already repeat a value answers 409 and changes nothing.
+ * @summary Make a column unique
+ */
+export const setDatastoreColumnUnique = async (id: string,
+    name: string,
+    setDatastoreColumnUniqueInputBody: NonReadonly<SetDatastoreColumnUniqueInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<setDatastoreColumnUniqueResponse> => {
+
+  return apiFetch<setDatastoreColumnUniqueResponse>(getSetDatastoreColumnUniqueUrl(id,name),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setDatastoreColumnUniqueInputBody)
+  }
+);}
+
+
+
+
+
+export const getSetDatastoreColumnUniqueMutationKey = () => ['setDatastoreColumnUnique'] as const;
+
+export const getSetDatastoreColumnUniqueMutationOptions = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof setDatastoreColumnUnique>>, TError,SetDatastoreColumnUniqueMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): CreateMutationOptions<Awaited<ReturnType<typeof setDatastoreColumnUnique>>, TError,SetDatastoreColumnUniqueMutationVariables, TContext> => {
+
+const mutationKey = getSetDatastoreColumnUniqueMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setDatastoreColumnUnique>>, SetDatastoreColumnUniqueMutationVariables> = (props) => {
+          const {id,name,data} = props ?? {};
+
+          return  setDatastoreColumnUnique(id,name,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetDatastoreColumnUniqueMutationResult = NonNullable<Awaited<ReturnType<typeof setDatastoreColumnUnique>>>
+    export type SetDatastoreColumnUniqueMutationBody = NonReadonly<SetDatastoreColumnUniqueInputBody>
+    export type SetDatastoreColumnUniqueMutationError = ErrorType<ErrorModel>
+    export type SetDatastoreColumnUniqueMutationVariables = {id: string;name: string;data: NonReadonly<SetDatastoreColumnUniqueInputBody>}
+
+    /**
+ * Makes one user column refuse repeated values, or allow them again. Making a column unique over rows that already repeat a value answers 409 and changes nothing.
+ * @summary Make a column unique
+ */
+export const createSetDatastoreColumnUnique = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof setDatastoreColumnUnique>>, TError,SetDatastoreColumnUniqueMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient): CreateMutationResult<
+        Awaited<ReturnType<typeof setDatastoreColumnUnique>>,
+        TError,
+        SetDatastoreColumnUniqueMutationVariables,
+        TContext
+      > => {
+      return createMutation(() => ({ ...getSetDatastoreColumnUniqueMutationOptions(options?.()) }), queryClient);
     }

@@ -185,6 +185,7 @@ func (e *Engine) Create(ctx context.Context, tenantID, name string, in []ColumnI
 					Name:        col.Name,
 					Type:        string(col.Type),
 					Position:    col.Position,
+					Unique:      col.Unique,
 				}).Error; err != nil {
 					return err
 				}
@@ -196,6 +197,16 @@ func (e *Engine) Create(ctx context.Context, tenantID, name string, in []ColumnI
 			e.emit(statement)
 			if err := tx.Exec(statement).Error; err != nil {
 				return fmt.Errorf("datastore: create table for %s: %w", ds.ID, err)
+			}
+			for _, col := range cols {
+				if !col.Unique {
+					continue
+				}
+				index := createUniqueIndexStatement(e.dialect(), e.prefix, surrogate, col)
+				e.emit(index)
+				if err := tx.Exec(index).Error; err != nil {
+					return fmt.Errorf("datastore: make %s unique in %s: %w", col.Name, ds.ID, err)
+				}
 			}
 			return e.fail(StageDDL)
 		})
@@ -277,6 +288,7 @@ func (e *Engine) AddColumn(ctx context.Context, tenantID, id string, in ColumnIn
 			Name:        added.Name,
 			Type:        string(added.Type),
 			Position:    added.Position,
+			Unique:      added.Unique,
 		}).Error; err != nil {
 			return err
 		}
@@ -289,6 +301,15 @@ func (e *Engine) AddColumn(ctx context.Context, tenantID, id string, in ColumnIn
 		e.emit(statement)
 		if err := tx.Exec(statement).Error; err != nil {
 			return fmt.Errorf("datastore: add column %s to %s: %w", added.Name, id, err)
+		}
+		if added.Unique {
+			// Every row holds NULL in a new column, and NULL never repeats,
+			// so the index always builds.
+			index := createUniqueIndexStatement(e.dialect(), e.prefix, row.Surrogate, added)
+			e.emit(index)
+			if err := tx.Exec(index).Error; err != nil {
+				return fmt.Errorf("datastore: make %s unique in %s: %w", added.Name, id, err)
+			}
 		}
 		return nil
 	})
@@ -373,6 +394,15 @@ func (e *Engine) DropColumn(ctx context.Context, tenantID, id, name string) erro
 		if err := tx.Where("tenant_id = ? AND datastore_id = ? AND name = ?", tenantID, id, target.Name).Delete(&datastoreColumnModel{}).Error; err != nil {
 			return err
 		}
+		if target.Unique {
+			// SQLite refuses to drop an indexed column, so the index goes
+			// first; PostgreSQL would drop it with the column anyway.
+			index := dropUniqueIndexStatement(e.dialect(), e.prefix, row.Surrogate, *target)
+			e.emit(index)
+			if err := tx.Exec(index).Error; err != nil {
+				return fmt.Errorf("datastore: drop the unique index of %s in %s: %w", name, id, err)
+			}
+		}
 		statement := "ALTER TABLE " + quoteIdent(e.dialect(), table) +
 			" DROP COLUMN " + quoteIdent(e.dialect(), target.Name)
 		e.emit(statement)
@@ -414,7 +444,7 @@ func (e *Engine) lookup(ctx context.Context, tenantID, id string) (*datastoreMod
 	}
 	cols := make([]ColumnDef, 0, len(stored))
 	for _, col := range stored {
-		cols = append(cols, ColumnDef{Name: col.Name, Type: ColumnType(col.Type), Position: col.Position})
+		cols = append(cols, ColumnDef{Name: col.Name, Type: ColumnType(col.Type), Position: col.Position, Unique: col.Unique})
 	}
 	return &row, cols, nil
 }
@@ -423,7 +453,7 @@ func (e *Engine) lookup(ctx context.Context, tenantID, id string) (*datastoreMod
 func columnInputs(cols []ColumnDef) []ColumnInput {
 	in := make([]ColumnInput, 0, len(cols))
 	for _, col := range cols {
-		in = append(in, ColumnInput{Name: col.Name, Type: string(col.Type)})
+		in = append(in, ColumnInput{Name: col.Name, Type: string(col.Type), Unique: col.Unique})
 	}
 	return in
 }

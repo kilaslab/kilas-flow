@@ -45,17 +45,38 @@ after it, and the last writer wins.
   never inserts the same id twice; a missing id is created at exactly that id.
   Only the columns the caller supplied are written on conflict, `createdAt` is
   left alone, and `updatedAt` strictly increases.
+- **An upsert addressed by a unique column.** A column marked unique carries a
+  real unique index, so a filter that is exactly one `eq` condition with a
+  non-empty value on it compiles to the same single
+  `INSERT ... ON CONFLICT (column) DO UPDATE ... RETURNING`. Ten workers
+  upserting `email = ada@example.com` at once make one row between them and
+  update it nine times. The row limit is checked inside the statement here
+  too.
+
+## Unique columns
+
+A column is plain by default, like an n8n data table column: it repeats
+values freely. Marking it unique — when it is added, or later with
+`PUT /api/v1/datastores/{id}/columns/{name}/unique` — puts a unique index on
+it. That is a storage rule the table owner opts into, not one the engine
+invents: the owner is saying the value is a key, and the index is what makes
+a key safe under ten writers.
+
+- A write that would repeat a value answers 409, naming the column, and
+  writes nothing.
+- Empty cells never conflict, so rows that leave the column blank are fine.
+- Making a column unique over rows that already repeat a value is refused
+  with 409 and changes nothing. Remove the repeats first.
+- A boolean column cannot be unique: it would hold at most three rows.
+- Renaming the column keeps the index. Dropping the column drops it.
 
 ## What is not atomic
 
-- **An upsert addressed by anything else.** Physical datastore tables carry no
-  unique constraint on their user columns — a data table is a plain
-  n8n-shaped table — so there is nothing to conflict on, and inventing a
-  unique index on user data would change storage semantics to satisfy an
-  implementation. A filter matched on any other column therefore stays a read
+- **An upsert addressed by anything else.** A filter on a plain column, or
+  with more than one condition, has nothing to conflict on, so it stays a read
   followed by a write, inside no transaction: two concurrent upserts against
-  the same filter may both insert. Address the row by id when the upsert must
-  be safe.
+  the same filter may both insert. Address the row by id, or mark the key
+  column unique, when the upsert must be safe.
 - **The rows a filtered update or delete returns.** The *write* is one
   statement, but the rows that come back are read around it, so under
   contention they can show a neighbour's write rather than this statement's
@@ -63,8 +84,9 @@ after it, and the last writer wins.
   does not.
 - **Row-count limits.** `MaxRowsPerDatastore` and the node's per-input-row
   limit are advisory under races: the count is read before the write, so two
-  writers can each see room for one more row. The id-addressed upsert is the
-  exception — its limit check happens inside the statement.
+  writers can each see room for one more row. The id-addressed and
+  unique-column upserts are the exception — their limit check happens inside
+  the statement.
 - **Any read-then-write a workflow composes by hand.** Get a row into an item,
   change a field, update the row: nothing in the engine makes that sequence
   atomic, and two runs doing it to one row interleave. This is the shape the
@@ -161,8 +183,11 @@ The row store's guarantees are pinned by tests in `internal/datastore`
 `TestFilterAddressedUpsertStaysReadThenWrite`, `TestUpsertByIDRefusesUnsafeIDs`,
 `TestDatastoreWritesTakeNoRowLocks`,
 `TestStalePreconditionAfterAnInterleavedWriteIsRefused`,
-`TestPreconditionedWritesLoseNoUpdateUnderContention`), the 409 contract by
-`TestStaleIfUpdatedAtIsRefusedWithTheCurrentStamp` in `internal/api`, and the
+`TestPreconditionedWritesLoseNoUpdateUnderContention`,
+`TestConcurrentUpsertOnAUniqueColumnInsertsOnce`,
+`TestUniqueColumnRefusesARepeat`, `TestSetColumnUnique`), the 409 contracts by
+`TestStaleIfUpdatedAtIsRefusedWithTheCurrentStamp` and
+`TestUniqueColumnsOverHTTP` in `internal/api`, and the
 end-to-end claim by `TestTenConcurrentExecutionsIncrementOneDatastoreRow` and
 `TestHundredExecutionsIncrementOneDatastoreRowSoak` in `internal/engine`,
 which queue real executions and let the shipped worker pool run them at

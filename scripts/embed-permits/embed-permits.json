@@ -3330,6 +3330,47 @@
         }
       }
     },
+    "set-datastore-column-unique": {
+      "method": "PUT",
+      "path": "/api/v1/datastores/{id}/columns/{name}/unique",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage datastores."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage datastores."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage datastores."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage datastores."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage datastores."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage datastores."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot manage datastores."
+        }
+      }
+    },
     "set-tenant-user-password": {
       "method": "POST",
       "path": "/api/v1/tenants/{id}/users/{userId}/password",

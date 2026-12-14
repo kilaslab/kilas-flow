@@ -51,6 +51,10 @@ type datastoreColumnModel struct {
 	Name        string `gorm:"not null;size:255;uniqueIndex:uidx_datastore_columns_datastore_name,priority:2"`
 	Type        string `gorm:"not null;size:16"`
 	Position    int    `gorm:"not null;default:0"`
+	// Unique records that the physical table holds a unique index on the
+	// column (PhysicalIndexName at Position). The column is named is_unique
+	// because UNIQUE is a reserved word on both drivers.
+	Unique bool `gorm:"column:is_unique;not null;default:false"`
 }
 
 func (datastoreColumnModel) TableName(namer schema.Namer) string {

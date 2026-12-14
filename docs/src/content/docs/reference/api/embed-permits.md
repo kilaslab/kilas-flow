@@ -108,6 +108,7 @@ Every other operation is refused to every embed scope, with the sentence below. 
 | [`DELETE /api/v1/datastores/{id}`](/reference/api/datastores/) | 403 “This embed session cannot manage datastores.” |
 | [`POST /api/v1/datastores/{id}/columns`](/reference/api/datastores/) | 403 “This embed session cannot manage datastores.” |
 | [`PUT /api/v1/datastores/{id}/columns/{name}`](/reference/api/datastores/) | 403 “This embed session cannot manage datastores.” |
+| [`PUT /api/v1/datastores/{id}/columns/{name}/unique`](/reference/api/datastores/) | 403 “This embed session cannot manage datastores.” |
 | [`DELETE /api/v1/datastores/{id}/columns/{name}`](/reference/api/datastores/) | 403 “This embed session cannot manage datastores.” |
 | [`POST /api/v1/datastores/{id}/clear`](/reference/api/datastores/) | 403 “This embed session cannot manage datastores.” |
 | [`GET /api/v1/tenants`](/reference/api/tenants/) | 403 “This embed session cannot use this endpoint.” |

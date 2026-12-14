@@ -33,6 +33,7 @@ kilasflow_operations:
   - delete-datastore
   - add-datastore-column
   - rename-datastore-column
+  - set-datastore-column-unique
   - delete-datastore-column
   - clear-datastore
 kilasflow_nodes:
@@ -124,7 +125,7 @@ what are you doing?
 - "I remember the columns" → the write is refused, or worse it writes the columns that did exist and drops the rest of your intent → `kilasflow datastore get <datastoreId>` first and build the `values` object from what it returned.
 - "I'll just update the counter I read" → two workers read the same value and the second write erases the first → `increment-datastore-rows` with the same filter, which adds in one statement and answers the value its own statement produced.
 - "Delete with an empty filter to clear it" → refused 422 by design, because the version that matched everything would empty a table on a 200 → `clear-datastore` to remove every row deliberately, or a filter with at least one condition.
-- "The upsert matched on `email`, so two workers cannot both insert" → only an upsert addressed by `id` is a single statement; any other column is read-then-write with no shared transaction → give the row its own id, or accept that a loser of the race needs to be reconciled.
+- "The upsert matched on `email`, so two workers cannot both insert" → only an upsert addressed by `id`, or by one `eq` on a column marked unique, is a single statement; any other column is read-then-write with no shared transaction → mark the key column unique (`set-datastore-column-unique`), give the row its own id, or accept that a loser of the race needs to be reconciled.
 - "CSV import returned a body, so the rows landed" → a file with one failed record writes nothing and reports each failure by line → read `inserted`, `skipped` and `failed[]`, fix the named lines and send the file again.
 - "It exported to stdout, so the CSV is safe" → a cell a spreadsheet would evaluate is prefixed with a quote on export and unquoted on import, and the file lands 0600 only when you pass `--out` → use `--out <path>` for anything kept, and never open a tenant's export in a sheet you trust.
 - "One big `datastore rows` call will read it all" → the page is 25 rows by default and clamps at 100, so the rest is silently absent → follow `--cursor` until it is empty, or `export-datastore-rows` when the whole table is what you want.

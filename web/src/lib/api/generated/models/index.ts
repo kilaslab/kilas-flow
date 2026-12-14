@@ -206,6 +206,7 @@ export * from './scheduleBody';
 export * from './schedulePreviewResource';
 export * from './scheduleResource';
 export * from './scheduleTimezonesResource';
+export * from './setDatastoreColumnUniqueInputBody';
 export * from './setUserPasswordInputBody';
 export * from './setWorkflowMetadataInputBody';
 export * from './setWorkflowMetadataInputBodyMetadata';
