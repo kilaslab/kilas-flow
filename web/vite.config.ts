@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
+import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 
@@ -59,7 +61,24 @@ export default defineConfig({
 	// test, and a fresh clone can resolve `$lib/paraglide/*`.
 	plugins: [
 		tailwindcss(),
-		sveltekit(),
+		// SvelteKit 3 takes its configuration here; svelte.config.js is no
+		// longer read. The editor is a single-page app served by the Go binary.
+		// `fallback` emits an index.html that the Go SPA handler returns for any
+		// unmatched route, so client-side routes survive a refresh or a deep
+		// link.
+		sveltekit({
+			preprocess: vitePreprocess(),
+			// Kit 3 drops the built-in $lib alias in favour of #lib; the code
+			// base and the generated API client use $lib throughout.
+			alias: { $lib: 'src/lib' },
+			adapter: adapter({
+				pages: 'build',
+				assets: 'build',
+				fallback: 'index.html',
+				precompress: false,
+				strict: false
+			})
+		}),
 		paraglideVitePlugin({
 			project: './project.inlang',
 			outdir: './src/lib/paraglide',

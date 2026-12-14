@@ -35,13 +35,19 @@ export type ExecutionParam = { kind: 'none' } | { kind: 'invalid' } | { kind: 'i
  */
 const EXECUTION_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 
-function searchParams(search: string | URLSearchParams): URLSearchParams {
+/**
+ * What the parsers read: a query string, or a page's own params, which
+ * SvelteKit 3 hands out read-only.
+ */
+export type SearchParamsLike = string | Pick<URLSearchParams, 'get' | 'has'>;
+
+function searchParams(search: SearchParamsLike): Pick<URLSearchParams, 'get' | 'has'> {
 	if (typeof search !== 'string') return search;
 	return new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
 }
 
 /** Reads `?execution=` off a frame's query string. */
-export function parseExecutionParam(search: string | URLSearchParams): ExecutionParam {
+export function parseExecutionParam(search: SearchParamsLike): ExecutionParam {
 	const params = searchParams(search);
 	if (!params.has(EXECUTION_PARAM)) return { kind: 'none' };
 	const raw = (params.get(EXECUTION_PARAM) ?? '').trim();
@@ -68,7 +74,7 @@ export const NO_EMBED_RUN_FILTERS: EmbedRunFilters = { status: '', trigger: '' }
  * sent: the server would refuse it with a 422, and a list that opens on an
  * error because the host misspelt "failed" helps no one.
  */
-export function parseEmbedRunFilters(search: string | URLSearchParams): EmbedRunFilters {
+export function parseEmbedRunFilters(search: SearchParamsLike): EmbedRunFilters {
 	const params = searchParams(search);
 	const status = params.get('status') ?? '';
 	const trigger = params.get('trigger') ?? '';

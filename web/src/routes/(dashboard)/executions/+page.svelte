@@ -179,7 +179,7 @@
 		const search = buildExecutionSearch(active);
 		const current = route.url.search.startsWith('?') ? route.url.search.slice(1) : route.url.search;
 		if (search !== current) {
-			void goto(`/executions${search ? `?${search}` : ''}`, { replaceState: true, keepFocus: true, noScroll: true });
+			void goto(`/executions${search ? `?${search}` : ''}`, { replace: true, reset: false });
 		}
 		// A different filter is a different list: rows ticked in the old one
 		// are not on screen to be seen before they are deleted, and the result

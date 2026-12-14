@@ -156,7 +156,7 @@
 		const searchText = buildWorkflowListSearch(query);
 		const current = route.url.search.startsWith('?') ? route.url.search.slice(1) : route.url.search;
 		if (searchText !== current) {
-			void goto(`/app/workflows${searchText ? `?${searchText}` : ''}`, { replaceState: true, keepFocus: true, noScroll: true });
+			void goto(`/app/workflows${searchText ? `?${searchText}` : ''}`, { replace: true, reset: false });
 		}
 	});
 
