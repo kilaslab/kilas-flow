@@ -71,6 +71,7 @@ checks only matter if your change reaches the API surface or the configuration.
 | `make sdk-release-check` | every gate a release has to pass, in one command (`sdk-check`, `sdk-test`, `sdk-build`, `sdk-version-check`, `generate-types-check`, `sdk-package-check`, `sdk-example-check`) |
 | `make test-e2e` | the Playwright suite, against a real binary and SPA |
 | `make test-visual` | the visual regression suite: every UI primitive in every state, both themes, against committed screenshots |
+| `make screenshots` | the product showcase: one screenshot per surface into `e2e/showcase/output/` (not a gate; CI uploads them as `showcase-screenshots`) |
 | `make test-e2e-capstone` | the epic acceptance capstone, against a docker image (on demand) |
 | `make e2e-capstone-report` | the capstone's verdict: exit 0 passed, 1 failed, 2 unavailable |
 | `make e2e-capstone-scheduled` | the same verdict as `.github/workflows/capstone.yml` reads it: an unavailable third party does not fail the run |
