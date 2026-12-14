@@ -23,6 +23,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Nested AND/OR groups in data table filters. A filter level may carry
+  `groups`, more filters of the same shape joined by that level's `type`, so
+  `status = open AND (tier = pro OR seats > 10)` is one filter. Writes take it
+  in the body as before; `GET .../rows` and `GET .../rows/count` take it as the
+  new `filter` query parameter (the object as JSON, instead of the flat
+  triples). At most 4 levels deep and 100 conditions; an empty group is a 422.
 - Unique data table columns. A column can be marked unique when it is added
   (`"unique": true`) or later with
   `PUT /api/v1/datastores/{id}/columns/{name}/unique`. A write that repeats a

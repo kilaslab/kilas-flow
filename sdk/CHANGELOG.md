@@ -7,6 +7,11 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: nested filter groups. `datastoreFilter(type, conditions,
+  groups)` takes an optional list of nested filters, and `listDatastoreRows`,
+  `countDatastoreRows` and `iterateDatastoreRows` take `filter`, a `Filter`
+  object (sent as JSON) or its JSON text, instead of the flat triples. The
+  generated `Filter` type gains `groups`.
 - **Additive**: `setDatastoreColumnUnique(id, column, unique)` makes a column
   refuse repeated values or allow them again, and `addDatastoreColumn` /
   `createDatastore` take `unique: true` on a column. Column resources carry

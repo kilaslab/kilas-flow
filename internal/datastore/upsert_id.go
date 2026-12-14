@@ -51,7 +51,7 @@ func idFilter(id int64) *Filter {
 // an unparseable or out-of-range value — is false, so the legacy path keeps
 // its errors and its read-then-write semantics unchanged.
 func idAddressed(filter *Filter) (int64, bool) {
-	if filter == nil || len(filter.Conditions) != 1 {
+	if !filter.isFlatSingle() {
 		return 0, false
 	}
 	condition := filter.Conditions[0]

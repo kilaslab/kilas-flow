@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -1104,5 +1105,77 @@ func TestUniqueColumnsOverHTTP(t *testing.T) {
 		map[string]any{"values": map[string]any{"email": "ada@example.com"}}, http.StatusCreated)
 	if recorder := doJSON(t, handler, http.MethodPut, "/api/v1/datastores/"+created.ID+"/columns/nope/unique", map[string]any{"unique": true}); recorder.Code != http.StatusUnprocessableEntity && recorder.Code != http.StatusNotFound {
 		t.Fatalf("unknown column = %d, want 404 or 422 (body: %s)", recorder.Code, recorder.Body)
+	}
+}
+
+// A filter with a nested group reaches the engine through the JSON body:
+// status = open AND (tier = pro OR seats > 10), then a group too deep is a 422.
+func TestFilterGroupsOverHTTP(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	created := createDatastore(t, handler, "Accounts")
+	for _, col := range []map[string]any{{"name": "status", "type": "string"}, {"name": "tier", "type": "string"}, {"name": "seats", "type": "number"}} {
+		requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/columns", col, http.StatusOK)
+	}
+	for _, values := range []map[string]any{
+		{"status": "open", "tier": "pro", "seats": 2},
+		{"status": "open", "tier": "free", "seats": 50},
+		{"status": "open", "tier": "free", "seats": 3},
+		{"status": "closed", "tier": "pro", "seats": 99},
+	} {
+		requestJSON[rowResource](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/rows", map[string]any{"values": values}, http.StatusCreated)
+	}
+	cond := func(column, op string, value any) map[string]any {
+		return map[string]any{"columnName": column, "condition": op, "value": value}
+	}
+	filter := map[string]any{
+		"type":    "and",
+		"filters": []any{cond("status", "eq", "open")},
+		"groups":  []any{map[string]any{"type": "or", "filters": []any{cond("tier", "eq", "pro"), cond("seats", "gt", 10)}}},
+	}
+	encoded, _ := json.Marshal(filter)
+	query := "?filter=" + url.QueryEscape(string(encoded))
+	listed := requestJSON[map[string]any](t, handler, http.MethodGet, "/api/v1/datastores/"+created.ID+"/rows"+query, nil, http.StatusOK)
+	if rows, _ := listed["items"].([]any); len(rows) != 2 {
+		t.Fatalf("list through filter = %+v, want the two open rows that are pro or big", listed)
+	}
+	if count := requestJSON[map[string]any](t, handler, http.MethodGet, "/api/v1/datastores/"+created.ID+"/rows/count"+query, nil, http.StatusOK); count["count"] != float64(2) {
+		t.Fatalf("count through filter = %+v, want 2", count)
+	}
+	for _, bad := range []string{
+		query + "&columnName=status&condition=eq&value=open",
+		"?filter=" + url.QueryEscape(`{"type":"and","filters":[],"group":[]}`),
+		"?filter=not-json",
+	} {
+		if recorder := doJSON(t, handler, http.MethodGet, "/api/v1/datastores/"+created.ID+"/rows"+bad, nil); recorder.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("list %s = %d %s, want 422", bad, recorder.Code, recorder.Body)
+		}
+	}
+
+	updated := requestJSON[map[string]any](t, handler, http.MethodPut, "/api/v1/datastores/"+created.ID+"/rows",
+		map[string]any{"filter": filter, "values": map[string]any{"status": "flagged"}}, http.StatusOK)
+	if updated["matched"] != float64(2) {
+		t.Fatalf("update = %+v, want 2 matched", updated)
+	}
+	deleted := requestJSON[map[string]any](t, handler, http.MethodDelete, "/api/v1/datastores/"+created.ID+"/rows",
+		map[string]any{"filter": map[string]any{"type": "or", "filters": nil, "groups": []any{map[string]any{"type": "and", "filters": []any{cond("status", "eq", "flagged")}}}}}, http.StatusOK)
+	if deleted["deleted"] != float64(2) {
+		t.Fatalf("delete = %+v, want 2 deleted", deleted)
+	}
+
+	deep := map[string]any{"type": "and", "filters": []any{cond("status", "eq", "open")}}
+	for i := 0; i < 5; i++ {
+		deep = map[string]any{"type": "or", "filters": []any{cond("status", "eq", "open")}, "groups": []any{deep}}
+	}
+	recorder := doJSON(t, handler, http.MethodDelete, "/api/v1/datastores/"+created.ID+"/rows", map[string]any{"filter": deep})
+	if recorder.Code != http.StatusUnprocessableEntity && recorder.Code != http.StatusBadRequest {
+		t.Fatalf("too deep = %d %s, want a client error", recorder.Code, recorder.Body)
+	}
+	empty := map[string]any{"type": "and", "filters": nil, "groups": []any{map[string]any{"type": "or", "filters": nil}}}
+	recorder = doJSON(t, handler, http.MethodDelete, "/api/v1/datastores/"+created.ID+"/rows", map[string]any{"filter": empty})
+	if recorder.Code < 400 || recorder.Code >= 500 {
+		t.Fatalf("empty groups = %d %s, want a client error that deletes nothing", recorder.Code, recorder.Body)
+	}
+	if count := requestJSON[map[string]any](t, handler, http.MethodGet, "/api/v1/datastores/"+created.ID+"/rows/count", nil, http.StatusOK); count["count"] != float64(2) {
+		t.Fatalf("count after refusals = %+v, want 2 rows left", count)
 	}
 }

@@ -965,7 +965,7 @@ func datastoreOrderBy(value any) ([]datastore.SortKey, error) {
 // refuseEmptyNodeFilter refuses a filterless write the way the management
 // API does: an empty filter matches nothing by refusal, never everything.
 func refuseEmptyNodeFilter(filter *datastore.Filter) error {
-	if filter == nil || len(filter.Conditions) == 0 {
+	if filter.IsEmpty() {
 		return fmt.Errorf("this operation needs at least one condition; a filterless write addresses the whole table")
 	}
 	return nil

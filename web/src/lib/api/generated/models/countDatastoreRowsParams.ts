@@ -15,4 +15,6 @@ export type CountDatastoreRowsParams = {
   condition?: string[];
   /** Filter value as JSON, repeated; unquoted text stays a string */
   value?: string[];
+  /** A whole filter as JSON, {type, filters, groups}, for nested AND/OR groups (at most 4 levels deep and 100 conditions); use it instead of the repeated triples, not beside them */
+  filter?: string;
 };

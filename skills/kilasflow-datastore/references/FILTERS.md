@@ -30,6 +30,41 @@ or All Conditions (`all`). `NodeConditionsToFilter` renames `keyName` to
 `columnName` and `keyValue` to `value`, so the panel and the API are one
 grammar.
 
+## Nested groups
+
+A level may also carry `groups`: more envelopes of the same shape, joined to
+that level's `filters` by its `type`. `status = open AND (tier = pro OR
+seats > 10)` is:
+
+```json
+{
+  "type": "and",
+  "filters": [{ "columnName": "status", "condition": "eq", "value": "open" }],
+  "groups": [
+    {
+      "type": "or",
+      "filters": [
+        { "columnName": "tier", "condition": "eq", "value": "pro" },
+        { "columnName": "seats", "condition": "gt", "value": 10 }
+      ]
+    }
+  ]
+}
+```
+
+- At most 4 levels deep and 100 conditions in all; past either is a 422.
+- A group with no condition of its own and no non-empty group is a 422, never a
+  clause that matches everything. A filter made only of empty groups is an
+  empty filter, which every write refuses.
+- Writes take it in the JSON body as before. A row listing or count takes it
+  as the `filter` query parameter (the object as JSON), instead of the flat
+  triples and never beside them. The SDK sends a `Filter` object there for you;
+  `datastoreFilter(type, conditions, groups)` builds one.
+- A filter with groups never takes the one-statement upsert paths (by `id` or
+  by a unique column): those need exactly one condition and nothing else.
+- The node's conditions panel stays flat for now; groups are an API and SDK
+  feature.
+
 ## Operators
 
 Ten, and an unrecognised one is an error naming the set — never a dropped

@@ -171,6 +171,7 @@ type listRowsInput struct {
 	Columns    []string `query:"columnName,explode" doc:"Filter column, repeated; zipped with condition and value by position"`
 	Conditions []string `query:"condition,explode" doc:"Filter operator, repeated"`
 	Values     []string `query:"value,explode" doc:"Filter value as JSON, repeated; unquoted text stays a string"`
+	Filter     string   `query:"filter" doc:"A whole filter as JSON, {type, filters, groups}, for nested AND/OR groups (at most 4 levels deep and 100 conditions); use it instead of the repeated triples, not beside them"`
 	Sort       []string `query:"sort,explode" doc:"Sort key as column or column:asc or column:desc, repeated or comma-separated, at most 5; id ascending breaks ties. NULL sorts first ascending and last descending. A cursor is valid only with the sort that issued it"`
 	Select     []string `query:"select,explode" doc:"Columns to return, repeated or comma-separated, at most 100; id, createdAt and updatedAt are always returned. Absent returns every column"`
 }
@@ -181,6 +182,7 @@ type countRowsInput struct {
 	Columns    []string `query:"columnName,explode" doc:"Filter column, repeated; zipped with condition and value by position"`
 	Conditions []string `query:"condition,explode" doc:"Filter operator, repeated"`
 	Values     []string `query:"value,explode" doc:"Filter value as JSON, repeated; unquoted text stays a string"`
+	Filter     string   `query:"filter" doc:"A whole filter as JSON, {type, filters, groups}, for nested AND/OR groups (at most 4 levels deep and 100 conditions); use it instead of the repeated triples, not beside them"`
 }
 
 type rowCountOutput struct {
@@ -652,7 +654,7 @@ func (handler *Datastores) CountRows(ctx context.Context, input *countRowsInput)
 	if err := handler.ownsDatastore(ctx, input.ID); err != nil {
 		return nil, err
 	}
-	filter, err := filterFromQuery(input.Match, input.Columns, input.Conditions, input.Values)
+	filter, err := filterFromQuery(input.Match, input.Columns, input.Conditions, input.Values, input.Filter)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
@@ -860,7 +862,7 @@ func (handler *Datastores) IncrementRows(ctx context.Context, input *incrementRo
 // {"type":"and","filters":[]} instead of compiling them to no predicate and
 // deleting or rewriting the whole table with a 200 that reads as success.
 func refuseEmptyFilter(filter *datastore.Filter) error {
-	if filter == nil || len(filter.Conditions) == 0 {
+	if filter.IsEmpty() {
 		return huma.Error422UnprocessableEntity("a row filter with at least one condition is required; an empty filter matches nothing by refusal, never everything")
 	}
 	return nil
@@ -870,12 +872,18 @@ func refuseEmptyFilter(filter *datastore.Filter) error {
 // The three lists zip by position; ragged lists are a 422 rather than a
 // silent truncation, and the match mode defaults to n8n's Any Condition.
 func queryFilter(input *listRowsInput) (*datastore.Filter, error) {
-	return filterFromQuery(input.Match, input.Columns, input.Conditions, input.Values)
+	return filterFromQuery(input.Match, input.Columns, input.Conditions, input.Values, input.Filter)
 }
 
 // filterFromQuery zips the repeated filter triples of a row listing or a
 // row count into one filter.
-func filterFromQuery(match string, columns, conditions, values []string) (*datastore.Filter, error) {
+func filterFromQuery(match string, columns, conditions, values []string, filterJSON string) (*datastore.Filter, error) {
+	if filterJSON != "" {
+		if len(columns) > 0 || match != "" {
+			return nil, errors.New("send the filter either as JSON in filter or as columnName, condition and value triples, not both")
+		}
+		return decodeQueryFilter(filterJSON)
+	}
 	if len(columns) != len(conditions) || len(columns) != len(values) {
 		return nil, errors.New("filter triples must line up: columnName, condition and value repeat together")
 	}
@@ -898,6 +906,26 @@ func filterFromQuery(match string, columns, conditions, values []string) (*datas
 		})
 	}
 	return filter, nil
+}
+
+// decodeQueryFilter reads the filter query parameter: one JSON object of the
+// same shape as a write's body filter, groups included. Unknown keys are
+// refused so a misspelt "group" is a 422 rather than a filter that quietly
+// matches more than its author meant. The engine checks depth and size.
+func decodeQueryFilter(raw string) (*datastore.Filter, error) {
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	var filter datastore.Filter
+	if err := decoder.Decode(&filter); err != nil {
+		return nil, fmt.Errorf("filter is not a valid filter object: %w", err)
+	}
+	if decoder.More() {
+		return nil, errors.New("filter holds more than one JSON value")
+	}
+	if filter.IsEmpty() {
+		return nil, nil
+	}
+	return &filter, nil
 }
 
 // queryValue reads one filter value back into its JSON type. Query strings
