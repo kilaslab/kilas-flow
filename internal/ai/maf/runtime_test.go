@@ -79,7 +79,7 @@ func TestTwoTurnToolLoop(t *testing.T) {
 		agent.ProviderConfig{
 			ProviderName: "stub",
 			Run:          stub,
-			Middlewares:  []agent.Middleware{toolautocall.New(toolautocall.Config{AdditionalTools: []tool.Tool{weather}})},
+			RunLoop:      toolautocall.New(toolautocall.Config{AdditionalTools: []tool.Tool{weather}}),
 		},
 		agent.Config{},
 	)
