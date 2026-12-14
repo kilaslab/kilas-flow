@@ -628,6 +628,15 @@ test-e2e: ## Run the Playwright end-to-end suite against a real binary and SPA
 test-visual: ## Run the Playwright visual regression suite (state matrix, focus ring, theme subtree)
 	cd e2e && pnpm test:visual
 
+# The product showcase: one screenshot per surface (dashboard, editor, a run,
+# node detail, executions, credentials, the embedded editor) written to
+# e2e/showcase/output/. Not a gate; CI uploads the pictures as an artifact so a
+# UI change carries before/after screenshots. KILASFLOW_E2E_PREBUILT=1 reuses
+# the binary test-e2e already built.
+.PHONY: screenshots
+screenshots: ## Capture the product showcase screenshots into e2e/showcase/output
+	cd e2e && pnpm test:showcase
+
 # Run after test-e2e (and after a failure, hence the CI `if: always()`): the
 # JSON report it reads exists either way. A skipped test is not a passing test,
 # and this is the step that says so — see e2e/skip-budget.json.

@@ -537,6 +537,25 @@ jobs:
             e2e/visual/__screenshots__
           if-no-files-found: ignore
 
+      # The product showcase (make screenshots): one picture per surface, so a
+      # pull request that changes the UI carries before/after screenshots and
+      # the README can be refreshed from a real build. Not a gate: a surface
+      # that fails to render loses its picture, not the job.
+      - name: Showcase screenshots
+        if: always()
+        continue-on-error: true
+        run: make screenshots
+        env:
+          KILASFLOW_E2E_PREBUILT: '1'
+
+      - name: Upload showcase screenshots
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: showcase-screenshots
+          path: e2e/showcase/output
+          if-no-files-found: ignore
+
   image:
     name: Image (cross-build)
     runs-on: ubuntu-latest
