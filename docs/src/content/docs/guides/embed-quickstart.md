@@ -141,7 +141,9 @@ with the name and accent the host chose, and shows one node, **Signup webhook**.
 1. Hover the **Signup webhook** node and click the **+** beside it.
 2. Search for **No Operation** and pick it.
 3. Click **Save**.
-4. Click **Execute**.
+4. Click **Execute**. The workflow starts at a webhook, so the editor asks for
+   a sample request to run it with. Keep the one it offers and click
+   **Run with this request**.
 
 The **Activity** list under the editor is the host page's own log. It now shows,
 newest first:
