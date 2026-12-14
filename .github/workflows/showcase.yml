@@ -1,0 +1,97 @@
+# Product showcase: one screenshot per surface of a real build, committed to
+# the `showcase-screenshots` branch so the README, the docs and anyone
+# reviewing a release can link a picture that matches main, without
+# downloading a CI artifact.
+#
+# The branch holds only the pictures and a README. Each run adds one commit
+# on top of the last (never a force push), so the branch's history is also a
+# visual changelog of the editor.
+name: Showcase
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'e2e/showcase/**'
+      - '.github/workflows/showcase.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: showcase
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    name: Capture showcase
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      # Only to push the pictures to the showcase-screenshots branch.
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - uses: ./.github/actions/js-toolchain
+
+      - name: Install web dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: Install e2e dependencies
+        working-directory: e2e
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        working-directory: e2e
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Capture screenshots
+        run: make screenshots
+
+      - name: Commit to showcase-screenshots
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/showcase"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898297+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin showcase-screenshots >/dev/null; then
+            git clone --quiet --branch showcase-screenshots --single-branch \
+              "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$out"
+          else
+            git init --quiet -b showcase-screenshots "$out"
+            git -C "$out" remote add origin \
+              "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          fi
+          find "$out" -maxdepth 1 -name '*.png' -delete
+          cp e2e/showcase/output/*.png "$out"/
+          {
+            echo "# KilasFlow showcase"
+            echo
+            echo "Captured by the Showcase workflow from main at ${SOURCE_SHA}."
+            echo "Regenerate locally with \`make screenshots\`."
+            echo
+            for f in "$out"/*.png; do
+              name="$(basename "$f")"
+              echo "## ${name%.png}"
+              echo
+              echo "![${name%.png}](./${name})"
+              echo
+            done
+          } > "$out/README.md"
+          git -C "$out" add -A
+          if git -C "$out" diff --cached --quiet; then
+            echo "Screenshots unchanged."
+            exit 0
+          fi
+          git -C "$out" commit --quiet -m "showcase: capture from ${SOURCE_SHA}"
+          git -C "$out" push --quiet origin showcase-screenshots
