@@ -187,7 +187,13 @@ jobs:
       # they depend on. KILASFLOW_TEST_REQUIRE_NODE turns their "no Node"
       # skip into a failure, so a missing Node is a red check rather than a
       # green run that skipped every sidecar test.
+      #
+      # No pnpm cache here: this job installs nothing, so after a lockfile
+      # change (a cache miss) setup-node's post step tried to save a store
+      # that never existed and failed the job after every test had passed.
       - uses: ./.github/actions/js-toolchain
+        with:
+          cache: ''
 
       - name: Go tests
         env:
