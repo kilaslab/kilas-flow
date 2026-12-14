@@ -246,7 +246,7 @@ func (service *Service) traceExpressionContext(record execution.Record, document
 		NodeItems: items,
 		Workflow:  service.evaluationWorkflowContext(document),
 		Env:       service.environment,
-		Execution: expression.ExecutionContext{ID: record.ID, Mode: string(record.Trigger)},
+		Execution: expression.ExecutionContext{ID: record.ID, Mode: string(record.Trigger), Test: record.Test},
 	}
 	if target.NodeID == "" {
 		return roots, nil

@@ -7,6 +7,14 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: test runs, the dry-run contract for host APIs.
+  `runWorkflow(id, input, { test: true })` and `runWorkflowDraft(id, doc,
+  { test: true })` queue a run marked as a trial; `ExecutionResource` and
+  `ExecutionRequestResource` gain `test?: boolean`. Every request a node pack
+  makes for a run now carries `X-KilasFlow-Execution-Id`,
+  `X-KilasFlow-Execution-Mode` and `X-KilasFlow-Execution-Test` (`true` or
+  `false`), and expressions read `$execution.test`. Retries and sub-workflow
+  runs of a test run stay test runs.
 - **Additive**: `updateTenant` accepts a `limits` settings section,
   `{ maxActiveWorkflows?, maxConcurrentExecutions? }` (0 or absent is no
   limit), on a server that registers it; the settings body stays untyped, so

@@ -22,6 +22,8 @@ export interface ExecutionRequestResource {
   /** The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on. */
   reusedExecutionId?: string;
   status: string;
+  /** True when the run was queued as a test run. */
+  test?: boolean;
   trigger: string;
   triggerNodeId?: string;
   workflowId: string;

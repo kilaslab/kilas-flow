@@ -762,3 +762,43 @@ func TestADeclaredDefaultThatIsAnExpressionIsResolved(t *testing.T) {
 		t.Fatalf("body = %#v, want an unresolvable default left out entirely", body)
 	}
 }
+
+// TestRoutedCallCarriesTheExecutionHeaders pins the dry-run contract on the
+// routed path: the host the pack calls learns which run called it and whether
+// that run was a test (FEAT-mh4e8g).
+func TestRoutedCallCarriesTheExecutionHeaders(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []bool{true, false} {
+		var seen http.Header
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			seen = r.Header.Clone()
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"data":{"chats":[]}}`))
+		}))
+
+		harness := newHarness(t, localPolicy(), packRouting(server.URL))
+		_, err := harness.executor.Execute(context.Background(), packNode(t, harness.registry, map[string]any{
+			"resource": "chat", "operation": "list",
+		}, nil), workflow.NodeInput{}, engine.Request{
+			Execution: engine.ExecutionContext{ID: "exec_7", Mode: "manual", Test: test},
+		})
+		server.Close()
+		if err != nil {
+			t.Fatalf("Execute() error = %v", err)
+		}
+		want := "false"
+		if test {
+			want = "true"
+		}
+		if got := seen.Get(engine.HeaderExecutionTest); got != want {
+			t.Fatalf("test=%v: %s = %q, want %q", test, engine.HeaderExecutionTest, got, want)
+		}
+		if got := seen.Get(engine.HeaderExecutionID); got != "exec_7" {
+			t.Fatalf("%s = %q, want exec_7", engine.HeaderExecutionID, got)
+		}
+		if got := seen.Get(engine.HeaderExecutionMode); got != "manual" {
+			t.Fatalf("%s = %q, want manual", engine.HeaderExecutionMode, got)
+		}
+	}
+}

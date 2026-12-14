@@ -118,6 +118,15 @@ describe('runRequest', () => {
 		expect(runRequest({ destinationMode: 'exclusive' })).toEqual({ draft: false, body: undefined });
 	});
 
+	it('marks a test run on either endpoint and sends nothing when it is off', () => {
+		expect(runRequest({ test: true })).toEqual({ draft: false, body: { test: true } });
+		expect(runRequest({ test: false })).toEqual({ draft: false, body: undefined });
+		const document = { id: 'wf', schemaVersion: 1, name: 'Unsaved', nodes: [], connections: [], settings: {} } as unknown as Document;
+		const draft = runRequest({ document, test: true });
+		expect(draft.draft).toBe(true);
+		expect(draft.body).toMatchObject({ test: true });
+	});
+
 	it('runs the unsaved canvas as a draft, as the save body of it', () => {
 		const document = {
 			id: 'wf', schemaVersion: 1, name: 'Unsaved', nodes: [], connections: [], settings: {}, tags: [],

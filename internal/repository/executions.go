@@ -274,6 +274,11 @@ func (store *GORMExecutionStore) QueueRetry(ctx context.Context, tenant TenantSc
 		run.Exclusive = plan.DestinationMode == execution.DestinationExclusive
 		run.retryOf = plan
 	}
+	// A retry of a test run is a test run too, whichever revision it runs:
+	// it repeats the trial, it does not promote it to real traffic.
+	if plan != nil && plan.Test {
+		run.Test = true
+	}
 	return store.queueManual(ctx, tenant, trigger, catalog, run)
 }
 
@@ -1581,6 +1586,9 @@ type ChildExecution struct {
 	// goroutine, so a worker picking it up would run it a second time.
 	LeaseOwner string
 	LeaseUntil time.Time
+	// Test carries the parent's test mark onto the child, recorded on the
+	// child's plan so its own page and API read it too.
+	Test bool
 }
 
 // StartChild creates an execution that is already running and already claimed.
@@ -1635,12 +1643,20 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 		if call.SelectTrigger != nil {
 			model.TriggerNodeID = call.SelectTrigger(document)
 		}
-		return tx.Create(&model).Error
+		if err := tx.Create(&model).Error; err != nil {
+			return err
+		}
+		if !call.Test {
+			return nil
+		}
+		return tx.Create(&executionPlanModel{ExecutionID: executionID, TenantID: tenant.ID, Test: true}).Error
 	})
 	if err != nil {
 		return execution.Record{}, workflow.Document{}, err
 	}
-	return executionFromModel(model), document, nil
+	record := executionFromModel(model)
+	record.Test = call.Test
+	return record, document, nil
 }
 
 // ActiveDocument reads the document a sub-workflow call to the workflow would

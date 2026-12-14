@@ -420,6 +420,14 @@ export interface RunWorkflowOptions extends IdempotentWriteOptions {
 	destinationNodeId?: string;
 	/** With `destinationNodeId`: `exclusive` runs only the nodes before it. Defaults to `inclusive`. */
 	destinationMode?: 'inclusive' | 'exclusive';
+	/**
+	 * Marks the run as a test run. Every request a node pack makes for it
+	 * carries `X-KilasFlow-Execution-Test: true`, `$execution.test` reads
+	 * true, and its retries and sub-workflow runs stay test runs, so your API
+	 * can answer a trial without real side effects. See the dry-run contract
+	 * in `/guides/test-runs/`.
+	 */
+	test?: boolean;
 }
 
 /** What a run of an unsaved draft may name beside the document itself. */
@@ -430,6 +438,8 @@ export interface RunWorkflowDraftOptions {
 	/** Runs only up to this node, as in {@link RunWorkflowOptions}. */
 	destinationNodeId?: string;
 	destinationMode?: 'inclusive' | 'exclusive';
+	/** Marks the run as a test run, as in {@link RunWorkflowOptions}. */
+	test?: boolean;
 	signal?: AbortSignal;
 }
 
@@ -696,7 +706,13 @@ export class KilasFlowClient {
 		options?: AbortSignal | RunWorkflowOptions
 	): Promise<{ id: string; status: string }> {
 		const { signal, headers } = idempotentWrite(options, 'runWorkflow');
-		const body: { input?: unknown; workflowVersionId?: string; destinationNodeId?: string; destinationMode?: string } = {};
+		const body: {
+			input?: unknown;
+			workflowVersionId?: string;
+			destinationNodeId?: string;
+			destinationMode?: string;
+			test?: boolean;
+		} = {};
 		if (input !== undefined) body.input = input;
 		// Duck-typed like the options above: a bare AbortSignal is what this
 		// method took before either option existed, and it still works.
@@ -710,6 +726,9 @@ export class KilasFlowClient {
 				body.destinationNodeId = destination;
 				if (options.destinationMode !== undefined) body.destinationMode = options.destinationMode;
 			}
+		}
+		if (options !== undefined && typeof options === 'object' && 'test' in options && options.test === true) {
+			body.test = true;
 		}
 		return this.#transport.request('POST', `/workflows/${encodeURIComponent(workflowId)}/run`, {
 			body,

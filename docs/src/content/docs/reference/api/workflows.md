@@ -1007,6 +1007,7 @@ Request fields:
 | `destinationMode` | no | `string` | With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. |
 | `destinationNodeId` | no | `string` | Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph. |
 | `input` | no |  | Optional manual-run input JSON |
+| `test` | no | `boolean` | Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects. |
 | `triggerNodeId` | no | `string` | Trigger node this manual run starts from. Omit to run every trigger. |
 | `workflowVersionId` | no | `string` | Revision to run. Omit to run the workflow's latest revision. |
 
@@ -1029,6 +1030,7 @@ Fields of the `ExecutionRequestResource` body:
 | `input` | no |  | — |
 | `reusedExecutionId` | no | `string` | The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on. |
 | `status` | yes | `string` | — |
+| `test` | no | `boolean` | True when the run was queued as a test run. |
 | `trigger` | yes | `string` | — |
 | `triggerNodeId` | no | `string` | — |
 | `workflowId` | yes | `string` | — |
@@ -1052,6 +1054,7 @@ Response (skeleton — every field, placeholder values):
   "input": null,
   "reusedExecutionId": "string",
   "status": "string",
+  "test": false,
   "trigger": "string",
   "triggerNodeId": "string",
   "workflowId": "string",
@@ -1113,6 +1116,7 @@ Request fields:
 | `document.settings` | yes | `object` | — |
 | `document.tags` | no | `array or null` | Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag= |
 | `input` | no |  | Optional manual-run input JSON |
+| `test` | no | `boolean` | Mark the run as a test run, as in the run of a saved revision. |
 | `triggerNodeId` | no | `string` | Trigger node this manual run starts from. Omit to run every trigger. |
 
 Responses:
@@ -1134,6 +1138,7 @@ Fields of the `ExecutionRequestResource` body:
 | `input` | no |  | — |
 | `reusedExecutionId` | no | `string` | The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on. |
 | `status` | yes | `string` | — |
+| `test` | no | `boolean` | True when the run was queued as a test run. |
 | `trigger` | yes | `string` | — |
 | `triggerNodeId` | no | `string` | — |
 | `workflowId` | yes | `string` | — |
@@ -1189,6 +1194,7 @@ Response (skeleton — every field, placeholder values):
   "input": null,
   "reusedExecutionId": "string",
   "status": "string",
+  "test": false,
   "trigger": "string",
   "triggerNodeId": "string",
   "workflowId": "string",

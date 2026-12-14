@@ -13,6 +13,7 @@ import (
 
 	"github.com/tetratelabs/wazero/api"
 
+	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	sdk "github.com/kilaslab/kilas-flow/pkg/sdk"
 )
@@ -128,6 +129,7 @@ func (b *binding) httpRequest(ctx context.Context, module api.Module, stack []ui
 	for name, value := range request.Headers {
 		httpRequest.Header.Set(name, value)
 	}
+	engine.SetExecutionHeaders(httpRequest.Header, b.inv.Request.Execution)
 	if credentialType != "" {
 		// The engine's own seam: it resolves the credential the node attached
 		// of that type, refuses one the node does not carry, checks the domain

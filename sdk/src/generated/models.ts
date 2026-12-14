@@ -1374,6 +1374,8 @@ export interface ExecutionRequestResource {
   /** The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on. */
   reusedExecutionId?: string;
   status: string;
+  /** True when the run was queued as a test run. */
+  test?: boolean;
   trigger: string;
   triggerNodeId?: string;
   workflowId: string;
@@ -1441,6 +1443,8 @@ export interface ExecutionResource {
   reusedExecutionId?: string;
   startedAt: string;
   status: string;
+  /** True for a test run: one queued with test, a retry of one, or a sub-workflow run one called. Node pack requests for it carried X-KilasFlow-Execution-Test: true. */
+  test?: boolean;
   trigger: string;
   /** The trigger node this run started from, when one workflow declares several */
   triggerNodeId?: string;
@@ -2166,6 +2170,8 @@ export interface RunWorkflowDraftInputBody {
   document: WorkflowDocumentInput;
   /** Optional manual-run input JSON */
   input?: unknown;
+  /** Mark the run as a test run, as in the run of a saved revision. */
+  test?: boolean;
   /** Trigger node this manual run starts from. Omit to run every trigger. */
   triggerNodeId?: string;
 }
@@ -2190,6 +2196,8 @@ export interface RunWorkflowInputBody {
   destinationNodeId?: string;
   /** Optional manual-run input JSON */
   input?: unknown;
+  /** Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects. */
+  test?: boolean;
   /** Trigger node this manual run starts from. Omit to run every trigger. */
   triggerNodeId?: string;
   /** Revision to run. Omit to run the workflow's latest revision. */

@@ -36,6 +36,10 @@ type ManualRun struct {
 	// everything a save would be held to; this layer compiles it under the
 	// tenant's catalogue like any revision.
 	Draft *workflow.Document
+	// Test marks the run as a trial: every pack request it makes carries
+	// X-KilasFlow-Execution-Test: true and expressions read $execution.test,
+	// so a host API can answer without touching live data.
+	Test bool
 
 	// retryOf is the plan of the execution being retried, whose choice of an
 	// earlier run to build on the retry keeps rather than resolving again.
@@ -66,6 +70,8 @@ type executionPlanModel struct {
 	// DraftDefinition is the canonical JSON of the draft the run executes.
 	// NULL for a run of a saved revision.
 	DraftDefinition []byte
+	// Test is the caller's mark that the run is a trial (FEAT-mh4e8g).
+	Test bool `gorm:"not null;default:false"`
 }
 
 func (executionPlanModel) TableName(namer schema.Namer) string {
@@ -82,6 +88,7 @@ func (plan *executionPlanModel) describe(record *execution.Record) {
 	record.DestinationMode = plan.DestinationMode
 	record.ReusedExecutionID = plan.ReuseExecutionID
 	record.Draft = len(plan.DraftDefinition) > 0
+	record.Test = plan.Test
 }
 
 // draftDocument decodes the draft the plan carries, or returns nil when the
@@ -122,10 +129,10 @@ func findExecutionPlan(tx *gorm.DB, tenantID, executionID string) (*executionPla
 // engine's question when the run starts, but which run was meant is decided
 // while the caller is looking at it.
 func newExecutionPlan(tx *gorm.DB, tenant TenantScope, executionID, workflowID string, ir workflow.IR, document workflow.Document, run ManualRun) (*executionPlanModel, error) {
-	if run.DestinationNodeID == "" && run.Draft == nil {
+	if run.DestinationNodeID == "" && run.Draft == nil && !run.Test {
 		return nil, nil
 	}
-	plan := &executionPlanModel{ExecutionID: executionID, TenantID: tenant.ID}
+	plan := &executionPlanModel{ExecutionID: executionID, TenantID: tenant.ID, Test: run.Test}
 	if run.Draft != nil {
 		definition, err := json.Marshal(document)
 		if err != nil {

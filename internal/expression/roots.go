@@ -329,6 +329,7 @@ func resolveRoot(name string, ctx Context) (any, error) {
 		return map[string]any{
 			"id":          ctx.Execution.ID,
 			"mode":        ctx.Execution.Mode,
+			"test":        ctx.Execution.Test,
 			"resumeUrl":   ctx.Execution.ResumeURL,
 			"approvalUrl": ctx.Execution.ApprovalURL,
 		}, nil

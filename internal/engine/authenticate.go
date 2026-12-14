@@ -273,6 +273,7 @@ func (request Request) ExpressionContext(item workflow.Item, input workflow.Node
 		Execution: expression.ExecutionContext{
 			ID:   request.Execution.ID,
 			Mode: request.Execution.Mode,
+			Test: request.Execution.Test,
 			// The resume links are minted before the graph runs so a workflow
 			// can send one out before it suspends. Dropping them here made
 			// `$execution.resumeUrl` and `$execution.approvalUrl` always empty,
