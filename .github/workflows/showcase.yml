@@ -84,13 +84,14 @@ jobs:
           out="$RUNNER_TEMP/showcase"
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898297+github-actions[bot]@users.noreply.github.com"
-          if git ls-remote --exit-code --heads origin showcase-screenshots >/dev/null; then
-            git clone --quiet --branch showcase-screenshots --single-branch \
-              "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$out"
-          else
+          remote="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          # Clone the branch when it exists, start it otherwise. Trying the
+          # clone is the check: an ls-remote probe answered "found" on the
+          # first run and the clone then failed with exit 128.
+          if ! git clone --quiet --branch showcase-screenshots --single-branch "$remote" "$out" 2>/dev/null; then
+            rm -rf "$out"
             git init --quiet -b showcase-screenshots "$out"
-            git -C "$out" remote add origin \
-              "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+            git -C "$out" remote add origin "$remote"
           fi
           find "$out" -maxdepth 1 -name '*.png' -delete
           cp e2e/showcase/output/*.png "$out"/ 2>/dev/null || echo "No screenshots were captured."
