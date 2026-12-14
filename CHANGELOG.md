@@ -122,6 +122,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- A CSV import is one transaction. Rows used to be written one by one after
+  validation, so a row refused while writing (a value another request had
+  just taken in a unique column, or the row ceiling) left the rows above it
+  in the table. Now the import answers 422 naming the file line and saying
+  that no rows were imported, and the row ceiling is checked for the whole
+  file before any row is written.
 - Repeated filter triples on `GET /datastores/{id}/rows` all apply. The
   server read `columnName`, `condition` and `value` as comma-separated, so a
   second repeat was silently dropped and a filter value holding a comma was

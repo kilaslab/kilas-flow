@@ -455,3 +455,30 @@ func TestImportUpsertOnAUniqueColumnUpdatesInsteadOfRepeating(t *testing.T) {
 		}
 	}
 }
+
+// A plain import is one transaction: when a row clashes with a row already
+// held, the rows above it in the file are not left behind, and the refusal
+// names the file line and says nothing was imported.
+func TestImportThatClashesPartWayWritesNothing(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	created := createDatastore(t, handler, "Contacts")
+	requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/columns",
+		map[string]any{"name": "email", "type": "string", "unique": true}, http.StatusOK)
+	if report := importCSV(t, handler, created.ID, "email\nheld@example.com\n", http.StatusOK); report.Inserted != 1 {
+		t.Fatalf("seed import = %+v, want 1 inserted", report)
+	}
+
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/datastores/"+created.ID+"/rows/import",
+		strings.NewReader("email\na@example.com\nb@example.com\nheld@example.com\n"))
+	request.Header.Set("Content-Type", "text/csv")
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	body := recorder.Body.String()
+	if recorder.Code != http.StatusUnprocessableEntity || !strings.Contains(body, "file line 4") ||
+		!strings.Contains(body, "no rows were imported") {
+		t.Fatalf("clashing import = %d %s, want 422 naming file line 4 and that nothing was imported", recorder.Code, body)
+	}
+	if count := rowCount(t, handler, created.ID); count != 1 {
+		t.Fatalf("rows after the refused import = %d, want only the 1 held before it", count)
+	}
+}

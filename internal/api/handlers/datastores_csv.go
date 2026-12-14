@@ -243,17 +243,24 @@ func (handler *Datastores) ImportRows(ctx context.Context, input *importDatastor
 	if input.UpsertOn != "" {
 		return handler.importByKey(ctx, tenant, input.ID, key, rows, skipped)
 	}
+	values := make([]map[string]any, len(rows))
 	for index, decoded := range rows {
-		if _, err := handler.store.Insert(ctx, tenant, input.ID, decoded.values); err != nil {
-			// Validation already passed, so only the row-count ceiling or a
-			// concurrent writer can land here. The import is partial, and the
-			// refusal says exactly how partial rather than reading as clean.
-			return nil, huma.Error422UnprocessableEntity(fmt.Sprintf(
-				"csv import stopped at file line %d: %s; %d of %d rows were imported before the failure",
-				decoded.line, err.Error(), index, len(rows)))
-		}
+		values[index] = decoded.values
 	}
-	return &importDatastoreRowsOutput{Body: CSVImportReport{Inserted: len(rows), Skipped: skipped, Failed: []CSVImportIssue{}}}, nil
+	// One transaction for the whole file: validation already passed, so only
+	// the row ceiling or a concurrent writer can refuse here, and either way
+	// nothing from the file is left behind.
+	inserted, err := handler.store.InsertAll(ctx, tenant, input.ID, values)
+	if err != nil {
+		var rowErr *datastore.BatchRowError
+		if errors.As(err, &rowErr) && rowErr.Index < len(rows) {
+			return nil, huma.Error422UnprocessableEntity(fmt.Sprintf(
+				"csv import refused at file line %d: %s; no rows were imported",
+				rows[rowErr.Index].line, rowErr.Err.Error()))
+		}
+		return nil, huma.Error422UnprocessableEntity(fmt.Sprintf("csv import refused: %s; no rows were imported", err.Error()))
+	}
+	return &importDatastoreRowsOutput{Body: CSVImportReport{Inserted: inserted, Skipped: skipped, Failed: []CSVImportIssue{}}}, nil
 }
 
 // importByKey writes each validated row as an upsert on the key column.

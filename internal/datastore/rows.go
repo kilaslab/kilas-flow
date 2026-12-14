@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 // This file is the row store (FEAT-nrfg6e): insert, get, list, update,
@@ -486,24 +488,7 @@ func (e *Engine) Insert(ctx context.Context, tenantID, dsID string, values map[s
 		return nil, err
 	}
 	dialect := e.dialect()
-	names := make([]string, 0, len(bound))
-	placeholders := make([]string, 0, len(bound))
-	args := make([]any, 0, len(bound))
-	for _, col := range cols {
-		value, ok := bound[col.Name]
-		if !ok {
-			continue
-		}
-		names = append(names, quoteIdent(dialect, col.Name))
-		placeholders = append(placeholders, "?")
-		args = append(args, value)
-	}
-	statement := "INSERT INTO " + quoteIdent(dialect, table)
-	if len(names) > 0 {
-		statement += " (" + strings.Join(names, ",") + ") VALUES (" + strings.Join(placeholders, ",") + ")"
-	} else {
-		statement += " DEFAULT VALUES"
-	}
+	statement, args := insertStatement(dialect, table, cols, bound)
 	// RETURNING carries the whole read projection, not just the id, and the
 	// row is scanned from that output: the readback must be the row this call
 	// wrote. The SQLite path used to follow the INSERT with a second checkout
@@ -526,6 +511,92 @@ func (e *Engine) Insert(ctx context.Context, tenantID, dsID string, values map[s
 		return nil, fmt.Errorf("datastore: insert row: the statement returned no row")
 	}
 	return rows[0], nil
+}
+
+// insertStatement builds the INSERT for one row of canonical values, in
+// column order, without a RETURNING clause.
+func insertStatement(dialect, table string, cols []ColumnDef, bound map[string]any) (string, []any) {
+	names := make([]string, 0, len(bound))
+	placeholders := make([]string, 0, len(bound))
+	args := make([]any, 0, len(bound))
+	for _, col := range cols {
+		value, ok := bound[col.Name]
+		if !ok {
+			continue
+		}
+		names = append(names, quoteIdent(dialect, col.Name))
+		placeholders = append(placeholders, "?")
+		args = append(args, value)
+	}
+	statement := "INSERT INTO " + quoteIdent(dialect, table)
+	if len(names) > 0 {
+		statement += " (" + strings.Join(names, ",") + ") VALUES (" + strings.Join(placeholders, ",") + ")"
+	} else {
+		statement += " DEFAULT VALUES"
+	}
+	return statement, args
+}
+
+// BatchRowError names which row of an InsertAll batch was refused. Nothing
+// from the batch was written when it is returned.
+type BatchRowError struct {
+	Index int
+	Err   error
+}
+
+func (e *BatchRowError) Error() string {
+	return fmt.Sprintf("row %d: %s", e.Index+1, e.Err.Error())
+}
+
+func (e *BatchRowError) Unwrap() error { return e.Err }
+
+// InsertAll writes every row in one transaction, so a batch lands whole or
+// not at all: a refused row (a unique clash, an oversized value, a type the
+// column cannot hold) rolls back the rows before it and comes back as a
+// BatchRowError naming its index. The row ceiling is checked for the whole
+// batch inside the same transaction, so a batch that would cross it is
+// refused before any row is written. It answers how many rows it wrote.
+func (e *Engine) InsertAll(ctx context.Context, tenantID, dsID string, rows []map[string]any) (int, error) {
+	_, cols, table, err := e.gatedLookup(ctx, tenantID, dsID)
+	if err != nil {
+		return 0, err
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	bound := make([]map[string]any, len(rows))
+	for index, values := range rows {
+		canonical, err := canonicalValues(cols, values)
+		if err != nil {
+			return 0, &BatchRowError{Index: index, Err: err}
+		}
+		if err := checkValueSizes(canonical, e.limits.MaxValueBytes); err != nil {
+			return 0, &BatchRowError{Index: index, Err: err}
+		}
+		bound[index] = canonical
+	}
+	limits, err := e.limitsFor(ctx, tenantID)
+	if err != nil {
+		return 0, err
+	}
+	dialect := e.dialect()
+	err = e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := e.checkRowRoom(tx, table, limits.MaxRowsPerDatastore, len(bound)); err != nil {
+			return err
+		}
+		for index, values := range bound {
+			statement, args := insertStatement(dialect, table, cols, values)
+			e.emit(statement)
+			if err := tx.Exec(statement, args...).Error; err != nil {
+				return &BatchRowError{Index: index, Err: e.uniqueViolation(fmt.Errorf("datastore: insert row: %w", err), dsID, table, cols)}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return len(bound), nil
 }
 
 // Get returns one row by id.

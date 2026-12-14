@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/kilaslab/kilas-flow/internal/tenantlimits"
+	"gorm.io/gorm"
 )
 
 // Limits bounds how much one tenant's datastores may hold. A datastore is a
@@ -180,6 +181,26 @@ func (e *Engine) checkRowLimit(ctx context.Context, table string, maximum int) e
 	}
 	if len(probe) > 0 {
 		return fmt.Errorf("datastore: table holds %d rows, at the maximum %d", maximum, maximum)
+	}
+	return nil
+}
+
+// checkRowRoom refuses a batch of count rows that would take the table past
+// maximum. It probes for the (maximum-count+1)-th row, so it stops at that
+// row rather than counting the table, and it runs on the caller's
+// transaction so the answer holds for the writes that follow it.
+func (e *Engine) checkRowRoom(tx *gorm.DB, table string, maximum, count int) error {
+	if count > maximum {
+		return fmt.Errorf("datastore: %d rows would take the table past the maximum %d", count, maximum)
+	}
+	statement := "SELECT 1 FROM " + quoteIdent(e.dialect(), table) + " LIMIT 1 OFFSET ?"
+	e.emit(statement)
+	var probe []int
+	if err := tx.Raw(statement, maximum-count).Scan(&probe).Error; err != nil {
+		return fmt.Errorf("datastore: probe row limit: %w", err)
+	}
+	if len(probe) > 0 {
+		return fmt.Errorf("datastore: %d more rows would take the table past the maximum %d", count, maximum)
 	}
 	return nil
 }
