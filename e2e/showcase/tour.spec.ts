@@ -142,7 +142,9 @@ test('05 executions list and one run', async ({ page, server, stub }) => {
 	await seedRun(server.baseURL, stub.url('/echo'));
 	await page.goto(`${server.baseURL}/executions`);
 	await expect(page.locator('[data-dashboard-shell]')).toBeVisible();
-	await expect(page.getByText(/Support triage/).first()).toBeVisible();
+	// The workflow filter's <option> carries the same name and is never
+	// "visible", so look for it in the runs table.
+	await expect(page.locator('table').getByText(/Support triage/).first()).toBeVisible();
 	await shoot(page, '05-executions');
 	await page.goto(`${server.baseURL}/executions/${executionId}`);
 	await expect(page.locator('[data-dashboard-shell]')).toBeVisible();
