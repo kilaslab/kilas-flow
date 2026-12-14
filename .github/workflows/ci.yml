@@ -12,6 +12,7 @@ name: CI
 #   image           the image still cross-builds for every published architecture
 #   docs            the documentation site builds and its internal links resolve
 #   docs-publish    that site to GitHub Pages (main only, and opt-in — see below)
+#   docs-deploy     deploys what docs-publish uploaded (its own job; see there)
 #
 # Every job runs Make targets rather than its own copy of the commands, so a
 # laptop and a runner check the same thing and cannot drift apart. Add a check
@@ -623,22 +624,13 @@ jobs:
     # than as a failure.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DOCS_PUBLISH == 'true'
 
-    # Widened here rather than at the top of the file, so that the six jobs which
-    # only read stay read-only. This is the only job that writes anything.
+    # Widened here rather than at the top of the file, so that the jobs which
+    # only read stay read-only. This job and docs-deploy below are the only
+    # ones that write anything.
     permissions:
       contents: read
       pages: write
       id-token: write
-
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-
-    # One deployment at a time, and never cancelled halfway: interrupting a
-    # deploy can leave the site partially replaced.
-    concurrency:
-      group: pages
-      cancel-in-progress: false
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -674,5 +666,32 @@ jobs:
         with:
           path: docs/dist
 
+  # The deployment is its own job, the layout GitHub's Pages starter uses.
+  # Deploying from the job that uploaded the site raced the artifact API:
+  # deploy-pages asked for the github-pages artifact three seconds after the
+  # upload finished and was told there was none, which turned main red twice on
+  # 14 Dec 2026 with nothing wrong in the site. A job boundary means the upload
+  # is settled before anything looks for it.
+  docs-deploy:
+    name: Deploy documentation
+    needs: docs-publish
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DOCS_PUBLISH == 'true'
+
+    permissions:
+      pages: write
+      id-token: write
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+
+    # One deployment at a time, and never cancelled halfway: interrupting a
+    # deploy can leave the site partially replaced.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+
+    steps:
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deploy
