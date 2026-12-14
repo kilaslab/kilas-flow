@@ -46,6 +46,8 @@ them.
 | `kilasflow_execution_queue_depth` | gauge | — | Executions waiting for a worker, across every tenant. Read from the database at scrape time; omitted from a scrape whose query failed rather than rendered as zero. |
 | `kilasflow_executions_running` | gauge | — | Executions **this process** is running right now. Per-process: sum across processes for a deployment total. |
 | `kilasflow_execution_worker_capacity` | gauge | — | The `execution.max_concurrent` worker pool size this process was started with. The denominator of the running gauge. |
+| `kilasflow_tenant_executions_queued` | gauge | `tenant` | Executions waiting for a worker, per tenant: the queue depth split by whose work it is. Read from the database at scrape time. Only rendered with the tenant label `on` or `top` (see below); a tenant with nothing queued has no sample. |
+| `kilasflow_tenant_executions_in_progress` | gauge | `tenant` | Top-level executions running or being cancelled, per tenant, **across every process** (read from the database, not this process's pool). This is the load `limits.maxConcurrentExecutions` caps and [fair claiming](/concepts/execution-model/) orders tenants by. Same rendering rules as the queued gauge. |
 
 Every series name starts with `kilasflow_`. New series and label values are
 added in minor releases; a scraper must ignore names it does not recognise.
@@ -65,6 +67,12 @@ series, every scrape. Three modes:
   the count is large: the output is bounded however many tenants the
   deployment serves, and the fold happens at scrape time, so the busy
   tenants keep their label as traffic shifts.
+
+The two `kilasflow_tenant_executions_*` gauges exist only for the tenant
+label: with it `off` they are left out of the scrape entirely, since the
+deployment-wide queue depth already says what they would. Under `top` the
+tenants outside the busiest N are summed into one `tenant="other"` sample, so
+the per-tenant samples still add up to the total.
 
 An unroutable webhook request is counted with an empty `tenant` value: it
 belongs to no tenant, and the series says so rather than guessing.
@@ -101,6 +109,15 @@ Claim latency — work waiting too long for a worker:
 ```promql
 # Half of claims wait longer than five seconds.
 histogram_quantile(0.5, sum by (le) (rate(kilasflow_execution_claim_seconds_bucket[10m]))) > 5
+```
+
+One tenant's backlog growing while it sits at its concurrency limit — the
+quota is doing its job, but the host may want to raise that tenant's plan
+(needs the tenant label `on` or `top`):
+
+```promql
+# A tenant has more than 100 runs waiting (pair with `for: 10m` in the rule).
+max by (tenant) (kilasflow_tenant_executions_queued) > 100
 ```
 
 ## Security posture

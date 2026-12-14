@@ -137,6 +137,80 @@ func TestAFailingGaugeCollectorIsOmitted(t *testing.T) {
 	}
 }
 
+// A per-tenant gauge follows the tenant label mode like every other tenant
+// series: one sample per tenant when on, nothing at all when off.
+func TestATenantGaugeFollowsTheTenantLabelMode(t *testing.T) {
+	collector := func(context.Context) (map[string]float64, error) {
+		return map[string]float64{"globex": 2, "acme": 5}, nil
+	}
+
+	on := NewRegistry(TenantLabelOn, 0)
+	if err := on.RegisterTenantGauge("kilasflow_test_queued", "Queued per tenant.", collector); err != nil {
+		t.Fatalf("RegisterTenantGauge() error = %v", err)
+	}
+	body := on.Render(context.Background())
+	want := "# TYPE kilasflow_test_queued gauge\n" +
+		`kilasflow_test_queued{tenant="acme"} 5` + "\n" +
+		`kilasflow_test_queued{tenant="globex"} 2` + "\n"
+	if !strings.Contains(body, want) {
+		t.Errorf("the on-mode exposition is missing the sorted per-tenant samples %q:\n%s", want, body)
+	}
+
+	off := NewRegistry(TenantLabelOff, 0)
+	if err := off.RegisterTenantGauge("kilasflow_test_queued", "Queued per tenant.", collector); err != nil {
+		t.Fatalf("RegisterTenantGauge(off) error = %v", err)
+	}
+	if body := off.Render(context.Background()); strings.Contains(body, "kilasflow_test_queued") {
+		t.Errorf("a per-tenant gauge rendered with the tenant label off:\n%s", body)
+	}
+}
+
+// Under the top-N fold the tenants outside the busiest N are summed into one
+// "other" sample, so the gauge stays bounded and still adds up.
+func TestATenantGaugeFoldsTheRestIntoOtherUnderTop(t *testing.T) {
+	registry := NewRegistry(TenantLabelTop, 1)
+	registry.ExecutionStarted("acme", "manual")
+	registry.ExecutionStarted("acme", "manual")
+	registry.ExecutionStarted("globex", "manual")
+	if err := registry.RegisterTenantGauge("kilasflow_test_queued", "Queued per tenant.", func(context.Context) (map[string]float64, error) {
+		return map[string]float64{"acme": 1, "globex": 4, "initech": 3}, nil
+	}); err != nil {
+		t.Fatalf("RegisterTenantGauge() error = %v", err)
+	}
+
+	body := registry.Render(context.Background())
+	for _, want := range []string{
+		`kilasflow_test_queued{tenant="acme"} 1`,
+		`kilasflow_test_queued{tenant="other"} 7`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the top-mode exposition is missing %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, `kilasflow_test_queued{tenant="globex"}`) {
+		t.Errorf("a tenant outside the top N kept its own sample:\n%s", body)
+	}
+}
+
+// A per-tenant gauge whose collector fails is left out, and its name is taken
+// for both kinds of gauge.
+func TestAFailingTenantGaugeIsOmittedAndItsNameIsTaken(t *testing.T) {
+	registry := NewRegistry(TenantLabelOn, 0)
+	if err := registry.RegisterTenantGauge("kilasflow_test_broken", "Broken.", func(context.Context) (map[string]float64, error) {
+		return nil, errors.New("the database is unreachable")
+	}); err != nil {
+		t.Fatalf("RegisterTenantGauge() error = %v", err)
+	}
+	if err := registry.RegisterGauge("kilasflow_test_broken", "Twice.", func(context.Context) (float64, error) {
+		return 0, nil
+	}); err == nil {
+		t.Error("RegisterGauge over a tenant gauge = nil error, want the duplicate named")
+	}
+	if body := registry.Render(context.Background()); strings.Contains(body, "kilasflow_test_broken") {
+		t.Errorf("the failing tenant gauge was rendered anyway:\n%s", body)
+	}
+}
+
 // The handler answers the text exposition format, and a listener without a
 // registry still answers — with the empty exposition, so a scraper sees a
 // dead endpoint rather than a connection refused.
