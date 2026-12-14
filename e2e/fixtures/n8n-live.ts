@@ -153,6 +153,7 @@ export const EDITOR_VALIDATED = [
 	'pack.telegramTool@1',
 	'kilasflow.vectorStoreTool@1',
 	'kilasflow.calculatorTool@1',
+	'kilasflow.thinkTool@1',
 	'kilasflow.workflowTool@1',
 	'kilasflow.outputParser@1',
 	'kilasflow.mcpClientTool@1',

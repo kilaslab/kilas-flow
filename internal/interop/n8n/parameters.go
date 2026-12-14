@@ -5767,6 +5767,27 @@ func toolCalculatorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}, nil
 }
 
+// toolThinkToKilas maps n8n's Think tool. Its only parameter is the
+// model-facing description; with none, the node's default (n8n's own wording)
+// applies, so nothing is written and the import stays faithful.
+func toolThinkToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters := map[string]any{
+		"toolName": nodes.NormalizeToolName(node.Name),
+	}
+	if description := node.Parameters["description"]; description != nil && description != "" {
+		parameters["toolDescription"] = fromN8NValue(description)
+	} else {
+		parameters["toolDescription"] = nodes.DefaultThinkToolDescription
+	}
+	return parameters, nil
+}
+
+func toolThinkToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	return map[string]any{
+		"description": toN8NValue(node.Parameters["toolDescription"]),
+	}, nil
+}
+
 // mcpClientToolToKilas maps n8n's MCP Client tool onto this server's.
 //
 // n8n names the endpoint `endpointUrl` at the versions that speak streamable

@@ -38,6 +38,7 @@ import ImageIcon from '@lucide/svelte/icons/image';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import Layers from '@lucide/svelte/icons/layers';
 import LayoutTemplate from '@lucide/svelte/icons/layout-template';
+import Lightbulb from '@lucide/svelte/icons/lightbulb';
 import Link from '@lucide/svelte/icons/link';
 import ListEnd from '@lucide/svelte/icons/list-end';
 import Mail from '@lucide/svelte/icons/mail';
@@ -154,6 +155,7 @@ const GLYPHS: Record<string, Component> = {
 	image: ImageIcon,
 	'key-round': KeyRound,
 	layers: Layers,
+	lightbulb: Lightbulb,
 	link: Link,
 	'list-end': ListEnd,
 	mail: Mail,

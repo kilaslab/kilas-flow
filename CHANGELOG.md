@@ -23,6 +23,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Think Tool (`kilasflow.thinkTool`): a scratchpad an AI Agent can write a
+  thought to before it answers. It obtains nothing and changes nothing; the
+  thought comes back to the model and stays in the run's tool log. n8n's
+  `toolThink` now imports onto it and exports back, with n8n's default
+  description when the workflow gives none.
 - React and Vue components for embedding. `sdk-react/` (`@kilaslab/flow-react`)
   and `sdk-vue/` (`@kilaslab/flow-vue`) wrap `mountWorkflowEditor` and
   `mountExecutions` as `<KilasFlowEditor>` and `<KilasFlowExecutions>`: mount

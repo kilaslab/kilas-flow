@@ -3422,6 +3422,8 @@ func (executor *AgentExecutor) toolFrom(ctx context.Context, ir workflow.IRNode,
 		return executor.workflowToolFrom(ctx, ir, descriptor, request)
 	case toolKindCalculator:
 		return executor.calculatorToolFrom(ir, descriptor, request)
+	case toolKindThink:
+		return executor.thinkToolFrom(ir, descriptor)
 	case toolKindDatastore:
 		return executor.datastoreToolFrom(ir, descriptor, request)
 	case toolKindVectorStore:
