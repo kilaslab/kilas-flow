@@ -53,7 +53,7 @@ func (store *GORMWorkflowStore) SaveDraftWithDiagnostics(ctx context.Context, te
 	if len(report) == 0 {
 		return workflow.StoredWorkflow{}, fmt.Errorf("an import report is required to save a draft with diagnostics")
 	}
-	return store.saveDraft(ctx, tenant, document, report)
+	return store.saveDraft(ctx, tenant, document, draftExtras{diagnostics: report})
 }
 
 // WorkflowDiagnostics reads the import report stored with one revision.

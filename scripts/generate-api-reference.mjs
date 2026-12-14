@@ -64,7 +64,7 @@ const tmpSpecPath = join(repoDir, '.tmp', 'api-reference-openapi.json');
 // presents them. Every operation in the live document must appear in exactly
 // one group; an unmapped operation id fails the run.
 const groups = [
-	{ slug: 'workflows', title: 'Workflows', blurb: 'Create, read, update, run, activate, and version workflows.', operations: ['create-workflow', 'validate-workflow-document', 'list-workflows', 'get-workflow', 'list-workflow-webhooks', 'get-workflow-contract', 'update-workflow', 'delete-workflow', 'run-workflow', 'run-workflow-draft', 'duplicate-workflow', 'activate-workflow', 'deactivate-workflow', 'list-workflow-versions', 'get-workflow-version', 'publish-workflow-version', 'restore-workflow-version', 'list-workflow-publish-events', 'workflow-diagnostics'] },
+	{ slug: 'workflows', title: 'Workflows', blurb: 'Create, read, update, run, activate, and version workflows.', operations: ['create-workflow', 'validate-workflow-document', 'list-workflows', 'get-workflow', 'list-workflow-webhooks', 'get-workflow-contract', 'update-workflow', 'set-workflow-metadata', 'delete-workflow', 'run-workflow', 'run-workflow-draft', 'duplicate-workflow', 'activate-workflow', 'deactivate-workflow', 'list-workflow-versions', 'get-workflow-version', 'publish-workflow-version', 'restore-workflow-version', 'list-workflow-publish-events', 'workflow-diagnostics'] },
 	{ slug: 'executions', title: 'Executions', blurb: 'List, inspect, cancel, retry, delete, and follow executions on the event stream.', operations: ['list-executions', 'get-execution', 'get-execution-document', 'cancel-execution', 'retry-execution', 'delete-execution', 'eval-expression', 'stream-execution-events'] },
 	{ slug: 'credentials', title: 'Credentials', blurb: 'Credential types and stored credentials. Reads never return values.', operations: ['list-credential-types', 'test-credential-payload', 'list-credentials', 'create-credential', 'get-credential', 'update-credential', 'delete-credential', 'test-credential', 'start-credential-oauth'] },
 	{ slug: 'auth', title: 'Authentication and keys', blurb: 'Sessions, API keys, and stream tickets.', operations: ['login', 'logout', 'get-me', 'list-api-keys', 'create-api-key', 'revoke-api-key', 'create-stream-ticket'] },
@@ -143,6 +143,10 @@ const samples = {
 	'update-workflow': {
 		sdk: ['const workflow = await client.updateWorkflow(workflowId, document);'],
 		go: ['payload, _ := json.Marshal(document)', 'req, _ := http.NewRequest(http.MethodPut, baseURL+"/api/v1/workflows/"+url.PathEscape(workflowId), bytes.NewReader(payload))', 'req.Header.Set("Content-Type", "application/json")', 'resp, err := http.DefaultClient.Do(req)']
+	},
+	'set-workflow-metadata': {
+		sdk: ["const workflow = await client.setWorkflowMetadata(workflowId, { externalRef: 'rule-7', folder: 'sales' });"],
+		go: ['payload, _ := json.Marshal(map[string]any{"metadata": map[string]string{"externalRef": "rule-7", "folder": "sales"}})', 'req, _ := http.NewRequest(http.MethodPut, baseURL+"/api/v1/workflows/"+url.PathEscape(workflowId)+"/metadata", bytes.NewReader(payload))', 'req.Header.Set("Content-Type", "application/json")', 'resp, err := http.DefaultClient.Do(req)']
 	},
 	'run-workflow': {
 		sdk: ['const { id: executionId } = await client.runWorkflow(workflowId, input);'],
@@ -468,6 +472,11 @@ const embedNotes = [
 		allow: false,
 		operations: ['import-workflow', 'duplicate-workflow', 'create-workflow'],
 		text: 'Creating a workflow is outside a session’s single-workflow authority.'
+	},
+	{
+		allow: false,
+		operations: ['set-workflow-metadata'],
+		text: 'Host metadata belongs to the host, which may route its own traffic by it, so no scope lets a session set it, and a session does not see it on the workflows it reads. The host sets it with its own key.'
 	},
 	{
 		allow: false,

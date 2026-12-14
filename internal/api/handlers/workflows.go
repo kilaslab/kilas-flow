@@ -95,6 +95,7 @@ type WorkflowResource struct {
 	Active        bool                     `json:"active"`
 	LatestVersion WorkflowVersionResource  `json:"latestVersion"`
 	ActiveVersion *WorkflowVersionResource `json:"activeVersion,omitempty"`
+	Metadata      map[string]string        `json:"metadata,omitempty" doc:"The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session."`
 	CreatedAt     time.Time                `json:"createdAt"`
 	UpdatedAt     time.Time                `json:"updatedAt"`
 }
@@ -109,6 +110,9 @@ type WorkflowSummary struct {
 	// Tags is always an array, empty when the workflow has none, so a client
 	// never has to tell an absent field from a null one.
 	Tags []string `json:"tags" nullable:"false" doc:"The latest revision's tags, in the order they were written; empty when it has none"`
+	// Metadata is the host's map; the list is never served to an embed
+	// session, so nothing here is redacted.
+	Metadata map[string]string `json:"metadata,omitempty" doc:"The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none."`
 }
 
 // ExecutionRequestResource reports the durable request created by a manual
@@ -141,10 +145,10 @@ type WorkflowValidationIssue struct {
 	ConnectionID string             `json:"connectionId,omitempty"`
 }
 
-// workflowDocumentInput is the editable, canonical document body. Its
+// WorkflowDocumentInput is the editable, canonical document body. Its
 // identity is deliberately absent: POST assigns it and PUT takes it from the
 // path, so a request can never choose a workflow ID or contradict its URL.
-type workflowDocumentInput struct {
+type WorkflowDocumentInput struct {
 	SchemaVersion int                        `json:"schemaVersion"`
 	Name          string                     `json:"name"`
 	Nodes         []workflow.Node            `json:"nodes"`
@@ -155,7 +159,7 @@ type workflowDocumentInput struct {
 	BaseVersionID string                     `json:"baseVersionId,omitempty" doc:"Latest version ID the editor saved from; a save from a stale revision is refused with 409"`
 }
 
-func (input workflowDocumentInput) document(id string) workflow.Document {
+func (input WorkflowDocumentInput) document(id string) workflow.Document {
 	return workflow.Document{
 		ID:            id,
 		SchemaVersion: input.SchemaVersion,
@@ -177,7 +181,7 @@ type createWorkflowInput struct {
 	// used, so it is read at the only boundary that has the request and stored
 	// on the revision the call creates.
 	SkillsUsed string `header:"X-KilasFlow-Skills-Used" doc:"Comma-separated names of the skills an agent used to make this call, recorded on the revision it creates"`
-	Body       workflowDocumentInput
+	Body       workflowCreateInput
 }
 
 type workflowPathInput struct {
@@ -275,7 +279,7 @@ type updateWorkflowInput struct {
 	// SkillsUsed is what the caller reported using to make this write. It is
 	// recorded on the revision it creates.
 	SkillsUsed string `header:"X-KilasFlow-Skills-Used" doc:"Comma-separated names of the skills an agent used to make this call, recorded on the revision it creates"`
-	Body       workflowDocumentInput
+	Body       WorkflowDocumentInput
 }
 
 type runWorkflowInput struct {
@@ -308,7 +312,7 @@ type runWorkflowInput struct {
 type runWorkflowDraftInput struct {
 	ID   string `path:"id" minLength:"1" doc:"Workflow identifier"`
 	Body struct {
-		Document          workflowDocumentInput `json:"document" doc:"The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored."`
+		Document          WorkflowDocumentInput `json:"document" doc:"The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored."`
 		Input             json.RawMessage       `json:"input,omitempty" doc:"Optional manual-run input JSON"`
 		TriggerNodeID     string                `json:"triggerNodeId,omitempty" doc:"Trigger node this manual run starts from. Omit to run every trigger."`
 		DestinationNodeID string                `json:"destinationNodeId,omitempty" doc:"Run only up to this node, as in the run of a saved revision."`
@@ -333,6 +337,9 @@ type listWorkflowsInput struct {
 	Limit  int    `query:"limit" minimum:"1" maximum:"500" doc:"Maximum workflows to return (default 100)"`
 	Cursor string `query:"cursor" doc:"Opaque cursor from the previous page's X-Next-Cursor header"`
 	Tag    string `query:"tag" maxLength:"255" doc:"Keep only workflows whose latest revision carries this tag; case is ignored"`
+	// Metadata is repeated rather than comma-separated: a value may contain
+	// a comma, and an exploded parameter never needs one escaped.
+	Metadata []string `query:"metadata,explode" maxItems:"32" doc:"Keep only workflows whose host metadata matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included."`
 }
 
 type workflowListOutput struct {
@@ -512,11 +519,11 @@ func (handler *Workflows) Register(api huma.API) {
 	handler.registerContract(api)
 	huma.Register(api, huma.Operation{
 		OperationID: "create-workflow", Method: http.MethodPost, Path: "/workflows", DefaultStatus: http.StatusCreated,
-		Summary: "Create a workflow draft", Description: "Creates revision 1 of a canonical workflow document.", Tags: []string{"Workflows"},
+		Summary: "Create a workflow draft", Description: "Creates revision 1 of a canonical workflow document. Body.metadata optionally sets the workflow's host metadata in the same request; an embed session and an agent token may not set it.", Tags: []string{"Workflows"},
 	}, handler.Create)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workflows", Method: http.MethodGet, Path: "/workflows",
-		Summary: "List workflows", Description: "Returns one page of workflow summaries, newest first. The next page's cursor is in the X-Next-Cursor response header, empty on the last page.", Tags: []string{"Workflows"},
+		Summary: "List workflows", Description: "Returns one page of workflow summaries, newest first. The next page's cursor is in the X-Next-Cursor response header, empty on the last page. ?tag= and ?metadata= narrow the list; every filter given must match.", Tags: []string{"Workflows"},
 	}, handler.List)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workflow", Method: http.MethodGet, Path: "/workflows/{id}",
@@ -585,9 +592,19 @@ func (handler *Workflows) Register(api huma.API) {
 		Tags: []string{"Workflows"},
 	}, handler.ValidateDocument)
 	huma.Register(api, huma.Operation{
+		OperationID: "set-workflow-metadata", Method: http.MethodPut, Path: "/workflows/{id}/metadata",
+		Summary: "Set a workflow's host metadata",
+		Description: "Replaces the workflow's host metadata — the host's own key/value labels, such as an external reference, " +
+			"a folder or a flag — with the map in the body, and answers the workflow. Keys the body leaves out are removed; " +
+			"an empty object clears it. No revision is appended and updatedAt is unchanged: metadata is the host's, not part " +
+			"of the workflow document. Only the tenant's own key or the dashboard may set it; an embed session and an agent " +
+			"token are refused with 403. " + metadataDoc,
+		Tags: []string{"Workflows"},
+	}, handler.SetMetadata)
+	huma.Register(api, huma.Operation{
 		OperationID: "duplicate-workflow", Method: http.MethodPost, Path: "/workflows/{id}/duplicate", DefaultStatus: http.StatusCreated,
 		Summary: "Duplicate a workflow",
-		Description: "Copies a workflow's latest revision into a new workflow of the same tenant, named after the source " +
+		Description: "Copies a workflow's latest revision, and its host metadata, into a new workflow of the same tenant, named after the source " +
 			"with (copy) after it unless the request names one.",
 		Tags: []string{"Workflows"},
 	}, handler.Duplicate)
@@ -599,6 +616,15 @@ func (handler *Workflows) Create(ctx context.Context, input *createWorkflowInput
 		return nil, err
 	}
 	document := input.Body.document("")
+	metadata := input.Body.Metadata
+	// Host metadata is the host's to set: a scoped key that may create a
+	// workflow still may not label it. Refused before the document is looked
+	// at, since no document change would make the request acceptable.
+	if len(metadata) > 0 {
+		if err := hostMetadataAuthorityProblem(ctx); err != nil {
+			return nil, err
+		}
+	}
 	// An embed session cannot reach this route, but a scoped key that may
 	// write can, and a new workflow is as good a place to aim a credential as
 	// an existing one.
@@ -608,14 +634,35 @@ func (handler *Workflows) Create(ctx context.Context, input *createWorkflowInput
 	if err := workflow.ValidateDraftWithServerID(document); err != nil {
 		return nil, draftProblem(err)
 	}
-	stored, err := handler.workflows.SaveDraft(audited(ctx, input.SkillsUsed), handler.tenant(ctx), document)
+	if err := workflow.ValidateMetadata(metadata); err != nil {
+		return nil, metadataProblem(ctx, err, "body.metadata")
+	}
+	stored, err := handler.saveNew(audited(ctx, input.SkillsUsed), handler.tenant(ctx), document, metadata)
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
 	return &createdWorkflowOutput{
-		Status: http.StatusCreated, Location: "/api/v1/workflows/" + stored.ID, Body: workflowResource(stored),
+		Status: http.StatusCreated, Location: "/api/v1/workflows/" + stored.ID, Body: workflowResource(ctx, stored),
 	}, nil
 }
+
+// saveNew stores a new workflow's first revision, with its host metadata when
+// it has any. A workflow with none goes through the plain save, so a store
+// without metadata support still creates every unlabelled workflow.
+func (handler *Workflows) saveNew(ctx context.Context, tenant repository.TenantScope, document workflow.Document, metadata map[string]string) (workflow.StoredWorkflow, error) {
+	if len(metadata) == 0 {
+		return handler.workflows.SaveDraft(ctx, tenant, document)
+	}
+	store, ok := handler.workflows.(repository.WorkflowMetadataStore)
+	if !ok {
+		return workflow.StoredWorkflow{}, errNoMetadataStore
+	}
+	return store.SaveDraftWithMetadata(ctx, tenant, document, metadata)
+}
+
+// errNoMetadataStore marks a metadata write to a store that cannot hold it;
+// problem answers it with 503 rather than dropping the map.
+var errNoMetadataStore = errors.New("workflow storage cannot hold host metadata")
 
 // List returns one page of tenant-scoped workflow summaries.
 //
@@ -626,8 +673,12 @@ func (handler *Workflows) List(ctx context.Context, input *listWorkflowsInput) (
 	if err := handler.available(false); err != nil {
 		return nil, err
 	}
+	matches, err := metadataMatches(input.Metadata)
+	if err != nil {
+		return nil, err
+	}
 	page, err := handler.workflows.ListSummaries(ctx, handler.tenant(ctx), repository.WorkflowFilter{
-		Limit: input.Limit, Cursor: input.Cursor, Tag: input.Tag,
+		Limit: input.Limit, Cursor: input.Cursor, Tag: input.Tag, Metadata: matches,
 	})
 	// A cursor the client did not receive from this API is a bad request, not a
 	// server fault, so it must not be reported as a 500.
@@ -641,7 +692,7 @@ func (handler *Workflows) List(ctx context.Context, input *listWorkflowsInput) (
 	for _, item := range page.Workflows {
 		items = append(items, WorkflowSummary{
 			ID: item.ID, Name: item.Name, Active: item.Active, LatestRevision: item.LatestRevision, UpdatedAt: item.UpdatedAt,
-			Tags: tagsOrEmpty(item.Tags),
+			Tags: tagsOrEmpty(item.Tags), Metadata: item.Metadata,
 		})
 	}
 	return &workflowListOutput{Body: items, NextCursor: page.NextCursor}, nil
@@ -664,7 +715,7 @@ func (handler *Workflows) Get(ctx context.Context, input *workflowPathInput) (*w
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	return &workflowOutput{Body: workflowResource(stored)}, nil
+	return &workflowOutput{Body: workflowResource(ctx, stored)}, nil
 }
 
 type workflowWebhookListOutput struct {
@@ -767,7 +818,7 @@ func (handler *Workflows) PublishVersion(ctx context.Context, input *publishVers
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	return &workflowOutput{Body: workflowResource(stored)}, nil
+	return &workflowOutput{Body: workflowResource(ctx, stored)}, nil
 }
 
 // RestoreVersion appends a new revision carrying an older snapshot's document.
@@ -782,7 +833,7 @@ func (handler *Workflows) RestoreVersion(ctx context.Context, input *publishVers
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	return &workflowOutput{Body: workflowResource(stored)}, nil
+	return &workflowOutput{Body: workflowResource(ctx, stored)}, nil
 }
 
 // ListPublishEvents returns a workflow's publish audit trail.
@@ -841,7 +892,7 @@ func (handler *Workflows) Update(ctx context.Context, input *updateWorkflowInput
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	return &workflowOutput{Body: workflowResource(saved)}, nil
+	return &workflowOutput{Body: workflowResource(ctx, saved)}, nil
 }
 
 // baseVersion prefers the header form; the body field covers generated clients
@@ -934,7 +985,7 @@ func (handler *Workflows) Activate(ctx context.Context, input *workflowPathInput
 	// to do — paste a URL into someone else's console — and an activation that
 	// only said "active" would leave a trigger that receives nothing looking
 	// exactly like one that is listening.
-	return &activationOutput{Body: activationResource(stored, notices)}, nil
+	return &activationOutput{Body: activationResource(ctx, stored, notices)}, nil
 }
 
 // ActivationResource is a workflow plus anything activation could not do for
@@ -956,8 +1007,8 @@ type activationOutput struct {
 	Body ActivationResource
 }
 
-func activationResource(stored workflow.StoredWorkflow, notices []webhook.Notice) ActivationResource {
-	resource := ActivationResource{WorkflowResource: workflowResource(stored), Notices: []ActivationNotice{}}
+func activationResource(ctx context.Context, stored workflow.StoredWorkflow, notices []webhook.Notice) ActivationResource {
+	resource := ActivationResource{WorkflowResource: workflowResource(ctx, stored), Notices: []ActivationNotice{}}
 	for _, notice := range notices {
 		resource.Notices = append(resource.Notices, ActivationNotice{
 			NodeID: notice.NodeID, NodeType: notice.NodeType, Message: notice.Message,
@@ -981,7 +1032,7 @@ func (handler *Workflows) Deactivate(ctx context.Context, input *workflowPathInp
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	return &workflowOutput{Body: workflowResource(stored)}, nil
+	return &workflowOutput{Body: workflowResource(ctx, stored)}, nil
 }
 
 // lifecycleIDs maps a trigger node type to the lifecycle hook it declares, read
@@ -1219,6 +1270,15 @@ func (handler *Workflows) problem(ctx context.Context, err error) error {
 	if errors.As(err, &validation) {
 		return compileProblem(validation)
 	}
+	// The store checks a metadata map again before writing it; the handler
+	// checked it first, so this is reached only by a caller that skipped it.
+	var metadata *workflow.MetadataError
+	if errors.As(err, &metadata) {
+		return metadataProblem(ctx, err, "body.metadata")
+	}
+	if errors.Is(err, errNoMetadataStore) {
+		return huma.Error503ServiceUnavailable(errNoMetadataStore.Error())
+	}
 	// A Schedule Trigger whose cron never fires is a document the caller wrote,
 	// not a server fault: syncSchedules discovers it mid-activation, inside the
 	// same transaction that would otherwise just pin the new revision, but the
@@ -1276,10 +1336,13 @@ func compileProblem(validation *workflow.ValidationErrors) error {
 	return problem
 }
 
-func workflowResource(stored workflow.StoredWorkflow) WorkflowResource {
+// workflowResource renders a stored workflow for the caller in ctx. The caller
+// matters for one field: an embed session is never shown host metadata.
+func workflowResource(ctx context.Context, stored workflow.StoredWorkflow) WorkflowResource {
 	resource := WorkflowResource{
 		ID: stored.ID, Name: stored.Name, Active: stored.Active,
 		LatestVersion: workflowVersionResource(stored.LatestVersion), CreatedAt: stored.CreatedAt, UpdatedAt: stored.UpdatedAt,
+		Metadata: visibleMetadata(ctx, stored.Metadata),
 	}
 	if stored.ActiveVersion != nil {
 		version := workflowVersionResource(*stored.ActiveVersion)

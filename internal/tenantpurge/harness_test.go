@@ -476,9 +476,11 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 		env.t.Fatalf("Create(gmail credential %s) error = %v", id, err)
 	}
 	document := seedDocument(id, "wf_"+id, "Purge source", gmail.ID)
-	stored, err := env.workflows.SaveDraft(ctx, tenant, document)
+	// Host metadata, so every tenant owns a workflow_metadata row the purge
+	// must remove.
+	stored, err := env.workflows.SaveDraftWithMetadata(ctx, tenant, document, map[string]string{"folder": "purge-" + id})
 	if err != nil {
-		env.t.Fatalf("SaveDraft(%s) error = %v", id, err)
+		env.t.Fatalf("SaveDraftWithMetadata(%s) error = %v", id, err)
 	}
 	seed.workflowID = stored.ID
 	if _, err := env.workflows.Activate(ctx, tenant, stored.ID, seedNodeCatalog()); err != nil {

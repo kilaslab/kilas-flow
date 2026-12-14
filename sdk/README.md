@@ -43,7 +43,7 @@ const session = await kilasflow.createEmbedSession({
 
 ## Operation surface
 
-One thin, typed method per API operation — all 97 under `/api/v1` that a
+One thin, typed method per API operation — all 98 under `/api/v1` that a
 backend can drive (the one exception is below), grouped here the way the
 [API contract](https://github.com/kilaslab/kilas-flow/blob/main/docs/src/content/docs/reference/api-contract.md)
 groups them. Every method takes an `AbortSignal` last, resolves `Promise<void>`
@@ -53,7 +53,7 @@ the three writes that can be retried safely, which take an
 
 | Group | Methods |
 | --- | --- |
-| Workflows | `listWorkflows`, `getWorkflow`, `listWorkflowWebhooks`, `getWorkflowContract`, `createWorkflow`, `updateWorkflow`, `deleteWorkflow`, `runWorkflow`, `runWorkflowDraft`, `activateWorkflow`, `deactivateWorkflow`, `listWorkflowVersions`, `getWorkflowVersion`, `publishWorkflowVersion`, `restoreWorkflowVersion`, `listWorkflowPublishEvents`, `getWorkflowDiagnostics`, `validateWorkflowDocument`, `duplicateWorkflow` |
+| Workflows | `listWorkflows`, `getWorkflow`, `listWorkflowWebhooks`, `getWorkflowContract`, `createWorkflow`, `updateWorkflow`, `setWorkflowMetadata`, `deleteWorkflow`, `runWorkflow`, `runWorkflowDraft`, `activateWorkflow`, `deactivateWorkflow`, `listWorkflowVersions`, `getWorkflowVersion`, `publishWorkflowVersion`, `restoreWorkflowVersion`, `listWorkflowPublishEvents`, `getWorkflowDiagnostics`, `validateWorkflowDocument`, `duplicateWorkflow` |
 | Executions | `listExecutions`, `getExecution`, `getExecutionDocument`, `cancelExecution`, `retryExecution`, `deleteExecution`, `evalExpression`, `executionEventsUrl`, `iterateExecutions` |
 | Credentials | `listCredentialTypes`, `listCredentials`, `createCredential`, `getCredential`, `updateCredential`, `deleteCredential`, `testCredential`, `testCredentialPayload` |
 | Auth and keys | `login`, `logout`, `getMe`, `listApiKeys`, `createApiKey`, `revokeApiKey`, `createStreamTicket` |
@@ -88,6 +88,13 @@ record; the Connect step happens in the dashboard.
 save: it answers the converted nodes, connections and the import report for n8n
 JSON a customer pasted, so a host can show what it would become before it calls
 `createWorkflow` or `updateWorkflow`.
+
+`setWorkflowMetadata` replaces a workflow's host metadata — the host's own
+key/value labels, such as an external reference or a folder — which
+`createWorkflow` also takes as `metadata`. Only the tenant's own key may set
+it; an embed session or an agent token gets 403. `listWorkflows({ metadata: {
+folder: 'sales' } })` filters by it (a value of `true` matches any value), and
+`publishEvent` answers each matched or filtered workflow with its metadata.
 
 Two operations stream rather than answer JSON, so they are URL builders
 instead of request methods: `executionEventsUrl` for the live SSE stream

@@ -67,6 +67,7 @@ Every other operation is refused to every embed scope, with the sentence below. 
 | --- | --- |
 | [`POST /api/v1/workflows`](/reference/api/workflows/) | 403 “This embed session cannot list workflows.” |
 | [`GET /api/v1/workflows`](/reference/api/workflows/) | 403 “This embed session cannot list workflows.” |
+| [`PUT /api/v1/workflows/{id}/metadata`](/reference/api/workflows/) | 403 “This embed session cannot set host metadata.” |
 | [`DELETE /api/v1/workflows/{id}`](/reference/api/workflows/) | 403 “This embed session cannot delete a workflow.” |
 | [`POST /api/v1/workflows/{id}/run-draft`](/reference/api/workflows/) | 403 “This embed session cannot run workflows.”; 403 “This embed session is read-only.” |
 | [`POST /api/v1/workflows/{id}/duplicate`](/reference/api/workflows/) | 403 “This embed session cannot duplicate workflows.” |

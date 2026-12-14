@@ -24,6 +24,9 @@ func TestEmbedSentencesAreUnchangedByTheSharedTable(t *testing.T) {
 		{http.MethodGet, "/api/v1/workflows/wf_2", "This embed session is scoped to a different workflow."},
 		{http.MethodPost, "/api/v1/workflows/wf_1/activate", "This embed session cannot change activation."},
 		{http.MethodPost, "/api/v1/workflows/wf_1/deactivate", "This embed session cannot change activation."},
+		// Host metadata belongs to the host (FEAT-7t0xks), whatever the
+		// session was minted with.
+		{http.MethodPut, "/api/v1/workflows/wf_1/metadata", "This embed session cannot set host metadata."},
 		// Publishing was a write until it had a scope of its own; the sentence
 		// names that scope, so a host reads what it would have to grant.
 		{http.MethodPost, "/api/v1/workflows/wf_1/versions/ver_1/publish", "This embed session cannot publish a revision without the workflow:publish scope."},

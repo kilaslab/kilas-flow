@@ -63,12 +63,17 @@ func (handler *Workflows) Duplicate(ctx context.Context, input *duplicateWorkflo
 		return nil, draftProblem(err)
 	}
 
-	saved, err := handler.workflows.SaveDraft(audited(ctx, input.SkillsUsed), tenant, document)
+	// The copy keeps the source's host metadata: a duplicate is the same
+	// workflow under a new identity, and a copy that dropped its folder would
+	// land outside the place the host keeps it. Copying is not setting — the
+	// values are ones the host already chose — so a caller that may not set
+	// metadata may still duplicate (scope.go decides who may duplicate at all).
+	saved, err := handler.saveNew(audited(ctx, input.SkillsUsed), tenant, document, source.Metadata)
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
 	return &createdWorkflowOutput{
-		Status: http.StatusCreated, Location: "/api/v1/workflows/" + saved.ID, Body: workflowResource(saved),
+		Status: http.StatusCreated, Location: "/api/v1/workflows/" + saved.ID, Body: workflowResource(ctx, saved),
 	}, nil
 }
 

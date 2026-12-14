@@ -527,6 +527,53 @@ in directly with the same catalogue. The trigger item is the event document
 — `{type, payload, occurredAt, eventId}` — so a workflow branches on
 `{{ $json.type }}` and reads `{{ $json.payload }}`.
 
+### Host metadata: your own labels on a workflow
+
+A host usually needs to tie a workflow back to something of its own — the
+rule in its product that the workflow implements, the folder a customer filed
+it in, a flag such as "this workflow takes over the reply". Keep that on the
+workflow as **host metadata**, a string-to-string map that KilasFlow stores
+and hands back but never interprets:
+
+```js
+const workflow = await tenantClient.createWorkflow({
+  ...document,
+  metadata: { externalRef: rule.id, folder: 'sales', 'acme:takesOverReply': 'true' }
+});
+
+await tenantClient.setWorkflowMetadata(workflow.id, { externalRef: rule.id, folder: 'archive' });
+
+const sales = await tenantClient.listWorkflows({ metadata: { folder: 'sales' } });
+const takeovers = await tenantClient.listWorkflows({ metadata: { 'acme:takesOverReply': true } });
+```
+
+- **Where it is set.** In the create body, or with `PUT
+  /workflows/{id}/metadata` (`setWorkflowMetadata`), which replaces the whole
+  map; `{}` clears it. Only the tenant's own key, or the dashboard, may set
+  it. An embed session and a scoped key (an agent token) are refused with
+  `403`, on that route and on a create body that carries `metadata`: the
+  host may route its own traffic by these labels, and a credential handed to
+  a customer's browser or to an agent must not be able to re-route it.
+- **Who sees it.** Every workflow read and list row with the tenant's key or
+  a scoped key carries `metadata`. An embed session never sees it: the map is
+  the host's, and the session is its customer's.
+- **Not part of the document.** A save neither carries nor changes it,
+  setting it appends no revision, and restoring an old revision does not roll
+  it back. Duplicating a workflow copies it; importing and exporting n8n JSON
+  do not carry it.
+- **Filtering.** `GET /workflows?metadata=key=value` keeps the workflows whose
+  key holds exactly that value, and `?metadata=key` the ones that have the key
+  at all. Repeat the parameter to require several; all must match. Keys and
+  values compare exactly, case included.
+- **Events.** Each entry of a `publishEvent` answer — matched or filtered —
+  carries that workflow's `metadata`, so a host acts on its own labels
+  without a second lookup.
+- **Limits.** At most 32 keys; each key 1 to 64 characters from `A-Z a-z 0-9
+  _ . : -`; each value at most 512 bytes; at most 8 KiB as JSON. A breach is
+  a `422` whose `errors[].location` names the key, such as
+  `body.metadata.folder`. Prefix your own keys (`acme:…`) if more than one
+  system writes them.
+
 ## What runs where
 
 Backend calls carry the tenant key; browser calls carry the embed token.
@@ -537,6 +584,7 @@ until somebody deliberately permits it.
 | Call | Credential | Notes |
 | --- | --- | --- |
 | Create / update workflow | API key | Provisioning is a backend action |
+| Set host metadata | API key | Refused to embed sessions and scoped keys; an embed session does not see it either |
 | Store / manage credentials | API key | Values are never returned to a picker beyond names |
 | Activate / deactivate | API key, or embed token | An embed token needs `workflow:activate`, minted on purpose; no other scope grants it |
 | Publish a revision | API key, or embed token | An embed token needs `workflow:publish`; `workflow:write` alone is refused |

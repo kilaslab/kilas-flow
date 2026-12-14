@@ -689,6 +689,13 @@
           "latestVersion": {
             "$ref": "#/components/schemas/WorkflowVersionResource"
           },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session.",
+            "type": "object"
+          },
           "name": {
             "type": "string"
           },
@@ -4724,6 +4731,13 @@
             "description": "The execution a duplicate was collapsed with, when it is known.",
             "type": "string"
           },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none.",
+            "type": "object"
+          },
           "reason": {
             "enum": [
               "duplicate",
@@ -4786,6 +4800,13 @@
           "executionId": {
             "description": "The queued execution, followable on the event stream.",
             "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none.",
+            "type": "object"
           },
           "workflowId": {
             "description": "The workflow that queued an execution.",
@@ -5317,6 +5338,31 @@
         },
         "required": [
           "password"
+        ],
+        "type": "object"
+      },
+      "SetWorkflowMetadataInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/SetWorkflowMetadataInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The workflow's whole host metadata after this request: keys absent here are removed, and an empty object clears it.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "metadata"
         ],
         "type": "object"
       },
@@ -6316,6 +6362,92 @@
         ],
         "type": "object"
       },
+      "WorkflowCreateInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/WorkflowCreateInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "baseVersionId": {
+            "description": "Latest version ID the editor saved from; a save from a stale revision is refused with 409",
+            "type": "string"
+          },
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/Connection"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Host metadata the new workflow starts with. Absent or empty means none. Set it in the same request rather than afterwards so the workflow never exists unlabelled. Same rules as PUT /workflows/{id}/metadata.",
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/Node"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "pinData": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/Item"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "description": "Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them",
+            "type": "object"
+          },
+          "schemaVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "settings": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "tags": {
+            "description": "Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag=",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "name",
+          "nodes",
+          "connections",
+          "settings"
+        ],
+        "type": "object"
+      },
       "WorkflowDiagnosticsResource": {
         "additionalProperties": false,
         "properties": {
@@ -6529,6 +6661,13 @@
           "latestVersion": {
             "$ref": "#/components/schemas/WorkflowVersionResource"
           },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session.",
+            "type": "object"
+          },
           "name": {
             "type": "string"
           },
@@ -6603,6 +6742,13 @@
           "latestRevision": {
             "format": "int64",
             "type": "integer"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none.",
+            "type": "object"
           },
           "name": {
             "type": "string"
@@ -11415,7 +11561,7 @@
     },
     "/api/v1/workflows": {
       "get": {
-        "description": "Returns one page of workflow summaries, newest first. The next page's cursor is in the X-Next-Cursor response header, empty on the last page.",
+        "description": "Returns one page of workflow summaries, newest first. The next page's cursor is in the X-Next-Cursor response header, empty on the last page. ?tag= and ?metadata= narrow the list; every filter given must match.",
         "operationId": "list-workflows",
         "parameters": [
           {
@@ -11450,6 +11596,23 @@
               "description": "Keep only workflows whose latest revision carries this tag; case is ignored",
               "maxLength": 255,
               "type": "string"
+            }
+          },
+          {
+            "description": "Keep only workflows whose host metadata matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.",
+            "explode": true,
+            "in": "query",
+            "name": "metadata",
+            "schema": {
+              "description": "Keep only workflows whose host metadata matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 32,
+              "type": [
+                "array",
+                "null"
+              ]
             }
           }
         ],
@@ -11495,7 +11658,7 @@
         ]
       },
       "post": {
-        "description": "Creates revision 1 of a canonical workflow document.",
+        "description": "Creates revision 1 of a canonical workflow document. Body.metadata optionally sets the workflow's host metadata in the same request; an embed session and an agent token may not set it.",
         "operationId": "create-workflow",
         "parameters": [
           {
@@ -11512,7 +11675,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/WorkflowDocumentInput"
+                "$ref": "#/components/schemas/WorkflowCreateInput"
               }
             }
           },
@@ -12041,7 +12204,7 @@
     },
     "/api/v1/workflows/{id}/duplicate": {
       "post": {
-        "description": "Copies a workflow's latest revision into a new workflow of the same tenant, named after the source with (copy) after it unless the request names one.",
+        "description": "Copies a workflow's latest revision, and its host metadata, into a new workflow of the same tenant, named after the source with (copy) after it unless the request names one.",
         "operationId": "duplicate-workflow",
         "parameters": [
           {
@@ -12161,6 +12324,61 @@
         "summary": "Export a workflow as n8n JSON",
         "tags": [
           "Interop"
+        ]
+      }
+    },
+    "/api/v1/workflows/{id}/metadata": {
+      "put": {
+        "description": "Replaces the workflow's host metadata — the host's own key/value labels, such as an external reference, a folder or a flag — with the map in the body, and answers the workflow. Keys the body leaves out are removed; an empty object clears it. No revision is appended and updatedAt is unchanged: metadata is the host's, not part of the workflow document. Only the tenant's own key or the dashboard may set it; an embed session and an agent token are refused with 403. The host's own key/value labels for this workflow, such as an external reference, a folder or a flag. At most 32 keys; each key 1 to 64 characters from A-Z, a-z, 0-9, _ . : and -; each value at most 512 bytes; at most 8 KiB as JSON. Not part of the workflow document or its revisions. Set only with the tenant's own key or the dashboard: an embed session or an agent token is refused with 403. Filter the list by it with ?metadata=key=value.",
+        "operationId": "set-workflow-metadata",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetWorkflowMetadataInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set a workflow's host metadata",
+        "tags": [
+          "Workflows"
         ]
       }
     },

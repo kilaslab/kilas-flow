@@ -5,10 +5,13 @@
  * Embeddable workflow automation engine. Every operation available in the editor is available here: the canvas is a client of this API, not the owner of workflow state.
  * OpenAPI spec version: 0.1.0-dev
  */
+import type { PublishEventMatchMetadata } from './publishEventMatchMetadata';
 
 export interface PublishEventMatch {
   /** The queued execution, followable on the event stream. */
   executionId: string;
+  /** The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none. */
+  metadata?: PublishEventMatchMetadata;
   /** The workflow that queued an execution. */
   workflowId: string;
 }

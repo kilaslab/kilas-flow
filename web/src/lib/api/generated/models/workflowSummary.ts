@@ -5,11 +5,14 @@
  * Embeddable workflow automation engine. Every operation available in the editor is available here: the canvas is a client of this API, not the owner of workflow state.
  * OpenAPI spec version: 0.1.0-dev
  */
+import type { WorkflowSummaryMetadata } from './workflowSummaryMetadata';
 
 export interface WorkflowSummary {
   active: boolean;
   id: string;
   latestRevision: number;
+  /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none. */
+  metadata?: WorkflowSummaryMetadata;
   name: string;
   /** The latest revision's tags, in the order they were written; empty when it has none */
   tags: string[];

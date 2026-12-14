@@ -78,6 +78,14 @@ Options for retrying an execution.
 export interface WorkflowVersionListQuery
 ```
 
+#### `WorkflowListQuery`
+
+```ts
+export interface WorkflowListQuery
+```
+
+What `listWorkflows` keeps. `metadata` filters by the host's own labels: a string value keeps workflows whose key holds exactly that value, `true` keeps any workflow that has the key at all, and several keys must all match.
+
 #### `DatastoreColumnType`
 
 ```ts
@@ -224,8 +232,10 @@ constructor(options: TransportOptions)
 #### `listWorkflows`
 
 ```ts
-listWorkflows(signal?: AbortSignal): Promise<WorkflowSummary[]>
+listWorkflows(query?: WorkflowListQuery | AbortSignal, signal?: AbortSignal): Promise<WorkflowSummary[]>
 ```
+
+Lists the tenant's workflows, newest first.
 
 #### `getWorkflow`
 
@@ -236,14 +246,24 @@ getWorkflow(workflowId: string, signal?: AbortSignal): Promise<WorkflowResource>
 #### `createWorkflow`
 
 ```ts
-createWorkflow(document: WorkflowDocumentInput, signal?: AbortSignal): Promise<WorkflowResource>
+createWorkflow(document: WorkflowCreateInput, signal?: AbortSignal): Promise<WorkflowResource>
 ```
+
+Creates a workflow. `document.metadata` is optional host metadata the workflow starts with; only the tenant's own key may set it (an agent token is refused with 403).
 
 #### `updateWorkflow`
 
 ```ts
 updateWorkflow(workflowId: string, document: WorkflowDocumentInput, signal?: AbortSignal): Promise<WorkflowResource>
 ```
+
+#### `setWorkflowMetadata`
+
+```ts
+setWorkflowMetadata( workflowId: string, metadata: Record<string, string>, signal?: AbortSignal ): Promise<WorkflowResource>
+```
+
+Replaces a workflow's host metadata — the host's own key/value labels, such as an external reference or a folder — with `metadata`; `{}` clears it.
 
 #### `deleteWorkflow`
 
