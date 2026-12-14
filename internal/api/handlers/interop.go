@@ -266,7 +266,7 @@ func (handler *Interop) Import(ctx context.Context, input *importWorkflowInput) 
 	return &importWorkflowOutput{
 		Status: http.StatusCreated, Location: "/api/v1/workflows/" + stored.ID,
 		Body: ImportedWorkflowResource{
-			Workflow: workflowResource(stored), Unsupported: unsupported, Webhooks: webhooks,
+			Workflow: workflowResource(ctx, stored), Unsupported: unsupported, Webhooks: webhooks,
 		},
 	}, nil
 }

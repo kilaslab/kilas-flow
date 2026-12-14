@@ -6,7 +6,7 @@ DOCS_DIR    := docs
 DIST_DIR    := internal/web/dist
 BIN_DIR     := bin
 # The registry spec `make sdk-verify-published` checks. Empty means
-# @kilasflow/sdk@<the version in sdk/package.json>.
+# @kilaslab/flow-sdk@<the version in sdk/package.json>.
 SDK_SPEC    ?=
 VERSION     ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo "0.1.0-dev")
 # Read from the environment for the reason IMAGE_ARGS is: a git ref name may
@@ -233,12 +233,11 @@ sdk-example-check: ## Run the host-page example against the packed SDK
 docs-snippets-check: ## Type-check the docs' SDK snippets and compare quoted code with its source
 	node $(DOCS_DIR)/scripts/check-snippets.mjs
 
-# The registry half of the same check, for after a release. Expected to fail
-# with npm E404 until the first release is published, which is why Criterion 1
-# is not ticked; SDK_SPEC=@kilasflow/sdk@0.2.0 checks another version.
+# The registry half of the same check, for after a release.
+# SDK_SPEC=@kilaslab/flow-sdk@0.2.0 checks another version.
 .PHONY: sdk-verify-published
 sdk-verify-published: export KILASFLOW_SDK_SPEC = $(SDK_SPEC)
-sdk-verify-published: ## Install @kilasflow/sdk from npm and check it (needs a published release)
+sdk-verify-published: ## Install @kilaslab/flow-sdk from npm and check it (needs a published release)
 	cd $(SDK_DIR) && node scripts/check-package.mjs --registry "$$KILASFLOW_SDK_SPEC"
 
 # One list, run by a laptop and by the release workflow, so the two cannot
@@ -460,6 +459,15 @@ lint: ## Vet Go code and typecheck the frontend
 	cd $(WEB_DIR) && pnpm check
 	cd $(WEB_DIR) && pnpm test
 
+# Separate from lint because golangci-lint is not a module dependency: lint
+# keeps working on a machine without it, and CI runs this gate through the
+# golangci-lint action. The configuration is .golangci.yml; install the
+# version CI pins with
+#   go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
+.PHONY: lint-go
+lint-go: ## Run golangci-lint over the Go code (needs golangci-lint v2.14.0)
+	golangci-lint run ./...
+
 .PHONY: tidy
 tidy: ## Tidy go.mod
 	$(GO) mod tidy
@@ -628,6 +636,15 @@ test-e2e: ## Run the Playwright end-to-end suite against a real binary and SPA
 .PHONY: test-visual
 test-visual: ## Run the Playwright visual regression suite (state matrix, focus ring, theme subtree)
 	cd e2e && pnpm test:visual
+
+# The product showcase: one screenshot per surface (dashboard, editor, a run,
+# node detail, executions, credentials, the embedded editor) written to
+# e2e/showcase/output/. Not a gate; CI uploads the pictures as an artifact so a
+# UI change carries before/after screenshots. KILASFLOW_E2E_PREBUILT=1 reuses
+# the binary test-e2e already built.
+.PHONY: screenshots
+screenshots: ## Capture the product showcase screenshots into e2e/showcase/output
+	cd e2e && pnpm test:showcase
 
 # Run after test-e2e (and after a failure, hence the CI `if: always()`): the
 # JSON report it reads exists either way. A skipped test is not a passing test,

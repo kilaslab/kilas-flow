@@ -52,7 +52,7 @@ on:
         required: false
         default: ''
       sdk_spec:
-        description: npm spec proof 4 installs (empty = @kilasflow/sdk@latest; `tarball` packs ./sdk)
+        description: npm spec proof 4 installs (empty = @kilaslab/flow-sdk@latest; `tarball` packs ./sdk)
         required: false
         default: ''
 

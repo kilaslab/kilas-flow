@@ -12,5 +12,16 @@
 	"embed_no_session_from_host": "The host did not provide an embed session.",
 	"embed_workflow_load_failed": "This workflow could not be loaded",
 	"embed_loading_workflow": "Loading workflow…",
-	"embed_run_abandoned": "The editor stopped watching a run that is still going."
+	"embed_run_abandoned": "The editor stopped watching a run that is still going.",
+	"embed_executions_page_title": "Workflow runs",
+	"embed_executions_page_title_branded": "{brand} runs",
+	"embed_executions_heading": "Runs",
+	"embed_executions_load_failed": "The runs could not be loaded",
+	"embed_executions_empty_body": "Runs of this workflow appear here once it has run.",
+	"embed_executions_open_run": "Open the run that started {started}",
+	"embed_execution_heading": "Run",
+	"embed_execution_loading": "Loading run…",
+	"embed_execution_load_failed": "This run could not be opened",
+	"embed_execution_not_found": "This run does not exist, or it belongs to another workflow.",
+	"embed_back_to_runs": "All runs"
 }

@@ -1250,7 +1250,7 @@ func redactURLCredentials(message, scheme string) string {
 		// No `@`, or whitespace before it: this is the scheme appearing in
 		// prose rather than a DSN, and eating the rest of the sentence would
 		// destroy the diagnosis it belongs to.
-		if at < 0 || strings.IndexAny(rest[:at], " \t") >= 0 {
+		if at < 0 || strings.ContainsAny(rest[:at], " \t") {
 			redacted.WriteString(message)
 			return redacted.String()
 		}

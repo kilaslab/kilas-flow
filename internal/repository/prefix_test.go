@@ -118,3 +118,45 @@ func TestPrefixedStoreKeepsWorkflowTagsInThePrefixedTable(t *testing.T) {
 		t.Errorf("kflow_workflow_tags rows after the delete = %d, %v; want 0", rows, err)
 	}
 }
+
+// Host metadata lives in a table of its own too, and its filter is a subquery
+// built from the model: a prefixed install must write, filter and delete it
+// through the prefixed name.
+func TestPrefixedStoreKeepsWorkflowMetadataInThePrefixedTable(t *testing.T) {
+	t.Parallel()
+
+	db := openPrefixedSQLite(t, "kflow_")
+	if db.Migrator().HasTable("workflow_metadata") || !db.Migrator().HasTable("kflow_workflow_metadata") {
+		t.Fatalf("workflow_metadata: unprefixed exists = %v, prefixed exists = %v", db.Migrator().HasTable("workflow_metadata"), db.Migrator().HasTable("kflow_workflow_metadata"))
+	}
+
+	ctx := context.Background()
+	tenant := repository.TenantScope{ID: "tenant-prefix-metadata"}
+	store := repository.NewWorkflowStore(db.DB)
+	if _, err := store.SaveDraftWithMetadata(ctx, tenant, workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion,
+		ID:            "wf_prefix_metadata",
+		Name:          "Prefixed metadata",
+		Nodes:         []workflow.Node{},
+		Connections:   []workflow.Connection{},
+		Settings:      map[string]any{},
+	}, map[string]string{"folder": "sales"}); err != nil {
+		t.Fatalf("SaveDraftWithMetadata() error = %v", err)
+	}
+	page, err := store.ListSummaries(ctx, tenant, repository.WorkflowFilter{
+		Metadata: []repository.MetadataMatch{{Key: "folder", Value: "sales"}},
+	})
+	if err != nil {
+		t.Fatalf("ListSummaries() error = %v", err)
+	}
+	if len(page.Workflows) != 1 || page.Workflows[0].Metadata["folder"] != "sales" {
+		t.Errorf("ListSummaries(metadata) = %+v, want the one labelled workflow with its metadata", page.Workflows)
+	}
+	if err := store.Delete(ctx, tenant, "wf_prefix_metadata"); err != nil {
+		t.Fatalf("Delete() error = %v", err)
+	}
+	var rows int64
+	if err := db.Raw("SELECT COUNT(*) FROM kflow_workflow_metadata").Scan(&rows).Error; err != nil || rows != 0 {
+		t.Errorf("kflow_workflow_metadata rows after the delete = %d, %v; want 0", rows, err)
+	}
+}

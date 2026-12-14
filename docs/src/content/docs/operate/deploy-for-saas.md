@@ -188,10 +188,16 @@ whatever worker is free. There is no tenant-to-worker pinning.
   allowances override these defaults through its `rateLimit` settings
   section (`PATCH /api/v1/tenants/{id}`; see
   [Tenant settings](/operate/tenants/#tenant-settings)).
-- **Worker capacity is shared, not per tenant.** A tenant's settings cover
-  its rate limits, not its share of the workers; one customer's hundred
-  concurrent runs occupy the same workers and connections as any other
-  customer's. Plan capacity for the sum of tenants, and watch
+- **Worker capacity is shared, and a tenant's share can be capped.** Without
+  a cap, one customer's hundred concurrent runs occupy the same workers and
+  connections as any other customer's. A tenant's
+  `limits.maxConcurrentExecutions` setting caps how many of its runs the
+  workers hold at once, across every process; its runs past the cap stay
+  queued while the workers serve other tenants, so selling plan tiers is a
+  settings `PATCH`, and `limits.maxActiveWorkflows` caps its active workflows
+  the same way (see [Tenant settings](/operate/tenants/#tenant-settings)).
+  Below the caps the queue is still oldest-first across tenants, not divided
+  evenly between them. Plan capacity for the sum of tenants, and watch
   `kilasflow_executions_running` against `kilasflow_execution_worker_capacity`
   on the [metrics endpoint](/operate/metrics/) to know when to raise
   `execution.max_concurrent`.

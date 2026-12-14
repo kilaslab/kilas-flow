@@ -81,8 +81,12 @@ func (failure *SubworkflowError) Unwrap() error { return failure.Err }
 // workflow are available to executors that need to scope storage, such as
 // agent memory.
 type ExecutionContext struct {
-	ID         string
-	Mode       string
+	ID   string
+	Mode string
+	// Test marks a run its caller flagged as a trial ($execution.test). Every
+	// pack request carries it as X-KilasFlow-Execution-Test, and a
+	// sub-workflow or error workflow the run starts inherits it.
+	Test       bool
 	TenantID   string
 	WorkflowID string
 	// ResumeURL is the per-run machine resume link ($execution.resumeUrl). It

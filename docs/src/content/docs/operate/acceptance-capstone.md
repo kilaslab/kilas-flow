@@ -26,7 +26,7 @@ implementation, two arrangements, so the rarely-run one cannot rot.
 A stub proves KilasFlow sends what it believes it should send. It cannot prove
 that Telegram accepts `setWebhook` and delivers to the URL, that WAHA's HMAC is
 computed over the bytes the trigger expects, that the published image's
-distroless runtime has what it needs, or that `npm install @kilasflow/sdk`
+distroless runtime has what it needs, or that `npm install @kilaslab/flow-sdk`
 resolves in a project that is not this one. That is the capstone's job, and it
 is why it is allowed to be slow, credential-hungry and occasionally unavailable.
 
@@ -75,7 +75,7 @@ The real run pulls the published image and installs the published package:
 
 ```bash
 KILASFLOW_CAPSTONE_IMAGE=ghcr.io/kilaslab/kilasflow:latest \
-KILASFLOW_CAPSTONE_SDK_SPEC=@kilasflow/sdk@latest \
+KILASFLOW_CAPSTONE_SDK_SPEC=@kilaslab/flow-sdk@latest \
   make test-e2e-capstone e2e-capstone-report
 ```
 
@@ -107,7 +107,7 @@ capstone's configuration is the only place these names are read.
 | `KILASFLOW_CAPSTONE_WAHA_API_KEY` | that server's API key | project owner | activation and the send call are accepted |
 | `KILASFLOW_CAPSTONE_WAHA_SESSION_A` | a **paired** WhatsApp session name on that server | project owner | tenant A's trigger receives a real webhook |
 | `KILASFLOW_CAPSTONE_WAHA_SESSION_B` | a second, independently paired session | project owner | two tenants are active at once without crossing deliveries |
-| npm publish access for `@kilasflow/sdk` | an npm account with publish rights to the `@kilasflow` scope, wired into the release workflow as `NPM_TOKEN` | project owner | `npm install @kilasflow/sdk` resolves outside this repository |
+| npm publish access for `@kilaslab/flow-sdk` | an npm account with publish rights to the `@kilaslab` scope, wired into the release workflow as `NPM_TOKEN` | project owner | `npm install @kilaslab/flow-sdk` resolves outside this repository |
 | a published image in `ghcr.io/kilaslab/kilasflow` | the release workflow's `v*` path, no extra credential | release pipeline | proofs run against the shipped artefact, not a local build |
 
 Two notes that shape the Telegram proof. `setWebhook` requires a publicly
@@ -130,7 +130,7 @@ right) before a byte is written or printed.
 | --- | --- | --- |
 | `KILASFLOW_CAPSTONE_IMAGE` | `ghcr.io/kilaslab/kilasflow:latest` | the image under test. It is the whole coordinate, so pinning a release is `KILASFLOW_CAPSTONE_IMAGE=ghcr.io/kilaslab/kilasflow:v1.2.3`; a rehearsal passes the local tag |
 | `KILASFLOW_CAPSTONE_PULL` | `1` | `0` uses a local image without pulling — the rehearsal path |
-| `KILASFLOW_CAPSTONE_SDK_SPEC` | `@kilasflow/sdk@latest` | the npm spec proof 4 installs; `tarball` packs `sdk/` instead |
+| `KILASFLOW_CAPSTONE_SDK_SPEC` | `@kilaslab/flow-sdk@latest` | the npm spec proof 4 installs; `tarball` packs `sdk/` instead |
 | `KILASFLOW_CAPSTONE_NPM_REGISTRY` | npm's default | a private registry for the SDK install |
 | `KILASFLOW_CAPSTONE_PG_IMAGE` | `pgvector/pgvector:pg17` | the PostgreSQL image proof 3 runs against |
 | `KILASFLOW_CAPSTONE_KEEP` | unset | `1` leaves a failed run's containers in place for inspection; the teardown then says how to remove them |

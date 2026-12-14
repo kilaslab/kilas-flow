@@ -8,11 +8,6 @@ import (
 	"time"
 )
 
-// nodeRootPrefix marks a root produced by the `$('Name')` form. It is not
-// writable by a user — the parser mints it — so it cannot collide with a real
-// root name.
-const nodeRootPrefix = "$node\x00"
-
 // fromAIRoot is the marker an AI agent fills in.
 const fromAIRoot = "$fromAI"
 
@@ -334,6 +329,7 @@ func resolveRoot(name string, ctx Context) (any, error) {
 		return map[string]any{
 			"id":          ctx.Execution.ID,
 			"mode":        ctx.Execution.Mode,
+			"test":        ctx.Execution.Test,
 			"resumeUrl":   ctx.Execution.ResumeURL,
 			"approvalUrl": ctx.Execution.ApprovalURL,
 		}, nil

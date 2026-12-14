@@ -22,6 +22,7 @@ import {
 	statusLabel,
 	statusToken,
 	statusTone,
+	triggerLabel,
 	waitingNotice
 } from './execution';
 
@@ -304,6 +305,29 @@ describe('formatTimestamp', () => {
 	// same as no timestamp at all.
 	it('treats the zero time as absent rather than a real date in year 1', () => {
 		expect(formatTimestamp('0001-01-01T00:00:00Z')).toBe('—');
+	});
+
+	// The embed passes its session's locale, so an Indonesian host's dates
+	// read in Indonesian whatever the browser's own language is.
+	it('formats in the locale it is given', () => {
+		const iso = '2026-08-05T01:02:03Z';
+		expect(formatTimestamp(iso, 'id')).toBe(new Date(iso).toLocaleString('id', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+		expect(formatTimestamp(iso, 'id')).not.toBe(formatTimestamp(iso, 'en'));
+	});
+});
+
+describe('triggerLabel', () => {
+	afterEach(() => setLocale('en'));
+
+	it('names every recorded trigger in the reader language', () => {
+		expect(triggerLabel('hostEvent')).toBe('Host event');
+		expect(triggerLabel('subworkflow')).toBe('Sub-workflow');
+		setLocale('id');
+		expect(triggerLabel('schedule')).toBe('Jadwal');
+	});
+
+	it('falls back to the capitalised token for a trigger this build does not know', () => {
+		expect(triggerLabel('carrierPigeon')).toBe('CarrierPigeon');
 	});
 });
 

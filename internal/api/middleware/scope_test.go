@@ -193,6 +193,10 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"write cannot cancel", http.MethodPost, "/api/v1/executions/ex_1/cancel", writer, http.StatusForbidden, "cannot cancel executions"},
 		// A copy is a new workflow, so it is the write scope or nothing.
 		{"read cannot duplicate", http.MethodPost, "/api/v1/workflows/wf_1/duplicate", reader, http.StatusForbidden, "is read-only"},
+		// Host metadata is set with the tenant-wide key only (FEAT-7t0xks):
+		// the write scope builds workflows, it does not file them for the host.
+		{"write cannot set host metadata", http.MethodPut, "/api/v1/workflows/wf_1/metadata", writer, http.StatusForbidden, "cannot set host metadata"},
+		{"edit cannot set host metadata", http.MethodPut, "/api/v1/workflows/wf_1/metadata", editor, http.StatusForbidden, "cannot set host metadata"},
 		// A datastore scope reaches no workflow at all, which is how the
 		// dry run and the evaluator are still refusals rather than reads.
 		{"a datastore scope cannot validate", http.MethodPost, "/api/v1/workflows/validate", datastoreReader, http.StatusForbidden, "cannot read"},
@@ -228,6 +232,8 @@ func TestAWorkflowBoundKeyReadsAnotherWorkflowAsMissing(t *testing.T) {
 		// not bring a sibling into existence — a copy is outside its subject in
 		// exactly the way an import is.
 		{"cannot duplicate its own workflow", http.MethodPost, "/api/v1/workflows/wf_1/duplicate", bound, http.StatusForbidden, "cannot duplicate workflows"},
+		{"cannot set its own workflow's host metadata", http.MethodPut, "/api/v1/workflows/wf_1/metadata", bound, http.StatusForbidden, "cannot set host metadata"},
+		{"sets another workflow's host metadata as missing", http.MethodPut, "/api/v1/workflows/wf_2/metadata", bound, http.StatusNotFound, "Workflow not found"},
 		{"lists its own executions", http.MethodGet, "/api/v1/executions?workflowId=wf_1", bound, 0, ""},
 		{"cannot list another workflow's executions", http.MethodGet, "/api/v1/executions?workflowId=wf_2", bound, http.StatusForbidden, "must list executions of its own workflow"},
 		{"cannot list every execution", http.MethodGet, "/api/v1/executions", bound, http.StatusForbidden, "must list executions of its own workflow"},
@@ -243,6 +249,8 @@ func TestAWorkflowBoundKeyReadsAnotherWorkflowAsMissing(t *testing.T) {
 		{"cannot change a variable", http.MethodPut, "/api/v1/variables/var_1", bound, http.StatusForbidden, "cannot manage variables"},
 		// The overview counts the whole tenant.
 		{"cannot read the overview", http.MethodGet, "/api/v1/overview", bound, http.StatusForbidden, "cannot read the workspace overview"},
+		// Usage is metered for the whole tenant, like the overview.
+		{"cannot read usage", http.MethodGet, "/api/v1/usage", bound, http.StatusForbidden, "cannot read usage"},
 		// The delivery log spans every workflow of the tenant.
 		{"cannot read notification deliveries", http.MethodGet, "/api/v1/notifications/deliveries", bound, http.StatusForbidden, "cannot read notification deliveries"},
 		// Rows under one datastore id are still data-plane, and the binding is

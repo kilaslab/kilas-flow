@@ -35,6 +35,13 @@ export interface EmbedSessionHandle {
  * frame announces its own version with `embed-ready`; commands are refused
  * up front when the frame did not announce at least 2, rather than leaving a
  * promise that nothing will ever answer.
+ *
+ * The run trace (`MountOptions.executionId`), the run list
+ * (`mountExecutions`) and its `execution-selected` event did not change the
+ * version: they are new frames and a new event on the same handshake, and a
+ * host that does not know the event receives it through `onEvent` like any
+ * other and can ignore it. Those frames answer every command with
+ * `code: 'unavailable'` rather than leaving it pending.
  */
 export const EMBED_PROTOCOL_VERSION = 2;
 
@@ -47,6 +54,14 @@ export interface MountOptions {
 	session: EmbedSessionHandle;
 	/** Workflow to open. Defaults to the one the session was minted for. */
 	workflowId?: string;
+	/**
+	 * Opens a read-only trace of this past run of the workflow instead of the
+	 * editor: its status, trigger and timing, the graph it ran with the run
+	 * drawn over it, and each node's input and output. A run of another
+	 * workflow or tenant is refused by the server and the frame shows a
+	 * not-found card (and emits `error` with `code: 'not-found'`).
+	 */
+	executionId?: string;
 	/**
 	 * Language tag for the editor's chrome, e.g. `'id'`.
 	 *
@@ -98,6 +113,12 @@ export type EditorEvent =
 	 * recover it: mint a new session and `setSession` it, or unmount.
 	 */
 	| { type: 'unauthorized'; workflowId: string }
+	/**
+	 * The reader opened a run in the embedded run list (`mountExecutions`).
+	 * The frame shows its trace too; a host that shows runs elsewhere reads
+	 * the id here.
+	 */
+	| { type: 'execution-selected'; workflowId: string; executionId: string }
 	/** Something the editor tried failed; `code` names the family. */
 	| { type: 'error'; workflowId: string; code: string; message?: string };
 
@@ -149,11 +170,138 @@ const DEFAULT_COMMAND_TIMEOUT_MS = 15_000;
  * The editor announces itself, and only then is the token sent — to the
  * editor's exact origin, never `'*'`. Every message received is checked
  * against `event.origin` before it is read.
+ *
+ * With `executionId` the same frame opens a read-only trace of that past run
+ * instead of the editor. The handshake and the events are the same; the
+ * commands are answered with `code: 'unavailable'`, because a trace has no
+ * canvas to save, run or focus.
  */
 export function mountWorkflowEditor(options: MountOptions): MountedEditor {
+	const frame = mountFrame('mountWorkflowEditor', options, {
+		path: (workflowId) =>
+			`/embed/${encodeURIComponent(workflowId)}` + (options.executionId ? `?execution=${encodeURIComponent(options.executionId)}` : ''),
+		defaultTitle: 'Workflow editor'
+	});
+	return {
+		iframe: frame.iframe,
+		setSession: frame.setSession,
+		save() {
+			return frame.sendCommand<SaveResult>('save');
+		},
+		run() {
+			// No default timeout: a run resolves at its terminal state, which
+			// is however long the workflow takes. The frame always replies.
+			return frame.sendCommand<RunResult>('run', {}, options.commandTimeoutMs);
+		},
+		focusNode(nodeId: string) {
+			return frame.sendCommand<FocusResult>('focusNode', { nodeId });
+		},
+		unmount: frame.unmount
+	};
+}
+
+/**
+ * The filters an embedded run list opens with. The reader can change them in
+ * the frame afterwards; a value the frame does not know is ignored rather
+ * than sent, so a misspelt filter opens the unfiltered list.
+ */
+export interface ExecutionListFilters {
+	/** One of `queued`, `running`, `cancelling`, `waiting`, `succeeded`, `failed`, `cancelled`. */
+	status?: string;
+	/** One of `manual`, `webhook`, `schedule`, `poll`, `hostEvent`, `subworkflow`. */
+	trigger?: string;
+}
+
+/** What `mountExecutions` takes: the editor's mount options without the commands, plus the list's opening filters. */
+export interface MountExecutionsOptions {
+	/** Element the iframe is appended to. */
+	container: HTMLElement;
+	/** Absolute base URL of the KilasFlow deployment. */
+	baseUrl: string;
+	/** The session minted by the host's backend; it needs `workflow:read` (or a scope that carries it). */
+	session: EmbedSessionHandle;
+	/** Workflow whose runs to list. Defaults to the one the session was minted for. */
+	workflowId?: string;
+	/** Language tag for the list's chrome, with the same rules as `MountOptions.locale`. */
+	locale?: string;
+	title?: string;
+	className?: string;
+	/** The status and trigger the list opens filtered by. */
+	filters?: ExecutionListFilters;
+	/**
+	 * Called for every message the frame sends back: `ready`,
+	 * `execution-selected` when the reader opens a run, and the session
+	 * events (`session-expiring`, `unauthorized`, `error`).
+	 */
+	onEvent?: (event: EditorEvent) => void;
+	/** Called when the frame could not be mounted or the handshake failed. */
+	onError?: (error: Error) => void;
+	/** How long to wait for the frame to announce itself. Default 15s. */
+	handshakeTimeoutMs?: number;
+}
+
+/** The mounted run list: no commands, because the list and its traces change nothing. */
+export interface MountedExecutions {
+	iframe: HTMLIFrameElement;
+	/** Swaps the session's token without reloading the list, exactly as `MountedEditor.setSession` does. */
+	setSession(session: EmbedSessionHandle): void;
+	/** Removes the iframe and every listener and timer it installed. */
+	unmount(): void;
+}
+
+/**
+ * Mounts the session workflow's run history in an iframe.
+ *
+ * The frame lists the workflow's runs newest first — status, trigger, start
+ * time and duration — with status and trigger filters and "Load more" paging
+ * by the server's cursor. Choosing a run opens its read-only trace in the
+ * same frame and emits `execution-selected { executionId }`, so a host that
+ * would rather show the run itself has the id at once. The handshake, the
+ * branding and the token refresh are the editor's: one session can mount
+ * both.
+ */
+export function mountExecutions(options: MountExecutionsOptions): MountedExecutions {
+	const query = new URLSearchParams();
+	if (options.filters?.status) query.set('status', options.filters.status);
+	if (options.filters?.trigger) query.set('trigger', options.filters.trigger);
+	const search = query.toString();
+	const frame = mountFrame('mountExecutions', options, {
+		path: (workflowId) => `/embed/${encodeURIComponent(workflowId)}/executions` + (search ? `?${search}` : ''),
+		defaultTitle: 'Workflow runs'
+	});
+	return { iframe: frame.iframe, setSession: frame.setSession, unmount: frame.unmount };
+}
+
+/** What `mountFrame` needs from each mount: where the frame lives and what it is called. */
+interface FrameSurface {
+	/** The frame's path and query on the deployment's origin, for the resolved workflow. */
+	path: (workflowId: string) => string;
+	/** The iframe's accessible title when the host gives none. */
+	defaultTitle: string;
+}
+
+type FrameOptions = Pick<
+	MountOptions,
+	'container' | 'baseUrl' | 'session' | 'workflowId' | 'locale' | 'title' | 'className' | 'onEvent' | 'onError' | 'handshakeTimeoutMs' | 'commandTimeoutMs'
+>;
+
+interface MountedFrame {
+	iframe: HTMLIFrameElement;
+	setSession(session: EmbedSessionHandle): void;
+	sendCommand<T>(command: string, args?: Record<string, unknown>, timeoutMs?: number): Promise<T>;
+	unmount(): void;
+}
+
+/**
+ * The iframe, the handshake and the message channel every embedded surface
+ * shares: the editor and the run list differ only in the path they load and
+ * the commands they expose. `caller` names the public function in every
+ * error, so a host reads the name it called.
+ */
+function mountFrame(caller: string, options: FrameOptions, surface: FrameSurface): MountedFrame {
 	const { container, session } = options;
-	if (!container) throw new Error('mountWorkflowEditor needs a container element');
-	if (!session?.token) throw new Error('mountWorkflowEditor needs an embed session token');
+	if (!container) throw new Error(`${caller} needs a container element`);
+	if (!session?.token) throw new Error(`${caller} needs an embed session token`);
 
 	const editorOrigin = new URL(options.baseUrl).origin;
 	const workflowId = options.workflowId ?? workflowIdFrom(session);
@@ -164,17 +312,17 @@ export function mountWorkflowEditor(options: MountOptions): MountedEditor {
 		// hang until the handshake timer fires.
 		if (isDatastoreSession(session)) {
 			throw new Error(
-				'mountWorkflowEditor cannot open the workflow editor with a datastore-scoped session' +
+				`${caller} cannot open the workflow editor with a datastore-scoped session` +
 					(session.datastoreId ? ` for datastore ${session.datastoreId}` : '') +
 					': mint a workflow session instead'
 			);
 		}
-		throw new Error('mountWorkflowEditor could not determine the workflow to open');
+		throw new Error(`${caller} could not determine the workflow to open`);
 	}
 
 	const iframe = document.createElement('iframe');
-	iframe.src = `${editorOrigin}/embed/${encodeURIComponent(workflowId)}`;
-	iframe.title = options.title ?? 'Workflow editor';
+	iframe.src = `${editorOrigin}${surface.path(workflowId)}`;
+	iframe.title = options.title ?? surface.defaultTitle;
 	if (options.className) iframe.className = options.className;
 	iframe.style.border = iframe.style.border || '0';
 	iframe.style.width = iframe.style.width || '100%';
@@ -302,17 +450,7 @@ export function mountWorkflowEditor(options: MountOptions): MountedEditor {
 			}
 			postSessionMessage(next);
 		},
-		save() {
-			return sendCommand<SaveResult>('save');
-		},
-		run() {
-			// No default timeout: a run resolves at its terminal state, which
-			// is however long the workflow takes. The frame always replies.
-			return sendCommand<RunResult>('run', {}, options.commandTimeoutMs);
-		},
-		focusNode(nodeId: string) {
-			return sendCommand<FocusResult>('focusNode', { nodeId });
-		},
+		sendCommand,
 		unmount() {
 			window.removeEventListener('message', onMessage);
 			if (handshakeTimer) clearTimeout(handshakeTimer);

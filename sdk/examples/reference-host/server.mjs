@@ -18,7 +18,7 @@ import { randomBytes } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { KilasFlowClient, tenantClientFactory } from '@kilasflow/sdk/server';
+import { KilasFlowClient, tenantClientFactory } from '@kilaslab/flow-sdk/server';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT ?? 4174);
@@ -73,7 +73,7 @@ createServer(async (request, response) => {
 
 		// The installed SDK, served to the page. Only the published package's
 		// compiled output is reachable — never server sources, never a key.
-		if (url.pathname.startsWith('/node_modules/@kilasflow/sdk/dist/')) {
+		if (url.pathname.startsWith('/node_modules/@kilaslab/flow-sdk/dist/')) {
 			return serveFile(response, join(here, decodeURIComponent(url.pathname.slice(1))), 'text/javascript; charset=utf-8');
 		}
 

@@ -4,7 +4,7 @@ A host backend mints a session for one workflow (or one datastore) and one exact
 origin, hands the token to its own page, and the page passes it to the editor in
 an iframe. This file is the mint, the token and the messages; what the session may
 call afterwards is in SESSION_AUTHORITY.md. The browser half is the
-`@kilasflow/sdk` package (docs: guides/embedding).
+`@kilaslab/flow-sdk` package (docs: guides/embedding).
 
 ## Two credentials, two shapes
 

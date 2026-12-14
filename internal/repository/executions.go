@@ -76,6 +76,14 @@ const MaxExecutionReclaims = 2
 // claim instead of inside one unbounded transaction.
 const claimScanLimit = 8
 
+// claimQuotaSkipLimit bounds how many tenants one claim call passes over
+// because they are at their limits.maxConcurrentExecutions (or another claim
+// is deciding for them right now) before it returns empty-handed. Each skip
+// excludes a whole tenant from the rest of the scan, so it takes this many
+// capped tenants, each with a backlog older than every claimable run, for a
+// claim to come back with nothing; the worker's next poll scans again.
+const claimQuotaSkipLimit = 32
+
 // nodeRunKey is the identity of one trace row: the uniqueness the
 // uidx_node_runs_attempt index enforces, in Go.
 type nodeRunKey struct {
@@ -265,6 +273,11 @@ func (store *GORMExecutionStore) QueueRetry(ctx context.Context, tenant TenantSc
 		run.DestinationNodeID = plan.DestinationNodeID
 		run.Exclusive = plan.DestinationMode == execution.DestinationExclusive
 		run.retryOf = plan
+	}
+	// A retry of a test run is a test run too, whichever revision it runs:
+	// it repeats the trial, it does not promote it to real traffic.
+	if plan != nil && plan.Test {
+		run.Test = true
 	}
 	return store.queueManual(ctx, tenant, trigger, catalog, run)
 }
@@ -703,6 +716,15 @@ func decodeExecutionCursor(cursor string) (time.Time, string, error) {
 // ClaimNext atomically assigns the oldest queued execution to one local
 // worker and returns the immutable document pinned by that record. A lease is
 // persisted with the claim so a later worker can recover abandoned work.
+//
+// A queued run whose tenant already has limits.maxConcurrentExecutions runs
+// holding a worker is passed over, not failed: it stays queued, the scan moves
+// on to the oldest run of any other tenant, and a later claim takes it once
+// one of the tenant's runs has finished. So one tenant at its quota cannot
+// hold the shared pool. The check runs inside this transaction under a
+// per-tenant lock (see lockTenantQuota), so it holds across every worker
+// process. A tenant with no quota costs one primary-key read of its settings
+// per claimed run and nothing else.
 func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string, leaseUntil time.Time) (execution.Record, workflow.Document, bool, error) {
 	if workerID == "" || leaseUntil.IsZero() {
 		return execution.Record{}, workflow.Document{}, false, fmt.Errorf("worker ID and lease expiry are required")
@@ -726,7 +748,16 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 		// crashed row first in the order and every later claim of every worker
 		// would settle it again and claim nothing — a busy queue that looks
 		// idle.
-		for range claimScanLimit {
+		// excluded holds the tenants this call has passed over for their
+		// concurrency quota. A call waits for a tenant's quota lock only while
+		// it holds no other quota lock and has written nothing (no crashed
+		// row settled), so all it holds while it waits are candidate rows,
+		// which every other claimer skips: no wait can close a cycle. Past
+		// that it only tries for a lock, and a tenant whose lock is taken is
+		// passed over for this call.
+		var excluded []string
+		quotaLocked := false
+		for scans, quotaSkips := 0, 0; scans < claimScanLimit && quotaSkips < claimQuotaSkipLimit; {
 			var candidate executionModel
 			// SKIP LOCKED fans contending workers out over distinct rows instead
 			// of racing them all for the oldest one. The glebarez SQLite driver
@@ -744,11 +775,13 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 			// server receives ends ORDER BY started_at ASC, id ASC,
 			// "executions"."id" LIMIT 1 — any EXPLAIN evidence must use that
 			// spelling, not the two-column Order above.
-			err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: clause.LockingOptionsSkipLocked}).
+			query := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: clause.LockingOptionsSkipLocked}).
 				Where("status = ? OR ((status = ? OR status = ?) AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?)",
-					string(execution.StatusQueued), string(execution.StatusRunning), string(execution.StatusCancelling), now).
-				Order("started_at ASC, id ASC").
-				First(&candidate).Error
+					string(execution.StatusQueued), string(execution.StatusRunning), string(execution.StatusCancelling), now)
+			if len(excluded) > 0 {
+				query = query.Where("tenant_id NOT IN ?", excluded)
+			}
+			err := query.Order("started_at ASC, id ASC").First(&candidate).Error
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil
 			}
@@ -757,6 +790,7 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 			}
 			reclaimingExpiredLease := candidate.Status == string(execution.StatusRunning)
 			if reclaimingExpiredLease && candidate.ReclaimCount+1 > MaxExecutionReclaims {
+				scans++
 				crashed, err := settleCrashedExecution(tx, store.outboxRouter(), candidate, now)
 				if err != nil {
 					return err
@@ -766,6 +800,23 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 				}
 				continue
 			}
+			// Only a queued run takes a new slot. A reclaim (running or
+			// cancelling past its lease) is a run that already holds one: its
+			// dead worker's row is still counted, and holding it back would
+			// leave the slot taken by a run nobody is running.
+			if candidate.Status == string(execution.StatusQueued) {
+				admitted, err := admitUnderConcurrencyQuota(tx, candidate.TenantID, !quotaLocked && len(settledCrashed) == 0)
+				if err != nil {
+					return err
+				}
+				quotaLocked = quotaLocked || admitted.locked
+				if !admitted.ok {
+					excluded = append(excluded, candidate.TenantID)
+					quotaSkips++
+					continue
+				}
+			}
+			scans++
 			nextStatus := execution.StatusRunning
 			if candidate.Status == string(execution.StatusCancelling) {
 				nextStatus = execution.StatusCancelling
@@ -886,6 +937,9 @@ func settleCrashedExecution(tx *gorm.DB, router OutboxRouter, candidate executio
 		return nil, nil
 	}
 	if err := enqueueExecutionOutcome(tx, router, candidate.TenantID, candidate.ID, now); err != nil {
+		return nil, err
+	}
+	if err := recordUsage(tx, candidate.TenantID, candidate.ID); err != nil {
 		return nil, err
 	}
 	candidate.Status = string(execution.StatusFailed)
@@ -1009,8 +1063,9 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 		affected = cancelled.RowsAffected
 		if affected > 0 {
 			// The cancellation won the race; the reported outcome is discarded
-			// deliberately, which is what the CASE was expressing.
-			return nil
+			// deliberately, which is what the CASE was expressing. The run is
+			// still metered: it ran, and its node runs are already stored.
+			return recordUsage(tx, tenant.ID, record.ID)
 		}
 		finished := tx.Model(&executionModel{}).
 			Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status = ?",
@@ -1033,7 +1088,10 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 		// In this transaction, so the outcome and its event commit together:
 		// a worker that dies after the commit leaves the event for any
 		// dispatcher, and one that dies before it leaves neither.
-		return enqueueExecutionOutcome(tx, store.outboxRouter(), tenant.ID, record.ID, time.Now())
+		if err := enqueueExecutionOutcome(tx, store.outboxRouter(), tenant.ID, record.ID, time.Now()); err != nil {
+			return err
+		}
+		return recordUsage(tx, tenant.ID, record.ID)
 	})
 	if err != nil {
 		return execution.Record{}, fmt.Errorf("update execution runtime state: %w", err)
@@ -1083,8 +1141,21 @@ func (store *GORMExecutionStore) Cancel(ctx context.Context, tenant TenantScope,
 	default:
 		return execution.Record{}, fmt.Errorf("execution %q has unsupported status %q", executionID, model.Status)
 	}
-	if err := store.db.WithContext(ctx).Model(&executionModel{}).
-		Where("tenant_id = ? AND id = ?", tenant.ID, executionID).Updates(updates).Error; err != nil {
+	// The status the row was read in is part of the guard, so a worker that
+	// claimed a queued run between the read and this write is not overwritten,
+	// and a queued run that this call made terminal is metered exactly once.
+	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		updated := tx.Model(&executionModel{}).
+			Where("tenant_id = ? AND id = ? AND status = ?", tenant.ID, executionID, model.Status).Updates(updates)
+		if updated.Error != nil {
+			return updated.Error
+		}
+		if updated.RowsAffected == 0 || updates["status"] != string(execution.StatusCancelled) {
+			return nil
+		}
+		return recordUsage(tx, tenant.ID, executionID)
+	})
+	if err != nil {
 		return execution.Record{}, fmt.Errorf("cancel execution: %w", err)
 	}
 	return store.Get(ctx, tenant, executionID)
@@ -1126,7 +1197,7 @@ func (store *GORMExecutionStore) cancelWaiting(ctx context.Context, tenant Tenan
 		err := tx.Where("tenant_id = ? AND execution_id = ? AND consumed_at IS NULL", tenant.ID, executionID).
 			Order("id DESC").First(&wait).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil
+			return recordUsage(tx, tenant.ID, executionID)
 		}
 		if err != nil {
 			return fmt.Errorf("lookup suspended wait: %w", err)
@@ -1171,7 +1242,7 @@ func (store *GORMExecutionStore) cancelWaiting(ctx context.Context, tenant Tenan
 		if err := tx.Create(&row).Error; err != nil {
 			return fmt.Errorf("record cancelled wait node: %w", err)
 		}
-		return nil
+		return recordUsage(tx, tenant.ID, executionID)
 	})
 }
 
@@ -1491,6 +1562,9 @@ type ChildExecution struct {
 	// goroutine, so a worker picking it up would run it a second time.
 	LeaseOwner string
 	LeaseUntil time.Time
+	// Test carries the parent's test mark onto the child, recorded on the
+	// child's plan so its own page and API read it too.
+	Test bool
 }
 
 // StartChild creates an execution that is already running and already claimed.
@@ -1545,12 +1619,20 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 		if call.SelectTrigger != nil {
 			model.TriggerNodeID = call.SelectTrigger(document)
 		}
-		return tx.Create(&model).Error
+		if err := tx.Create(&model).Error; err != nil {
+			return err
+		}
+		if !call.Test {
+			return nil
+		}
+		return tx.Create(&executionPlanModel{ExecutionID: executionID, TenantID: tenant.ID, Test: true}).Error
 	})
 	if err != nil {
 		return execution.Record{}, workflow.Document{}, err
 	}
-	return executionFromModel(model), document, nil
+	record := executionFromModel(model)
+	record.Test = call.Test
+	return record, document, nil
 }
 
 // ActiveDocument reads the document a sub-workflow call to the workflow would

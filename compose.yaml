@@ -37,7 +37,7 @@ services:
     # `Error response from daemon: pull access denied for kilasflow` means you
     # ran this file on its own without having built that image — add the overlay.
     #
-    # Once a release exists, set KILASFLOW_IMAGE in .env to the exact version —
+    # To run a release, set KILASFLOW_IMAGE in .env to the exact version —
     # `ghcr.io/kilaslab/kilasflow:v1.2.3`, never `:latest` and never `:v1.2`.
     # Both of those move underneath a running deployment, which turns "my stack
     # changed overnight" into a question nobody can answer from the compose file.

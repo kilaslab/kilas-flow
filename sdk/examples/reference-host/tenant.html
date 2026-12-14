@@ -23,7 +23,7 @@
 </footer>
 
 <script type="module">
-	import { mountWorkflowEditor, subscribeExecutionEvents } from '/node_modules/@kilasflow/sdk/dist/browser.js';
+	import { mountWorkflowEditor, subscribeExecutionEvents } from '/node_modules/@kilaslab/flow-sdk/dist/browser.js';
 
 	const slug = location.pathname.split('/').pop();
 	const api = (action, init) => fetch(`/api/${slug}/${action}`, init);

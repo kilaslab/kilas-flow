@@ -89,12 +89,12 @@ other.
 
 ## Versioning policy
 
-**Until the first release tag, this site documents one version: the current
-state of `main`.** A page therefore describes what a build from `main` does,
-and a feature that is planned but not shipped is marked plainly rather than
+**This site documents one version: the current state of `main`.** A page
+therefore describes what a build from `main` does, and a feature that is planned but not shipped is marked plainly rather than
 described as working — the rule above.
 
-From the first release tag, the site serves two views through
+The first release tag, `v0.1.0`, exists, so the next change to the site adds
+two views through
 [Starlight Versions](https://starlight.astro.build/guides/versioning/): the
 newest tag as the default view, and `main` as the "next" view. A release is
 made by tagging; docs for that release are the `main` tree at the tag, so

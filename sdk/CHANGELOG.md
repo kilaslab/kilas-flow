@@ -7,6 +7,43 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: test runs, the dry-run contract for host APIs.
+  `runWorkflow(id, input, { test: true })` and `runWorkflowDraft(id, doc,
+  { test: true })` queue a run marked as a trial; `ExecutionResource` and
+  `ExecutionRequestResource` gain `test?: boolean`. Every request a node pack
+  makes for a run now carries `X-KilasFlow-Execution-Id`,
+  `X-KilasFlow-Execution-Mode` and `X-KilasFlow-Execution-Test` (`true` or
+  `false`), and expressions read `$execution.test`. Retries and sub-workflow
+  runs of a test run stay test runs.
+- **Additive**: `updateTenant` accepts a `limits` settings section,
+  `{ maxActiveWorkflows?, maxConcurrentExecutions? }` (0 or absent is no
+  limit), on a server that registers it; the settings body stays untyped, so
+  no generated type changes beyond the operation descriptions. An
+  `activateWorkflow` or `publishWorkflowVersion` past `maxActiveWorkflows`
+  rejects with a `409` whose `problem.errors[0].value.code` is
+  `active_workflow_limit_reached` (with `limit` and `active`). A run past
+  `maxConcurrentExecutions` is still accepted and stays `queued`.
+- **Additive**: `mountExecutions({ session, filters?, … })` frames the
+  session workflow's run history — status and trigger filters, cursor
+  paging, and a read-only trace of the run the reader opens — and returns
+  `{ iframe, setSession, unmount }`. `mountWorkflowEditor` accepts
+  `executionId` to open that trace instead of the editor. `EditorEvent`
+  gains `execution-selected { executionId }`; new exported types
+  `MountExecutionsOptions`, `MountedExecutions` and `ExecutionListFilters`.
+  The postMessage protocol stays at version 2: the trace and list are new
+  frames on the same handshake, and they answer commands with
+  `code: 'unavailable'`.
+- **Additive**: host metadata on workflows. `setWorkflowMetadata(workflowId,
+  metadata)` — `PUT /api/v1/workflows/{id}/metadata`, which replaces a
+  workflow's host-owned key/value labels (`{}` clears them) without appending a
+  revision; only the tenant's own key may call it (`403` for an embed session
+  or a scoped key). `createWorkflow` takes the new generated
+  `WorkflowCreateInput`, which is `WorkflowDocumentInput` plus an optional
+  `metadata`. `listWorkflows` accepts a `WorkflowListQuery` (`limit`, `cursor`,
+  `tag`, `metadata`) in place of the bare `AbortSignal`, which still works.
+  `WorkflowResource`, `WorkflowSummary`, `PublishEventMatch` and
+  `PublishEventFilter` gain `metadata`; a server without it leaves the field
+  out.
 - **Additive**: the generated types gain `AICallLog`, `AICall`,
   `AICallMessage`, `AICallToolRequest` and `AICallUsage`, and
   `ExecutionNodeRunResource` gains `aiLog`: the model and tool calls an AI
@@ -132,8 +169,8 @@ First published release.
 - **Additive**: the full operation surface — workflows and versions (including
   diagnostics), executions, credentials, API keys, schedules, node catalogue,
   interop, datastores, tenants and accounts (the operator surface), embed
-  sessions, system — across `@kilasflow/sdk`, `@kilasflow/sdk/server` and
-  `@kilasflow/sdk/browser`.
+  sessions, system — across `@kilaslab/flow-sdk`, `@kilaslab/flow-sdk/server` and
+  `@kilaslab/flow-sdk/browser`.
 - **Additive**: `apiKey` on `TransportOptions`, a convenience sending
   `Authorization: Bearer <key>` beside the existing `headers` escape hatch,
   which remains supported and wins on conflict.

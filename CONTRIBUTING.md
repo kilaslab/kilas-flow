@@ -42,7 +42,7 @@ product needs. The SDK and the documentation site are separate pnpm projects and
 only matter if you touch them:
 
 ```bash
-cd sdk  && pnpm install   # @kilasflow/sdk
+cd sdk  && pnpm install   # @kilaslab/flow-sdk
 cd docs && pnpm install   # the documentation site
 ```
 
@@ -51,12 +51,13 @@ For a single binary with the editor embedded, `make build-all` then
 
 ## The checks your change has to pass
 
-CI runs all of these. Run the first three before you push; the generated-file
+CI runs all of these. Run the first four before you push; the generated-file
 checks only matter if your change reaches the API surface or the configuration.
 
 | Command | What it proves |
 | --- | --- |
 | `make lint` | `go vet`, `gofmt`, `svelte-check`, and the web test suite |
+| `make lint-go` | `golangci-lint` with `.golangci.yml` (errcheck, ineffassign, staticcheck, unused) finds no issue; it needs golangci-lint v2.14.0 installed (`go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0`), which is why `make lint` does not run it |
 | `make test` | `go test ./...`, cgo-free like the production binary (landlock confinement needs a cgo-free build, so `-race` cannot stay); the PostgreSQL and MySQL packages skip without a DSN |
 | `make docs-build` | the documentation site builds and every internal link resolves |
 | `make generate-api-check` | the committed web API client matches the served OpenAPI document |
@@ -71,6 +72,7 @@ checks only matter if your change reaches the API surface or the configuration.
 | `make sdk-release-check` | every gate a release has to pass, in one command (`sdk-check`, `sdk-test`, `sdk-build`, `sdk-version-check`, `generate-types-check`, `sdk-package-check`, `sdk-example-check`) |
 | `make test-e2e` | the Playwright suite, against a real binary and SPA |
 | `make test-visual` | the visual regression suite: every UI primitive in every state, both themes, against committed screenshots |
+| `make screenshots` | the product showcase: one screenshot per surface into `e2e/showcase/output/` (not a gate; CI uploads them as the `showcase-screenshots` artifact, and the Showcase workflow commits them to the `showcase-screenshots` branch on every web change to main) |
 | `make test-e2e-capstone` | the epic acceptance capstone, against a docker image (on demand) |
 | `make e2e-capstone-report` | the capstone's verdict: exit 0 passed, 1 failed, 2 unavailable |
 | `make e2e-capstone-scheduled` | the same verdict as `.github/workflows/capstone.yml` reads it: an unavailable third party does not fail the run |

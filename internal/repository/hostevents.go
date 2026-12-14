@@ -48,6 +48,10 @@ type HostEventTarget struct {
 	EventPath         string
 	// Filter is the subscribing trigger's filter, or nil when it has none.
 	Filter any
+	// Metadata is the workflow's host metadata, read with the subscriptions
+	// so the fan-out can hand each workflow's back to the host. Nil when the
+	// workflow carries none.
+	Metadata map[string]string
 }
 
 // WithHostEvents returns a store that keeps host-event subscriptions in step
@@ -81,6 +85,17 @@ func (store *GORMWorkflowStore) HostEventSubscriptions(ctx context.Context, tena
 		Find(&models).Error; err != nil {
 		return nil, fmt.Errorf("list host event subscriptions: %w", err)
 	}
+	// One read for every subscribed workflow, not one per row.
+	workflowIDs := make([]string, 0, len(models))
+	for index, model := range models {
+		if index == 0 || models[index-1].WorkflowID != model.WorkflowID {
+			workflowIDs = append(workflowIDs, model.WorkflowID)
+		}
+	}
+	metadata, err := loadWorkflowMetadata(store.db.WithContext(ctx), tenant.ID, workflowIDs)
+	if err != nil {
+		return nil, err
+	}
 	targets := make([]HostEventTarget, 0, len(models))
 	for _, model := range models {
 		var filter any
@@ -96,6 +111,7 @@ func (store *GORMWorkflowStore) HostEventSubscriptions(ctx context.Context, tena
 			NodeType:          model.NodeType,
 			EventPath:         model.EventPath,
 			Filter:            filter,
+			Metadata:          metadata[model.WorkflowID],
 		})
 	}
 	return targets, nil

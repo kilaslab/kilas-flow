@@ -476,9 +476,11 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 		env.t.Fatalf("Create(gmail credential %s) error = %v", id, err)
 	}
 	document := seedDocument(id, "wf_"+id, "Purge source", gmail.ID)
-	stored, err := env.workflows.SaveDraft(ctx, tenant, document)
+	// Host metadata, so every tenant owns a workflow_metadata row the purge
+	// must remove.
+	stored, err := env.workflows.SaveDraftWithMetadata(ctx, tenant, document, map[string]string{"folder": "purge-" + id})
 	if err != nil {
-		env.t.Fatalf("SaveDraft(%s) error = %v", id, err)
+		env.t.Fatalf("SaveDraftWithMetadata(%s) error = %v", id, err)
 	}
 	seed.workflowID = stored.ID
 	if _, err := env.workflows.Activate(ctx, tenant, stored.ID, seedNodeCatalog()); err != nil {
@@ -525,6 +527,19 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 		"evt-seed-"+id, id, "execution.failed", stored.ID, "https://host.example/hooks", []byte(`{}`), "pending", time.Now(), time.Now(),
 	).Error; err != nil {
 		env.t.Fatalf("seed outbound_events(%s) error = %v", id, err)
+	}
+	// The usage ledger, which runs settling during the purge still write to.
+	if err := env.db.Exec(
+		"INSERT INTO "+env.prefix+"usage_days (tenant_id, day, \"trigger\", status, executions, duration_ms, node_runs) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		id, "2026-12-14", "manual", "succeeded", 1, 10, 2,
+	).Error; err != nil {
+		env.t.Fatalf("seed usage_days(%s) error = %v", id, err)
+	}
+	if err := env.db.Exec(
+		"INSERT INTO "+env.prefix+"usage_model_days (tenant_id, day, model, calls, prompt_tokens, completion_tokens, total_tokens) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		id, "2026-12-14", "gpt-test", 1, 3, 2, 5,
+	).Error; err != nil {
+		env.t.Fatalf("seed usage_model_days(%s) error = %v", id, err)
 	}
 
 	// The static data its Code nodes keep between runs.

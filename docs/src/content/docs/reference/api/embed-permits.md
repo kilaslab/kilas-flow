@@ -67,6 +67,7 @@ Every other operation is refused to every embed scope, with the sentence below. 
 | --- | --- |
 | [`POST /api/v1/workflows`](/reference/api/workflows/) | 403 “This embed session cannot list workflows.” |
 | [`GET /api/v1/workflows`](/reference/api/workflows/) | 403 “This embed session cannot list workflows.” |
+| [`PUT /api/v1/workflows/{id}/metadata`](/reference/api/workflows/) | 403 “This embed session cannot set host metadata.” |
 | [`DELETE /api/v1/workflows/{id}`](/reference/api/workflows/) | 403 “This embed session cannot delete a workflow.” |
 | [`POST /api/v1/workflows/{id}/run-draft`](/reference/api/workflows/) | 403 “This embed session cannot run workflows.”; 403 “This embed session is read-only.” |
 | [`POST /api/v1/workflows/{id}/duplicate`](/reference/api/workflows/) | 403 “This embed session cannot duplicate workflows.” |
@@ -92,6 +93,7 @@ Every other operation is refused to every embed scope, with the sentence below. 
 | [`GET /api/v1/schedules/preview`](/reference/api/schedules/) | 403 “This embed session cannot manage schedules.” |
 | [`GET /api/v1/schedules/timezones`](/reference/api/schedules/) | 403 “This embed session cannot manage schedules.” |
 | [`GET /api/v1/overview`](/reference/api/overview/) | 403 “This embed session cannot read the workspace overview.” |
+| [`GET /api/v1/usage`](/reference/api/usage/) | 403 “This embed session cannot read usage.” |
 | [`GET /api/v1/variables`](/reference/api/variables/) | 403 “This embed session cannot manage variables.” |
 | [`POST /api/v1/variables`](/reference/api/variables/) | 403 “This embed session cannot manage variables.” |
 | [`PUT /api/v1/variables/{id}`](/reference/api/variables/) | 403 “This embed session cannot manage variables.” |
@@ -118,6 +120,7 @@ Every other operation is refused to every embed scope, with the sentence below. 
 | [`POST /api/v1/tenants/{id}/users/{userId}/enable`](/reference/api/tenants/) | 403 “This embed session cannot use this endpoint.” |
 | [`POST /api/v1/tenants/{id}/users/{userId}/password`](/reference/api/tenants/) | 403 “This embed session cannot use this endpoint.” |
 | [`POST /api/v1/tenants/{id}/api-keys`](/reference/api/tenants/) | 403 “This embed session cannot use this endpoint.” |
+| [`GET /api/v1/tenants/{id}/usage`](/reference/api/tenants/) | 403 “This embed session cannot use this endpoint.” |
 | [`POST /api/v1/workflows/import`](/reference/api/interop/) | 403 “This embed session cannot import workflows.” |
 | [`POST /api/v1/embed-sessions`](/reference/api/embed/) | 403 “This embed session cannot use this endpoint.” |
 | [`GET /api/v1/health`](/reference/api/system/) | 403 “This embed session cannot use this endpoint.” |

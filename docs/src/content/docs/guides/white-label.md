@@ -75,7 +75,7 @@ The editor's chrome — buttons, panels, errors — is localised, and the langua
 is the host's choice at mount:
 
 ```js
-import { mountWorkflowEditor } from '@kilasflow/sdk/browser';
+import { mountWorkflowEditor } from '@kilaslab/flow-sdk/browser';
 
 const editor = mountWorkflowEditor({
   container, baseUrl, session,

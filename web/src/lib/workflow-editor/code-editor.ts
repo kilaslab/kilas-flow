@@ -79,7 +79,7 @@ export const CODE_NODE_GLOBALS: readonly Completion[] = [
 	{ label: '$node', type: 'variable', detail: 'earlier nodes by name', info: "$node['Name'].json reads a node that ran earlier." },
 	{ label: '$items', type: 'function', detail: '(name, output?, run?)', info: "n8n's older way to read a node's items." },
 	{ label: '$workflow', type: 'variable', detail: 'id, name, active' },
-	{ label: '$execution', type: 'variable', detail: 'id, mode, resumeUrl' },
+	{ label: '$execution', type: 'variable', detail: 'id, mode, test, resumeUrl' },
 	{ label: '$env', type: 'variable', detail: 'allowlisted environment' },
 	{ label: '$vars', type: 'variable', detail: 'variables' },
 	{ label: '$runIndex', type: 'variable', detail: 'run number of this node' },

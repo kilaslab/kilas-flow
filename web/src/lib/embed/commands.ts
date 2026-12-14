@@ -31,7 +31,8 @@ export type CommandFailureCode =
 	| 'unknown-node'
 	| 'save-failed'
 	| 'conflict'
-	| 'run-failed';
+	| 'run-failed'
+	| 'unavailable';
 
 export type CommandReply =
 	| { requestId: string; ok: true; saved?: boolean; dirty?: boolean; revision?: number; executionId?: string | null; status?: string }
@@ -60,4 +61,25 @@ export function parseHostCommand(data: unknown): ParsedCommand | null {
 		default:
 			return { command: 'unknown', requestId, name: typeof raw.command === 'string' ? raw.command : '' };
 	}
+}
+
+/**
+ * The answer a frame that is not the editor gives every command.
+ *
+ * A trace and a run list carry no canvas, so `save`, `run` and `focusNode`
+ * have nothing to act on there. They are still answered — the host's SDK
+ * holds a promise for each request id, and `run` has no default timeout, so
+ * a command a trace ignored would leave that promise pending for as long as
+ * the page lives. `unavailable` tells the host the frame heard it and which
+ * end the refusal came from.
+ */
+export function refuseOutsideEditor(command: ParsedCommand, surface: 'trace' | 'executions'): CommandReply {
+	const where = surface === 'trace' ? 'a read-only trace of one run' : 'the run list';
+	const name = command.command === 'unknown' ? command.name : command.command;
+	return {
+		requestId: command.requestId,
+		ok: false,
+		code: command.command === 'unknown' ? 'unknown-command' : 'unavailable',
+		message: `This frame shows ${where}, which has no '${name}' command.`
+	};
 }

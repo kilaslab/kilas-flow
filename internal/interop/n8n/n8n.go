@@ -2146,7 +2146,10 @@ func importConnections(source Connections, listed []string, idByName, typeByID m
 						// edge onto a port that does not exist would fail
 						// compilation with an unknown-port error, which reads
 						// as a broken graph rather than as a missing node type.
-						missing := sourceName
+						// The source named as lacking the port is the node it
+						// was looked up on, which for a spliced parser wrapper
+						// is the parser it wrapped, not the wrapper.
+						missing := edgeSourceName
 						if !targetOK {
 							missing = target.Node
 						}

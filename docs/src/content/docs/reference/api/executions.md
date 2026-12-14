@@ -78,7 +78,7 @@ curl -X GET "$KILASFLOW_HOST/api/v1/executions" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 for await (const execution of client.iterateExecutions({ workflowId })) {
   console.log(execution.id, execution.status);
 }
@@ -137,6 +137,7 @@ Fields of the `ExecutionResource` body:
 | `reusedExecutionId` | no | `string` | The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it. |
 | `startedAt` | yes | `string` | — |
 | `status` | yes | `string` | — |
+| `test` | no | `boolean` | True for a test run: one queued with test, a retry of one, or a sub-workflow run one called. Node pack requests for it carried X-KilasFlow-Execution-Test: true. |
 | `trigger` | yes | `string` | — |
 | `triggerNodeId` | no | `string` | The trigger node this run started from, when one workflow declares several |
 | `workflowId` | yes | `string` | — |
@@ -189,6 +190,7 @@ Response (skeleton — every field, placeholder values):
   "reusedExecutionId": "string",
   "startedAt": "2026-01-02T15:04:05Z",
   "status": "string",
+  "test": false,
   "trigger": "string",
   "triggerNodeId": "string",
   "workflowId": "string",
@@ -204,7 +206,7 @@ curl -X GET "$KILASFLOW_HOST/api/v1/executions/{id}" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const execution = await client.getExecution(executionId);
 ```
 
@@ -327,6 +329,7 @@ Fields of the `ExecutionRequestResource` body:
 | `input` | no |  | — |
 | `reusedExecutionId` | no | `string` | The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on. |
 | `status` | yes | `string` | — |
+| `test` | no | `boolean` | True when the run was queued as a test run. |
 | `trigger` | yes | `string` | — |
 | `triggerNodeId` | no | `string` | — |
 | `workflowId` | yes | `string` | — |
@@ -344,6 +347,7 @@ Response (skeleton — every field, placeholder values):
   "input": null,
   "reusedExecutionId": "string",
   "status": "string",
+  "test": false,
   "trigger": "string",
   "triggerNodeId": "string",
   "workflowId": "string",
@@ -359,7 +363,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/executions/{id}/cancel" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 await client.cancelExecution(executionId);
 ```
 
@@ -425,6 +429,7 @@ Fields of the `ExecutionResource` body:
 | `reusedExecutionId` | no | `string` | The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it. |
 | `startedAt` | yes | `string` | — |
 | `status` | yes | `string` | — |
+| `test` | no | `boolean` | True for a test run: one queued with test, a retry of one, or a sub-workflow run one called. Node pack requests for it carried X-KilasFlow-Execution-Test: true. |
 | `trigger` | yes | `string` | — |
 | `triggerNodeId` | no | `string` | The trigger node this run started from, when one workflow declares several |
 | `workflowId` | yes | `string` | — |
@@ -483,6 +488,7 @@ Response (skeleton — every field, placeholder values):
   "reusedExecutionId": "string",
   "startedAt": "2026-01-02T15:04:05Z",
   "status": "string",
+  "test": false,
   "trigger": "string",
   "triggerNodeId": "string",
   "workflowId": "string",
@@ -500,7 +506,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/executions/{id}/retry" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const retry = await client.retryExecution(executionId, { useCurrentRevision: true });
 console.log(retry.id, retry.retryOf);
 ```
@@ -540,7 +546,7 @@ curl -X DELETE "$KILASFLOW_HOST/api/v1/executions/{id}" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 await client.deleteExecution(executionId);
 ```
 

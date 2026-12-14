@@ -455,7 +455,7 @@ func adaptStoredResumeOutput(ir workflow.IR, nodeID string, raw json.RawMessage)
 func (service *Service) newRequest(record execution.Record, document workflow.Document, stack []string, resume resumeURLs, trace *traceWriter) Request {
 	request := Request{
 		Execution: ExecutionContext{
-			ID: record.ID, Mode: string(record.Trigger),
+			ID: record.ID, Mode: string(record.Trigger), Test: record.Test,
 			TenantID: record.TenantID, WorkflowID: record.WorkflowID,
 			ParentID: record.ParentExecutionID, Stack: stack,
 			ResumeURL: resume.resumeURL, ApprovalURL: resume.approvalURL,
@@ -782,18 +782,6 @@ func refuseSuspendInChild(target string, suspended *SuspendError) error {
 		node = suspended.NodeID
 	}
 	return fmt.Errorf("sub-workflow %q cannot wait: node %q asked to suspend inside a called workflow; move the wait into the calling workflow", target, node)
-}
-
-// expressionExecution exposes the service's execution links to the expression
-// engine. The runner fills NodeOutputs/NodeItems as the graph progresses;
-// these three never change mid-run.
-func expressionExecution(record execution.Record, resume resumeURLs) expression.ExecutionContext {
-	return expression.ExecutionContext{
-		ID:          record.ID,
-		Mode:        string(record.Trigger),
-		ResumeURL:   resume.resumeURL,
-		ApprovalURL: resume.approvalURL,
-	}
 }
 
 // ResumeLinks is what the read surface shows about how a waiting execution

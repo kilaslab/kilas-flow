@@ -1313,7 +1313,7 @@ func (service *Service) runErrorWorkflow(ctx context.Context, tenant repository.
 			"execution", record.ID, "errorWorkflow", target)
 	}
 	invoked, err := service.invokeWorkflow(ctx, ExecutionContext{
-		ID: record.ID, Mode: string(record.Trigger), TenantID: record.TenantID,
+		ID: record.ID, Mode: string(record.Trigger), Test: record.Test, TenantID: record.TenantID,
 		WorkflowID: record.WorkflowID, Stack: []string{record.WorkflowID},
 	}, WorkflowCall{WorkflowID: target, Items: []workflow.Item{item}}, service.errorTriggerSelector, true)
 	// The failed execution names what its failure started — the run, or why
@@ -1481,6 +1481,7 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 		WorkflowID: target, ParentExecutionID: parent.ID,
 		Input: input, SelectTrigger: selectTrigger, LatestRevision: latestRevision,
 		LeaseOwner: service.workerID, LeaseUntil: time.Now().UTC().Add(service.leaseDurationOrDefault()),
+		Test: parent.Test,
 	})
 	if err != nil {
 		return WorkflowCallResult{}, err

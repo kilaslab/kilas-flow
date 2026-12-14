@@ -30,13 +30,12 @@ type Tenant struct {
 	SettingsVersion int64
 }
 
-// tenantFromModel is the one place a stored tenant row becomes a Tenant.
+// tenantFromModel is the one place a stored tenant row becomes a Tenant. The
+// two structs carry the same fields and differ only in their tags, which a
+// conversion ignores; a column added to the model and not to Tenant stops this
+// compiling, and is the point to write the mapping out field by field again.
 func tenantFromModel(model tenantModel) Tenant {
-	return Tenant{
-		ID: model.ID, Name: model.Name,
-		CreatedAt: model.CreatedAt, UpdatedAt: model.UpdatedAt,
-		Settings: model.Settings, SettingsVersion: model.SettingsVersion,
-	}
+	return Tenant(model)
 }
 
 // User is a dashboard account.

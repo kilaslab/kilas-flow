@@ -17,22 +17,23 @@ When the two disagree, compare versions: every page here states the server versi
 
 ## Operations
 
-96 operations, all under `/api/v1`, in 15 groups. Paths, HTTP methods, and operation ids are stable — see [API contract and stability](/reference/api-contract/).
+99 operations, all under `/api/v1`, in 16 groups. Paths, HTTP methods, and operation ids are stable — see [API contract and stability](/reference/api-contract/).
 
 | Group | Operations | Contents |
 | --- | --- | --- |
-| [Workflows](/reference/api/workflows/) | 19 | Create, read, update, run, activate, and version workflows. |
+| [Workflows](/reference/api/workflows/) | 20 | Create, read, update, run, activate, and version workflows. |
 | [Executions](/reference/api/executions/) | 8 | List, inspect, cancel, retry, delete, and follow executions on the event stream. |
 | [Credentials](/reference/api/credentials/) | 9 | Credential types and stored credentials. Reads never return values. |
 | [Authentication and keys](/reference/api/auth/) | 7 | Sessions, API keys, and stream tickets. |
 | [Schedules](/reference/api/schedules/) | 6 | Cron-style triggers owned by a workflow. |
 | [Overview](/reference/api/overview/) | 1 | One tenant’s counts in one request: workflows, schedules, credentials, and the last day of executions. |
+| [Usage](/reference/api/usage/) | 1 | Metered executions, run time, node runs, and model tokens per tenant, for billing and quotas. |
 | [Variables](/reference/api/variables/) | 4 | The tenant’s key/value pairs every workflow reads as `$vars.KEY`. |
 | [Notifications](/reference/api/notifications/) | 1 | The signed outbound notifications a tenant receives, and their delivery log. |
 | [Host events](/reference/api/host-events/) | 1 | The recommended host → workflow path: publish one event, every active workflow listening for it runs. |
 | [Node types](/reference/api/nodes/) | 5 | The node catalogue, icons, load-options, load-schema, and the expression grammar. |
 | [Datastores](/reference/api/datastores/) | 18 | Tenant-owned row stores: tables, columns, rows, and CSV import and export. |
-| [Tenants and accounts](/reference/api/tenants/) | 11 | Operator surface: tenants, their users, and keys minted for another tenant. |
+| [Tenants and accounts](/reference/api/tenants/) | 12 | Operator surface: tenants, their users, and keys minted for another tenant. |
 | [Interop](/reference/api/interop/) | 3 | Import and export workflows across formats. |
 | [Embed](/reference/api/embed/) | 1 | Mint an embed session: one workflow or one datastore, a scope list, one origin. |
 | [System](/reference/api/system/) | 2 | Health and readiness. |

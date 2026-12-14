@@ -2,7 +2,7 @@
 title: Embed
 description: "Mint an embed session: one workflow or one datastore, a scope list, one origin. Generated from the live OpenAPI document."
 sidebar:
-  order: 14
+  order: 15
 ---
 
 <!-- Generated from the live OpenAPI document by scripts/generate-api-reference.mjs — do not edit by hand. -->
@@ -118,7 +118,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/embed-sessions" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const session = await client.createEmbedSession({
   workflowId,
   scopes: ["workflow:read", "workflow:write"],

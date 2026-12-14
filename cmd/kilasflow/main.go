@@ -52,6 +52,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/scheduler"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
+	"github.com/kilaslab/kilas-flow/internal/tenantlimits"
 	"github.com/kilaslab/kilas-flow/internal/tenantpurge"
 	"github.com/kilaslab/kilas-flow/internal/tenantsettings"
 	"github.com/kilaslab/kilas-flow/internal/wasmpack"
@@ -790,6 +791,13 @@ func run(args []string) error {
 	if err := outbound.RegisterSettings(tenantSettingsRegistry); err != nil {
 		return err
 	}
+	// The "limits" section: the tenant's plan quotas. The repository enforces
+	// them inside the activating and claiming transactions, reading the
+	// stored section there rather than through this cache, so a quota holds
+	// across every process the moment the PATCH commits.
+	if err := tenantlimits.RegisterSettings(tenantSettingsRegistry); err != nil {
+		return err
+	}
 	tenantSettings := tenantsettings.NewCache(tenantSettingsRegistry, authStore)
 	nodeRegistry.SetTenantAvailabilitySource(node.SettingsAvailability{Cache: tenantSettings})
 	rateLimiter := ratelimit.NewService(rateLimitStore, map[string]int{
@@ -1080,6 +1088,7 @@ func run(args []string) error {
 		Schedules:       schedules,
 		Variables:       variables,
 		Overview:        repository.NewOverviewStore(db.DB),
+		Usage:           repository.NewUsageStore(db.DB),
 		NotificationLog: outbox,
 		Webhook:         webhookHandler,
 		Credentials:     credentialsRepo,

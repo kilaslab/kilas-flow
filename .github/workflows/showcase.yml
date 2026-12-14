@@ -1,0 +1,125 @@
+# Product showcase: one screenshot per surface of a real build, committed to
+# the `showcase-screenshots` branch so the README, the docs and anyone
+# reviewing a release can link a picture that matches main, without
+# downloading a CI artifact.
+#
+# The branch holds only the pictures and a README. Each run adds one commit
+# on top of the last (never a force push), so the branch's history is also a
+# visual changelog of the editor.
+name: Showcase
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'e2e/showcase/**'
+      - '.github/workflows/showcase.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: showcase
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    name: Capture showcase
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      # Only to push the pictures to the showcase-screenshots branch.
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - uses: ./.github/actions/js-toolchain
+
+      - name: Install web dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: Install e2e dependencies
+        working-directory: e2e
+        run: pnpm install --frozen-lockfile
+
+      # Same as the e2e job: the embed surfaces build against the SDK's
+      # dependencies, and a capture that differs from the e2e job's setup is
+      # a capture that fails for reasons the e2e job never sees.
+      - name: Install SDK dependencies
+        working-directory: sdk
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        working-directory: e2e
+        run: pnpm exec playwright install --with-deps chromium
+
+      # Not a gate: a surface that fails to render loses its picture, not the
+      # others theirs. The run's own output is committed beside the pictures as
+      # capture.log, so a failed surface can be read without downloading logs.
+      - name: Capture screenshots
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          if ! make screenshots 2>&1 | tee "$RUNNER_TEMP/capture.log"; then
+            # The tail of the run as an annotation: annotations can be read
+            # through the checks API, where a raw log needs a download.
+            tail -n 40 "$RUNNER_TEMP/capture.log" | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' > "$RUNNER_TEMP/tail"
+            echo "::error title=Showcase capture failed::$(cat "$RUNNER_TEMP/tail")"
+            exit 1
+          fi
+
+      - name: Commit to showcase-screenshots
+        if: always()
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/showcase"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898297+github-actions[bot]@users.noreply.github.com"
+          remote="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          # Clone the branch when it exists, start it otherwise. Trying the
+          # clone is the check: an ls-remote probe answered "found" on the
+          # first run and the clone then failed with exit 128.
+          if ! git clone --quiet --branch showcase-screenshots --single-branch "$remote" "$out" 2>/dev/null; then
+            rm -rf "$out"
+            git init --quiet -b showcase-screenshots "$out"
+            git -C "$out" remote add origin "$remote"
+          fi
+          find "$out" -maxdepth 1 -name '*.png' -delete
+          cp e2e/showcase/output/*.png "$out"/ 2>/dev/null || echo "No screenshots were captured."
+          cp "$RUNNER_TEMP/capture.log" "$out/capture.log" 2>/dev/null || true
+          {
+            echo "# KilasFlow showcase"
+            echo
+            echo "Captured by the Showcase workflow from main at ${SOURCE_SHA}."
+            echo "Regenerate locally with \`make screenshots\`."
+            echo
+            echo "The capture's own output is in [capture.log](./capture.log)."
+            echo
+            for f in "$out"/*.png; do
+              [ -e "$f" ] || continue
+              name="$(basename "$f")"
+              echo "## ${name%.png}"
+              echo
+              echo "![${name%.png}](./${name})"
+              echo
+            done
+          } > "$out/README.md"
+          git -C "$out" add -A
+          if git -C "$out" diff --cached --quiet; then
+            echo "Screenshots unchanged."
+            exit 0
+          fi
+          git -C "$out" commit --quiet -m "showcase: capture from ${SOURCE_SHA}"
+          if ! git -C "$out" push --quiet origin showcase-screenshots 2> "$RUNNER_TEMP/push.err"; then
+            echo "::error title=Showcase push refused::$(sed 's/%/%25/g' "$RUNNER_TEMP/push.err" | awk 'BEGIN{ORS="%0A"} {print}')"
+            exit 1
+          fi

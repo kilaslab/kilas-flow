@@ -356,23 +356,19 @@ func TestGracefulShutdownHandsNothingHalfDone(t *testing.T) {
 	}
 	service.Wake()
 
-	claimed := false
 	claimDeadline := time.Now().Add(10 * time.Second)
-	for !claimed {
+	for {
 		record, err := store.Get(ctx, tenant, queued.ID)
 		if err != nil {
 			t.Fatalf("Get() error = %v", err)
 		}
 		if record.Status == execution.StatusRunning {
-			claimed = true
 			break
 		}
 		if time.Now().After(claimDeadline) {
 			t.Fatalf("execution still %q after 10 s: the worker never claimed it", record.Status)
 		}
-		select {
-		case <-time.After(20 * time.Millisecond):
-		}
+		time.Sleep(20 * time.Millisecond)
 	}
 
 	// SIGTERM: the service context ends while the run is in flight.
@@ -412,9 +408,7 @@ func TestGracefulShutdownHandsNothingHalfDone(t *testing.T) {
 		if time.Now().After(terminalDeadline) {
 			t.Fatalf("execution still %q after shutdown: the lease was left held", record.Status)
 		}
-		select {
-		case <-time.After(20 * time.Millisecond):
-		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	if terminal.Status != execution.StatusCancelled {
 		t.Errorf("execution status after shutdown = %q, want %q", terminal.Status, execution.StatusCancelled)
@@ -734,9 +728,7 @@ func TestRemoteCancelStopsTheHolderBetweenNodesOnSQLite(t *testing.T) {
 		if time.Now().After(terminalDeadline) {
 			t.Fatalf("execution still %q 10 s after a remote cancel: the holder did not stop in flight", record.Status)
 		}
-		select {
-		case <-time.After(20 * time.Millisecond):
-		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	if terminal.Status != execution.StatusCancelled {
 		t.Errorf("execution status = %q, want cancelled: a run that finishes first is relabelled, not stopped", terminal.Status)
@@ -889,9 +881,7 @@ func TestCancelNoticeInterruptsTheHolderWithoutThePollIntervalOnPostgres(t *test
 		if time.Now().After(deadline) {
 			t.Fatalf("execution still %q 8 s after cancel with a 10 s poll: the notice never reached the holder", record.Status)
 		}
-		select {
-		case <-time.After(50 * time.Millisecond):
-		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 

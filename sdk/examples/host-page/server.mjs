@@ -10,7 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { KilasFlowClient } from '@kilasflow/sdk/server';
+import { KilasFlowClient } from '@kilaslab/flow-sdk/server';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT ?? 4173);
@@ -18,8 +18,8 @@ const origin = `http://localhost:${port}`;
 
 // The only directory the page may fetch from, resolved once so a request path
 // can never walk out of it.
-const sdkDistPrefix = '/node_modules/@kilasflow/sdk/dist/';
-const sdkDist = resolve(here, 'node_modules', '@kilasflow', 'sdk', 'dist');
+const sdkDistPrefix = '/node_modules/@kilaslab/flow-sdk/dist/';
+const sdkDist = resolve(here, 'node_modules', '@kilaslab', 'flow-sdk', 'dist');
 
 const kilasflow = new KilasFlowClient({
 	baseUrl: process.env.KILASFLOW_URL ?? 'http://127.0.0.1:8080',

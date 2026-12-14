@@ -33,6 +33,7 @@ const OPERATION_COVERAGE = {
 	'list-workflows': 'listWorkflows',
 	'get-workflow': 'getWorkflow',
 	'update-workflow': 'updateWorkflow',
+	'set-workflow-metadata': 'setWorkflowMetadata',
 	'delete-workflow': 'deleteWorkflow',
 	'run-workflow': 'runWorkflow',
 	'activate-workflow': 'activateWorkflow',
@@ -86,6 +87,7 @@ const OPERATION_COVERAGE = {
 	'preview-schedule': 'previewSchedule',
 	'list-schedule-timezones': 'listScheduleTimezones',
 	'get-overview': 'getOverview',
+	'get-usage': 'getUsage',
 	'list-node-types': 'listNodeTypes',
 	'get-node-icon': 'nodeIconUrl',
 	'load-node-property-options': 'loadNodePropertyOptions',
@@ -126,6 +128,7 @@ const OPERATION_COVERAGE = {
 	'list-tenants': 'listTenants',
 	'create-tenant': 'createTenant',
 	'get-tenant': 'getTenant',
+	'get-tenant-usage': 'getTenantUsage',
 	'update-tenant': 'updateTenant',
 	// The one operation here that is irreversible, and the only one a caller
 	// confirms by repeating it: it reports zero counts once nothing is left.

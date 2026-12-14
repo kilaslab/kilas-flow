@@ -313,6 +313,11 @@ export interface ActivationNotice {
   nodeType: string;
 }
 
+/**
+ * The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session.
+ */
+export type ActivationResourceMetadata = {[key: string]: string};
+
 export interface Endpoint {
   nodeId: string;
   port: string;
@@ -412,6 +417,8 @@ export interface ActivationResource {
   createdAt: string;
   id: string;
   latestVersion: WorkflowVersionResource;
+  /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. */
+  metadata?: ActivationResourceMetadata;
   name: string;
   /** @nullable */
   notices: ActivationNotice[] | null;
@@ -1367,6 +1374,8 @@ export interface ExecutionRequestResource {
   /** The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on. */
   reusedExecutionId?: string;
   status: string;
+  /** True when the run was queued as a test run. */
+  test?: boolean;
   trigger: string;
   triggerNodeId?: string;
   workflowId: string;
@@ -1434,6 +1443,8 @@ export interface ExecutionResource {
   reusedExecutionId?: string;
   startedAt: string;
   status: string;
+  /** True for a test run: one queued with test, a retry of one, or a sub-workflow run one called. Node pack requests for it carried X-KilasFlow-Execution-Test: true. */
+  test?: boolean;
   trigger: string;
   /** The trigger node this run started from, when one workflow declares several */
   triggerNodeId?: string;
@@ -1544,6 +1555,11 @@ export interface WebhookRouteResource {
   url: string;
 }
 
+/**
+ * The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session.
+ */
+export type WorkflowResourceMetadata = {[key: string]: string};
+
 export interface WorkflowResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -1552,6 +1568,8 @@ export interface WorkflowResource {
   createdAt: string;
   id: string;
   latestVersion: WorkflowVersionResource;
+  /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. */
+  metadata?: WorkflowResourceMetadata;
   name: string;
   updatedAt: string;
 }
@@ -1966,6 +1984,11 @@ export interface PrincipalResource {
   workflowId?: string;
 }
 
+/**
+ * The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none.
+ */
+export type PublishEventFilterMetadata = {[key: string]: string};
+
 export type PublishEventFilterReason = typeof PublishEventFilterReason[keyof typeof PublishEventFilterReason];
 
 
@@ -1980,6 +2003,8 @@ export interface PublishEventFilter {
   detail?: string;
   /** The execution a duplicate was collapsed with, when it is known. */
   executionId?: string;
+  /** The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none. */
+  metadata?: PublishEventFilterMetadata;
   reason: PublishEventFilterReason;
   /** The workflow that was considered. */
   workflowId: string;
@@ -2005,9 +2030,16 @@ export interface PublishEventInputBody {
   type: string;
 }
 
+/**
+ * The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none.
+ */
+export type PublishEventMatchMetadata = {[key: string]: string};
+
 export interface PublishEventMatch {
   /** The queued execution, followable on the event stream. */
   executionId: string;
+  /** The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none. */
+  metadata?: PublishEventMatchMetadata;
   /** The workflow that queued an execution. */
   workflowId: string;
 }
@@ -2138,6 +2170,8 @@ export interface RunWorkflowDraftInputBody {
   document: WorkflowDocumentInput;
   /** Optional manual-run input JSON */
   input?: unknown;
+  /** Mark the run as a test run, as in the run of a saved revision. */
+  test?: boolean;
   /** Trigger node this manual run starts from. Omit to run every trigger. */
   triggerNodeId?: string;
 }
@@ -2162,6 +2196,8 @@ export interface RunWorkflowInputBody {
   destinationNodeId?: string;
   /** Optional manual-run input JSON */
   input?: unknown;
+  /** Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects. */
+  test?: boolean;
   /** Trigger node this manual run starts from. Omit to run every trigger. */
   triggerNodeId?: string;
   /** Revision to run. Omit to run the workflow's latest revision. */
@@ -2230,6 +2266,18 @@ export interface SetUserPasswordInputBody {
      * @maxLength 1024
      */
   password: string;
+}
+
+/**
+ * The workflow's whole host metadata after this request: keys absent here are removed, and an empty object clears it.
+ */
+export type SetWorkflowMetadataInputBodyMetadata = {[key: string]: string};
+
+export interface SetWorkflowMetadataInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** The workflow's whole host metadata after this request: keys absent here are removed, and an empty object clears it. */
+  metadata: SetWorkflowMetadataInputBodyMetadata;
 }
 
 export interface StreamTicketResource {
@@ -2353,6 +2401,80 @@ export interface UpsertRowOutputBody {
   rows: UpsertRowOutputBodyRowsItem[] | null;
 }
 
+export interface UsageExecutions {
+  /** Wall time from queueing to the end, summed, in milliseconds. It includes time spent queued and time spent waiting. */
+  durationMs: number;
+  executions: number;
+  nodeRuns: number;
+  /** YYYY-MM-DD for day, YYYY-MM for month, or total */
+  period: string;
+  /** succeeded, failed or cancelled */
+  status: string;
+  trigger: string;
+}
+
+export interface UsageModelTokens {
+  calls: number;
+  completionTokens: number;
+  /** The model name the call log recorded, or unknown */
+  model: string;
+  period: string;
+  promptTokens: number;
+  /** What the provider reported as the total, or prompt plus completion when it reported none */
+  totalTokens: number;
+}
+
+/**
+ * How the rows are grouped
+ */
+export type UsageResourceGranularity = typeof UsageResourceGranularity[keyof typeof UsageResourceGranularity];
+
+
+export const UsageResourceGranularity = {
+  day: 'day',
+  month: 'month',
+  total: 'total',
+} as const;
+
+export interface UsageTotals {
+  cancelled: number;
+  completionTokens: number;
+  /** Wall time of those executions, from queueing to their end, in milliseconds */
+  durationMs: number;
+  /** Executions that ended in the range, in any final status */
+  executions: number;
+  failed: number;
+  modelCalls: number;
+  /** Node runs those executions recorded */
+  nodeRuns: number;
+  promptTokens: number;
+  succeeded: number;
+  totalTokens: number;
+}
+
+export interface UsageResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /**
+     * Executions by period, trigger and final status, ordered by period, then trigger, then status
+     * @nullable
+     */
+  executions: UsageExecutions[] | null;
+  /** First day of the range, inclusive, as a UTC date */
+  from: string;
+  /** How the rows are grouped */
+  granularity: UsageResourceGranularity;
+  /**
+     * Model calls by period and model name, ordered by period, then model
+     * @nullable
+     */
+  models: UsageModelTokens[] | null;
+  /** Last day of the range, inclusive, as a UTC date */
+  to: string;
+  /** The whole range summed */
+  totals: UsageTotals;
+}
+
 export interface ValidationWarning {
   field?: string;
   nodeId?: string;
@@ -2456,6 +2578,42 @@ export interface WorkflowContract {
   workflowId: string;
 }
 
+/**
+ * Host metadata the new workflow starts with. Absent or empty means none. Set it in the same request rather than afterwards so the workflow never exists unlabelled. Same rules as PUT /workflows/{id}/metadata.
+ */
+export type WorkflowCreateInputMetadata = {[key: string]: string};
+
+/**
+ * Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them
+ */
+export type WorkflowCreateInputPinData = {[key: string]: Item[] | null};
+
+export type WorkflowCreateInputSettings = {[key: string]: unknown};
+
+export interface WorkflowCreateInput {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Latest version ID the editor saved from; a save from a stale revision is refused with 409 */
+  baseVersionId?: string;
+  /** @nullable */
+  connections: Connection[] | null;
+  /** Host metadata the new workflow starts with. Absent or empty means none. Set it in the same request rather than afterwards so the workflow never exists unlabelled. Same rules as PUT /workflows/{id}/metadata. */
+  metadata?: WorkflowCreateInputMetadata;
+  name: string;
+  /** @nullable */
+  nodes: Node[] | null;
+  /** Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them */
+  pinData?: WorkflowCreateInputPinData;
+  schemaVersion: number;
+  settings: WorkflowCreateInputSettings;
+  /**
+     * Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag=
+     * @maxItems 20
+     * @nullable
+     */
+  tags?: string[] | null;
+}
+
 export interface WorkflowDiagnosticsResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -2525,10 +2683,17 @@ export interface WorkflowSavedEvent {
   workflowId?: string;
 }
 
+/**
+ * The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none.
+ */
+export type WorkflowSummaryMetadata = {[key: string]: string};
+
 export interface WorkflowSummary {
   active: boolean;
   id: string;
   latestRevision: number;
+  /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none. */
+  metadata?: WorkflowSummaryMetadata;
   name: string;
   /** The latest revision's tags, in the order they were written; empty when it has none */
   tags: string[];
@@ -2719,7 +2884,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'ai.agent.completed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2727,7 +2892,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'ai.agent.failed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2735,7 +2900,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'ai.model.completed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2743,7 +2908,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'ai.model.delta';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2751,7 +2916,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'ai.model.started';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2759,7 +2924,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'ai.tool.completed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2767,7 +2932,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'ai.tool.failed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2775,7 +2940,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'ai.tool.started';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2783,7 +2948,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'code.console';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2791,7 +2956,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'execution.cancelled';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2799,7 +2964,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'execution.completed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2807,7 +2972,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'execution.event';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2815,7 +2980,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'execution.failed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2823,7 +2988,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'execution.started';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2831,7 +2996,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'execution.waiting';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2839,7 +3004,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'node.completed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2847,7 +3012,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'node.failed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2855,7 +3020,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'node.output';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2863,7 +3028,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'node.started';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2871,7 +3036,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'webhook.response';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2879,7 +3044,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'workflow.saved';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 };
@@ -2963,6 +3128,54 @@ export const PreviewScheduleLocale = {
   id: 'id',
 } as const;
 
+export type GetTenantUsageParams = {
+/**
+ * First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month.
+ */
+from?: string;
+/**
+ * Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from.
+ */
+to?: string;
+/**
+ * Group by UTC day, by UTC month, or into one total
+ */
+granularity?: GetTenantUsageGranularity;
+};
+
+export type GetTenantUsageGranularity = typeof GetTenantUsageGranularity[keyof typeof GetTenantUsageGranularity];
+
+
+export const GetTenantUsageGranularity = {
+  day: 'day',
+  month: 'month',
+  total: 'total',
+} as const;
+
+export type GetUsageParams = {
+/**
+ * First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month.
+ */
+from?: string;
+/**
+ * Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from.
+ */
+to?: string;
+/**
+ * Group by UTC day, by UTC month, or into one total
+ */
+granularity?: GetUsageGranularity;
+};
+
+export type GetUsageGranularity = typeof GetUsageGranularity[keyof typeof GetUsageGranularity];
+
+
+export const GetUsageGranularity = {
+  day: 'day',
+  month: 'month',
+  total: 'total',
+} as const;
+
 export type ListWorkflowsParams = {
 /**
  * Maximum workflows to return (default 100)
@@ -2979,6 +3192,12 @@ cursor?: string;
  * @maxLength 255
  */
 tag?: string;
+/**
+ * Keep only workflows whose host metadata matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.
+ * @maxItems 32
+ * @nullable
+ */
+metadata?: string[] | null;
 };
 
 export type WorkflowDiagnosticsParams = {
@@ -6526,7 +6745,7 @@ export const getUpdateTenantUrl = (id: string,) => {
 }
 
 /**
- * Changes a tenant's settings. The body's settings object is merged into the stored one section by section, as a JSON merge patch (RFC 7396): a section set to null is removed, so the tenant falls back to the deployment configuration for it; an object is merged field by field, and a field set to null is removed. A section or field this server does not accept is refused with tenant_settings_unknown_key, a value its section rejects with tenant_settings_invalid, both as 422 with one error per problem located at body.settings.<section>.<field>; a patch with any problem writes nothing. A write that changes the document bumps settingsVersion by one, and an unchanged one keeps it. A change applies at once on the process that served it and within 5 s on every other process. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused. Sections this server accepts: nodes, notifications, rateLimit.
+ * Changes a tenant's settings. The body's settings object is merged into the stored one section by section, as a JSON merge patch (RFC 7396): a section set to null is removed, so the tenant falls back to the deployment configuration for it; an object is merged field by field, and a field set to null is removed. A section or field this server does not accept is refused with tenant_settings_unknown_key, a value its section rejects with tenant_settings_invalid, both as 422 with one error per problem located at body.settings.<section>.<field>; a patch with any problem writes nothing. A write that changes the document bumps settingsVersion by one, and an unchanged one keeps it. A change applies at once on the process that served it and within 5 s on every other process. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused. Sections this server accepts: limits, nodes, notifications, rateLimit.
  * @summary Update a tenant's settings
  */
 export const updateTenant = async (id: string,
@@ -6610,6 +6829,66 @@ const res = await fetch(getCreateTenantApiKeyUrl(id),
 
   const data: createTenantApiKeyResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as createTenantApiKeyResponse
+}
+
+
+
+export type getTenantUsageResponse200 = {
+  data: UsageResource
+  status: 200
+}
+
+export type getTenantUsageResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getTenantUsageResponseSuccess = (getTenantUsageResponse200) & {
+  headers: Headers;
+};
+export type getTenantUsageResponseError = (getTenantUsageResponseDefault) & {
+  headers: Headers;
+};
+
+export type getTenantUsageResponse = (getTenantUsageResponseSuccess | getTenantUsageResponseError)
+
+export const getGetTenantUsageUrl = (id: string,
+    params?: GetTenantUsageParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tenants/${id}/usage?${stringifiedParams}` : `/api/v1/tenants/${id}/usage`
+}
+
+/**
+ * The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers zeros: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
+ * @summary Get a tenant's usage
+ */
+export const getTenantUsage = async (id: string,
+    params?: GetTenantUsageParams, options?: RequestInit): Promise<getTenantUsageResponse> => {
+
+  const res = await fetch(getGetTenantUsageUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getTenantUsageResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getTenantUsageResponse
 }
 
 
@@ -6889,6 +7168,64 @@ const res = await fetch(getSetTenantUserPasswordUrl(id,userId),
 
 
 
+export type getUsageResponse200 = {
+  data: UsageResource
+  status: 200
+}
+
+export type getUsageResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getUsageResponseSuccess = (getUsageResponse200) & {
+  headers: Headers;
+};
+export type getUsageResponseError = (getUsageResponseDefault) & {
+  headers: Headers;
+};
+
+export type getUsageResponse = (getUsageResponseSuccess | getUsageResponseError)
+
+export const getGetUsageUrl = (params?: GetUsageParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/usage?${stringifiedParams}` : `/api/v1/usage`
+}
+
+/**
+ * Returns the caller's tenant's executions, node runs, run time, model calls and tokens over a range of UTC days, for showing a customer what they used or checking a quota. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet.
+ * @summary Get the workspace's usage
+ */
+export const getUsage = async (params?: GetUsageParams, options?: RequestInit): Promise<getUsageResponse> => {
+
+  const res = await fetch(getGetUsageUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getUsageResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getUsageResponse
+}
+
+
+
 export type listVariablesResponse200 = {
   data: VariableResource[] | null
   status: 200
@@ -7141,7 +7478,7 @@ export const getListWorkflowsUrl = (params?: ListWorkflowsParams,) => {
 }
 
 /**
- * Returns one page of workflow summaries, newest first. The next page's cursor is in the X-Next-Cursor response header, empty on the last page.
+ * Returns one page of workflow summaries, newest first. The next page's cursor is in the X-Next-Cursor response header, empty on the last page. ?tag= and ?metadata= narrow the list; every filter given must match.
  * @summary List workflows
  */
 export const listWorkflows = async (params?: ListWorkflowsParams, options?: RequestInit): Promise<listWorkflowsResponse> => {
@@ -7192,10 +7529,10 @@ export const getCreateWorkflowUrl = () => {
 }
 
 /**
- * Creates revision 1 of a canonical workflow document.
+ * Creates revision 1 of a canonical workflow document. Body.metadata optionally sets the workflow's host metadata in the same request; an embed session and an agent token may not set it.
  * @summary Create a workflow draft
  */
-export const createWorkflow = async (workflowDocumentInput: NonReadonly<WorkflowDocumentInput>, options?: RequestInit): Promise<createWorkflowResponse> => {
+export const createWorkflow = async (workflowCreateInput: NonReadonly<WorkflowCreateInput>, options?: RequestInit): Promise<createWorkflowResponse> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -7208,7 +7545,7 @@ const res = await fetch(getCreateWorkflowUrl(),
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(workflowDocumentInput)
+    body: JSON.stringify(workflowCreateInput)
   }
 )
 
@@ -7580,7 +7917,7 @@ export const getActivateWorkflowUrl = (id: string,) => {
 }
 
 /**
- * Compiles the latest revision before pinning it as active.
+ * Compiles the latest revision before pinning it as active. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
  * @summary Activate latest workflow revision
  */
 export const activateWorkflow = async (id: string, options?: RequestInit): Promise<activateWorkflowResponse> => {
@@ -7793,7 +8130,7 @@ export const getDuplicateWorkflowUrl = (id: string,) => {
 }
 
 /**
- * Copies a workflow's latest revision into a new workflow of the same tenant, named after the source with (copy) after it unless the request names one.
+ * Copies a workflow's latest revision, and its host metadata, into a new workflow of the same tenant, named after the source with (copy) after it unless the request names one.
  * @summary Duplicate a workflow
  */
 export const duplicateWorkflow = async (id: string,
@@ -7879,6 +8216,64 @@ export const exportWorkflow = async (id: string,
 
   const data: exportWorkflowResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as exportWorkflowResponse
+}
+
+
+
+export type setWorkflowMetadataResponse200 = {
+  data: WorkflowResource
+  status: 200
+}
+
+export type setWorkflowMetadataResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type setWorkflowMetadataResponseSuccess = (setWorkflowMetadataResponse200) & {
+  headers: Headers;
+};
+export type setWorkflowMetadataResponseError = (setWorkflowMetadataResponseDefault) & {
+  headers: Headers;
+};
+
+export type setWorkflowMetadataResponse = (setWorkflowMetadataResponseSuccess | setWorkflowMetadataResponseError)
+
+export const getSetWorkflowMetadataUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/metadata`
+}
+
+/**
+ * Replaces the workflow's host metadata — the host's own key/value labels, such as an external reference, a folder or a flag — with the map in the body, and answers the workflow. Keys the body leaves out are removed; an empty object clears it. No revision is appended and updatedAt is unchanged: metadata is the host's, not part of the workflow document. Only the tenant's own key or the dashboard may set it; an embed session and an agent token are refused with 403. The host's own key/value labels for this workflow, such as an external reference, a folder or a flag. At most 32 keys; each key 1 to 64 characters from A-Z, a-z, 0-9, _ . : and -; each value at most 512 bytes; at most 8 KiB as JSON. Not part of the workflow document or its revisions. Set only with the tenant's own key or the dashboard: an embed session or an agent token is refused with 403. Filter the list by it with ?metadata=key=value.
+ * @summary Set a workflow's host metadata
+ */
+export const setWorkflowMetadata = async (id: string,
+    setWorkflowMetadataInputBody: NonReadonly<SetWorkflowMetadataInputBody>, options?: RequestInit): Promise<setWorkflowMetadataResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Array.isArray(h)) return Object.fromEntries(h);
+    return h;
+  };
+const res = await fetch(getSetWorkflowMetadataUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(setWorkflowMetadataInputBody)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setWorkflowMetadataResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as setWorkflowMetadataResponse
 }
 
 
@@ -8192,7 +8587,7 @@ export const getPublishWorkflowVersionUrl = (id: string,
 }
 
 /**
- * Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back.
+ * Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
  * @summary Publish one workflow revision
  */
 export const publishWorkflowVersion = async (id: string,

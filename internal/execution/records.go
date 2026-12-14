@@ -99,6 +99,11 @@ type Record struct {
 	// editor's unsaved canvas. WorkflowVersionID then names the revision that
 	// was the latest when the run was queued, not the document that ran.
 	Draft bool `json:"draft,omitempty"`
+	// Test is true for a manual run its caller marked as a trial: the pack
+	// requests it makes carry X-KilasFlow-Execution-Test: true and
+	// $execution.test reads true, so a host API can answer without acting.
+	// A sub-workflow or error workflow a test run starts is a test run too.
+	Test bool `json:"test,omitempty"`
 	// ParentExecutionID is the run that called this one, for a sub-workflow.
 	//
 	// Empty for every other kind. It is what makes a chain of calls readable

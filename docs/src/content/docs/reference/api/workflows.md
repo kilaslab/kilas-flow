@@ -15,7 +15,7 @@ Create, read, update, run, activate, and version workflows.
 
 `POST /api/v1/workflows`
 
-Creates revision 1 of a canonical workflow document.
+Creates revision 1 of a canonical workflow document. Body.metadata optionally sets the workflow's host metadata in the same request; an embed session and an agent token may not set it.
 
 Parameters:
 
@@ -23,7 +23,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `X-KilasFlow-Skills-Used` | header | no | string | Comma-separated names of the skills an agent used to make this call, recorded on the revision it creates |
 
-Request body: `application/json` — `WorkflowDocumentInput` (required)
+Request body: `application/json` — `WorkflowCreateInput` (required)
 
 Request fields:
 
@@ -31,6 +31,7 @@ Request fields:
 | --- | --- | --- | --- |
 | `baseVersionId` | no | `string` | Latest version ID the editor saved from; a save from a stale revision is refused with 409 |
 | `connections` | yes | `array or null` | — |
+| `metadata` | no | `object` | Host metadata the new workflow starts with. Absent or empty means none. Set it in the same request rather than afterwards so the workflow never exists unlabelled. Same rules as PUT /workflows/{id}/metadata. |
 | `name` | yes | `string` | — |
 | `nodes` | yes | `array or null` | — |
 | `pinData` | no | `object` | Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them |
@@ -82,6 +83,7 @@ Fields of the `WorkflowResource` body:
 | `latestVersion.revision` | yes | `integer` | — |
 | `latestVersion.schemaVersion` | yes | `integer` | — |
 | `latestVersion.workflowId` | yes | `string` | — |
+| `metadata` | no | `object` | The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. |
 | `name` | yes | `string` | — |
 | `updatedAt` | yes | `string` | — |
 
@@ -178,6 +180,7 @@ Response (skeleton — every field, placeholder values):
     "schemaVersion": 0,
     "workflowId": "string"
   },
+  "metadata": {},
   "name": "string",
   "updatedAt": "2026-01-02T15:04:05Z"
 }
@@ -193,7 +196,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const workflow = await client.createWorkflow(document);
 ```
 
@@ -321,7 +324,7 @@ Embed: Allow with `workflow:read` (every other workflow scope carries it). A dry
 
 `GET /api/v1/workflows`
 
-Returns one page of workflow summaries, newest first. The next page's cursor is in the X-Next-Cursor response header, empty on the last page.
+Returns one page of workflow summaries, newest first. The next page's cursor is in the X-Next-Cursor response header, empty on the last page. ?tag= and ?metadata= narrow the list; every filter given must match.
 
 Parameters:
 
@@ -330,6 +333,7 @@ Parameters:
 | `limit` | query | no | integer | Maximum workflows to return (default 100) |
 | `cursor` | query | no | string | Opaque cursor from the previous page's X-Next-Cursor header |
 | `tag` | query | no | string | Keep only workflows whose latest revision carries this tag; case is ignored |
+| `metadata` | query | no | array or null | Keep only workflows whose host metadata matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included. |
 
 Responses:
 
@@ -346,7 +350,7 @@ curl -X GET "$KILASFLOW_HOST/api/v1/workflows" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const workflows = await client.listWorkflows();
 ```
 
@@ -414,6 +418,7 @@ Fields of the `WorkflowResource` body:
 | `latestVersion.revision` | yes | `integer` | — |
 | `latestVersion.schemaVersion` | yes | `integer` | — |
 | `latestVersion.workflowId` | yes | `string` | — |
+| `metadata` | no | `object` | The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. |
 | `name` | yes | `string` | — |
 | `updatedAt` | yes | `string` | — |
 
@@ -470,6 +475,7 @@ Response (skeleton — every field, placeholder values):
     "schemaVersion": 0,
     "workflowId": "string"
   },
+  "metadata": {},
   "name": "string",
   "updatedAt": "2026-01-02T15:04:05Z"
 }
@@ -483,7 +489,7 @@ curl -X GET "$KILASFLOW_HOST/api/v1/workflows/{id}" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const workflow = await client.getWorkflow(workflowId);
 ```
 
@@ -665,6 +671,7 @@ Fields of the `WorkflowResource` body:
 | `latestVersion.revision` | yes | `integer` | — |
 | `latestVersion.schemaVersion` | yes | `integer` | — |
 | `latestVersion.workflowId` | yes | `string` | — |
+| `metadata` | no | `object` | The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. |
 | `name` | yes | `string` | — |
 | `updatedAt` | yes | `string` | — |
 
@@ -761,6 +768,7 @@ Response (skeleton — every field, placeholder values):
     "schemaVersion": 0,
     "workflowId": "string"
   },
+  "metadata": {},
   "name": "string",
   "updatedAt": "2026-01-02T15:04:05Z"
 }
@@ -776,7 +784,7 @@ curl -X PUT "$KILASFLOW_HOST/api/v1/workflows/{id}" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const workflow = await client.updateWorkflow(workflowId, document);
 ```
 
@@ -790,6 +798,166 @@ resp, err := http.DefaultClient.Do(req)
 :::
 
 Embed: Allow with `workflow:write`, on the session’s own workflow only — the gate refuses any other workflow id.
+
+## Set a workflow's host metadata (`set-workflow-metadata`)
+
+`PUT /api/v1/workflows/{id}/metadata`
+
+Replaces the workflow's host metadata — the host's own key/value labels, such as an external reference, a folder or a flag — with the map in the body, and answers the workflow. Keys the body leaves out are removed; an empty object clears it. No revision is appended and updatedAt is unchanged: metadata is the host's, not part of the workflow document. Only the tenant's own key or the dashboard may set it; an embed session and an agent token are refused with 403. The host's own key/value labels for this workflow, such as an external reference, a folder or a flag. At most 32 keys; each key 1 to 64 characters from A-Z, a-z, 0-9, _ . : and -; each value at most 512 bytes; at most 8 KiB as JSON. Not part of the workflow document or its revisions. Set only with the tenant's own key or the dashboard: an embed session or an agent token is refused with 403. Filter the list by it with ?metadata=key=value.
+
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string | Workflow identifier |
+
+Request body: `application/json` — `SetWorkflowMetadataInputBody` (required)
+
+Request fields:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `metadata` | yes | `object` | The workflow's whole host metadata after this request: keys absent here are removed, and an empty object clears it. |
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | OK | `application/json` — `WorkflowResource` |
+| `default` | Error | `application/problem+json` |
+
+Fields of the `WorkflowResource` body:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `active` | yes | `boolean` | — |
+| `activeVersion` | no | `WorkflowVersionResource` | — |
+| `activeVersion.createdAt` | yes | `string` | — |
+| `activeVersion.document` | yes | `Document` | — |
+| `activeVersion.document.connections` | yes | `array or null` | — |
+| `activeVersion.document.id` | yes | `string` | — |
+| `activeVersion.document.name` | yes | `string` | — |
+| `activeVersion.document.nodes` | yes | `array or null` | — |
+| `activeVersion.document.pinData` | no | `object` | — |
+| `activeVersion.document.schemaVersion` | yes | `integer` | — |
+| `activeVersion.document.settings` | yes | `object` | — |
+| `activeVersion.document.tags` | no | `array or null` | — |
+| `activeVersion.id` | yes | `string` | — |
+| `activeVersion.revision` | yes | `integer` | — |
+| `activeVersion.schemaVersion` | yes | `integer` | — |
+| `activeVersion.workflowId` | yes | `string` | — |
+| `createdAt` | yes | `string` | — |
+| `id` | yes | `string` | — |
+| `latestVersion` | yes | `WorkflowVersionResource` | — |
+| `latestVersion.createdAt` | yes | `string` | — |
+| `latestVersion.document` | yes | `Document` | — |
+| `latestVersion.document.connections` | yes | `array or null` | — |
+| `latestVersion.document.id` | yes | `string` | — |
+| `latestVersion.document.name` | yes | `string` | — |
+| `latestVersion.document.nodes` | yes | `array or null` | — |
+| `latestVersion.document.pinData` | no | `object` | — |
+| `latestVersion.document.schemaVersion` | yes | `integer` | — |
+| `latestVersion.document.settings` | yes | `object` | — |
+| `latestVersion.document.tags` | no | `array or null` | — |
+| `latestVersion.id` | yes | `string` | — |
+| `latestVersion.revision` | yes | `integer` | — |
+| `latestVersion.schemaVersion` | yes | `integer` | — |
+| `latestVersion.workflowId` | yes | `string` | — |
+| `metadata` | no | `object` | The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. |
+| `name` | yes | `string` | — |
+| `updatedAt` | yes | `string` | — |
+
+Request (minimal — required fields only):
+
+```json
+{
+  "metadata": {}
+}
+```
+
+Response (skeleton — every field, placeholder values):
+
+```json
+{
+  "active": false,
+  "activeVersion": {
+    "createdAt": "2026-01-02T15:04:05Z",
+    "document": {
+      "connections": [
+        {}
+      ],
+      "id": "string",
+      "name": "string",
+      "nodes": [
+        {}
+      ],
+      "pinData": {},
+      "schemaVersion": 0,
+      "settings": {},
+      "tags": [
+        "string"
+      ]
+    },
+    "id": "string",
+    "revision": 0,
+    "schemaVersion": 0,
+    "workflowId": "string"
+  },
+  "createdAt": "2026-01-02T15:04:05Z",
+  "id": "string",
+  "latestVersion": {
+    "createdAt": "2026-01-02T15:04:05Z",
+    "document": {
+      "connections": [
+        {}
+      ],
+      "id": "string",
+      "name": "string",
+      "nodes": [
+        {}
+      ],
+      "pinData": {},
+      "schemaVersion": 0,
+      "settings": {},
+      "tags": [
+        "string"
+      ]
+    },
+    "id": "string",
+    "revision": 0,
+    "schemaVersion": 0,
+    "workflowId": "string"
+  },
+  "metadata": {},
+  "name": "string",
+  "updatedAt": "2026-01-02T15:04:05Z"
+}
+```
+
+:::code
+
+```sh title="curl"
+curl -X PUT "$KILASFLOW_HOST/api/v1/workflows/{id}/metadata" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{"metadata":{}}'
+```
+
+```ts title="TypeScript"
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
+const workflow = await client.setWorkflowMetadata(workflowId, { externalRef: 'rule-7', folder: 'sales' });
+```
+
+```go title="Go"
+payload, _ := json.Marshal(map[string]any{"metadata": map[string]string{"externalRef": "rule-7", "folder": "sales"}})
+req, _ := http.NewRequest(http.MethodPut, baseURL+"/api/v1/workflows/"+url.PathEscape(workflowId)+"/metadata", bytes.NewReader(payload))
+req.Header.Set("Content-Type", "application/json")
+resp, err := http.DefaultClient.Do(req)
+```
+
+:::
+
+Embed: Deny — `403` “This embed session cannot set host metadata.” Host metadata belongs to the host, which may route its own traffic by it, so no scope lets a session set it, and a session does not see it on the workflows it reads. The host sets it with its own key.
 
 ## Delete a workflow (`delete-workflow`)
 
@@ -839,6 +1007,7 @@ Request fields:
 | `destinationMode` | no | `string` | With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. |
 | `destinationNodeId` | no | `string` | Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph. |
 | `input` | no |  | Optional manual-run input JSON |
+| `test` | no | `boolean` | Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects. |
 | `triggerNodeId` | no | `string` | Trigger node this manual run starts from. Omit to run every trigger. |
 | `workflowVersionId` | no | `string` | Revision to run. Omit to run the workflow's latest revision. |
 
@@ -861,6 +1030,7 @@ Fields of the `ExecutionRequestResource` body:
 | `input` | no |  | — |
 | `reusedExecutionId` | no | `string` | The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on. |
 | `status` | yes | `string` | — |
+| `test` | no | `boolean` | True when the run was queued as a test run. |
 | `trigger` | yes | `string` | — |
 | `triggerNodeId` | no | `string` | — |
 | `workflowId` | yes | `string` | — |
@@ -884,6 +1054,7 @@ Response (skeleton — every field, placeholder values):
   "input": null,
   "reusedExecutionId": "string",
   "status": "string",
+  "test": false,
   "trigger": "string",
   "triggerNodeId": "string",
   "workflowId": "string",
@@ -901,7 +1072,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/run" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const { id: executionId } = await client.runWorkflow(workflowId, input);
 ```
 
@@ -945,6 +1116,7 @@ Request fields:
 | `document.settings` | yes | `object` | — |
 | `document.tags` | no | `array or null` | Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag= |
 | `input` | no |  | Optional manual-run input JSON |
+| `test` | no | `boolean` | Mark the run as a test run, as in the run of a saved revision. |
 | `triggerNodeId` | no | `string` | Trigger node this manual run starts from. Omit to run every trigger. |
 
 Responses:
@@ -966,6 +1138,7 @@ Fields of the `ExecutionRequestResource` body:
 | `input` | no |  | — |
 | `reusedExecutionId` | no | `string` | The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on. |
 | `status` | yes | `string` | — |
+| `test` | no | `boolean` | True when the run was queued as a test run. |
 | `trigger` | yes | `string` | — |
 | `triggerNodeId` | no | `string` | — |
 | `workflowId` | yes | `string` | — |
@@ -1021,6 +1194,7 @@ Response (skeleton — every field, placeholder values):
   "input": null,
   "reusedExecutionId": "string",
   "status": "string",
+  "test": false,
   "trigger": "string",
   "triggerNodeId": "string",
   "workflowId": "string",
@@ -1041,7 +1215,7 @@ Embed: Deny — `403` “This embed session cannot run workflows.” or `403` �
 
 `POST /api/v1/workflows/{id}/duplicate`
 
-Copies a workflow's latest revision into a new workflow of the same tenant, named after the source with (copy) after it unless the request names one.
+Copies a workflow's latest revision, and its host metadata, into a new workflow of the same tenant, named after the source with (copy) after it unless the request names one.
 
 Parameters:
 
@@ -1102,6 +1276,7 @@ Fields of the `WorkflowResource` body:
 | `latestVersion.revision` | yes | `integer` | — |
 | `latestVersion.schemaVersion` | yes | `integer` | — |
 | `latestVersion.workflowId` | yes | `string` | — |
+| `metadata` | no | `object` | The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. |
 | `name` | yes | `string` | — |
 | `updatedAt` | yes | `string` | — |
 
@@ -1164,6 +1339,7 @@ Response (skeleton — every field, placeholder values):
     "schemaVersion": 0,
     "workflowId": "string"
   },
+  "metadata": {},
   "name": "string",
   "updatedAt": "2026-01-02T15:04:05Z"
 }
@@ -1182,7 +1358,7 @@ Embed: Deny — `403` “This embed session cannot duplicate workflows.” Creat
 
 `POST /api/v1/workflows/{id}/activate`
 
-Compiles the latest revision before pinning it as active.
+Compiles the latest revision before pinning it as active. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
 
 Parameters:
 
@@ -1234,6 +1410,7 @@ Fields of the `ActivationResource` body:
 | `latestVersion.revision` | yes | `integer` | — |
 | `latestVersion.schemaVersion` | yes | `integer` | — |
 | `latestVersion.workflowId` | yes | `string` | — |
+| `metadata` | no | `object` | The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. |
 | `name` | yes | `string` | — |
 | `notices` | yes | `array or null` | — |
 | `updatedAt` | yes | `string` | — |
@@ -1291,6 +1468,7 @@ Response (skeleton — every field, placeholder values):
     "schemaVersion": 0,
     "workflowId": "string"
   },
+  "metadata": {},
   "name": "string",
   "notices": [
     {
@@ -1311,7 +1489,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/activate" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 await client.activateWorkflow(workflowId);
 ```
 
@@ -1379,6 +1557,7 @@ Fields of the `WorkflowResource` body:
 | `latestVersion.revision` | yes | `integer` | — |
 | `latestVersion.schemaVersion` | yes | `integer` | — |
 | `latestVersion.workflowId` | yes | `string` | — |
+| `metadata` | no | `object` | The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. |
 | `name` | yes | `string` | — |
 | `updatedAt` | yes | `string` | — |
 
@@ -1435,6 +1614,7 @@ Response (skeleton — every field, placeholder values):
     "schemaVersion": 0,
     "workflowId": "string"
   },
+  "metadata": {},
   "name": "string",
   "updatedAt": "2026-01-02T15:04:05Z"
 }
@@ -1603,7 +1783,7 @@ Embed: Allow with `workflow:read` (every other workflow scope carries it), on th
 
 `POST /api/v1/workflows/{id}/versions/{versionId}/publish`
 
-Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back.
+Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
 
 Parameters:
 
@@ -1665,6 +1845,7 @@ Fields of the `WorkflowResource` body:
 | `latestVersion.revision` | yes | `integer` | — |
 | `latestVersion.schemaVersion` | yes | `integer` | — |
 | `latestVersion.workflowId` | yes | `string` | — |
+| `metadata` | no | `object` | The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. |
 | `name` | yes | `string` | — |
 | `updatedAt` | yes | `string` | — |
 
@@ -1727,6 +1908,7 @@ Response (skeleton — every field, placeholder values):
     "schemaVersion": 0,
     "workflowId": "string"
   },
+  "metadata": {},
   "name": "string",
   "updatedAt": "2026-01-02T15:04:05Z"
 }
@@ -1807,6 +1989,7 @@ Fields of the `WorkflowResource` body:
 | `latestVersion.revision` | yes | `integer` | — |
 | `latestVersion.schemaVersion` | yes | `integer` | — |
 | `latestVersion.workflowId` | yes | `string` | — |
+| `metadata` | no | `object` | The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. |
 | `name` | yes | `string` | — |
 | `updatedAt` | yes | `string` | — |
 
@@ -1869,6 +2052,7 @@ Response (skeleton — every field, placeholder values):
     "schemaVersion": 0,
     "workflowId": "string"
   },
+  "metadata": {},
   "name": "string",
   "updatedAt": "2026-01-02T15:04:05Z"
 }

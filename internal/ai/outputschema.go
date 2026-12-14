@@ -70,8 +70,11 @@ func ParseOutputSchema(parameters map[string]any) (schema map[string]any, maxRet
 	}
 	switch source {
 	case OutputSchemaJSONSchema:
-		text, err := schemaText(parameters[OutputParserSchemaKey])
-		if strings.TrimSpace(text) == "" {
+		text, present, err := schemaField(parameters, OutputParserSchemaKey)
+		if err != nil {
+			return nil, 0, err
+		}
+		if !present {
 			return nil, 0, fmt.Errorf("jsonSchema is required when the schema type is JSON Schema")
 		}
 		schema, err = parseJSONSchema([]byte(text))
@@ -79,8 +82,11 @@ func ParseOutputSchema(parameters map[string]any) (schema map[string]any, maxRet
 			return nil, 0, err
 		}
 	case OutputSchemaExample:
-		text, err := schemaText(parameters[OutputParserExampleKey])
-		if strings.TrimSpace(text) == "" {
+		text, present, err := schemaField(parameters, OutputParserExampleKey)
+		if err != nil {
+			return nil, 0, err
+		}
+		if !present {
 			return nil, 0, fmt.Errorf("exampleJson is required when the schema type is example JSON")
 		}
 		var example any
@@ -92,11 +98,17 @@ func ParseOutputSchema(parameters map[string]any) (schema map[string]any, maxRet
 		// Either field may describe the item; both are read so an import
 		// carrying either spelling finds its item shape honoured.
 		var itemSchema map[string]any
-		raw, rawErr := schemaText(parameters[OutputParserSchemaKey])
-		if strings.TrimSpace(raw) == "" || rawErr != nil {
+		raw, present, rawErr := schemaField(parameters, OutputParserSchemaKey)
+		if rawErr != nil {
+			return nil, 0, rawErr
+		}
+		if !present {
 			var exampleErr error
-			raw, exampleErr = schemaText(parameters[OutputParserExampleKey])
-			if strings.TrimSpace(raw) == "" || exampleErr != nil {
+			raw, present, exampleErr = schemaField(parameters, OutputParserExampleKey)
+			if exampleErr != nil {
+				return nil, 0, exampleErr
+			}
+			if !present {
 				return nil, 0, fmt.Errorf("jsonSchema or exampleJson is required when the schema type is item list")
 			}
 			var example any
@@ -142,6 +154,23 @@ func parseJSONSchema(raw []byte) (map[string]any, error) {
 // schemaText reads a schema or example value as text. An imported node may
 // carry the decoded object rather than the source string; re-marshalling
 // accepts both without a translation table.
+// schemaField reads one of the parser's schema parameters as text. A field
+// that is absent or blank is reported as not present, and the caller names it
+// as required. A field that is present but cannot be encoded as JSON is an
+// error naming the field, so the author is told what is wrong with the value
+// they gave rather than that they gave none.
+func schemaField(parameters map[string]any, key string) (text string, present bool, err error) {
+	value := parameters[key]
+	if value == nil {
+		return "", false, nil
+	}
+	text, err = schemaText(value)
+	if err != nil {
+		return "", false, fmt.Errorf("%s cannot be read: %w", key, err)
+	}
+	return text, strings.TrimSpace(text) != "", nil
+}
+
 func schemaText(value any) (string, error) {
 	if text, ok := value.(string); ok {
 		return text, nil

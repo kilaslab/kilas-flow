@@ -86,7 +86,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/auth/login" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const principal = await client.login({ email, password }); // session arrives as an HttpOnly cookie
 ```
 
@@ -300,7 +300,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/api-keys" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const key = await client.createApiKey("nightly-sync"); // key.token is shown exactly once
 ```
 
@@ -428,7 +428,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/stream-tickets" \
 ```
 
 ```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilasflow/sdk/server";
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 const { ticket } = await client.createStreamTicket(executionId); // spent as ?ticket= by EventSource
 ```
 

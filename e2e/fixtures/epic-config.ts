@@ -95,7 +95,7 @@ export function readCapstoneConfig(env: Record<string, string | undefined> = pro
 	// release run names the version tag it published.
 	const image = trimmed(env.KILASFLOW_CAPSTONE_IMAGE) ?? 'ghcr.io/kilaslab/kilasflow:latest';
 	const pull = trimmed(env.KILASFLOW_CAPSTONE_PULL) !== '0';
-	const sdkSpec = trimmed(env.KILASFLOW_CAPSTONE_SDK_SPEC) ?? '@kilasflow/sdk@latest';
+	const sdkSpec = trimmed(env.KILASFLOW_CAPSTONE_SDK_SPEC) ?? '@kilaslab/flow-sdk@latest';
 	const config: CapstoneConfig = {
 		image,
 		pull,

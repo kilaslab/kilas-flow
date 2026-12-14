@@ -1172,3 +1172,37 @@ execution evidence — with no Node.js process anywhere.
   as reference — most seriously, `credentials.signingSecret` is read by two nodes but never
   declared, so `<package>WebhookTrigger` throws a 500 on every request. Out of scope here, but
   worth its own ticket in that repo.
+
+## Direction set 2026-12-14 — the embeddable workflow engine
+
+The owner handed the project over on 2026-12-14 with one positioning: a
+general-purpose, open-source workflow builder that a SaaS product can embed
+inside its own app. n8n is the reference for what users expect, but its
+Sustainable Use License forbids exactly this (offering it to your own
+customers inside your product). KilasFlow is Apache-2.0, so the embedding
+use is allowed by the license; the work is making it good.
+
+That turns the V2 plan above from "be n8n" into "be n8n that a host can
+ship". Priority order from here, each item a ticket:
+
+1. **Host operations (EPIC-7c3ry9).** What a SaaS needs to run it for many
+   customers and charge for it. Landed 2026-12-14: usage metering per tenant
+   (FEAT-8zgwp6), host metadata on workflows (FEAT-7t0xks AC1), per-tenant
+   quotas for active workflows, concurrent runs, data tables and rows
+   (FEAT-rdfjh1, fair-share claiming below the caps still open), execution
+   history inside the embed (FEAT-t58m89). Next: workspace sessions
+   (FEAT-7t0xks AC2), host-event fan-out and pack credentials (the P0
+   children), React/Vue wrappers (FEAT-ayb99h).
+2. **Stability, always.** A host only embeds what does not break under it.
+   golangci-lint gates every merge (116 findings fixed, real bugs among
+   them), main CI is green, dependencies are swept weekly (FEAT-andsdv,
+   FEAT-kfnt0e), the showcase captures the product on every UI change.
+3. **n8n fidelity (EPIC-m42s3g).** Import and node parity stay the reason
+   users try it; continue p1-p5 as written above.
+4. **Distribution (FEAT-s9hn2f).** v0.1.0 is out; v0.2 would put the host
+   operations above in an installable version. Tagging is the owner's call.
+
+Rules that keep this direction: every feature is written for any host
+(never for one customer), every host-facing API lands with SDK methods, docs
+and tests in the same PR, and nothing a host relies on changes without a
+migration note.

@@ -54,7 +54,7 @@ The host SDK's `KilasFlowClient` covers the body-cursor convention with one
 shape:
 
 ```ts
-import { paginateCursor } from "@kilasflow/sdk/server";
+import { paginateCursor } from "@kilaslab/flow-sdk/server";
 
 // One shared helper: give it a page-fetcher, get every item.
 for await (const execution of client.iterateExecutions({ workflowId })) {

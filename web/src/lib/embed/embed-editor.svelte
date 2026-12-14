@@ -13,6 +13,7 @@
 	import type { CredentialResource, Definition, ExecutionResource, WorkflowDocumentInput, WorkflowResource } from '$lib/api/generated/models';
 	import { Button } from '$lib/components/ui/button';
 	import WorkflowEditor, { type RunSelection, type WorkflowHistoryHost } from '$lib/components/workflow-editor/workflow-editor.svelte';
+	import EmbedBrandBar from './embed-brand-bar.svelte';
 	import { embedControls, type EmbedSession } from './session.svelte';
 	import { parseHostCommand, type CommandReply, type ParsedCommand } from './commands';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '$lib/dashboard/cursor-page';
@@ -454,19 +455,7 @@
 	}
 </script>
 
-{#if branding.name || branding.logoUrl}
-	<div class="flex h-10 shrink-0 items-center gap-2 border-b border-border px-2">
-		{#if branding.logoUrl}
-			<img src={branding.logoUrl} alt="" class="h-5 w-auto" />
-		{/if}
-		{#if branding.name}
-			<span class="truncate text-[0.8125rem] font-semibold tracking-tight">{branding.name}</span>
-		{/if}
-		{#if !canWrite}
-			<span class="ml-auto rounded-full border border-border bg-muted px-2 py-0 text-xs text-muted-foreground">{m.editor_state_read_only()}</span>
-		{/if}
-	</div>
-{/if}
+<EmbedBrandBar {branding} readOnly={!canWrite} />
 
 {#if (workflow.isError || nodeTypes.isError) && !currentWorkflow}
 	<div class="grid flex-1 place-items-center p-6">

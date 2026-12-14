@@ -24,6 +24,9 @@ func TestEmbedSentencesAreUnchangedByTheSharedTable(t *testing.T) {
 		{http.MethodGet, "/api/v1/workflows/wf_2", "This embed session is scoped to a different workflow."},
 		{http.MethodPost, "/api/v1/workflows/wf_1/activate", "This embed session cannot change activation."},
 		{http.MethodPost, "/api/v1/workflows/wf_1/deactivate", "This embed session cannot change activation."},
+		// Host metadata belongs to the host (FEAT-7t0xks), whatever the
+		// session was minted with.
+		{http.MethodPut, "/api/v1/workflows/wf_1/metadata", "This embed session cannot set host metadata."},
 		// Publishing was a write until it had a scope of its own; the sentence
 		// names that scope, so a host reads what it would have to grant.
 		{http.MethodPost, "/api/v1/workflows/wf_1/versions/ver_1/publish", "This embed session cannot publish a revision without the workflow:publish scope."},
@@ -31,6 +34,8 @@ func TestEmbedSentencesAreUnchangedByTheSharedTable(t *testing.T) {
 		{http.MethodGet, "/api/v1/schedules", "This embed session cannot manage schedules."},
 		{http.MethodGet, "/api/v1/schedules/preview?cron=0+9+*+*+*", "This embed session cannot manage schedules."},
 		{http.MethodGet, "/api/v1/overview", "This embed session cannot read the workspace overview."},
+		{http.MethodGet, "/api/v1/usage", "This embed session cannot read usage."},
+		{http.MethodGet, "/api/v1/tenants/acme/usage", "This embed session cannot use this endpoint."},
 		{http.MethodGet, "/api/v1/notifications/deliveries", "This embed session cannot read notification deliveries."},
 	} {
 		request := httptest.NewRequest(route.method, route.path, nil)

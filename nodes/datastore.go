@@ -253,15 +253,6 @@ var datastoreTableOperations = map[string]bool{
 	DatastoreOperationClearTable: true,
 }
 
-// datastoreFilterOperations are the row operations that read the conditions
-// panel.
-var datastoreFilterOperations = map[string]bool{
-	DatastoreOperationGet: true, DatastoreOperationUpdate: true,
-	DatastoreOperationUpsert: true, DatastoreOperationIncrement: true,
-	DatastoreOperationDelete: true, DatastoreOperationIfExists: true,
-	DatastoreOperationIfNotExists: true,
-}
-
 // datastoreMatchingOperations need at least one condition: without one the
 // operation addresses the whole table, which the management API refuses and
 // the node must refuse first. Get without conditions reads the table, which

@@ -478,7 +478,11 @@ func (e *Engine) Insert(ctx context.Context, tenantID, dsID string, values map[s
 	if err := checkValueSizes(bound, e.limits.MaxValueBytes); err != nil {
 		return nil, err
 	}
-	if err := e.checkRowLimit(ctx, table); err != nil {
+	limits, err := e.limitsFor(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	if err := e.checkRowLimit(ctx, table, limits.MaxRowsPerDatastore); err != nil {
 		return nil, err
 	}
 	dialect := e.dialect()

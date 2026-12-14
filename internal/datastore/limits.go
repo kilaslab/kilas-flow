@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"sort"
+
+	"github.com/kilaslab/kilas-flow/internal/tenantlimits"
 )
 
 // Limits bounds how much one tenant's datastores may hold. A datastore is a
@@ -73,11 +75,42 @@ func (l Limits) validate() error {
 	}
 }
 
+// limitsFor is the Engine's bounds with the tenant's own plan applied: the
+// "limits" section of the tenant's settings may replace the table and row
+// bounds, up or down, for that tenant alone. The section is read from the
+// tenants row on every call rather than through the settings cache, so an
+// operator's PATCH holds on the next write in every process. A tenant with
+// no row (an install without authentication, a test) gets the Engine's
+// bounds unchanged.
+func (e *Engine) limitsFor(ctx context.Context, tenantID string) (Limits, error) {
+	limits := e.limits
+	var stored [][]byte
+	statement := "SELECT settings FROM " + quoteIdent(e.dialect(), e.prefix+"tenants") + " WHERE id = ? LIMIT 1"
+	if err := e.db.WithContext(ctx).Raw(statement, tenantID).Scan(&stored).Error; err != nil {
+		return Limits{}, fmt.Errorf("datastore: read tenant limits: %w", err)
+	}
+	if len(stored) == 0 {
+		return limits, nil
+	}
+	plan := tenantlimits.FromDocument(stored[0])
+	if n := plan.Datastores(); n > 0 {
+		limits.MaxDatastoresPerTenant = n
+	}
+	if n := plan.RowsPerDatastore(); n > 0 {
+		limits.MaxRowsPerDatastore = n
+	}
+	return limits, nil
+}
+
 // checkDatastoreLimit refuses a creation past the per-tenant ceiling. It
 // names the limit and the current count, the way the webhook body refusal
 // does, so the message is actionable rather than a bare "quota exceeded".
 func (e *Engine) checkDatastoreLimit(ctx context.Context, tenantID string) error {
-	maximum := e.limits.MaxDatastoresPerTenant
+	limits, err := e.limitsFor(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	maximum := limits.MaxDatastoresPerTenant
 	var count int64
 	if err := e.db.WithContext(ctx).Table(e.prefix+"datastores").
 		Where("tenant_id = ?", tenantID).Count(&count).Error; err != nil {
@@ -138,8 +171,7 @@ func checkValueSizes(values map[string]any, maximum int) error {
 // its duration. The check is advisory under races: two inserts may both pass
 // it, and the single-statement atomicity in concurrency.go is what still
 // holds then.
-func (e *Engine) checkRowLimit(ctx context.Context, table string) error {
-	maximum := e.limits.MaxRowsPerDatastore
+func (e *Engine) checkRowLimit(ctx context.Context, table string, maximum int) error {
 	statement := "SELECT 1 FROM " + quoteIdent(e.dialect(), table) + " LIMIT 1 OFFSET ?"
 	e.emit(statement)
 	var probe []int

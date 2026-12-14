@@ -60,6 +60,9 @@ import type {
 	ReadyOutputBody,
 	RowListOutputBody,
 	OverviewResource,
+	GetTenantUsageParams,
+	GetUsageParams,
+	UsageResource,
 	PreviewScheduleParams,
 	ScheduleBody,
 	SchedulePreviewResource,
@@ -81,6 +84,7 @@ import type {
 	VariableResource,
 	WebhookRouteResource,
 	WorkflowContract,
+	WorkflowCreateInput,
 	WorkflowDiagnosticsResource,
 	WorkflowDocumentInput,
 	WorkflowPublishEventResource,
@@ -220,6 +224,38 @@ export interface RetryExecutionOptions {
 export interface WorkflowVersionListQuery {
 	limit?: number;
 	cursor?: string;
+}
+
+/**
+ * What `listWorkflows` keeps. `metadata` filters by the host's own labels:
+ * a string value keeps workflows whose key holds exactly that value, `true`
+ * keeps any workflow that has the key at all, and several keys must all
+ * match. Keys and values compare exactly, case included.
+ */
+export interface WorkflowListQuery {
+	/** Maximum workflows to return (server default 100, at most 500). */
+	limit?: number;
+	/** The previous page's `X-Next-Cursor`. */
+	cursor?: string;
+	/** Keep only workflows whose latest revision carries this tag; case is ignored. */
+	tag?: string;
+	metadata?: Record<string, string | true>;
+}
+
+/**
+ * The repeated `metadata` query parameter for a filter: `key=value`, or a bare
+ * `key` for any value. A key holding `=` would be read as a shorter key with
+ * a longer value, matching something else without an error, so it is refused
+ * here; no stored key can hold one.
+ */
+function metadataFilter(metadata: Record<string, string | true> | undefined): string[] | undefined {
+	if (metadata === undefined) return undefined;
+	return Object.entries(metadata).map(([key, value]) => {
+		if (key.includes('=')) {
+			throw new Error(`listWorkflows metadata key ${JSON.stringify(key)} cannot hold "=": no metadata key can`);
+		}
+		return value === true ? key : `${key}=${value}`;
+	});
 }
 
 /**
@@ -384,6 +420,14 @@ export interface RunWorkflowOptions extends IdempotentWriteOptions {
 	destinationNodeId?: string;
 	/** With `destinationNodeId`: `exclusive` runs only the nodes before it. Defaults to `inclusive`. */
 	destinationMode?: 'inclusive' | 'exclusive';
+	/**
+	 * Marks the run as a test run. Every request a node pack makes for it
+	 * carries `X-KilasFlow-Execution-Test: true`, `$execution.test` reads
+	 * true, and its retries and sub-workflow runs stay test runs, so your API
+	 * can answer a trial without real side effects. See the dry-run contract
+	 * in `/guides/test-runs/`.
+	 */
+	test?: boolean;
 }
 
 /** What a run of an unsaved draft may name beside the document itself. */
@@ -394,6 +438,8 @@ export interface RunWorkflowDraftOptions {
 	/** Runs only up to this node, as in {@link RunWorkflowOptions}. */
 	destinationNodeId?: string;
 	destinationMode?: 'inclusive' | 'exclusive';
+	/** Marks the run as a test run, as in {@link RunWorkflowOptions}. */
+	test?: boolean;
 	signal?: AbortSignal;
 }
 
@@ -482,20 +528,59 @@ export class KilasFlowClient {
 
 	// --- Workflows -----------------------------------------------------------
 
-	listWorkflows(signal?: AbortSignal): Promise<WorkflowSummary[]> {
-		return this.#transport.request('GET', '/workflows', { signal });
+	/**
+	 * Lists the tenant's workflows, newest first. Pass a query to page, or to
+	 * keep only those with a tag or with host metadata, for example
+	 * `{ metadata: { folder: 'sales' } }`. A bare `AbortSignal` is what this
+	 * method took before the query existed, and it still works.
+	 */
+	listWorkflows(query?: WorkflowListQuery | AbortSignal, signal?: AbortSignal): Promise<WorkflowSummary[]> {
+		if (isSignal(query)) return this.#transport.request('GET', '/workflows', { signal: query });
+		try {
+			const { metadata, ...rest } = query ?? {};
+			return this.#transport.request('GET', '/workflows', {
+				query: { ...rest, metadata: metadataFilter(metadata) },
+				signal
+			});
+		} catch (error) {
+			return Promise.reject(error);
+		}
 	}
 
 	getWorkflow(workflowId: string, signal?: AbortSignal): Promise<WorkflowResource> {
 		return this.#transport.request('GET', `/workflows/${encodeURIComponent(workflowId)}`, { signal });
 	}
 
-	createWorkflow(document: WorkflowDocumentInput, signal?: AbortSignal): Promise<WorkflowResource> {
+	/**
+	 * Creates a workflow. `document.metadata` is optional host metadata the
+	 * workflow starts with; only the tenant's own key may set it (an agent
+	 * token is refused with 403).
+	 */
+	createWorkflow(document: WorkflowCreateInput, signal?: AbortSignal): Promise<WorkflowResource> {
 		return this.#transport.request('POST', '/workflows', { body: document, signal });
 	}
 
 	updateWorkflow(workflowId: string, document: WorkflowDocumentInput, signal?: AbortSignal): Promise<WorkflowResource> {
 		return this.#transport.request('PUT', `/workflows/${encodeURIComponent(workflowId)}`, { body: document, signal });
+	}
+
+	/**
+	 * Replaces a workflow's host metadata — the host's own key/value labels,
+	 * such as an external reference or a folder — with `metadata`; `{}`
+	 * clears it. It is not part of the document: no revision is appended and a
+	 * save leaves it alone. Only the tenant's own key may set it: an embed
+	 * session or an agent token is refused with 403. At most 32 keys, each
+	 * 1-64 characters of `A-Z a-z 0-9 _ . : -`, each value at most 512 bytes.
+	 */
+	setWorkflowMetadata(
+		workflowId: string,
+		metadata: Record<string, string>,
+		signal?: AbortSignal
+	): Promise<WorkflowResource> {
+		return this.#transport.request('PUT', `/workflows/${encodeURIComponent(workflowId)}/metadata`, {
+			body: { metadata },
+			signal
+		});
 	}
 
 	deleteWorkflow(workflowId: string, signal?: AbortSignal): Promise<void> {
@@ -621,7 +706,13 @@ export class KilasFlowClient {
 		options?: AbortSignal | RunWorkflowOptions
 	): Promise<{ id: string; status: string }> {
 		const { signal, headers } = idempotentWrite(options, 'runWorkflow');
-		const body: { input?: unknown; workflowVersionId?: string; destinationNodeId?: string; destinationMode?: string } = {};
+		const body: {
+			input?: unknown;
+			workflowVersionId?: string;
+			destinationNodeId?: string;
+			destinationMode?: string;
+			test?: boolean;
+		} = {};
 		if (input !== undefined) body.input = input;
 		// Duck-typed like the options above: a bare AbortSignal is what this
 		// method took before either option existed, and it still works.
@@ -635,6 +726,9 @@ export class KilasFlowClient {
 				body.destinationNodeId = destination;
 				if (options.destinationMode !== undefined) body.destinationMode = options.destinationMode;
 			}
+		}
+		if (options !== undefined && typeof options === 'object' && 'test' in options && options.test === true) {
+			body.test = true;
 		}
 		return this.#transport.request('POST', `/workflows/${encodeURIComponent(workflowId)}/run`, {
 			body,
@@ -699,8 +793,10 @@ export class KilasFlowClient {
 	 * active workflow whose event trigger lists the event's type queues an
 	 * execution of its active revision, and the answer names what ran —
 	 * `matched` carries each workflow with its execution id, `filtered` the
-	 * ones that did not run and why. An event nobody listens for is accepted
-	 * and matches nothing.
+	 * ones that did not run and why. Both carry each workflow's host
+	 * `metadata`, so a host can act on its own labels (say, a workflow that
+	 * takes over a reply) without a lookup. An event nobody listens for is
+	 * accepted and matches nothing.
 	 *
 	 * The write is retryable: pass an idempotency key (or rely on the event's
 	 * own `eventId`) and a retry after a timeout answers with the first
@@ -916,6 +1012,19 @@ export class KilasFlowClient {
 	}
 
 	/**
+	 * One tenant's metered usage, the same report as `getUsage`, so a host can
+	 * bill every customer from the operator key. A tenant's ledger is removed
+	 * with the tenant: read it before `deleteTenant` if it still has to be
+	 * billed.
+	 */
+	getTenantUsage(tenantId: string, params: GetTenantUsageParams = {}, signal?: AbortSignal): Promise<UsageResource> {
+		return this.#transport.request('GET', `/tenants/${encodeURIComponent(tenantId)}/usage`, {
+			query: { ...params },
+			signal
+		});
+	}
+
+	/**
 	 * Changes a tenant's settings and answers with the tenant as stored. The
 	 * `settings` object is a merge patch, section by section: an object is
 	 * merged field by field, and `null` removes a field or a whole section so
@@ -1064,6 +1173,19 @@ export class KilasFlowClient {
 	 */
 	getOverview(signal?: AbortSignal): Promise<OverviewResource> {
 		return this.#transport.request('GET', '/overview', { signal });
+	}
+
+	// --- Usage -------------------------------------------------------------------
+
+	/**
+	 * The caller's tenant's metered usage over a range of UTC days: executions
+	 * by trigger and final status, their run time and node runs, and model
+	 * calls and tokens per model. `from` defaults to the first day of the
+	 * current month and `to` to today; `granularity` groups by `day`, `month`
+	 * or into one `total`. Retention and deletion never lower these numbers.
+	 */
+	getUsage(params: GetUsageParams = {}, signal?: AbortSignal): Promise<UsageResource> {
+		return this.#transport.request('GET', '/usage', { query: { ...params }, signal });
 	}
 
 	// --- Variables ---------------------------------------------------------------

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -373,14 +374,28 @@ func (handler *Executions) gateStreamRecord(ctx huma.Context, next func(huma.Con
 			next(ctx)
 			return
 		}
-		huma.WriteErr(handler.api, ctx, http.StatusNotFound, "execution not found")
+		handler.refuseStream(ctx)
 		return
 	}
 	if err := handler.ownsExecution(ctx.Context(), record); err != nil {
-		huma.WriteErr(handler.api, ctx, http.StatusNotFound, "execution not found")
+		handler.refuseStream(ctx)
 		return
 	}
 	next(huma.WithValue(ctx, streamRecordKey{}, record))
+}
+
+// refuseStream answers a stream the caller may not open with the 404 problem
+// body. The stream never opens either way; a body that could not be written,
+// most often because the client already went away, is logged beside the
+// request ID rather than dropped, since there is no response left to put the
+// failure in.
+func (handler *Executions) refuseStream(ctx huma.Context) {
+	if err := huma.WriteErr(handler.api, ctx, http.StatusNotFound, "execution not found"); err != nil {
+		slog.WarnContext(ctx.Context(), "writing a refused stream's problem body failed",
+			slog.String("request_id", middleware.RequestIDFrom(ctx.Context())),
+			slog.String("error", err.Error()),
+		)
+	}
 }
 
 // streamRecord reads the durable execution a stream would describe.
@@ -498,7 +513,7 @@ func (handler *Executions) StreamEvents(ctx context.Context, input *executionEve
 	// numbered after it, so a client resuming from that frame resumes forward.
 	lastSent := resumeFrom(input)
 	sendEvent := func(event events.Event) error {
-		message := sse.Message{ID: int(event.ID), Data: typedEvent(executionEventResource(event), event.Type)}
+		message := sse.Message{IDString: sseEventID(uint64(event.ID)), Data: typedEvent(executionEventResource(event), event.Type)}
 		if event.Type.Terminal() && (subscription.Lagged() || subscription.Truncated()) {
 			// The frame that ends the stream is the one a client reads as "the
 			// run is whole", so it carries the loss when there was one.
@@ -616,11 +631,21 @@ const lostEventsMarker = "truncated"
 // frames the stream had already sent — id 1 after 64 replayed events — so a
 // client resuming from it replayed the run from the start. A reconstructed
 // frame always stands in for one the feed lost, so it carries the marker.
+// sseEventID is the frame's `id:` field. Zero writes none, as the integer
+// field huma deprecated in 2.41 did, so a stream's frames are numbered exactly
+// as they were before the move to IDString.
+func sseEventID(id uint64) string {
+	if id == 0 {
+		return ""
+	}
+	return strconv.FormatUint(id, 10)
+}
+
 func sendSyntheticTerminal(send sse.Sender, lastSent uint64, terminal ExecutionEvent) {
 	_ = send(sse.Message{
-		ID:      int(lastSent + 1),
-		Comment: lostEventsMarker + ": the run's own outcome frame was not retained; this one is rebuilt from the execution record",
-		Data:    typedEvent(terminal, events.Type(terminal.Type)),
+		IDString: sseEventID(lastSent + 1),
+		Comment:  lostEventsMarker + ": the run's own outcome frame was not retained; this one is rebuilt from the execution record",
+		Data:     typedEvent(terminal, events.Type(terminal.Type)),
 	})
 }
 
@@ -737,9 +762,14 @@ func parseExecutionStatus(value string) (execution.Status, bool) {
 	}
 }
 
+// parseExecutionTrigger accepts every trigger a run can be recorded with. A
+// value the history can hold but this filter refused would leave those runs
+// listed and yet impossible to filter for: hostEvent was that value until the
+// embedded execution list (FEAT-t58m89) offered every trigger as a filter.
 func parseExecutionTrigger(value string) (execution.Trigger, bool) {
 	switch trigger := execution.Trigger(value); trigger {
-	case execution.TriggerManual, execution.TriggerWebhook, execution.TriggerSchedule, execution.TriggerPoll, execution.TriggerSubworkflow:
+	case execution.TriggerManual, execution.TriggerWebhook, execution.TriggerSchedule, execution.TriggerPoll,
+		execution.TriggerHostEvent, execution.TriggerSubworkflow:
 		return trigger, true
 	default:
 		return "", false

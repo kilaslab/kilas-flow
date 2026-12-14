@@ -3,6 +3,7 @@ package ai_test
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 
@@ -294,5 +295,38 @@ func TestParseOutputSchemaNamesTheItemListRequirements(t *testing.T) {
 	_, _, err = ai.ParseOutputSchema(map[string]any{ai.OutputParserSchemaTypeKey: "telepathy"})
 	if err == nil || !strings.Contains(err.Error(), ai.OutputSchemaItemList) {
 		t.Fatalf("ParseOutputSchema() = %v, want the unknown source to name the options", err)
+	}
+}
+
+// TestParseOutputSchemaRejectsAnUnreadableSchemaValue: a schema field that is
+// present but cannot be encoded as JSON (here a NaN, which no JSON document
+// can hold) is refused naming the field and the encoding failure, for every
+// source that reads it, rather than being reported as missing.
+func TestParseOutputSchemaRejectsAnUnreadableSchemaValue(t *testing.T) {
+	t.Parallel()
+
+	unreadable := map[string]any{"type": "number", "minimum": math.NaN()}
+	for name, test := range map[string]struct {
+		source, key string
+	}{
+		"json schema":             {ai.OutputSchemaJSONSchema, ai.OutputParserSchemaKey},
+		"example json":            {ai.OutputSchemaExample, ai.OutputParserExampleKey},
+		"item list, json schema":  {ai.OutputSchemaItemList, ai.OutputParserSchemaKey},
+		"item list, example json": {ai.OutputSchemaItemList, ai.OutputParserExampleKey},
+	} {
+		_, _, err := ai.ParseOutputSchema(map[string]any{
+			ai.OutputParserSchemaTypeKey: test.source,
+			test.key:                     unreadable,
+		})
+		if err == nil {
+			t.Errorf("%s: an unencodable %s was accepted", name, test.key)
+			continue
+		}
+		if !strings.Contains(err.Error(), test.key+" cannot be read") {
+			t.Errorf("%s: error = %q, want it to say %s cannot be read", name, err, test.key)
+		}
+		if strings.Contains(err.Error(), "required") {
+			t.Errorf("%s: error = %q, reports a present value as missing", name, err)
+		}
 	}
 }

@@ -64,18 +64,19 @@ const tmpSpecPath = join(repoDir, '.tmp', 'api-reference-openapi.json');
 // presents them. Every operation in the live document must appear in exactly
 // one group; an unmapped operation id fails the run.
 const groups = [
-	{ slug: 'workflows', title: 'Workflows', blurb: 'Create, read, update, run, activate, and version workflows.', operations: ['create-workflow', 'validate-workflow-document', 'list-workflows', 'get-workflow', 'list-workflow-webhooks', 'get-workflow-contract', 'update-workflow', 'delete-workflow', 'run-workflow', 'run-workflow-draft', 'duplicate-workflow', 'activate-workflow', 'deactivate-workflow', 'list-workflow-versions', 'get-workflow-version', 'publish-workflow-version', 'restore-workflow-version', 'list-workflow-publish-events', 'workflow-diagnostics'] },
+	{ slug: 'workflows', title: 'Workflows', blurb: 'Create, read, update, run, activate, and version workflows.', operations: ['create-workflow', 'validate-workflow-document', 'list-workflows', 'get-workflow', 'list-workflow-webhooks', 'get-workflow-contract', 'update-workflow', 'set-workflow-metadata', 'delete-workflow', 'run-workflow', 'run-workflow-draft', 'duplicate-workflow', 'activate-workflow', 'deactivate-workflow', 'list-workflow-versions', 'get-workflow-version', 'publish-workflow-version', 'restore-workflow-version', 'list-workflow-publish-events', 'workflow-diagnostics'] },
 	{ slug: 'executions', title: 'Executions', blurb: 'List, inspect, cancel, retry, delete, and follow executions on the event stream.', operations: ['list-executions', 'get-execution', 'get-execution-document', 'cancel-execution', 'retry-execution', 'delete-execution', 'eval-expression', 'stream-execution-events'] },
 	{ slug: 'credentials', title: 'Credentials', blurb: 'Credential types and stored credentials. Reads never return values.', operations: ['list-credential-types', 'test-credential-payload', 'list-credentials', 'create-credential', 'get-credential', 'update-credential', 'delete-credential', 'test-credential', 'start-credential-oauth'] },
 	{ slug: 'auth', title: 'Authentication and keys', blurb: 'Sessions, API keys, and stream tickets.', operations: ['login', 'logout', 'get-me', 'list-api-keys', 'create-api-key', 'revoke-api-key', 'create-stream-ticket'] },
 	{ slug: 'schedules', title: 'Schedules', blurb: 'Cron-style triggers owned by a workflow.', intro: ['Which time zone a cron is read in depends on how the schedule came to exist. A cron you send to these operations is read in UTC unless the expression starts with a `TZ=Area/City ` prefix, for example `TZ=Asia/Jakarta 0 9 * * *` (`CRON_TZ=` also works), and the expression may carry a leading seconds field. The resource does not report a zone. A schedule that activating a workflow registers from its Schedule Trigger node is different: it is read in the workflow\u2019s `timezone` setting, falling back to the instance\u2019s `execution.default_timezone`, and to UTC only when neither is set. Imported n8n workflows keep their zone this way.'], operations: ['list-schedules', 'create-schedule', 'update-schedule', 'delete-schedule', 'preview-schedule', 'list-schedule-timezones'] },
 	{ slug: 'overview', title: 'Overview', blurb: 'One tenant\u2019s counts in one request: workflows, schedules, credentials, and the last day of executions.', operations: ['get-overview'] },
+	{ slug: 'usage', title: 'Usage', blurb: 'Metered executions, run time, node runs, and model tokens per tenant, for billing and quotas.', operations: ['get-usage'] },
 	{ slug: 'variables', title: 'Variables', blurb: 'The tenant\u2019s key/value pairs every workflow reads as `$vars.KEY`.', operations: ['list-variables', 'create-variable', 'update-variable', 'delete-variable'] },
 	{ slug: 'notifications', title: 'Notifications', blurb: 'The signed outbound notifications a tenant receives, and their delivery log.', operations: ['list-notification-deliveries'] },
 	{ slug: 'host-events', title: 'Host events', blurb: 'The recommended host → workflow path: publish one event, every active workflow listening for it runs.', operations: ['publish-event'] },
 	{ slug: 'nodes', title: 'Node types', blurb: 'The node catalogue, icons, load-options, load-schema, and the expression grammar.', operations: ['list-node-types', 'get-node-icon', 'load-node-property-options', 'load-node-property-schema', 'get-expression-grammar'] },
 	{ slug: 'datastores', title: 'Datastores', blurb: 'Tenant-owned row stores: tables, columns, rows, and CSV import and export.', operations: ['list-datastores', 'create-datastore', 'get-datastore', 'rename-datastore', 'delete-datastore', 'add-datastore-column', 'rename-datastore-column', 'delete-datastore-column', 'insert-datastore-row', 'get-datastore-row', 'list-datastore-rows', 'update-datastore-rows', 'upsert-datastore-row', 'increment-datastore-rows', 'delete-datastore-rows', 'clear-datastore', 'import-datastore-rows', 'export-datastore-rows'] },
-	{ slug: 'tenants', title: 'Tenants and accounts', blurb: 'Operator surface: tenants, their users, and keys minted for another tenant.', operations: ['list-tenants', 'create-tenant', 'get-tenant', 'update-tenant', 'delete-tenant', 'list-tenant-users', 'create-tenant-user', 'disable-tenant-user', 'enable-tenant-user', 'set-tenant-user-password', 'create-tenant-api-key'] },
+	{ slug: 'tenants', title: 'Tenants and accounts', blurb: 'Operator surface: tenants, their users, and keys minted for another tenant.', operations: ['list-tenants', 'create-tenant', 'get-tenant', 'update-tenant', 'delete-tenant', 'list-tenant-users', 'create-tenant-user', 'disable-tenant-user', 'enable-tenant-user', 'set-tenant-user-password', 'create-tenant-api-key', 'get-tenant-usage'] },
 	{ slug: 'interop', title: 'Interop', blurb: 'Import and export workflows across formats.', operations: ['import-workflow', 'convert-workflow-fragment', 'export-workflow'] },
 	{ slug: 'embed', title: 'Embed', blurb: 'Mint an embed session: one workflow or one datastore, a scope list, one origin.', operations: ['create-embed-session'] },
 	{ slug: 'system', title: 'System', blurb: 'Health and readiness.', operations: ['get-health', 'get-ready'] },
@@ -142,6 +143,10 @@ const samples = {
 	'update-workflow': {
 		sdk: ['const workflow = await client.updateWorkflow(workflowId, document);'],
 		go: ['payload, _ := json.Marshal(document)', 'req, _ := http.NewRequest(http.MethodPut, baseURL+"/api/v1/workflows/"+url.PathEscape(workflowId), bytes.NewReader(payload))', 'req.Header.Set("Content-Type", "application/json")', 'resp, err := http.DefaultClient.Do(req)']
+	},
+	'set-workflow-metadata': {
+		sdk: ["const workflow = await client.setWorkflowMetadata(workflowId, { externalRef: 'rule-7', folder: 'sales' });"],
+		go: ['payload, _ := json.Marshal(map[string]any{"metadata": map[string]string{"externalRef": "rule-7", "folder": "sales"}})', 'req, _ := http.NewRequest(http.MethodPut, baseURL+"/api/v1/workflows/"+url.PathEscape(workflowId)+"/metadata", bytes.NewReader(payload))', 'req.Header.Set("Content-Type", "application/json")', 'resp, err := http.DefaultClient.Do(req)']
 	},
 	'run-workflow': {
 		sdk: ['const { id: executionId } = await client.runWorkflow(workflowId, input);'],
@@ -470,6 +475,11 @@ const embedNotes = [
 	},
 	{
 		allow: false,
+		operations: ['set-workflow-metadata'],
+		text: 'Host metadata belongs to the host, which may route its own traffic by it, so no scope lets a session set it, and a session does not see it on the workflows it reads. The host sets it with its own key.'
+	},
+	{
+		allow: false,
 		operations: ['delete-workflow'],
 		text: 'A session cannot delete the workflow it edits.'
 	},
@@ -698,7 +708,7 @@ function renderOperation(path, method, operation, schemas, permits) {
 		lines.push('```');
 		lines.push('');
 		lines.push('```ts title="TypeScript"');
-		lines.push('// import { KilasFlowClient } from "@kilasflow/sdk/server";');
+		lines.push('// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";');
 		lines.push(...sample.sdk);
 		lines.push('```');
 		lines.push('');
@@ -854,6 +864,16 @@ function renderErrors(version, schemas) {
 	lines.push('| `idempotency_key_in_flight` | The first request with this key is still running. | Retry after the seconds named in the `Retry-After` response header; the key frees when that request finishes or its two-minute lease expires. |');
 	lines.push('');
 	lines.push('A retry that matches the first request is answered from the recorded outcome with the `Idempotent-Replayed: true` response header and repeats no side effect; the header is absent on a first response. Above a 1 MiB recorded outcome the replay carries the durable identity instead of the full body: an inserted row replays its `Location` from the row id, and an upsert replays its `inserted` and `matched` counts with an empty `rows` list. Keys are per tenant and expire after `idempotency.retention`.');
+	lines.push('');
+	lines.push('## Tenant limits');
+	lines.push('');
+	lines.push('A refusal that comes from the tenant\'s plan rather than from the request carries a typed `value.code` too. The limits are the operator\'s `limits` tenant-settings section ([Tenant settings](/operate/tenants/#tenant-settings)); a tenant cannot change them.');
+	lines.push('');
+	lines.push('| `value.code` | Status | Operations | Meaning | What to do |');
+	lines.push('| --- | --- | --- | --- | --- |');
+	lines.push('| `active_workflow_limit_reached` | `409` | `activate-workflow`, `publish-workflow-version` | The tenant already has `limits.maxActiveWorkflows` workflows active, so one more cannot be activated. `value.limit` and `value.active` carry the two numbers. Republishing a workflow that is already active is never refused for it. | Deactivate another workflow, or have the operator raise the limit. |');
+	lines.push('');
+	lines.push('`limits.maxConcurrentExecutions` refuses nothing: a run past it is accepted and stays `queued` until one of the tenant\'s running executions finishes.');
 	return lines.join('\n') + '\n';
 }
 

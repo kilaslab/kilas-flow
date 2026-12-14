@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -321,7 +320,9 @@ func checkModule(pack *Pack, lookup credentialLookup) []Issue {
 		}
 		if _, err := module.limits(); err != nil {
 			fail("$.module.limits", "%v", err)
-		} else if limits.Timeout < 0 || limits.MemoryPages < 0 || limits.MaxOutputBytes < 0 || limits.MaxHostCalls < 0 {
+		} else if limits.Timeout < 0 || limits.MaxOutputBytes < 0 || limits.MaxHostCalls < 0 {
+			// MemoryPages is unsigned, so a negative page count never gets
+			// this far: the manifest fails to decode before it is validated.
 			fail("$.module.limits", "limits cannot be negative")
 		}
 	}
@@ -351,9 +352,4 @@ func checkModuleCredential(fail func(path, format string, args ...any), path, id
 	if credentialType.Authenticate == nil {
 		fail(path, "credential type %q does not sign an HTTP request, so a module cannot use it: a module's only way out is an authenticated request", id)
 	}
-}
-
-// modulePath is the path the tool reports a module file at.
-func modulePath(dir, file string) string {
-	return path.Join(dir, file)
 }

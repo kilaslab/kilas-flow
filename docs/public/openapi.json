@@ -689,6 +689,13 @@
           "latestVersion": {
             "$ref": "#/components/schemas/WorkflowVersionResource"
           },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session.",
+            "type": "object"
+          },
           "name": {
             "type": "string"
           },
@@ -2616,6 +2623,10 @@
           "status": {
             "type": "string"
           },
+          "test": {
+            "description": "True when the run was queued as a test run.",
+            "type": "boolean"
+          },
           "trigger": {
             "type": "string"
           },
@@ -2741,6 +2752,10 @@
           },
           "status": {
             "type": "string"
+          },
+          "test": {
+            "description": "True for a test run: one queued with test, a retry of one, or a sub-workflow run one called. Node pack requests for it carried X-KilasFlow-Execution-Test: true.",
+            "type": "boolean"
           },
           "trigger": {
             "type": "string"
@@ -4724,6 +4739,13 @@
             "description": "The execution a duplicate was collapsed with, when it is known.",
             "type": "string"
           },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none.",
+            "type": "object"
+          },
           "reason": {
             "enum": [
               "duplicate",
@@ -4786,6 +4808,13 @@
           "executionId": {
             "description": "The queued execution, followable on the event stream.",
             "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none.",
+            "type": "object"
           },
           "workflowId": {
             "description": "The workflow that queued an execution.",
@@ -5087,6 +5116,10 @@
           "input": {
             "description": "Optional manual-run input JSON"
           },
+          "test": {
+            "description": "Mark the run as a test run, as in the run of a saved revision.",
+            "type": "boolean"
+          },
           "triggerNodeId": {
             "description": "Trigger node this manual run starts from. Omit to run every trigger.",
             "type": "string"
@@ -5123,6 +5156,10 @@
           },
           "input": {
             "description": "Optional manual-run input JSON"
+          },
+          "test": {
+            "description": "Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects.",
+            "type": "boolean"
           },
           "triggerNodeId": {
             "description": "Trigger node this manual run starts from. Omit to run every trigger.",
@@ -5317,6 +5354,31 @@
         },
         "required": [
           "password"
+        ],
+        "type": "object"
+      },
+      "SetWorkflowMetadataInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/SetWorkflowMetadataInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The workflow's whole host metadata after this request: keys absent here are removed, and an empty object clears it.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "metadata"
         ],
         "type": "object"
       },
@@ -5718,6 +5780,209 @@
         ],
         "type": "object"
       },
+      "UsageExecutions": {
+        "additionalProperties": false,
+        "properties": {
+          "durationMs": {
+            "description": "Wall time from queueing to the end, summed, in milliseconds. It includes time spent queued and time spent waiting.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "executions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "nodeRuns": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "period": {
+            "description": "YYYY-MM-DD for day, YYYY-MM for month, or total",
+            "type": "string"
+          },
+          "status": {
+            "description": "succeeded, failed or cancelled",
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "period",
+          "trigger",
+          "status",
+          "executions",
+          "durationMs",
+          "nodeRuns"
+        ],
+        "type": "object"
+      },
+      "UsageModelTokens": {
+        "additionalProperties": false,
+        "properties": {
+          "calls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "completionTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "description": "The model name the call log recorded, or unknown",
+            "type": "string"
+          },
+          "period": {
+            "type": "string"
+          },
+          "promptTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalTokens": {
+            "description": "What the provider reported as the total, or prompt plus completion when it reported none",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "period",
+          "model",
+          "calls",
+          "promptTokens",
+          "completionTokens",
+          "totalTokens"
+        ],
+        "type": "object"
+      },
+      "UsageResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/UsageResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "executions": {
+            "description": "Executions by period, trigger and final status, ordered by period, then trigger, then status",
+            "items": {
+              "$ref": "#/components/schemas/UsageExecutions"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "from": {
+            "description": "First day of the range, inclusive, as a UTC date",
+            "format": "date",
+            "type": "string"
+          },
+          "granularity": {
+            "description": "How the rows are grouped",
+            "enum": [
+              "day",
+              "month",
+              "total"
+            ],
+            "type": "string"
+          },
+          "models": {
+            "description": "Model calls by period and model name, ordered by period, then model",
+            "items": {
+              "$ref": "#/components/schemas/UsageModelTokens"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "to": {
+            "description": "Last day of the range, inclusive, as a UTC date",
+            "format": "date",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageTotals",
+            "description": "The whole range summed"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "granularity",
+          "totals",
+          "executions",
+          "models"
+        ],
+        "type": "object"
+      },
+      "UsageTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "cancelled": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "completionTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "durationMs": {
+            "description": "Wall time of those executions, from queueing to their end, in milliseconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "executions": {
+            "description": "Executions that ended in the range, in any final status",
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "modelCalls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "nodeRuns": {
+            "description": "Node runs those executions recorded",
+            "format": "int64",
+            "type": "integer"
+          },
+          "promptTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "succeeded": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalTokens": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "executions",
+          "succeeded",
+          "failed",
+          "cancelled",
+          "durationMs",
+          "nodeRuns",
+          "modelCalls",
+          "promptTokens",
+          "completionTokens",
+          "totalTokens"
+        ],
+        "type": "object"
+      },
       "UserResource": {
         "additionalProperties": false,
         "properties": {
@@ -6113,6 +6378,92 @@
         ],
         "type": "object"
       },
+      "WorkflowCreateInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/WorkflowCreateInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "baseVersionId": {
+            "description": "Latest version ID the editor saved from; a save from a stale revision is refused with 409",
+            "type": "string"
+          },
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/Connection"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Host metadata the new workflow starts with. Absent or empty means none. Set it in the same request rather than afterwards so the workflow never exists unlabelled. Same rules as PUT /workflows/{id}/metadata.",
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/Node"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "pinData": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/Item"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "description": "Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them",
+            "type": "object"
+          },
+          "schemaVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "settings": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "tags": {
+            "description": "Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag=",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "name",
+          "nodes",
+          "connections",
+          "settings"
+        ],
+        "type": "object"
+      },
       "WorkflowDiagnosticsResource": {
         "additionalProperties": false,
         "properties": {
@@ -6326,6 +6677,13 @@
           "latestVersion": {
             "$ref": "#/components/schemas/WorkflowVersionResource"
           },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session.",
+            "type": "object"
+          },
           "name": {
             "type": "string"
           },
@@ -6400,6 +6758,13 @@
           "latestRevision": {
             "format": "int64",
             "type": "integer"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none.",
+            "type": "object"
           },
           "name": {
             "type": "string"
@@ -8901,7 +9266,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -8927,7 +9299,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -8953,7 +9332,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -8979,7 +9365,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -9005,7 +9398,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -9031,7 +9431,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -9057,7 +9464,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -9083,7 +9497,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -9109,7 +9530,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -9135,7 +9563,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -9161,7 +9596,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -9187,7 +9629,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -9213,7 +9662,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -9239,7 +9695,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -9265,7 +9728,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -9291,7 +9761,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -9317,7 +9794,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -9343,7 +9827,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -9369,7 +9860,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -9395,7 +9893,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -9421,7 +9926,14 @@
                           },
                           "id": {
                             "description": "The event ID.",
-                            "type": "integer"
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
                           },
                           "retry": {
                             "description": "The retry time in milliseconds.",
@@ -10500,7 +11012,7 @@
         ]
       },
       "patch": {
-        "description": "Changes a tenant's settings. The body's settings object is merged into the stored one section by section, as a JSON merge patch (RFC 7396): a section set to null is removed, so the tenant falls back to the deployment configuration for it; an object is merged field by field, and a field set to null is removed. A section or field this server does not accept is refused with tenant_settings_unknown_key, a value its section rejects with tenant_settings_invalid, both as 422 with one error per problem located at body.settings.<section>.<field>; a patch with any problem writes nothing. A write that changes the document bumps settingsVersion by one, and an unchanged one keeps it. A change applies at once on the process that served it and within 5 s on every other process. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused. Sections this server accepts: nodes, notifications, rateLimit.",
+        "description": "Changes a tenant's settings. The body's settings object is merged into the stored one section by section, as a JSON merge patch (RFC 7396): a section set to null is removed, so the tenant falls back to the deployment configuration for it; an object is merged field by field, and a field set to null is removed. A section or field this server does not accept is refused with tenant_settings_unknown_key, a value its section rejects with tenant_settings_invalid, both as 422 with one error per problem located at body.settings.<section>.<field>; a patch with any problem writes nothing. A write that changes the document bumps settingsVersion by one, and an unchanged one keeps it. A change applies at once on the process that served it and within 5 s on every other process. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused. Sections this server accepts: limits, nodes, notifications, rateLimit.",
         "operationId": "update-tenant",
         "parameters": [
           {
@@ -10603,6 +11115,88 @@
           }
         },
         "summary": "Mint an API key for a tenant",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/tenants/{id}/usage": {
+      "get": {
+        "description": "The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers zeros: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.",
+        "operationId": "get-tenant-usage",
+        "parameters": [
+          {
+            "description": "Tenant ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Tenant ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month.",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from.",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Group by UTC day, by UTC month, or into one total",
+            "explode": false,
+            "in": "query",
+            "name": "granularity",
+            "schema": {
+              "default": "day",
+              "description": "Group by UTC day, by UTC month, or into one total",
+              "enum": [
+                "day",
+                "month",
+                "total"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get a tenant's usage",
         "tags": [
           "Admin"
         ]
@@ -10880,6 +11474,78 @@
         ]
       }
     },
+    "/api/v1/usage": {
+      "get": {
+        "description": "Returns the caller's tenant's executions, node runs, run time, model calls and tokens over a range of UTC days, for showing a customer what they used or checking a quota. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet.",
+        "operationId": "get-usage",
+        "parameters": [
+          {
+            "description": "First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month.",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from.",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Group by UTC day, by UTC month, or into one total",
+            "explode": false,
+            "in": "query",
+            "name": "granularity",
+            "schema": {
+              "default": "day",
+              "description": "Group by UTC day, by UTC month, or into one total",
+              "enum": [
+                "day",
+                "month",
+                "total"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get the workspace's usage",
+        "tags": [
+          "Usage"
+        ]
+      }
+    },
     "/api/v1/variables": {
       "get": {
         "description": "Returns every variable of the tenant, ordered by key. Every workflow of the tenant reads them as `$vars.KEY`. The list is not paged: a tenant holds at most 500 variables.",
@@ -11058,7 +11724,7 @@
     },
     "/api/v1/workflows": {
       "get": {
-        "description": "Returns one page of workflow summaries, newest first. The next page's cursor is in the X-Next-Cursor response header, empty on the last page.",
+        "description": "Returns one page of workflow summaries, newest first. The next page's cursor is in the X-Next-Cursor response header, empty on the last page. ?tag= and ?metadata= narrow the list; every filter given must match.",
         "operationId": "list-workflows",
         "parameters": [
           {
@@ -11093,6 +11759,23 @@
               "description": "Keep only workflows whose latest revision carries this tag; case is ignored",
               "maxLength": 255,
               "type": "string"
+            }
+          },
+          {
+            "description": "Keep only workflows whose host metadata matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.",
+            "explode": true,
+            "in": "query",
+            "name": "metadata",
+            "schema": {
+              "description": "Keep only workflows whose host metadata matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 32,
+              "type": [
+                "array",
+                "null"
+              ]
             }
           }
         ],
@@ -11138,7 +11821,7 @@
         ]
       },
       "post": {
-        "description": "Creates revision 1 of a canonical workflow document.",
+        "description": "Creates revision 1 of a canonical workflow document. Body.metadata optionally sets the workflow's host metadata in the same request; an embed session and an agent token may not set it.",
         "operationId": "create-workflow",
         "parameters": [
           {
@@ -11155,7 +11838,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/WorkflowDocumentInput"
+                "$ref": "#/components/schemas/WorkflowCreateInput"
               }
             }
           },
@@ -11494,7 +12177,7 @@
     },
     "/api/v1/workflows/{id}/activate": {
       "post": {
-        "description": "Compiles the latest revision before pinning it as active.",
+        "description": "Compiles the latest revision before pinning it as active. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.",
         "operationId": "activate-workflow",
         "parameters": [
           {
@@ -11684,7 +12367,7 @@
     },
     "/api/v1/workflows/{id}/duplicate": {
       "post": {
-        "description": "Copies a workflow's latest revision into a new workflow of the same tenant, named after the source with (copy) after it unless the request names one.",
+        "description": "Copies a workflow's latest revision, and its host metadata, into a new workflow of the same tenant, named after the source with (copy) after it unless the request names one.",
         "operationId": "duplicate-workflow",
         "parameters": [
           {
@@ -11804,6 +12487,61 @@
         "summary": "Export a workflow as n8n JSON",
         "tags": [
           "Interop"
+        ]
+      }
+    },
+    "/api/v1/workflows/{id}/metadata": {
+      "put": {
+        "description": "Replaces the workflow's host metadata — the host's own key/value labels, such as an external reference, a folder or a flag — with the map in the body, and answers the workflow. Keys the body leaves out are removed; an empty object clears it. No revision is appended and updatedAt is unchanged: metadata is the host's, not part of the workflow document. Only the tenant's own key or the dashboard may set it; an embed session and an agent token are refused with 403. The host's own key/value labels for this workflow, such as an external reference, a folder or a flag. At most 32 keys; each key 1 to 64 characters from A-Z, a-z, 0-9, _ . : and -; each value at most 512 bytes; at most 8 KiB as JSON. Not part of the workflow document or its revisions. Set only with the tenant's own key or the dashboard: an embed session or an agent token is refused with 403. Filter the list by it with ?metadata=key=value.",
+        "operationId": "set-workflow-metadata",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetWorkflowMetadataInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set a workflow's host metadata",
+        "tags": [
+          "Workflows"
         ]
       }
     },
@@ -12121,7 +12859,7 @@
     },
     "/api/v1/workflows/{id}/versions/{versionId}/publish": {
       "post": {
-        "description": "Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back.",
+        "description": "Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.",
         "operationId": "publish-workflow-version",
         "parameters": [
           {

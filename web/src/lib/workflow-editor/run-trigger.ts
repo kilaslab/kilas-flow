@@ -76,6 +76,8 @@ export type RunRequestSelection = {
 	destinationNodeId?: string;
 	/** `exclusive` runs only the nodes before the destination. */
 	destinationMode?: 'inclusive' | 'exclusive';
+	/** A test run (FEAT-mh4e8g): pack requests carry `X-KilasFlow-Execution-Test: true`. */
+	test?: boolean;
 	/** The canvas with its unsaved edits: the run executes it without saving it. */
 	document?: Document;
 };
@@ -94,7 +96,8 @@ export function runRequest(selection: RunRequestSelection | undefined): { draft:
 		...(selection?.input !== undefined ? { input: selection.input } : {}),
 		...(selection?.destinationNodeId
 			? { destinationNodeId: selection.destinationNodeId, ...(selection.destinationMode ? { destinationMode: selection.destinationMode } : {}) }
-			: {})
+			: {}),
+		...(selection?.test ? { test: true } : {})
 	};
 	if (selection?.document) return { draft: true, body: { ...options, document: toWorkflowInput(selection.document) } };
 	return { draft: false, body: Object.keys(options).length > 0 ? options : undefined };

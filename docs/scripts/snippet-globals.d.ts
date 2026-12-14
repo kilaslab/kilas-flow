@@ -5,7 +5,7 @@
 // Keep the types exact. A name declared as `any` would let a block that no
 // longer matches the SDK pass.
 
-type KilasFlowClient = import('@kilasflow/sdk/server').KilasFlowClient;
+type KilasFlowClient = import('@kilaslab/flow-sdk/server').KilasFlowClient;
 
 /** A backend's environment. The SDK never reads it; the host passes values in. */
 declare const process: { env: Record<string, string> };

@@ -1,15 +1,15 @@
 ---
 title: Host SDK
-description: The @kilasflow/sdk API reference, generated from the SDK's own source — every export of the server and browser entry points, with the JSDoc that documents them.
+description: The @kilaslab/flow-sdk API reference, generated from the SDK's own source — every export of the server and browser entry points, with the JSDoc that documents them.
 sidebar:
   order: 6
 ---
 
 <!-- Generated from sdk/src and sdk/package.json by scripts/generate-sdk-reference.mjs — do not edit by hand. -->
 
-> **Generated reference — `@kilasflow/sdk` `0.1.0`.** Produced from the SDK's committed source (JSDoc included), not hand-written. To regenerate, run `make generate-sdk-reference`. The guide is [Using the host SDK](/guides/sdk/).
+> **Generated reference — `@kilaslab/flow-sdk` `0.1.0`.** Produced from the SDK's committed source (JSDoc included), not hand-written. To regenerate, run `make generate-sdk-reference`. The guide is [Using the host SDK](/guides/sdk/).
 
-The SDK is ESM-only, with no runtime dependencies, and is not yet published to npm — the [install instructions](/guides/sdk/#install-from-a-checkout-until-the-first-release) cover the pre-release path.
+The SDK is ESM-only, with no runtime dependencies. Install it with `npm install @kilaslab/flow-sdk`; the [install instructions](/guides/sdk/#install) cover the other paths.
 
 ## Entry points
 
@@ -17,11 +17,11 @@ The `exports` map in `sdk/package.json` is the authority; both current subpaths,
 
 | Import | Module |
 | --- | --- |
-| `@kilasflow/sdk` | `./dist/index.js` |
-| `@kilasflow/sdk/server` | `./dist/server.js` |
-| `@kilasflow/sdk/browser` | `./dist/browser.js` |
+| `@kilaslab/flow-sdk` | `./dist/index.js` |
+| `@kilaslab/flow-sdk/server` | `./dist/server.js` |
+| `@kilaslab/flow-sdk/browser` | `./dist/browser.js` |
 
-## Server entry point (`@kilasflow/sdk/server`)
+## Server entry point (`@kilaslab/flow-sdk/server`)
 
 The backend client. It carries the host's API credentials, so it must never be bundled into a browser. Construct once per credential: `new KilasFlowClient({ baseUrl, apiKey })`.
 
@@ -77,6 +77,14 @@ Options for retrying an execution.
 ```ts
 export interface WorkflowVersionListQuery
 ```
+
+#### `WorkflowListQuery`
+
+```ts
+export interface WorkflowListQuery
+```
+
+What `listWorkflows` keeps. `metadata` filters by the host's own labels: a string value keeps workflows whose key holds exactly that value, `true` keeps any workflow that has the key at all, and several keys must all match.
 
 #### `DatastoreColumnType`
 
@@ -224,8 +232,10 @@ constructor(options: TransportOptions)
 #### `listWorkflows`
 
 ```ts
-listWorkflows(signal?: AbortSignal): Promise<WorkflowSummary[]>
+listWorkflows(query?: WorkflowListQuery | AbortSignal, signal?: AbortSignal): Promise<WorkflowSummary[]>
 ```
+
+Lists the tenant's workflows, newest first.
 
 #### `getWorkflow`
 
@@ -236,14 +246,24 @@ getWorkflow(workflowId: string, signal?: AbortSignal): Promise<WorkflowResource>
 #### `createWorkflow`
 
 ```ts
-createWorkflow(document: WorkflowDocumentInput, signal?: AbortSignal): Promise<WorkflowResource>
+createWorkflow(document: WorkflowCreateInput, signal?: AbortSignal): Promise<WorkflowResource>
 ```
+
+Creates a workflow. `document.metadata` is optional host metadata the workflow starts with; only the tenant's own key may set it (an agent token is refused with 403).
 
 #### `updateWorkflow`
 
 ```ts
 updateWorkflow(workflowId: string, document: WorkflowDocumentInput, signal?: AbortSignal): Promise<WorkflowResource>
 ```
+
+#### `setWorkflowMetadata`
+
+```ts
+setWorkflowMetadata( workflowId: string, metadata: Record<string, string>, signal?: AbortSignal ): Promise<WorkflowResource>
+```
+
+Replaces a workflow's host metadata — the host's own key/value labels, such as an external reference or a folder — with `metadata`; `{}` clears it.
 
 #### `deleteWorkflow`
 
@@ -572,6 +592,14 @@ getTenant(tenantId: string, signal?: AbortSignal): Promise<TenantResource>
 
 Reads one tenant, such as the resource a create answered with.
 
+#### `getTenantUsage`
+
+```ts
+getTenantUsage(tenantId: string, params: GetTenantUsageParams = {}, signal?: AbortSignal): Promise<UsageResource>
+```
+
+One tenant's metered usage, the same report as `getUsage`, so a host can bill every customer from the operator key.
+
 #### `updateTenant`
 
 ```ts
@@ -689,6 +717,17 @@ getOverview(signal?: AbortSignal): Promise<OverviewResource>
 ```
 
 The tenant in counts: workflows and schedules with how many are active, credentials, and the last 24 hours of executions by outcome with the five newest failures.
+
+
+### Usage
+
+#### `getUsage`
+
+```ts
+getUsage(params: GetUsageParams = {}, signal?: AbortSignal): Promise<UsageResource>
+```
+
+The caller's tenant's metered usage over a range of UTC days: executions by trigger and final status, their run time and node runs, and model calls and tokens per model. `from` defaults to the first day of the current month and `to` to today; `granularity` groups by `day`, `month` or into one `total`.
 
 
 ### Variables
@@ -983,7 +1022,7 @@ async createEmbedSession(request: EmbedSessionRequest, signal?: AbortSignal): Pr
 Mints a short-lived session for one host origin, scoped to one workflow or one datastore.
 
 
-## Browser entry point (`@kilasflow/sdk/browser`)
+## Browser entry point (`@kilaslab/flow-sdk/browser`)
 
 The page half: mount the embedded editor, drive it, and watch a run. Nothing here needs or accepts a privileged API key.
 
@@ -1060,6 +1099,38 @@ export function mountWorkflowEditor(options: MountOptions): MountedEditor
 
 Mounts the embedded editor in an iframe and performs the session handshake.
 
+#### `ExecutionListFilters`
+
+```ts
+export interface ExecutionListFilters
+```
+
+The filters an embedded run list opens with.
+
+#### `MountExecutionsOptions`
+
+```ts
+export interface MountExecutionsOptions
+```
+
+What `mountExecutions` takes: the editor's mount options without the commands, plus the list's opening filters.
+
+#### `MountedExecutions`
+
+```ts
+export interface MountedExecutions
+```
+
+The mounted run list: no commands, because the list and its traces change nothing.
+
+#### `mountExecutions`
+
+```ts
+export function mountExecutions(options: MountExecutionsOptions): MountedExecutions
+```
+
+Mounts the session workflow's run history in an iframe.
+
 #### `ExecutionEvent`
 
 ```ts
@@ -1083,9 +1154,9 @@ export function subscribeExecutionEvents(options: ExecutionEventOptions): () => 
 Subscribes to an execution's live events.
 
 
-## Shared (`@kilasflow/sdk`)
+## Shared (`@kilaslab/flow-sdk`)
 
-What both halves use. The root entry point re-exports the server and browser modules plus the generated model types, so a non-browser-restricted bundle imports `@kilasflow/sdk` once.
+What both halves use. The root entry point re-exports the server and browser modules plus the generated model types, so a non-browser-restricted bundle imports `@kilaslab/flow-sdk` once.
 
 
 ### Exports

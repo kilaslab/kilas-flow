@@ -129,7 +129,8 @@ func (purger *GORMTenantPurger) PurgeTriggers(ctx context.Context, tenant Tenant
 
 // PurgeDefinitions deletes what the tenant authored: its secret bindings, its
 // credentials and their audit trail, every workflow version and publish event,
-// the workflows' static data and tag index, and the workflows themselves.
+// the workflows' static data, tag index and host metadata, and the workflows
+// themselves.
 //
 // Workflows go last and are hard-deleted. workflowModel carries
 // gorm.DeletedAt, so an ordinary Delete stamps the row and reports one row
@@ -146,6 +147,7 @@ func (purger *GORMTenantPurger) PurgeDefinitions(ctx context.Context, tenant Ten
 		{table: "workflow_publish_events", model: &workflowPublishEventModel{}},
 		{table: "workflow_static_data", model: &workflowStaticDataModel{}},
 		{table: "workflow_tags", model: &workflowTagModel{}},
+		{table: "workflow_metadata", model: &workflowMetadataModel{}},
 		{table: "workflows", model: &workflowModel{}, unscoped: true},
 		// The tenant's outbound events, queued and delivered alike: a deleted
 		// tenant is owed no notification, and its delivery log goes with it.
@@ -154,6 +156,11 @@ func (purger *GORMTenantPurger) PurgeDefinitions(ctx context.Context, tenant Ten
 		// an event written after its table was cleared would be delivered for
 		// a tenant that no longer exists.
 		{table: "outbound_events", model: &outboundEventModel{}},
+		// The usage ledger goes last for the same reason: a run settling
+		// during the purge meters itself as it ends. A host that bills a
+		// deleted customer reads its usage before deleting it.
+		{table: "usage_days", model: &usageDayModel{}},
+		{table: "usage_model_days", model: &usageModelDayModel{}},
 	})
 }
 

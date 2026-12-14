@@ -226,7 +226,9 @@ func (store *SQLiteVectorStore) Insert(ctx context.Context, tenant, collection s
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	// Undoes a partial write on any early return. After Commit it is a no-op
+	// that reports sql.ErrTxDone, which is not a failure worth surfacing.
+	defer func() { _ = tx.Rollback() }()
 	now := time.Now().UTC()
 	for index, row := range rows {
 		if _, err := tx.ExecContext(ctx,
@@ -511,7 +513,9 @@ func (store *SQLiteVectorStore) ClearCollection(ctx context.Context, tenant, col
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	// Undoes a partial write on any early return. After Commit it is a no-op
+	// that reports sql.ErrTxDone, which is not a failure worth surfacing.
+	defer func() { _ = tx.Rollback() }()
 	record, found, err := store.findCollection(ctx, tx, tenant, collection)
 	if err != nil || !found {
 		return err

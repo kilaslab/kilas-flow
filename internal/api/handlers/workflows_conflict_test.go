@@ -78,8 +78,8 @@ func conflictStored() workflow.StoredWorkflow {
 	}
 }
 
-func conflictBody() workflowDocumentInput {
-	return workflowDocumentInput{
+func conflictBody() WorkflowDocumentInput {
+	return WorkflowDocumentInput{
 		SchemaVersion: workflow.CurrentSchemaVersion,
 		Name:          "Conflict fixture",
 		Nodes:         []workflow.Node{},

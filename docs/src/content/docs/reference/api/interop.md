@@ -2,7 +2,7 @@
 title: Interop
 description: "Import and export workflows across formats. Generated from the live OpenAPI document."
 sidebar:
-  order: 13
+  order: 14
 ---
 
 <!-- Generated from the live OpenAPI document by scripts/generate-api-reference.mjs — do not edit by hand. -->
@@ -80,6 +80,7 @@ Fields of the `ImportedWorkflowResource` body:
 | `workflow.latestVersion.revision` | yes | `integer` | — |
 | `workflow.latestVersion.schemaVersion` | yes | `integer` | — |
 | `workflow.latestVersion.workflowId` | yes | `string` | — |
+| `workflow.metadata` | no | `object` | The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. |
 | `workflow.name` | yes | `string` | — |
 | `workflow.updatedAt` | yes | `string` | — |
 
@@ -134,6 +135,7 @@ Response (skeleton — every field, placeholder values):
       "schemaVersion": 0,
       "workflowId": "string"
     },
+    "metadata": {},
     "name": "string",
     "updatedAt": "2026-01-02T15:04:05Z"
   }

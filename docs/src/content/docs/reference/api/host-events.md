@@ -2,7 +2,7 @@
 title: Host events
 description: "The recommended host → workflow path: publish one event, every active workflow listening for it runs. Generated from the live OpenAPI document."
 sidebar:
-  order: 9
+  order: 10
 ---
 
 <!-- Generated from the live OpenAPI document by scripts/generate-api-reference.mjs — do not edit by hand. -->
@@ -64,6 +64,7 @@ Response (skeleton — every field, placeholder values):
     {
       "detail": "string",
       "executionId": "string",
+      "metadata": {},
       "reason": "duplicate",
       "workflowId": "string"
     }
@@ -71,6 +72,7 @@ Response (skeleton — every field, placeholder values):
   "matched": [
     {
       "executionId": "string",
+      "metadata": {},
       "workflowId": "string"
     }
   ]

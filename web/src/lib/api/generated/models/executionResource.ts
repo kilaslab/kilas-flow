@@ -47,6 +47,8 @@ export interface ExecutionResource {
   reusedExecutionId?: string;
   startedAt: string;
   status: string;
+  /** True for a test run: one queued with test, a retry of one, or a sub-workflow run one called. Node pack requests for it carried X-KilasFlow-Execution-Test: true. */
+  test?: boolean;
   trigger: string;
   /** The trigger node this run started from, when one workflow declares several */
   triggerNodeId?: string;

@@ -22,8 +22,6 @@ func columnsParam(mode string, values map[string]any, matching ...string) map[st
 	return stored
 }
 
-func optionsParam(options map[string]any) map[string]any { return map[string]any{"options": options} }
-
 func expectGrid(t *testing.T, setup *sheetsSetup, want ...[]any) {
 	t.Helper()
 	got := setup.fake.snapshot("Sheet1")

@@ -288,6 +288,17 @@ func permits(subject subject, r *http.Request) (int, string) {
 				return http.StatusForbidden, subject.Denial("cannot change activation")
 			}
 			return refused(subject, subject.Allows(embed.ScopeActivate), "cannot change activation")
+		case action == "metadata":
+			// Host metadata is the host's own labelling of its workflows, and
+			// a host may route its traffic by it ("this workflow takes over
+			// the reply"). It is set with the tenant-wide key, like
+			// activation, so no confined credential may write it whatever it
+			// holds: not an embed session, whose holder is the host's
+			// customer, and not a scoped key, which acts for the tenant in
+			// what it builds but not in how the host files it. The handler
+			// refuses the same write in depth, and also refuses metadata in a
+			// create body, which this gate cannot read.
+			return http.StatusForbidden, subject.Denial("cannot set host metadata")
 		case strings.HasSuffix(action, "publish"):
 			// Publishing a revision is activation by another name: it pins the
 			// revision production traffic runs. A scoped key is refused it the
@@ -442,6 +453,18 @@ func permits(subject subject, r *http.Request) (int, string) {
 		// session and a workflow-bound key exactly like the schedules above.
 		if subject.Kind() != kindKey || bound != "" {
 			return http.StatusForbidden, subject.Denial("cannot read the workspace overview")
+		}
+		if r.Method == http.MethodGet {
+			return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+		}
+		return http.StatusForbidden, subject.Denial("cannot use this endpoint")
+
+	case path == "/usage":
+		// Usage is metered for the whole tenant, so it is a tenant-level read
+		// like the overview: refused to an embed session and a workflow-bound
+		// key, allowed to an unbound key that may read.
+		if subject.Kind() != kindKey || bound != "" {
+			return http.StatusForbidden, subject.Denial("cannot read usage")
 		}
 		if r.Method == http.MethodGet {
 			return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")

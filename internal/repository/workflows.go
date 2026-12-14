@@ -200,7 +200,18 @@ func (store *GORMWorkflowStore) WithRetention(policy RetentionPolicy) *GORMWorkf
 // SaveDraft appends an immutable revision. A newly created document receives a
 // server-generated workflow ID before document validation and persistence.
 func (store *GORMWorkflowStore) SaveDraft(ctx context.Context, tenant TenantScope, document workflow.Document) (workflow.StoredWorkflow, error) {
-	return store.saveDraft(ctx, tenant, document, nil)
+	return store.saveDraft(ctx, tenant, document, draftExtras{})
+}
+
+// draftExtras is what one append path writes beside the revision, in the same
+// transaction: the import report an import keeps with it, and the host
+// metadata a create or a duplicate starts the workflow with.
+type draftExtras struct {
+	diagnostics json.RawMessage
+	// metadata replaces the workflow's host metadata when setMetadata is true.
+	// An ordinary save leaves it alone: metadata is not part of a revision.
+	metadata    map[string]string
+	setMetadata bool
 }
 
 // saveDraft is the one append path for an ordinary save and an imported one.
@@ -208,7 +219,7 @@ func (store *GORMWorkflowStore) SaveDraft(ctx context.Context, tenant TenantScop
 // revision; everything else — the ID minting, the validation, the row lock, the
 // retention bound — is shared, so the two cannot drift into disagreeing about
 // what a saved revision is.
-func (store *GORMWorkflowStore) saveDraft(ctx context.Context, tenant TenantScope, document workflow.Document, diagnostics json.RawMessage) (workflow.StoredWorkflow, error) {
+func (store *GORMWorkflowStore) saveDraft(ctx context.Context, tenant TenantScope, document workflow.Document, extras draftExtras) (workflow.StoredWorkflow, error) {
 	if err := tenant.validate(); err != nil {
 		return workflow.StoredWorkflow{}, err
 	}
@@ -221,6 +232,11 @@ func (store *GORMWorkflowStore) saveDraft(ctx context.Context, tenant TenantScop
 	}
 	if err := workflow.ValidateDraft(document); err != nil {
 		return workflow.StoredWorkflow{}, err
+	}
+	if extras.setMetadata {
+		if err := workflow.ValidateMetadata(extras.metadata); err != nil {
+			return workflow.StoredWorkflow{}, err
+		}
 	}
 
 	definition, err := json.Marshal(document)
@@ -248,7 +264,7 @@ func (store *GORMWorkflowStore) saveDraft(ctx context.Context, tenant TenantScop
 			return fmt.Errorf("find workflow: %w", err)
 		}
 
-		version, err := appendVersion(tx, tenant, model, definition, document, diagnostics, nil, ActorFrom(ctx))
+		version, err := appendVersion(tx, tenant, model, definition, document, extras.diagnostics, nil, ActorFrom(ctx))
 		if err != nil {
 			return err
 		}
@@ -262,6 +278,11 @@ func (store *GORMWorkflowStore) saveDraft(ctx context.Context, tenant TenantScop
 		// transaction, so the list can never show tags the latest revision lacks.
 		if err := replaceWorkflowTags(tx, tenant.ID, model.ID, document.Tags); err != nil {
 			return err
+		}
+		if extras.setMetadata {
+			if err := replaceWorkflowMetadata(tx, tenant.ID, model.ID, extras.metadata); err != nil {
+				return err
+			}
 		}
 
 		// Enforcing the count bound here, in the transaction that created the
@@ -294,6 +315,9 @@ type WorkflowFilter struct {
 	// Tag keeps only the workflows whose latest revision carries this tag.
 	// Matching ignores case and surrounding whitespace; empty means no filter.
 	Tag string
+	// Metadata keeps only the workflows whose host metadata satisfies every
+	// match (AND). Empty means no filter.
+	Metadata []MetadataMatch
 }
 
 // WorkflowSummary is one row of the dashboard's workflow list: the identity and
@@ -313,6 +337,8 @@ type WorkflowSummary struct {
 	// Tags are the latest revision's tags in authored order, read from the tag
 	// index rather than the document. Nil when the workflow has none.
 	Tags []string
+	// Metadata is the workflow's host metadata. Nil when it has none.
+	Metadata map[string]string
 }
 
 // WorkflowSummaryPage is one page of workflow summaries.
@@ -351,6 +377,10 @@ func (store *GORMWorkflowStore) ListSummaries(ctx context.Context, tenant Tenant
 			Select("workflow_id").Where("tenant_id = ? AND tag_key = ?", tenant.ID, key)
 		query = query.Where("id IN (?)", tagged)
 	}
+	query, err := whereMetadataMatches(store.db.WithContext(ctx), query, tenant.ID, filter.Metadata)
+	if err != nil {
+		return WorkflowSummaryPage{}, err
+	}
 	if filter.Cursor != "" {
 		updatedAt, id, err := decodeWorkflowCursor(filter.Cursor)
 		if err != nil {
@@ -381,11 +411,15 @@ func (store *GORMWorkflowStore) ListSummaries(ctx context.Context, tenant Tenant
 	if err != nil {
 		return WorkflowSummaryPage{}, err
 	}
+	metadata, err := loadWorkflowMetadata(store.db.WithContext(ctx), tenant.ID, ids)
+	if err != nil {
+		return WorkflowSummaryPage{}, err
+	}
 	for _, model := range models {
 		page.Workflows = append(page.Workflows, WorkflowSummary{
 			ID: model.ID, Name: model.Name, Active: model.Active,
 			LatestRevision: model.LatestRevision, UpdatedAt: model.UpdatedAt,
-			Tags: tags[model.ID],
+			Tags: tags[model.ID], Metadata: metadata[model.ID],
 		})
 	}
 	return page, nil
@@ -508,11 +542,21 @@ func (store *GORMWorkflowStore) publish(ctx context.Context, tenant TenantScope,
 		return workflow.StoredWorkflow{}, fmt.Errorf("workflow catalog is required for activation")
 	}
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Before the row lock, so the quota lock is waited for holding nothing.
+		quota, err := activeWorkflowQuota(tx, tenant.ID)
+		if err != nil {
+			return err
+		}
 		var model workflowModel
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("tenant_id = ? AND id = ?", tenant.ID, workflowID).
 			First(&model).Error; err != nil {
 			return mapNotFound(err, "workflow")
+		}
+		if !model.Active {
+			if err := refuseOverActiveWorkflowQuota(tx, tenant.ID, quota); err != nil {
+				return err
+			}
 		}
 		version, err := lockedVersion(tx, tenant, model, versionID)
 		if err != nil {
@@ -820,8 +864,12 @@ func (store *GORMWorkflowStore) Delete(ctx context.Context, tenant TenantScope, 
 		if err := deleteStaticData(tx, tenant.ID, workflowID); err != nil {
 			return err
 		}
-		// Its tags would otherwise keep a deleted workflow in the tag filter.
+		// Its tags would otherwise keep a deleted workflow in the tag filter,
+		// and its host metadata in the metadata filter.
 		if err := deleteWorkflowTags(tx, tenant.ID, workflowID); err != nil {
+			return err
+		}
+		if err := deleteWorkflowMetadata(tx, tenant.ID, workflowID); err != nil {
 			return err
 		}
 		// It must stop answering immediately, and stop hearing events just
@@ -855,6 +903,11 @@ func (store *GORMWorkflowStore) storedWorkflow(ctx context.Context, tenant Tenan
 		CreatedAt:     model.CreatedAt,
 		UpdatedAt:     model.UpdatedAt,
 	}
+	metadata, err := loadWorkflowMetadata(store.db.WithContext(ctx), tenant.ID, []string{model.ID})
+	if err != nil {
+		return workflow.StoredWorkflow{}, err
+	}
+	stored.Metadata = metadata[model.ID]
 	if model.ActiveVersionID != nil {
 		var active workflowVersionModel
 		if err := store.db.WithContext(ctx).
