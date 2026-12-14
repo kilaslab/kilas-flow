@@ -19,7 +19,7 @@
 //   admitted through allowed_private_endpoints, one endpoint at a time.
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { chmod } from 'node:fs/promises';
+import { chmod, mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
@@ -421,7 +421,11 @@ export function imageHost(config: CapstoneConfig): ImageHost {
 		async nodepackgen(packsRoot: string, args: string[]) {
 			// The image runs as nonroot uid 65532, so the host's packs directory
 			// has to be writable by it (scripts/smoke-docker.sh does the same).
-			await chmod(packsRoot, 0o777).catch(() => undefined);
+			// It is made here first: docker creates a missing bind-mount source
+			// as root, which nonroot cannot write into, and a chmod on a
+			// directory that does not exist yet changes nothing.
+			await mkdir(packsRoot, { recursive: true });
+			await chmod(packsRoot, 0o777);
 			return dockerCapture(
 				[
 					'run',
