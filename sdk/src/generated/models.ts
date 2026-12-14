@@ -2876,7 +2876,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'ai.agent.completed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2884,7 +2884,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'ai.agent.failed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2892,7 +2892,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'ai.model.completed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2900,7 +2900,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'ai.model.delta';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2908,7 +2908,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'ai.model.started';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2916,7 +2916,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'ai.tool.completed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2924,7 +2924,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'ai.tool.failed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2932,7 +2932,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'ai.tool.started';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2940,7 +2940,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'code.console';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2948,7 +2948,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'execution.cancelled';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2956,7 +2956,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'execution.completed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2964,7 +2964,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'execution.event';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2972,7 +2972,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'execution.failed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2980,7 +2980,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'execution.started';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2988,7 +2988,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'execution.waiting';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -2996,7 +2996,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'node.completed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -3004,7 +3004,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'node.failed';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -3012,7 +3012,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'node.output';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -3020,7 +3020,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'node.started';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -3028,7 +3028,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'webhook.response';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
@@ -3036,7 +3036,7 @@ export type StreamExecutionEvents200Item = {
   /** The event name. */
   event: 'workflow.saved';
   /** The event ID. */
-  id?: number;
+  id?: number | string;
   /** The retry time in milliseconds. */
   retry?: number;
 };

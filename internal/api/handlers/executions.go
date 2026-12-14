@@ -513,7 +513,7 @@ func (handler *Executions) StreamEvents(ctx context.Context, input *executionEve
 	// numbered after it, so a client resuming from that frame resumes forward.
 	lastSent := resumeFrom(input)
 	sendEvent := func(event events.Event) error {
-		message := sse.Message{ID: int(event.ID), Data: typedEvent(executionEventResource(event), event.Type)}
+		message := sse.Message{IDString: sseEventID(uint64(event.ID)), Data: typedEvent(executionEventResource(event), event.Type)}
 		if event.Type.Terminal() && (subscription.Lagged() || subscription.Truncated()) {
 			// The frame that ends the stream is the one a client reads as "the
 			// run is whole", so it carries the loss when there was one.
@@ -631,11 +631,21 @@ const lostEventsMarker = "truncated"
 // frames the stream had already sent — id 1 after 64 replayed events — so a
 // client resuming from it replayed the run from the start. A reconstructed
 // frame always stands in for one the feed lost, so it carries the marker.
+// sseEventID is the frame's `id:` field. Zero writes none, as the integer
+// field huma deprecated in 2.41 did, so a stream's frames are numbered exactly
+// as they were before the move to IDString.
+func sseEventID(id uint64) string {
+	if id == 0 {
+		return ""
+	}
+	return strconv.FormatUint(id, 10)
+}
+
 func sendSyntheticTerminal(send sse.Sender, lastSent uint64, terminal ExecutionEvent) {
 	_ = send(sse.Message{
-		ID:      int(lastSent + 1),
-		Comment: lostEventsMarker + ": the run's own outcome frame was not retained; this one is rebuilt from the execution record",
-		Data:    typedEvent(terminal, events.Type(terminal.Type)),
+		IDString: sseEventID(lastSent + 1),
+		Comment:  lostEventsMarker + ": the run's own outcome frame was not retained; this one is rebuilt from the execution record",
+		Data:     typedEvent(terminal, events.Type(terminal.Type)),
 	})
 }
 
