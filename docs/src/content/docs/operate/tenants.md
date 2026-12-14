@@ -170,12 +170,18 @@ notifications go to (`url`) and which events it hears (`events`, by default
 [Notifications](/operate/notifications/).
 
 The `limits` section holds the tenant's plan quotas. The deployment has no
-quota of its own, so an absent field, or `0`, is no limit:
+workflow or execution quota of its own, so for those two an absent field, or
+`0`, is no limit. Data tables always have a deployment bound
+(`datastore.max_datastores_per_tenant` and `datastore.max_rows_per_datastore`),
+so for those two an absent field, or `0`, keeps the deployment's bound, and a
+positive value replaces it for this tenant, higher or lower:
 
 | Field | Bounds | What it limits |
 | --- | --- | --- |
 | `maxActiveWorkflows` | 0 to 100,000 | How many of the tenant's workflows may be active at once |
 | `maxConcurrentExecutions` | 0 to 10,000 | How many of the tenant's executions the workers run at once, across every worker process |
+| `maxDatastores` | 0 to 100,000 | How many data tables the tenant may own |
+| `maxRowsPerDatastore` | 0 to 1,000,000,000 | How many rows each of the tenant's data tables may hold |
 
 ```bash
 curl -X PATCH "$KILASFLOW_URL/api/v1/tenants/acme" \
@@ -199,7 +205,13 @@ newer ones, so one tenant at its quota cannot occupy the shared worker pool. A
 sub-workflow that runs inline in its parent shares its parent's slot. Raising
 or removing the limit lets the queued runs through at the next claim.
 
-Both limits are read from the stored section inside the transaction that
+`maxDatastores` refuses the creation of a data table past it, and
+`maxRowsPerDatastore` refuses an insert (or an upsert of a new row) past it,
+with the same messages as the deployment's bounds, naming the limit. Lowering
+either deletes nothing: the tables and rows already held keep serving and stay
+writable, and only new ones are refused.
+
+Every limit is read from the stored section inside the transaction that
 enforces them, not through the 5-second settings cache, so a change applies on
 every process as soon as the `PATCH` answers. The section is the operator's:
 the only way to write it is `PATCH /tenants/{id}` with the operator credential,

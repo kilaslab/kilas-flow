@@ -108,7 +108,11 @@ func (e *Engine) UpsertByID(ctx context.Context, tenantID, dsID string, id int64
 	if dryRun {
 		return e.upsertByIDDryRun(ctx, dialect, table, cols, id, bound)
 	}
-	statement, args := upsertByIDStatement(dialect, table, cols, bound, id, e.limits.MaxRowsPerDatastore)
+	limits, err := e.limitsFor(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	statement, args := upsertByIDStatement(dialect, table, cols, bound, id, limits.MaxRowsPerDatastore)
 	e.emit(statement)
 	sqlRows, err := e.db.WithContext(ctx).Raw(statement, args...).Rows()
 	if err != nil {
@@ -122,7 +126,7 @@ func (e *Engine) UpsertByID(ctx context.Context, tenantID, dsID string, id int64
 		// The single statement's own row-limit gate refused: the id is
 		// new and the table sits at MaxRowsPerDatastore, so it produced
 		// no row. Same text as checkRowLimit.
-		maximum := e.limits.MaxRowsPerDatastore
+		maximum := limits.MaxRowsPerDatastore
 		return nil, fmt.Errorf("datastore: table holds %d rows, at the maximum %d", maximum, maximum)
 	}
 	row := rows[0]

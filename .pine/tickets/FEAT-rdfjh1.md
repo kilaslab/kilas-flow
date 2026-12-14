@@ -22,7 +22,7 @@ There are no per-tenant quotas (`docs/src/content/docs/concepts/tenancy-and-embe
 
 # Acceptance Criteria
 - [ ] The tenant API accepts `limits { maxConcurrentExecutions, maxActiveWorkflows, maxDatastores, maxRowsPerDatastore, webhookRatePerMinute }`, enforced with named problem codes.
-  - PARTIAL (feat/tenant-limits): `limits.maxActiveWorkflows` (refused with 409 `active_workflow_limit_reached`) and `limits.maxConcurrentExecutions` (runs past it stay queued; nothing to refuse) are delivered, operator-only. `webhookRatePerMinute` already exists as `rateLimit.webhookPerMinute` (FEAT-4fp51b). `maxDatastores` and `maxRowsPerDatastore` are NOT done.
+  - PARTIAL (feat/tenant-limits): `limits.maxActiveWorkflows` (refused with 409 `active_workflow_limit_reached`) and `limits.maxConcurrentExecutions` (runs past it stay queued; nothing to refuse) are delivered, operator-only. `webhookRatePerMinute` already exists as `rateLimit.webhookPerMinute` (FEAT-4fp51b). `limits.maxDatastores` and `limits.maxRowsPerDatastore` are delivered too (feat/tenant-datastore-limits): a positive value replaces the deployment's `datastore.max_datastores_per_tenant` / `datastore.max_rows_per_datastore` for that tenant, up or down; absent or 0 keeps the deployment's bound. Read from tenants.settings on every create/insert/upsert-by-id (no cache), so a PATCH holds on the next write.
 - [ ] Execution claiming is fair across tenants.
   - PARTIAL: a tenant at its `maxConcurrentExecutions` is passed over by the claim (its runs stay queued, other tenants' newer runs are claimed), so a capped tenant cannot hog the shared pool. Below the caps the queue is still a global oldest-first FIFO; weighted/round-robin claiming across tenants is NOT done.
 - [ ] Per-tenant metrics are exposed. (Not started; FEAT-2npfgy.)
@@ -40,7 +40,6 @@ Delivered on branch feat/tenant-limits (no migration needed; the section lives i
 
 ## Out of scope (still open)
 
-- Datastore quotas (`maxDatastores`, `maxRowsPerDatastore`): datastore limits remain deployment-wide (internal/datastore/limits.go).
 - Webhook rate: already `rateLimit.webhookPerMinute`.
 - Per-tenant metrics (FEAT-2npfgy / FEAT-8zgwp6).
 - True fair-share claiming below the caps (e.g. oldest queued run among the tenants with the fewest running). Skipped on purpose: it needs a per-tenant aggregate in the claim query and a different index strategy; the cap-based exclusion already stops one tenant from hogging the pool.
@@ -64,6 +63,7 @@ Stale ref, gap real. The quota line moved to tenancy-and-embedding.md:281-284. S
 - internal/repository/executions.go (ClaimNext)
 - internal/repository/workflows.go (publish)
 - internal/api/handlers/limits.go
+- internal/datastore/limits.go (limitsFor: the tenant's plan over the deployment's bounds)
 - docs/src/content/docs/operate/tenants.md
 
 # Attachments

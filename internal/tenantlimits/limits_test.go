@@ -32,6 +32,8 @@ func TestTheLimitsSectionAcceptsZeroToItsCeilings(t *testing.T) {
 		`{"maxConcurrentExecutions":0}`,
 		`{"maxConcurrentExecutions":10000}`,
 		`{"maxActiveWorkflows":25,"maxConcurrentExecutions":4}`,
+		`{"maxDatastores":0,"maxRowsPerDatastore":0}`,
+		`{"maxDatastores":500,"maxRowsPerDatastore":1000000000}`,
 	} {
 		if _, err := registry.Apply(nil, patch(t, section)); err != nil {
 			t.Errorf("Apply(%s) error = %v", section, err)
@@ -52,7 +54,10 @@ func TestTheLimitsSectionRefusesWhatIsNotAQuota(t *testing.T) {
 		{`{"maxConcurrentExecutions":10001}`, "limits.maxConcurrentExecutions", tenantsettings.CodeInvalid},
 		{`{"maxConcurrentExecutions":true}`, "limits.maxConcurrentExecutions", tenantsettings.CodeInvalid},
 		{`{"maxConcurrentExecutions":2.5}`, "limits.maxConcurrentExecutions", tenantsettings.CodeInvalid},
-		{`{"maxRowsPerDatastore":10}`, "limits.maxRowsPerDatastore", tenantsettings.CodeUnknownKey},
+		{`{"maxWebhooks":10}`, "limits.maxWebhooks", tenantsettings.CodeUnknownKey},
+		{`{"maxDatastores":-1}`, "limits.maxDatastores", tenantsettings.CodeInvalid},
+		{`{"maxDatastores":100001}`, "limits.maxDatastores", tenantsettings.CodeInvalid},
+		{`{"maxRowsPerDatastore":1000000001}`, "limits.maxRowsPerDatastore", tenantsettings.CodeInvalid},
 		{`5`, "limits", tenantsettings.CodeInvalid},
 	}
 	for _, tc := range cases {

@@ -29,10 +29,17 @@ const SettingsSection = "limits"
 const (
 	MaxActiveWorkflowsCeiling      = 100_000
 	MaxConcurrentExecutionsCeiling = 10_000
+	MaxDatastoresCeiling           = 100_000
+	MaxRowsPerDatastoreCeiling     = 1_000_000_000
 )
 
-// TenantSettings is the limits section. A field that is absent, or 0, is no
-// limit: the deployment imposes none of its own on either.
+// TenantSettings is the limits section. For the two workflow quotas a field
+// that is absent, or 0, is no limit: the deployment imposes none of its own.
+// The two datastore quotas are different, because the deployment always
+// bounds data tables (datastore.max_datastores_per_tenant and
+// datastore.max_rows_per_datastore): absent or 0 means "the deployment's
+// bound", and a positive value replaces that bound for this tenant, up or
+// down, which is how an operator sells a larger or smaller plan.
 type TenantSettings struct {
 	// MaxActiveWorkflows bounds how many of the tenant's workflows may be
 	// active at once. An activation past it is refused; lowering it below
@@ -42,6 +49,12 @@ type TenantSettings struct {
 	// workers run at once, across every worker process. A run past it stays
 	// queued until one of the tenant's runs finishes.
 	MaxConcurrentExecutions *int `json:"maxConcurrentExecutions,omitempty"`
+	// MaxDatastores bounds how many data tables the tenant may own. A
+	// creation past it is refused; lowering it drops nothing.
+	MaxDatastores *int `json:"maxDatastores,omitempty"`
+	// MaxRowsPerDatastore bounds the rows of each of the tenant's data
+	// tables. An insert past it is refused; lowering it deletes nothing.
+	MaxRowsPerDatastore *int `json:"maxRowsPerDatastore,omitempty"`
 }
 
 // Validate refuses a negative quota and one past its ceiling.
@@ -54,6 +67,8 @@ func (settings TenantSettings) Validate() error {
 	}{
 		{"maxActiveWorkflows", settings.MaxActiveWorkflows, MaxActiveWorkflowsCeiling},
 		{"maxConcurrentExecutions", settings.MaxConcurrentExecutions, MaxConcurrentExecutionsCeiling},
+		{"maxDatastores", settings.MaxDatastores, MaxDatastoresCeiling},
+		{"maxRowsPerDatastore", settings.MaxRowsPerDatastore, MaxRowsPerDatastoreCeiling},
 	} {
 		if field.value == nil {
 			continue
@@ -61,7 +76,7 @@ func (settings TenantSettings) Validate() error {
 		if *field.value < 0 || *field.value > field.ceiling {
 			problems = append(problems, &tenantsettings.FieldError{
 				Field:   field.name,
-				Message: fmt.Sprintf("must be between 0 (no limit) and %d, got %d", field.ceiling, *field.value),
+				Message: fmt.Sprintf("must be between 0 and %d, got %d", field.ceiling, *field.value),
 			})
 		}
 	}
@@ -74,6 +89,15 @@ func (settings TenantSettings) ActiveWorkflows() int { return positive(settings.
 // ConcurrentExecutions is the concurrent-execution quota, 0 for none.
 func (settings TenantSettings) ConcurrentExecutions() int {
 	return positive(settings.MaxConcurrentExecutions)
+}
+
+// Datastores is the tenant's data-table quota, 0 for the deployment's.
+func (settings TenantSettings) Datastores() int { return positive(settings.MaxDatastores) }
+
+// RowsPerDatastore is the tenant's per-table row quota, 0 for the
+// deployment's.
+func (settings TenantSettings) RowsPerDatastore() int {
+	return positive(settings.MaxRowsPerDatastore)
 }
 
 func positive(value *int) int {
