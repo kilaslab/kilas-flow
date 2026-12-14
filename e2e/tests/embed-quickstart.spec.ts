@@ -109,7 +109,7 @@ test('the embed quickstart works as written: a workflow is saved and run in the 
 		// Two origins, as the page says: the cross-origin shape is the point.
 		expect(new URL(host).origin).not.toBe(new URL(kilasflow).origin);
 
-		// Step 5: the page's four clicks, in the editor the host embeds.
+		// Step 5: the page's clicks, in the editor the host embeds.
 		await page.goto(`${host}/t/acme`);
 		const activity = page.locator('#log li');
 		const frame = page.frameLocator('#editor iframe');
@@ -126,6 +126,9 @@ test('the embed quickstart works as written: a workflow is saved and run in the 
 		await expect(activity.filter({ hasText: 'editor: workflow-saved' })).toHaveCount(1);
 
 		await frame.getByRole('button', { name: 'Execute', exact: true }).click();
+		// A webhook trigger asks for the request to run with (FEAT-bfrkyk); the
+		// page says to keep the sample it offers.
+		await frame.getByTestId('sample-input-run').click();
 		await expect(activity.filter({ hasText: 'editor: execution-finished' })).toHaveCount(1, { timeout: 60_000 });
 		// The run's own events reached the page too: a ticket minted by the
 		// host's backend, spent on KilasFlow's event stream from the host's origin.
