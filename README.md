@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at 2d68b4c2d79fe1e7cf60cc19555f91e7947bc69b.
+Captured by the Showcase workflow from main at 50785b77f289e8f28815b6ee193e12f0d09d7321.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -40,4 +40,28 @@ The capture's own output is in [capture.log](./capture.log).
 ## 09-overview
 
 ![09-overview](./09-overview.png)
+
+## 10-run-and-last-run
+
+![10-run-and-last-run](./10-run-and-last-run.png)
+
+## 11-stale-after-edit
+
+![11-stale-after-edit](./11-stale-after-edit.png)
+
+## 12-narrow-last-run
+
+![12-narrow-last-run](./12-narrow-last-run.png)
+
+## 13-webhook-sample-request
+
+![13-webhook-sample-request](./13-webhook-sample-request.png)
+
+## 14-data-table-sorted
+
+![14-data-table-sorted](./14-data-table-sorted.png)
+
+## 15-embedded-run-history
+
+![15-embedded-run-history](./15-embedded-run-history.png)
 

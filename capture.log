@@ -4,13 +4,18 @@ cd e2e && pnpm test:showcase
 > playwright test -c playwright.showcase.config.ts
 
 
-Running 7 tests using 2 workers
+Running 12 tests using 2 workers
 
-[1/7] showcase/tour.spec.ts:122:1 › 02 editor with an AI agent
-[2/7] showcase/tour.spec.ts:114:1 › 01 workflows list
-[3/7] showcase/tour.spec.ts:129:1 › 03 editor after a run, node detail open
-[4/7] showcase/tour.spec.ts:140:1 › 05 executions list and one run
-[5/7] showcase/tour.spec.ts:154:1 › 07 credentials
-[6/7] showcase/tour.spec.ts:161:1 › 08 editor embedded in a host page
-[7/7] showcase/tour.spec.ts:175:1 › 09 overview
-  7 passed (1.3m)
+[1/12] showcase/tour.spec.ts:115:1 › 01 workflows list
+[2/12] showcase/tour.spec.ts:123:1 › 02 editor with an AI agent
+[3/12] showcase/tour.spec.ts:130:1 › 03 editor after a run, node detail open
+[4/12] showcase/tour.spec.ts:141:1 › 05 executions list and one run
+[5/12] showcase/tour.spec.ts:155:1 › 07 credentials
+[6/12] showcase/tour.spec.ts:162:1 › 08 editor embedded in a host page
+[7/12] showcase/tour.spec.ts:176:1 › 09 overview
+[8/12] showcase/tour.spec.ts:189:1 › 10 a run on the canvas with Last run, then stale badges after an edit
+[9/12] showcase/tour.spec.ts:207:1 › 12 Last run in the narrow node dialog
+[10/12] showcase/tour.spec.ts:222:1 › 13 a webhook run asks for a sample request
+[11/12] showcase/tour.spec.ts:254:1 › 14 a data table sorted by a column
+[12/12] showcase/tour.spec.ts:276:1 › 15 run history embedded in a host page
+  12 passed (1.3m)
