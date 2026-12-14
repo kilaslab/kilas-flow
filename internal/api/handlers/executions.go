@@ -737,9 +737,14 @@ func parseExecutionStatus(value string) (execution.Status, bool) {
 	}
 }
 
+// parseExecutionTrigger accepts every trigger a run can be recorded with. A
+// value the history can hold but this filter refused would leave those runs
+// listed and yet impossible to filter for: hostEvent was that value until the
+// embedded execution list (FEAT-t58m89) offered every trigger as a filter.
 func parseExecutionTrigger(value string) (execution.Trigger, bool) {
 	switch trigger := execution.Trigger(value); trigger {
-	case execution.TriggerManual, execution.TriggerWebhook, execution.TriggerSchedule, execution.TriggerPoll, execution.TriggerSubworkflow:
+	case execution.TriggerManual, execution.TriggerWebhook, execution.TriggerSchedule, execution.TriggerPoll,
+		execution.TriggerHostEvent, execution.TriggerSubworkflow:
 		return trigger, true
 	default:
 		return "", false

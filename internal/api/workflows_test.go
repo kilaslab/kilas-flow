@@ -815,6 +815,41 @@ func TestExecutionAPIListsHistoryNewestFirstWithFiltersAndPaging(t *testing.T) {
 	requestProblem(t, handler, http.MethodGet, "/api/v1/executions?status=not-a-status", nil, http.StatusUnprocessableEntity)
 }
 
+// Every trigger a run can be recorded with is a filter the listing accepts.
+// The embedded execution list offers each one, and a trigger the history held
+// but the filter refused (hostEvent did) answered 422 rather than its runs.
+func TestExecutionAPIFiltersHistoryByEveryRecordedTrigger(t *testing.T) {
+	handler, _, executions := newWorkflowAPI(t)
+	created := createWorkflow(t, handler, validManualWorkflow("Triggers"))
+
+	tenant := repository.TenantScope{ID: repository.DefaultTenantID}
+	base := time.Now().UTC().Add(-time.Hour)
+	triggers := []execution.Trigger{
+		execution.TriggerManual, execution.TriggerWebhook, execution.TriggerSchedule,
+		execution.TriggerPoll, execution.TriggerHostEvent, execution.TriggerSubworkflow,
+	}
+	for index, trigger := range triggers {
+		if _, err := executions.Create(context.Background(), tenant, execution.Record{
+			WorkflowID:        created.ID,
+			WorkflowVersionID: created.LatestVersion.ID,
+			Status:            execution.StatusSucceeded,
+			Trigger:           trigger,
+			StartedAt:         base.Add(time.Duration(index) * time.Minute),
+		}); err != nil {
+			t.Fatalf("Create(%s) error = %v", trigger, err)
+		}
+	}
+
+	for _, trigger := range triggers {
+		page := requestJSON[executionListResource](t, handler, http.MethodGet,
+			"/api/v1/executions?workflowId="+created.ID+"&trigger="+string(trigger), nil, http.StatusOK)
+		if len(page.Items) != 1 || page.Items[0].Trigger != string(trigger) {
+			t.Errorf("trigger=%s listed %#v, want the one run it started", trigger, page.Items)
+		}
+	}
+	requestProblem(t, handler, http.MethodGet, "/api/v1/executions?trigger=not-a-trigger", nil, http.StatusUnprocessableEntity)
+}
+
 func TestExecutionAPIReportsDurationForFinishedRuns(t *testing.T) {
 	handler, _, executions := newWorkflowAPI(t)
 	created := createWorkflow(t, handler, validManualWorkflow("Duration"))
