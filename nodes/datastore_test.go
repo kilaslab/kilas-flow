@@ -135,6 +135,56 @@ func TestDatastoreNodeResolvesWithItsExecutorBound(t *testing.T) {
 	}
 }
 
+// Get with Order By returns rows in the panel's order, ties by id, and the
+// per-row limit takes the first rows of that order.
+func TestDatastoreGetOrderBy(t *testing.T) {
+	t.Parallel()
+	store := datastoreEngine(t)
+	id := datastoreTable(t, store, "Metrics")
+	for _, row := range []map[string]any{
+		{"title": "c", "score": 2.0}, {"title": "a", "score": 9.0}, {"title": "b", "score": 2.0}, {"title": "d"},
+	} {
+		runDatastore(t, store, datastoreNode(t, datastoreRowParams(id, nodes.DatastoreOperationInsert, map[string]any{
+			"columns": datastoreManualColumns(row),
+		}), nil), workflow.NodeInput{})
+	}
+	orderBy := map[string]any{"values": []any{
+		map[string]any{"keyName": "score", "direction": "desc"},
+		map[string]any{"keyName": "title"},
+	}}
+	titles := func(out workflow.NodeOutput) string {
+		var got []string
+		for _, item := range out[0] {
+			got = append(got, fmt.Sprint(item.JSON["title"]))
+		}
+		return strings.Join(got, ",")
+	}
+	all := runDatastore(t, store, datastoreNode(t, datastoreRowParams(id, nodes.DatastoreOperationGet, map[string]any{
+		"orderBy": orderBy, "returnAll": true,
+	}), nil), workflow.NodeInput{})
+	if got := titles(all); got != "a,b,c,d" {
+		t.Fatalf("ordered get = %s, want a,b,c,d (score desc, empty last, then title)", got)
+	}
+	top := runDatastore(t, store, datastoreNode(t, datastoreRowParams(id, nodes.DatastoreOperationGet, map[string]any{
+		"orderBy": orderBy, "limitPerInputRow": 2,
+	}), nil), workflow.NodeInput{})
+	if got := titles(top); got != "a,b" {
+		t.Fatalf("top 2 = %s, want a,b", got)
+	}
+	for name, bad := range map[string]any{
+		"unknown column": map[string]any{"values": []any{map[string]any{"keyName": "nope"}}},
+		"bad direction":  map[string]any{"values": []any{map[string]any{"keyName": "title", "direction": "up"}}},
+		"no column":      map[string]any{"values": []any{map[string]any{"direction": "asc"}}},
+	} {
+		_, err := nodes.NewDatastoreExecutor(store).Execute(context.Background(), datastoreNode(t, datastoreRowParams(id, nodes.DatastoreOperationGet, map[string]any{
+			"orderBy": bad, "returnAll": true,
+		}), nil), workflow.NodeInput{}, datastoreRequest())
+		if err == nil {
+			t.Errorf("%s: accepted, want an error", name)
+		}
+	}
+}
+
 func TestDatastoreRowInsertGetUpdateUpsertDelete(t *testing.T) {
 	t.Parallel()
 	store := datastoreEngine(t)

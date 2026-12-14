@@ -486,6 +486,7 @@ Parameters:
 | `amount` | number | no | `1` | Added in one statement; negative subtracts; an empty cell counts as zero. |
 | `match` | options | no | `any` | Whether any or all of the conditions must hold for a row to match. Options: `any`, `all`. |
 | `filters` | fixedCollection | no | — | Which rows this acts on. Column is the column, condition defaults to equals, value supports expressions. |
+| `orderBy` | fixedCollection | no | — | The order rows come back in, first key first, at most five. Rows that tie on every key, or with no key, come in id order. An empty cell sorts first ascending and last descending. |
 | `returnAll` | boolean | no | `false` |  |
 | `limitPerInputRow` | number | no | `50` | How many rows one input item reads at most. |
 
@@ -519,6 +520,7 @@ Parameters:
 | `amount` | number | no | `1` | Added in one statement; negative subtracts; an empty cell counts as zero. |
 | `match` | options | no | `any` | Whether any or all of the conditions must hold for a row to match. Options: `any`, `all`. |
 | `filters` | fixedCollection | no | — | Which rows this acts on. Column is the column, condition defaults to equals, value supports expressions. |
+| `orderBy` | fixedCollection | no | — | The order rows come back in, first key first, at most five. Rows that tie on every key, or with no key, come in id order. An empty cell sorts first ascending and last descending. |
 | `returnAll` | boolean | no | `false` |  |
 | `limitPerInputRow` | number | no | `50` | How many rows one input item reads at most. |
 
