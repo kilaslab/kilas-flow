@@ -1,18 +1,18 @@
 <script lang="ts">
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
-	import { message } from '$lib/api/http';
-	import { createGetExecution, createGetExecutionDocument } from '$lib/api/generated/executions/executions';
-	import { createListNodeTypes } from '$lib/api/generated/nodes/nodes';
-	import type { Definition, ExecutionDocumentResource, ExecutionResource } from '$lib/api/generated/models';
-	import { Button } from '$lib/components/ui/button';
-	import { StatusBadge } from '$lib/components/ui/status-badge';
-	import ExecutionTrace from '$lib/components/workflow-editor/execution-trace.svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import { isTerminalStatus } from '$lib/workflow-editor/event-stream.svelte';
-	import { executionDurationMs, formatDuration, formatTimestamp, triggerLabel } from '$lib/workflow-editor/execution';
-	import { hasStatus } from '$lib/workflow-editor/save-feedback';
-	import { actorName } from '$lib/workflow-editor/version-history';
+	import { message } from '#lib/api/http.js';
+	import { createGetExecution, createGetExecutionDocument } from '#lib/api/generated/executions/executions.js';
+	import { createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
+	import type { Definition, ExecutionDocumentResource, ExecutionResource } from '#lib/api/generated/models/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
+	import ExecutionTrace from '#lib/components/workflow-editor/execution-trace.svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import { isTerminalStatus } from '#lib/workflow-editor/event-stream.svelte.js';
+	import { executionDurationMs, formatDuration, formatTimestamp, triggerLabel } from '#lib/workflow-editor/execution.js';
+	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
+	import { actorName } from '#lib/workflow-editor/version-history.js';
 	import EmbedBrandBar from './embed-brand-bar.svelte';
 	import { traceRefetchInterval } from './executions';
 	import { linkToHost, notifyHost } from './host-link.svelte';

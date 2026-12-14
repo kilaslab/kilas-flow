@@ -1,7 +1,7 @@
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import { getContext, setContext } from 'svelte';
 
-import type { ImportIssue, ImportIssueSeverity } from '$lib/api/generated/models';
+import type { ImportIssue, ImportIssueSeverity } from '#lib/api/generated/models/index.js';
 
 /**
  * The import report for the revision the canvas is showing.

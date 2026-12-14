@@ -15,7 +15,7 @@
  * projection relies on.
  */
 
-import type { Document, Node as WorkflowNode } from '$lib/api/generated/models';
+import type { Document, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 
 /** The settings keys n8n names; they are the document's, not this editor's. */
 const NOTE_KEY = 'notes';

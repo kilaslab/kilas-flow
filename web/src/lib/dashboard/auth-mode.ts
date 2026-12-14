@@ -1,7 +1,7 @@
-import { getMe } from '$lib/api/generated/auth/auth';
-import type { PrincipalResource } from '$lib/api/generated/models';
-import { getHealth } from '$lib/api/generated/system/system';
-import { isRecord } from '$lib/type-guards';
+import { getMe } from '#lib/api/generated/auth/auth.js';
+import type { PrincipalResource } from '#lib/api/generated/models/index.js';
+import { getHealth } from '#lib/api/generated/system/system.js';
+import { isRecord } from '#lib/type-guards.js';
 
 /**
  * Whether this instance requires a credential, and who is signed in.

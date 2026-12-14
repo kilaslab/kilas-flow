@@ -1,6 +1,6 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { MAX_CALLS_PER_NODE, type AiLog, type CallGroup } from '$lib/workflow-editor/ai-log.svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import { MAX_CALLS_PER_NODE, type AiLog, type CallGroup } from '#lib/workflow-editor/ai-log.svelte.js';
 
 	import AiCallDetail from './ai-call-detail.svelte';
 	import AiLogTree from './ai-log-tree.svelte';

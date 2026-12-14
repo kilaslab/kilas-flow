@@ -1,14 +1,14 @@
 <script lang="ts">
 	import Download from '@lucide/svelte/icons/download';
 
-	import { message } from '$lib/api/http';
-	import { exportWorkflow } from '$lib/api/generated/interop/interop';
-	import type { ExportedWorkflowResource } from '$lib/api/generated/models';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as m from '$lib/paraglide/messages.js';
+	import { message } from '#lib/api/http.js';
+	import { exportWorkflow } from '#lib/api/generated/interop/interop.js';
+	import type { ExportedWorkflowResource } from '#lib/api/generated/models/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as m from '#lib/paraglide/messages.js';
 
-	import DiagnosticsSection from '$lib/components/workflow-editor/diagnostics-section.svelte';
+	import DiagnosticsSection from '#lib/components/workflow-editor/diagnostics-section.svelte';
 
 	/**
 	 * n8n export from the editor toolbar. The lossy list is shown *before*

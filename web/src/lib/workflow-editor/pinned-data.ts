@@ -1,5 +1,5 @@
-import type { ExecutionNodeRunResource, Item } from '$lib/api/generated/models';
-import * as m from '$lib/paraglide/messages.js';
+import type { ExecutionNodeRunResource, Item } from '#lib/api/generated/models/index.js';
+import * as m from '#lib/paraglide/messages.js';
 
 /**
  * Pinned data as a person types it (FEAT-70j6dn).

@@ -3,23 +3,23 @@
 	import { tick } from 'svelte';
 
 	import { goto } from '$app/navigation';
-	import { createListCredentialTypes } from '$lib/api/generated/credentials/credentials';
-	import { loadNodePropertyOptions, loadNodePropertySchema } from '$lib/api/generated/nodes/nodes';
-	import { testCredential } from '$lib/api/generated/credentials/credentials';
-	import { createListWorkflowWebhooks, getListWorkflowWebhooksQueryKey } from '$lib/api/generated/workflows/workflows';
-	import { propertyVisible, withDefaults } from '$lib/workflow-editor/visibility';
-	import type { CredentialResource, CredentialTypeResource, Definition, Node, PropertyDefinition, WebhookRouteResource } from '$lib/api/generated/models';
-	import type { PropertyScope } from '$lib/workflow-editor/document';
-	import { nodeNote, type NodeNote } from '$lib/workflow-editor/node-state';
-	import { credentialGone, credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, probeCredentials, requiresCredential } from '$lib/workflow-editor/credentials';
-	import { savedNodeBinds, webhookAddress } from '$lib/workflow-editor/webhook-address';
-	import { Button } from '$lib/components/ui/button';
-	import * as m from '$lib/paraglide/messages.js';
+	import { createListCredentialTypes } from '#lib/api/generated/credentials/credentials.js';
+	import { loadNodePropertyOptions, loadNodePropertySchema } from '#lib/api/generated/nodes/nodes.js';
+	import { testCredential } from '#lib/api/generated/credentials/credentials.js';
+	import { createListWorkflowWebhooks, getListWorkflowWebhooksQueryKey } from '#lib/api/generated/workflows/workflows.js';
+	import { propertyVisible, withDefaults } from '#lib/workflow-editor/visibility.js';
+	import type { CredentialResource, CredentialTypeResource, Definition, Node, PropertyDefinition, WebhookRouteResource } from '#lib/api/generated/models/index.js';
+	import type { PropertyScope } from '#lib/workflow-editor/document.js';
+	import { nodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
+	import { credentialGone, credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, probeCredentials, requiresCredential } from '#lib/workflow-editor/credentials.js';
+	import { savedNodeBinds, webhookAddress } from '#lib/workflow-editor/webhook-address.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	import NodeIcon from './node-icon.svelte';
 	import PropertyField from './property-field.svelte';
-	import { isAnnotation } from '$lib/workflow-editor/node-visual';
-	import { STICKY_SWATCHES } from '$lib/workflow-editor/sticky';
+	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
+	import { STICKY_SWATCHES } from '#lib/workflow-editor/sticky.js';
 	import WebhookAddress from './webhook-address.svelte';
 
 	let {

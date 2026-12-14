@@ -70,7 +70,7 @@ import Webhook from '@lucide/svelte/icons/webhook';
 import Workflow from '@lucide/svelte/icons/workflow';
 import Wrench from '@lucide/svelte/icons/wrench';
 
-import type { Definition, Node as WorkflowNode, Port } from '$lib/api/generated/models';
+import type { Definition, Node as WorkflowNode, Port } from '#lib/api/generated/models/index.js';
 import { isExpression } from './parameter';
 
 /**

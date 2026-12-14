@@ -1,11 +1,11 @@
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import {
 	baseLocale,
 	isLocale,
 	locales,
 	overwriteGetLocale,
 	type Locale
-} from '$lib/paraglide/runtime.js';
+} from '#lib/paraglide/runtime.js';
 
 /**
  * The one owner of the runtime locale.

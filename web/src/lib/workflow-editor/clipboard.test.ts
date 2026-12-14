@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Document, ImportIssue } from '$lib/api/generated/models';
+import type { Document, ImportIssue } from '#lib/api/generated/models/index.js';
 
 import { FRAGMENT_KIND, convertN8n, copySelection, pasteInto, readClipboard, type PastePayload } from './clipboard';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Connection, Document, Node } from '$lib/api/generated/models';
+import type { Connection, Document, Node } from '#lib/api/generated/models/index.js';
 import { describeNodeChange, diffChangeCount, diffWorkflowDocuments } from './history-diff';
 
 function node(overrides: Partial<Node> & Pick<Node, 'id' | 'name'>): Node {

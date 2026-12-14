@@ -1,7 +1,7 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 
-import type { Field } from '$lib/api/generated/models';
+import type { Field } from '#lib/api/generated/models/index.js';
 
 import CredentialField from './credential-field.svelte';
 

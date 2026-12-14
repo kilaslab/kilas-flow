@@ -1,4 +1,4 @@
-import type { Definition } from '$lib/api/generated/models';
+import type { Definition } from '#lib/api/generated/models/index.js';
 
 export type PickerRow = { definition: Definition; id: string; index: number };
 export type PickerGroup = { category: string; rows: PickerRow[] };

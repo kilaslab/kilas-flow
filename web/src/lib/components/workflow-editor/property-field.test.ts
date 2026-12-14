@@ -1,7 +1,7 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 
-import type { PropertyDefinition } from '$lib/api/generated/models';
+import type { PropertyDefinition } from '#lib/api/generated/models/index.js';
 
 import PropertyField from './property-field.svelte';
 

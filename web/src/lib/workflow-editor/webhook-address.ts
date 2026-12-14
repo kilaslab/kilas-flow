@@ -1,4 +1,4 @@
-import type { Node, WebhookDeclaration, WebhookRouteResource } from '$lib/api/generated/models';
+import type { Node, WebhookDeclaration, WebhookRouteResource } from '#lib/api/generated/models/index.js';
 
 /**
  * What the properties panel says about a webhook node's public address.

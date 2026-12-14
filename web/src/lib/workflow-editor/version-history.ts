@@ -1,5 +1,5 @@
-import type { WorkflowPublishEventResource, WorkflowVersionSummaryResource } from '$lib/api/generated/models';
-import * as m from '$lib/paraglide/messages.js';
+import type { WorkflowPublishEventResource, WorkflowVersionSummaryResource } from '#lib/api/generated/models/index.js';
+import * as m from '#lib/paraglide/messages.js';
 import type { ConnectionChange, SettingChange } from './history-diff';
 
 /**

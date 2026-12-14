@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { MapperColumn, PropertyDefinition } from '$lib/api/generated/models';
+import type { MapperColumn, PropertyDefinition } from '#lib/api/generated/models/index.js';
 import {
 	MAPPING_AUTO,
 	MAPPING_MANUAL,

@@ -4,7 +4,7 @@
 	import { ControlButton, Controls, useSvelteFlow } from '@xyflow/svelte';
 	import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	/**
 	 * Canvas chrome that lives *inside* SvelteFlow so tidy can fit the view

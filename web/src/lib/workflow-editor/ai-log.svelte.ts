@@ -1,6 +1,6 @@
 import { SvelteMap } from 'svelte/reactivity';
 
-import type { AICall, Connection, ExecutionNodeRunResource } from '$lib/api/generated/models';
+import type { AICall, Connection, ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
 import type { ExecutionEvent } from './event-stream.svelte';
 
 /** One model or tool call, and the node whose run made it. */

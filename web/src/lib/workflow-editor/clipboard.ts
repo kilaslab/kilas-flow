@@ -1,8 +1,8 @@
-import { convertWorkflowFragment } from '$lib/api/generated/interop/interop';
-import type { Connection, Document, ImportIssue, Node as WorkflowNode } from '$lib/api/generated/models';
+import { convertWorkflowFragment } from '#lib/api/generated/interop/interop.js';
+import type { Connection, Document, ImportIssue, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 
 import { insertNodes } from './document';
-import { isRecord } from '$lib/type-guards';
+import { isRecord } from '#lib/type-guards.js';
 
 /**
  * The marker that identifies this editor's own clipboard payload.

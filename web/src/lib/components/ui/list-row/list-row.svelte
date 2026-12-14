@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	import { tv } from "tailwind-variants";
-	import { cn, type WithElementRef } from "$lib/utils.js";
+	import { cn, type WithElementRef } from "#lib/utils.js";
 	import type { HTMLAnchorAttributes, HTMLAttributes } from "svelte/elements";
 
 	// One list row for every dashboard list (BUG-ywbvfa): 40px, the shared

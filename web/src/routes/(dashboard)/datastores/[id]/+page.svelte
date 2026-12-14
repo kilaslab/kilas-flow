@@ -9,42 +9,42 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Upload from '@lucide/svelte/icons/upload';
 
-	import { fieldErrors, message } from '$lib/api/http';
-	import { getDatastore } from '$lib/api/generated/datastores/datastores';
+	import { fieldErrors, message } from '#lib/api/http.js';
+	import { getDatastore } from '#lib/api/generated/datastores/datastores.js';
 	import {
 		addDatastoreColumn,
 		deleteDatastoreColumn,
 		renameDatastoreColumn
-	} from '$lib/api/generated/datastore-columns/datastore-columns';
+	} from '#lib/api/generated/datastore-columns/datastore-columns.js';
 	import {
 		deleteDatastoreRows,
 		insertDatastoreRow,
 		listDatastoreRows,
 		updateDatastoreRows
-	} from '$lib/api/generated/datastore-rows/datastore-rows';
+	} from '#lib/api/generated/datastore-rows/datastore-rows.js';
 	import type {
 		DatastoreColumnResource,
 		DatastoreResource,
 		RowListOutputBodyItemsItem
-	} from '$lib/api/generated/models';
-	import FieldError from '$lib/components/dashboard/field-error.svelte';
-	import ListStates from '$lib/components/dashboard/list-states.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import SyncedCheckbox from '$lib/components/dashboard/synced-checkbox.svelte';
-	import { Input } from '$lib/components/ui/input';
-	import { PageHeader } from '$lib/components/ui/page-header';
-	import * as Table from '$lib/components/ui/table';
+	} from '#lib/api/generated/models/index.js';
+	import FieldError from '#lib/components/dashboard/field-error.svelte';
+	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import SyncedCheckbox from '#lib/components/dashboard/synced-checkbox.svelte';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { PageHeader } from '#lib/components/ui/page-header/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
 	import {
 		appendPage,
 		canLoadMore,
 		emptyPage,
 		readPage,
 		type CursorPage
-	} from '$lib/dashboard/cursor-page';
-	import { describedBy, focusFirstInvalid, FormErrors } from '$lib/dashboard/form-errors.svelte';
-	import { failedBesideRows } from '$lib/dashboard/list-state';
-	import { RequestGuard } from '$lib/dashboard/request-guard';
+	} from '#lib/dashboard/cursor-page.js';
+	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
+	import { failedBesideRows } from '#lib/dashboard/list-state.js';
+	import { RequestGuard } from '#lib/dashboard/request-guard.js';
 	import {
 		COLUMN_TYPES,
 		cellButtonLabel,
@@ -57,16 +57,16 @@
 		isSystemColumn,
 		wireType,
 		type GridColumn
-	} from '$lib/datastore/columns';
+	} from '#lib/datastore/columns.js';
 	import {
 		downloadExport,
 		severityLabel,
 		summarizeReport,
 		uploadImport,
 		type CSVImportReport
-	} from '$lib/datastore/transfer';
-	import * as m from '$lib/paraglide/messages.js';
-	import { hasStatus } from '$lib/workflow-editor/save-feedback';
+	} from '#lib/datastore/transfer.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
 
 	const PAGE_SIZE = 20;
 

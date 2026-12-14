@@ -1,10 +1,10 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
-	import * as m from '$lib/paraglide/messages.js';
-	import { appearanceProperties, brandDocument, resolveTheme, themeDocument } from '$lib/embed/brand-root';
-	import { holdTheme } from '$lib/design-system/theme.svelte';
-	import { embedSession, type EmbedSession } from '$lib/embed/session.svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import { appearanceProperties, brandDocument, resolveTheme, themeDocument } from '#lib/embed/brand-root.js';
+	import { holdTheme } from '#lib/design-system/theme.svelte.js';
+	import { embedSession, type EmbedSession } from '#lib/embed/session.svelte.js';
 
 	/**
 	 * Everything an embedded surface shares: the host handshake, the host's

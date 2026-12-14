@@ -1,4 +1,4 @@
-import type { PropertyDefinition, Visibility, Condition } from '$lib/api/generated/models';
+import type { PropertyDefinition, Visibility, Condition } from '#lib/api/generated/models/index.js';
 
 /**
  * Whether a property is shown, by exactly the rule the server evaluates.

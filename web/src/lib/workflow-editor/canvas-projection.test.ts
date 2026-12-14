@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Definition, Document } from '$lib/api/generated/models';
+import type { Definition, Document } from '#lib/api/generated/models/index.js';
 
 import { documentFromCanvas, reconcileCanvas, renameNode, updateNodeProperty, type CanvasDocument } from './document';
 

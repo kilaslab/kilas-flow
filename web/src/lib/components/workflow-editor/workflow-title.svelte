@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 
-	import * as m from '$lib/paraglide/messages.js';
-	import { MAX_WORKFLOW_NAME_LENGTH, type RenameProblem } from '$lib/workflow-editor/workflow-settings';
+	import * as m from '#lib/paraglide/messages.js';
+	import { MAX_WORKFLOW_NAME_LENGTH, type RenameProblem } from '#lib/workflow-editor/workflow-settings.js';
 
 	/**
 	 * The workflow's name in the editor header, editable in place.

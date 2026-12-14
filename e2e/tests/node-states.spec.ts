@@ -375,6 +375,20 @@ test('Execute draws the run on the editor canvas, and a node opens with its data
 	await expect(lastRun).toBeVisible();
 	await expect(lastRun.locator('[data-run-payload="out"]')).toContainText('"n": 3');
 	await expect(lastRun.locator('[data-run-payload="in"]')).toBeVisible();
+	// Below 1024 px the inspector is a dialog over the canvas, and the run's
+	// data is there too, under the properties (FEAT-p1k6ve). Checked while
+	// Prepare is still selected, then back to the wide layout: at 900 px the
+	// sidebar covers part of the canvas, so clicking another node there is not
+	// what this test is about.
+	const wide = page.viewportSize();
+	await page.setViewportSize({ width: 900, height: 800 });
+	const dialog = page.getByRole('dialog', { name: 'Prepare properties' });
+	await expect(dialog).toBeVisible();
+	const narrowRun = dialog.getByRole('region', { name: 'Last run of Prepare' });
+	await expect(narrowRun).toBeVisible();
+	await expect(narrowRun.locator('[data-run-payload="out"]')).toContainText('"n": 3');
+	if (wide) await page.setViewportSize(wide);
+	await expect(dialog).toHaveCount(0);
 	await node(page, 'call').click();
 	await expect(page.getByRole('region', { name: 'Last run of Call API' })).toContainText('request failed with status 500');
 	// A node with no run in it has no such section.

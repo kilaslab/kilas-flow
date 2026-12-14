@@ -2,9 +2,9 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
 
-	import { Button } from '$lib/components/ui/button';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { WebhookAddress } from '$lib/workflow-editor/webhook-address';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { WebhookAddress } from '#lib/workflow-editor/webhook-address.js';
 
 	/**
 	 * A webhook node's public address, or the reason there is not one yet.

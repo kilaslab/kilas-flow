@@ -3,7 +3,7 @@
 	import { EditorView } from '@codemirror/view';
 	import { onMount } from 'svelte';
 
-	import { codeEditorExtensions, syncFromProp, type CodeLanguage } from '$lib/workflow-editor/code-editor';
+	import { codeEditorExtensions, syncFromProp, type CodeLanguage } from '#lib/workflow-editor/code-editor.js';
 
 	/**
 	 * A source editor for one code parameter.

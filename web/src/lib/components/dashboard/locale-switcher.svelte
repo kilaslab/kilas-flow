@@ -1,6 +1,6 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { currentLocale, localeOptions, rememberLocale, setLocale } from '$lib/i18n/locale.svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import { currentLocale, localeOptions, rememberLocale, setLocale } from '#lib/i18n/locale.svelte.js';
 
 	/**
 	 * The language switcher.

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { Connection, Definition, ExecutionNodeRunResource, Node } from '$lib/api/generated/models';
-import { setLocale } from '$lib/i18n/locale.svelte';
+import type { Connection, Definition, ExecutionNodeRunResource, Node } from '#lib/api/generated/models/index.js';
+import { setLocale } from '#lib/i18n/locale.svelte.js';
 import {
 	binaryAttachments,
 	consoleTone,

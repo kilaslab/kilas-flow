@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button';
-	import { sampleWorkflows, type SampleWorkflow } from '$lib/dashboard/sample-workflows';
-	import * as m from '$lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { sampleWorkflows, type SampleWorkflow } from '#lib/dashboard/sample-workflows.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	/**
 	 * The samples an empty workspace is offered (FEAT-p01rcw). The page owns

@@ -1,4 +1,4 @@
-import type { CredentialTypeResource } from '$lib/api/generated/models';
+import type { CredentialTypeResource } from '#lib/api/generated/models/index.js';
 
 /**
  * What an empty allowed-hosts list means for one credential type.

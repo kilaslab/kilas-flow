@@ -9,8 +9,8 @@
 	import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
 	import Settings from '@lucide/svelte/icons/settings';
 
-	import * as m from '$lib/paraglide/messages.js';
-	import { dashboardSections, sectionLabel, type SectionKey } from '$lib/dashboard/nav-sections';
+	import * as m from '#lib/paraglide/messages.js';
+	import { dashboardSections, sectionLabel, type SectionKey } from '#lib/dashboard/nav-sections.js';
 
 	// `path` decides which section is current; it defaults to the page's own
 	// path (the design-system state matrix passes one to show a current item).

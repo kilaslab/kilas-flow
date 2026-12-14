@@ -1,6 +1,6 @@
-import type { ActivationNotice, Node } from '$lib/api/generated/models';
-import { ApiError, message } from '$lib/api/http';
-import * as m from '$lib/paraglide/messages.js';
+import type { ActivationNotice, Node } from '#lib/api/generated/models/index.js';
+import { ApiError, message } from '#lib/api/http.js';
+import * as m from '#lib/paraglide/messages.js';
 
 /**
  * Reading the activation answer.

@@ -1,5 +1,5 @@
-import type { Connection, Definition, Document, Node, Port } from '$lib/api/generated/models';
-import * as m from '$lib/paraglide/messages.js';
+import type { Connection, Definition, Document, Node, Port } from '#lib/api/generated/models/index.js';
+import * as m from '#lib/paraglide/messages.js';
 import { resolveDefinition } from './document';
 
 // A few node types derive their ports from their own parameters on the server

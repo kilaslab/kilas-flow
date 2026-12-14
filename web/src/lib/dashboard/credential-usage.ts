@@ -1,5 +1,5 @@
-import type { CredentialResource, DeleteCredentialParams } from '$lib/api/generated/models';
-import { ApiError } from '$lib/api/http';
+import type { CredentialResource, DeleteCredentialParams } from '#lib/api/generated/models/index.js';
+import { ApiError } from '#lib/api/http.js';
 
 /** One workflow that attaches a credential, as the delete dialog lists it. */
 export interface CredentialUsage {

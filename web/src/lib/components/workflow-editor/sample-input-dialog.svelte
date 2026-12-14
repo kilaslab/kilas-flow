@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as m from '$lib/paraglide/messages.js';
-	import { parseSampleInput } from '$lib/workflow-editor/sample-input';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { parseSampleInput } from '#lib/workflow-editor/sample-input.js';
 
 	import CodeEditor from './code-editor.svelte';
 

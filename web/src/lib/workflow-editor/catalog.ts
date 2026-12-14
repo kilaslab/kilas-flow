@@ -1,4 +1,4 @@
-import type { Definition } from '$lib/api/generated/models';
+import type { Definition } from '#lib/api/generated/models/index.js';
 
 /**
  * Node types the registry carries only so an import stays visible.

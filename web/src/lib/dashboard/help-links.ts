@@ -1,4 +1,4 @@
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 
 /**
  * The Help menu's destinations (FEAT-p01rcw) — the one place that decides what

@@ -16,7 +16,7 @@ Left over from FEAT-ktasef and FEAT-4bvcrb (merged 2026-12-02). Each item was a 
 - [x] A node with several outputs shows a count a user can trust: a Loop over 5 items reads 10 today because the badge totals every port and run
 - [x] "No output data" is not raised as a warning on nodes where zero items is a normal result (Filter, IF branches); decide the rule and test it
 - [x] The run selector does not count a loop body's pruned bookkeeping row ("Run 3 of 4" beside "3 runs")
-- [ ] The "Last run" input/output section is reachable under 1024 px (the properties dialog has none)
+- [x] The "Last run" input/output section is reachable under 1024 px (the properties dialog has none)
 - [ ] The embedded editor shows live run state (it polls today and shows only the finished run)
 - [x] The canvas marks the last run's badges as stale once the graph is edited, or clears them
 - [ ] Linux visual baselines for the run-state fixture are committed so CI compares screenshots

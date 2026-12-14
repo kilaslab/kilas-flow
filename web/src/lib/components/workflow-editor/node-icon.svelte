@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { Definition } from '$lib/api/generated/models';
-	import { nodeVisual } from '$lib/workflow-editor/node-visual';
+	import type { Definition } from '#lib/api/generated/models/index.js';
+	import { nodeVisual } from '#lib/workflow-editor/node-visual.js';
 
 	/**
 	 * A node's icon at whatever size the surface needs. The canvas, the picker,

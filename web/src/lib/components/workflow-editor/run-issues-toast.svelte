@@ -1,8 +1,8 @@
 <script lang="ts">
 	import X from '@lucide/svelte/icons/x';
 
-	import * as m from '$lib/paraglide/messages.js';
-	import type { CanvasValidationIssue } from '$lib/workflow-editor/validation';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
 
 	/**
 	 * The toast for a run the server refused (FEAT-ktasef): what blocked it,

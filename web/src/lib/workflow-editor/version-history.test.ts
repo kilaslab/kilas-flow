@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { WorkflowVersionSummaryResource } from '$lib/api/generated/models';
-import { setLocale } from '$lib/i18n/locale.svelte';
-import * as m from '$lib/paraglide/messages.js';
-import type { ConnectionChange } from '$lib/workflow-editor/history-diff';
+import type { WorkflowVersionSummaryResource } from '#lib/api/generated/models/index.js';
+import { setLocale } from '#lib/i18n/locale.svelte.js';
+import * as m from '#lib/paraglide/messages.js';
+import type { ConnectionChange } from '#lib/workflow-editor/history-diff.js';
 import {
 	actorName,
 	connectionChangeSentence,

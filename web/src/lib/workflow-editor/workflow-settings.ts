@@ -1,4 +1,4 @@
-import type { Document } from '$lib/api/generated/models';
+import type { Document } from '#lib/api/generated/models/index.js';
 
 /** The longest workflow name the API accepts; the list's rename enforces the same bound. */
 export const MAX_WORKFLOW_NAME_LENGTH = 255;

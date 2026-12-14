@@ -1,23 +1,23 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 
-	import { message } from '$lib/api/http';
-	import type { Definition, Document, ExecutionResource } from '$lib/api/generated/models';
-	import { Button } from '$lib/components/ui/button';
-	import { StatusBadge } from '$lib/components/ui/status-badge';
-	import AiCallBrowser from '$lib/components/workflow-editor/ai-call-browser.svelte';
-	import AiLogsPanel from '$lib/components/workflow-editor/ai-logs-panel.svelte';
-	import ExecutionCanvas from '$lib/components/workflow-editor/execution-canvas.svelte';
-	import NodeConsole from '$lib/components/workflow-editor/node-console.svelte';
-	import NodeRunData from '$lib/components/workflow-editor/node-run-data.svelte';
-	import RailGrip from '$lib/components/workflow-editor/rail-grip.svelte';
-	import RunSelector from '$lib/components/workflow-editor/run-selector.svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import { cn } from '$lib/utils';
-	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '$lib/workflow-editor/ai-log.svelte';
-	import { applyEvents, liveConsole, type ExecutionEvent } from '$lib/workflow-editor/event-stream.svelte';
-	import { CODE_NODE_TYPE, errorDetail, errorTitle, latestNodeRuns, nodeRunsByNode, parseConsole, preferredNodeRun, prettyJSON, selectableNodeRuns } from '$lib/workflow-editor/execution';
-	import { railWidth } from '$lib/workflow-editor/rail-width.svelte';
+	import { message } from '#lib/api/http.js';
+	import type { Definition, Document, ExecutionResource } from '#lib/api/generated/models/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
+	import AiCallBrowser from '#lib/components/workflow-editor/ai-call-browser.svelte';
+	import AiLogsPanel from '#lib/components/workflow-editor/ai-logs-panel.svelte';
+	import ExecutionCanvas from '#lib/components/workflow-editor/execution-canvas.svelte';
+	import NodeConsole from '#lib/components/workflow-editor/node-console.svelte';
+	import NodeRunData from '#lib/components/workflow-editor/node-run-data.svelte';
+	import RailGrip from '#lib/components/workflow-editor/rail-grip.svelte';
+	import RunSelector from '#lib/components/workflow-editor/run-selector.svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import { cn } from '#lib/utils.js';
+	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '#lib/workflow-editor/ai-log.svelte.js';
+	import { applyEvents, liveConsole, type ExecutionEvent } from '#lib/workflow-editor/event-stream.svelte.js';
+	import { CODE_NODE_TYPE, errorDetail, errorTitle, latestNodeRuns, nodeRunsByNode, parseConsole, preferredNodeRun, prettyJSON, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
+	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 
 	/**
 	 * The body of a past or running execution: its error, the graph it ran

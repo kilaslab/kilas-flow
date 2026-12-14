@@ -1,4 +1,4 @@
-import type { MapperColumn, PropertyDefinition } from '$lib/api/generated/models';
+import type { MapperColumn, PropertyDefinition } from '#lib/api/generated/models/index.js';
 import { isExpression, type ExpressionValue } from './parameter';
 
 /**

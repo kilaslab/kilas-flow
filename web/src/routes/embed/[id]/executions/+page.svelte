@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
 
-	import * as m from '$lib/paraglide/messages.js';
-	import EmbedExecutions from '$lib/embed/embed-executions.svelte';
-	import EmbedShell from '$lib/embed/embed-shell.svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import EmbedExecutions from '#lib/embed/embed-executions.svelte';
+	import EmbedShell from '#lib/embed/embed-shell.svelte';
 
 	// The session workflow's run history (FEAT-t58m89), mounted by the host
 	// SDK's mountExecutions. It is a frame of its own, with its own handshake:

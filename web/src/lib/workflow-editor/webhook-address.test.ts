@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Node, WebhookDeclaration, WebhookRouteResource } from '$lib/api/generated/models';
+import type { Node, WebhookDeclaration, WebhookRouteResource } from '#lib/api/generated/models/index.js';
 
 import { absoluteWebhookURL, savedNodeBinds, webhookAddress, webhookPathOf } from './webhook-address';
 

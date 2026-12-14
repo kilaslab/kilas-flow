@@ -8,30 +8,30 @@
 	import { page } from '$app/state';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
-	import { message } from '$lib/api/http';
-	import { listCredentials } from '$lib/api/generated/credentials/credentials';
-	import { createGetExpressionGrammar, createListNodeTypes } from '$lib/api/generated/nodes/nodes';
-	import { getExecution } from '$lib/api/generated/executions/executions';
-	import { workflowDiagnostics } from '$lib/api/generated/interop/interop';
-	import { activateWorkflow, deactivateWorkflow, runWorkflow, runWorkflowDraft } from '$lib/api/generated/workflow-lifecycle/workflow-lifecycle';
-	import { watchExecutionEvents } from '$lib/workflow-editor/execution-watch';
-	import { createGetWorkflow, getWorkflow, updateWorkflow } from '$lib/api/generated/workflows/workflows';
-	import type { CredentialResource, Definition, ExecutionResource, ExpressionGrammar, WorkflowDiagnosticsResource, WorkflowDocumentInput, WorkflowResource } from '$lib/api/generated/models';
-	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '$lib/dashboard/cursor-page';
-	import { activationFailure, activationNotices, dismissNotice, type ActivationNoticeView } from '$lib/workflow-editor/activation';
-	import { cacheWorkflow } from '$lib/workflow-editor/workflow-cache';
-	import { setExpressionGrammar } from '$lib/workflow-editor/expression-grammar';
-	import { diagnosticSummaryLabel, summarizeDiagnostics, setImportDiagnostics } from '$lib/workflow-editor/import-diagnostics';
-	import WorkflowEditor, { type RunSelection, type WorkflowHistoryHost } from '$lib/components/workflow-editor/workflow-editor.svelte';
+	import { message } from '#lib/api/http.js';
+	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
+	import { createGetExpressionGrammar, createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
+	import { getExecution } from '#lib/api/generated/executions/executions.js';
+	import { workflowDiagnostics } from '#lib/api/generated/interop/interop.js';
+	import { activateWorkflow, deactivateWorkflow, runWorkflow, runWorkflowDraft } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
+	import { watchExecutionEvents } from '#lib/workflow-editor/execution-watch.js';
+	import { createGetWorkflow, getWorkflow, updateWorkflow } from '#lib/api/generated/workflows/workflows.js';
+	import type { CredentialResource, Definition, ExecutionResource, ExpressionGrammar, WorkflowDiagnosticsResource, WorkflowDocumentInput, WorkflowResource } from '#lib/api/generated/models/index.js';
+	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '#lib/dashboard/cursor-page.js';
+	import { activationFailure, activationNotices, dismissNotice, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
+	import { cacheWorkflow } from '#lib/workflow-editor/workflow-cache.js';
+	import { setExpressionGrammar } from '#lib/workflow-editor/expression-grammar.js';
+	import { diagnosticSummaryLabel, summarizeDiagnostics, setImportDiagnostics } from '#lib/workflow-editor/import-diagnostics.js';
+	import WorkflowEditor, { type RunSelection, type WorkflowHistoryHost } from '#lib/components/workflow-editor/workflow-editor.svelte';
 	import ExportDialog from './export-dialog.svelte';
 	import ImportReportDrawer from '../import-report-drawer.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { hasStatus } from '$lib/workflow-editor/save-feedback';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-	import { runRequest } from '$lib/workflow-editor/run-trigger';
-	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '$lib/workflow-editor/validation';
-	import * as m from '$lib/paraglide/messages.js';
+	import { runRequest } from '#lib/workflow-editor/run-trigger.js';
+	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	const queryClient = useQueryClient();
 
@@ -174,7 +174,7 @@
 
 	// What a node on the canvas can learn about the report. Nodes are rendered
 	// by Svelte Flow, so context is the only path to a tile — see
-	// `$lib/workflow-editor/import-diagnostics`.
+	// `#lib/workflow-editor/import-diagnostics.js`.
 	setImportDiagnostics(() => ({
 		issues: importIssues,
 		openReport: () => (reportOpen = true)

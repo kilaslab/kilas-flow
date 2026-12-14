@@ -5,19 +5,19 @@
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Upload from '@lucide/svelte/icons/upload';
 
-	import { getWorkflowVersion, listWorkflowVersions } from '$lib/api/generated/workflows/workflows';
-	import { deactivateWorkflow, listWorkflowPublishEvents, publishWorkflowVersion, restoreWorkflowVersion } from '$lib/api/generated/workflow-lifecycle/workflow-lifecycle';
-	import type { Document, WorkflowPublishEventResource, WorkflowResource, WorkflowVersionSummaryResource } from '$lib/api/generated/models';
-	import { message } from '$lib/api/http';
-	import { appendPage, canLoadMore, emptyPage, readPage, type CursorPage } from '$lib/dashboard/cursor-page';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import { StatusBadge } from '$lib/components/ui/status-badge';
-	import * as Tabs from '$lib/components/ui/tabs';
-	import { currentLocale } from '$lib/i18n/locale.svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import { diffChangeCount, diffWorkflowDocuments, describeNodeChange } from '$lib/workflow-editor/history-diff';
-	import { railWidth } from '$lib/workflow-editor/rail-width.svelte';
-	import { validationIssuesFromApiError, type CanvasValidationIssue } from '$lib/workflow-editor/validation';
+	import { getWorkflowVersion, listWorkflowVersions } from '#lib/api/generated/workflows/workflows.js';
+	import { deactivateWorkflow, listWorkflowPublishEvents, publishWorkflowVersion, restoreWorkflowVersion } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
+	import type { Document, WorkflowPublishEventResource, WorkflowResource, WorkflowVersionSummaryResource } from '#lib/api/generated/models/index.js';
+	import { message } from '#lib/api/http.js';
+	import { appendPage, canLoadMore, emptyPage, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
+	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import { currentLocale } from '#lib/i18n/locale.svelte.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { diffChangeCount, diffWorkflowDocuments, describeNodeChange } from '#lib/workflow-editor/history-diff.js';
+	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
+	import { validationIssuesFromApiError, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
 	import {
 		connectionChangeSentence,
 		eventRevisionLabel,
@@ -33,7 +33,7 @@
 		versionAuthor,
 		versionRoles,
 		versionTitle
-	} from '$lib/workflow-editor/version-history';
+	} from '#lib/workflow-editor/version-history.js';
 
 	let {
 		open = $bindable(false),

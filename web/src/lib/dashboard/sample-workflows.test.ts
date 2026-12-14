@@ -7,7 +7,7 @@ import { sampleWorkflows } from './sample-workflows';
 
 // A new file: workflow-list.test.ts covers filtering and paging of loaded rows, and the samples are a separate module with no row to filter.
 describe('the sample workflows', () => {
-	it('offers every document in $lib/samples, which is the set the Go suite creates through the API', () => {
+	it('offers every document in #lib/samples, which is the set the Go suite creates through the API', () => {
 		const files = readdirSync(fileURLToPath(new URL('../samples', import.meta.url)))
 			.filter((entry) => entry.endsWith('.json'))
 			.map((entry) => entry.slice(0, -'.json'.length))

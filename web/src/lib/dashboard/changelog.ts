@@ -5,7 +5,7 @@
  * vite.config.ts runs `parseLatestRelease` over the file when the web app is
  * built and inlines the result as `__KF_CHANGELOG__`, so the dialog shows the
  * entries the build was made from and no copy of them is kept in web/. This
- * module is imported by that config, so it must stay free of `$lib` aliases.
+ * module is imported by that config, so it must stay free of `#lib` imports.
  */
 
 /** One changelog entry: its paragraph, and the nested bullets under it. */

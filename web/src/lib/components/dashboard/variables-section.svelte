@@ -2,16 +2,16 @@
 	import { onMount } from 'svelte';
 	import Braces from '@lucide/svelte/icons/braces';
 
-	import { createVariable, deleteVariable, listVariables, updateVariable } from '$lib/api/generated/variables/variables';
-	import type { VariableResource } from '$lib/api/generated/models';
-	import FieldError from '$lib/components/dashboard/field-error.svelte';
-	import ListStates from '$lib/components/dashboard/list-states.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { describedBy, focusFirstInvalid, FormErrors } from '$lib/dashboard/form-errors.svelte';
-	import { RequestGuard } from '$lib/dashboard/request-guard';
-	import * as m from '$lib/paraglide/messages.js';
+	import { createVariable, deleteVariable, listVariables, updateVariable } from '#lib/api/generated/variables/variables.js';
+	import type { VariableResource } from '#lib/api/generated/models/index.js';
+	import FieldError from '#lib/components/dashboard/field-error.svelte';
+	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
+	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	/**
 	 * Settings → Variables (FEAT-m7aw75): the tenant's key/value pairs every

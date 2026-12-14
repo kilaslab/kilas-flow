@@ -1,6 +1,6 @@
-import { getCredential } from '$lib/api/generated/credentials/credentials';
-import type { Definition } from '$lib/api/generated/models';
-import { ApiError } from '$lib/api/http';
+import { getCredential } from '#lib/api/generated/credentials/credentials.js';
+import type { Definition } from '#lib/api/generated/models/index.js';
+import { ApiError } from '#lib/api/http.js';
 
 /**
  * Which credential types a node can authenticate with, read from the node's own

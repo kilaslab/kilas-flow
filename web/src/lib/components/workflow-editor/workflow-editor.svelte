@@ -1,6 +1,6 @@
 <script lang="ts" module>
-	import type { Document, WorkflowResource, WorkflowVersionSummaryResource } from '$lib/api/generated/models';
-	import type { ExecutionEvent } from '$lib/workflow-editor/event-stream.svelte';
+	import type { Document, WorkflowResource, WorkflowVersionSummaryResource } from '#lib/api/generated/models/index.js';
+	import type { ExecutionEvent } from '#lib/workflow-editor/event-stream.svelte.js';
 
 	/**
 	 * Everything the version panel needs, as one prop.
@@ -65,7 +65,7 @@
 </script>
 
 <script lang="ts">
-	import { shortcutsBridge } from '$lib/workflow-editor/shortcuts-bridge.svelte';
+	import { shortcutsBridge } from '#lib/workflow-editor/shortcuts-bridge.svelte.js';
 	import { tick, untrack, type Snippet } from 'svelte';
 
 	import { Background, BackgroundVariant, MiniMap, SvelteFlow, ViewportPortal, type Connection as FlowConnection, type EdgeTypes } from '@xyflow/svelte';
@@ -87,10 +87,10 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import X from '@lucide/svelte/icons/x';
 
-	import type { CredentialResource, Definition, ExecutionResource, ImportIssue, Item, Node as WorkflowNode, WorkflowDocumentInput } from '$lib/api/generated/models';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { ActivationNoticeView } from '$lib/workflow-editor/activation';
-	import { setCanvasActions } from '$lib/workflow-editor/canvas-actions';
+	import type { CredentialResource, Definition, ExecutionResource, ImportIssue, Item, Node as WorkflowNode, WorkflowDocumentInput } from '#lib/api/generated/models/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { ActivationNoticeView } from '#lib/workflow-editor/activation.js';
+	import { setCanvasActions } from '#lib/workflow-editor/canvas-actions.js';
 	import {
 		cloneWorkflowDocument,
 		createWorkflowNode,
@@ -120,42 +120,42 @@
 		type EditorFlowEdge,
 		type EditorFlowNode,
 		type PropertyScope
-	} from '$lib/workflow-editor/document';
-	import { convertN8n, copySelection, pasteInto, readClipboard, type PastePayload } from '$lib/workflow-editor/clipboard';
-	import { diagnosticSummaryLabel } from '$lib/workflow-editor/import-diagnostics';
-	import { message as apiMessage } from '$lib/api/http';
+	} from '#lib/workflow-editor/document.js';
+	import { convertN8n, copySelection, pasteInto, readClipboard, type PastePayload } from '#lib/workflow-editor/clipboard.js';
+	import { diagnosticSummaryLabel } from '#lib/workflow-editor/import-diagnostics.js';
+	import { message as apiMessage } from '#lib/api/http.js';
 	import PasteReportSheet from './paste-report-sheet.svelte';
 	import RailGrip from './rail-grip.svelte';
-	import { emptyHistory, record as recordHistory, redo as redoHistory, undo as undoHistory, type History as DocumentHistory } from '$lib/workflow-editor/history';
-	import { SHORTCUT_REFERENCE, CANVAS_DELETE_KEYS, editorShortcut, formatKeys, isMacPlatform, isTypingTarget } from '$lib/workflow-editor/shortcuts';
-	import { hasLabelledOutputs } from '$lib/workflow-editor/ports';
-	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, type NodeMenuAction } from '$lib/workflow-editor/node-menu';
-	import { setNodeDisabled, setNodeNote, type NodeNote } from '$lib/workflow-editor/node-state';
-	import { chatDockBottom, MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, showsMinimap, viewportRevealing } from '$lib/workflow-editor/canvas-chrome';
-	import { tidyDocument } from '$lib/workflow-editor/layout';
-	import { fitPaddingBeside, shownSaveError } from '$lib/workflow-editor/save-feedback';
-	import { mediaQuery } from '$lib/workflow-editor/media.svelte';
-	import { railWidth } from '$lib/workflow-editor/rail-width.svelte';
-	import { isAnnotation } from '$lib/workflow-editor/node-visual';
-	import { chatHasMemory, chatTriggerIn, type ChatSendPayload } from '$lib/workflow-editor/chat';
-	import { executeIntent } from '$lib/workflow-editor/run-trigger';
-	import { defaultSampleInput, sampleInputTrigger, storedSampleInput, storeSampleInput } from '$lib/workflow-editor/sample-input';
-	import { canConnect, connectionForPickedNode, connectionFromCanvas, describeConnections, removeNodesReconnecting, resolvedPorts, staleConnections } from '$lib/workflow-editor/ports';
-	import { createPortSettler } from '$lib/workflow-editor/port-settle';
-	import type { CanvasShortcut } from '$lib/workflow-editor/shortcuts';
-	import type { CanvasValidationIssue } from '$lib/workflow-editor/validation';
-	import { runOverlayViews } from '$lib/workflow-editor/event-stream.svelte';
-	import { nodeRunsByNode, preferredNodeRun, selectableNodeRuns } from '$lib/workflow-editor/execution';
-	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '$lib/workflow-editor/ai-log.svelte';
-	import { pinnableOutput, pinnedDataLimitLabel } from '$lib/workflow-editor/pinned-data';
-	import { debugPins } from '$lib/workflow-editor/debug-execution';
-	import { createRunOverlay, setRunOverlay, syncRunSet, syncRunViews } from '$lib/workflow-editor/run-overlay.svelte';
-	import { staleRunNodes, type RunGraph } from '$lib/workflow-editor/stale-run';
+	import { emptyHistory, record as recordHistory, redo as redoHistory, undo as undoHistory, type History as DocumentHistory } from '#lib/workflow-editor/history.js';
+	import { SHORTCUT_REFERENCE, CANVAS_DELETE_KEYS, editorShortcut, formatKeys, isMacPlatform, isTypingTarget } from '#lib/workflow-editor/shortcuts.js';
+	import { hasLabelledOutputs } from '#lib/workflow-editor/ports.js';
+	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, type NodeMenuAction } from '#lib/workflow-editor/node-menu.js';
+	import { setNodeDisabled, setNodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
+	import { chatDockBottom, MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, showsMinimap, viewportRevealing } from '#lib/workflow-editor/canvas-chrome.js';
+	import { tidyDocument } from '#lib/workflow-editor/layout.js';
+	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
+	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
+	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
+	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
+	import { chatHasMemory, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
+	import { executeIntent } from '#lib/workflow-editor/run-trigger.js';
+	import { defaultSampleInput, sampleInputTrigger, storedSampleInput, storeSampleInput } from '#lib/workflow-editor/sample-input.js';
+	import { canConnect, connectionForPickedNode, connectionFromCanvas, describeConnections, removeNodesReconnecting, resolvedPorts, staleConnections } from '#lib/workflow-editor/ports.js';
+	import { createPortSettler } from '#lib/workflow-editor/port-settle.js';
+	import type { CanvasShortcut } from '#lib/workflow-editor/shortcuts.js';
+	import type { CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
+	import { runOverlayViews } from '#lib/workflow-editor/event-stream.svelte.js';
+	import { nodeRunsByNode, preferredNodeRun, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
+	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '#lib/workflow-editor/ai-log.svelte.js';
+	import { pinnableOutput, pinnedDataLimitLabel } from '#lib/workflow-editor/pinned-data.js';
+	import { debugPins } from '#lib/workflow-editor/debug-execution.js';
+	import { createRunOverlay, setRunOverlay, syncRunSet, syncRunViews } from '#lib/workflow-editor/run-overlay.svelte.js';
+	import { staleRunNodes, type RunGraph } from '#lib/workflow-editor/stale-run.js';
 	import { toast } from 'svelte-sonner';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import { StatusBadge } from '$lib/components/ui/status-badge';
-	import { Toaster } from '$lib/components/ui/sonner';
+	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
+	import { Toaster } from '#lib/components/ui/sonner/index.js';
 
 	import ActivationNotices from './activation-notices.svelte';
 	import AiCallBrowser from './ai-call-browser.svelte';
@@ -176,7 +176,7 @@
 	import SampleInputDialog from './sample-input-dialog.svelte';
 	import WorkflowSettingsDialog from './workflow-settings-dialog.svelte';
 	import WorkflowTitle from './workflow-title.svelte';
-	import { applySettingsForm, readSettingsForm, renameWorkflow, type RenameProblem, type SettingsProblem, type WorkflowSettingsForm } from '$lib/workflow-editor/workflow-settings';
+	import { applySettingsForm, readSettingsForm, renameWorkflow, type RenameProblem, type SettingsProblem, type WorkflowSettingsForm } from '#lib/workflow-editor/workflow-settings.js';
 
 	let {
 		header,
@@ -2012,9 +2012,12 @@
 
 <!-- What the selected node recorded in the last run from this editor: the
      execution page's own data view, under the node's parameters. -->
-{#snippet lastRunSection()}
+{#snippet lastRunSection(compact: boolean)}
 	{#if selectedNode && selectedLastRun}
-		<section data-testid="node-last-run" aria-label={m.editor_last_run_aria({ name: selectedNode.name })} class="flex max-h-[55%] min-h-0 shrink-0 flex-col border-t border-border">
+		<!-- In the side rail it takes up to half the height; in the narrow
+		     properties dialog, whose height is only capped, a percentage has
+		     nothing to resolve against, so it gets a fixed cap instead. -->
+		<section data-testid="node-last-run" aria-label={m.editor_last_run_aria({ name: selectedNode.name })} class="flex min-h-0 shrink-0 flex-col border-t border-border {compact ? 'max-h-48' : 'max-h-[55%]'}">
 			<button type="button" class="flex h-7 w-full shrink-0 items-center gap-2 px-2 text-left text-xs font-medium hover:bg-muted" aria-expanded={lastRunOpen} onclick={() => (lastRunOpen = !lastRunOpen)}>
 				{#if lastRunOpen}<ChevronDown aria-hidden="true" class="size-3.5 text-muted-foreground" />{:else}<ChevronRight aria-hidden="true" class="size-3.5 text-muted-foreground" />{/if}
 				<span>{m.editor_last_run()}</span>
@@ -2394,7 +2397,7 @@
 					<div class="min-h-0 flex-1">
 						<PropertiesPanel node={selectedNode} definition={selectedDefinition} {credentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
 					</div>
-					{@render lastRunSection()}
+					{@render lastRunSection(false)}
 					{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
 						<p class="shrink-0 border-t border-border px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: selectedNode.typeVersion, resolved: selectedResolvedVersion })}</p>
 					{/if}
@@ -2427,11 +2430,14 @@
 		{/if}
 
 		{#if narrow.current && propertyPanelOpen && selectedNode && selectedDefinition}
-			<div bind:this={propertyDialog} class="focus-region absolute inset-x-2 bottom-2 z-30 max-h-[min(28rem,calc(100%-1rem))] overflow-hidden rounded-xl border border-border bg-card shadow-xl" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
-				<div class="flex justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
-				<PropertiesPanel node={selectedNode} definition={selectedDefinition} {credentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+			<div bind:this={propertyDialog} class="focus-region absolute inset-x-2 bottom-2 z-30 flex max-h-[min(28rem,calc(100%-1rem))] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
+				<div class="flex shrink-0 justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
+				<div class="flex min-h-0 flex-1 flex-col">
+					<PropertiesPanel node={selectedNode} definition={selectedDefinition} {credentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+				</div>
+				{@render lastRunSection(true)}
 				{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
-					<p class="border-t border-border px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: selectedNode.typeVersion, resolved: selectedResolvedVersion })}</p>
+					<p class="shrink-0 border-t border-border px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: selectedNode.typeVersion, resolved: selectedResolvedVersion })}</p>
 				{/if}
 			</div>
 		{/if}

@@ -1,7 +1,7 @@
 import { MarkerType, type Edge as FlowEdge, type Node as FlowNode } from '@xyflow/svelte';
 
-import type { Connection, Definition, Document, Item, Node as WorkflowNode } from '$lib/api/generated/models';
-import * as m from '$lib/paraglide/messages.js';
+import type { Connection, Definition, Document, Item, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
+import * as m from '#lib/paraglide/messages.js';
 import { isAnnotation } from './node-visual';
 import type { CanvasValidationIssue } from './validation';
 

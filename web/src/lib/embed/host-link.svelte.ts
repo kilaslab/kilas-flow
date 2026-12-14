@@ -9,7 +9,7 @@
  * promise is left pending.
  */
 
-import { setEmbedUnauthorizedListener } from '$lib/api/http';
+import { setEmbedUnauthorizedListener } from '#lib/api/http.js';
 import { COMMAND_RESULT_TYPE, parseHostCommand, refuseOutsideEditor } from './commands';
 import type { EmbedSession } from './session.svelte';
 

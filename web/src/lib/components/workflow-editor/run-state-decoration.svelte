@@ -1,8 +1,8 @@
 <script lang="ts">
 	import Pin from '@lucide/svelte/icons/pin';
 
-	import * as m from '$lib/paraglide/messages.js';
-	import { runState, runStateIcon, runStateLabel, type NodeRunView } from '$lib/workflow-editor/execution';
+	import * as m from '#lib/paraglide/messages.js';
+	import { runState, runStateIcon, runStateLabel, type NodeRunView } from '#lib/workflow-editor/execution.js';
 
 	/**
 	 * The badges of the run-state language (FEAT-4bvcrb), for the editor node

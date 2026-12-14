@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Definition, Node as WorkflowNode } from '$lib/api/generated/models';
+import type { Definition, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 
 import {
 	defaultSampleInput,

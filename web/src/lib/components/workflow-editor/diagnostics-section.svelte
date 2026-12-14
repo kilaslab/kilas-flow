@@ -1,6 +1,6 @@
 <script lang="ts">
-	import * as Table from '$lib/components/ui/table';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	/**
 	 * One import or export diagnostic, normalised so both envelopes render

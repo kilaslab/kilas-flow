@@ -4,11 +4,11 @@
  * on what counts as success, and so a bulk delete has one definition of "these
  * went and these did not".
  */
-import { deleteExecution, retryExecution } from '$lib/api/generated/executions/executions';
-import type { ExecutionResource } from '$lib/api/generated/models';
-import { message } from '$lib/api/http';
-import * as m from '$lib/paraglide/messages.js';
-import { hasStatus } from '$lib/workflow-editor/save-feedback';
+import { deleteExecution, retryExecution } from '#lib/api/generated/executions/executions.js';
+import type { ExecutionResource } from '#lib/api/generated/models/index.js';
+import { message } from '#lib/api/http.js';
+import * as m from '#lib/paraglide/messages.js';
+import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
 
 /**
  * Queues a retry and returns the new execution.

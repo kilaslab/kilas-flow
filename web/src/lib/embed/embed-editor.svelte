@@ -3,25 +3,25 @@
 
 	import { useQueryClient } from '@tanstack/svelte-query';
 
-	import { message, setEmbedUnauthorizedListener } from '$lib/api/http';
-	import * as m from '$lib/paraglide/messages.js';
-	import { listCredentials } from '$lib/api/generated/credentials/credentials';
-	import { createListNodeTypes } from '$lib/api/generated/nodes/nodes';
-	import { getExecution } from '$lib/api/generated/executions/executions';
-	import { activateWorkflow, deactivateWorkflow, runWorkflow, runWorkflowDraft } from '$lib/api/generated/workflow-lifecycle/workflow-lifecycle';
-	import { createGetWorkflow, getWorkflow, updateWorkflow } from '$lib/api/generated/workflows/workflows';
-	import type { CredentialResource, Definition, ExecutionResource, WorkflowDocumentInput, WorkflowResource } from '$lib/api/generated/models';
-	import { Button } from '$lib/components/ui/button';
-	import WorkflowEditor, { type RunSelection, type WorkflowHistoryHost } from '$lib/components/workflow-editor/workflow-editor.svelte';
+	import { message, setEmbedUnauthorizedListener } from '#lib/api/http.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
+	import { createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
+	import { getExecution } from '#lib/api/generated/executions/executions.js';
+	import { activateWorkflow, deactivateWorkflow, runWorkflow, runWorkflowDraft } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
+	import { createGetWorkflow, getWorkflow, updateWorkflow } from '#lib/api/generated/workflows/workflows.js';
+	import type { CredentialResource, Definition, ExecutionResource, WorkflowDocumentInput, WorkflowResource } from '#lib/api/generated/models/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import WorkflowEditor, { type RunSelection, type WorkflowHistoryHost } from '#lib/components/workflow-editor/workflow-editor.svelte';
 	import EmbedBrandBar from './embed-brand-bar.svelte';
 	import { embedControls, type EmbedSession } from './session.svelte';
 	import { parseHostCommand, type CommandReply, type ParsedCommand } from './commands';
-	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '$lib/dashboard/cursor-page';
-	import { activationFailure, activationNotices, dismissNotice, type ActivationNoticeView } from '$lib/workflow-editor/activation';
-	import { cacheWorkflow } from '$lib/workflow-editor/workflow-cache';
-	import { runRequest } from '$lib/workflow-editor/run-trigger';
-	import { watchExecutionEvents } from '$lib/workflow-editor/execution-watch';
-	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '$lib/workflow-editor/validation';
+	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '#lib/dashboard/cursor-page.js';
+	import { activationFailure, activationNotices, dismissNotice, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
+	import { cacheWorkflow } from '#lib/workflow-editor/workflow-cache.js';
+	import { runRequest } from '#lib/workflow-editor/run-trigger.js';
+	import { watchExecutionEvents } from '#lib/workflow-editor/execution-watch.js';
+	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
 
 	// This component is mounted only after the host handshake has completed, so
 	// every query it creates is created with the embed token already attached.
