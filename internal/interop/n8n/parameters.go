@@ -7278,7 +7278,7 @@ func emailReadImapToKilas(node Node) (map[string]any, []Unsupported) {
 					"above its UID watermark instead. Rebuild the filter around the workflow if the rules mattered",
 			})
 		}
-		if value, _ := options["trackLastMessageId"].(bool); value == false {
+		if value, _ := options["trackLastMessageId"].(bool); !value {
 			issues = append(issues, Unsupported{
 				Severity: SeverityLossy, Field: "options.trackLastMessageId",
 				Reason: "this trigger was set to fetch every matching mail on every poll; the leased cursor's UID " +

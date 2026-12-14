@@ -304,9 +304,7 @@ func (run *sheetsRun) appendValues(context *writeContext, rows [][]any) error {
 	}
 	rangeA1 := sheetsa1.Quote(context.tab.title) + "!" + strconv.Itoa(first) + ":" + strconv.Itoa(first+len(rows)-1)
 	err := run.putValues(rangeA1, rows, context.valueInput)
-	for _, cells := range rows {
-		context.existing = append(context.existing, cells)
-	}
+	context.existing = append(context.existing, rows...)
 	return err
 }
 
