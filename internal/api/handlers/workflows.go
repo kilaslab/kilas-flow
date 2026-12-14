@@ -171,6 +171,11 @@ func (input workflowDocumentInput) document(id string) workflow.Document {
 type createWorkflowInput struct {
 	// SkillsUsed is what the caller reported using to make this write. It is
 	// recorded on the revision it creates.
+	//
+	// The header is the KilasFlow analogue of the n8n pack's skillsUsed
+	// argument: it is how an installation learns which skills actually get
+	// used, so it is read at the only boundary that has the request and stored
+	// on the revision the call creates.
 	SkillsUsed string `header:"X-KilasFlow-Skills-Used" doc:"Comma-separated names of the skills an agent used to make this call, recorded on the revision it creates"`
 	Body       workflowDocumentInput
 }
@@ -1163,14 +1168,6 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 func (handler *Workflows) tenant(ctx context.Context) repository.TenantScope {
 	return handler.tenants.Resolve(ctx)
 }
-
-// skillsUsedHeader is where an agent reports which skills informed a write.
-//
-// The header is the KilasFlow analogue of the n8n pack's skillsUsed argument:
-// it is how an installation learns which skills actually get used, so it is
-// read at the only boundary that has the request and stored on the revision the
-// call creates.
-const skillsUsedHeader = "X-KilasFlow-Skills-Used"
 
 // audited returns ctx carrying the identity the write it precedes is attributed
 // to: the request's principal, plus whatever the caller reported using.

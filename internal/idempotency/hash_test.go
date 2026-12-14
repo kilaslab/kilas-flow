@@ -95,15 +95,19 @@ func TestTheRequestHashKeepsNumbersExact(t *testing.T) {
 		return got
 	}
 
-	if hash(t, `{"n":1}`) == hash(t, `{"n":1.0}`) {
+	// The two checks below that bodies differ only mean something if the hash
+	// is stable: a hash that changed between calls would tell any two bodies
+	// apart. So the same body is hashed twice first, as a separate request.
+	one := hash(t, `{"n":1}`)
+	if again := hash(t, `{"n":1}`); again != one {
+		t.Fatalf("the same body hashed differently twice: %q, then %q", one, again)
+	}
+	if hash(t, `{"n":1.0}`) == one {
 		t.Error("1 and 1.0 hashed the same")
 	}
 	// 9007199254740993 is not representable as a float64; 9007199254740992 is.
 	if hash(t, `{"n":9007199254740993}`) == hash(t, `{"n":9007199254740992}`) {
 		t.Error("a large integer was rounded through float64")
-	}
-	if hash(t, `{"n":1}`) != hash(t, `{"n":1}`) {
-		t.Error("the same body hashed differently twice")
 	}
 }
 

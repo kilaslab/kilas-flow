@@ -84,7 +84,7 @@ func TestAnUncaughtErrorFailsTheRun(t *testing.T) {
 // so a later throw of its own does not replace it.
 func TestTheFirstUncaughtErrorEndsTheRun(t *testing.T) {
 	_, err := runAll(t, newRunner(), "Promise.reject(new Error('other'))\n"+sleep+"throw new Error('mine')", nil)
-	if uncaught(t, err); !strings.Contains(err.Error(), "other") {
+	if script := uncaught(t, err); !strings.Contains(script.Error(), "other") {
 		t.Fatalf("Run() error = %v, want the uncaught rejection, not the later throw", err)
 	}
 }
@@ -171,7 +171,7 @@ func TestAHelpersPromiseIsTheCodes(t *testing.T) {
 	request := "this.helpers.httpRequest({ url: 'https://example.com' })"
 	for _, source := range []string{request + "\n" + sleep + "return items", request + ".then(() => {})\n" + sleep + "return items"} {
 		_, err := helperRun(t, failing, source)
-		if uncaught(t, err); !strings.Contains(err.Error(), "the host said no") {
+		if script := uncaught(t, err); !strings.Contains(script.Error(), "the host said no") {
 			t.Fatalf("Run() error = %v, want the helper's failure uncaught", err)
 		}
 	}
@@ -184,7 +184,7 @@ func TestAHelpersPromiseIsTheCodes(t *testing.T) {
 func TestAnUncaughtErrorCrossesTheWire(t *testing.T) {
 	_, err := runAll(t, newRunner(), "Promise.reject(new Error('stray'))\n"+sleep+"return items", nil)
 	decoded := jsrun.EncodeError(err).Decode()
-	if uncaught(t, decoded); decoded.Error() != err.Error() {
+	if script := uncaught(t, decoded); script.Error() != err.Error() {
 		t.Fatalf("decoded %q, want %q", decoded, err)
 	}
 }

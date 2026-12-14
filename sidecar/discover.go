@@ -41,31 +41,33 @@ func Discover(ctx context.Context, spawn SpawnFunc, limits Limits) (json.RawMess
 		return nil, &CallError{Code: CodeSidecarCrash, Detail: "the sidecar socket refused a deadline"}
 	}
 
+	// A describe call is answered with exactly one frame, the catalogue or an
+	// error. The describe role has no host to call, so any other frame is a
+	// protocol violation that decodeTerminal refuses, and there is nothing to
+	// read past.
 	reader := newFrameReader(child.Conn, limits.MaxFrameBytes)
-	for {
-		line, err := reader.next()
-		if err != nil {
-			if isTimeout(err) {
-				return nil, &CallError{Code: CodeSidecarTimeout, Detail: "the sidecar did not describe its packages in time"}
-			}
-			return nil, &CallError{Code: CodeSidecarCrash, Detail: "the sidecar stopped before describing its packages"}
+	line, err := reader.next()
+	if err != nil {
+		if isTimeout(err) {
+			return nil, &CallError{Code: CodeSidecarTimeout, Detail: "the sidecar did not describe its packages in time"}
 		}
-		answer, err := decodeTerminal(line)
-		if err != nil {
-			return nil, err
-		}
-		if answer.ID != id {
-			return nil, &CallError{Code: CodeProtocolViolation, Detail: "sidecar described a run that was never sent"}
-		}
-		if answer.Type == frameError {
-			return nil, &CallError{Code: CodeSidecarCrash, Detail: "sidecar refused to describe its packages: " + truncate(answer.Message, maxChildMessage)}
-		}
-		if answer.Catalogue == nil {
-			return nil, &CallError{Code: CodeProtocolViolation, Detail: "the sidecar answered describe without a catalogue"}
-		}
-		if int64(len(answer.Catalogue)) > int64(limits.MaxCatalogueBytes) {
-			return nil, &CallError{Code: CodeOutputTooLarge, Detail: "the sidecar catalogue is larger than the limit allows"}
-		}
-		return answer.Catalogue, nil
+		return nil, &CallError{Code: CodeSidecarCrash, Detail: "the sidecar stopped before describing its packages"}
 	}
+	answer, err := decodeTerminal(line)
+	if err != nil {
+		return nil, err
+	}
+	if answer.ID != id {
+		return nil, &CallError{Code: CodeProtocolViolation, Detail: "sidecar described a run that was never sent"}
+	}
+	if answer.Type == frameError {
+		return nil, &CallError{Code: CodeSidecarCrash, Detail: "sidecar refused to describe its packages: " + truncate(answer.Message, maxChildMessage)}
+	}
+	if answer.Catalogue == nil {
+		return nil, &CallError{Code: CodeProtocolViolation, Detail: "the sidecar answered describe without a catalogue"}
+	}
+	if int64(len(answer.Catalogue)) > int64(limits.MaxCatalogueBytes) {
+		return nil, &CallError{Code: CodeOutputTooLarge, Detail: "the sidecar catalogue is larger than the limit allows"}
+	}
+	return answer.Catalogue, nil
 }

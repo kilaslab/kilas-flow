@@ -39,9 +39,7 @@ import (
 func DocumentReferences(document workflow.Document) embed.Confinement {
 	confinement := embed.Confinement{}
 	for _, node := range document.Nodes {
-		for _, credentialID := range credentialIDs(node) {
-			confinement.Credentials = append(confinement.Credentials, credentialID)
-		}
+		confinement.Credentials = append(confinement.Credentials, credentialIDs(node)...)
 		if node.Type == DatastoreNodeType || node.Type == DatastoreToolNodeType {
 			if datastore := datastoreReference(node); datastore != nil {
 				confinement.Datastores = append(confinement.Datastores, *datastore)

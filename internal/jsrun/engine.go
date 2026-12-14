@@ -242,7 +242,9 @@ func newVM(limits Limits) (*vm, error) {
 	if v.jsonParse, err = callable(jsonObject.Get("parse")); err != nil {
 		return nil, err
 	}
-	enableNodeGlobals(rt)
+	if err := enableNodeGlobals(rt); err != nil {
+		return nil, fmt.Errorf("installing the Node globals: %w", err)
+	}
 	helpers, err := rt.RunProgram(kit.compiled)
 	if err != nil {
 		return nil, fmt.Errorf("installing the runtime helpers: %w", err)
@@ -314,16 +316,6 @@ func (v *vm) close() {
 	close(v.done)
 	v.stopHost()
 	v.stopTimers()
-}
-
-// load runs a trusted program: a library or KilasFlow's own setup.
-func (v *vm) load(p *program) error {
-	return guard(func() error {
-		if _, err := v.rt.RunProgram(p.compiled); err != nil {
-			return v.fail(err)
-		}
-		return nil
-	})
 }
 
 // body runs the wrapper program, which only evaluates a function expression,

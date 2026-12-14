@@ -697,11 +697,11 @@ type wireUsage struct {
 	TotalTokens      int `json:"total_tokens"`
 }
 
+// toUsage converts the wire counts to the package's own. The two structs
+// differ only in their JSON tags, which a conversion ignores; a field added to
+// one and not the other stops this compiling rather than dropping a count.
 func (usage wireUsage) toUsage() Usage {
-	return Usage{
-		PromptTokens: usage.PromptTokens, CompletionTokens: usage.CompletionTokens,
-		TotalTokens: usage.TotalTokens,
-	}
+	return Usage(usage)
 }
 
 // idleDeadline cancels a streamed request once it has been silent for its

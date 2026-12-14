@@ -2,7 +2,7 @@ name: CI
 
 # Every check a change must pass, in one file.
 #
-#   lint            go vet, gofmt, svelte-check, and the web vitest suite
+#   lint            go vet, gofmt, golangci-lint, svelte-check, and the web vitest suite
 #   test            go test ./... (cgo-free, like the production binary), against real PostgreSQL, MySQL and MariaDB
 #   drift           the committed API client, SDK types, docs reference, config reference, and docs facts (catalogue size, exit codes) still match the binary
 #   sdk             the host SDK typechecks, tests, compiles, and packs into a tarball a consumer can install
@@ -58,6 +58,15 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - run: make lint
+
+      # golangci-lint (.golangci.yml: errcheck, ineffassign, staticcheck,
+      # unused) catches the dropped errors and dead stores go vet does not.
+      # The module does not depend on it, so the pinned release is installed
+      # here, and `make lint-go` then runs the same check a laptop does.
+      - name: golangci-lint
+        run: |
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
+          make lint-go
 
       # The skills bundle is a shipped artifact like the SDK: the binary embeds
       # it and installs it into a harness directory. `make skills-check` runs the
