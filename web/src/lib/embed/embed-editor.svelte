@@ -20,6 +20,7 @@
 	import { activationFailure, activationNotices, dismissNotice, type ActivationNoticeView } from '$lib/workflow-editor/activation';
 	import { cacheWorkflow } from '$lib/workflow-editor/workflow-cache';
 	import { runRequest } from '$lib/workflow-editor/run-trigger';
+	import { watchExecutionEvents } from '$lib/workflow-editor/execution-watch';
 	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '$lib/workflow-editor/validation';
 
 	// This component is mounted only after the host handshake has completed, so
@@ -428,17 +429,31 @@
 			// watching a run that is still going after half an hour, and says so
 			// rather than calling a healthy run a failure.
 			const deadline = Date.now() + 30 * 60 * 1000;
-			while (token === pollingRun && Date.now() < deadline) {
-				await new Promise((resolve) => setTimeout(resolve, 1000));
-				const execution = await getExecution(queued.data.id);
-				if (execution.status !== 200) throw new Error(m.workflows_unexpected_execution());
-				const status = execution.data.status;
-				runMessage = status === 'succeeded' ? m.workflows_run_succeeded() : m.workflows_run_status({ status });
-				if (['succeeded', 'failed', 'cancelled'].includes(status)) {
-					if (status !== 'succeeded') runError = m.workflows_execution_status({ status });
-					notifyHost('execution-finished', { executionId: queued.data.id, status });
-					return execution.data;
+			// Same as the dashboard: the live stream lights nodes up while the
+			// run goes and ends the wait the moment it does; the poll stays the
+			// fallback and the source of truth. The stream carries the embed
+			// headers through fetch, since EventSource cannot send them.
+			const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+			const watch = watchExecutionEvents(queued.data.id, (event) => selection?.onEvent?.(event));
+			let streamEnded = false;
+			const ended = watch.terminal.then(() => {
+				streamEnded = true;
+			});
+			try {
+				while (token === pollingRun && Date.now() < deadline) {
+					await (streamEnded ? sleep(250) : Promise.race([sleep(1000), ended]));
+					const execution = await getExecution(queued.data.id);
+					if (execution.status !== 200) throw new Error(m.workflows_unexpected_execution());
+					const status = execution.data.status;
+					runMessage = status === 'succeeded' ? m.workflows_run_succeeded() : m.workflows_run_status({ status });
+					if (['succeeded', 'failed', 'cancelled'].includes(status)) {
+						if (status !== 'succeeded') runError = m.workflows_execution_status({ status });
+						notifyHost('execution-finished', { executionId: queued.data.id, status });
+						return execution.data;
+					}
 				}
+			} finally {
+				watch.close();
 			}
 			if (token === pollingRun) {
 				runError = m.embed_run_abandoned();

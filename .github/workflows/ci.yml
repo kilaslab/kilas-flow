@@ -67,7 +67,7 @@ jobs:
       # here, and `make lint-go` then runs the same check a laptop does.
       - name: golangci-lint
         run: |
-          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
+          scripts/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
           make lint-go
 
       # The skills bundle is a shipped artifact like the SDK: the binary embeds
@@ -109,7 +109,7 @@ jobs:
           go-version-file: go.mod
       - name: govulncheck
         run: |
-          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          scripts/go-install-retry.sh golang.org/x/vuln/cmd/govulncheck@v1.11.0
           make vulncheck
 
   test:
@@ -204,7 +204,13 @@ jobs:
       # they depend on. KILASFLOW_TEST_REQUIRE_NODE turns their "no Node"
       # skip into a failure, so a missing Node is a red check rather than a
       # green run that skipped every sidecar test.
+      #
+      # No pnpm cache here: this job installs nothing, so after a lockfile
+      # change (a cache miss) setup-node's post step tried to save a store
+      # that never existed and failed the job after every test had passed.
       - uses: ./.github/actions/js-toolchain
+        with:
+          cache: ''
 
       - name: Go tests
         env:
