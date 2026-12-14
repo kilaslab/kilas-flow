@@ -36,6 +36,7 @@
   "executions_stale_refresh": "Tampilan ini mungkin sudah usang — pemuatan ulang terakhir gagal: {message}",
   "executions_live": "Langsung",
   "executions_open_workflow": "Buka alur kerja",
+  "executions_debug_in_editor": "Debug di editor",
   "executions_waiting_approval": "Menunggu persetujuan",
   "executions_waiting_approval_body": "Proses ini ditangguhkan dan tidak memegang worker. Buka halaman persetujuan untuk mencatat keputusan, atau hentikan di bawah.",
   "executions_open_approval_page": "Buka halaman persetujuan",

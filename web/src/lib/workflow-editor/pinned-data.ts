@@ -81,11 +81,28 @@ export function formatPinnedData(items: readonly Item[]): string {
 }
 
 /** Why a node's last run has nothing to pin. */
-export type PinBlock = 'none' | 'binary' | 'too-large';
+export type PinBlock = 'none' | 'binary' | 'too-large' | 'redacted';
+
+/**
+ * What the server writes in a stored trace in place of a value under a
+ * credential-shaped key (`execution.RedactedValue`). An output holding it is
+ * not what the node emitted, so pinning it would feed the marker downstream
+ * as if it were data; the engine refuses to reuse such an output for the same
+ * reason.
+ */
+export const REDACTED_VALUE = '[redacted]';
+
+function holdsRedaction(value: unknown): boolean {
+	if (value === REDACTED_VALUE) return true;
+	if (Array.isArray(value)) return value.some(holdsRedaction);
+	if (isRecord(value)) return Object.values(value).some(holdsRedaction);
+	return false;
+}
 
 /**
  * What pinning a node from its last run would pin: the items of its first
- * output, payloads only.
+ * output, payloads only. `redacted` when the stored output holds the server's
+ * redaction marker: the real value was a secret and is not in the trace.
  *
  * `none` when the run recorded no output for it (it never ran, was skipped or
  * failed): pinning that would pin an empty output behind the user's back.
@@ -100,6 +117,7 @@ export function pinnableOutput(run: Pick<ExecutionNodeRunResource, 'status' | 'o
 		if (isRecord(entry.binary) && Object.keys(entry.binary).length > 0) return { blocked: 'binary' };
 		items.push({ json: (isRecord(entry.json) ? entry.json : {}) as Item['json'] });
 	}
+	if (holdsRedaction(items)) return { blocked: 'redacted' };
 	if (new TextEncoder().encode(JSON.stringify(items)).length > PINNED_DATA_LIMIT_BYTES) return { blocked: 'too-large' };
 	return { items };
 }

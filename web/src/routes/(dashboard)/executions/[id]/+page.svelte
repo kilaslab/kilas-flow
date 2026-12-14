@@ -231,6 +231,11 @@
 					<a class="rounded text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/app/workflows/${execution.data.workflowId}`}>{m.executions_open_workflow()}</a>
 					<span class="text-muted-foreground"> · {version.data?.document.name ?? execution.data.workflowId}{#if execution.data.draft} · {m.executions_draft_run()}{/if}</span>
 				</p>
+				{#if isFinishedStatus(status)}
+					<!-- The run's node outputs become pinned data on the canvas
+					     (FEAT-ry8scj); nothing is saved until the user saves. -->
+					<Button class="mt-2" variant="outline" href={`/app/workflows/${execution.data.workflowId}?debug=${encodeURIComponent(execution.data.id)}`} data-testid="debug-in-editor">{m.executions_debug_in_editor()}</Button>
+				{/if}
 				{#if stopError}<p role="alert" class="mt-1 text-xs text-destructive">{m.executions_stop_failed({ message: stopError })}</p>{/if}
 				{#if actionError}<p role="alert" class="mt-1 text-xs text-destructive">{actionError}</p>{/if}
 			</div>
