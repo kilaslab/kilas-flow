@@ -52,6 +52,16 @@ describe('gridColumns', () => {
 		]);
 	});
 
+	it('carries the unique flag on the user columns that have it', () => {
+		const headers = gridColumns([
+			{ name: 'email', type: 'string', unique: true },
+			{ name: 'tier', type: 'string' }
+		]);
+
+		expect(headers.filter((column) => column.unique).map((column) => column.name)).toEqual(['email']);
+		expect(headers.find((column) => column.name === 'tier')).not.toHaveProperty('unique');
+	});
+
 	it('marks only the pinned columns as system', () => {
 		const headers = gridColumns([{ name: 'title', type: 'string' }]);
 

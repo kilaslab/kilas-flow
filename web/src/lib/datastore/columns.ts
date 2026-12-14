@@ -32,6 +32,8 @@ export interface GridColumn {
 	/** The wire type (`date`, not `datetime`) for user columns; '' for system ones the catalogue never names. */
 	type: string;
 	system: boolean;
+	/** Set only on a user column that refuses repeated values. */
+	unique?: boolean;
 }
 
 export function isSystemColumn(name: string): boolean {
@@ -58,7 +60,12 @@ export function gridColumns(userColumns: DatastoreColumnResource[]): GridColumn[
 	const users = userColumns.filter((column) => !isSystemColumn(column.name));
 	return [
 		{ name: 'id', type: '', system: true },
-		...users.map((column) => ({ name: column.name, type: column.type, system: false })),
+		...users.map((column) => ({
+			name: column.name,
+			type: column.type,
+			system: false,
+			...(column.unique ? { unique: true } : {})
+		})),
 		{ name: 'createdAt', type: '', system: true },
 		{ name: 'updatedAt', type: '', system: true }
 	];

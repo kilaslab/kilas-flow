@@ -98,6 +98,9 @@
 	let columnDialogOpen = $state(false);
 	let columnName = $state('');
 	let columnType = $state<string>(COLUMN_TYPES[0]);
+	// A boolean column holds at most three distinct values, so the engine
+	// refuses to make one unique; the box is hidden for it.
+	let columnUnique = $state(false);
 	// The Add column dialog's fields by their path in the request body.
 	const columnErrors = new FormErrors(['name', 'type'] as const);
 	let columnForm = $state<HTMLFormElement | null>(null);
@@ -409,12 +412,14 @@
 		try {
 			const response = await addDatastoreColumn(id, {
 				name: columnName.trim(),
-				type: wireType(columnType)
+				type: wireType(columnType),
+				...(columnUnique && columnType !== 'boolean' ? { unique: true } : {})
 			});
 			if (response.status !== 200) throw new Error(m.datastores_error_column_add_response());
 			columnDialogOpen = false;
 			columnName = '';
 			columnType = COLUMN_TYPES[0];
+			columnUnique = false;
 			await refresh();
 		} catch (error) {
 			columnErrors.fail(error);
@@ -624,6 +629,7 @@
 					onclick={() => {
 						columnName = '';
 						columnType = COLUMN_TYPES[0];
+						columnUnique = false;
 						columnErrors.reset();
 						columnDialogOpen = true;
 					}}
@@ -731,6 +737,9 @@
 											{:else}
 												{#if !column.system}
 													<span class="font-normal text-muted-foreground">· {displayType(column.type)}</span>
+													{#if column.unique}
+														<span class="rounded border border-border px-1 text-[10px] font-normal text-muted-foreground" title={m.datastores_unique_title()}>{m.datastores_unique_badge()}</span>
+													{/if}
 													<Button
 														type="button"
 														variant="ghost"
@@ -914,6 +923,15 @@
 					</select>
 					<FieldError id="column-type-error" text={columnErrors.of('type')} />
 				</div>
+				{#if columnType !== 'boolean'}
+					<label class="flex cursor-pointer items-start gap-2 text-xs leading-5">
+						<input type="checkbox" bind:checked={columnUnique} class="mt-1" />
+						<span>
+							{m.datastores_unique_label()}
+							<span class="block text-muted-foreground">{m.datastores_unique_note()}</span>
+						</span>
+					</label>
+				{/if}
 				{#if columnErrors.form}<p role="alert" class="text-sm text-destructive">{columnErrors.form}</p>{/if}
 				<Dialog.Footer>
 					<Button type="button" variant="outline" onclick={() => (columnDialogOpen = false)} disabled={savingColumn}>{m.datastores_cancel()}</Button>
