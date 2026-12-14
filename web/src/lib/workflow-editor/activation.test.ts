@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ActivationNotice, Node } from '$lib/api/generated/models';
-import { ApiError } from '$lib/api/http';
+import type { ActivationNotice, Node } from '#lib/api/generated/models/index.js';
+import { ApiError } from '#lib/api/http.js';
 import {
 	activationFailure,
 	activationNotices,

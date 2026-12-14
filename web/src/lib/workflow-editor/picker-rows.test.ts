@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Definition } from '$lib/api/generated/models';
+import type { Definition } from '#lib/api/generated/models/index.js';
 
 import { searchCatalog } from './catalog';
 import { buildPickerRows } from './picker-rows';

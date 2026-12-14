@@ -1,4 +1,4 @@
-import type { ExecutionNodeRunResource, ExecutionResource } from '$lib/api/generated/models';
+import type { ExecutionNodeRunResource, ExecutionResource } from '#lib/api/generated/models/index.js';
 
 /** The editor-only chat start. Execute must never fire this node with `{}`. */
 export const CHAT_TRIGGER_TYPE = 'kilasflow.chatTrigger';

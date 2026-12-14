@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Definition, ExecutionNodeRunResource, Node as WorkflowNode } from '$lib/api/generated/models';
+import type { Definition, ExecutionNodeRunResource, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 
 import { DATA_TABLE_NODE_TYPE, debugPins } from './debug-execution';
 import { PINNED_DATA_LIMIT_BYTES } from './pinned-data';

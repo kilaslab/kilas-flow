@@ -1,5 +1,5 @@
-import type { OptionsLoader } from '$lib/api/generated/models';
-import { message } from '$lib/api/http';
+import type { OptionsLoader } from '#lib/api/generated/models/index.js';
+import { message } from '#lib/api/http.js';
 
 /**
  * How long a loader waits before it fires.

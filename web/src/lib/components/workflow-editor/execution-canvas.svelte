@@ -2,12 +2,12 @@
 
 	import { Background, BackgroundVariant, Controls, SvelteFlow, type EdgeTypes } from '@xyflow/svelte';
 
-	import type { Definition, Document, ExecutionNodeRunResource } from '$lib/api/generated/models';
-	import * as m from '$lib/paraglide/messages.js';
-	import { documentFromCanvas, type EditorFlowEdge, type EditorFlowNode } from '$lib/workflow-editor/document';
-	import { runOverlayViews, type ExecutionEvent } from '$lib/workflow-editor/event-stream.svelte';
-	import { nodeRunStatus, runStateLabel } from '$lib/workflow-editor/execution';
-	import { createRunOverlay, setRunOverlay, syncRunViews } from '$lib/workflow-editor/run-overlay.svelte';
+	import type { Definition, Document, ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { documentFromCanvas, type EditorFlowEdge, type EditorFlowNode } from '#lib/workflow-editor/document.js';
+	import { runOverlayViews, type ExecutionEvent } from '#lib/workflow-editor/event-stream.svelte.js';
+	import { nodeRunStatus, runStateLabel } from '#lib/workflow-editor/execution.js';
+	import { createRunOverlay, setRunOverlay, syncRunViews } from '#lib/workflow-editor/run-overlay.svelte.js';
 
 	import CanvasEdge from './canvas-edge.svelte';
 	import ExecutionCanvasNode from './execution-canvas-node.svelte';

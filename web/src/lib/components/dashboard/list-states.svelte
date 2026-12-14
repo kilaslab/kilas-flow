@@ -2,11 +2,11 @@
 	import type { Component, Snippet } from 'svelte';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 
-	import { message } from '$lib/api/http';
-	import { failedBesideRows, listState } from '$lib/dashboard/list-state';
-	import { Button } from '$lib/components/ui/button';
-	import { cn } from '$lib/utils';
-	import * as m from '$lib/paraglide/messages.js';
+	import { message } from '#lib/api/http.js';
+	import { failedBesideRows, listState } from '#lib/dashboard/list-state.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { cn } from '#lib/utils.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	/**
 	 * The loading, failed and empty states of a dashboard list, the frame the

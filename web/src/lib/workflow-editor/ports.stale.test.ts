@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Connection, Definition, Document, Node, Port } from '$lib/api/generated/models';
+import type { Connection, Definition, Document, Node, Port } from '#lib/api/generated/models/index.js';
 
 import { describeConnections, staleConnections } from './ports';
 

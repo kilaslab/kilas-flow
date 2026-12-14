@@ -6,29 +6,29 @@
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import LogOut from '@lucide/svelte/icons/log-out';
 
-	import { message } from '$lib/api/http';
+	import { message } from '#lib/api/http.js';
 	import {
 		createApiKey,
 		createGetMe,
 		listApiKeys,
 		logout,
 		revokeApiKey
-	} from '$lib/api/generated/auth/auth';
-	import { createGetHealth } from '$lib/api/generated/system/system';
-	import type { APIKeyResource, CreatedAPIKeyResource, HealthOutputBody, PrincipalResource } from '$lib/api/generated/models';
-	import FieldError from '$lib/components/dashboard/field-error.svelte';
-	import ListStates from '$lib/components/dashboard/list-states.svelte';
-	import VariablesSection from '$lib/components/dashboard/variables-section.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { PageHeader } from '$lib/components/ui/page-header';
-	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '$lib/dashboard/cursor-page';
-	import { describedBy, focusFirstInvalid, FormErrors } from '$lib/dashboard/form-errors.svelte';
-	import { instanceConfigLinks } from '$lib/dashboard/help-links';
-	import { RequestGuard } from '$lib/dashboard/request-guard';
-	import * as m from '$lib/paraglide/messages.js';
-	import { formatTimestamp } from '$lib/workflow-editor/execution';
+	} from '#lib/api/generated/auth/auth.js';
+	import { createGetHealth } from '#lib/api/generated/system/system.js';
+	import type { APIKeyResource, CreatedAPIKeyResource, HealthOutputBody, PrincipalResource } from '#lib/api/generated/models/index.js';
+	import FieldError from '#lib/components/dashboard/field-error.svelte';
+	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import VariablesSection from '#lib/components/dashboard/variables-section.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { PageHeader } from '#lib/components/ui/page-header/index.js';
+	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
+	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
+	import { instanceConfigLinks } from '#lib/dashboard/help-links.js';
+	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { formatTimestamp } from '#lib/workflow-editor/execution.js';
 
 	/**
 	 * Settings: account, API keys and instance info (FEAT-x5km1z).

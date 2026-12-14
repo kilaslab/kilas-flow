@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 
-	import { clampMenuPosition, nextMenuIndex, type NodeMenuAction, type NodeMenuItem, type Point, type Size } from '$lib/workflow-editor/node-menu';
-	import { formatKeys } from '$lib/workflow-editor/shortcuts';
+	import { clampMenuPosition, nextMenuIndex, type NodeMenuAction, type NodeMenuItem, type Point, type Size } from '#lib/workflow-editor/node-menu.js';
+	import { formatKeys } from '#lib/workflow-editor/shortcuts.js';
 
 	/**
 	 * The menu a right click (or Shift+F10 / the context-menu key) opens on a node.

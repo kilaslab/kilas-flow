@@ -29,7 +29,7 @@ import {
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 
-import type { TypeOptionsEditorLanguage } from '$lib/api/generated/models';
+import type { TypeOptionsEditorLanguage } from '#lib/api/generated/models/index.js';
 
 import { nodeReference } from './expression-assist';
 

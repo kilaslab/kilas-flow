@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Node } from '$lib/api/generated/models';
+import type { Node } from '#lib/api/generated/models/index.js';
 import { validationIssuesFromApiError, withNodeNames } from './validation';
 
 describe('workflow validation feedback', () => {

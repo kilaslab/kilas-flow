@@ -12,8 +12,8 @@ import Pin from '@lucide/svelte/icons/pin';
 import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 import X from '@lucide/svelte/icons/x';
 
-import * as m from '$lib/paraglide/messages.js';
-import type { Connection, Definition, ExecutionNodeRunResource, Node } from '$lib/api/generated/models';
+import * as m from '#lib/paraglide/messages.js';
+import type { Connection, Definition, ExecutionNodeRunResource, Node } from '#lib/api/generated/models/index.js';
 import { resolveDefinition } from './document';
 import { resolvedPorts } from './ports';
 

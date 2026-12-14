@@ -4,15 +4,15 @@
 	import Moon from '@lucide/svelte/icons/moon';
 	import Sun from '@lucide/svelte/icons/sun';
 
-	import * as Dropdown from '$lib/components/ui/dropdown-menu';
+	import * as Dropdown from '#lib/components/ui/dropdown-menu/index.js';
 	import {
 		isThemePreference,
 		setThemePreference,
 		THEME_PREFERENCES,
 		themePreference,
 		type ThemePreference
-	} from '$lib/design-system/theme.svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	} from '#lib/design-system/theme.svelte.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	/**
 	 * The theme choice (FEAT-a3dwj2): system, light or dark.

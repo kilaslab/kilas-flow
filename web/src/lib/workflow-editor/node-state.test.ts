@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Document, Node as WorkflowNode } from '$lib/api/generated/models';
+import type { Document, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 
 import { nodeNote, noteShownInFlow, setNodeDisabled, setNodeNote } from './node-state';
 

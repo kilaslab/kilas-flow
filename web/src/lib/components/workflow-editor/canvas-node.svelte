@@ -11,16 +11,16 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 
-	import * as m from '$lib/paraglide/messages.js';
-	import type { EditorFlowNode } from '$lib/workflow-editor/document';
-	import { getCanvasActions } from '$lib/workflow-editor/canvas-actions';
-	import { runCaption, runState, runStateIcon } from '$lib/workflow-editor/execution';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { EditorFlowNode } from '#lib/workflow-editor/document.js';
+	import { getCanvasActions } from '#lib/workflow-editor/canvas-actions.js';
+	import { runCaption, runState, runStateIcon } from '#lib/workflow-editor/execution.js';
 	import {
 		DIAGNOSTIC_SEVERITY_LABELS,
 		diagnosticSummaryLabel,
 		getImportDiagnostics,
 		worstSeverity
-	} from '$lib/workflow-editor/import-diagnostics';
+	} from '#lib/workflow-editor/import-diagnostics.js';
 	import {
 		TILE,
 		attachmentLabelRows,
@@ -37,11 +37,11 @@
 		nodeVisual,
 		placeholderDefinition,
 		portOffset
-	} from '$lib/workflow-editor/node-visual';
-	import { noteShownInFlow } from '$lib/workflow-editor/node-state';
-	import { portLabel, resolvedPorts } from '$lib/workflow-editor/ports';
-	import { getRunOverlay } from '$lib/workflow-editor/run-overlay.svelte';
-	import { markdownRuns, stickyPalette } from '$lib/workflow-editor/sticky';
+	} from '#lib/workflow-editor/node-visual.js';
+	import { noteShownInFlow } from '#lib/workflow-editor/node-state.js';
+	import { portLabel, resolvedPorts } from '#lib/workflow-editor/ports.js';
+	import { getRunOverlay } from '#lib/workflow-editor/run-overlay.svelte.js';
+	import { markdownRuns, stickyPalette } from '#lib/workflow-editor/sticky.js';
 
 	import RunStateDecoration from './run-state-decoration.svelte';
 

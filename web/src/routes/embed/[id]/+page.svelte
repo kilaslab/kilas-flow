@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
 
-	import EmbedEditor from '$lib/embed/embed-editor.svelte';
-	import EmbedExecutionTrace from '$lib/embed/embed-execution-trace.svelte';
-	import EmbedShell from '$lib/embed/embed-shell.svelte';
-	import { parseExecutionParam } from '$lib/embed/executions';
+	import EmbedEditor from '#lib/embed/embed-editor.svelte';
+	import EmbedExecutionTrace from '#lib/embed/embed-execution-trace.svelte';
+	import EmbedShell from '#lib/embed/embed-shell.svelte';
+	import { parseExecutionParam } from '#lib/embed/executions.js';
 
 	const workflowID = $derived(page.params.id ?? '');
 	// `?execution=<id>` asks for a read-only trace of one past run instead of

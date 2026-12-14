@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/svelte-query';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 
-import type { Definition, Node } from '$lib/api/generated/models';
+import type { Definition, Node } from '#lib/api/generated/models/index.js';
 
 import Harness from './panel-query-harness.svelte';
 

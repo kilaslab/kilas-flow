@@ -1,8 +1,8 @@
 import { QueryClient } from '@tanstack/svelte-query';
 import { describe, expect, it } from 'vitest';
 
-import type { WorkflowResource } from '$lib/api/generated/models';
-import { getGetWorkflowQueryKey, getListWorkflowsQueryKey } from '$lib/api/generated/workflows/workflows';
+import type { WorkflowResource } from '#lib/api/generated/models/index.js';
+import { getGetWorkflowQueryKey, getListWorkflowsQueryKey } from '#lib/api/generated/workflows/workflows.js';
 import { cacheWorkflow, type WorkflowQueryEnvelope } from './workflow-cache';
 
 function workflow(revision: number, name: string): WorkflowResource {

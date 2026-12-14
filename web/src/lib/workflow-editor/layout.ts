@@ -1,6 +1,6 @@
 import dagre from '@dagrejs/dagre';
 
-import type { Document } from '$lib/api/generated/models';
+import type { Document } from '#lib/api/generated/models/index.js';
 
 /**
  * Footprint of a node whose real size the editor did not report. Rank/node

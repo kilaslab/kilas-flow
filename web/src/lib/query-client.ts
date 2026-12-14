@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/svelte-query';
 
-import { ApiError } from '$lib/api/http';
+import { ApiError } from '#lib/api/http.js';
 
 const READ_STALE_TIME_MS = 30_000;
 

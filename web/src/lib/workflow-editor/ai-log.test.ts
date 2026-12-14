@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { AICall, Connection, ExecutionNodeRunResource } from '$lib/api/generated/models';
+import type { AICall, Connection, ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
 import { AiLog, MAX_CALLS_PER_NODE, callIdsOfSubNode, callsOfEvent, hasAiNodes, mergeCall, rootKey, subNodeCalls, totalTokens } from './ai-log.svelte';
 import type { ExecutionEvent } from './event-stream.svelte';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ExecutionResource } from '$lib/api/generated/models';
+import type { ExecutionResource } from '#lib/api/generated/models/index.js';
 
 import { chatHasMemory, chatReplyFromExecution, chatTriggerIn, CHAT_TRIGGER_TYPE } from './chat';
 

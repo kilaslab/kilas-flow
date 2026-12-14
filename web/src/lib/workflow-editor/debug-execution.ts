@@ -1,4 +1,4 @@
-import type { Definition, ExecutionNodeRunResource, Item, Node as WorkflowNode } from '$lib/api/generated/models';
+import type { Definition, ExecutionNodeRunResource, Item, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 
 import { resolveDefinition } from './document';
 import { nodeRunsByNode, preferredNodeRun } from './execution';

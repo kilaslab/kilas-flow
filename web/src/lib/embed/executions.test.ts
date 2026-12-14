@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { EXECUTION_TRIGGERS } from '$lib/workflow-editor/execution';
+import { EXECUTION_TRIGGERS } from '#lib/workflow-editor/execution.js';
 import {
 	EMBED_RUNS_PAGE_LIMIT,
 	NO_EMBED_RUN_FILTERS,

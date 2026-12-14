@@ -1,6 +1,6 @@
-import * as m from '$lib/paraglide/messages.js';
-import type { DatastoreColumnResource } from '$lib/api/generated/models';
-import { formatTimestamp } from '$lib/workflow-editor/execution';
+import * as m from '#lib/paraglide/messages.js';
+import type { DatastoreColumnResource } from '#lib/api/generated/models/index.js';
+import { formatTimestamp } from '#lib/workflow-editor/execution.js';
 
 /**
  * The datastore grid's column model.

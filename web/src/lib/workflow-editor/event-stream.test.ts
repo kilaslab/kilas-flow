@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Connection, Definition, ExecutionNodeRunResource, Node } from '$lib/api/generated/models';
+import type { Connection, Definition, ExecutionNodeRunResource, Node } from '#lib/api/generated/models/index.js';
 import { applyEvents, isTerminal, isTerminalStatus, latestExecutionStatus, liveConsole, runOverlayViews, type ExecutionEvent } from './event-stream.svelte';
 import { syncRunViews } from './run-overlay.svelte';
 

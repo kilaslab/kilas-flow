@@ -4,12 +4,12 @@
 	import { page } from '$app/state';
 	import LogIn from '@lucide/svelte/icons/log-in';
 
-	import { message } from '$lib/api/http';
-	import { login } from '$lib/api/generated/auth/auth';
-	import { authMode, safeNext } from '$lib/dashboard/auth-mode';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import * as m from '$lib/paraglide/messages.js';
+	import { message } from '#lib/api/http.js';
+	import { login } from '#lib/api/generated/auth/auth.js';
+	import { authMode, safeNext } from '#lib/dashboard/auth-mode.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	/**
 	 * Sign-in for auth-enabled deployments. Without this route the dashboard

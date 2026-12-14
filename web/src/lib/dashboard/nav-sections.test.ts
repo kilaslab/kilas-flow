@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { dashboardSections, sectionForPath, sectionLabel } from '$lib/dashboard/nav-sections';
+import { dashboardSections, sectionForPath, sectionLabel } from '#lib/dashboard/nav-sections.js';
 
 /**
  * The section registration used to live twice — an `items` array in

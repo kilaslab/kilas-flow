@@ -1,7 +1,7 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 
-import type { WebhookAddress } from '$lib/workflow-editor/webhook-address';
+import type { WebhookAddress } from '#lib/workflow-editor/webhook-address.js';
 
 import WebhookAddressView from './webhook-address.svelte';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Document } from '$lib/api/generated/models';
+import type { Document } from '#lib/api/generated/models/index.js';
 
 import {
 	applySettingsForm,

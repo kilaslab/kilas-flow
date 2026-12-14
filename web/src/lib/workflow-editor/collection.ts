@@ -1,4 +1,4 @@
-import type { PropertyDefinition } from '$lib/api/generated/models';
+import type { PropertyDefinition } from '#lib/api/generated/models/index.js';
 import { propertyVisible } from './visibility';
 
 /**

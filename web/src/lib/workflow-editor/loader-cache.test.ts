@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { OptionsLoader } from '$lib/api/generated/models';
+import type { OptionsLoader } from '#lib/api/generated/models/index.js';
 
 import { LOAD_DEBOUNCE_MS, loadSoon, loaderSignature } from './loader-cache';
 

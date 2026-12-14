@@ -1,11 +1,11 @@
 <script lang="ts">
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { inlineParts, type ChangelogRelease } from '$lib/dashboard/changelog';
-	import { CHANGELOG_URL } from '$lib/dashboard/help-links';
-	import * as m from '$lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { inlineParts, type ChangelogRelease } from '#lib/dashboard/changelog.js';
+	import { CHANGELOG_URL } from '#lib/dashboard/help-links.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	/**
 	 * What's new (FEAT-p01rcw): the newest release of CHANGELOG.md, as the build

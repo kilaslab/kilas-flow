@@ -4,7 +4,7 @@
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 
-	import { message } from '$lib/api/http';
+	import { message } from '#lib/api/http.js';
 	import {
 		createSchedule,
 		deleteSchedule,
@@ -12,24 +12,24 @@
 		listScheduleTimezones,
 		previewSchedule,
 		updateSchedule
-	} from '$lib/api/generated/schedules/schedules';
-	import { listWorkflows } from '$lib/api/generated/workflows/workflows';
-	import type { SchedulePreviewResource, ScheduleResource, WorkflowSummary } from '$lib/api/generated/models';
-	import FieldError from '$lib/components/dashboard/field-error.svelte';
-	import ListStates from '$lib/components/dashboard/list-states.svelte';
-	import SearchSelect from '$lib/components/dashboard/search-select.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { PageHeader } from '$lib/components/ui/page-header';
-	import { StatusBadge } from '$lib/components/ui/status-badge';
-	import { cronFieldCount, DEFAULT_CRON_ZONE, formatRunTime, joinCronZone, splitCronZone } from '$lib/dashboard/cron-fields';
-	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '$lib/dashboard/cursor-page';
-	import { describedBy, focusFirstInvalid, FormErrors } from '$lib/dashboard/form-errors.svelte';
-	import { RequestGuard } from '$lib/dashboard/request-guard';
-	import { currentLocale } from '$lib/i18n/locale.svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import { formatTimestamp } from '$lib/workflow-editor/execution';
+	} from '#lib/api/generated/schedules/schedules.js';
+	import { listWorkflows } from '#lib/api/generated/workflows/workflows.js';
+	import type { SchedulePreviewResource, ScheduleResource, WorkflowSummary } from '#lib/api/generated/models/index.js';
+	import FieldError from '#lib/components/dashboard/field-error.svelte';
+	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import SearchSelect from '#lib/components/dashboard/search-select.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { PageHeader } from '#lib/components/ui/page-header/index.js';
+	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
+	import { cronFieldCount, DEFAULT_CRON_ZONE, formatRunTime, joinCronZone, splitCronZone } from '#lib/dashboard/cron-fields.js';
+	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
+	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
+	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import { currentLocale } from '#lib/i18n/locale.svelte.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { formatTimestamp } from '#lib/workflow-editor/execution.js';
 
 	// Both lists are paged by the server, so one request is only the first page
 	// of each: the schedules are read to the end before they are shown, and so

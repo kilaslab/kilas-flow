@@ -1,4 +1,4 @@
-import type { Definition, Document, ExecutionNodeRunResource } from '$lib/api/generated/models';
+import type { Definition, Document, ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
 import { edgeItemCounts, nodeRunViews, parseConsole, type ConsoleDetail, type NodeRunView } from './execution';
 import type { EdgeRunView } from './run-overlay.svelte';
 
