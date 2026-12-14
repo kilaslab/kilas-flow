@@ -29,6 +29,7 @@ import type {
   ErrorModel,
   ExportDatastoreRowsParams,
   GetDatastoreRow200,
+  ImportDatastoreRowsParams,
   IncrementRowsInputBody,
   IncrementRowsOutputBody,
   InsertDatastoreRow201,
@@ -770,22 +771,31 @@ export type importDatastoreRowsResponseError = (importDatastoreRowsResponseDefau
 
 export type importDatastoreRowsResponse = (importDatastoreRowsResponseSuccess | importDatastoreRowsResponseError)
 
-export const getImportDatastoreRowsUrl = (id: string,) => {
+export const getImportDatastoreRowsUrl = (id: string,
+    params?: ImportDatastoreRowsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/datastores/${id}/rows/import`
+  return stringifiedParams.length > 0 ? `/api/v1/datastores/${id}/rows/import?${stringifiedParams}` : `/api/v1/datastores/${id}/rows/import`
 }
 
 /**
- * Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number.
+ * Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number. With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does.
  * @summary Import rows from CSV
  */
 export const importDatastoreRows = async (id: string,
-    importDatastoreRowsBody: Blob, options?: Parameters<typeof apiFetch>[1]): Promise<importDatastoreRowsResponse> => {
+    importDatastoreRowsBody: Blob,
+    params?: ImportDatastoreRowsParams, options?: Parameters<typeof apiFetch>[1]): Promise<importDatastoreRowsResponse> => {
 
-  return apiFetch<importDatastoreRowsResponse>(getImportDatastoreRowsUrl(id),
+  return apiFetch<importDatastoreRowsResponse>(getImportDatastoreRowsUrl(id,params),
   {
     ...options,
     method: 'POST',
@@ -815,9 +825,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof importDatastoreRows>>, ImportDatastoreRowsMutationVariables> = (props) => {
-          const {id,data} = props ?? {};
+          const {id,data,params} = props ?? {};
 
-          return  importDatastoreRows(id,data,requestOptions)
+          return  importDatastoreRows(id,data,params,requestOptions)
         }
 
 
@@ -830,10 +840,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ImportDatastoreRowsMutationResult = NonNullable<Awaited<ReturnType<typeof importDatastoreRows>>>
     export type ImportDatastoreRowsMutationBody = Blob
     export type ImportDatastoreRowsMutationError = ErrorType<ErrorModel>
-    export type ImportDatastoreRowsMutationVariables = {id: string;data: Blob}
+    export type ImportDatastoreRowsMutationVariables = {id: string;data: Blob;params?: ImportDatastoreRowsParams}
 
     /**
- * Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number.
+ * Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number. With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does.
  * @summary Import rows from CSV
  */
 export const createImportDatastoreRows = <TError = ErrorType<ErrorModel>,

@@ -1137,13 +1137,14 @@ Embed: Deny — `403` “This embed session cannot manage datastores.” Renamin
 
 `POST /api/v1/datastores/{id}/rows/import`
 
-Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number.
+Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number. With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does.
 
 Parameters:
 
 | Name | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `id` | path | yes | string | Datastore identifier |
+| `upsertOn` | query | no | string | A unique column the file carries: each row updates the row holding the same value there, or is inserted when none does. Every row needs a value in it, and the file may name each value once |
 
 Request body: `text/csv` (required)
 
@@ -1161,6 +1162,7 @@ Fields of the `CSVImportReport` body:
 | `failed` | yes | `array or null` | — |
 | `inserted` | yes | `integer` | — |
 | `skipped` | yes | `integer` | — |
+| `updated` | yes | `integer` | — |
 
 Response (skeleton — every field, placeholder values):
 
@@ -1175,7 +1177,8 @@ Response (skeleton — every field, placeholder values):
     }
   ],
   "inserted": 0,
-  "skipped": 0
+  "skipped": 0,
+  "updated": 0
 }
 ```
 

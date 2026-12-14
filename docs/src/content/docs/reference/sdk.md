@@ -1013,7 +1013,7 @@ Streams the datastore's rows as RFC 4180 CSV in id order — one header row plus
 #### `importDatastoreRows`
 
 ```ts
-importDatastoreRows(datastoreId: string, csv: string, signal?: AbortSignal): Promise<CSVImportReport>
+importDatastoreRows( datastoreId: string, csv: string, options: AbortSignal | { upsertOn?: string; signal?: AbortSignal } = {} ): Promise<CSVImportReport>
 ```
 
 Imports rows from a CSV file with a header row naming user columns.

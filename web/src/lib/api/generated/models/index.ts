@@ -115,6 +115,7 @@ export * from './getUsageGranularity';
 export * from './getUsageParams';
 export * from './healthOutputBody';
 export * from './hostEventDeclaration';
+export * from './importDatastoreRowsParams';
 export * from './importedWorkflowResource';
 export * from './importIssue';
 export * from './importIssueSeverity';

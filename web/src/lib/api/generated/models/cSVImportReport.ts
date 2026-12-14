@@ -14,4 +14,5 @@ export interface CSVImportReport {
   failed: CSVImportIssue[] | null;
   inserted: number;
   skipped: number;
+  updated: number;
 }
