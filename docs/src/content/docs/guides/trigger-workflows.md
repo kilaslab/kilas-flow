@@ -48,7 +48,10 @@ The answer is `202` and names what happened:
 lists workflows that were considered and did not run, each with a `reason`
 (`duplicate` for an event already delivered to that workflow). An event that no
 workflow listens for is accepted and matches nothing, so a publish never fails
-because nobody is subscribed. The request fields are `type` (required),
+because nobody is subscribed. An entry of either list also carries the
+workflow's `metadata` when the host set any, so the host can act on its own
+labels without a lookup ([Host
+metadata](/guides/embedding/#host-metadata-your-own-labels-on-a-workflow)). The request fields are `type` (required),
 `eventId`, `occurredAt` and `payload`. The full contract is
 [Host events](/reference/api/host-events/).
 
