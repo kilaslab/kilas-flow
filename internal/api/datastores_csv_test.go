@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/api"
+	"github.com/kilaslab/kilas-flow/internal/datastore"
 )
 
 // csvImportReport mirrors the transfer report for response decoding.
@@ -480,5 +481,38 @@ func TestImportThatClashesPartWayWritesNothing(t *testing.T) {
 	}
 	if count := rowCount(t, handler, created.ID); count != 1 {
 		t.Fatalf("rows after the refused import = %d, want only the 1 held before it", count)
+	}
+}
+
+// A keyed import is one transaction too: when the row ceiling refuses a row
+// part way, the updates and inserts above it are rolled back.
+func TestKeyedImportRefusedPartWayWritesNothing(t *testing.T) {
+	handler, engine := newDatastoreAPI(t, "tenant-a")
+	if err := engine.SetLimits(datastore.Limits{
+		MaxDatastoresPerTenant: 10,
+		MaxColumnsPerDatastore: 10,
+		MaxRowsPerDatastore:    2,
+		MaxValueBytes:          1 << 20,
+	}); err != nil {
+		t.Fatalf("SetLimits: %v", err)
+	}
+	created := createDatastore(t, handler, "Contacts")
+	requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/columns",
+		map[string]any{"name": "externalId", "type": "string", "unique": true}, http.StatusOK)
+	requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/columns",
+		map[string]any{"name": "name", "type": "string"}, http.StatusOK)
+	if status, report, body := importCSVKeyed(t, handler, created.ID, "externalId", "externalId,name\nc-1,Ada\n"); status != http.StatusOK || report.Inserted != 1 {
+		t.Fatalf("seed = %d %+v %s, want 1 inserted", status, report, body)
+	}
+
+	status, _, body := importCSVKeyed(t, handler, created.ID, "externalId", "externalId,name\nc-1,Ada Changed\nc-2,Bo\nc-3,Cy\n")
+	if status != http.StatusUnprocessableEntity || !strings.Contains(body, "file line 4") || !strings.Contains(body, "no rows were imported") {
+		t.Fatalf("keyed import past the ceiling = %d %s, want 422 naming file line 4 and that nothing was imported", status, body)
+	}
+	listed := requestJSON[struct {
+		Items []map[string]any `json:"items"`
+	}](t, handler, http.MethodGet, "/api/v1/datastores/"+created.ID+"/rows?limit=100", nil, http.StatusOK)
+	if len(listed.Items) != 1 || listed.Items[0]["name"] != "Ada" {
+		t.Fatalf("rows after the refused import = %+v, want only c-1 still named Ada", listed.Items)
 	}
 }

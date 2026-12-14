@@ -125,3 +125,76 @@ func TestInsertAllNamesTheRowWithABadValue(t *testing.T) {
 		t.Errorf("InsertAll(nil) = %d, %v, want 0 and no error", written, err)
 	}
 }
+
+// UpsertAllOnUnique counts inserts and updates, and a batch that crosses the
+// row ceiling part way rolls back the rows it had already written, updates
+// included.
+func TestUpsertAllOnUniqueIsAllOrNothing(t *testing.T) {
+	for _, drv := range testDrivers() {
+		t.Run(drv.name, func(t *testing.T) {
+			_, eng := drv.open(t, "")
+			ctx := context.Background()
+			if err := eng.SetLimits(Limits{
+				MaxDatastoresPerTenant: 10,
+				MaxColumnsPerDatastore: 10,
+				MaxRowsPerDatastore:    3,
+				MaxValueBytes:          1 << 20,
+			}); err != nil {
+				t.Fatalf("SetLimits: %v", err)
+			}
+			ds, err := eng.Create(ctx, "tenant-1", "contacts", []ColumnInput{
+				{Name: "ref", Type: "string", Unique: true},
+				{Name: "name", Type: "string"},
+			})
+			if err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+			count, err := eng.UpsertAllOnUnique(ctx, "tenant-1", ds.ID, "ref", []map[string]any{
+				{"ref": "c-1", "name": "Ada"},
+				{"ref": "c-2", "name": "Bo"},
+			})
+			if err != nil || count.Inserted != 2 || count.Updated != 0 {
+				t.Fatalf("first batch = %+v, %v, want 2 inserted", count, err)
+			}
+
+			// c-1 updates, c-3 inserts (the third row), c-4 would be the fourth.
+			_, err = eng.UpsertAllOnUnique(ctx, "tenant-1", ds.ID, "ref", []map[string]any{
+				{"ref": "c-1", "name": "Ada Changed"},
+				{"ref": "c-3", "name": "Cy"},
+				{"ref": "c-4", "name": "Di"},
+			})
+			var rowErr *BatchRowError
+			if !errors.As(err, &rowErr) || rowErr.Index != 2 || !strings.Contains(err.Error(), "maximum 3") {
+				t.Fatalf("batch past the ceiling = %v, want a BatchRowError at index 2 naming the limit", err)
+			}
+			page, err := eng.List(ctx, "tenant-1", ds.ID, RowQuery{ReturnAll: true})
+			if err != nil {
+				t.Fatalf("List: %v", err)
+			}
+			if len(page.Rows) != 2 {
+				t.Fatalf("rows after the refused batch = %d, want the 2 held before it", len(page.Rows))
+			}
+			for _, row := range page.Rows {
+				if row["ref"] == "c-1" && row["name"] != "Ada" {
+					t.Errorf("c-1 name = %v, want the update rolled back to Ada", row["name"])
+				}
+			}
+
+			count, err = eng.UpsertAllOnUnique(ctx, "tenant-1", ds.ID, "ref", []map[string]any{
+				{"ref": "c-1", "name": "Ada Changed"},
+				{"ref": "c-3", "name": "Cy"},
+			})
+			if err != nil || count.Inserted != 1 || count.Updated != 1 {
+				t.Fatalf("batch within the ceiling = %+v, %v, want 1 inserted and 1 updated", count, err)
+			}
+
+			if _, err := eng.UpsertAllOnUnique(ctx, "tenant-1", ds.ID, "name", []map[string]any{{"name": "x"}}); err == nil {
+				t.Error("UpsertAllOnUnique on a column that is not unique succeeded, want a refusal")
+			}
+			_, err = eng.UpsertAllOnUnique(ctx, "tenant-1", ds.ID, "ref", []map[string]any{{"name": "no key"}})
+			if !errors.As(err, &rowErr) || rowErr.Index != 0 {
+				t.Errorf("row without a key = %v, want a BatchRowError at index 0", err)
+			}
+		})
+	}
+}

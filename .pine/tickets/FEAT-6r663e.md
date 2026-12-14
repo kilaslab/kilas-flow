@@ -43,7 +43,7 @@ Partly done. A synchronous CSV import exists at `POST /datastores/{id}/rows/impo
 
 ## Progress 2026-12-14 (atomic plain import)
 
-- A plain import now writes through `Engine.InsertAll`: one transaction, the row ceiling checked for the whole batch first, a refused row rolls back the rest and the 422 names its file line. Keyed (`upsertOn`) imports still upsert row by row; making those atomic needs a transactional variant of the unique-column upsert path.
+- A plain import now writes through `Engine.InsertAll`: one transaction, the row ceiling checked for the whole batch first, a refused row rolls back the rest and the 422 names its file line. Keyed (`upsertOn`) imports go through `Engine.UpsertAllOnUnique`: the same one-statement upsert per row, all inside one transaction.
 
 # Related Files
 
