@@ -169,6 +169,43 @@ notifications go to (`url`) and which events it hears (`events`, by default
 `execution.failed` only). The events, the signature and the delivery log are in
 [Notifications](/operate/notifications/).
 
+The `limits` section holds the tenant's plan quotas. The deployment has no
+quota of its own, so an absent field, or `0`, is no limit:
+
+| Field | Bounds | What it limits |
+| --- | --- | --- |
+| `maxActiveWorkflows` | 0 to 100,000 | How many of the tenant's workflows may be active at once |
+| `maxConcurrentExecutions` | 0 to 10,000 | How many of the tenant's executions the workers run at once, across every worker process |
+
+```bash
+curl -X PATCH "$KILASFLOW_URL/api/v1/tenants/acme" \
+  -H "Authorization: Bearer $OPERATOR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"settings":{"limits":{"maxActiveWorkflows":25,"maxConcurrentExecutions":4}}}'
+```
+
+An activation, or a publish of a named revision, that would take the tenant
+past `maxActiveWorkflows` is refused with `409` and the problem code
+`active_workflow_limit_reached`, its `value` carrying `limit` and `active`.
+Only the tenant's workflows that are active now count; republishing an active
+workflow and deactivating one are never refused. Lowering the limit below the
+current count deactivates nothing: it refuses the next activation until enough
+workflows have been deactivated.
+
+`maxConcurrentExecutions` refuses nothing. A run past it is accepted, stays
+`queued` (never failed), and is claimed as soon as one of the tenant's running
+executions finishes; meanwhile the workers take other tenants' runs, even
+newer ones, so one tenant at its quota cannot occupy the shared worker pool. A
+sub-workflow that runs inline in its parent shares its parent's slot. Raising
+or removing the limit lets the queued runs through at the next claim.
+
+Both limits are read from the stored section inside the transaction that
+enforces them, not through the 5-second settings cache, so a change applies on
+every process as soon as the `PATCH` answers. The section is the operator's:
+the only way to write it is `PATCH /tenants/{id}` with the operator credential,
+so a tenant's own key, a signed-in account or an embed session cannot raise
+its own quota.
+
 A patch with any problem writes nothing. The answer is a problem document with
 one entry in `errors[]` per problem, its `location` naming the key
 (`body.settings.rateLimit.runPerMinute`) and its `value.code` one of:

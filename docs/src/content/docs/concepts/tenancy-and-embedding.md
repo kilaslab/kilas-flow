@@ -361,10 +361,24 @@ and embed sessions supply real tenant identifiers.
 id, a name, timestamps and the tenant's settings, and `users` and `api_keys`
 reference it with an `ON DELETE RESTRICT` foreign key so an identity cannot
 outlive its tenant. The settings are changed live by the operator with
-`PATCH /api/v1/tenants/{id}`; today they hold two sections, `rateLimit`, a
-tenant's own per-minute allowances, and `nodes`, the built-in node types the
-tenant may or may not use. See
+`PATCH /api/v1/tenants/{id}`; today they hold four sections: `rateLimit`, a
+tenant's own per-minute allowances; `nodes`, the built-in node types the
+tenant may or may not use; `notifications`, where its signed events go; and
+`limits`, its plan quotas. See
 [Tenant settings](/operate/tenants/#tenant-settings).
+
+**Quotas cover active workflows and concurrent executions, nothing else yet.**
+`limits.maxActiveWorkflows` refuses an activation past it with
+`active_workflow_limit_reached`, and `limits.maxConcurrentExecutions` keeps a
+tenant's runs past it queued, so one tenant at its quota cannot occupy the
+shared worker pool (`execution.max_concurrent` per process) and starve the
+rest. Both are enforced in the database transaction that would exceed them, so
+they hold across every worker process. There is no per-tenant quota on
+datastores or their rows (`datastore.*` limits are deployment-wide), and no
+per-tenant metrics; webhook, run and event throughput is the separate
+`rateLimit` section. Below its quota a tenant's runs are still claimed oldest
+first across all tenants: the quota bounds a tenant's share, it does not
+divide the pool evenly between tenants.
 
 ### Tenant settings versus deployment configuration
 
