@@ -38,7 +38,8 @@ Valid; ref datastores.md:237 accurate. `ORDER BY id` hard-coded at internal/data
 - `sort` is done in the engine (internal/datastore/sort.go), `GET /datastores/{id}/rows`, the SDK and the data table page. Up to five keys, id as the final tiebreaker, NULL smallest on both drivers (PostgreSQL spells NULLS FIRST/LAST). Dates on SQLite order through strftime because the stored text varies by writer.
 - Cursor v2 (`row-v2`) carries the sorted values and the sort signature; a cursor replayed under another sort is a 400. Unsorted listings keep the v1 cursor.
 - Found on the way: the repeated filter triples were read comma-separated (huma's default), so a second triple was silently dropped. The query parameters are now `explode`.
-- Still open: nested AND/OR groups (needs a POST query endpoint or a JSON param), `select`, `offset`/`count`, and the Data table node plus the datastore tool (nodes/datastore.go, nodes/ai.go).
+- The Data table node (Get → Order By) and the AI datastore tool (`sort`, columns from the table's schema) pass the same keys to the engine.
+- Still open: nested AND/OR groups (needs a POST query endpoint or a JSON param), `select`, `offset`/`count`.
 
 # Related Files
 
