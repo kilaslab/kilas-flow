@@ -330,7 +330,7 @@ func columnsIn(tx *gorm.DB, id string) ([]ColumnDef, error) {
 	}
 	cols := make([]ColumnDef, 0, len(stored))
 	for _, col := range stored {
-		cols = append(cols, ColumnDef{Name: col.Name, Type: ColumnType(col.Type), Position: col.Position})
+		cols = append(cols, ColumnDef{Name: col.Name, Type: ColumnType(col.Type), Position: col.Position, Unique: col.Unique})
 	}
 	return cols, nil
 }

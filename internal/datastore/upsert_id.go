@@ -116,11 +116,11 @@ func (e *Engine) UpsertByID(ctx context.Context, tenantID, dsID string, id int64
 	e.emit(statement)
 	sqlRows, err := e.db.WithContext(ctx).Raw(statement, args...).Rows()
 	if err != nil {
-		return nil, fmt.Errorf("datastore: upsert row by id: %w", err)
+		return nil, e.uniqueViolation(fmt.Errorf("datastore: upsert row by id: %w", err), dsID, table, cols)
 	}
 	rows, err := scanRows(sqlRows, cols)
 	if err != nil {
-		return nil, err
+		return nil, e.uniqueViolation(err, dsID, table, cols)
 	}
 	if len(rows) == 0 {
 		// The single statement's own row-limit gate refused: the id is

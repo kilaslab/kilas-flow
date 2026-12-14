@@ -105,8 +105,8 @@ func testDrivers() []testDriver {
 				// By name, never by number. The datastore_columns table
 				// is created by one migration and gains its tenant
 				// column in another, and the datastores table gains its
-				// unique name index in a third, so all three have to be
-				// re-armed — and a numeric test would re-arm whichever
+				// unique name index in a third and is_unique in a fourth,
+				// so all four have to be re-armed — and a numeric test would re-arm whichever
 				// migration happened to hold that number after a
 				// renumber, leaving a datastore_columns without tenant_id
 				// under an applied tenant migration.
@@ -116,7 +116,7 @@ func testDrivers() []testDriver {
 					}
 				}
 				if db.Migrator().HasTable("schema_migrations") {
-					if err := db.Exec(`DELETE FROM "schema_migrations" WHERE name IN ('datastores', 'datastore_columns_tenant', 'datastore_unique_names')`).Error; err != nil {
+					if err := db.Exec(`DELETE FROM "schema_migrations" WHERE name IN ('datastores', 'datastore_columns_tenant', 'datastore_unique_names', 'datastore_unique_columns')`).Error; err != nil {
 						t.Fatalf("re-arm the datastore migrations: %v", err)
 					}
 				}

@@ -43,6 +43,9 @@ type ColumnDef struct {
 	Name     string
 	Type     ColumnType
 	Position int
+	// Unique means the table holds each non-null value of the column at most
+	// once, enforced by a unique index (PhysicalIndexName at Position).
+	Unique bool
 }
 
 // columnNamePattern is the whole rule for user column names: start with a
@@ -121,8 +124,9 @@ func errNameRequired() error {
 // carry the "datetime" UI label, which normalisation maps to the "date"
 // wire value before anything is stored or composed.
 type ColumnInput struct {
-	Name string
-	Type string
+	Name   string
+	Type   string
+	Unique bool
 }
 
 // normalizeColumns validates a definition and stamps catalogue positions in
@@ -151,7 +155,10 @@ func normalizeColumns(in []ColumnInput) ([]ColumnDef, error) {
 		if err != nil {
 			return nil, fielderr.At(err, fmt.Sprintf("columns[%d].type", i))
 		}
-		cols = append(cols, ColumnDef{Name: col.Name, Type: typ, Position: i})
+		if col.Unique && typ == ColumnBoolean {
+			return nil, fielderr.New(fmt.Sprintf("columns[%d].unique", i), "A boolean column cannot be unique: it holds only two values. Use a string or number column as the key.")
+		}
+		cols = append(cols, ColumnDef{Name: col.Name, Type: typ, Position: i, Unique: col.Unique})
 	}
 	return cols, nil
 }
