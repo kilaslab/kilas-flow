@@ -242,7 +242,9 @@ func newVM(limits Limits) (*vm, error) {
 	if v.jsonParse, err = callable(jsonObject.Get("parse")); err != nil {
 		return nil, err
 	}
-	enableNodeGlobals(rt)
+	if err := enableNodeGlobals(rt); err != nil {
+		return nil, fmt.Errorf("installing the Node globals: %w", err)
+	}
 	helpers, err := rt.RunProgram(kit.compiled)
 	if err != nil {
 		return nil, fmt.Errorf("installing the runtime helpers: %w", err)

@@ -1,6 +1,7 @@
 package jsrun
 
 import (
+	"fmt"
 	"sync"
 
 	"github.com/dop251/goja"
@@ -26,9 +27,17 @@ var nodeRegistry = sync.OnceValue(func() *require.Registry {
 	}))
 })
 
-func enableNodeGlobals(rt *goja.Runtime) {
+// enableNodeGlobals installs Buffer and URL, then removes the require they
+// were installed through. A require that could not be removed is an error
+// rather than something to carry on past: it is the disk-reading loader's
+// door, and a runtime that kept it would hand it to every script that runs
+// here.
+func enableNodeGlobals(rt *goja.Runtime) error {
 	nodeRegistry().Enable(rt)
 	buffer.Enable(rt)
 	url.Enable(rt)
-	rt.GlobalObject().Delete("require")
+	if err := rt.GlobalObject().Delete("require"); err != nil {
+		return fmt.Errorf("removing goja_nodejs's require: %w", err)
+	}
+	return nil
 }
