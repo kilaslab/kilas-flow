@@ -23,6 +23,47 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Usage metering for hosts. Every execution is metered once, when it ends,
+  into a ledger that survives execution retention. `GET /api/v1/usage` (tenant
+  key) and `GET /api/v1/tenants/{id}/usage` (operator key) return executions by
+  trigger and status, node runs, duration, and LLM calls and tokens per model,
+  by `day`, `month` or `total` over at most 400 days. The SDK has `getUsage`
+  and `getTenantUsage`. Migration `000039` adds the tables.
+- Run history in the embed. `/embed/{workflowId}?execution={id}` shows a
+  read-only trace of a past run, and `/embed/{workflowId}/executions` lists the
+  workflow's runs with status and trigger filters. The SDK has
+  `mountExecutions` and `MountOptions.executionId`; the embed protocol stays at
+  v2.
+- Host metadata on workflows. A workflow carries an optional map of string keys
+  and values that only the tenant key or the dashboard may write
+  (`POST /workflows`, `PUT /workflows/{id}/metadata`).
+  `GET /workflows?metadata=key=value&metadata=key` filters on it, and `/events`
+  fan-out returns it. Migration `000040` adds the table.
+- Per-tenant limits. The operator sets `limits.maxActiveWorkflows`,
+  `limits.maxConcurrentExecutions`, `limits.maxDatastores` and
+  `limits.maxRowsPerDatastore` through `PATCH /tenants/{id}`. Activation past
+  the first answers `409 active_workflow_limit_reached`; runs past the second
+  stay queued until a slot frees; the data table limits replace the
+  deployment-wide bounds for that tenant.
+- Test runs. A run can be marked as a test from the editor (the flask toggle
+  beside Execute), the API (`"test": true`) or the SDK. Node pack requests carry
+  `X-KilasFlow-Execution-Id`, `X-KilasFlow-Execution-Mode` and
+  `X-KilasFlow-Execution-Test`, so a host API can keep a trial run from reaching
+  a real customer. The mark is `$execution.test` in expressions and follows
+  retries, sub-workflows and resumes. Migration `000041` adds the column.
+- Two metrics per tenant: `kilasflow_tenant_executions_queued` and
+  `kilasflow_tenant_executions_in_progress`, following the tenant label mode.
+- Debug in editor. A finished run's page opens the workflow with every node's
+  output from that run pinned, so Execute replays the run's data without
+  calling anything upstream again. Binary, oversized, redacted and data table
+  outputs are skipped and named.
+- Execute on a workflow that starts at a webhook asks for a sample request as
+  JSON (prefilled with the last one used in this browser) and runs with it as
+  the trigger's input, instead of running with an empty item.
+- The embedded editor shows live run state: nodes light up as they start and
+  finish, as on the dashboard.
+- The narrow node dialog (under 1024 px) has the Last run section, with the
+  same run selector and payloads as the side rail.
 - Data table rows can be sorted. `GET /datastores/{id}/rows` takes `sort`
   (`column`, `column:asc` or `column:desc`, repeated, at most five keys), with
   id as the final tiebreaker and NULL first ascending, last descending, the
@@ -32,12 +73,38 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   a column header in the data table page now sorts the whole table, not only
   the rows already loaded.
 
+### Changed
+
+- Fair claiming across tenants. A free worker takes the oldest queued run of
+  the tenant with the fewest runs in progress, so one tenant's burst no longer
+  holds every worker while others wait.
+- The web editor builds on SvelteKit 3.1, TypeScript 6 and Vitest 5.
+
 ### Fixed
 
 - Repeated filter triples on `GET /datastores/{id}/rows` all apply. The
   server read `columnName`, `condition` and `value` as comma-separated, so a
   second repeat was silently dropped and a filter value holding a comma was
   split in two.
+- A Loop's run badge counts its items once, not once per port. Filter, Remove
+  Duplicates, routers and nodes that received nothing no longer warn when they
+  put out no items, and the Last run selector agrees with the badge. After an
+  edit, the badges of the edited nodes and everything downstream fade and say
+  they are from before the edit.
+- The web client sends one `metadata=` parameter per pair when filtering
+  workflows; two pairs were sent as one.
+- An output parser whose schema cannot be read now fails with that reason,
+  not "jsonSchema is required", and a script runtime that cannot remove the
+  disk-reading `require` refuses to start.
+- `?trigger=hostEvent` on the execution list was refused with 422; it filters
+  now.
+
+### Security
+
+- Go dependencies updated (golang.org/x/crypto, x/net and other modules),
+  and CI fails on any reachable Go vulnerability (govulncheck).
+- Vulnerable transitive JavaScript dependencies in the web editor, SDK and docs
+  were patched; `pnpm audit` reports none.
 
 ## [0.1.0] - 2026-12-07
 
