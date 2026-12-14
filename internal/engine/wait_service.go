@@ -784,18 +784,6 @@ func refuseSuspendInChild(target string, suspended *SuspendError) error {
 	return fmt.Errorf("sub-workflow %q cannot wait: node %q asked to suspend inside a called workflow; move the wait into the calling workflow", target, node)
 }
 
-// expressionExecution exposes the service's execution links to the expression
-// engine. The runner fills NodeOutputs/NodeItems as the graph progresses;
-// these three never change mid-run.
-func expressionExecution(record execution.Record, resume resumeURLs) expression.ExecutionContext {
-	return expression.ExecutionContext{
-		ID:          record.ID,
-		Mode:        string(record.Trigger),
-		ResumeURL:   resume.resumeURL,
-		ApprovalURL: resume.approvalURL,
-	}
-}
-
 // ResumeLinks is what the read surface shows about how a waiting execution
 // continues.
 type ResumeLinks struct {

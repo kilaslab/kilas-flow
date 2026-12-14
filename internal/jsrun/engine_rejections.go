@@ -23,37 +23,29 @@ import (
 // throws is uncaught in the same way.
 //
 // Every promise the code can reach counts, a host call's included: the code
-// was handed it, so handling it is the code's job, as in Node. Only a promise
-// the runtime makes and consumes itself is never counted: the one the code's
-// body returns, which await reads, and any promise marked with ownPromise.
+// was handed it, so handling it is the code's job, as in Node. Only the
+// promise the code's body returns, which the runtime reads itself through
+// await, is taken out of the count, by consumed.
 type rejections struct {
 	next int64
 	// unhandled holds each rejected promise with no handler, with the order
 	// it was rejected in.
 	unhandled map[*goja.Promise]int64
-	// own holds the promises the runtime consumes itself.
-	own map[*goja.Promise]bool
 }
 
 // trackRejections installs the tracker. It runs on the VM's goroutine, inside
 // whichever entry rejects or handles the promise.
 func (v *vm) trackRejections() {
-	v.rejected = rejections{unhandled: map[*goja.Promise]int64{}, own: map[*goja.Promise]bool{}}
+	v.rejected = rejections{unhandled: map[*goja.Promise]int64{}}
 	v.rt.SetPromiseRejectionTracker(func(promise *goja.Promise, operation goja.PromiseRejectionOperation) {
-		switch {
-		case operation == goja.PromiseRejectionHandle:
+		if operation == goja.PromiseRejectionHandle {
 			delete(v.rejected.unhandled, promise)
-		case !v.rejected.own[promise]:
-			v.rejected.next++
-			v.rejected.unhandled[promise] = v.rejected.next
+			return
 		}
+		v.rejected.next++
+		v.rejected.unhandled[promise] = v.rejected.next
 	})
 }
-
-// ownPromise marks a promise the runtime makes and consumes itself, which
-// the code never receives, so its rejection is never the code's. It must be
-// called before the promise can be rejected.
-func (v *vm) ownPromise(promise *goja.Promise) { v.rejected.own[promise] = true }
 
 // consumed takes a settled promise out of the count, because the runner has
 // read it.

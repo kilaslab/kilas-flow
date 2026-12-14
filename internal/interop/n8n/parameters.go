@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -529,23 +528,6 @@ func setOptionsToN8N(parameters map[string]any) map[string]any {
 }
 
 // --- IF ---------------------------------------------------------------------
-
-// n8n operator names differ from KilasFlow's, and its v2 conditions carry a
-// richer operator object. Only the four KilasFlow supports are mapped.
-var ifOperators = map[string]string{
-	"equals":     "equals",
-	"equal":      "equals",
-	"notEquals":  "notEquals",
-	"notEqual":   "notEquals",
-	"exists":     "exists",
-	"notExists":  "notExists",
-	"isNotEmpty": "exists",
-	"isEmpty":    "notExists",
-	"is":         "equals",
-}
-
-// leftValuePattern pulls a field path out of n8n's `={{ $json.field }}` form.
-var leftValuePattern = regexp.MustCompile(`\{\{\s*\$json\.([A-Za-z0-9_.]+)\s*\}\}`)
 
 // filterToKilas translates n8n's filter parameter into the shared shape.
 //

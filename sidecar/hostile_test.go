@@ -13,17 +13,6 @@ import (
 	"github.com/kilaslab/kilas-flow/sidecar/sidecartest"
 )
 
-// hostileCase is one real-Node failure: the fixture, the limits that must
-// catch it, and the diagnostic the operator must see.
-type hostileCase struct {
-	name    string
-	fixture string
-	heapMB  int
-	rssMB   int
-	code    string
-	detail  string
-}
-
 // newHostilePool wraps the real spawn so the test can see how many processes
 // were started and reach the last child's pid, and gives each case a wall
 // clock long enough that the failure under test is the one that fires.

@@ -68,10 +68,6 @@ var reservedColumns = map[string]string{
 	"dryrunstate": "dryRunState",
 }
 
-// systemColumns are the columns every physical table carries beyond the
-// user's own. They are exactly the set the reservation above protects.
-var systemColumns = []string{"id", "createdAt", "updatedAt"}
-
 // normalizeColumnType maps the accepted spellings to the wire value, so the
 // catalogue stores "date" even when the caller wrote the UI label.
 func normalizeColumnType(raw string) (ColumnType, error) {

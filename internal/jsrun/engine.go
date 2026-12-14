@@ -318,16 +318,6 @@ func (v *vm) close() {
 	v.stopTimers()
 }
 
-// load runs a trusted program: a library or KilasFlow's own setup.
-func (v *vm) load(p *program) error {
-	return guard(func() error {
-		if _, err := v.rt.RunProgram(p.compiled); err != nil {
-			return v.fail(err)
-		}
-		return nil
-	})
-}
-
 // body runs the wrapper program, which only evaluates a function expression,
 // and returns the function that runs the user's code.
 func (v *vm) body(prepared *prepared) (function value, err error) {

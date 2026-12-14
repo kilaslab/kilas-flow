@@ -3,7 +3,6 @@ package jsrun
 import (
 	"fmt"
 	"math"
-	"sort"
 )
 
 // native is a Go function the runtime's own modules call: a hash, a cipher, a
@@ -45,16 +44,6 @@ func registerNative(name string, fn native) {
 		panic("jsrun: native " + name + " registered twice")
 	}
 	natives[name] = fn
-}
-
-// nativeNames lists the registered natives, for tests.
-func nativeNames() []string {
-	names := make([]string, 0, len(natives))
-	for name := range natives {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
 }
 
 func argument(args []any, index int) any {
