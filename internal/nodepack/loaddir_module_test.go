@@ -176,3 +176,32 @@ func TestLoadDirReportsThePackRuntimesRefusal(t *testing.T) {
 		t.Errorf("LoadDir() error = %v, want the pack named", err)
 	}
 }
+
+// A negative bound is refused rather than quietly taking the default: a
+// manifest that says -1 host calls means something, and it is not "the
+// shipped budget". The unsigned page count is refused by the decoder, the
+// signed bounds by validation.
+func TestLoadDirRefusesNegativeModuleLimits(t *testing.T) {
+	for name, test := range map[string]struct{ limit, want string }{
+		"timeout":      {"timeoutSeconds", "limits cannot be negative"},
+		"memory pages": {"memoryPages", "memoryPages of type uint32"},
+		"output bytes": {"maxOutputBytes", "limits cannot be negative"},
+		"host calls":   {"maxHostCalls", "limits cannot be negative"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			moduleManifest(t, dir, "module", []byte("\x00asm\x01\x00\x00\x00"), func(manifest map[string]any) {
+				manifest["module"].(map[string]any)["limits"] = map[string]any{test.limit: -1}
+			})
+			modules := &recordingModules{}
+			deps, _ := moduleDeps(modules)
+			err := nodepack.LoadDir(deps, dir)
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Errorf("LoadDir() error = %v, want a negative %s refused with %q", err, test.limit, test.want)
+			}
+			if len(modules.specs) != 0 {
+				t.Errorf("a module with a negative %s reached the pack runtime", test.limit)
+			}
+		})
+	}
+}
