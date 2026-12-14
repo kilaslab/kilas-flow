@@ -17,7 +17,7 @@ Left over from FEAT-ktasef and FEAT-4bvcrb (merged 2026-12-02). Each item was a 
 - [x] "No output data" is not raised as a warning on nodes where zero items is a normal result (Filter, IF branches); decide the rule and test it
 - [x] The run selector does not count a loop body's pruned bookkeeping row ("Run 3 of 4" beside "3 runs")
 - [x] The "Last run" input/output section is reachable under 1024 px (the properties dialog has none)
-- [ ] The embedded editor shows live run state (it polls today and shows only the finished run)
+- [x] The embedded editor shows live run state (it polls today and shows only the finished run)
 - [x] The canvas marks the last run's badges as stale once the graph is edited, or clears them
 - [ ] Linux visual baselines for the run-state fixture are committed so CI compares screenshots
 
@@ -28,5 +28,10 @@ Left over from FEAT-ktasef and FEAT-4bvcrb (merged 2026-12-02). Each item was a 
 - No-output rule: the warning is not raised for a node that received no items, for Filter and Remove Duplicates (selecting nodes), or for a node with more than one main output (IF, Switch, Loop). A run with no recorded input keeps the warning. Tested in execution.test.ts.
 - Run selector: `selectableNodeRuns` drops the pruned `skipped` row when the node ran, in both the editor's Last run section and the execution page.
 - Stale badges: `staleRunNodes` (web/src/lib/workflow-editor/stale-run.ts) marks nodes whose type, parameters, settings, credentials, disabled flag, pin or incoming wires changed since the run, plus everything downstream. Their badges, captions and outgoing wire counts fade and the badge's name says "from before your last edit". Moving or renaming a node does not count; undoing an edit clears the mark.
-- Still open: the Last run section under 1024 px, live run state in the embedded editor, Linux visual baselines.
+- Still open: Linux visual baselines.
+
+2026-12-14 (six of seven):
+- Live run state in the embed (#103): the embedded editor reads the run's event stream with its embed headers through a fetch-based SSE reader (web/src/lib/api/sse.ts), since EventSource cannot send headers; the poll stays the source of truth and the stream only makes the badges move while the run is in flight. The smoke e2e asserts the stream request carries the embed header and answers 200.
+- Last run under 1024 px (#105): the narrow properties dialog renders the same Last run section, compact. node-states.spec.ts checks it at 900 px.
+- Linux visual baselines need a browser to render them; they were not generated in this pass.
 

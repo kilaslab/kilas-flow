@@ -1188,18 +1188,30 @@ ship". Priority order from here, each item a ticket:
 1. **Host operations (EPIC-7c3ry9).** What a SaaS needs to run it for many
    customers and charge for it. Landed 2026-12-14: usage metering per tenant
    (FEAT-8zgwp6), host metadata on workflows (FEAT-7t0xks AC1), per-tenant
-   quotas for active workflows, concurrent runs, data tables and rows
-   (FEAT-rdfjh1, fair-share claiming below the caps still open), execution
-   history inside the embed (FEAT-t58m89). Next: workspace sessions
-   (FEAT-7t0xks AC2), host-event fan-out and pack credentials (the P0
-   children), React/Vue wrappers (FEAT-ayb99h).
+   quotas for active workflows, concurrent runs, data tables and rows, with
+   fair-share claiming below the caps and per-tenant load gauges
+   (FEAT-rdfjh1), execution history inside the embed (FEAT-t58m89), test runs
+   and the dry-run contract (FEAT-mh4e8g), live run state in the embedded
+   editor (FEAT-p1k6ve), multi-key sort for data table rows (FEAT-5g42rz,
+   first slice). Next: workspace sessions (FEAT-7t0xks AC2), execution saving
+   rules (FEAT-5xp08w), the rest of data table querying and column types
+   (FEAT-5g42rz, FEAT-z90r5a, then bulk import FEAT-6r663e), host-event
+   fan-out and pack credentials (the P0 children), React/Vue wrappers
+   (FEAT-ayb99h, new packages: the owner's call).
 2. **Stability, always.** A host only embeds what does not break under it.
    golangci-lint gates every merge (116 findings fixed, real bugs among
-   them), main CI is green, dependencies are swept weekly (FEAT-andsdv,
-   FEAT-kfnt0e), the showcase captures the product on every UI change.
-3. **n8n fidelity (EPIC-m42s3g).** Import and node parity stay the reason
+   them), govulncheck gates reachable Go vulnerabilities (six fixed by the
+   go1.27.5 toolchain), `pnpm audit` is clean in every package, main CI is
+   green, flaky tool installs retry, dependencies are swept weekly
+   (FEAT-andsdv done, FEAT-kfnt0e), the showcase captures the product on every
+   UI change. Open: Linux visual baselines for the run-state fixture.
+3. **Editor quality.** What a host's users touch: Debug in editor
+   (FEAT-ry8scj), sample input for webhook triggers (FEAT-bfrkyk), run counts
+   a user can trust and stale badges after an edit (FEAT-p1k6ve) landed
+   2026-12-14.
+4. **n8n fidelity (EPIC-m42s3g).** Import and node parity stay the reason
    users try it; continue p1-p5 as written above.
-4. **Distribution (FEAT-s9hn2f).** v0.1.0 is out; v0.2 would put the host
+5. **Distribution (FEAT-s9hn2f).** v0.1.0 is out; v0.2 would put the host
    operations above in an installable version. Tagging is the owner's call.
 
 Rules that keep this direction: every feature is written for any host
