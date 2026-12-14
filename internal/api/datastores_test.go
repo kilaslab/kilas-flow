@@ -380,6 +380,67 @@ func TestRowListingRepeatedTriplesAllApply(t *testing.T) {
 	}
 }
 
+// select trims each row to the named columns plus the system three, and the
+// count endpoint answers with the same filter parameters as the listing.
+func TestRowListingSelectAndCount(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	created := createDatastore(t, handler, "Leads")
+	for _, column := range [][2]string{{"company", "string"}, {"score", "number"}, {"notes", "string"}} {
+		requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/columns",
+			map[string]any{"name": column[0], "type": column[1]}, http.StatusOK)
+	}
+	for _, row := range []map[string]any{
+		{"company": "Kopi Senja", "score": 65, "notes": "call back"},
+		{"company": "Toko Makmur", "score": 87, "notes": "hot"},
+		{"company": "Bengkel Jaya", "score": 23, "notes": ""},
+	} {
+		requestJSON[rowResource](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/rows",
+			map[string]any{"values": row}, http.StatusCreated)
+	}
+	base := "/api/v1/datastores/" + created.ID + "/rows"
+	listed := requestJSON[struct {
+		Items []rowResource `json:"items"`
+	}](t, handler, http.MethodGet, base+"?select=company&select=score&sort=score:desc", nil, http.StatusOK)
+	if len(listed.Items) != 3 || listed.Items[0]["company"] != "Toko Makmur" {
+		t.Fatalf("selected listing = %+v, want three rows led by Toko Makmur", listed.Items)
+	}
+	for _, item := range listed.Items {
+		if _, has := item["notes"]; has {
+			t.Fatalf("row %v kept notes outside the selection", item["id"])
+		}
+		for _, system := range []string{"id", "createdAt", "updatedAt"} {
+			if _, has := item[system]; !has {
+				t.Fatalf("row %v lost %s", item["id"], system)
+			}
+		}
+	}
+	recorder := doJSON(t, handler, http.MethodGet, base+"?select=nope", nil)
+	if recorder.Code != http.StatusUnprocessableEntity || !strings.Contains(recorder.Body.String(), "nope") {
+		t.Fatalf("select=nope = %d %s, want 422 naming nope", recorder.Code, recorder.Body)
+	}
+
+	type count struct {
+		Count int64 `json:"count"`
+	}
+	if got := requestJSON[count](t, handler, http.MethodGet, base+"/count", nil, http.StatusOK); got.Count != 3 {
+		t.Fatalf("count = %d, want 3", got.Count)
+	}
+	filtered := requestJSON[count](t, handler, http.MethodGet,
+		base+"/count?match=all&columnName=score&condition=gte&value=60&columnName=notes&condition=neq&value=hot", nil, http.StatusOK)
+	if filtered.Count != 1 {
+		t.Fatalf("filtered count = %d, want 1 (Kopi Senja)", filtered.Count)
+	}
+	recorder = doJSON(t, handler, http.MethodGet, base+"/count?columnName=score&condition=eq", nil)
+	if recorder.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("misaligned triples = %d %s, want 422", recorder.Code, recorder.Body)
+	}
+	// A row id still routes to the single-row read beside the count.
+	recorder = doJSON(t, handler, http.MethodGet, base+"/1", nil)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("GET rows/1 = %d %s, want 200", recorder.Code, recorder.Body)
+	}
+}
+
 func TestRowFilterShapeRoundTrip(t *testing.T) {
 	handler, _ := newDatastoreAPI(t, "tenant-a")
 	created := createDatastore(t, handler, "Metrics")

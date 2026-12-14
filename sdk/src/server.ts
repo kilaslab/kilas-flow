@@ -47,6 +47,8 @@ import type {
 	InsertRowInputBody,
 	ListAPIKeysOutputBody,
 	ListDatastoreRowsParams,
+	CountDatastoreRowsParams,
+	RowCountOutputBody,
 	ListNotificationDeliveriesParams,
 	ListTenantsOutputBody,
 	ListTenantUsersOutputBody,
@@ -1353,7 +1355,7 @@ export class KilasFlowClient {
 		// The generated params mark the repeated triples nullable; the
 		// transport has no encoding for null, so a null triple is sent as
 		// absent rather than as a value.
-		const { limit, cursor, match, columnName, condition, value, sort } = query;
+		const { limit, cursor, match, columnName, condition, value, sort, select } = query;
 		return this.#transport.request('GET', `/datastores/${encodeURIComponent(datastoreId)}/rows`, {
 			query: {
 				limit,
@@ -1363,6 +1365,30 @@ export class KilasFlowClient {
 				...(condition ? { condition } : {}),
 				...(value ? { value } : {}),
 				...(sort ? { sort } : {}),
+				...(select ? { select } : {}),
+			},
+			signal,
+		});
+	}
+
+	/**
+	 * Counts the rows that match the same flat filter triples
+	 * {@link listDatastoreRows} takes; with no filter it counts the whole
+	 * table. Rows written between a count and a listing can make the two
+	 * differ.
+	 */
+	countDatastoreRows(
+		datastoreId: string,
+		query: CountDatastoreRowsParams = {},
+		signal?: AbortSignal
+	): Promise<RowCountOutputBody> {
+		const { match, columnName, condition, value } = query;
+		return this.#transport.request('GET', `/datastores/${encodeURIComponent(datastoreId)}/rows/count`, {
+			query: {
+				match,
+				...(columnName ? { columnName } : {}),
+				...(condition ? { condition } : {}),
+				...(value ? { value } : {}),
 			},
 			signal,
 		});

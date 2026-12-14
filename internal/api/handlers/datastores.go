@@ -158,6 +158,21 @@ type listRowsInput struct {
 	Conditions []string `query:"condition,explode" doc:"Filter operator, repeated"`
 	Values     []string `query:"value,explode" doc:"Filter value as JSON, repeated; unquoted text stays a string"`
 	Sort       []string `query:"sort,explode" doc:"Sort key as column or column:asc or column:desc, repeated or comma-separated, at most 5; id ascending breaks ties. NULL sorts first ascending and last descending. A cursor is valid only with the sort that issued it"`
+	Select     []string `query:"select,explode" doc:"Columns to return, repeated or comma-separated, at most 100; id, createdAt and updatedAt are always returned. Absent returns every column"`
+}
+
+type countRowsInput struct {
+	ID         string   `path:"id" minLength:"1" doc:"Datastore identifier"`
+	Match      string   `query:"match" doc:"Any Condition matches any, All Conditions matches all; default Any Condition"`
+	Columns    []string `query:"columnName,explode" doc:"Filter column, repeated; zipped with condition and value by position"`
+	Conditions []string `query:"condition,explode" doc:"Filter operator, repeated"`
+	Values     []string `query:"value,explode" doc:"Filter value as JSON, repeated; unquoted text stays a string"`
+}
+
+type rowCountOutput struct {
+	Body struct {
+		Count int64 `json:"count" doc:"Rows matching the filter; every row when there is none"`
+	}
 }
 
 type rowListOutput struct {
@@ -294,6 +309,10 @@ func (handler *Datastores) Register(api huma.API) {
 		OperationID: "list-datastore-rows", Method: http.MethodGet, Path: "/datastores/{id}/rows",
 		Summary: "List rows", Description: "Returns one page of rows with the cursor for the next, in id order or in the order the sort keys give with id as the final tiebreaker. Paging is keyset, so rows written while a client pages never shift onto a page already read.", Tags: []string{"Datastore rows"},
 	}, handler.ListRows)
+	huma.Register(api, huma.Operation{
+		OperationID: "count-datastore-rows", Method: http.MethodGet, Path: "/datastores/{id}/rows/count",
+		Summary: "Count rows", Description: "Returns how many rows match the filter, with the same filter parameters list-datastore-rows takes; without a filter it counts the whole table. A count and a listing taken at different moments can differ when rows are written in between.", Tags: []string{"Datastore rows"},
+	}, handler.CountRows)
 	huma.Register(api, huma.Operation{
 		OperationID: "insert-datastore-row", Method: http.MethodPost, Path: "/datastores/{id}/rows", DefaultStatus: http.StatusCreated,
 		Summary: "Insert a row", Description: "Writes one row and reads it back. Send Idempotency-Key to make a retry safe: " + idempotencyKeyDoc, Tags: []string{"Datastore rows"},
@@ -570,6 +589,7 @@ func (handler *Datastores) ListRows(ctx context.Context, input *listRowsInput) (
 	}
 	page, err := handler.store.List(ctx, handler.tenants.Resolve(ctx).ID, input.ID, datastore.RowQuery{
 		Filter: filter, Cursor: input.Cursor, Limit: input.Limit, Sort: sortKeys,
+		Select: datastore.ParseSelect(input.Select),
 	})
 	if err != nil {
 		return nil, handler.problem(ctx, err)
@@ -580,6 +600,28 @@ func (handler *Datastores) ListRows(ctx context.Context, input *listRowsInput) (
 	if out.Body.Items == nil {
 		out.Body.Items = []datastore.Row{}
 	}
+	return out, nil
+}
+
+// CountRows answers how many rows match the filter list-datastore-rows
+// would apply.
+func (handler *Datastores) CountRows(ctx context.Context, input *countRowsInput) (*rowCountOutput, error) {
+	if handler.store == nil {
+		return nil, huma.Error503ServiceUnavailable("datastore storage unavailable")
+	}
+	if err := handler.ownsDatastore(ctx, input.ID); err != nil {
+		return nil, err
+	}
+	filter, err := filterFromQuery(input.Match, input.Columns, input.Conditions, input.Values)
+	if err != nil {
+		return nil, huma.Error422UnprocessableEntity(err.Error())
+	}
+	count, err := handler.store.Count(ctx, handler.tenants.Resolve(ctx).ID, input.ID, filter)
+	if err != nil {
+		return nil, handler.problem(ctx, err)
+	}
+	out := &rowCountOutput{}
+	out.Body.Count = count
 	return out, nil
 }
 
@@ -788,13 +830,18 @@ func refuseEmptyFilter(filter *datastore.Filter) error {
 // The three lists zip by position; ragged lists are a 422 rather than a
 // silent truncation, and the match mode defaults to n8n's Any Condition.
 func queryFilter(input *listRowsInput) (*datastore.Filter, error) {
-	if len(input.Columns) != len(input.Conditions) || len(input.Columns) != len(input.Values) {
+	return filterFromQuery(input.Match, input.Columns, input.Conditions, input.Values)
+}
+
+// filterFromQuery zips the repeated filter triples of a row listing or a
+// row count into one filter.
+func filterFromQuery(match string, columns, conditions, values []string) (*datastore.Filter, error) {
+	if len(columns) != len(conditions) || len(columns) != len(values) {
 		return nil, errors.New("filter triples must line up: columnName, condition and value repeat together")
 	}
-	if len(input.Columns) == 0 {
+	if len(columns) == 0 {
 		return nil, nil
 	}
-	match := input.Match
 	if match == "" {
 		match = "any"
 	}
@@ -803,11 +850,11 @@ func queryFilter(input *listRowsInput) (*datastore.Filter, error) {
 		return nil, err
 	}
 	filter := &datastore.Filter{Type: filterType}
-	for index := range input.Columns {
+	for index := range columns {
 		filter.Conditions = append(filter.Conditions, datastore.FilterCondition{
-			Column:    input.Columns[index],
-			Condition: datastore.Condition(input.Conditions[index]),
-			Value:     queryValue(input.Values[index]),
+			Column:    columns[index],
+			Condition: datastore.Condition(conditions[index]),
+			Value:     queryValue(values[index]),
 		})
 	}
 	return filter, nil

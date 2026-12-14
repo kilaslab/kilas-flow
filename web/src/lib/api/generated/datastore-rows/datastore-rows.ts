@@ -23,6 +23,7 @@ import type {
 
 import type {
   CSVImportReport,
+  CountDatastoreRowsParams,
   DeleteRowsInputBody,
   DeleteRowsOutputBody,
   ErrorModel,
@@ -33,6 +34,7 @@ import type {
   InsertDatastoreRow201,
   InsertRowInputBody,
   ListDatastoreRowsParams,
+  RowCountOutputBody,
   RowListOutputBody,
   UpdateRowsInputBody,
   UpdateRowsOutputBody,
@@ -237,7 +239,7 @@ export const getListDatastoreRowsUrl = (id: string,
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ["columnName","condition","value","sort"];
+    const explodeParameters = ["columnName","condition","value","sort","select"];
 
     if (Array.isArray(value) && explodeParameters.includes(key)) {
       value.forEach((v) => {
@@ -521,7 +523,125 @@ export const createUpdateDatastoreRows = <TError = ErrorType<ErrorModel>,
       > => {
       return createMutation(() => ({ ...getUpdateDatastoreRowsMutationOptions(options?.()) }), queryClient);
     }
-    export type exportDatastoreRowsResponse200 = {
+    export type countDatastoreRowsResponse200 = {
+  data: RowCountOutputBody
+  status: 200
+}
+
+export type countDatastoreRowsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type countDatastoreRowsResponseSuccess = (countDatastoreRowsResponse200) & {
+  headers: Headers;
+};
+export type countDatastoreRowsResponseError = (countDatastoreRowsResponseDefault) & {
+  headers: Headers;
+};
+
+export type countDatastoreRowsResponse = (countDatastoreRowsResponseSuccess | countDatastoreRowsResponseError)
+
+export const getCountDatastoreRowsUrl = (id: string,
+    params?: CountDatastoreRowsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["columnName","condition","value"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/datastores/${id}/rows/count?${stringifiedParams}` : `/api/v1/datastores/${id}/rows/count`
+}
+
+/**
+ * Returns how many rows match the filter, with the same filter parameters list-datastore-rows takes; without a filter it counts the whole table. A count and a listing taken at different moments can differ when rows are written in between.
+ * @summary Count rows
+ */
+export const countDatastoreRows = async (id: string,
+    params?: CountDatastoreRowsParams, options?: Parameters<typeof apiFetch>[1]): Promise<countDatastoreRowsResponse> => {
+
+  return apiFetch<countDatastoreRowsResponse>(getCountDatastoreRowsUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getCountDatastoreRowsQueryKey = (id: string,
+    params?: CountDatastoreRowsParams,) => {
+    const queryKey = [
+    `/api/v1/datastores/${id}/rows/count`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof countDatastoreRows>>, ErrorType<ErrorModel>>;
+    }
+
+
+export const getCountDatastoreRowsQueryOptions = <TData = Awaited<ReturnType<typeof countDatastoreRows>>, TError = ErrorType<ErrorModel>>(id: string,
+    params?: CountDatastoreRowsParams, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof countDatastoreRows>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCountDatastoreRowsQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof countDatastoreRows>>> = ({ signal }) => countDatastoreRows(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof countDatastoreRows>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof countDatastoreRows>>, TError> }
+}
+
+export type CountDatastoreRowsQueryResult = NonNullable<Awaited<ReturnType<typeof countDatastoreRows>>>
+export type CountDatastoreRowsQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * Returns how many rows match the filter, with the same filter parameters list-datastore-rows takes; without a filter it counts the whole table. A count and a listing taken at different moments can differ when rows are written in between.
+ * @summary Count rows
+ */
+export function createCountDatastoreRows<TData = Awaited<ReturnType<typeof countDatastoreRows>>, TError = ErrorType<ErrorModel>>(
+ id: () =>  string,
+    params?: () =>  CountDatastoreRowsParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof countDatastoreRows>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof countDatastoreRows>>, TError> } {
+
+
+
+  const query = createQuery(() => getCountDatastoreRowsQueryOptions(id(),
+    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof countDatastoreRows>>, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type exportDatastoreRowsResponse200 = {
   data: Blob
   status: 200
 }

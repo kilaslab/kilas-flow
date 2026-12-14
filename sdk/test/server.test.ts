@@ -237,6 +237,39 @@ describe('datastore methods', () => {
 		expect(params.getAll('sort')).toEqual(['score:desc', 'name']);
 	});
 
+	it('sends the selected columns as repeated parameters', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: { items: [] } });
+		await client(fetchImpl).listDatastoreRows('datastore_1', { select: ['company', 'score'] });
+
+		expect(new URL(calls[0]!.url).searchParams.getAll('select')).toEqual(['company', 'score']);
+	});
+
+	it('counts rows on the count endpoint with the same filter triples', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: { count: 3 } });
+		const result = await client(fetchImpl).countDatastoreRows('datastore 1', {
+			match: 'all',
+			columnName: ['score', 'notes'],
+			condition: ['gte', 'neq'],
+			value: ['60', 'hot']
+		});
+
+		const url = new URL(calls[0]!.url);
+		expect(calls[0]!.init.method ?? 'GET').toBe('GET');
+		expect(url.pathname).toBe('/api/v1/datastores/datastore%201/rows/count');
+		expect(url.searchParams.getAll('columnName')).toEqual(['score', 'notes']);
+		expect(url.searchParams.getAll('condition')).toEqual(['gte', 'neq']);
+		expect(result.count).toBe(3);
+	});
+
+	it('counts the whole table when no filter is given', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: { count: 11 } });
+		await client(fetchImpl).countDatastoreRows('datastore_1');
+
+		const url = new URL(calls[0]!.url);
+		expect(url.pathname).toBe('/api/v1/datastores/datastore_1/rows/count');
+		expect([...url.searchParams.keys()]).toEqual([]);
+	});
+
 });
 
 describe('datastore management', () => {
