@@ -243,6 +243,8 @@ func TestAWorkflowBoundKeyReadsAnotherWorkflowAsMissing(t *testing.T) {
 		{"cannot change a variable", http.MethodPut, "/api/v1/variables/var_1", bound, http.StatusForbidden, "cannot manage variables"},
 		// The overview counts the whole tenant.
 		{"cannot read the overview", http.MethodGet, "/api/v1/overview", bound, http.StatusForbidden, "cannot read the workspace overview"},
+		// Usage is metered for the whole tenant, like the overview.
+		{"cannot read usage", http.MethodGet, "/api/v1/usage", bound, http.StatusForbidden, "cannot read usage"},
 		// The delivery log spans every workflow of the tenant.
 		{"cannot read notification deliveries", http.MethodGet, "/api/v1/notifications/deliveries", bound, http.StatusForbidden, "cannot read notification deliveries"},
 		// Rows under one datastore id are still data-plane, and the binding is

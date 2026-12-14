@@ -154,6 +154,11 @@ func (purger *GORMTenantPurger) PurgeDefinitions(ctx context.Context, tenant Ten
 		// an event written after its table was cleared would be delivered for
 		// a tenant that no longer exists.
 		{table: "outbound_events", model: &outboundEventModel{}},
+		// The usage ledger goes last for the same reason: a run settling
+		// during the purge meters itself as it ends. A host that bills a
+		// deleted customer reads its usage before deleting it.
+		{table: "usage_days", model: &usageDayModel{}},
+		{table: "usage_model_days", model: &usageModelDayModel{}},
 	})
 }
 

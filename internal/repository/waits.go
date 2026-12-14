@@ -466,6 +466,9 @@ func (store *GORMExecutionStore) SettleExpiredWait(ctx context.Context, waitID u
 			if err := enqueueExecutionOutcome(tx, store.outboxRouter(), wait.TenantID, wait.ExecutionID, finished); err != nil {
 				return err
 			}
+			if err := recordUsage(tx, wait.TenantID, wait.ExecutionID); err != nil {
+				return err
+			}
 		}
 		wait.ConsumedAt = &consumed
 		wait.Outcome = WaitOutcomeExpired

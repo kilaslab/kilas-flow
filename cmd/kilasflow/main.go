@@ -1080,6 +1080,7 @@ func run(args []string) error {
 		Schedules:       schedules,
 		Variables:       variables,
 		Overview:        repository.NewOverviewStore(db.DB),
+		Usage:           repository.NewUsageStore(db.DB),
 		NotificationLog: outbox,
 		Webhook:         webhookHandler,
 		Credentials:     credentialsRepo,

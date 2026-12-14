@@ -5718,6 +5718,209 @@
         ],
         "type": "object"
       },
+      "UsageExecutions": {
+        "additionalProperties": false,
+        "properties": {
+          "durationMs": {
+            "description": "Wall time from queueing to the end, summed, in milliseconds. It includes time spent queued and time spent waiting.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "executions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "nodeRuns": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "period": {
+            "description": "YYYY-MM-DD for day, YYYY-MM for month, or total",
+            "type": "string"
+          },
+          "status": {
+            "description": "succeeded, failed or cancelled",
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "period",
+          "trigger",
+          "status",
+          "executions",
+          "durationMs",
+          "nodeRuns"
+        ],
+        "type": "object"
+      },
+      "UsageModelTokens": {
+        "additionalProperties": false,
+        "properties": {
+          "calls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "completionTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "description": "The model name the call log recorded, or unknown",
+            "type": "string"
+          },
+          "period": {
+            "type": "string"
+          },
+          "promptTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalTokens": {
+            "description": "What the provider reported as the total, or prompt plus completion when it reported none",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "period",
+          "model",
+          "calls",
+          "promptTokens",
+          "completionTokens",
+          "totalTokens"
+        ],
+        "type": "object"
+      },
+      "UsageResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/UsageResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "executions": {
+            "description": "Executions by period, trigger and final status, ordered by period, then trigger, then status",
+            "items": {
+              "$ref": "#/components/schemas/UsageExecutions"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "from": {
+            "description": "First day of the range, inclusive, as a UTC date",
+            "format": "date",
+            "type": "string"
+          },
+          "granularity": {
+            "description": "How the rows are grouped",
+            "enum": [
+              "day",
+              "month",
+              "total"
+            ],
+            "type": "string"
+          },
+          "models": {
+            "description": "Model calls by period and model name, ordered by period, then model",
+            "items": {
+              "$ref": "#/components/schemas/UsageModelTokens"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "to": {
+            "description": "Last day of the range, inclusive, as a UTC date",
+            "format": "date",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageTotals",
+            "description": "The whole range summed"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "granularity",
+          "totals",
+          "executions",
+          "models"
+        ],
+        "type": "object"
+      },
+      "UsageTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "cancelled": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "completionTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "durationMs": {
+            "description": "Wall time of those executions, from queueing to their end, in milliseconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "executions": {
+            "description": "Executions that ended in the range, in any final status",
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "modelCalls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "nodeRuns": {
+            "description": "Node runs those executions recorded",
+            "format": "int64",
+            "type": "integer"
+          },
+          "promptTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "succeeded": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalTokens": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "executions",
+          "succeeded",
+          "failed",
+          "cancelled",
+          "durationMs",
+          "nodeRuns",
+          "modelCalls",
+          "promptTokens",
+          "completionTokens",
+          "totalTokens"
+        ],
+        "type": "object"
+      },
       "UserResource": {
         "additionalProperties": false,
         "properties": {
@@ -10608,6 +10811,88 @@
         ]
       }
     },
+    "/api/v1/tenants/{id}/usage": {
+      "get": {
+        "description": "The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers zeros: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.",
+        "operationId": "get-tenant-usage",
+        "parameters": [
+          {
+            "description": "Tenant ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Tenant ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month.",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from.",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Group by UTC day, by UTC month, or into one total",
+            "explode": false,
+            "in": "query",
+            "name": "granularity",
+            "schema": {
+              "default": "day",
+              "description": "Group by UTC day, by UTC month, or into one total",
+              "enum": [
+                "day",
+                "month",
+                "total"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get a tenant's usage",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
     "/api/v1/tenants/{id}/users": {
       "get": {
         "description": "Reads one tenant's accounts. No password hash is ever included. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.",
@@ -10877,6 +11162,78 @@
         "summary": "Replace an account's password",
         "tags": [
           "Admin"
+        ]
+      }
+    },
+    "/api/v1/usage": {
+      "get": {
+        "description": "Returns the caller's tenant's executions, node runs, run time, model calls and tokens over a range of UTC days, for showing a customer what they used or checking a quota. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet.",
+        "operationId": "get-usage",
+        "parameters": [
+          {
+            "description": "First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month.",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from.",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Group by UTC day, by UTC month, or into one total",
+            "explode": false,
+            "in": "query",
+            "name": "granularity",
+            "schema": {
+              "default": "day",
+              "description": "Group by UTC day, by UTC month, or into one total",
+              "enum": [
+                "day",
+                "month",
+                "total"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get the workspace's usage",
+        "tags": [
+          "Usage"
         ]
       }
     },

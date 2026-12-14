@@ -141,3 +141,25 @@ func TestOutboundEventsTableNameSurvivesTheNamerRoundTrip(t *testing.T) {
 		t.Fatalf("kflow_ prefix: TableName = %q, want kflow_outbound_events", got)
 	}
 }
+
+// The usage ledger's names are plural on purpose: the namer pluralizes what
+// it is given, so a table called usage_daily would be looked up as
+// usage_dailies and every metered execution would fail to settle.
+func TestUsageTableNamesSurviveTheNamerRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		model interface{ TableName(schema.Namer) string }
+		want  string
+	}{
+		{usageDayModel{}, "usage_days"},
+		{usageModelDayModel{}, "usage_model_days"},
+	} {
+		if got := tc.model.TableName(schema.NamingStrategy{}); got != tc.want {
+			t.Fatalf("empty prefix: TableName = %q, want %s", got, tc.want)
+		}
+		if got := tc.model.TableName(schema.NamingStrategy{TablePrefix: "kflow_"}); got != "kflow_"+tc.want {
+			t.Fatalf("kflow_ prefix: TableName = %q, want kflow_%s", got, tc.want)
+		}
+	}
+}

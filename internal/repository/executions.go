@@ -888,6 +888,9 @@ func settleCrashedExecution(tx *gorm.DB, router OutboxRouter, candidate executio
 	if err := enqueueExecutionOutcome(tx, router, candidate.TenantID, candidate.ID, now); err != nil {
 		return nil, err
 	}
+	if err := recordUsage(tx, candidate.TenantID, candidate.ID); err != nil {
+		return nil, err
+	}
 	candidate.Status = string(execution.StatusFailed)
 	candidate.Output = []byte("null")
 	candidate.Error = errorPayload
@@ -1009,8 +1012,9 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 		affected = cancelled.RowsAffected
 		if affected > 0 {
 			// The cancellation won the race; the reported outcome is discarded
-			// deliberately, which is what the CASE was expressing.
-			return nil
+			// deliberately, which is what the CASE was expressing. The run is
+			// still metered: it ran, and its node runs are already stored.
+			return recordUsage(tx, tenant.ID, record.ID)
 		}
 		finished := tx.Model(&executionModel{}).
 			Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status = ?",
@@ -1033,7 +1037,10 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 		// In this transaction, so the outcome and its event commit together:
 		// a worker that dies after the commit leaves the event for any
 		// dispatcher, and one that dies before it leaves neither.
-		return enqueueExecutionOutcome(tx, store.outboxRouter(), tenant.ID, record.ID, time.Now())
+		if err := enqueueExecutionOutcome(tx, store.outboxRouter(), tenant.ID, record.ID, time.Now()); err != nil {
+			return err
+		}
+		return recordUsage(tx, tenant.ID, record.ID)
 	})
 	if err != nil {
 		return execution.Record{}, fmt.Errorf("update execution runtime state: %w", err)
@@ -1083,8 +1090,21 @@ func (store *GORMExecutionStore) Cancel(ctx context.Context, tenant TenantScope,
 	default:
 		return execution.Record{}, fmt.Errorf("execution %q has unsupported status %q", executionID, model.Status)
 	}
-	if err := store.db.WithContext(ctx).Model(&executionModel{}).
-		Where("tenant_id = ? AND id = ?", tenant.ID, executionID).Updates(updates).Error; err != nil {
+	// The status the row was read in is part of the guard, so a worker that
+	// claimed a queued run between the read and this write is not overwritten,
+	// and a queued run that this call made terminal is metered exactly once.
+	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		updated := tx.Model(&executionModel{}).
+			Where("tenant_id = ? AND id = ? AND status = ?", tenant.ID, executionID, model.Status).Updates(updates)
+		if updated.Error != nil {
+			return updated.Error
+		}
+		if updated.RowsAffected == 0 || updates["status"] != string(execution.StatusCancelled) {
+			return nil
+		}
+		return recordUsage(tx, tenant.ID, executionID)
+	})
+	if err != nil {
 		return execution.Record{}, fmt.Errorf("cancel execution: %w", err)
 	}
 	return store.Get(ctx, tenant, executionID)
@@ -1126,7 +1146,7 @@ func (store *GORMExecutionStore) cancelWaiting(ctx context.Context, tenant Tenan
 		err := tx.Where("tenant_id = ? AND execution_id = ? AND consumed_at IS NULL", tenant.ID, executionID).
 			Order("id DESC").First(&wait).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil
+			return recordUsage(tx, tenant.ID, executionID)
 		}
 		if err != nil {
 			return fmt.Errorf("lookup suspended wait: %w", err)
@@ -1171,7 +1191,7 @@ func (store *GORMExecutionStore) cancelWaiting(ctx context.Context, tenant Tenan
 		if err := tx.Create(&row).Error; err != nil {
 			return fmt.Errorf("record cancelled wait node: %w", err)
 		}
-		return nil
+		return recordUsage(tx, tenant.ID, executionID)
 	})
 }
 

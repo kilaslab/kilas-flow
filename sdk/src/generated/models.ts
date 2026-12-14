@@ -2353,6 +2353,80 @@ export interface UpsertRowOutputBody {
   rows: UpsertRowOutputBodyRowsItem[] | null;
 }
 
+export interface UsageExecutions {
+  /** Wall time from queueing to the end, summed, in milliseconds. It includes time spent queued and time spent waiting. */
+  durationMs: number;
+  executions: number;
+  nodeRuns: number;
+  /** YYYY-MM-DD for day, YYYY-MM for month, or total */
+  period: string;
+  /** succeeded, failed or cancelled */
+  status: string;
+  trigger: string;
+}
+
+export interface UsageModelTokens {
+  calls: number;
+  completionTokens: number;
+  /** The model name the call log recorded, or unknown */
+  model: string;
+  period: string;
+  promptTokens: number;
+  /** What the provider reported as the total, or prompt plus completion when it reported none */
+  totalTokens: number;
+}
+
+/**
+ * How the rows are grouped
+ */
+export type UsageResourceGranularity = typeof UsageResourceGranularity[keyof typeof UsageResourceGranularity];
+
+
+export const UsageResourceGranularity = {
+  day: 'day',
+  month: 'month',
+  total: 'total',
+} as const;
+
+export interface UsageTotals {
+  cancelled: number;
+  completionTokens: number;
+  /** Wall time of those executions, from queueing to their end, in milliseconds */
+  durationMs: number;
+  /** Executions that ended in the range, in any final status */
+  executions: number;
+  failed: number;
+  modelCalls: number;
+  /** Node runs those executions recorded */
+  nodeRuns: number;
+  promptTokens: number;
+  succeeded: number;
+  totalTokens: number;
+}
+
+export interface UsageResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /**
+     * Executions by period, trigger and final status, ordered by period, then trigger, then status
+     * @nullable
+     */
+  executions: UsageExecutions[] | null;
+  /** First day of the range, inclusive, as a UTC date */
+  from: string;
+  /** How the rows are grouped */
+  granularity: UsageResourceGranularity;
+  /**
+     * Model calls by period and model name, ordered by period, then model
+     * @nullable
+     */
+  models: UsageModelTokens[] | null;
+  /** Last day of the range, inclusive, as a UTC date */
+  to: string;
+  /** The whole range summed */
+  totals: UsageTotals;
+}
+
 export interface ValidationWarning {
   field?: string;
   nodeId?: string;
@@ -2961,6 +3035,54 @@ export type PreviewScheduleLocale = typeof PreviewScheduleLocale[keyof typeof Pr
 export const PreviewScheduleLocale = {
   en: 'en',
   id: 'id',
+} as const;
+
+export type GetTenantUsageParams = {
+/**
+ * First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month.
+ */
+from?: string;
+/**
+ * Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from.
+ */
+to?: string;
+/**
+ * Group by UTC day, by UTC month, or into one total
+ */
+granularity?: GetTenantUsageGranularity;
+};
+
+export type GetTenantUsageGranularity = typeof GetTenantUsageGranularity[keyof typeof GetTenantUsageGranularity];
+
+
+export const GetTenantUsageGranularity = {
+  day: 'day',
+  month: 'month',
+  total: 'total',
+} as const;
+
+export type GetUsageParams = {
+/**
+ * First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month.
+ */
+from?: string;
+/**
+ * Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from.
+ */
+to?: string;
+/**
+ * Group by UTC day, by UTC month, or into one total
+ */
+granularity?: GetUsageGranularity;
+};
+
+export type GetUsageGranularity = typeof GetUsageGranularity[keyof typeof GetUsageGranularity];
+
+
+export const GetUsageGranularity = {
+  day: 'day',
+  month: 'month',
+  total: 'total',
 } as const;
 
 export type ListWorkflowsParams = {
@@ -6614,6 +6736,66 @@ const res = await fetch(getCreateTenantApiKeyUrl(id),
 
 
 
+export type getTenantUsageResponse200 = {
+  data: UsageResource
+  status: 200
+}
+
+export type getTenantUsageResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getTenantUsageResponseSuccess = (getTenantUsageResponse200) & {
+  headers: Headers;
+};
+export type getTenantUsageResponseError = (getTenantUsageResponseDefault) & {
+  headers: Headers;
+};
+
+export type getTenantUsageResponse = (getTenantUsageResponseSuccess | getTenantUsageResponseError)
+
+export const getGetTenantUsageUrl = (id: string,
+    params?: GetTenantUsageParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tenants/${id}/usage?${stringifiedParams}` : `/api/v1/tenants/${id}/usage`
+}
+
+/**
+ * The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers zeros: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
+ * @summary Get a tenant's usage
+ */
+export const getTenantUsage = async (id: string,
+    params?: GetTenantUsageParams, options?: RequestInit): Promise<getTenantUsageResponse> => {
+
+  const res = await fetch(getGetTenantUsageUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getTenantUsageResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getTenantUsageResponse
+}
+
+
+
 export type listTenantUsersResponse200 = {
   data: ListTenantUsersOutputBody
   status: 200
@@ -6885,6 +7067,64 @@ const res = await fetch(getSetTenantUserPasswordUrl(id,userId),
 
   const data: setTenantUserPasswordResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as setTenantUserPasswordResponse
+}
+
+
+
+export type getUsageResponse200 = {
+  data: UsageResource
+  status: 200
+}
+
+export type getUsageResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getUsageResponseSuccess = (getUsageResponse200) & {
+  headers: Headers;
+};
+export type getUsageResponseError = (getUsageResponseDefault) & {
+  headers: Headers;
+};
+
+export type getUsageResponse = (getUsageResponseSuccess | getUsageResponseError)
+
+export const getGetUsageUrl = (params?: GetUsageParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/usage?${stringifiedParams}` : `/api/v1/usage`
+}
+
+/**
+ * Returns the caller's tenant's executions, node runs, run time, model calls and tokens over a range of UTC days, for showing a customer what they used or checking a quota. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet.
+ * @summary Get the workspace's usage
+ */
+export const getUsage = async (params?: GetUsageParams, options?: RequestInit): Promise<getUsageResponse> => {
+
+  const res = await fetch(getGetUsageUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getUsageResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getUsageResponse
 }
 
 
