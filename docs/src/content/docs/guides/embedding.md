@@ -383,6 +383,7 @@ Frame → host events:
 | `dirty-changed { dirty }` | the canvas gained or lost unsaved edits — what a host's leave-guard reads |
 | `session-expiring { expiresAt }` | sixty seconds before the token expires |
 | `unauthorized` | the server refused the token; only a new session recovers |
+| `execution-selected { executionId }` | the reader opened a run in the embedded run list |
 | `error { code, message }` | a load, save or run failed (`code` names the family) |
 
 Host → frame, beyond the one `kilasflow:embed-session` of the handshake:
@@ -414,6 +415,48 @@ the handshake — naming a language the deployment does not have cannot break
 the host's page. It also outranks whatever language a reader previously picked
 on the editor's origin, which matters because the embed frame shares that
 origin with the dashboard.
+
+#### Execution history: the run list and a run's trace
+
+The same session can show the workflow's past runs, so a host does not have to
+build its own history page:
+
+```js
+import { mountExecutions, mountWorkflowEditor } from '@kilaslab/flow-sdk/browser';
+
+// The run list: status and trigger filters, "Load more" paging, newest first.
+const runs = mountExecutions({
+  container: document.getElementById('runs'),
+  baseUrl: session.baseUrl,
+  session,
+  filters: { status: 'failed' },
+  onEvent(event) {
+    if (event.type === 'execution-selected') console.log('opened', event.executionId);
+  }
+});
+
+// Or one run's trace on its own, read-only, in place of the editor.
+const trace = mountWorkflowEditor({
+  container: document.getElementById('trace'),
+  baseUrl: session.baseUrl,
+  session,
+  executionId: 'exec_…'
+});
+```
+
+`mountExecutions` loads `/embed/{workflowId}/executions`; choosing a run opens
+its trace in the same frame and emits `execution-selected`. The trace, at
+`/embed/{workflowId}?execution={id}`, shows the run's status, trigger and
+timing, the graph it ran with the run drawn over it, and each node's input and
+output, AI calls and console. Both carry the host's branding and locale, and
+neither offers Stop, Retry or Delete; they answer the editor's commands with
+`{ ok: false, code: 'unavailable' }`.
+
+The confinement is the server's, not the frame's. A session may list only its
+own workflow's runs, and a run of another workflow or tenant answers 404: the
+trace shows a not-found card and emits `error` with `code: 'not-found'`. A run
+that is still going is re-read every two seconds until it finishes, because the
+live event stream cannot carry the embed token.
 
 ### 5. Fire the webhook, observe the execution
 
