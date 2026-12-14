@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { onDestroy, onMount, tick, type Snippet } from 'svelte';
+	import { onDestroy, onMount, tick, untrack, type Snippet } from 'svelte';
 
 	import { useQueryClient } from '@tanstack/svelte-query';
 
-	import { beforeNavigate, goto } from '$app/navigation';
+	import { beforeNavigate, goto, replaceState } from '$app/navigation';
+	import { toast } from 'svelte-sonner';
 	import { page } from '$app/state';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
@@ -250,6 +251,36 @@
 	/** Lets the navigation this page starts itself past the guard. Not state: nothing renders from it. */
 	let leaving = false;
 	let editor = $state<ReturnType<typeof WorkflowEditor>>();
+
+	/**
+	 * "Debug in editor" (FEAT-ry8scj): `?debug=<execution id>` loads that run's
+	 * node outputs onto the canvas as pinned data, once. The parameter is taken
+	 * off the address first, so a reload does not pin the run a second time
+	 * over edits made since.
+	 */
+	let debugTaken = false;
+	$effect(() => {
+		const id = page.url.searchParams.get('debug');
+		const target = editor;
+		const current = currentWorkflow;
+		if (!id || !target || !current || debugTaken) return;
+		debugTaken = true;
+		untrack(() => void loadDebug(id, target, current.id));
+	});
+
+	async function loadDebug(id: string, target: NonNullable<typeof editor>, workflowID: string) {
+		const url = new URL(page.url);
+		url.searchParams.delete('debug');
+		replaceState(url, page.state);
+		try {
+			const response = await getExecution(id);
+			if (response.status !== 200) throw new Error(m.workflows_unexpected_execution());
+			if (response.data.workflowId !== workflowID) throw new Error(m.workflows_debug_other_workflow());
+			if (!target.debugExecution(response.data)) throw new Error(m.workflows_debug_locked());
+		} catch (error) {
+			toast.error(m.workflows_debug_failed({ message: message(error) }));
+		}
+	}
 
 	async function leave() {
 		const target = leaveTarget;

@@ -129,6 +129,45 @@ func TestMetricsListenerIsWiredAtBoot(t *testing.T) {
 	})
 }
 
+// stubTenantLoad answers the tenant load gauges without a database.
+type stubTenantLoad struct {
+	queued, inProgress map[string]int64
+}
+
+func (load stubTenantLoad) QueuedByTenant(context.Context) (map[string]int64, error) {
+	return load.queued, nil
+}
+
+func (load stubTenantLoad) InProgressByTenant(context.Context) (map[string]int64, error) {
+	return load.inProgress, nil
+}
+
+// The tenant load gauges are registered from the execution store's counts and
+// render per tenant when the tenant label is on.
+func TestTheTenantLoadGaugesAreWired(t *testing.T) {
+	registry := metrics.NewRegistry(metrics.TenantLabelOn, 0)
+	load := stubTenantLoad{
+		queued:     map[string]int64{"acme": 4},
+		inProgress: map[string]int64{"acme": 1, "globex": 2},
+	}
+	if err := registerTenantLoadGauges(registry, load); err != nil {
+		t.Fatalf("registerTenantLoadGauges() error = %v", err)
+	}
+	body := registry.Render(context.Background())
+	for _, want := range []string{
+		`kilasflow_tenant_executions_queued{tenant="acme"} 4`,
+		`kilasflow_tenant_executions_in_progress{tenant="acme"} 1`,
+		`kilasflow_tenant_executions_in_progress{tenant="globex"} 2`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the exposition is missing %q:\n%s", want, body)
+		}
+	}
+	if err := registerTenantLoadGauges(registry, load); err == nil {
+		t.Error("registering the tenant load gauges twice = nil error, want the duplicate refused")
+	}
+}
+
 // scrape reads the endpoint once, asserting the exposition's content type.
 func scrape(t *testing.T, section config.Metrics) string {
 	t.Helper()
