@@ -1,0 +1,110 @@
+// Package tenantlimits owns the "limits" tenant-settings section: the quotas
+// an operator sells a tenant as a plan tier, as opposed to the rate limits in
+// internal/ratelimit, which bound how fast a tenant may knock on the door.
+//
+// The section is read where it is enforced, inside the repository
+// transaction that would exceed it, never through the tenant-settings cache:
+// a quota decided on a cached value could be exceeded by two processes that
+// both read the old one. The repository imports this package for that
+// reason, and this package imports nothing of the repository's.
+//
+// The section is written only through PATCH /tenants/{id}, which is the
+// operator's surface alone: a tenant cannot raise its own quota.
+package tenantlimits
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/kilaslab/kilas-flow/internal/tenantsettings"
+)
+
+// SettingsSection is the tenant-settings section this package owns.
+const SettingsSection = "limits"
+
+// Upper bounds of the two quotas. They are not capacities the server can
+// honour, only the point past which a value is a typo rather than a plan
+// tier: a tenant that needs more is a tenant that needs no limit at all.
+const (
+	MaxActiveWorkflowsCeiling      = 100_000
+	MaxConcurrentExecutionsCeiling = 10_000
+)
+
+// TenantSettings is the limits section. A field that is absent, or 0, is no
+// limit: the deployment imposes none of its own on either.
+type TenantSettings struct {
+	// MaxActiveWorkflows bounds how many of the tenant's workflows may be
+	// active at once. An activation past it is refused; lowering it below
+	// the current count deactivates nothing.
+	MaxActiveWorkflows *int `json:"maxActiveWorkflows,omitempty"`
+	// MaxConcurrentExecutions bounds how many of the tenant's executions the
+	// workers run at once, across every worker process. A run past it stays
+	// queued until one of the tenant's runs finishes.
+	MaxConcurrentExecutions *int `json:"maxConcurrentExecutions,omitempty"`
+}
+
+// Validate refuses a negative quota and one past its ceiling.
+func (settings TenantSettings) Validate() error {
+	var problems []error
+	for _, field := range []struct {
+		name    string
+		value   *int
+		ceiling int
+	}{
+		{"maxActiveWorkflows", settings.MaxActiveWorkflows, MaxActiveWorkflowsCeiling},
+		{"maxConcurrentExecutions", settings.MaxConcurrentExecutions, MaxConcurrentExecutionsCeiling},
+	} {
+		if field.value == nil {
+			continue
+		}
+		if *field.value < 0 || *field.value > field.ceiling {
+			problems = append(problems, &tenantsettings.FieldError{
+				Field:   field.name,
+				Message: fmt.Sprintf("must be between 0 (no limit) and %d, got %d", field.ceiling, *field.value),
+			})
+		}
+	}
+	return errors.Join(problems...)
+}
+
+// ActiveWorkflows is the active-workflow quota, 0 for none.
+func (settings TenantSettings) ActiveWorkflows() int { return positive(settings.MaxActiveWorkflows) }
+
+// ConcurrentExecutions is the concurrent-execution quota, 0 for none.
+func (settings TenantSettings) ConcurrentExecutions() int {
+	return positive(settings.MaxConcurrentExecutions)
+}
+
+func positive(value *int) int {
+	if value == nil || *value < 0 {
+		return 0
+	}
+	return *value
+}
+
+// RegisterSettings adds the limits section to a tenant-settings registry.
+func RegisterSettings(registry *tenantsettings.Registry) error {
+	return tenantsettings.Register(registry, SettingsSection, TenantSettings.Validate)
+}
+
+// FromDocument reads the limits section out of a tenant's stored settings
+// document. No document, no section, a document that does not decode and a
+// section that no longer validates all read as no limits, which is the rule
+// the registry applies to every section on read: a stored section that fails
+// its validator falls back to the deployment, and the deployment has none.
+func FromDocument(stored []byte) TenantSettings {
+	if len(stored) == 0 {
+		return TenantSettings{}
+	}
+	var document struct {
+		Limits *TenantSettings `json:"limits"`
+	}
+	if err := json.Unmarshal(stored, &document); err != nil || document.Limits == nil {
+		return TenantSettings{}
+	}
+	if document.Limits.Validate() != nil {
+		return TenantSettings{}
+	}
+	return *document.Limits
+}

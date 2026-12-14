@@ -545,7 +545,7 @@ func (handler *Workflows) Register(api huma.API) {
 	}, handler.ListVersions)
 	huma.Register(api, huma.Operation{
 		OperationID: "publish-workflow-version", Method: http.MethodPost, Path: "/workflows/{id}/versions/{versionId}/publish",
-		Summary: "Publish one workflow revision", Description: "Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back.", Tags: []string{"Workflow lifecycle"},
+		Summary: "Publish one workflow revision", Description: "Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
 	}, handler.PublishVersion)
 	huma.Register(api, huma.Operation{
 		OperationID: "restore-workflow-version", Method: http.MethodPost, Path: "/workflows/{id}/versions/{versionId}/restore",
@@ -565,7 +565,7 @@ func (handler *Workflows) Register(api huma.API) {
 	}, handler.Delete)
 	huma.Register(api, huma.Operation{
 		OperationID: "activate-workflow", Method: http.MethodPost, Path: "/workflows/{id}/activate",
-		Summary: "Activate latest workflow revision", Description: "Compiles the latest revision before pinning it as active.", Tags: []string{"Workflow lifecycle"},
+		Summary: "Activate latest workflow revision", Description: "Compiles the latest revision before pinning it as active. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
 	}, handler.Activate)
 	huma.Register(api, huma.Operation{
 		OperationID: "deactivate-workflow", Method: http.MethodPost, Path: "/workflows/{id}/deactivate",
@@ -1293,6 +1293,12 @@ func (handler *Workflows) problem(ctx context.Context, err error) error {
 	var subworkflow *repository.SubworkflowRefusalError
 	if errors.As(err, &subworkflow) {
 		return subworkflowProblem(subworkflow)
+	}
+	// The tenant's plan, not the document: an activation past
+	// limits.maxActiveWorkflows.
+	var quota *repository.ActiveWorkflowLimitError
+	if errors.As(err, &quota) {
+		return activeWorkflowLimitProblem(quota)
 	}
 	return serverProblem(ctx, "workflow operation failed", err)
 }

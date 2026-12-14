@@ -76,6 +76,14 @@ const MaxExecutionReclaims = 2
 // claim instead of inside one unbounded transaction.
 const claimScanLimit = 8
 
+// claimQuotaSkipLimit bounds how many tenants one claim call passes over
+// because they are at their limits.maxConcurrentExecutions (or another claim
+// is deciding for them right now) before it returns empty-handed. Each skip
+// excludes a whole tenant from the rest of the scan, so it takes this many
+// capped tenants, each with a backlog older than every claimable run, for a
+// claim to come back with nothing; the worker's next poll scans again.
+const claimQuotaSkipLimit = 32
+
 // nodeRunKey is the identity of one trace row: the uniqueness the
 // uidx_node_runs_attempt index enforces, in Go.
 type nodeRunKey struct {
@@ -703,6 +711,15 @@ func decodeExecutionCursor(cursor string) (time.Time, string, error) {
 // ClaimNext atomically assigns the oldest queued execution to one local
 // worker and returns the immutable document pinned by that record. A lease is
 // persisted with the claim so a later worker can recover abandoned work.
+//
+// A queued run whose tenant already has limits.maxConcurrentExecutions runs
+// holding a worker is passed over, not failed: it stays queued, the scan moves
+// on to the oldest run of any other tenant, and a later claim takes it once
+// one of the tenant's runs has finished. So one tenant at its quota cannot
+// hold the shared pool. The check runs inside this transaction under a
+// per-tenant lock (see lockTenantQuota), so it holds across every worker
+// process. A tenant with no quota costs one primary-key read of its settings
+// per claimed run and nothing else.
 func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string, leaseUntil time.Time) (execution.Record, workflow.Document, bool, error) {
 	if workerID == "" || leaseUntil.IsZero() {
 		return execution.Record{}, workflow.Document{}, false, fmt.Errorf("worker ID and lease expiry are required")
@@ -726,7 +743,16 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 		// crashed row first in the order and every later claim of every worker
 		// would settle it again and claim nothing — a busy queue that looks
 		// idle.
-		for range claimScanLimit {
+		// excluded holds the tenants this call has passed over for their
+		// concurrency quota. A call waits for a tenant's quota lock only while
+		// it holds no other quota lock and has written nothing (no crashed
+		// row settled), so all it holds while it waits are candidate rows,
+		// which every other claimer skips: no wait can close a cycle. Past
+		// that it only tries for a lock, and a tenant whose lock is taken is
+		// passed over for this call.
+		var excluded []string
+		quotaLocked := false
+		for scans, quotaSkips := 0, 0; scans < claimScanLimit && quotaSkips < claimQuotaSkipLimit; {
 			var candidate executionModel
 			// SKIP LOCKED fans contending workers out over distinct rows instead
 			// of racing them all for the oldest one. The glebarez SQLite driver
@@ -744,11 +770,13 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 			// server receives ends ORDER BY started_at ASC, id ASC,
 			// "executions"."id" LIMIT 1 — any EXPLAIN evidence must use that
 			// spelling, not the two-column Order above.
-			err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: clause.LockingOptionsSkipLocked}).
+			query := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: clause.LockingOptionsSkipLocked}).
 				Where("status = ? OR ((status = ? OR status = ?) AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?)",
-					string(execution.StatusQueued), string(execution.StatusRunning), string(execution.StatusCancelling), now).
-				Order("started_at ASC, id ASC").
-				First(&candidate).Error
+					string(execution.StatusQueued), string(execution.StatusRunning), string(execution.StatusCancelling), now)
+			if len(excluded) > 0 {
+				query = query.Where("tenant_id NOT IN ?", excluded)
+			}
+			err := query.Order("started_at ASC, id ASC").First(&candidate).Error
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil
 			}
@@ -757,6 +785,7 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 			}
 			reclaimingExpiredLease := candidate.Status == string(execution.StatusRunning)
 			if reclaimingExpiredLease && candidate.ReclaimCount+1 > MaxExecutionReclaims {
+				scans++
 				crashed, err := settleCrashedExecution(tx, store.outboxRouter(), candidate, now)
 				if err != nil {
 					return err
@@ -766,6 +795,23 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 				}
 				continue
 			}
+			// Only a queued run takes a new slot. A reclaim (running or
+			// cancelling past its lease) is a run that already holds one: its
+			// dead worker's row is still counted, and holding it back would
+			// leave the slot taken by a run nobody is running.
+			if candidate.Status == string(execution.StatusQueued) {
+				admitted, err := admitUnderConcurrencyQuota(tx, candidate.TenantID, !quotaLocked && len(settledCrashed) == 0)
+				if err != nil {
+					return err
+				}
+				quotaLocked = quotaLocked || admitted.locked
+				if !admitted.ok {
+					excluded = append(excluded, candidate.TenantID)
+					quotaSkips++
+					continue
+				}
+			}
+			scans++
 			nextStatus := execution.StatusRunning
 			if candidate.Status == string(execution.StatusCancelling) {
 				nextStatus = execution.StatusCancelling

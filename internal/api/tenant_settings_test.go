@@ -131,7 +131,7 @@ func TestTenantSettingsRefuseUnknownKeysWithANamedCode(t *testing.T) {
 		location string
 		code     string
 	}{
-		{`{"settings":{"limits":{"runPerMinute":5}}}`, "body.settings.limits", tenantsettings.CodeUnknownKey},
+		{`{"settings":{"quotas":{"runPerMinute":5}}}`, "body.settings.quotas", tenantsettings.CodeUnknownKey},
 		{`{"settings":{"rateLimit":{"runsPerMinute":5}}}`, "body.settings.rateLimit.runsPerMinute", tenantsettings.CodeUnknownKey},
 		{`{"settings":{"rateLimit":{"runPerMinute":0}}}`, "body.settings.rateLimit.runPerMinute", tenantsettings.CodeInvalid},
 		{`{"settings":{"rateLimit":{"runPerMinute":"five"}}}`, "body.settings.rateLimit.runPerMinute", tenantsettings.CodeInvalid},
