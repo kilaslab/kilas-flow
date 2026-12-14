@@ -29,6 +29,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   in the body as before; `GET .../rows` and `GET .../rows/count` take it as the
   new `filter` query parameter (the object as JSON, instead of the flat
   triples). At most 4 levels deep and 100 conditions; an empty group is a 422.
+  The agent's Data table tool takes one level of `groups` on a read, so a
+  model can ask "open and (pro or over 10 seats)" in one call.
 - Unique data table columns. A column can be marked unique when it is added
   (`"unique": true`) or later with
   `PUT /api/v1/datastores/{id}/columns/{name}/unique`. A write that repeats a
