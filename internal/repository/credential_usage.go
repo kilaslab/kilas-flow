@@ -87,10 +87,12 @@ func (store *GORMCredentialStore) CredentialUsers(ctx context.Context, tenant Te
 			if !attaches(node, credentialID) {
 				continue
 			}
-			user, seen := byWorkflow[row.WorkflowID]
-			if !seen {
-				user = &CredentialUser{WorkflowID: row.WorkflowID, Name: row.Name, Active: row.Active}
-				byWorkflow[row.WorkflowID] = user
+			// A workflow can arrive twice, once for its latest revision and
+			// once for its active version; its name and state come from the
+			// workflow row and are the same both times, so the first one is
+			// kept and only the node labels are merged.
+			if _, seen := byWorkflow[row.WorkflowID]; !seen {
+				byWorkflow[row.WorkflowID] = &CredentialUser{WorkflowID: row.WorkflowID, Name: row.Name, Active: row.Active}
 				nodeSets[row.WorkflowID] = map[string]struct{}{}
 			}
 			label := strings.TrimSpace(node.Name)
