@@ -1079,6 +1079,38 @@ export function mountWorkflowEditor(options: MountOptions): MountedEditor
 
 Mounts the embedded editor in an iframe and performs the session handshake.
 
+#### `ExecutionListFilters`
+
+```ts
+export interface ExecutionListFilters
+```
+
+The filters an embedded run list opens with.
+
+#### `MountExecutionsOptions`
+
+```ts
+export interface MountExecutionsOptions
+```
+
+What `mountExecutions` takes: the editor's mount options without the commands, plus the list's opening filters.
+
+#### `MountedExecutions`
+
+```ts
+export interface MountedExecutions
+```
+
+The mounted run list: no commands, because the list and its traces change nothing.
+
+#### `mountExecutions`
+
+```ts
+export function mountExecutions(options: MountExecutionsOptions): MountedExecutions
+```
+
+Mounts the session workflow's run history in an iframe.
+
 #### `ExecutionEvent`
 
 ```ts

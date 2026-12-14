@@ -130,10 +130,18 @@ single `unauthorized` event, and the only recoveries are `setSession` or
 
 The events a host receives (`ready`, `workflow-saved`,
 `workflow-published`, `execution-started`, `execution-finished`,
-`dirty-changed`, `session-expiring`, `unauthorized`, `error`) and the
+`dirty-changed`, `session-expiring`, `unauthorized`, `execution-selected`,
+`error`) and the
 commands it may send (`save`, `run`, `focusNode`) are tabulated with their
 payloads in the [generated reference](/reference/sdk/) and in the
 [embedding guide](/guides/embedding/)'s protocol section.
+
+The same handshake mounts the workflow's run history:
+`mountExecutions({ container, baseUrl, session, filters })` frames the run
+list (status and trigger filters, cursor paging), and
+`mountWorkflowEditor({ …, executionId })` opens one run's read-only trace
+instead of the editor. The [embedding guide](/guides/embedding/#execution-history-the-run-list-and-a-runs-trace)
+shows both.
 
 ## Watching a run: stream tickets
 

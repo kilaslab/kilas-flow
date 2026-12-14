@@ -150,7 +150,7 @@ if (query.get('radius')) branding.radius = Number(query.get('radius'));
 var frame = document.getElementById('e2e-frame');
 window.addEventListener('message', function (event) {
 	var data = event.data || {};
-	window.__e2eEvents.push({ origin: event.origin, type: data.type, executionId: data.executionId, status: data.status });
+	window.__e2eEvents.push({ origin: event.origin, type: data.type, executionId: data.executionId, status: data.status, workflowId: data.workflowId, code: data.code });
 	if (event.data && event.data.type === 'kilasflow:embed-ready') {
 		event.source.postMessage(
 			{ type: 'kilasflow:embed-session', token: token, workflowId: workflowId, scopes: scopes, branding: branding, locale: locale },
@@ -158,7 +158,14 @@ window.addEventListener('message', function (event) {
 		);
 	}
 });
-frame.src = server + '/embed/' + encodeURIComponent(workflowId);
+// Optional: 'surface=executions' frames the run list, 'execution=<id>' opens
+// one run's trace; neither changes the default editor frame.
+var surface = query.get('surface') === 'executions' ? '/executions' : '';
+var frameQuery = new URLSearchParams();
+if (query.get('execution')) frameQuery.set('execution', query.get('execution'));
+if (query.get('runStatus')) frameQuery.set('status', query.get('runStatus'));
+var frameSearch = frameQuery.toString();
+frame.src = server + '/embed/' + encodeURIComponent(workflowId) + surface + (frameSearch ? '?' + frameSearch : '');
 </script>
 </body></html>
 `;

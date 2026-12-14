@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { COMMAND_RESULT_TYPE, COMMAND_TYPE, parseHostCommand } from './commands';
+import { COMMAND_RESULT_TYPE, COMMAND_TYPE, parseHostCommand, refuseOutsideEditor } from './commands';
 
 describe('parseHostCommand', () => {
 	it('reads each command the frame carries', () => {
@@ -40,5 +40,28 @@ describe('parseHostCommand', () => {
 		// The host's promise resolves on exactly this type; a typo here is a
 		// command that times out on every host.
 		expect(COMMAND_RESULT_TYPE).toBe('kilasflow:command-result');
+	});
+});
+
+describe('refuseOutsideEditor', () => {
+	it('answers every editor command on a trace or a run list, so no host promise is left pending', () => {
+		for (const command of [
+			{ command: 'save', requestId: 'r1' },
+			{ command: 'run', requestId: 'r2' },
+			{ command: 'focusNode', requestId: 'r3', nodeId: 'n1' }
+		] as const) {
+			const reply = refuseOutsideEditor(command, 'trace');
+			expect(reply).toMatchObject({ requestId: command.requestId, ok: false, code: 'unavailable' });
+			expect(reply.ok ? '' : reply.message).toContain(`'${command.command}'`);
+		}
+		expect(refuseOutsideEditor({ command: 'run', requestId: 'r4' }, 'executions')).toMatchObject({ code: 'unavailable' });
+	});
+
+	it('still names an unknown command as unknown', () => {
+		expect(refuseOutsideEditor({ command: 'unknown', requestId: 'r5', name: 'tidy' }, 'executions')).toMatchObject({
+			requestId: 'r5',
+			ok: false,
+			code: 'unknown-command'
+		});
 	});
 });

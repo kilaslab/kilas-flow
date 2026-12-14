@@ -335,6 +335,39 @@ await editor.focusNode('webhook');  // selects the node and opens its inspector
 so watch `execution-started` / `execution-finished` for progress. Replies are
 origin-checked exactly like every other message.
 
+### Execution history: the run list and a run's trace
+
+`mountExecutions` frames the session workflow's run history: status, trigger,
+start time and duration, newest first, with status and trigger filters and
+"Load more" paging. Choosing a run opens its read-only trace in the same frame
+and emits `execution-selected`. `mountWorkflowEditor({ executionId })` opens
+that trace directly instead of the editor. Both use the same session, the
+same handshake and the same branding as the editor; the session needs
+`workflow:read` (or a scope that carries it).
+
+```ts
+import { mountExecutions } from '@kilaslab/flow-sdk/browser';
+
+const runs = mountExecutions({
+  container: document.getElementById('runs')!,
+  baseUrl: 'https://flows.example',
+  session,
+  filters: { status: 'failed', trigger: 'webhook' }, // where the list opens
+  onEvent(event) {
+    if (event.type === 'execution-selected') console.log('opened', event.executionId);
+    if (event.type === 'session-expiring') {
+      void fetch('/api/embed-session').then((r) => r.json()).then((next) => runs.setSession(next));
+    }
+  }
+});
+```
+
+The server confines both to the session's own workflow: a run of another
+workflow or tenant is reported as not found (HTTP 404), and the trace shows
+a not-found card and emits `error` with `code: 'not-found'`. Neither frame can stop, retry or
+delete a run, and both answer the editor's commands with
+`{ ok: false, code: 'unavailable' }`.
+
 ### Watching a run on an authenticated server
 
 `EventSource` cannot send an `Authorization` header, so the backend exchanges

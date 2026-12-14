@@ -7,6 +7,16 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: `mountExecutions({ session, filters?, … })` frames the
+  session workflow's run history — status and trigger filters, cursor
+  paging, and a read-only trace of the run the reader opens — and returns
+  `{ iframe, setSession, unmount }`. `mountWorkflowEditor` accepts
+  `executionId` to open that trace instead of the editor. `EditorEvent`
+  gains `execution-selected { executionId }`; new exported types
+  `MountExecutionsOptions`, `MountedExecutions` and `ExecutionListFilters`.
+  The postMessage protocol stays at version 2: the trace and list are new
+  frames on the same handshake, and they answer commands with
+  `code: 'unavailable'`.
 - **Additive**: the generated types gain `AICallLog`, `AICall`,
   `AICallMessage`, `AICallToolRequest` and `AICallUsage`, and
   `ExecutionNodeRunResource` gains `aiLog`: the model and tool calls an AI

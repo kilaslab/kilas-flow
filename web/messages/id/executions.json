@@ -186,5 +186,13 @@
   "executions_unexpected_retry": "Respons percobaan ulang tidak terduga",
   "executions_unexpected_delete": "Respons penghapusan tidak terduga",
   "executions_status_reused": "Dipakai ulang",
-  "executions_draft_run": "draf belum disimpan"
+  "executions_draft_run": "draf belum disimpan",
+  "executions_trigger_manual": "Manual",
+  "executions_trigger_webhook": "Webhook",
+  "executions_trigger_schedule": "Jadwal",
+  "executions_trigger_poll": "Polling",
+  "executions_trigger_host_event": "Peristiwa host",
+  "executions_trigger_subworkflow": "Sub-alur kerja",
+  "executions_all_triggers": "Semua pemicu",
+  "executions_finished_at": "Selesai"
 }

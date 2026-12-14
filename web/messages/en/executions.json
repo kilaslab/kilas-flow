@@ -186,5 +186,13 @@
   "executions_unexpected_retry": "Unexpected retry response",
   "executions_unexpected_delete": "Unexpected delete response",
   "executions_status_reused": "Reused",
-  "executions_draft_run": "unsaved draft"
+  "executions_draft_run": "unsaved draft",
+  "executions_trigger_manual": "Manual",
+  "executions_trigger_webhook": "Webhook",
+  "executions_trigger_schedule": "Schedule",
+  "executions_trigger_poll": "Poll",
+  "executions_trigger_host_event": "Host event",
+  "executions_trigger_subworkflow": "Sub-workflow",
+  "executions_all_triggers": "All triggers",
+  "executions_finished_at": "Finished"
 }
