@@ -189,6 +189,23 @@ func datastoreNode() node.Definition {
 					DatastoreOperationIfExists, DatastoreOperationIfNotExists),
 			},
 			{
+				Key: "orderBy", Label: "Order By", Kind: node.PropertyFixedCollection,
+				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add sort key"},
+				Description: "The order rows come back in, first key first, at most five. Rows that tie on every key, or with no key, come in id order. An empty cell sorts first ascending and last descending.",
+				Groups: []node.PropertyGroup{{
+					Key: "values", Label: "Sort key",
+					Fields: []node.PropertyDefinition{
+						{Key: "keyName", Label: "Column", Kind: node.PropertyString, Required: true, Description: "A column name, never an expression."},
+						{Key: "direction", Label: "Direction", Kind: node.PropertyOptions, Default: "asc",
+							Options: []node.PropertyOption{
+								{Label: "Ascending", Value: "asc"},
+								{Label: "Descending", Value: "desc"},
+							}},
+					},
+				}},
+				VisibleWhen: datastoreShownFor(DatastoreOperationGet),
+			},
+			{
 				Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
 				VisibleWhen: datastoreShownFor(DatastoreOperationGet),
 			},
@@ -662,7 +679,11 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 		if err != nil {
 			return nil, err
 		}
-		query := datastore.RowQuery{Filter: filter}
+		sortKeys, err := datastoreOrderBy(parameters["orderBy"])
+		if err != nil {
+			return nil, err
+		}
+		query := datastore.RowQuery{Filter: filter, Sort: sortKeys}
 		if isTrue(parameters["returnAll"]) {
 			query.ReturnAll = true
 		} else {
@@ -892,6 +913,53 @@ func datastoreItemFilter(parameters map[string]any) (*datastore.Filter, error) {
 	}
 	match := textValue(parameters["match"], "any")
 	return datastore.NodeConditionsToFilter(match, conditions)
+}
+
+// datastoreOrderBy reads the Get operation's Order By panel into sort keys.
+// Like a condition's column, a sort column is never an expression: the order
+// is the workflow author's choice, not the incoming item's.
+func datastoreOrderBy(value any) ([]datastore.SortKey, error) {
+	if value == nil || expression.IsExpression(value) {
+		return nil, nil
+	}
+	collection, ok := value.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("orderBy must be a sort-key panel")
+	}
+	raw, present := collection["values"]
+	if !present || raw == nil {
+		return nil, nil
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("orderBy.values must be a list of sort keys")
+	}
+	keys := make([]datastore.SortKey, 0, len(list))
+	for index, entry := range list {
+		if expression.IsExpression(entry) {
+			return nil, fmt.Errorf("orderBy.values[%d] is built from an expression; choose the column and direction literally", index)
+		}
+		fields, ok := entry.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("orderBy.values[%d] must be a sort key", index)
+		}
+		if expression.IsExpression(fields["keyName"]) || expression.IsExpression(fields["direction"]) {
+			return nil, fmt.Errorf("orderBy.values[%d] is built from an expression; choose the column and direction literally", index)
+		}
+		column, _ := fields["keyName"].(string)
+		column = strings.TrimSpace(column)
+		if column == "" {
+			return nil, fmt.Errorf("orderBy.values[%d] names no column", index)
+		}
+		direction := strings.ToLower(strings.TrimSpace(textValue(fields["direction"], "asc")))
+		switch direction {
+		case "asc", "desc":
+		default:
+			return nil, fmt.Errorf("orderBy.values[%d].direction is %q, want asc or desc", index, direction)
+		}
+		keys = append(keys, datastore.SortKey{Column: column, Desc: direction == "desc"})
+	}
+	return keys, nil
 }
 
 // refuseEmptyNodeFilter refuses a filterless write the way the management
@@ -1533,6 +1601,28 @@ func (tool *datastoreTool) Definition() ai.ToolDefinition {
 						"additionalProperties": false,
 					},
 				},
+				"sort": map[string]any{
+					"type":        "array",
+					"maxItems":    float64(datastore.MaxSortKeys),
+					"description": "The order to return rows in, first key first. Use it for questions like the top or latest rows. Omit for id order.",
+					"items": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"column": map[string]any{
+								"type":        "string",
+								"enum":        datastoreToolSortColumns(names),
+								"description": "The column to order by.",
+							},
+							"direction": map[string]any{
+								"type":        "string",
+								"enum":        []string{"asc", "desc"},
+								"description": "asc for smallest or oldest first, desc for largest or newest first. Defaults to asc.",
+							},
+						},
+						"required":             []string{"column"},
+						"additionalProperties": false,
+					},
+				},
 				"limit": map[string]any{
 					"type":        "integer",
 					"minimum":     float64(1),
@@ -1581,6 +1671,19 @@ type datastoreToolArgs struct {
 	Match      string                  `json:"match"`
 	Conditions []datastoreToolCallCond `json:"conditions"`
 	Limit      int                     `json:"limit"`
+	Sort       []datastoreToolSortKey  `json:"sort"`
+}
+
+// datastoreToolSortKey is one sort key in a tool call's arguments.
+type datastoreToolSortKey struct {
+	Column    string `json:"column"`
+	Direction string `json:"direction"`
+}
+
+// datastoreToolSortColumns is what a tool call may order by: the table's
+// columns plus the system ones a model asks about ("newest", "latest").
+func datastoreToolSortColumns(names []string) []string {
+	return append(append([]string{}, names...), "id", "createdAt", "updatedAt")
 }
 
 // datastoreToolCallCond is one filter row in a tool call's arguments.
@@ -1645,7 +1748,23 @@ func (tool *datastoreTool) Invoke(ctx context.Context, arguments json.RawMessage
 	if limit > datastoreToolMaxLimit {
 		limit = datastoreToolMaxLimit
 	}
-	page, err := tool.store.List(ctx, tool.tenant, tool.datastoreID, datastore.RowQuery{Filter: filter, Limit: limit})
+	sortable := map[string]bool{}
+	for _, name := range datastoreToolSortColumns(tool.columnNames()) {
+		sortable[name] = true
+	}
+	sortKeys := make([]datastore.SortKey, 0, len(args.Sort))
+	for _, key := range args.Sort {
+		if !sortable[key.Column] {
+			return "", fmt.Errorf("node %q: tool %q: cannot sort by unknown column %q (the table has columns: %s)", tool.agentNode, tool.name, key.Column, strings.Join(tool.columnNames(), ", "))
+		}
+		switch key.Direction {
+		case "", "asc", "desc":
+		default:
+			return "", fmt.Errorf("node %q: tool %q: sort direction %q, want asc or desc", tool.agentNode, tool.name, key.Direction)
+		}
+		sortKeys = append(sortKeys, datastore.SortKey{Column: key.Column, Desc: key.Direction == "desc"})
+	}
+	page, err := tool.store.List(ctx, tool.tenant, tool.datastoreID, datastore.RowQuery{Filter: filter, Limit: limit, Sort: sortKeys})
 	if err != nil {
 		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
 	}

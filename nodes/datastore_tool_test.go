@@ -33,6 +33,7 @@ type stubDatastoreListCall struct {
 	id     string
 	filter *datastore.Filter
 	limit  int
+	sort   []datastore.SortKey
 }
 
 // stubDatastoreStore is a tenant-scoped in-memory DatastoreStore. Tables are
@@ -147,7 +148,7 @@ func (stub *stubDatastoreStore) List(_ context.Context, tenantID, dsID string, q
 	if err != nil {
 		return datastore.RowPage{}, err
 	}
-	stub.lists = append(stub.lists, stubDatastoreListCall{tenant: tenantID, id: dsID, filter: q.Filter, limit: q.Limit})
+	stub.lists = append(stub.lists, stubDatastoreListCall{tenant: tenantID, id: dsID, filter: q.Filter, limit: q.Limit, sort: q.Sort})
 	matched := make([]datastore.Row, 0, len(found.rows))
 	for _, row := range found.rows {
 		ok, err := stubMatchRow(row, q.Filter)
@@ -913,6 +914,26 @@ func TestDatastoreToolBoundsReads(t *testing.T) {
 	run(t, store, `{}`)
 	if calls := store.listCalls(); len(calls) != 1 || calls[0].limit != 50 {
 		t.Errorf("default List calls = %+v, want one read capped at 50 rows", calls)
+	}
+
+	store = newStore()
+	run(t, store, `{"limit":3,"sort":[{"column":"score","direction":"desc"},{"column":"createdAt"}]}`)
+	if calls := store.listCalls(); len(calls) != 1 ||
+		fmt.Sprint(calls[0].sort) != fmt.Sprint([]datastore.SortKey{{Column: "score", Desc: true}, {Column: "createdAt"}}) {
+		t.Errorf("sorted List calls = %+v, want score desc then createdAt asc", calls)
+	}
+
+	// A sort the schema does not offer reaches the model as a refusal and
+	// never a read.
+	for _, bad := range []string{
+		`{"sort":[{"column":"nope"}]}`,
+		`{"sort":[{"column":"score","direction":"sideways"}]}`,
+	} {
+		store = newStore()
+		run(t, store, bad)
+		if calls := store.listCalls(); len(calls) != 0 {
+			t.Errorf("%s read %+v, want the call refused", bad, calls)
+		}
 	}
 
 	store = newStore()

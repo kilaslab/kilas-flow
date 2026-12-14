@@ -31,6 +31,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   another sort answers `400`. The SDK's `listDatastoreRows` takes `sort`, and
   a column header in the data table page now sorts the whole table, not only
   the rows already loaded.
+- The Data table node's Get operation has an Order By option (up to five
+  columns, ascending or descending), and the AI datastore tool takes a `sort`
+  argument limited to the table's own columns plus id, createdAt and
+  updatedAt.
 
 ### Fixed
 
