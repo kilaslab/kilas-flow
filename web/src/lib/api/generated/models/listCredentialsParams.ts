@@ -7,14 +7,12 @@
  */
 
 export type ListCredentialsParams = {
-/**
- * Maximum credentials to return (default 100)
- * @minimum 1
- * @maximum 500
- */
-limit?: number;
-/**
- * Opaque cursor from a previous listing's X-Next-Cursor header
- */
-cursor?: string;
+  /**
+   * Maximum credentials to return (default 100)
+   * @minimum 1
+   * @maximum 500
+   */
+  limit?: number;
+  /** Opaque cursor from a previous listing's X-Next-Cursor header */
+  cursor?: string;
 };

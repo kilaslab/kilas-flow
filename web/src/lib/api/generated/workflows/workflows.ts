@@ -61,11 +61,27 @@ type UnionToIntersection<U> =
 type DistributeReadOnlyOverUnions<T> = T extends any ? NonReadonly<T> : never;
 
 type Writable<T> = Pick<T, WritableKeys<T>>;
-type NonReadonly<T> = [T] extends [UnionToIntersection<T>] ? {
-  [P in keyof Writable<T>]: T[P] extends object
+type NonReadonly<T> = T extends string | number | boolean | bigint | symbol | null | undefined ? T
+: T extends (...args: never[]) => unknown ? T
+: T extends Blob ? T
+: T extends readonly unknown[] ? (
+  number extends T['length']
+    ? '0' extends keyof T
+      ? { [P in keyof T]: NonReadonly<T[P]> }
+      : T extends readonly [...unknown[], unknown]
+        ? { [P in keyof T]: NonReadonly<T[P]> }
+        : T extends unknown[]
+          ? Array<NonReadonly<T[number]>>
+          : ReadonlyArray<NonReadonly<T[number]>>
+    : { [P in keyof T]: NonReadonly<T[P]> }
+)
+: T extends object ? [T] extends [UnionToIntersection<T>] ? {
+  [P in keyof Writable<T>]: T[P] extends Blob
+    ? T[P]
+    : T[P] extends object
     ? NonReadonly<NonNullable<T[P]>>
     : T[P];
-} : DistributeReadOnlyOverUnions<T>;
+} : DistributeReadOnlyOverUnions<T> : T;
 
 
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
@@ -78,6 +94,26 @@ export type HTTPStatusCodes = HTTPStatusCode1xx | HTTPStatusCode2xx | HTTPStatus
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 export type listWorkflowsResponse200 = {
@@ -142,9 +178,10 @@ export const listWorkflows = async (params?: ListWorkflowsParams, options?: Para
 
 
 export const getListWorkflowsQueryKey = (params?: ListWorkflowsParams,) => {
-    return [
+    const queryKey = [
     `/api/v1/workflows`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listWorkflows>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -163,7 +200,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listWorkflows>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listWorkflows>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkflows>>, TError> }
 }
 
 export type ListWorkflowsQueryResult = NonNullable<Awaited<ReturnType<typeof listWorkflows>>>
@@ -171,17 +208,17 @@ export type ListWorkflowsQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns one page of workflow summaries, newest first. The next page's cursor is in the X-Next-Cursor response header, empty on the last page. ?tag= and ?metadata= narrow the list; every filter given must match.
  * @summary List workflows
  */
-
 export function createListWorkflows<TData = Awaited<ReturnType<typeof listWorkflows>>, TError = ErrorType<ErrorModel>>(
  params?: () =>  ListWorkflowsParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listWorkflows>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkflows>>, TError> } {
 
 
 
-  const query = createQuery(() => getListWorkflowsQueryOptions(params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getListWorkflowsQueryOptions(params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkflows>>, TError> };
 
   return query
 }
@@ -224,17 +261,11 @@ export const getCreateWorkflowUrl = () => {
  */
 export const createWorkflow = async (workflowCreateInput: NonReadonly<WorkflowCreateInput>, options?: Parameters<typeof apiFetch>[1]): Promise<createWorkflowResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<createWorkflowResponse>(getCreateWorkflowUrl(),
+  return apiFetch<createWorkflowResponse>(getCreateWorkflowUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(workflowCreateInput)
   }
 );}
@@ -278,6 +309,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateWorkflowMutationVariables = {data: NonReadonly<WorkflowCreateInput>}
 
     /**
+ * Creates revision 1 of a canonical workflow document. Body.metadata optionally sets the workflow's host metadata in the same request; an embed session and an agent token may not set it.
  * @summary Create a workflow draft
  */
 export const createCreateWorkflow = <TError = ErrorType<ErrorModel>,
@@ -323,17 +355,11 @@ export const getValidateWorkflowDocumentUrl = () => {
  */
 export const validateWorkflowDocument = async (workflowDocumentInput: NonReadonly<WorkflowDocumentInput>, options?: Parameters<typeof apiFetch>[1]): Promise<validateWorkflowDocumentResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<validateWorkflowDocumentResponse>(getValidateWorkflowDocumentUrl(),
+  return apiFetch<validateWorkflowDocumentResponse>(getValidateWorkflowDocumentUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(workflowDocumentInput)
   }
 );}
@@ -377,6 +403,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ValidateWorkflowDocumentMutationVariables = {data: NonReadonly<WorkflowDocumentInput>}
 
     /**
+ * Compiles the supplied document with the same compiler activation uses and answers the diagnostics, saving nothing. The catalogue is narrowed to the caller's tenant, so a document that references a node this workspace may not use says so here rather than at activation.
  * @summary Validate a workflow document
  */
 export const createValidateWorkflowDocument = <TError = ErrorType<ErrorModel>,
@@ -470,6 +497,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteWorkflowMutationVariables = {id: string}
 
     /**
+ * Soft-deletes a workflow while retaining audit evidence.
  * @summary Delete a workflow
  */
 export const createDeleteWorkflow = <TError = ErrorType<ErrorModel>,
@@ -529,9 +557,10 @@ export const getWorkflow = async (id: string, options?: Parameters<typeof apiFet
 
 
 export const getGetWorkflowQueryKey = (id: string,) => {
-    return [
+    const queryKey = [
     `/api/v1/workflows/${id}`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getWorkflow>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -550,7 +579,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getWorkflow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getWorkflow>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkflow>>, TError> }
 }
 
 export type GetWorkflowQueryResult = NonNullable<Awaited<ReturnType<typeof getWorkflow>>>
@@ -558,17 +587,17 @@ export type GetWorkflowQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns the current canonical document and lifecycle metadata.
  * @summary Get a workflow
  */
-
 export function createGetWorkflow<TData = Awaited<ReturnType<typeof getWorkflow>>, TError = ErrorType<ErrorModel>>(
  id: () =>  string, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getWorkflow>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkflow>>, TError> } {
 
 
 
-  const query = createQuery(() => getGetWorkflowQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getGetWorkflowQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkflow>>, TError> };
 
   return query
 }
@@ -612,17 +641,11 @@ export const getUpdateWorkflowUrl = (id: string,) => {
 export const updateWorkflow = async (id: string,
     workflowDocumentInput: NonReadonly<WorkflowDocumentInput>, options?: Parameters<typeof apiFetch>[1]): Promise<updateWorkflowResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<updateWorkflowResponse>(getUpdateWorkflowUrl(id),
+  return apiFetch<updateWorkflowResponse>(getUpdateWorkflowUrl(id),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(workflowDocumentInput)
   }
 );}
@@ -666,6 +689,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateWorkflowMutationVariables = {id: string;data: NonReadonly<WorkflowDocumentInput>}
 
     /**
+ * Appends an immutable revision, including incomplete drafts.
  * @summary Save a workflow draft
  */
 export const createUpdateWorkflow = <TError = ErrorType<ErrorModel>,
@@ -725,9 +749,10 @@ export const getWorkflowContract = async (id: string, options?: Parameters<typeo
 
 
 export const getGetWorkflowContractQueryKey = (id: string,) => {
-    return [
+    const queryKey = [
     `/api/v1/workflows/${id}/contract`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getWorkflowContract>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -746,7 +771,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getWorkflowContract>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getWorkflowContract>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkflowContract>>, TError> }
 }
 
 export type GetWorkflowContractQueryResult = NonNullable<Awaited<ReturnType<typeof getWorkflowContract>>>
@@ -754,17 +779,17 @@ export type GetWorkflowContractQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns the JSON Schema of the input the workflow's "When Executed by Another Workflow" trigger declares (its expected fields) and of the output the workflow declares in `settings.outputSchema`, for the revision a call would run: the active one, or the latest draft when the workflow is not active. A side the workflow does not declare is `{"type": "object"}` with `declared: false`. Declared fields are a check, never a filter, so the input schema allows additional properties.
  * @summary Describe a workflow's input and output contract
  */
-
 export function createGetWorkflowContract<TData = Awaited<ReturnType<typeof getWorkflowContract>>, TError = ErrorType<ErrorModel>>(
  id: () =>  string, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getWorkflowContract>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkflowContract>>, TError> } {
 
 
 
-  const query = createQuery(() => getGetWorkflowContractQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getGetWorkflowContractQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkflowContract>>, TError> };
 
   return query
 }
@@ -808,17 +833,11 @@ export const getDuplicateWorkflowUrl = (id: string,) => {
 export const duplicateWorkflow = async (id: string,
     duplicateWorkflowInputBody?: NonReadonly<DuplicateWorkflowInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<duplicateWorkflowResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<duplicateWorkflowResponse>(getDuplicateWorkflowUrl(id),
+  return apiFetch<duplicateWorkflowResponse>(getDuplicateWorkflowUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(duplicateWorkflowInputBody)
   }
 );}
@@ -862,6 +881,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DuplicateWorkflowMutationVariables = {id: string;data?: NonReadonly<DuplicateWorkflowInputBody>}
 
     /**
+ * Copies a workflow's latest revision, and its host metadata, into a new workflow of the same tenant, named after the source with (copy) after it unless the request names one.
  * @summary Duplicate a workflow
  */
 export const createDuplicateWorkflow = <TError = ErrorType<ErrorModel>,
@@ -908,17 +928,11 @@ export const getSetWorkflowMetadataUrl = (id: string,) => {
 export const setWorkflowMetadata = async (id: string,
     setWorkflowMetadataInputBody: NonReadonly<SetWorkflowMetadataInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<setWorkflowMetadataResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<setWorkflowMetadataResponse>(getSetWorkflowMetadataUrl(id),
+  return apiFetch<setWorkflowMetadataResponse>(getSetWorkflowMetadataUrl(id),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(setWorkflowMetadataInputBody)
   }
 );}
@@ -962,6 +976,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetWorkflowMetadataMutationVariables = {id: string;data: NonReadonly<SetWorkflowMetadataInputBody>}
 
     /**
+ * Replaces the workflow's host metadata — the host's own key/value labels, such as an external reference, a folder or a flag — with the map in the body, and answers the workflow. Keys the body leaves out are removed; an empty object clears it. No revision is appended and updatedAt is unchanged: metadata is the host's, not part of the workflow document. Only the tenant's own key or the dashboard may set it; an embed session and an agent token are refused with 403. The host's own key/value labels for this workflow, such as an external reference, a folder or a flag. At most 32 keys; each key 1 to 64 characters from A-Z, a-z, 0-9, _ . : and -; each value at most 512 bytes; at most 8 KiB as JSON. Not part of the workflow document or its revisions. Set only with the tenant's own key or the dashboard: an embed session or an agent token is refused with 403. Filter the list by it with ?metadata=key=value.
  * @summary Set a workflow's host metadata
  */
 export const createSetWorkflowMetadata = <TError = ErrorType<ErrorModel>,
@@ -1031,9 +1046,10 @@ export const listWorkflowVersions = async (id: string,
 
 export const getListWorkflowVersionsQueryKey = (id: string,
     params?: ListWorkflowVersionsParams,) => {
-    return [
+    const queryKey = [
     `/api/v1/workflows/${id}/versions`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listWorkflowVersions>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -1053,7 +1069,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listWorkflowVersions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listWorkflowVersions>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkflowVersions>>, TError> }
 }
 
 export type ListWorkflowVersionsQueryResult = NonNullable<Awaited<ReturnType<typeof listWorkflowVersions>>>
@@ -1061,19 +1077,19 @@ export type ListWorkflowVersionsQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns one page of a workflow's version history, newest first. Summaries carry no document.
  * @summary List workflow revisions
  */
-
 export function createListWorkflowVersions<TData = Awaited<ReturnType<typeof listWorkflowVersions>>, TError = ErrorType<ErrorModel>>(
  id: () =>  string,
     params?: () =>  ListWorkflowVersionsParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listWorkflowVersions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkflowVersions>>, TError> } {
 
 
 
   const query = createQuery(() => getListWorkflowVersionsQueryOptions(id(),
-    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkflowVersions>>, TError> };
 
   return query
 }
@@ -1133,9 +1149,10 @@ export const getWorkflowVersion = async (id: string,
 
 export const getGetWorkflowVersionQueryKey = (id: string,
     versionId: string,) => {
-    return [
+    const queryKey = [
     `/api/v1/workflows/${id}/versions/${versionId}`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getWorkflowVersion>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -1155,7 +1172,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && versionId !== null && versionId !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getWorkflowVersion>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && versionId !== null && versionId !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getWorkflowVersion>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkflowVersion>>, TError> }
 }
 
 export type GetWorkflowVersionQueryResult = NonNullable<Awaited<ReturnType<typeof getWorkflowVersion>>>
@@ -1163,19 +1180,19 @@ export type GetWorkflowVersionQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns an immutable revision by ID, so an execution inspector can replay the exact graph that ran.
  * @summary Get one workflow revision
  */
-
 export function createGetWorkflowVersion<TData = Awaited<ReturnType<typeof getWorkflowVersion>>, TError = ErrorType<ErrorModel>>(
  id: () =>  string,
     versionId: () =>  string, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getWorkflowVersion>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkflowVersion>>, TError> } {
 
 
 
   const query = createQuery(() => getGetWorkflowVersionQueryOptions(id(),
-    versionId(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+    versionId(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getWorkflowVersion>>, TError> };
 
   return query
 }
@@ -1232,9 +1249,10 @@ export const listWorkflowWebhooks = async (id: string, options?: Parameters<type
 
 
 export const getListWorkflowWebhooksQueryKey = (id: string,) => {
-    return [
+    const queryKey = [
     `/api/v1/workflows/${id}/webhooks`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listWorkflowWebhooks>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -1253,7 +1271,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listWorkflowWebhooks>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listWorkflowWebhooks>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkflowWebhooks>>, TError> }
 }
 
 export type ListWorkflowWebhooksQueryResult = NonNullable<Awaited<ReturnType<typeof listWorkflowWebhooks>>>
@@ -1261,17 +1279,17 @@ export type ListWorkflowWebhooksQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns every webhook trigger's public address. The opaque route is minted on first read and reused forever, so the URL is known before activation and unchanged by it.
  * @summary List a workflow's webhook URLs
  */
-
 export function createListWorkflowWebhooks<TData = Awaited<ReturnType<typeof listWorkflowWebhooks>>, TError = ErrorType<ErrorModel>>(
  id: () =>  string, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listWorkflowWebhooks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkflowWebhooks>>, TError> } {
 
 
 
-  const query = createQuery(() => getListWorkflowWebhooksQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getListWorkflowWebhooksQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkflowWebhooks>>, TError> };
 
   return query
 }

@@ -7,14 +7,12 @@
  */
 
 export type ListWorkflowVersionsParams = {
-/**
- * Maximum revisions to return (default 25)
- * @minimum 1
- * @maximum 100
- */
-limit?: number;
-/**
- * Opaque cursor from a previous listing's nextCursor
- */
-cursor?: string;
+  /**
+   * Maximum revisions to return (default 25)
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+  /** Opaque cursor from a previous listing's nextCursor */
+  cursor?: string;
 };

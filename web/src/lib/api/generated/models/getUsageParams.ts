@@ -8,16 +8,10 @@
 import type { GetUsageGranularity } from './getUsageGranularity';
 
 export type GetUsageParams = {
-/**
- * First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month.
- */
-from?: string;
-/**
- * Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from.
- */
-to?: string;
-/**
- * Group by UTC day, by UTC month, or into one total
- */
-granularity?: GetUsageGranularity;
+  /** First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month. */
+  from?: string;
+  /** Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from. */
+  to?: string;
+  /** Group by UTC day, by UTC month, or into one total */
+  granularity?: GetUsageGranularity;
 };

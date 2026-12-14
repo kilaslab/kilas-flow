@@ -63,11 +63,27 @@ type UnionToIntersection<U> =
 type DistributeReadOnlyOverUnions<T> = T extends any ? NonReadonly<T> : never;
 
 type Writable<T> = Pick<T, WritableKeys<T>>;
-type NonReadonly<T> = [T] extends [UnionToIntersection<T>] ? {
-  [P in keyof Writable<T>]: T[P] extends object
+type NonReadonly<T> = T extends string | number | boolean | bigint | symbol | null | undefined ? T
+: T extends (...args: never[]) => unknown ? T
+: T extends Blob ? T
+: T extends readonly unknown[] ? (
+  number extends T['length']
+    ? '0' extends keyof T
+      ? { [P in keyof T]: NonReadonly<T[P]> }
+      : T extends readonly [...unknown[], unknown]
+        ? { [P in keyof T]: NonReadonly<T[P]> }
+        : T extends unknown[]
+          ? Array<NonReadonly<T[number]>>
+          : ReadonlyArray<NonReadonly<T[number]>>
+    : { [P in keyof T]: NonReadonly<T[P]> }
+)
+: T extends object ? [T] extends [UnionToIntersection<T>] ? {
+  [P in keyof Writable<T>]: T[P] extends Blob
+    ? T[P]
+    : T[P] extends object
     ? NonReadonly<NonNullable<T[P]>>
     : T[P];
-} : DistributeReadOnlyOverUnions<T>;
+} : DistributeReadOnlyOverUnions<T> : T;
 
 
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
@@ -80,6 +96,26 @@ export type HTTPStatusCodes = HTTPStatusCode1xx | HTTPStatusCode2xx | HTTPStatus
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 export type deleteDatastoreRowsResponse200 = {
@@ -116,17 +152,11 @@ export const getDeleteDatastoreRowsUrl = (id: string,) => {
 export const deleteDatastoreRows = async (id: string,
     deleteRowsInputBody: NonReadonly<DeleteRowsInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<deleteDatastoreRowsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<deleteDatastoreRowsResponse>(getDeleteDatastoreRowsUrl(id),
+  return apiFetch<deleteDatastoreRowsResponse>(getDeleteDatastoreRowsUrl(id),
   {
     ...options,
     method: 'DELETE',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(deleteRowsInputBody)
   }
 );}
@@ -170,6 +200,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteDatastoreRowsMutationVariables = {id: string;data: NonReadonly<DeleteRowsInputBody>}
 
     /**
+ * Removes every row matching the filter. An empty filter is refused and removes nothing. One statement, atomic per row on both drivers: the last writer wins and no row lock is taken. Pass ifUpdatedAt — a row's updatedAt exactly as a previous read returned it — to make the delete conditional: the filter must then match exactly one row and the delete lands only if the row is unchanged. A stale stamp answers 409 with the row's current updatedAt in errors[0].value, so the caller retries against the new stamp without a second read.
  * @summary Delete rows
  */
 export const createDeleteDatastoreRows = <TError = ErrorType<ErrorModel>,
@@ -239,9 +270,10 @@ export const listDatastoreRows = async (id: string,
 
 export const getListDatastoreRowsQueryKey = (id: string,
     params?: ListDatastoreRowsParams,) => {
-    return [
+    const queryKey = [
     `/api/v1/datastores/${id}/rows`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listDatastoreRows>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -261,7 +293,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listDatastoreRows>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listDatastoreRows>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDatastoreRows>>, TError> }
 }
 
 export type ListDatastoreRowsQueryResult = NonNullable<Awaited<ReturnType<typeof listDatastoreRows>>>
@@ -269,19 +301,19 @@ export type ListDatastoreRowsQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns one page of rows in id order with the cursor for the next.
  * @summary List rows
  */
-
 export function createListDatastoreRows<TData = Awaited<ReturnType<typeof listDatastoreRows>>, TError = ErrorType<ErrorModel>>(
  id: () =>  string,
     params?: () =>  ListDatastoreRowsParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listDatastoreRows>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDatastoreRows>>, TError> } {
 
 
 
   const query = createQuery(() => getListDatastoreRowsQueryOptions(id(),
-    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDatastoreRows>>, TError> };
 
   return query
 }
@@ -325,17 +357,11 @@ export const getInsertDatastoreRowUrl = (id: string,) => {
 export const insertDatastoreRow = async (id: string,
     insertRowInputBody: NonReadonly<InsertRowInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<insertDatastoreRowResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<insertDatastoreRowResponse>(getInsertDatastoreRowUrl(id),
+  return apiFetch<insertDatastoreRowResponse>(getInsertDatastoreRowUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(insertRowInputBody)
   }
 );}
@@ -379,6 +405,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type InsertDatastoreRowMutationVariables = {id: string;data: NonReadonly<InsertRowInputBody>}
 
     /**
+ * Writes one row and reads it back. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
  * @summary Insert a row
  */
 export const createInsertDatastoreRow = <TError = ErrorType<ErrorModel>,
@@ -425,17 +452,11 @@ export const getUpdateDatastoreRowsUrl = (id: string,) => {
 export const updateDatastoreRows = async (id: string,
     updateRowsInputBody: NonReadonly<UpdateRowsInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<updateDatastoreRowsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<updateDatastoreRowsResponse>(getUpdateDatastoreRowsUrl(id),
+  return apiFetch<updateDatastoreRowsResponse>(getUpdateDatastoreRowsUrl(id),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(updateRowsInputBody)
   }
 );}
@@ -479,6 +500,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateDatastoreRowsMutationVariables = {id: string;data: NonReadonly<UpdateRowsInputBody>}
 
     /**
+ * Sets columns on every row matching the filter. One statement, atomic per row on both drivers: concurrent writers never interleave inside a row and the last writer wins; no row lock is taken. Pass ifUpdatedAt — a row's updatedAt exactly as a previous read returned it — to make the write conditional: the filter must then match exactly one row and the write lands only if the row is unchanged. A stale stamp answers 409 with the row's current updatedAt in errors[0].value, so the caller retries against the new stamp without a second read.
  * @summary Update rows
  */
 export const createUpdateDatastoreRows = <TError = ErrorType<ErrorModel>,
@@ -548,9 +570,10 @@ export const exportDatastoreRows = async (id: string,
 
 export const getExportDatastoreRowsQueryKey = (id: string,
     params?: ExportDatastoreRowsParams,) => {
-    return [
+    const queryKey = [
     `/api/v1/datastores/${id}/rows/export`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof exportDatastoreRows>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -570,7 +593,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof exportDatastoreRows>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof exportDatastoreRows>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof exportDatastoreRows>>, TError> }
 }
 
 export type ExportDatastoreRowsQueryResult = NonNullable<Awaited<ReturnType<typeof exportDatastoreRows>>>
@@ -578,19 +601,19 @@ export type ExportDatastoreRowsQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Streams the datastore's rows as RFC 4180 CSV in id order, one header row plus one record per row.
  * @summary Export rows as CSV
  */
-
 export function createExportDatastoreRows<TData = Awaited<ReturnType<typeof exportDatastoreRows>>, TError = ErrorType<ErrorModel>>(
  id: () =>  string,
     params?: () =>  ExportDatastoreRowsParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof exportDatastoreRows>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof exportDatastoreRows>>, TError> } {
 
 
 
   const query = createQuery(() => getExportDatastoreRowsQueryOptions(id(),
-    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof exportDatastoreRows>>, TError> };
 
   return query
 }
@@ -634,17 +657,11 @@ export const getImportDatastoreRowsUrl = (id: string,) => {
 export const importDatastoreRows = async (id: string,
     importDatastoreRowsBody: Blob, options?: Parameters<typeof apiFetch>[1]): Promise<importDatastoreRowsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<importDatastoreRowsResponse>(getImportDatastoreRowsUrl(id),
+  return apiFetch<importDatastoreRowsResponse>(getImportDatastoreRowsUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'text/csv', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'text/csv' }, options?.headers),
     body: importDatastoreRowsBody
   }
 );}
@@ -688,6 +705,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ImportDatastoreRowsMutationVariables = {id: string;data: Blob}
 
     /**
+ * Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number.
  * @summary Import rows from CSV
  */
 export const createImportDatastoreRows = <TError = ErrorType<ErrorModel>,
@@ -734,17 +752,11 @@ export const getIncrementDatastoreRowsUrl = (id: string,) => {
 export const incrementDatastoreRows = async (id: string,
     incrementRowsInputBody: NonReadonly<IncrementRowsInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<incrementDatastoreRowsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<incrementDatastoreRowsResponse>(getIncrementDatastoreRowsUrl(id),
+  return apiFetch<incrementDatastoreRowsResponse>(getIncrementDatastoreRowsUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(incrementRowsInputBody)
   }
 );}
@@ -788,6 +800,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type IncrementDatastoreRowsMutationVariables = {id: string;data: NonReadonly<IncrementRowsInputBody>}
 
     /**
+ * Adds amount (default 1, may be negative) to a number column on every matching row in one statement, atomic per row on both drivers, and returns each row as that statement left it. A NULL cell counts as zero. Concurrent increments never lose a write.
  * @summary Increment rows
  */
 export const createIncrementDatastoreRows = <TError = ErrorType<ErrorModel>,
@@ -834,17 +847,11 @@ export const getUpsertDatastoreRowUrl = (id: string,) => {
 export const upsertDatastoreRow = async (id: string,
     upsertRowInputBody: NonReadonly<UpsertRowInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<upsertDatastoreRowResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<upsertDatastoreRowResponse>(getUpsertDatastoreRowUrl(id),
+  return apiFetch<upsertDatastoreRowResponse>(getUpsertDatastoreRowUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(upsertRowInputBody)
   }
 );}
@@ -888,6 +895,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpsertDatastoreRowMutationVariables = {id: string;data: NonReadonly<UpsertRowInputBody>}
 
     /**
+ * Updates every row matching the filter, or inserts one row when nothing matches. When the filter is exactly one condition, id equals a value between 1 and 9007199254740991, this is a single INSERT ... ON CONFLICT statement on both drivers: it never inserts the same id twice and a missing id is created at exactly that id. Matched on any other column it is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses increment. Send Idempotency-Key to make a retry safe: 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
  * @summary Upsert rows
  */
 export const createUpsertDatastoreRow = <TError = ErrorType<ErrorModel>,
@@ -950,9 +958,10 @@ export const getDatastoreRow = async (id: string,
 
 export const getGetDatastoreRowQueryKey = (id: string,
     rowId: number,) => {
-    return [
+    const queryKey = [
     `/api/v1/datastores/${id}/rows/${rowId}`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getDatastoreRow>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -972,7 +981,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && rowId !== null && rowId !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getDatastoreRow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && rowId !== null && rowId !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getDatastoreRow>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDatastoreRow>>, TError> }
 }
 
 export type GetDatastoreRowQueryResult = NonNullable<Awaited<ReturnType<typeof getDatastoreRow>>>
@@ -980,19 +989,19 @@ export type GetDatastoreRowQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns one row by id.
  * @summary Get a row
  */
-
 export function createGetDatastoreRow<TData = Awaited<ReturnType<typeof getDatastoreRow>>, TError = ErrorType<ErrorModel>>(
  id: () =>  string,
     rowId: () =>  number, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getDatastoreRow>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDatastoreRow>>, TError> } {
 
 
 
   const query = createQuery(() => getGetDatastoreRowQueryOptions(id(),
-    rowId(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+    rowId(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDatastoreRow>>, TError> };
 
   return query
 }

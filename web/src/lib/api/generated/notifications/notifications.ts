@@ -92,9 +92,10 @@ export const listNotificationDeliveries = async (params?: ListNotificationDelive
 
 
 export const getListNotificationDeliveriesQueryKey = (params?: ListNotificationDeliveriesParams,) => {
-    return [
+    const queryKey = [
     `/api/v1/notifications/deliveries`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listNotificationDeliveries>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -113,7 +114,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listNotificationDeliveries>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listNotificationDeliveries>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listNotificationDeliveries>>, TError> }
 }
 
 export type ListNotificationDeliveriesQueryResult = NonNullable<Awaited<ReturnType<typeof listNotificationDeliveries>>>
@@ -121,17 +122,17 @@ export type ListNotificationDeliveriesQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns the newest outbound notification events of the caller's tenant with their delivery state: attempts made, the last response status and error, and when the next attempt is due. Events are kept for notifications.retention.
  * @summary List notification deliveries
  */
-
 export function createListNotificationDeliveries<TData = Awaited<ReturnType<typeof listNotificationDeliveries>>, TError = ErrorType<ErrorModel>>(
  params?: () =>  ListNotificationDeliveriesParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listNotificationDeliveries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listNotificationDeliveries>>, TError> } {
 
 
 
-  const query = createQuery(() => getListNotificationDeliveriesQueryOptions(params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getListNotificationDeliveriesQueryOptions(params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listNotificationDeliveries>>, TError> };
 
   return query
 }

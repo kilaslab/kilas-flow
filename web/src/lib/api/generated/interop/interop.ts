@@ -56,11 +56,27 @@ type UnionToIntersection<U> =
 type DistributeReadOnlyOverUnions<T> = T extends any ? NonReadonly<T> : never;
 
 type Writable<T> = Pick<T, WritableKeys<T>>;
-type NonReadonly<T> = [T] extends [UnionToIntersection<T>] ? {
-  [P in keyof Writable<T>]: T[P] extends object
+type NonReadonly<T> = T extends string | number | boolean | bigint | symbol | null | undefined ? T
+: T extends (...args: never[]) => unknown ? T
+: T extends Blob ? T
+: T extends readonly unknown[] ? (
+  number extends T['length']
+    ? '0' extends keyof T
+      ? { [P in keyof T]: NonReadonly<T[P]> }
+      : T extends readonly [...unknown[], unknown]
+        ? { [P in keyof T]: NonReadonly<T[P]> }
+        : T extends unknown[]
+          ? Array<NonReadonly<T[number]>>
+          : ReadonlyArray<NonReadonly<T[number]>>
+    : { [P in keyof T]: NonReadonly<T[P]> }
+)
+: T extends object ? [T] extends [UnionToIntersection<T>] ? {
+  [P in keyof Writable<T>]: T[P] extends Blob
+    ? T[P]
+    : T[P] extends object
     ? NonReadonly<NonNullable<T[P]>>
     : T[P];
-} : DistributeReadOnlyOverUnions<T>;
+} : DistributeReadOnlyOverUnions<T> : T;
 
 
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
@@ -73,6 +89,26 @@ export type HTTPStatusCodes = HTTPStatusCode1xx | HTTPStatusCode2xx | HTTPStatus
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 export type convertWorkflowFragmentResponse200 = {
@@ -108,17 +144,11 @@ export const getConvertWorkflowFragmentUrl = () => {
  */
 export const convertWorkflowFragment = async (convertFragmentInputBody: NonReadonly<ConvertFragmentInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<convertWorkflowFragmentResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<convertWorkflowFragmentResponse>(getConvertWorkflowFragmentUrl(),
+  return apiFetch<convertWorkflowFragmentResponse>(getConvertWorkflowFragmentUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(convertFragmentInputBody)
   }
 );}
@@ -162,6 +192,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ConvertWorkflowFragmentMutationVariables = {data: NonReadonly<ConvertFragmentInputBody>}
 
     /**
+ * Translates n8n JSON — nodes copied from an n8n canvas, or a whole export — into canonical nodes and connections with the same translator import uses, and answers them with the import report, saving nothing. It is what the editor calls when n8n nodes are pasted onto the canvas.
  * @summary Convert pasted n8n nodes
  */
 export const createConvertWorkflowFragment = <TError = ErrorType<ErrorModel>,
@@ -207,17 +238,11 @@ export const getImportWorkflowUrl = () => {
  */
 export const importWorkflow = async (importWorkflowInputBody: NonReadonly<ImportWorkflowInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<importWorkflowResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<importWorkflowResponse>(getImportWorkflowUrl(),
+  return apiFetch<importWorkflowResponse>(getImportWorkflowUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(importWorkflowInputBody)
   }
 );}
@@ -261,6 +286,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ImportWorkflowMutationVariables = {data: NonReadonly<ImportWorkflowInputBody>}
 
     /**
+ * Translates n8n workflow JSON into a KilasFlow draft. Unsupported nodes are imported as visible placeholders that block activation rather than being dropped or silently remapped.
  * @summary Import an n8n workflow
  */
 export const createImportWorkflow = <TError = ErrorType<ErrorModel>,
@@ -330,9 +356,10 @@ export const workflowDiagnostics = async (id: string,
 
 export const getWorkflowDiagnosticsQueryKey = (id: string,
     params?: WorkflowDiagnosticsParams,) => {
-    return [
+    const queryKey = [
     `/api/v1/workflows/${id}/diagnostics`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof workflowDiagnostics>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -352,7 +379,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof workflowDiagnostics>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof workflowDiagnostics>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof workflowDiagnostics>>, TError> }
 }
 
 export type WorkflowDiagnosticsQueryResult = NonNullable<Awaited<ReturnType<typeof workflowDiagnostics>>>
@@ -360,19 +387,19 @@ export type WorkflowDiagnosticsQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns the report stored with a revision when an import created it: what the n8n translation could not carry faithfully, per node and per field. A revision that was not imported answers with no source and no issues.
  * @summary Read a revision's import report
  */
-
 export function createWorkflowDiagnostics<TData = Awaited<ReturnType<typeof workflowDiagnostics>>, TError = ErrorType<ErrorModel>>(
  id: () =>  string,
     params?: () =>  WorkflowDiagnosticsParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof workflowDiagnostics>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof workflowDiagnostics>>, TError> } {
 
 
 
   const query = createQuery(() => getWorkflowDiagnosticsQueryOptions(id(),
-    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof workflowDiagnostics>>, TError> };
 
   return query
 }
@@ -439,9 +466,10 @@ export const exportWorkflow = async (id: string,
 
 export const getExportWorkflowQueryKey = (id: string,
     params?: ExportWorkflowParams,) => {
-    return [
+    const queryKey = [
     `/api/v1/workflows/${id}/export`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof exportWorkflow>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -461,7 +489,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof exportWorkflow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof exportWorkflow>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof exportWorkflow>>, TError> }
 }
 
 export type ExportWorkflowQueryResult = NonNullable<Awaited<ReturnType<typeof exportWorkflow>>>
@@ -469,19 +497,19 @@ export type ExportWorkflowQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Converts the latest revision into n8n-compatible JSON and reports what could not be carried.
  * @summary Export a workflow as n8n JSON
  */
-
 export function createExportWorkflow<TData = Awaited<ReturnType<typeof exportWorkflow>>, TError = ErrorType<ErrorModel>>(
  id: () =>  string,
     params?: () =>  ExportWorkflowParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof exportWorkflow>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof exportWorkflow>>, TError> } {
 
 
 
   const query = createQuery(() => getExportWorkflowQueryOptions(id(),
-    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof exportWorkflow>>, TError> };
 
   return query
 }

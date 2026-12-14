@@ -7,34 +7,22 @@
  */
 
 export type ListExecutionsParams = {
-/**
- * Only list executions of this workflow
- */
-workflowId?: string;
-/**
- * Only list executions in these statuses
- */
-status?: string[];
-/**
- * Only list executions started by this trigger
- */
-trigger?: string;
-/**
- * Only list executions that started at or after this RFC 3339 time
- */
-startedAfter?: string;
-/**
- * Only list executions that started before this RFC 3339 time
- */
-startedBefore?: string;
-/**
- * Maximum executions to return (default 25)
- * @minimum 1
- * @maximum 100
- */
-limit?: number;
-/**
- * Opaque cursor from a previous listing's nextCursor
- */
-cursor?: string;
+  /** Only list executions of this workflow */
+  workflowId?: string;
+  /** Only list executions in these statuses */
+  status?: string[];
+  /** Only list executions started by this trigger */
+  trigger?: string;
+  /** Only list executions that started at or after this RFC 3339 time */
+  startedAfter?: string;
+  /** Only list executions that started before this RFC 3339 time */
+  startedBefore?: string;
+  /**
+   * Maximum executions to return (default 25)
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+  /** Opaque cursor from a previous listing's nextCursor */
+  cursor?: string;
 };

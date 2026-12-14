@@ -54,11 +54,27 @@ type UnionToIntersection<U> =
 type DistributeReadOnlyOverUnions<T> = T extends any ? NonReadonly<T> : never;
 
 type Writable<T> = Pick<T, WritableKeys<T>>;
-type NonReadonly<T> = [T] extends [UnionToIntersection<T>] ? {
-  [P in keyof Writable<T>]: T[P] extends object
+type NonReadonly<T> = T extends string | number | boolean | bigint | symbol | null | undefined ? T
+: T extends (...args: never[]) => unknown ? T
+: T extends Blob ? T
+: T extends readonly unknown[] ? (
+  number extends T['length']
+    ? '0' extends keyof T
+      ? { [P in keyof T]: NonReadonly<T[P]> }
+      : T extends readonly [...unknown[], unknown]
+        ? { [P in keyof T]: NonReadonly<T[P]> }
+        : T extends unknown[]
+          ? Array<NonReadonly<T[number]>>
+          : ReadonlyArray<NonReadonly<T[number]>>
+    : { [P in keyof T]: NonReadonly<T[P]> }
+)
+: T extends object ? [T] extends [UnionToIntersection<T>] ? {
+  [P in keyof Writable<T>]: T[P] extends Blob
+    ? T[P]
+    : T[P] extends object
     ? NonReadonly<NonNullable<T[P]>>
     : T[P];
-} : DistributeReadOnlyOverUnions<T>;
+} : DistributeReadOnlyOverUnions<T> : T;
 
 
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
@@ -71,6 +87,26 @@ export type HTTPStatusCodes = HTTPStatusCode1xx | HTTPStatusCode2xx | HTTPStatus
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 export type getExpressionGrammarResponse200 = {
@@ -120,9 +156,10 @@ export const getExpressionGrammar = async ( options?: Parameters<typeof apiFetch
 
 
 export const getGetExpressionGrammarQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/v1/expression-grammar`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getExpressionGrammar>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -141,7 +178,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getExpressionGrammar>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getExpressionGrammar>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getExpressionGrammar>>, TError> }
 }
 
 export type GetExpressionGrammarQueryResult = NonNullable<Awaited<ReturnType<typeof getExpressionGrammar>>>
@@ -149,17 +186,17 @@ export type GetExpressionGrammarQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns the roots and functions an expression may use, so the editor validates against the server rather than a copy that drifts from it.
  * @summary Describe the expression grammar
  */
-
 export function createGetExpressionGrammar<TData = Awaited<ReturnType<typeof getExpressionGrammar>>, TError = ErrorType<ErrorModel>>(
   options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getExpressionGrammar>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getExpressionGrammar>>, TError> } {
 
 
 
-  const query = createQuery(() => getGetExpressionGrammarQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getGetExpressionGrammarQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getExpressionGrammar>>, TError> };
 
   return query
 }
@@ -216,9 +253,10 @@ export const listNodeTypes = async ( options?: Parameters<typeof apiFetch>[1]): 
 
 
 export const getListNodeTypesQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/v1/node-types`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listNodeTypes>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -237,7 +275,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listNodeTypes>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listNodeTypes>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listNodeTypes>>, TError> }
 }
 
 export type ListNodeTypesQueryResult = NonNullable<Awaited<ReturnType<typeof listNodeTypes>>>
@@ -245,17 +283,17 @@ export type ListNodeTypesQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns the server-defined, versioned node catalogue used by the workflow editor and compiler, narrowed to the caller's tenant. A node type scoped to other tenants is absent, exactly as if it were not registered; an embed session sees what its own tenant sees.
  * @summary List supported node types
  */
-
 export function createListNodeTypes<TData = Awaited<ReturnType<typeof listNodeTypes>>, TError = ErrorType<ErrorModel>>(
   options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listNodeTypes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listNodeTypes>>, TError> } {
 
 
 
-  const query = createQuery(() => getListNodeTypesQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = createQuery(() => getListNodeTypesQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listNodeTypes>>, TError> };
 
   return query
 }
@@ -322,9 +360,10 @@ export const getNodeIcon = async (type: string,
 
 export const getGetNodeIconQueryKey = (type: string,
     params?: GetNodeIconParams,) => {
-    return [
+    const queryKey = [
     `/api/v1/node-types/${type}/icon`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getNodeIcon>>, ErrorType<ErrorModel>>;
     }
 
 
@@ -344,7 +383,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: type !== null && type !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getNodeIcon>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: type !== null && type !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getNodeIcon>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getNodeIcon>>, TError> }
 }
 
 export type GetNodeIconQueryResult = NonNullable<Awaited<ReturnType<typeof getNodeIcon>>>
@@ -352,19 +391,19 @@ export type GetNodeIconQueryError = ErrorType<ErrorModel>
 
 
 /**
+ * Returns the artwork a node ships. Only a registered node type that declares a served icon answers; everything else is 404. A node type the caller's tenant cannot see answers 404 exactly as an unregistered one does.
  * @summary Serve a node's icon
  */
-
 export function createGetNodeIcon<TData = Awaited<ReturnType<typeof getNodeIcon>>, TError = ErrorType<ErrorModel>>(
  type: () =>  string,
     params?: () =>  GetNodeIconParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getNodeIcon>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
- ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getNodeIcon>>, TError> } {
 
 
 
   const query = createQuery(() => getGetNodeIconQueryOptions(type(),
-    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getNodeIcon>>, TError> };
 
   return query
 }
@@ -408,17 +447,11 @@ export const getLoadNodePropertyOptionsUrl = (type: string,) => {
 export const loadNodePropertyOptions = async (type: string,
     loadOptionsInputBody: NonReadonly<LoadOptionsInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<loadNodePropertyOptionsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<loadNodePropertyOptionsResponse>(getLoadNodePropertyOptionsUrl(type),
+  return apiFetch<loadNodePropertyOptionsResponse>(getLoadNodePropertyOptionsUrl(type),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(loadOptionsInputBody)
   }
 );}
@@ -462,6 +495,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type LoadNodePropertyOptionsMutationVariables = {type: string;data: NonReadonly<LoadOptionsInputBody>}
 
     /**
+ * Resolves the options for a property whose valid values live on the customer's own service. The loader is taken from the registered definition, never from the request. A node type the caller's tenant cannot see answers 404 exactly as an unregistered one does.
  * @summary Load a property's selectable values
  */
 export const createLoadNodePropertyOptions = <TError = ErrorType<ErrorModel>,
@@ -508,17 +542,11 @@ export const getLoadNodePropertySchemaUrl = (type: string,) => {
 export const loadNodePropertySchema = async (type: string,
     loadOptionsInputBody: NonReadonly<LoadOptionsInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<loadNodePropertySchemaResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return apiFetch<loadNodePropertySchemaResponse>(getLoadNodePropertySchemaUrl(type),
+  return apiFetch<loadNodePropertySchemaResponse>(getLoadNodePropertySchemaUrl(type),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(loadOptionsInputBody)
   }
 );}
@@ -562,6 +590,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type LoadNodePropertySchemaMutationVariables = {type: string;data: NonReadonly<LoadOptionsInputBody>}
 
     /**
+ * Resolves the column list a resource mapper maps onto, with each column's type, required flag and match eligibility. A sibling of load-options rather than a widening of it: an option is {label, value} and a column is not. A node type the caller's tenant cannot see answers 404 exactly as an unregistered one does.
  * @summary Load a resource mapper's columns
  */
 export const createLoadNodePropertySchema = <TError = ErrorType<ErrorModel>,
