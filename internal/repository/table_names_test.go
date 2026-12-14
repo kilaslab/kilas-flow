@@ -87,6 +87,17 @@ func TestWorkflowTagsTableNameSurvivesTheNamerRoundTrip(t *testing.T) {
 	}
 }
 
+func TestWorkflowMetadataTableNameSurvivesTheNamerRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	if got := (workflowMetadataModel{}).TableName(schema.NamingStrategy{}); got != "workflow_metadata" {
+		t.Fatalf("empty prefix: TableName = %q, want workflow_metadata", got)
+	}
+	if got := (workflowMetadataModel{}).TableName(schema.NamingStrategy{TablePrefix: "kflow_"}); got != "kflow_workflow_metadata" {
+		t.Fatalf("kflow_ prefix: TableName = %q, want kflow_workflow_metadata", got)
+	}
+}
+
 func TestExecutionPlansTableNameSurvivesTheNamerRoundTrip(t *testing.T) {
 	t.Parallel()
 
