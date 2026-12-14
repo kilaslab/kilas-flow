@@ -864,6 +864,16 @@ function renderErrors(version, schemas) {
 	lines.push('| `idempotency_key_in_flight` | The first request with this key is still running. | Retry after the seconds named in the `Retry-After` response header; the key frees when that request finishes or its two-minute lease expires. |');
 	lines.push('');
 	lines.push('A retry that matches the first request is answered from the recorded outcome with the `Idempotent-Replayed: true` response header and repeats no side effect; the header is absent on a first response. Above a 1 MiB recorded outcome the replay carries the durable identity instead of the full body: an inserted row replays its `Location` from the row id, and an upsert replays its `inserted` and `matched` counts with an empty `rows` list. Keys are per tenant and expire after `idempotency.retention`.');
+	lines.push('');
+	lines.push('## Tenant limits');
+	lines.push('');
+	lines.push('A refusal that comes from the tenant\'s plan rather than from the request carries a typed `value.code` too. The limits are the operator\'s `limits` tenant-settings section ([Tenant settings](/operate/tenants/#tenant-settings)); a tenant cannot change them.');
+	lines.push('');
+	lines.push('| `value.code` | Status | Operations | Meaning | What to do |');
+	lines.push('| --- | --- | --- | --- | --- |');
+	lines.push('| `active_workflow_limit_reached` | `409` | `activate-workflow`, `publish-workflow-version` | The tenant already has `limits.maxActiveWorkflows` workflows active, so one more cannot be activated. `value.limit` and `value.active` carry the two numbers. Republishing a workflow that is already active is never refused for it. | Deactivate another workflow, or have the operator raise the limit. |');
+	lines.push('');
+	lines.push('`limits.maxConcurrentExecutions` refuses nothing: a run past it is accepted and stays `queued` until one of the tenant\'s running executions finishes.');
 	return lines.join('\n') + '\n';
 }
 

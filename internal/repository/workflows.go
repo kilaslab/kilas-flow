@@ -542,11 +542,21 @@ func (store *GORMWorkflowStore) publish(ctx context.Context, tenant TenantScope,
 		return workflow.StoredWorkflow{}, fmt.Errorf("workflow catalog is required for activation")
 	}
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Before the row lock, so the quota lock is waited for holding nothing.
+		quota, err := activeWorkflowQuota(tx, tenant.ID)
+		if err != nil {
+			return err
+		}
 		var model workflowModel
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("tenant_id = ? AND id = ?", tenant.ID, workflowID).
 			First(&model).Error; err != nil {
 			return mapNotFound(err, "workflow")
+		}
+		if !model.Active {
+			if err := refuseOverActiveWorkflowQuota(tx, tenant.ID, quota); err != nil {
+				return err
+			}
 		}
 		version, err := lockedVersion(tx, tenant, model, versionID)
 		if err != nil {
