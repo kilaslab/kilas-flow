@@ -368,6 +368,78 @@ and only then is the token posted — to the editor's exact origin, never
 `'*'`. A handshake that does not complete in fifteen seconds calls
 `onError`; tearing the iframe down is the host's decision.
 
+#### React and Vue components
+
+Most hosts write the same wrapper around `mountWorkflowEditor`: mount on
+effect, unmount on cleanup, forward events, swap the token before it expires.
+The repository ships that wrapper for React (`sdk-react/`,
+`@kilaslab/flow-react`) and Vue 3 (`sdk-vue/`, `@kilaslab/flow-vue`). Neither is
+published to npm yet; until a release, build them from the repository.
+
+Both take the mount options as props, and both have `refreshSession`: a
+function that mints a new session on your backend. The component calls it on
+`session-expiring` and `unauthorized` and hands the result to the open frame,
+so the reader's canvas survives the token's expiry with no other host code. A
+new `session` prop for the same workflow is handed over the same way; a session
+for another workflow, or a change to `baseUrl`, `workflowId`, `executionId`,
+`locale` or the list's `filters`, remounts the frame.
+
+```tsx
+import { useRef } from 'react';
+import { KilasFlowEditor, type KilasFlowEditorHandle } from '@kilaslab/flow-react';
+
+export function WorkflowPage({ session }) {
+  const editor = useRef<KilasFlowEditorHandle>(null);
+  return (
+    <>
+      <button onClick={() => editor.current?.save()}>Save</button>
+      <KilasFlowEditor
+        ref={editor}
+        baseUrl={session.baseUrl}
+        session={session}
+        refreshSession={() => fetch(`/api/${slug}/embed-session`, { method: 'POST' }).then((r) => r.json())}
+        onExecutionFinished={(event) => console.log(event.executionId, event.status)}
+        onError={(error) => console.error(error)}
+        style={{ height: 640 }}
+      />
+    </>
+  );
+}
+```
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue';
+import { KilasFlowExecutions, type EmbedSessionHandle } from '@kilaslab/flow-vue';
+
+const props = defineProps<{ session: EmbedSessionHandle & { baseUrl: string } }>();
+const selected = ref<string | null>(null);
+const refresh = () => fetch(`/api/${slug}/embed-session`, { method: 'POST' }).then((r) => r.json());
+</script>
+
+<template>
+  <KilasFlowExecutions
+    :base-url="props.session.baseUrl"
+    :session="props.session"
+    :filters="{ status: 'failed' }"
+    :refresh-session="refresh"
+    @execution-selected="(event) => (selected = event.executionId)"
+    style="height: 480px"
+  />
+</template>
+```
+
+React takes one callback per event (`onReady`, `onWorkflowSaved`,
+`onWorkflowPublished`, `onExecutionStarted`, `onExecutionFinished`,
+`onDirtyChange`, `onSessionExpiring`, `onUnauthorized`, `onExecutionSelected`,
+`onEditorError` for the frame's own `error` event) plus `onEvent` for all of
+them; Vue emits the same events under the SDK's names (`@workflow-saved`,
+`@dirty-changed`, `@editor-error` and so on) plus `@event`. `onError` /
+`@error` is the component's own failure: a refused mount (a datastore session),
+a handshake timeout, or a `refreshSession` that threw. A `ref` on the editor
+reaches `save()`, `run()` and `focusNode(id)`. Under React's StrictMode the
+double mount leaves exactly one frame and one message listener.
+
 #### The postMessage protocol, v2
 
 The channel between host and frame is a versioned protocol. The frame

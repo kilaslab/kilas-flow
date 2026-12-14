@@ -393,6 +393,31 @@ jobs:
       # KilasFlow, with raw `..%2f` probes at the example's static route.
       - run: make sdk-example-check
 
+  wrappers:
+    name: React and Vue wrappers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/js-toolchain
+
+      # Both wrappers import @kilaslab/flow-sdk through `link:../sdk`, so the
+      # SDK is installed and built first, exactly as a consumer receives dist/.
+      - name: Install SDK dependencies
+        working-directory: sdk
+        run: pnpm install --frozen-lockfile
+      - run: make sdk-build
+
+      - name: Install React wrapper dependencies
+        working-directory: sdk-react
+        run: pnpm install --frozen-lockfile
+      - name: Install Vue wrapper dependencies
+        working-directory: sdk-vue
+        run: pnpm install --frozen-lockfile
+
+      # Shared-core agreement, then typecheck, tests and build for each.
+      - run: make wrappers-check
+
   smoke:
     name: Smoke
     runs-on: ubuntu-latest
