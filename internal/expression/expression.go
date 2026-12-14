@@ -12,6 +12,9 @@ import (
 type ExecutionContext struct {
 	ID   string
 	Mode string
+	// Test is true for a run its caller marked as a trial
+	// ($execution.test): a host API may answer without acting.
+	Test bool
 	// ResumeURL is the per-run machine resume link ($execution.resumeUrl),
 	// minted before the graph runs so a workflow can send it before
 	// suspending. Empty when the service composed no links.

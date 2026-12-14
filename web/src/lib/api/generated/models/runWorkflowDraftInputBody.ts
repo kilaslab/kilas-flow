@@ -19,6 +19,8 @@ export interface RunWorkflowDraftInputBody {
   document: WorkflowDocumentInput;
   /** Optional manual-run input JSON */
   input?: unknown;
+  /** Mark the run as a test run, as in the run of a saved revision. */
+  test?: boolean;
   /** Trigger node this manual run starts from. Omit to run every trigger. */
   triggerNodeId?: string;
 }

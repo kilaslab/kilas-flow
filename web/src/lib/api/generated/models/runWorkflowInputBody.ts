@@ -16,6 +16,8 @@ export interface RunWorkflowInputBody {
   destinationNodeId?: string;
   /** Optional manual-run input JSON */
   input?: unknown;
+  /** Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects. */
+  test?: boolean;
   /** Trigger node this manual run starts from. Omit to run every trigger. */
   triggerNodeId?: string;
   /** Revision to run. Omit to run the workflow's latest revision. */

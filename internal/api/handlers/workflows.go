@@ -132,6 +132,7 @@ type ExecutionRequestResource struct {
 	DestinationMode   string          `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"Whether a partial run executes its destination node (inclusive) or only the nodes before it (exclusive)."`
 	ReusedExecutionID string          `json:"reusedExecutionId,omitempty" doc:"The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on."`
 	Draft             bool            `json:"draft,omitempty" doc:"True when the run executes an unsaved draft rather than the revision workflowVersionId names."`
+	Test              bool            `json:"test,omitempty" doc:"True when the run was queued as a test run."`
 	Input             json.RawMessage `json:"input,omitempty"`
 	CreatedAt         time.Time       `json:"createdAt"`
 }
@@ -304,6 +305,8 @@ type runWorkflowInput struct {
 		DestinationNodeID string `json:"destinationNodeId,omitempty" doc:"Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph."`
 		// DestinationMode says whether the destination itself runs.
 		DestinationMode string `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it."`
+		// Test marks the run as a trial (FEAT-mh4e8g).
+		Test bool `json:"test,omitempty" doc:"Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects."`
 	}
 }
 
@@ -317,6 +320,7 @@ type runWorkflowDraftInput struct {
 		TriggerNodeID     string                `json:"triggerNodeId,omitempty" doc:"Trigger node this manual run starts from. Omit to run every trigger."`
 		DestinationNodeID string                `json:"destinationNodeId,omitempty" doc:"Run only up to this node, as in the run of a saved revision."`
 		DestinationMode   string                `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it."`
+		Test              bool                  `json:"test,omitempty" doc:"Mark the run as a test run, as in the run of a saved revision."`
 	}
 }
 
@@ -478,6 +482,7 @@ type ExecutionResource struct {
 	DestinationMode         string            `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive)."`
 	ReusedExecutionID       string            `json:"reusedExecutionId,omitempty" doc:"The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it."`
 	Draft                   bool              `json:"draft,omitempty" doc:"True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran."`
+	Test                    bool              `json:"test,omitempty" doc:"True for a test run: one queued with test, a retry of one, or a sub-workflow run one called. Node pack requests for it carried X-KilasFlow-Execution-Test: true."`
 	Input                   json.RawMessage   `json:"input,omitempty"`
 	Output                  json.RawMessage   `json:"output,omitempty"`
 	Error                   json.RawMessage   `json:"error,omitempty"`
@@ -1077,6 +1082,7 @@ func (handler *Workflows) Run(ctx context.Context, input *runWorkflowInput) (*ru
 		run.VersionID = strings.TrimSpace(input.Body.WorkflowVersionID)
 		run.DestinationNodeID = strings.TrimSpace(input.Body.DestinationNodeID)
 		run.Exclusive = input.Body.DestinationMode == execution.DestinationExclusive
+		run.Test = input.Body.Test
 	}
 	return handler.queueRun(ctx, input.IdempotencyKey, run)
 }
@@ -1099,6 +1105,7 @@ func (handler *Workflows) RunDraft(ctx context.Context, input *runWorkflowDraftI
 		TriggerNodeID:     strings.TrimSpace(input.Body.TriggerNodeID),
 		DestinationNodeID: strings.TrimSpace(input.Body.DestinationNodeID),
 		Exclusive:         input.Body.DestinationMode == execution.DestinationExclusive,
+		Test:              input.Body.Test,
 		Draft:             &document,
 	})
 }
@@ -1369,7 +1376,7 @@ func executionRequestResource(record execution.Record) ExecutionRequestResource 
 		ID: record.ID, WorkflowID: record.WorkflowID, WorkflowVersionID: record.WorkflowVersionID,
 		Status: record.Status, Trigger: record.Trigger, TriggerNodeID: record.TriggerNodeID,
 		DestinationNodeID: record.DestinationNodeID, DestinationMode: record.DestinationMode,
-		ReusedExecutionID: record.ReusedExecutionID, Draft: record.Draft,
+		ReusedExecutionID: record.ReusedExecutionID, Draft: record.Draft, Test: record.Test,
 		Input: execution.Redact(record.Input), CreatedAt: record.StartedAt,
 	}
 }
@@ -1399,7 +1406,7 @@ func executionResource(record execution.Record) ExecutionResource {
 		Status: record.Status, Trigger: record.Trigger, TriggerNodeID: record.TriggerNodeID,
 		ParentExecutionID: record.ParentExecutionID, RetryOf: record.RetryOf,
 		DestinationNodeID: record.DestinationNodeID, DestinationMode: record.DestinationMode,
-		ReusedExecutionID: record.ReusedExecutionID, Draft: record.Draft,
+		ReusedExecutionID: record.ReusedExecutionID, Draft: record.Draft, Test: record.Test,
 		// Redacting again on the way out keeps the guarantee even for records
 		// written before this boundary existed, or by a future in-memory path
 		// that never touched durable storage.
