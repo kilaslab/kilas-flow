@@ -1,3 +1,4 @@
+import { embedEventSource } from '$lib/api/http';
 import { EXECUTION_EVENT_NAMES, isTerminal, type ExecutionEvent } from './event-stream.svelte';
 
 export { EXECUTION_EVENT_NAMES };
@@ -14,6 +15,10 @@ export type ExecutionWatch = {
 };
 
 function browserSource(url: string): EventSourceLike | null {
+	// The embedded editor authenticates with headers, which EventSource
+	// cannot send, so it reads the same stream through fetch instead.
+	const embedded = embedEventSource(url);
+	if (embedded) return embedded;
 	return typeof EventSource === 'undefined' ? null : new EventSource(url);
 }
 

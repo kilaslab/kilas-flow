@@ -177,7 +177,14 @@ test('the embedded editor saves and runs from a host page on another origin', as
 		})
 		.toBeGreaterThan(0);
 
+	// The run's live events reach the frame on the same stream the dashboard
+	// reads. EventSource cannot carry the embed headers, so the frame reads it
+	// through fetch with them, and the server admits it (FEAT-p1k6ve).
+	const stream = page.waitForResponse(
+		(response) => /\/api\/v1\/executions\/[^/]+\/events$/.test(new URL(response.url()).pathname) && Boolean(response.request().headers()['x-kilasflow-embed'])
+	);
 	await frame.getByTestId('toolbar-run').click();
+	expect((await stream).status()).toBe(200);
 	await expect
 		.poll(async () => (await hostEvents(page, 'kilasflow:execution-finished'))[0]?.status, {
 			message: 'the frame reports the run it started finishing',

@@ -1,4 +1,5 @@
-import * as m from '#lib/paraglide/messages.js';
+import * as m from '$lib/paraglide/messages.js';
+import { fetchEventSource } from './sse';
 
 /**
  * The only HTTP transport used by generated API clients.
@@ -87,6 +88,19 @@ function attachEmbedHeaders(headers: Headers): void {
 	if (!token || headers.has('X-KilasFlow-Embed')) return;
 	headers.set('X-KilasFlow-Embed', token);
 	if (embedParent) headers.set('X-KilasFlow-Embed-Parent', embedParent);
+}
+
+/**
+ * Opens a same-origin event stream with the embed session's headers, or
+ * returns null outside an embed so callers can use a plain `EventSource`
+ * (which carries the dashboard's cookie by itself).
+ */
+export function embedEventSource(url: string): ReturnType<typeof fetchEventSource> | null {
+	if (!currentEmbedToken()) return null;
+	assertSameOriginPath(url);
+	const headers = new Headers();
+	attachEmbedHeaders(headers);
+	return fetchEventSource(url, headers);
 }
 
 /**
