@@ -127,7 +127,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   just taken in a unique column, or the row ceiling) left the rows above it
   in the table. Now the import answers 422 naming the file line and saying
   that no rows were imported, and the row ceiling is checked for the whole
-  file before any row is written.
+  file before any row is written. A keyed import (`upsertOn`) is one
+  transaction too: a refused row rolls back the updates and inserts above it.
 - Repeated filter triples on `GET /datastores/{id}/rows` all apply. The
   server read `columnName`, `condition` and `value` as comma-separated, so a
   second repeat was silently dropped and a filter value holding a comma was

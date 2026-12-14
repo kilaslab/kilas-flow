@@ -280,13 +280,100 @@ func (e *Engine) upsertOnUnique(ctx context.Context, tenantID, dsID, table strin
 		return nil, fmt.Errorf("datastore: table holds %d rows, at the maximum %d", maximum, maximum)
 	}
 	row := rows[0]
-	inserted := false
-	if created, ok := row["createdAt"].(time.Time); ok {
-		if updated, ok := row["updatedAt"].(time.Time); ok {
-			inserted = created.Equal(updated)
+	return &UpsertResult{Inserted: wasInserted(row), Matched: 1, Rows: []Row{row}}, nil
+}
+
+// KeyedUpsertCount is how many rows an UpsertAllOnUnique batch inserted and
+// how many it updated in place.
+type KeyedUpsertCount struct {
+	Inserted int
+	Updated  int
+}
+
+// UpsertAllOnUnique upserts every row on one unique column inside a single
+// transaction, so a batch lands whole or not at all. Each row must carry a
+// value for the key column; each runs the same one-statement upsert as
+// Upsert with an eq filter on that column, row ceiling gate included. A
+// refused row rolls the batch back and comes back as a BatchRowError naming
+// its index.
+func (e *Engine) UpsertAllOnUnique(ctx context.Context, tenantID, dsID, keyName string, rows []map[string]any) (KeyedUpsertCount, error) {
+	_, cols, table, err := e.gatedLookup(ctx, tenantID, dsID)
+	if err != nil {
+		return KeyedUpsertCount{}, err
+	}
+	var key *ColumnDef
+	for index := range cols {
+		if cols[index].Name == keyName {
+			key = &cols[index]
+			break
 		}
 	}
-	return &UpsertResult{Inserted: inserted, Matched: 1, Rows: []Row{row}}, nil
+	if key == nil || !key.Unique {
+		return KeyedUpsertCount{}, fmt.Errorf("datastore: upsert key %q is not a unique column of %s", keyName, dsID)
+	}
+	if len(rows) == 0 {
+		return KeyedUpsertCount{}, nil
+	}
+	bound := make([]map[string]any, len(rows))
+	for index, values := range rows {
+		canonical, err := canonicalValues(cols, values)
+		if err != nil {
+			return KeyedUpsertCount{}, &BatchRowError{Index: index, Err: err}
+		}
+		if canonical[key.Name] == nil {
+			return KeyedUpsertCount{}, &BatchRowError{Index: index, Err: fmt.Errorf("datastore: row has no value for the key column %q", key.Name)}
+		}
+		if err := checkValueSizes(canonical, e.limits.MaxValueBytes); err != nil {
+			return KeyedUpsertCount{}, &BatchRowError{Index: index, Err: err}
+		}
+		bound[index] = canonical
+	}
+	limits, err := e.limitsFor(ctx, tenantID)
+	if err != nil {
+		return KeyedUpsertCount{}, err
+	}
+	dialect := e.dialect()
+	var count KeyedUpsertCount
+	err = e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		count = KeyedUpsertCount{}
+		for index, values := range bound {
+			statement, args := upsertOnUniqueStatement(dialect, table, cols, *key, values, limits.MaxRowsPerDatastore)
+			e.emit(statement)
+			sqlRows, err := tx.Raw(statement, args...).Rows()
+			if err != nil {
+				return &BatchRowError{Index: index, Err: e.uniqueViolation(fmt.Errorf("datastore: upsert row on %s: %w", key.Name, err), dsID, table, cols)}
+			}
+			written, err := scanRows(sqlRows, cols)
+			if err != nil {
+				return &BatchRowError{Index: index, Err: e.uniqueViolation(err, dsID, table, cols)}
+			}
+			if len(written) == 0 {
+				maximum := limits.MaxRowsPerDatastore
+				return &BatchRowError{Index: index, Err: fmt.Errorf("datastore: table holds %d rows, at the maximum %d", maximum, maximum)}
+			}
+			if wasInserted(written[0]) {
+				count.Inserted++
+			} else {
+				count.Updated++
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return KeyedUpsertCount{}, err
+	}
+	return count, nil
+}
+
+// wasInserted reads whether an upsert's returned row is new: a fresh row
+// carries the same createdAt and updatedAt, an updated one a bumped stamp.
+func wasInserted(row Row) bool {
+	created, ok := row["createdAt"].(time.Time)
+	if !ok {
+		return false
+	}
+	updated, ok := row["updatedAt"].(time.Time)
+	return ok && created.Equal(updated)
 }
 
 // upsertOnUniqueDryRun computes the images the statement would produce

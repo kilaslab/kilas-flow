@@ -252,40 +252,40 @@ func (handler *Datastores) ImportRows(ctx context.Context, input *importDatastor
 	// nothing from the file is left behind.
 	inserted, err := handler.store.InsertAll(ctx, tenant, input.ID, values)
 	if err != nil {
-		var rowErr *datastore.BatchRowError
-		if errors.As(err, &rowErr) && rowErr.Index < len(rows) {
-			return nil, huma.Error422UnprocessableEntity(fmt.Sprintf(
-				"csv import refused at file line %d: %s; no rows were imported",
-				rows[rowErr.Index].line, rowErr.Err.Error()))
-		}
-		return nil, huma.Error422UnprocessableEntity(fmt.Sprintf("csv import refused: %s; no rows were imported", err.Error()))
+		return nil, csvWriteRefusal(err, rows)
 	}
 	return &importDatastoreRowsOutput{Body: CSVImportReport{Inserted: inserted, Skipped: skipped, Failed: []CSVImportIssue{}}}, nil
 }
 
-// importByKey writes each validated row as an upsert on the key column.
-// The filter is one eq on a unique column, so the engine runs each row as a
-// single INSERT ... ON CONFLICT statement: two imports of the same file
-// racing each other still leave one row per key.
+// importByKey upserts every validated row on the key column in one
+// transaction. Each row is a single INSERT ... ON CONFLICT statement on that
+// column, so two imports of the same file racing each other still leave one
+// row per key, and a row refused while writing leaves nothing from the file.
 func (handler *Datastores) importByKey(ctx context.Context, tenant, datastoreID string, key datastore.ColumnDef, rows []csvDecodedRow, skipped int) (*importDatastoreRowsOutput, error) {
-	report := CSVImportReport{Skipped: skipped, Failed: []CSVImportIssue{}}
+	values := make([]map[string]any, len(rows))
 	for index, decoded := range rows {
-		filter := &datastore.Filter{Type: "and", Conditions: []datastore.FilterCondition{{
-			Column: key.Name, Condition: datastore.CondEq, Value: decoded.values[key.Name],
-		}}}
-		result, err := handler.store.Upsert(ctx, tenant, datastoreID, filter, decoded.values, false)
-		if err != nil {
-			return nil, huma.Error422UnprocessableEntity(fmt.Sprintf(
-				"csv import stopped at file line %d: %s; %d of %d rows were written before the failure (%d inserted, %d updated)",
-				decoded.line, err.Error(), index, len(rows), report.Inserted, report.Updated))
-		}
-		if result.Inserted {
-			report.Inserted++
-		} else {
-			report.Updated++
-		}
+		values[index] = decoded.values
 	}
-	return &importDatastoreRowsOutput{Body: report}, nil
+	count, err := handler.store.UpsertAllOnUnique(ctx, tenant, datastoreID, key.Name, values)
+	if err != nil {
+		return nil, csvWriteRefusal(err, rows)
+	}
+	return &importDatastoreRowsOutput{Body: CSVImportReport{
+		Inserted: count.Inserted, Updated: count.Updated, Skipped: skipped, Failed: []CSVImportIssue{},
+	}}, nil
+}
+
+// csvWriteRefusal turns a refused batch write into the 422 the import
+// answers: the file line of the refused row when the engine names one, and
+// in every case that nothing from the file was written.
+func csvWriteRefusal(err error, rows []csvDecodedRow) error {
+	var rowErr *datastore.BatchRowError
+	if errors.As(err, &rowErr) && rowErr.Index >= 0 && rowErr.Index < len(rows) {
+		return huma.Error422UnprocessableEntity(fmt.Sprintf(
+			"csv import refused at file line %d: %s; no rows were imported",
+			rows[rowErr.Index].line, rowErr.Err.Error()))
+	}
+	return huma.Error422UnprocessableEntity(fmt.Sprintf("csv import refused: %s; no rows were imported", err.Error()))
 }
 
 // csvUpsertColumn resolves upsertOn to a column that can key an upsert: it
