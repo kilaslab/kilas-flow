@@ -469,6 +469,16 @@ lint: ## Vet Go code and typecheck the frontend
 lint-go: ## Run golangci-lint over the Go code (needs golangci-lint v2.14.0)
 	golangci-lint run ./...
 
+# Known vulnerabilities in the Go code that the binary can actually reach:
+# govulncheck reads the call graph, so a vulnerable module the code never
+# calls does not fail it, and a vulnerable standard library does (fix that by
+# raising the toolchain in go.mod). Like golangci-lint it is not a module
+# dependency; install the version CI pins with
+#   go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+.PHONY: vulncheck
+vulncheck: ## Report reachable known vulnerabilities in the Go code (needs govulncheck v1.11.0)
+	govulncheck ./...
+
 .PHONY: tidy
 tidy: ## Tidy go.mod
 	$(GO) mod tidy

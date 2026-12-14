@@ -3,6 +3,7 @@ name: CI
 # Every check a change must pass, in one file.
 #
 #   lint            go vet, gofmt, golangci-lint, svelte-check, and the web vitest suite
+#   vulncheck       govulncheck: known vulnerabilities the Go code can reach, standard library included
 #   test            go test ./... (cgo-free, like the production binary), against real PostgreSQL, MySQL and MariaDB
 #   drift           the committed API client, SDK types, docs reference, config reference, and docs facts (catalogue size, exit codes) still match the binary
 #   sdk             the host SDK typechecks, tests, compiles, and packs into a tarball a consumer can install
@@ -94,6 +95,22 @@ jobs:
       # dependencies above.
       - name: Build leaves the tree clean
         run: make build-clean-check
+
+  # GitHub's dependency alerts cover the lockfiles; nothing covered the Go
+  # module graph or the standard library. A job of its own, so a newly
+  # published advisory reads as what it is rather than as a lint failure.
+  vulncheck:
+    name: Go vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          make vulncheck
 
   test:
     name: Go tests
