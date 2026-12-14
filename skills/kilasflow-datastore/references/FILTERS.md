@@ -62,8 +62,10 @@ seats > 10)` is:
   `datastoreFilter(type, conditions, groups)` builds one.
 - A filter with groups never takes the one-statement upsert paths (by `id` or
   by a unique column): those need exactly one condition and nothing else.
-- The node's conditions panel stays flat for now; groups are an API and SDK
-  feature.
+- The agent's Data table tool (a `get`) takes `groups` too, one level deep
+  (each `{match, conditions}`) and at most 10, so its schema stays free of
+  recursive references that some providers reject.
+- The node's conditions panel stays flat for now.
 
 ## Operators
 

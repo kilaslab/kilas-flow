@@ -936,6 +936,34 @@ func TestDatastoreToolBoundsReads(t *testing.T) {
 		}
 	}
 
+	// One level of groups: title is row AND (score > 100 OR score < 2).
+	store = newStore()
+	run(t, store, `{"match":"all","conditions":[{"columnName":"title","condition":"eq","value":"row"}],"groups":[{"match":"any","conditions":[{"columnName":"score","condition":"gt","value":100},{"columnName":"score","condition":"lt","value":2}]}]}`)
+	calls := store.listCalls()
+	if len(calls) != 1 || calls[0].filter == nil || calls[0].filter.Type != "and" || len(calls[0].filter.Conditions) != 1 ||
+		len(calls[0].filter.Groups) != 1 || calls[0].filter.Groups[0].Type != "or" || len(calls[0].filter.Groups[0].Conditions) != 2 {
+		t.Fatalf("grouped List calls = %+v, want one read with an and level holding one or group", calls)
+	}
+	// Groups alone are a filter too; an empty group, an unknown column inside
+	// a group, or too many groups are refused before any read.
+	store = newStore()
+	run(t, store, `{"groups":[{"conditions":[{"columnName":"score","condition":"gte","value":118}]}]}`)
+	if calls := store.listCalls(); len(calls) != 1 || calls[0].filter == nil || len(calls[0].filter.Groups) != 1 {
+		t.Errorf("groups-only List calls = %+v, want one read with one group", calls)
+	}
+	tooMany := `{"groups":[` + strings.TrimSuffix(strings.Repeat(`{"conditions":[{"columnName":"score","condition":"eq","value":1}]},`, 11), ",") + `]}`
+	for _, bad := range []string{
+		`{"groups":[{"conditions":[]}]}`,
+		`{"groups":[{"conditions":[{"columnName":"nope","condition":"eq","value":1}]}]}`,
+		tooMany,
+	} {
+		store = newStore()
+		run(t, store, bad)
+		if calls := store.listCalls(); len(calls) != 0 {
+			t.Errorf("%s read %+v, want the call refused", bad, calls)
+		}
+	}
+
 	store = newStore()
 	run(t, store, `{"limit":500}`)
 	if calls := store.listCalls(); len(calls) != 1 || calls[0].limit != 200 {

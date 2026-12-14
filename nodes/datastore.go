@@ -1566,6 +1566,26 @@ func (tool *datastoreTool) Definition() ai.ToolDefinition {
 	if tool.datastoreName != "" {
 		description += " Queries the " + strconv.Quote(tool.datastoreName) + " data table (columns: " + strings.Join(names, ", ") + ")."
 	}
+	conditionSchema := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"columnName": map[string]any{
+				"type":        "string",
+				"enum":        names,
+				"description": "The column to compare, one of this table's columns.",
+			},
+			"condition": map[string]any{
+				"type":        "string",
+				"enum":        datastoreToolOperators,
+				"description": "How to compare the column to the value.",
+			},
+			"value": map[string]any{
+				"description": "The value to compare against. Omit for isEmpty and isNotEmpty.",
+			},
+		},
+		"required":             []string{"columnName", "condition"},
+		"additionalProperties": false,
+	}
 	return ai.ToolDefinition{
 		Name:        tool.name,
 		Description: description,
@@ -1580,24 +1600,27 @@ func (tool *datastoreTool) Definition() ai.ToolDefinition {
 				"conditions": map[string]any{
 					"type":        "array",
 					"description": "Which rows to return. Omit for the whole table, up to the limit.",
+					"items":       conditionSchema,
+				},
+				"groups": map[string]any{
+					"type":        "array",
+					"maxItems":    float64(datastoreToolMaxGroups),
+					"description": "Nested condition groups for questions that mix and/or, such as status is open and (tier is pro or seats over 10): put status in conditions, match all, and the tier and seats conditions in one group with match any. Each group is joined to the conditions above by the top-level match.",
 					"items": map[string]any{
 						"type": "object",
 						"properties": map[string]any{
-							"columnName": map[string]any{
+							"match": map[string]any{
 								"type":        "string",
-								"enum":        names,
-								"description": "The column to compare, one of this table's columns.",
+								"enum":        []string{"any", "all"},
+								"description": "Whether any or all of this group's conditions must hold.",
 							},
-							"condition": map[string]any{
-								"type":        "string",
-								"enum":        datastoreToolOperators,
-								"description": "How to compare the column to the value.",
-							},
-							"value": map[string]any{
-								"description": "The value to compare against. Omit for isEmpty and isNotEmpty.",
+							"conditions": map[string]any{
+								"type":     "array",
+								"minItems": float64(1),
+								"items":    conditionSchema,
 							},
 						},
-						"required":             []string{"columnName", "condition"},
+						"required":             []string{"conditions"},
 						"additionalProperties": false,
 					},
 				},
@@ -1668,11 +1691,24 @@ func (tool *datastoreTool) writeDefinition(names []string) ai.ToolDefinition {
 // a datastore identifier, which the schema never declares — decode to
 // nothing: the call always reads the bound table.
 type datastoreToolArgs struct {
+	Match      string                   `json:"match"`
+	Conditions []datastoreToolCallCond  `json:"conditions"`
+	Groups     []datastoreToolCallGroup `json:"groups"`
+	Limit      int                      `json:"limit"`
+	Sort       []datastoreToolSortKey   `json:"sort"`
+}
+
+// datastoreToolCallGroup is one nested condition group in a tool call's
+// arguments: one level only, so the schema the model sees stays flat (no
+// recursive reference, which several providers reject).
+type datastoreToolCallGroup struct {
 	Match      string                  `json:"match"`
 	Conditions []datastoreToolCallCond `json:"conditions"`
-	Limit      int                     `json:"limit"`
-	Sort       []datastoreToolSortKey  `json:"sort"`
 }
+
+// datastoreToolMaxGroups caps the groups one read may carry; the engine's
+// own caps (depth and total conditions) still apply on top.
+const datastoreToolMaxGroups = 10
 
 // datastoreToolSortKey is one sort key in a tool call's arguments.
 type datastoreToolSortKey struct {
@@ -1693,6 +1729,66 @@ type datastoreToolCallCond struct {
 	Value      any    `json:"value"`
 }
 
+// callFilter turns a read call's conditions and groups into one engine
+// filter, checking every column and operator against the bound table first.
+// No conditions and no groups read the whole table, up to the limit. A group
+// with no conditions is an error naming the group, never a clause that
+// matches everything.
+func (tool *datastoreTool) callFilter(args datastoreToolArgs) (*datastore.Filter, error) {
+	if len(args.Groups) > datastoreToolMaxGroups {
+		return nil, fmt.Errorf("node %q: tool %q: %d groups, at most %d", tool.agentNode, tool.name, len(args.Groups), datastoreToolMaxGroups)
+	}
+	top, err := tool.conditionsFilter(args.Match, args.Conditions)
+	if err != nil {
+		return nil, err
+	}
+	for index, group := range args.Groups {
+		if len(group.Conditions) == 0 {
+			return nil, fmt.Errorf("node %q: tool %q: group %d has no conditions", tool.agentNode, tool.name, index+1)
+		}
+		nested, err := tool.conditionsFilter(group.Match, group.Conditions)
+		if err != nil {
+			return nil, err
+		}
+		top.Groups = append(top.Groups, *nested)
+	}
+	if top.IsEmpty() {
+		return nil, nil
+	}
+	return top, nil
+}
+
+// conditionsFilter checks one list of call conditions and compiles it with
+// its match mode, any when unset.
+func (tool *datastoreTool) conditionsFilter(match string, calls []datastoreToolCallCond) (*datastore.Filter, error) {
+	known := make(map[string]bool, len(tool.columns))
+	for _, column := range tool.columns {
+		known[column.Name] = true
+	}
+	conditions := make([]datastore.NodeFilterCondition, 0, len(calls))
+	for _, cond := range calls {
+		if !known[cond.ColumnName] {
+			return nil, fmt.Errorf("node %q: tool %q: unknown column %q (the table has columns: %s)", tool.agentNode, tool.name, cond.ColumnName, strings.Join(tool.columnNames(), ", "))
+		}
+		if !datastoreToolOperatorOK(cond.Condition) {
+			return nil, fmt.Errorf("node %q: tool %q: unknown condition %q (supported: %s)", tool.agentNode, tool.name, cond.Condition, strings.Join(datastoreToolOperators, ", "))
+		}
+		conditions = append(conditions, datastore.NodeFilterCondition{
+			KeyName:   cond.ColumnName,
+			Condition: datastore.Condition(cond.Condition),
+			KeyValue:  cond.Value,
+		})
+	}
+	if strings.TrimSpace(match) == "" {
+		match = "any"
+	}
+	filter, err := datastore.NodeConditionsToFilter(match, conditions)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
+	}
+	return filter, nil
+}
+
 // Invoke runs the tool's operation against the bound table: a write goes to
 // invokeWrite, and the read below runs one filtered read and returns the rows
 // as data. A row whose contents read as an instruction is returned as data
@@ -1711,35 +1807,9 @@ func (tool *datastoreTool) Invoke(ctx context.Context, arguments json.RawMessage
 			return "", fmt.Errorf("node %q: tool %q: invalid arguments: %w", tool.agentNode, tool.name, err)
 		}
 	}
-	known := make(map[string]bool, len(tool.columns))
-	for _, column := range tool.columns {
-		known[column.Name] = true
-	}
-	conditions := make([]datastore.NodeFilterCondition, 0, len(args.Conditions))
-	for _, cond := range args.Conditions {
-		if !known[cond.ColumnName] {
-			return "", fmt.Errorf("node %q: tool %q: unknown column %q (the table has columns: %s)", tool.agentNode, tool.name, cond.ColumnName, strings.Join(tool.columnNames(), ", "))
-		}
-		if !datastoreToolOperatorOK(cond.Condition) {
-			return "", fmt.Errorf("node %q: tool %q: unknown condition %q (supported: %s)", tool.agentNode, tool.name, cond.Condition, strings.Join(datastoreToolOperators, ", "))
-		}
-		conditions = append(conditions, datastore.NodeFilterCondition{
-			KeyName:   cond.ColumnName,
-			Condition: datastore.Condition(cond.Condition),
-			KeyValue:  cond.Value,
-		})
-	}
-	var filter *datastore.Filter
-	if len(conditions) > 0 {
-		match := args.Match
-		if strings.TrimSpace(match) == "" {
-			match = "any"
-		}
-		var err error
-		filter, err = datastore.NodeConditionsToFilter(match, conditions)
-		if err != nil {
-			return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
-		}
+	filter, err := tool.callFilter(args)
+	if err != nil {
+		return "", err
 	}
 	limit := args.Limit
 	if limit <= 0 {
