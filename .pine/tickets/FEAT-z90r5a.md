@@ -1,14 +1,14 @@
 ---
 id: FEAT-z90r5a
 title: Data table column types and constraints
-status: todo
+status: in-progress
 priority: low
 labels:
     - saas
     - datastore
 parent: EPIC-7c3ry9
 created: "2026-09-23T02:07:00Z"
-updated: "2026-09-23T02:07:00Z"
+updated: "2026-12-14T21:35:00Z"
 ---
 
 # Description
@@ -17,8 +17,8 @@ Only `string`, `number`, `boolean` and `date` exist, and there are no unique con
 
 # Acceptance Criteria
 - [ ] New types: `integer`, `decimal`, `datetime`, `options` (enum with allowed values), `json`, and `reference` to another table's row.
-- [ ] Per-column `unique`, `required` and `default`.
-- [ ] An upsert on a unique column is a single statement.
+- [ ] Per-column `unique`, `required` and `default`. (`unique` done in #115 with the editor checkbox; `required` and `default` open.)
+- [x] An upsert on a unique column is a single statement. (#115: `INSERT ... ON CONFLICT (column)` for one `eq` on a unique column, row limit checked inside the statement.)
 - [ ] Migration for existing tables, and SDK and node support.
 
 # Implementation Plan
@@ -36,3 +36,10 @@ Valid, partly misleading. `date` is already a timestamp (TIMESTAMPTZ(3)/DATETIME
 # Related Files
 
 # Attachments
+
+## Progress 2026-12-14
+
+- #115: `datastore_columns.is_unique` (migration 000042), a real unique index per unique column, `SetColumnUnique` (refused over existing repeats, boolean columns refused), 409 naming the column on a repeat, `set-datastore-column-unique` (not for embed sessions), SDK `setDatastoreColumnUnique`. datastore-concurrency.md now has a Unique columns section; the earlier stance against unique indexes is reversed because the owner opts in per column.
+- The Data table node's upsert goes through the same engine path, so a node upsert matched on one unique column is atomic with no node change.
+- Editor: "Unique values" checkbox in Add column and a "unique" badge in the header. A toggle for existing columns in the editor is still open (the API has it).
+- Still open: the new types, `required`, `default`, CSV import for new types.
