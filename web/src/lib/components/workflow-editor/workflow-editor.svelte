@@ -139,6 +139,7 @@
 	import { isAnnotation } from '$lib/workflow-editor/node-visual';
 	import { chatHasMemory, chatTriggerIn, type ChatSendPayload } from '$lib/workflow-editor/chat';
 	import { executeIntent } from '$lib/workflow-editor/run-trigger';
+	import { defaultSampleInput, sampleInputTrigger, storedSampleInput, storeSampleInput } from '$lib/workflow-editor/sample-input';
 	import { canConnect, connectionForPickedNode, connectionFromCanvas, describeConnections, removeNodesReconnecting, resolvedPorts, staleConnections } from '$lib/workflow-editor/ports';
 	import { createPortSettler } from '$lib/workflow-editor/port-settle';
 	import type { CanvasShortcut } from '$lib/workflow-editor/shortcuts';
@@ -171,6 +172,7 @@
 	import RunSelector from './run-selector.svelte';
 	import VersionPanel from './version-panel.svelte';
 	import PinnedDataDialog from './pinned-data-dialog.svelte';
+	import SampleInputDialog from './sample-input-dialog.svelte';
 	import WorkflowSettingsDialog from './workflow-settings-dialog.svelte';
 	import WorkflowTitle from './workflow-title.svelte';
 	import { applySettingsForm, readSettingsForm, renameWorkflow, type RenameProblem, type SettingsProblem, type WorkflowSettingsForm } from '$lib/workflow-editor/workflow-settings';
@@ -476,6 +478,8 @@
 	);
 	const showInspector = $derived(!narrow.current && Boolean(selectedNode && selectedDefinition));
 	// The node whose pinned data is being edited, and what the editor opens on.
+	/** The webhook trigger Execute is waiting on a sample request for (FEAT-bfrkyk). */
+	let sampleEditor = $state<{ triggerID: string; name: string; initial: string } | null>(null);
 	let pinEditor = $state<{ nodeID: string; name: string; items: Item[]; pinned: boolean; note: string | null } | null>(null);
 	// A surface that owns the keyboard while it is open. The canvas shortcuts
 	// must not act behind a dialog, and on a narrow screen the inspector *is* a
@@ -1909,6 +1913,37 @@
 		}
 	}
 
+	/**
+	 * The toolbar's Execute. A run that starts at a webhook trigger asks for the
+	 * request first (FEAT-bfrkyk): running it with an empty item reported a
+	 * green run built on no data. Hosts driving `runDraft` keep the direct run,
+	 * since nobody is at the editor to answer a dialog.
+	 */
+	function execute(): void {
+		if (hideRun || running || previewing) return;
+		const intent = executeIntent(displayed.nodes ?? [], definitions, selectedNodeIDs);
+		if (intent.action === 'run') {
+			const trigger = sampleInputTrigger(displayed.nodes ?? [], definitions, intent.triggerNodeId, displayed.pinData);
+			if (trigger) {
+				sampleEditor = { triggerID: trigger.id, name: trigger.name, initial: storedSampleInput(workflowId, trigger.name) ?? defaultSampleInput() };
+				return;
+			}
+		}
+		void run();
+	}
+
+	async function runSample(text: string, input: Record<string, unknown>): Promise<void> {
+		const sample = sampleEditor;
+		if (!sample) return;
+		sampleEditor = null;
+		storeSampleInput(workflowId, sample.name, text);
+		try {
+			await trackedRun({ triggerNodeId: sample.triggerID, input });
+		} catch {
+			// The host records runError; Execute must not become an unhandled rejection.
+		}
+	}
+
 	async function run(): Promise<ExecutionResource | void> {
 		if (hideRun || running || previewing) return;
 		const intent = executeIntent(displayed.nodes ?? [], definitions, selectedNodeIDs);
@@ -2036,7 +2071,7 @@
 			     would execute the saved draft, not the graph being looked at,
 			     which is the one thing a preview must never be mistaken for.
 			     Primary brand CTA — n8n-style prominence without orange. -->
-			<button type="button" data-testid="toolbar-run" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-primary px-2 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary" disabled={running || previewing} aria-describedby={dirty ? 'run-unsaved-hint' : undefined} onclick={() => void run()}>
+			<button type="button" data-testid="toolbar-run" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-primary px-2 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary" disabled={running || previewing} aria-describedby={dirty ? 'run-unsaved-hint' : undefined} onclick={execute}>
 				<Play aria-hidden="true" class="size-3.5" />{running ? m.editor_running() : m.editor_execute()}
 			</button>
 		{/if}
@@ -2311,7 +2346,7 @@
 						class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-lg shadow-black/40 transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
 						disabled={running || previewing}
 						aria-describedby={dirty ? 'run-unsaved-hint' : undefined}
-						onclick={() => void run()}
+						onclick={execute}
 					>
 						<Play aria-hidden="true" class="size-4" />
 						{running ? m.editor_running() : m.editor_execute_workflow()}
@@ -2423,6 +2458,15 @@
 			pendingPosition = null;
 		}}
 	/>
+
+	{#if sampleEditor}
+		<SampleInputDialog
+			bind:open={() => true, (next) => { if (!next) sampleEditor = null; }}
+			name={sampleEditor.name}
+			initial={sampleEditor.initial}
+			onRun={(text, input) => void runSample(text, input)}
+		/>
+	{/if}
 
 	{#if header && !locked}
 		<WorkflowSettingsDialog bind:open={settingsOpen} {workflowId} initial={readSettingsForm(draft)} onApply={applyDraftSettings} />
