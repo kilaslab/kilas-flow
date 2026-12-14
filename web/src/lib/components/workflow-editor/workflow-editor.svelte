@@ -2012,9 +2012,12 @@
 
 <!-- What the selected node recorded in the last run from this editor: the
      execution page's own data view, under the node's parameters. -->
-{#snippet lastRunSection()}
+{#snippet lastRunSection(compact: boolean)}
 	{#if selectedNode && selectedLastRun}
-		<section data-testid="node-last-run" aria-label={m.editor_last_run_aria({ name: selectedNode.name })} class="flex max-h-[55%] min-h-0 shrink-0 flex-col border-t border-border">
+		<!-- In the side rail it takes up to half the height; in the narrow
+		     properties dialog, whose height is only capped, a percentage has
+		     nothing to resolve against, so it gets a fixed cap instead. -->
+		<section data-testid="node-last-run" aria-label={m.editor_last_run_aria({ name: selectedNode.name })} class="flex min-h-0 shrink-0 flex-col border-t border-border {compact ? 'max-h-48' : 'max-h-[55%]'}">
 			<button type="button" class="flex h-7 w-full shrink-0 items-center gap-2 px-2 text-left text-xs font-medium hover:bg-muted" aria-expanded={lastRunOpen} onclick={() => (lastRunOpen = !lastRunOpen)}>
 				{#if lastRunOpen}<ChevronDown aria-hidden="true" class="size-3.5 text-muted-foreground" />{:else}<ChevronRight aria-hidden="true" class="size-3.5 text-muted-foreground" />{/if}
 				<span>{m.editor_last_run()}</span>
@@ -2394,7 +2397,7 @@
 					<div class="min-h-0 flex-1">
 						<PropertiesPanel node={selectedNode} definition={selectedDefinition} {credentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
 					</div>
-					{@render lastRunSection()}
+					{@render lastRunSection(false)}
 					{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
 						<p class="shrink-0 border-t border-border px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: selectedNode.typeVersion, resolved: selectedResolvedVersion })}</p>
 					{/if}
@@ -2427,11 +2430,14 @@
 		{/if}
 
 		{#if narrow.current && propertyPanelOpen && selectedNode && selectedDefinition}
-			<div bind:this={propertyDialog} class="focus-region absolute inset-x-2 bottom-2 z-30 max-h-[min(28rem,calc(100%-1rem))] overflow-hidden rounded-xl border border-border bg-card shadow-xl" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
-				<div class="flex justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
-				<PropertiesPanel node={selectedNode} definition={selectedDefinition} {credentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+			<div bind:this={propertyDialog} class="focus-region absolute inset-x-2 bottom-2 z-30 flex max-h-[min(28rem,calc(100%-1rem))] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
+				<div class="flex shrink-0 justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
+				<div class="flex min-h-0 flex-1 flex-col">
+					<PropertiesPanel node={selectedNode} definition={selectedDefinition} {credentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+				</div>
+				{@render lastRunSection(true)}
 				{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
-					<p class="border-t border-border px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: selectedNode.typeVersion, resolved: selectedResolvedVersion })}</p>
+					<p class="shrink-0 border-t border-border px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: selectedNode.typeVersion, resolved: selectedResolvedVersion })}</p>
 				{/if}
 			</div>
 		{/if}
