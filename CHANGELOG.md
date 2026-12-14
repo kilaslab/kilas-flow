@@ -23,6 +23,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- React and Vue components for embedding. `sdk-react/` (`@kilaslab/flow-react`)
+  and `sdk-vue/` (`@kilaslab/flow-vue`) wrap `mountWorkflowEditor` and
+  `mountExecutions` as `<KilasFlowEditor>` and `<KilasFlowExecutions>`: mount
+  options as props, a callback (React) or an emitted event (Vue) for every
+  editor event, `save`/`run`/`focusNode` on a ref, and `refreshSession`, which
+  mints and hands over a new token on `session-expiring` and `unauthorized`
+  without reloading the frame. A new session for the same workflow is swapped
+  in place, including one that arrives before the handshake; anything that
+  names a different frame remounts it. Both share one framework-neutral core,
+  run in CI as the "React and Vue wrappers" job, and are not published until a
+  release.
 - Keyed CSV import. `POST /api/v1/datastores/{id}/rows/import?upsertOn=<column>`
   makes each row an upsert on a unique column the file carries, so a re-run
   of the same file or a migration that keeps the old system's id updates rows

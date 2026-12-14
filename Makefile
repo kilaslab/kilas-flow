@@ -192,6 +192,19 @@ sdk-test: ## Run the host SDK test suite
 sdk-build: ## Build the host SDK into sdk/dist
 	cd $(SDK_DIR) && pnpm build
 
+# The React and Vue component wrappers (sdk-react/, sdk-vue/) import the SDK
+# through `link:../sdk`, so they need sdk/dist built first. They share one
+# framework-neutral core file, carried byte for byte by both packages so the
+# two components cannot drift; `wrappers-core-check` holds them to it.
+.PHONY: wrappers-core-check
+wrappers-core-check: ## Fail if the React and Vue wrappers' shared core differs
+	@cmp -s sdk-react/src/core.ts sdk-vue/src/core.ts || { echo "sdk-react/src/core.ts and sdk-vue/src/core.ts differ: edit one, copy it to the other"; exit 1; }
+
+.PHONY: wrappers-check
+wrappers-check: wrappers-core-check ## Typecheck, test and build the React and Vue wrappers (needs sdk/dist)
+	cd sdk-react && pnpm check && pnpm test && pnpm build
+	cd sdk-vue && pnpm check && pnpm test && pnpm build
+
 # `SDK_VERSION` in sdk/src/version.ts mirrors `version` in sdk/package.json by
 # contract (see docs/src/content/docs/reference/api-contract.md), and the
 # manifest licence must stay Apache-2.0 to match the repository root LICENSE.

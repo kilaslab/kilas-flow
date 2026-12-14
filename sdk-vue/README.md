@@ -1,0 +1,61 @@
+# @kilaslab/flow-vue
+
+Vue 3 components for embedding the KilasFlow workflow editor and run history
+in a host application. They wrap `mountWorkflowEditor` and `mountExecutions`
+from [`@kilaslab/flow-sdk/browser`](../sdk/README.md).
+
+> Not published to npm yet. Build it from this repository until the first
+> release: `cd sdk && pnpm install && pnpm build`, then
+> `cd sdk-vue && pnpm install && pnpm build`.
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue';
+import { KilasFlowEditor, type KilasFlowEditorExposed } from '@kilaslab/flow-vue';
+
+const props = defineProps<{ baseUrl: string; session: EmbedSessionHandle }>();
+const editor = ref<KilasFlowEditorExposed | null>(null);
+const refresh = () => fetch('/api/embed-session', { method: 'POST' }).then((r) => r.json());
+</script>
+
+<template>
+  <button @click="editor?.save()">Save</button>
+  <KilasFlowEditor
+    ref="editor"
+    :base-url="props.baseUrl"
+    :session="props.session"
+    :refresh-session="refresh"
+    @workflow-saved="(event) => console.log('saved', event.revision)"
+    @error="(error) => console.error(error)"
+    style="height: 640px"
+  />
+</template>
+```
+
+## Props and events
+
+Props: `baseUrl` and `session` (required), `workflowId`, `locale`, `title`,
+`frameClass` (the iframe's class; `class` and `style` go on the wrapper),
+`refreshSession`, `handshakeTimeoutMs`; on the editor `executionId` and
+`commandTimeoutMs`, on `<KilasFlowExecutions>` `filters`.
+
+Events carry the SDK's names: `ready`, `workflow-saved`, `workflow-published`,
+`execution-started`, `execution-finished`, `dirty-changed`, `session-expiring`,
+`unauthorized`, `execution-selected`, and `editor-error` for the frame's own
+`error` event; `event` receives all of them. `error` is the component's own
+failure: a refused mount, a handshake timeout, or a `refreshSession` that threw.
+
+`refreshSession` is called on `session-expiring` and `unauthorized`, one at a
+time, and its session is handed to the open frame without a reload. So is a new
+`session` prop for the same workflow, even one that arrives while the frame
+loads. Anything that names a different frame (`baseUrl`, the workflow,
+`executionId`, `locale`, `title`, `frameClass`, `filters`, the timeouts)
+remounts it.
+
+A template ref on `<KilasFlowEditor>` reaches `iframe`, `save()`, `run()` and
+`focusNode(id)`.
+
+The shared logic lives in `src/core.ts`, which `@kilaslab/flow-react` carries
+byte for byte; `make wrappers-core-check` keeps the two copies equal.
+
+Licensed under Apache-2.0, as the rest of KilasFlow.

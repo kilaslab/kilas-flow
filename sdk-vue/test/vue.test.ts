@@ -1,0 +1,204 @@
+import { createApp, h, nextTick, reactive, ref, type App } from 'vue';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { KilasFlowEditor, KilasFlowExecutions, type EmbedSessionHandle, type KilasFlowEditorExposed } from '../src/index.js';
+
+const ORIGIN = 'https://flows.example';
+
+function session(token = 'kfe1.a.b', workflow = 'wf-1', extra: Partial<EmbedSessionHandle> = {}): EmbedSessionHandle {
+	return {
+		token,
+		embedUrl: `/embed/${workflow}`,
+		expiresAt: new Date(Date.now() + 600_000).toISOString(),
+		scopes: ['workflow:read', 'workflow:write'],
+		origin: 'https://host.example',
+		...extra
+	};
+}
+
+let app: App | null = null;
+let host: HTMLDivElement;
+
+function mount(render: () => ReturnType<typeof h>) {
+	host = document.createElement('div');
+	document.body.appendChild(host);
+	app = createApp({ render });
+	app.mount(host);
+}
+
+/** The mounted iframe with a stand-in window, as in the SDK's own tests. */
+function frame(): { iframe: HTMLIFrameElement; win: Window; posted: () => Record<string, unknown>[] } {
+	const iframes = host.querySelectorAll('iframe');
+	expect(iframes).toHaveLength(1);
+	const iframe = iframes[0]!;
+	let win = (iframe as unknown as { __fake?: Window }).__fake;
+	if (!win) {
+		win = { postMessage: vi.fn() } as unknown as Window;
+		Object.defineProperty(iframe, 'contentWindow', { value: win, configurable: true });
+		(iframe as unknown as { __fake?: Window }).__fake = win;
+	}
+	const post = win.postMessage as unknown as ReturnType<typeof vi.fn>;
+	return { iframe, win, posted: () => post.mock.calls.map((call) => call[0] as Record<string, unknown>) };
+}
+
+function send(win: Window, data: Record<string, unknown>) {
+	window.dispatchEvent(new MessageEvent('message', { origin: ORIGIN, source: win, data }));
+}
+
+const ready = (win: Window) => send(win, { type: 'kilasflow:embed-ready', protocol: 2 });
+const sessionsPosted = (posted: Record<string, unknown>[]) =>
+	posted.filter((message) => message.type === 'kilasflow:embed-session').map((message) => message.token);
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+afterEach(() => {
+	app?.unmount();
+	app = null;
+	document.body.replaceChildren();
+	vi.restoreAllMocks();
+});
+
+describe('<KilasFlowEditor> (Vue)', () => {
+	it('mounts one sandboxed frame on the session workflow and removes it on unmount', () => {
+		mount(() => h(KilasFlowEditor, { baseUrl: ORIGIN, session: session(), class: 'shell', frameClass: 'frame' }));
+		const { iframe } = frame();
+		expect(iframe.src).toBe(`${ORIGIN}/embed/wf-1`);
+		expect(iframe.className).toBe('frame');
+		expect(iframe.parentElement?.className).toBe('shell');
+
+		app!.unmount();
+		app = null;
+		expect(document.querySelectorAll('iframe')).toHaveLength(0);
+	});
+
+	it('emits every event as `event` and under its own name', () => {
+		const handlers = {
+			onEvent: vi.fn(),
+			onReady: vi.fn(),
+			onWorkflowSaved: vi.fn(),
+			onWorkflowPublished: vi.fn(),
+			onDirtyChanged: vi.fn(),
+			onExecutionStarted: vi.fn(),
+			onExecutionFinished: vi.fn(),
+			onEditorError: vi.fn()
+		};
+		mount(() => h(KilasFlowEditor, { baseUrl: ORIGIN, session: session(), ...handlers }));
+		const { win } = frame();
+		ready(win);
+		send(win, { type: 'kilasflow:workflow-saved', workflowId: 'wf-1', revision: 4 });
+		send(win, { type: 'kilasflow:workflow-published', workflowId: 'wf-1', versionId: 'v1', revision: 4 });
+		send(win, { type: 'kilasflow:dirty-changed', workflowId: 'wf-1', dirty: true });
+		send(win, { type: 'kilasflow:execution-started', workflowId: 'wf-1', executionId: 'ex-1' });
+		send(win, { type: 'kilasflow:execution-finished', workflowId: 'wf-1', executionId: 'ex-1', status: 'failed' });
+		send(win, { type: 'kilasflow:error', workflowId: 'wf-1', code: 'run-failed' });
+
+		expect(handlers.onReady).toHaveBeenCalledWith({ type: 'ready', workflowId: 'wf-1', protocol: 2 });
+		expect(handlers.onWorkflowSaved).toHaveBeenCalledWith({ type: 'workflow-saved', workflowId: 'wf-1', revision: 4 });
+		expect(handlers.onWorkflowPublished).toHaveBeenCalledWith(expect.objectContaining({ versionId: 'v1' }));
+		expect(handlers.onDirtyChanged).toHaveBeenCalledWith(expect.objectContaining({ dirty: true }));
+		expect(handlers.onExecutionStarted).toHaveBeenCalledWith(expect.objectContaining({ executionId: 'ex-1' }));
+		expect(handlers.onExecutionFinished).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+		expect(handlers.onEditorError).toHaveBeenCalledWith(expect.objectContaining({ code: 'run-failed' }));
+		expect(handlers.onEvent).toHaveBeenCalledTimes(7);
+	});
+
+	it('hands a new session to the open frame and remounts only for another workflow', async () => {
+		const state = reactive({ session: session('t1') });
+		mount(() => h(KilasFlowEditor, { baseUrl: ORIGIN, session: state.session }));
+		const { iframe, win, posted } = frame();
+		ready(win);
+
+		state.session = session('t2');
+		await nextTick();
+		expect(frame().iframe).toBe(iframe);
+		expect(sessionsPosted(posted())).toEqual(['t1', 't2']);
+
+		state.session = session('t3', 'wf-2');
+		await nextTick();
+		expect(frame().iframe).not.toBe(iframe);
+		expect(frame().iframe.src).toBe(`${ORIGIN}/embed/wf-2`);
+	});
+
+	it('hands over a session that changed while the frame was loading, once it is ready', async () => {
+		const state = reactive({ session: session('t1') });
+		mount(() => h(KilasFlowEditor, { baseUrl: ORIGIN, session: state.session }));
+		const { win, posted } = frame();
+		state.session = session('t2');
+		await nextTick();
+		expect(sessionsPosted(posted())).toEqual([]);
+		ready(win);
+		expect(sessionsPosted(posted())).toEqual(['t1', 't2']);
+	});
+
+	it('refreshes the session once on expiry and reports a failed refresh as `error`', async () => {
+		const refreshSession = vi.fn(async () => session('t2'));
+		mount(() => h(KilasFlowEditor, { baseUrl: ORIGIN, session: session('t1'), refreshSession }));
+		const { win, posted } = frame();
+		ready(win);
+		send(win, { type: 'kilasflow:session-expiring', workflowId: 'wf-1', expiresAt: 'soon' });
+		send(win, { type: 'kilasflow:unauthorized', workflowId: 'wf-1' });
+		await flush();
+		expect(refreshSession).toHaveBeenCalledTimes(1);
+		expect(sessionsPosted(posted())).toEqual(['t1', 't2']);
+
+		app!.unmount();
+		const onError = vi.fn();
+		mount(() =>
+			h(KilasFlowEditor, {
+				baseUrl: ORIGIN,
+				session: session(),
+				refreshSession: () => Promise.reject(new Error('backend down')),
+				onError
+			})
+		);
+		const second = frame();
+		ready(second.win);
+		send(second.win, { type: 'kilasflow:unauthorized', workflowId: 'wf-1' });
+		await flush();
+		expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'backend down' }));
+	});
+
+	it('reports a refused mount as `error`', () => {
+		const onError = vi.fn();
+		mount(() =>
+			h(KilasFlowEditor, {
+				baseUrl: ORIGIN,
+				session: session('t', 'wf-1', { embedUrl: '', scopes: ['datastore:read'] }),
+				onError
+			})
+		);
+		expect(host.querySelectorAll('iframe')).toHaveLength(0);
+		expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('datastore-scoped session') }));
+	});
+
+	it('exposes save, run and focusNode on a template ref', async () => {
+		const editor = ref<KilasFlowEditorExposed | null>(null);
+		mount(() => h(KilasFlowEditor, { ref: editor, baseUrl: ORIGIN, session: session() }));
+		const { win, posted, iframe } = frame();
+		expect(editor.value?.iframe).toBe(iframe);
+		ready(win);
+
+		const ran = editor.value!.run();
+		const command = posted().find((message) => message.type === 'kilasflow:command')!;
+		expect(command).toMatchObject({ command: 'run' });
+		send(win, { type: 'kilasflow:command-result', requestId: command.requestId, ok: true, executionId: 'ex-1', status: 'succeeded' });
+		await expect(ran).resolves.toEqual({ ok: true, executionId: 'ex-1', status: 'succeeded' });
+	});
+});
+
+describe('<KilasFlowExecutions> (Vue)', () => {
+	it('opens the run list with its filters, emits the selected run and remounts on a filter change', async () => {
+		const state = reactive({ filters: { status: 'failed', trigger: 'webhook' } });
+		const onExecutionSelected = vi.fn();
+		mount(() => h(KilasFlowExecutions, { baseUrl: ORIGIN, session: session(), filters: state.filters, onExecutionSelected }));
+		const { iframe, win } = frame();
+		expect(iframe.src).toBe(`${ORIGIN}/embed/wf-1/executions?status=failed&trigger=webhook`);
+		ready(win);
+		send(win, { type: 'kilasflow:execution-selected', workflowId: 'wf-1', executionId: 'ex-9' });
+		expect(onExecutionSelected).toHaveBeenCalledWith({ type: 'execution-selected', workflowId: 'wf-1', executionId: 'ex-9' });
+
+		state.filters = { status: 'succeeded', trigger: '' };
+		await nextTick();
+		expect(frame().iframe).not.toBe(iframe);
+		expect(frame().iframe.src).toBe(`${ORIGIN}/embed/wf-1/executions?status=succeeded`);
+	});
+});
