@@ -12,5 +12,16 @@
 	"embed_no_session_from_host": "Host tidak memberikan sesi sematan.",
 	"embed_workflow_load_failed": "Alur kerja ini tidak dapat dimuat",
 	"embed_loading_workflow": "Memuat alur kerja…",
-	"embed_run_abandoned": "Editor berhenti memantau eksekusi yang masih berjalan."
+	"embed_run_abandoned": "Editor berhenti memantau eksekusi yang masih berjalan.",
+	"embed_executions_page_title": "Eksekusi alur kerja",
+	"embed_executions_page_title_branded": "Eksekusi {brand}",
+	"embed_executions_heading": "Eksekusi",
+	"embed_executions_load_failed": "Daftar eksekusi tidak dapat dimuat",
+	"embed_executions_empty_body": "Eksekusi alur kerja ini muncul di sini setelah alur kerja dijalankan.",
+	"embed_executions_open_run": "Buka eksekusi yang dimulai {started}",
+	"embed_execution_heading": "Eksekusi",
+	"embed_execution_loading": "Memuat eksekusi…",
+	"embed_execution_load_failed": "Eksekusi ini tidak dapat dibuka",
+	"embed_execution_not_found": "Eksekusi ini tidak ada, atau milik alur kerja lain.",
+	"embed_back_to_runs": "Semua eksekusi"
 }

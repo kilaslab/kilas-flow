@@ -1,0 +1,124 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+
+	import * as m from '$lib/paraglide/messages.js';
+	import { appearanceProperties, brandDocument, resolveTheme, themeDocument } from '$lib/embed/brand-root';
+	import { holdTheme } from '$lib/design-system/theme.svelte';
+	import { embedSession, type EmbedSession } from '$lib/embed/session.svelte';
+
+	/**
+	 * Everything an embedded surface shares: the host handshake, the host's
+	 * accent, theme, font and radius, the waiting state and the error card.
+	 *
+	 * The editor at /embed/{id} and the run list at /embed/{id}/executions are
+	 * two routes, each its own frame load and its own handshake, and both sit
+	 * inside this one shell so a host's branding reaches them identically. The
+	 * surface itself is the `children` snippet, rendered with the session only
+	 * once that session exists.
+	 */
+	let {
+		workflowId,
+		title,
+		children
+	}: {
+		workflowId: string;
+		/** The document title for a session's brand name, which is absent when the host sent none. */
+		title?: (brand: string | undefined) => string;
+		children: Snippet<[EmbedSession]>;
+	} = $props();
+
+	// The session module attaches the token the moment it accepts the host's
+	// message, before `session` is readable, and clears it when the frame is
+	// torn down. That is deliberately not an effect here: an effect runs after
+	// its children's, and the surface's first queries go out from those. The
+	// locale arrives the same way — the module applies it before publishing
+	// the session — so the copy below is already in the host's language.
+	const embed = embedSession(() => workflowId);
+	const branding = $derived(embed.session?.branding ?? {});
+	// Overlays portalled to <body> sit outside the shell below, so the accent
+	// also goes on <html> while this route is mounted (removed on destroy).
+	$effect(() => brandDocument(document.documentElement, branding.accent));
+
+	// The host's theme (FEAT-yrnkz0). `system` follows the viewer's
+	// prefers-color-scheme and keeps following it while the frame is open. The
+	// palette, font and radius go on <html> for the same reason the accent
+	// does: dialogs portalled to <body> must match the editor around them.
+	let prefersLight = $state(false);
+	$effect(() => {
+		if (branding.theme !== 'system') return;
+		const query = window.matchMedia('(prefers-color-scheme: light)');
+		prefersLight = query.matches;
+		const follow = (event: MediaQueryListEvent) => (prefersLight = event.matches);
+		query.addEventListener('change', follow);
+		return () => query.removeEventListener('change', follow);
+	});
+	const theme = $derived(resolveTheme(branding.theme, prefersLight));
+	const appearance = $derived(appearanceProperties(branding));
+	// A theme the host named is the host's decision: it holds `data-theme`
+	// against the reader's own stored choice for as long as it applies, and
+	// that choice is written back when the hold is released. A session that
+	// names no theme takes no hold, so the editor follows the reader's choice
+	// like the dashboard does.
+	$effect(() => {
+		const release = theme ? holdTheme() : undefined;
+		const undo = themeDocument(document.documentElement, theme, appearance);
+		return () => {
+			undo();
+			release?.();
+		};
+	});
+	const shellStyle = $derived(
+		[
+			branding.accent ? `--kf-accent-src: ${branding.accent};` : '',
+			...Object.entries(appearance).map(([name, value]) => `${name}: ${value};`)
+		].join(' ') || undefined
+	);
+	const pageTitle = $derived(
+		title ? title(branding.name) : branding.name ? m.embed_page_title_branded({ brand: branding.name }) : m.embed_page_title()
+	);
+</script>
+
+<svelte:head>
+	<title>{pageTitle}</title>
+	<!-- An embedded editor must never be indexed or linked out of its host. -->
+	<meta name="robots" content="noindex, nofollow" />
+</svelte:head>
+
+<!--
+	The embed shell is deliberately bare: no sidebar, no workspace header, no
+	navigation to any other page. It shares the canvas with the dashboard but
+	none of its chrome, so a host page cannot accidentally expose the internal
+	product surface.
+
+	The host's accent is one value: --kf-accent-src on this [data-kf-brand]
+	shell. app.css re-derives every accent step here (fill, hover, pressed,
+	the text on the fill, links, focus ring, node and row selection), and the
+	text on the fill flips between ink and white by the accent's lightness.
+	The value is sanitised by sanitizeBranding before it gets here.
+-->
+<main
+	data-embed-shell
+	data-kf-brand
+	data-theme={theme}
+	class="flex h-dvh min-h-0 flex-col bg-background text-foreground"
+	style={shellStyle}
+>
+	{#if embed.waiting}
+		<div aria-live="polite" class="grid flex-1 place-items-center text-sm text-muted-foreground">
+			{m.embed_waiting()}
+		</div>
+	{:else if embed.error || !embed.session}
+		<div class="grid flex-1 place-items-center p-6">
+			<div role="alert" class="max-w-md rounded-xl border border-destructive/25 bg-destructive/5 p-5 text-center">
+				<h1 class="font-semibold">{m.embed_could_not_open()}</h1>
+				<p class="mt-1 text-sm leading-6 text-muted-foreground">{embed.error ?? m.embed_no_session()}</p>
+			</div>
+		</div>
+	{:else}
+		<!--
+			Mounted only once the session exists, so every query inside is created
+			with the token already attached.
+		-->
+		{@render children(embed.session)}
+	{/if}
+</main>

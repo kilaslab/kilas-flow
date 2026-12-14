@@ -341,7 +341,7 @@ export function waitingNotice(execution: { approvalUrl?: string; resumeAt?: stri
 	return { kind: 'call' };
 }
 
-export function formatTimestamp(value: string | undefined): string {
+export function formatTimestamp(value: string | undefined, locale?: string): string {
 	if (!value) return m.executions_timestamp_unknown();
 	const date = new Date(value);
 	// Year 1 is robfig/cron's zero time, not a real run: an impossible cron
@@ -350,7 +350,10 @@ export function formatTimestamp(value: string | undefined): string {
 	if (Number.isNaN(date.getTime()) || date.getUTCFullYear() <= 1) {
 		return m.executions_timestamp_unknown();
 	}
-	return date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+	// `locale` is the embed's: a host that named its editor's language wants
+	// its dates in it too. Left out, the browser's own locale decides, which
+	// is what the dashboard has always done.
+	return date.toLocaleString(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 /**
@@ -458,6 +461,36 @@ const STATUS_LABELS: Partial<Record<string, () => string>> = {
 /** Human label for a status, including the client-only `skipped`. */
 export function statusLabel(status: string): string {
 	return STATUS_LABELS[status]?.() ?? status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+/**
+ * The trigger tokens a run is recorded with, mirroring `execution.Trigger` in
+ * internal/execution/records.go and the filter `parseExecutionTrigger`
+ * accepts, in the order a filter offers them.
+ */
+export const EXECUTION_TRIGGERS = ['manual', 'webhook', 'schedule', 'poll', 'hostEvent', 'subworkflow'] as const;
+
+export type ExecutionTrigger = (typeof EXECUTION_TRIGGERS)[number];
+
+const TRIGGER_LABELS: Record<ExecutionTrigger, () => string> = {
+	manual: m.executions_trigger_manual,
+	webhook: m.executions_trigger_webhook,
+	schedule: m.executions_trigger_schedule,
+	poll: m.executions_trigger_poll,
+	hostEvent: m.executions_trigger_host_event,
+	subworkflow: m.executions_trigger_subworkflow
+};
+
+/**
+ * Human label for a run's trigger, in the reader's language.
+ *
+ * The dashboard still prints triggers through `statusLabel`'s capitalised
+ * fallback; the embedded run list and trace use this, because a host that
+ * asked for Indonesian must not get "HostEvent". A token this build does not
+ * know (a trigger added server-side later) falls back the same way.
+ */
+export function triggerLabel(trigger: string): string {
+	return (TRIGGER_LABELS as Partial<Record<string, () => string>>)[trigger]?.() ?? statusLabel(trigger);
 }
 
 /**
