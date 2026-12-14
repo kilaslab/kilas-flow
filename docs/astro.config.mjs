@@ -86,6 +86,7 @@ const sidebar = [
 			{ label: 'Generate a pack from OpenAPI', slug: 'guides/openapi-pack' },
 			{ label: 'App events as triggers', slug: 'guides/app-events' },
 			{ label: 'Tenant-scoped nodes', slug: 'guides/tenant-scoped-nodes' },
+			{ label: 'Test runs and the dry-run contract', slug: 'guides/test-runs' },
 			{ label: 'Community nodes', slug: 'guides/community-nodes' },
 			{ label: 'JavaScript sidecar', slug: 'operate/javascript-sidecar' },
 		],

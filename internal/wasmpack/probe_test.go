@@ -521,3 +521,38 @@ func TestTheMemoryLimitFailsThePackRunWithANamedError(t *testing.T) {
 		t.Errorf("error = %v, want it to state the configured limit", err)
 	}
 }
+
+// TestAPackRequestCarriesTheExecutionHeaders pins the dry-run contract on the
+// WebAssembly path: the endpoint learns which run called it and whether that
+// run was a test, and a pack that sets the test header itself is overruled,
+// so a trial cannot be passed off as real traffic or the reverse
+// (FEAT-mh4e8g).
+func TestAPackRequestCarriesTheExecutionHeaders(t *testing.T) {
+	var seen http.Header
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		seen = request.Header.Clone()
+		fmt.Fprint(writer, "ok")
+	}))
+	defer server.Close()
+	host := wasmpack.NewHost(wasmpack.HostDeps{Policy: loopbackPolicy(t, server), Modules: testModules()})
+
+	request := engine.Request{Execution: engine.ExecutionContext{ID: "exec_9", Mode: "webhook", Test: true}}
+	report, _, _, err := runProbe(t, host, probeInvocation(withRequest(request)),
+		probeCommand{Op: "http", Method: "GET", URL: server.URL + "/items",
+			Headers: map[string]string{engine.HeaderExecutionTest: "false"}})
+	if err != nil {
+		t.Fatalf("the run failed with %v", err)
+	}
+	if !report.OK {
+		t.Fatalf("report = %+v, want the request to reach the endpoint", report)
+	}
+	if got := seen.Values(engine.HeaderExecutionTest); len(got) != 1 || got[0] != "true" {
+		t.Fatalf("%s = %q, want exactly [true]", engine.HeaderExecutionTest, got)
+	}
+	if got := seen.Get(engine.HeaderExecutionID); got != "exec_9" {
+		t.Errorf("%s = %q, want exec_9", engine.HeaderExecutionID, got)
+	}
+	if got := seen.Get(engine.HeaderExecutionMode); got != "webhook" {
+		t.Errorf("%s = %q, want webhook", engine.HeaderExecutionMode, got)
+	}
+}

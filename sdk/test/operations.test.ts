@@ -37,6 +37,20 @@ describe('partial and draft runs', () => {
 		expect(JSON.parse(String(calls[1]!.init.body))).toEqual({ input: { n: 1 } });
 	});
 
+	it('marks a test run on both run endpoints and sends nothing for an ordinary one', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: {} });
+		const sdk = client(fetchImpl);
+		const document = { schemaVersion: 1, name: 'Unsaved', nodes: [], connections: [], settings: {} };
+
+		await sdk.runWorkflow('wf-1', undefined, { test: true });
+		await sdk.runWorkflow('wf-1', undefined, { test: false });
+		await sdk.runWorkflowDraft('wf-1', document, { test: true });
+
+		expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ test: true });
+		expect(JSON.parse(String(calls[1]!.init.body))).toEqual({});
+		expect(JSON.parse(String(calls[2]!.init.body))).toEqual({ document, test: true });
+	});
+
 	it('sends an unsaved draft to the draft run and reads back the document that ran', async () => {
 		const { calls, fetchImpl } = recordingFetch({ body: {} });
 		const sdk = client(fetchImpl);

@@ -28,6 +28,12 @@
 		/** `exclusive` runs only the nodes before the destination ("Execute previous nodes"). */
 		destinationMode?: 'inclusive' | 'exclusive';
 		/**
+		 * Marks the run as a trial (FEAT-mh4e8g): pack requests carry
+		 * `X-KilasFlow-Execution-Test: true` and `$execution.test` reads true,
+		 * so a host API can answer without real side effects.
+		 */
+		test?: boolean;
+		/**
 		 * The canvas with its unsaved edits, set when there are any. The host
 		 * runs it as a draft: executed as it is, with no revision created.
 		 */
@@ -66,6 +72,7 @@
 	import History from '@lucide/svelte/icons/history';
 	import Keyboard from '@lucide/svelte/icons/keyboard';
 	import Redo2 from '@lucide/svelte/icons/redo-2';
+	import FlaskConical from '@lucide/svelte/icons/flask-conical';
 	import Undo2 from '@lucide/svelte/icons/undo-2';
 	import Activity from '@lucide/svelte/icons/activity';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -1763,6 +1770,7 @@
 		// draft, which the host runs without saving it; otherwise it is the
 		// saved revision, which is what `document` holds.
 		if (dirty) selection = { ...selection, document: draft };
+		if (testRuns) selection = { ...selection, test: true };
 		runGraph = selection.document ?? document;
 		const onEvent = (event: ExecutionEvent) => {
 			selection.onEvent?.(event);
@@ -1810,6 +1818,10 @@
 	// The issues list says why the run was refused, so the strip under it
 	// does not repeat a bare "workflow validation failed".
 	let runRefused = $state(false);
+	// Test mode for every run started here: Execute, Execute step and Chat
+	// alike. Off by default, so an editor run stays the real run it has always
+	// been until the person says it is a trial.
+	let testRuns = $state(false);
 	async function announceRefusal(withToast: boolean) {
 		await tick();
 		const blocking = hostIssues;
@@ -1991,6 +2003,9 @@
 			</button>
 		{/if}
 		{#if !hideRun}
+			<button type="button" data-testid="toolbar-test-runs" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {testRuns ? 'border-(--kf-selection) bg-(--kf-selection)/10 text-(--kf-accent-text)' : 'border-border hover:bg-muted'}" aria-pressed={testRuns} title={testRuns ? m.editor_test_runs_on() : m.editor_test_runs_off()} onclick={() => (testRuns = !testRuns)}>
+				<FlaskConical aria-hidden="true" class="size-3.5" /><span class="hidden lg:inline">{m.editor_test_runs()}</span>
+			</button>
 			<!-- Running is refused while a past revision is on screen: the run
 			     would execute the saved draft, not the graph being looked at,
 			     which is the one thing a preview must never be mistaken for.

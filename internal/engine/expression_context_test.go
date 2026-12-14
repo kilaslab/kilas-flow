@@ -23,6 +23,7 @@ func TestExpressionContextCarriesEveryRootItPromises(t *testing.T) {
 		Execution: engine.ExecutionContext{
 			ID:          "exec_1",
 			Mode:        "manual",
+			Test:        true,
 			ResumeURL:   "https://host.example/resume/tok_1",
 			ApprovalURL: "https://host.example/approve/tok_1",
 		},
@@ -39,6 +40,7 @@ func TestExpressionContextCarriesEveryRootItPromises(t *testing.T) {
 	resolved, err := expression.Resolve(map[string]any{
 		"executionId": map[string]any{"mode": "expression", "value": "{{ $execution.id }}"},
 		"mode":        map[string]any{"mode": "expression", "value": "{{ $execution.mode }}"},
+		"test":        map[string]any{"mode": "expression", "value": "{{ $execution.test }}"},
 		"resume":      map[string]any{"mode": "expression", "value": "{{ $execution.resumeUrl }}"},
 		"approve":     map[string]any{"mode": "expression", "value": "{{ $execution.approvalUrl }}"},
 		"workflowId":  map[string]any{"mode": "expression", "value": "{{ $workflow.id }}"},
@@ -55,6 +57,7 @@ func TestExpressionContextCarriesEveryRootItPromises(t *testing.T) {
 	for key, want := range map[string]any{
 		"executionId": "exec_1",
 		"mode":        "manual",
+		"test":        true,
 		"resume":      "https://host.example/resume/tok_1",
 		"approve":     "https://host.example/approve/tok_1",
 		"workflowId":  "wf_1",

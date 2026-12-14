@@ -455,7 +455,7 @@ func adaptStoredResumeOutput(ir workflow.IR, nodeID string, raw json.RawMessage)
 func (service *Service) newRequest(record execution.Record, document workflow.Document, stack []string, resume resumeURLs, trace *traceWriter) Request {
 	request := Request{
 		Execution: ExecutionContext{
-			ID: record.ID, Mode: string(record.Trigger),
+			ID: record.ID, Mode: string(record.Trigger), Test: record.Test,
 			TenantID: record.TenantID, WorkflowID: record.WorkflowID,
 			ParentID: record.ParentExecutionID, Stack: stack,
 			ResumeURL: resume.resumeURL, ApprovalURL: resume.approvalURL,

@@ -246,6 +246,7 @@ func (executor *Executor) call(
 	for key, value := range attempt.Headers {
 		httpRequest.Header.Set(key, stringOf(value))
 	}
+	engine.SetExecutionHeaders(httpRequest.Header, request.Execution)
 	if err := request.Authenticate(ctx, ir, httpRequest); err != nil {
 		return nil, err
 	}
@@ -528,6 +529,7 @@ func (executor *Executor) download(
 	if err != nil {
 		return fmt.Errorf("node %q: %w", ir.Name, err)
 	}
+	engine.SetExecutionHeaders(httpRequest.Header, request.Execution)
 	if err := request.Authenticate(ctx, ir, httpRequest); err != nil {
 		return err
 	}
