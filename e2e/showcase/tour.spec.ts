@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
+import { addColumn, createDatastore, insertRow } from '../fixtures/datastore';
 import { createCredential, createEmbedSession, createWorkflow, runWorkflow, waitForExecution } from '../helpers/seed';
 
 // One picture per surface. Every test seeds its own instance through the
@@ -177,4 +178,115 @@ test('09 overview', async ({ page, server, stub }) => {
 	await page.goto(`${server.baseURL}/overview`);
 	await expect(page.locator('[data-dashboard-shell]')).toBeVisible();
 	await shoot(page, '09-overview');
+});
+
+// The editor's own run feedback: run the workflow from the toolbar, open a
+// node's Last run, then edit a node so the badges downstream of the edit fade.
+const canvas = (page: Page) => page.locator('[data-testid="workflow-canvas"]');
+const graphNode = (page: Page, id: string) => canvas(page).locator(`.svelte-flow__node[data-id="${id}"]`);
+const runState = (page: Page, id: string) => graphNode(page, id).locator('[data-run-status]');
+
+test('10 a run on the canvas with Last run, then stale badges after an edit', async ({ page, server, stub }) => {
+	const workflow = await createWorkflow(server.baseURL, triageWorkflow(stub.url('/echo')));
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(graphNode(page, 'fetch')).toBeVisible();
+	await page.getByTestId('toolbar-run').click();
+	await expect(runState(page, 'route')).toHaveAttribute('data-run-state', 'success');
+	await graphNode(page, 'fetch').click();
+	await expect(page.getByRole('region', { name: 'Last run of Fetch ticket' })).toBeVisible();
+	await shoot(page, '10-run-and-last-run');
+
+	// Switching the routing node off leaves its badge and everything after it
+	// marked as from before the edit; the nodes before it stay current.
+	await graphNode(page, 'route').click();
+	await page.keyboard.press('d');
+	await expect(runState(page, 'route')).toHaveAttribute('data-run-stale', 'true');
+	await shoot(page, '11-stale-after-edit');
+});
+
+test('12 Last run in the narrow node dialog', async ({ page, server, stub }) => {
+	const workflow = await createWorkflow(server.baseURL, triageWorkflow(stub.url('/echo')));
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(graphNode(page, 'fetch')).toBeVisible();
+	await page.getByTestId('toolbar-run').click();
+	await expect(runState(page, 'fetch')).toHaveAttribute('data-run-state', 'success');
+	// Selected at full width, then narrowed: below 1024 px the inspector is a
+	// dialog over the canvas, and at 900 px the sidebar covers part of it.
+	await graphNode(page, 'fetch').click();
+	await page.setViewportSize({ width: 900, height: 800 });
+	const dialog = page.getByRole('dialog', { name: 'Fetch ticket properties' });
+	await expect(dialog.getByRole('region', { name: 'Last run of Fetch ticket' })).toBeVisible();
+	await shoot(page, '12-narrow-last-run');
+});
+
+test('13 a webhook run asks for a sample request', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, {
+		schemaVersion: 1,
+		name: 'New order webhook',
+		nodes: [
+			{
+				id: 'webhook',
+				name: 'New order',
+				type: 'kilasflow.webhook',
+				typeVersion: 1,
+				position: { x: 0, y: 0 },
+				parameters: { path: 'orders', httpMethod: 'POST' }
+			},
+			{
+				id: 'shape',
+				name: 'Shape order',
+				type: 'kilasflow.set',
+				typeVersion: 1,
+				position: { x: 280, y: 0 },
+				parameters: { assignments: { total: { mode: 'expression', value: '{{ $json.body.total }}' } } }
+			}
+		],
+		connections: [{ id: 'c1', kind: 'main', source: { nodeId: 'webhook', port: 'main' }, target: { nodeId: 'shape', port: 'main' } }],
+		settings: {}
+	});
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(graphNode(page, 'webhook')).toBeVisible();
+	await page.getByTestId('toolbar-run').click();
+	await expect(page.getByTestId('sample-input-dialog')).toBeVisible();
+	await shoot(page, '13-webhook-sample-request');
+});
+
+test('14 a data table sorted by a column', async ({ page, server }) => {
+	const store = await createDatastore(server.baseURL, 'Leads');
+	await addColumn(server.baseURL, store.id, 'company', 'string');
+	await addColumn(server.baseURL, store.id, 'score', 'number');
+	const leads: Array<[string, number]> = [
+		['Warung Sari', 42],
+		['Toko Makmur', 87],
+		['Kopi Senja', 65],
+		['Batik Lestari', 91],
+		['Bengkel Jaya', 23],
+		['Laundry Bersih', 74]
+	];
+	for (const [company, score] of leads) await insertRow(server.baseURL, store.id, { company, score });
+	await page.goto(`${server.baseURL}/datastores/${store.id}`);
+	await expect(page.getByRole('heading', { name: 'Leads' })).toBeVisible();
+	const header = page.getByRole('button', { name: /sort.*score/i });
+	await header.click();
+	await header.click();
+	await expect(page.getByRole('cell', { name: /^Edit score in row \d+: \d+$/ }).first()).toHaveAccessibleName(/: 91$/);
+	await shoot(page, '14-data-table-sorted');
+});
+
+test('15 run history embedded in a host page', async ({ page, server, stub }) => {
+	const { workflowId } = await seedRun(server.baseURL, stub.url('/echo'));
+	await seedRun(server.baseURL, stub.url('/echo'));
+	const session = await createEmbedSession(server.baseURL, { workflowId, origin: stub.origin });
+	const query = new URLSearchParams({
+		server: server.baseURL,
+		workflow: workflowId,
+		token: session.token,
+		scopes: session.scopes.join(','),
+		surface: 'executions'
+	});
+	await page.goto(`${stub.url('/host')}?${query.toString()}`);
+	await expect(page.frameLocator('#e2e-frame').getByTestId('embed-executions').getByRole('heading', { name: 'Runs' })).toBeVisible({
+		timeout: 30_000
+	});
+	await shoot(page, '15-embedded-run-history');
 });
