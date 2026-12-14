@@ -49,14 +49,28 @@ jobs:
         working-directory: e2e
         run: pnpm install --frozen-lockfile
 
+      # Same as the e2e job: the embed surfaces build against the SDK's
+      # dependencies, and a capture that differs from the e2e job's setup is
+      # a capture that fails for reasons the e2e job never sees.
+      - name: Install SDK dependencies
+        working-directory: sdk
+        run: pnpm install --frozen-lockfile
+
       - name: Install Playwright browsers
         working-directory: e2e
         run: pnpm exec playwright install --with-deps chromium
 
+      # Not a gate: a surface that fails to render loses its picture, not the
+      # others theirs. The run's own output is committed beside the pictures as
+      # capture.log, so a failed surface can be read without downloading logs.
       - name: Capture screenshots
-        run: make screenshots
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          make screenshots 2>&1 | tee "$RUNNER_TEMP/capture.log"
 
       - name: Commit to showcase-screenshots
+        if: always()
         env:
           SOURCE_SHA: ${{ github.sha }}
         run: |
@@ -73,14 +87,18 @@ jobs:
               "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
           fi
           find "$out" -maxdepth 1 -name '*.png' -delete
-          cp e2e/showcase/output/*.png "$out"/
+          cp e2e/showcase/output/*.png "$out"/ 2>/dev/null || echo "No screenshots were captured."
+          cp "$RUNNER_TEMP/capture.log" "$out/capture.log" 2>/dev/null || true
           {
             echo "# KilasFlow showcase"
             echo
             echo "Captured by the Showcase workflow from main at ${SOURCE_SHA}."
             echo "Regenerate locally with \`make screenshots\`."
             echo
+            echo "The capture's own output is in [capture.log](./capture.log)."
+            echo
             for f in "$out"/*.png; do
+              [ -e "$f" ] || continue
               name="$(basename "$f")"
               echo "## ${name%.png}"
               echo
