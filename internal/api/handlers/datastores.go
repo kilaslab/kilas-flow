@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -153,9 +154,10 @@ type listRowsInput struct {
 	Limit      int      `query:"limit" doc:"Page size; clamped to the store maximum"`
 	Cursor     string   `query:"cursor" doc:"Opaque cursor from a previous page"`
 	Match      string   `query:"match" doc:"Any Condition matches any, All Conditions matches all; default Any Condition"`
-	Columns    []string `query:"columnName" doc:"Filter column, repeated; zipped with condition and value by position"`
-	Conditions []string `query:"condition" doc:"Filter operator, repeated"`
-	Values     []string `query:"value" doc:"Filter value as JSON, repeated; unquoted text stays a string"`
+	Columns    []string `query:"columnName,explode" doc:"Filter column, repeated; zipped with condition and value by position"`
+	Conditions []string `query:"condition,explode" doc:"Filter operator, repeated"`
+	Values     []string `query:"value,explode" doc:"Filter value as JSON, repeated; unquoted text stays a string"`
+	Sort       []string `query:"sort,explode" doc:"Sort key as column or column:asc or column:desc, repeated or comma-separated, at most 5; id ascending breaks ties. NULL sorts first ascending and last descending. A cursor is valid only with the sort that issued it"`
 }
 
 type rowListOutput struct {
@@ -290,7 +292,7 @@ func (handler *Datastores) Register(api huma.API) {
 	}, handler.DropColumn)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-datastore-rows", Method: http.MethodGet, Path: "/datastores/{id}/rows",
-		Summary: "List rows", Description: "Returns one page of rows in id order with the cursor for the next.", Tags: []string{"Datastore rows"},
+		Summary: "List rows", Description: "Returns one page of rows with the cursor for the next, in id order or in the order the sort keys give with id as the final tiebreaker. Paging is keyset, so rows written while a client pages never shift onto a page already read.", Tags: []string{"Datastore rows"},
 	}, handler.ListRows)
 	huma.Register(api, huma.Operation{
 		OperationID: "insert-datastore-row", Method: http.MethodPost, Path: "/datastores/{id}/rows", DefaultStatus: http.StatusCreated,
@@ -550,7 +552,7 @@ func rowIDOf(row datastore.Row) int64 {
 	return 0
 }
 
-// ListRows returns one page of rows in id order.
+// ListRows returns one page of rows in id order or in the sort keys' order.
 func (handler *Datastores) ListRows(ctx context.Context, input *listRowsInput) (*rowListOutput, error) {
 	if handler.store == nil {
 		return nil, huma.Error503ServiceUnavailable("datastore storage unavailable")
@@ -562,8 +564,12 @@ func (handler *Datastores) ListRows(ctx context.Context, input *listRowsInput) (
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
+	sortKeys, err := datastore.ParseSortKeys(input.Sort)
+	if err != nil {
+		return nil, huma.Error422UnprocessableEntity(err.Error())
+	}
 	page, err := handler.store.List(ctx, handler.tenants.Resolve(ctx).ID, input.ID, datastore.RowQuery{
-		Filter: filter, Cursor: input.Cursor, Limit: input.Limit,
+		Filter: filter, Cursor: input.Cursor, Limit: input.Limit, Sort: sortKeys,
 	})
 	if err != nil {
 		return nil, handler.problem(ctx, err)
@@ -856,7 +862,9 @@ func (handler *Datastores) problem(ctx context.Context, err error) error {
 		return huma.Error404NotFound("row not found")
 	}
 	if errors.Is(err, datastore.ErrInvalidRowCursor) {
-		return huma.Error400BadRequest("row cursor is invalid")
+		// The engine's cursor messages name only the sort the caller sent,
+		// so a mismatch tells the caller to restart without a cursor.
+		return huma.Error400BadRequest(strings.TrimPrefix(err.Error(), "datastore: invalid row cursor: "))
 	}
 	if errors.Is(err, datastore.ErrInvalidDatastoreCursor) {
 		return huma.Error400BadRequest("datastore cursor is invalid")

@@ -527,7 +527,7 @@ Embed: Allow with `datastore:read` (every other datastore scope carries it). On 
 
 `GET /api/v1/datastores/{id}/rows`
 
-Returns one page of rows in id order with the cursor for the next.
+Returns one page of rows with the cursor for the next, in id order or in the order the sort keys give with id as the final tiebreaker. Paging is keyset, so rows written while a client pages never shift onto a page already read.
 
 Parameters:
 
@@ -540,6 +540,7 @@ Parameters:
 | `columnName` | query | no | array or null | Filter column, repeated; zipped with condition and value by position |
 | `condition` | query | no | array or null | Filter operator, repeated |
 | `value` | query | no | array or null | Filter value as JSON, repeated; unquoted text stays a string |
+| `sort` | query | no | array or null | Sort key as column or column:asc or column:desc, repeated or comma-separated, at most 5; id ascending breaks ties. NULL sorts first ascending and last descending. A cursor is valid only with the sort that issued it |
 
 Responses:
 

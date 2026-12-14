@@ -544,12 +544,14 @@ func (e *Engine) Get(ctx context.Context, tenantID, dsID string, id int64) (Row,
 	return rows[0], nil
 }
 
-// List returns one page of rows in id order. The cursor pins the last id
-// seen, so a row inserted while a client pages lands past every issued
-// cursor instead of shifting rows onto a page already read. ReturnAll
-// ignores the cursor and the limit and returns every matching row with no
-// next cursor; otherwise the limit is clamped to MaxRowPageSize and the
-// page carries a next cursor exactly when another row exists.
+// List returns one page of rows in id order, or in the query's sort order
+// with id as the final tiebreaker. The cursor pins the last row seen (its id,
+// plus its sorted values when sorted), so a row inserted while a client pages
+// lands either before the page already read or after it, never shifting rows
+// onto it. ReturnAll ignores the cursor and the limit and returns every
+// matching row with no next cursor; otherwise the limit is clamped to
+// MaxRowPageSize and the page carries a next cursor exactly when another row
+// exists.
 func (e *Engine) List(ctx context.Context, tenantID, dsID string, q RowQuery) (RowPage, error) {
 	_, cols, table, err := e.gatedLookup(ctx, tenantID, dsID)
 	if err != nil {
@@ -560,9 +562,13 @@ func (e *Engine) List(ctx context.Context, tenantID, dsID string, q RowQuery) (R
 	if err != nil {
 		return RowPage{}, err
 	}
+	keys, endsOnID, err := resolveSortKeys(cols, q.Sort)
+	if err != nil {
+		return RowPage{}, err
+	}
+	orderBy := orderByClause(dialect, keys, endsOnID)
 	if q.ReturnAll {
-		rows, err := e.selectProjection(ctx, dialect, table, cols,
-			clause+" ORDER BY "+quoteIdent(dialect, "id")+" ASC", args...)
+		rows, err := e.selectProjection(ctx, dialect, table, cols, clause+orderBy, args...)
 		if err != nil {
 			return RowPage{}, err
 		}
@@ -572,30 +578,50 @@ func (e *Engine) List(ctx context.Context, tenantID, dsID string, q RowQuery) (R
 		return RowPage{Rows: rows}, nil
 	}
 	if q.Cursor != "" {
-		after, err := decodeRowCursor(q.Cursor)
-		if err != nil {
-			return RowPage{}, err
+		var predicate string
+		var predArgs []any
+		if len(keys) == 0 {
+			after, err := decodeRowCursor(q.Cursor)
+			if err != nil {
+				return RowPage{}, err
+			}
+			predicate, predArgs = quoteIdent(dialect, "id")+" > ?", []any{after}
+		} else {
+			values, afterID, err := decodeSortedCursor(q.Cursor, keys)
+			if err != nil {
+				return RowPage{}, err
+			}
+			predicate, predArgs = keysetPredicate(dialect, keys, endsOnID, values, afterID)
 		}
-		predicate := quoteIdent(dialect, "id") + " > ?"
 		if clause == "" {
 			clause = " WHERE " + predicate
 		} else {
+			// buildFilterClause parenthesises the filter, so an OR filter
+			// cannot swallow the keyset predicate.
 			clause += " AND " + predicate
 		}
-		args = append(args, after)
+		args = append(args, predArgs...)
 	}
 	limit := clampRowLimit(q)
 	// Read one extra row to learn whether another page exists without a
 	// second COUNT query over the same predicate.
 	rows, err := e.selectProjection(ctx, dialect, table, cols,
-		clause+" ORDER BY "+quoteIdent(dialect, "id")+" ASC LIMIT ?", append(args, limit+1)...)
+		clause+orderBy+" LIMIT ?", append(args, limit+1)...)
 	if err != nil {
 		return RowPage{}, err
 	}
 	page := RowPage{Rows: rows}
 	if len(rows) > limit {
 		last := rows[limit-1]
-		page.NextCursor = encodeRowCursor(last["id"].(int64))
+		if len(keys) == 0 {
+			page.NextCursor = encodeRowCursor(last["id"].(int64))
+		} else {
+			cursor, err := encodeSortedCursor(keys, last)
+			if err != nil {
+				return RowPage{}, err
+			}
+			page.NextCursor = cursor
+		}
 		page.Rows = rows[:limit]
 	}
 	if page.Rows == nil {

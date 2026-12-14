@@ -1338,8 +1338,12 @@ export class KilasFlowClient {
 	}
 
 	/**
-	 * Lists one datastore's rows in id order with the cursor for the next
-	 * page. The flat filter triples are passed through as documented.
+	 * Lists one datastore's rows with the cursor for the next page, in id
+	 * order or in the order of `sort` (`'column'`, `'column:asc'` or
+	 * `'column:desc'`, at most 5 keys; id breaks ties, NULL sorts first
+	 * ascending and last descending). A cursor is valid only with the sort
+	 * that issued it. The flat filter triples are passed through as
+	 * documented.
 	 */
 	listDatastoreRows(
 		datastoreId: string,
@@ -1349,7 +1353,7 @@ export class KilasFlowClient {
 		// The generated params mark the repeated triples nullable; the
 		// transport has no encoding for null, so a null triple is sent as
 		// absent rather than as a value.
-		const { limit, cursor, match, columnName, condition, value } = query;
+		const { limit, cursor, match, columnName, condition, value, sort } = query;
 		return this.#transport.request('GET', `/datastores/${encodeURIComponent(datastoreId)}/rows`, {
 			query: {
 				limit,
@@ -1358,6 +1362,7 @@ export class KilasFlowClient {
 				...(columnName ? { columnName } : {}),
 				...(condition ? { condition } : {}),
 				...(value ? { value } : {}),
+				...(sort ? { sort } : {}),
 			},
 			signal,
 		});

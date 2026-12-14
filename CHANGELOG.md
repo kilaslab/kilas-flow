@@ -21,6 +21,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+### Added
+
+- Data table rows can be sorted. `GET /datastores/{id}/rows` takes `sort`
+  (`column`, `column:asc` or `column:desc`, repeated, at most five keys), with
+  id as the final tiebreaker and NULL first ascending, last descending, the
+  same on SQLite and PostgreSQL. Paging stays keyset, so rows written while a
+  client pages never shift onto a page already read; a cursor replayed under
+  another sort answers `400`. The SDK's `listDatastoreRows` takes `sort`, and
+  a column header in the data table page now sorts the whole table, not only
+  the rows already loaded.
+
+### Fixed
+
+- Repeated filter triples on `GET /datastores/{id}/rows` all apply. The
+  server read `columnName`, `condition` and `value` as comma-separated, so a
+  second repeat was silently dropped and a filter value holding a comma was
+  split in two.
+
 ## [0.1.0] - 2026-12-07
 
 ### Added

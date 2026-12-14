@@ -311,6 +311,75 @@ func TestRowListingCursorRoundTripAndRefusal(t *testing.T) {
 	}
 }
 
+func TestRowListingSortPagesInSortOrder(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	created := createDatastore(t, handler, "Leaderboard")
+	requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/columns",
+		map[string]any{"name": "title", "type": "string"}, http.StatusOK)
+	requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/columns",
+		map[string]any{"name": "score", "type": "number"}, http.StatusOK)
+	for _, row := range []map[string]any{
+		{"title": "c", "score": 2}, {"title": "a", "score": 9}, {"title": "b", "score": 2}, {"title": "d", "score": nil},
+	} {
+		requestJSON[rowResource](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/rows",
+			map[string]any{"values": row}, http.StatusCreated)
+	}
+	type page struct {
+		Items      []rowResource `json:"items"`
+		NextCursor string        `json:"nextCursor"`
+	}
+	base := "/api/v1/datastores/" + created.ID + "/rows?limit=3&sort=score:desc&sort=title"
+	first := requestJSON[page](t, handler, http.MethodGet, base, nil, http.StatusOK)
+	second := requestJSON[page](t, handler, http.MethodGet, base+"&cursor="+first.NextCursor, nil, http.StatusOK)
+	var titles []string
+	for _, item := range append(first.Items, second.Items...) {
+		titles = append(titles, fmt.Sprint(item["title"]))
+	}
+	if got := strings.Join(titles, ","); got != "a,b,c,d" || second.NextCursor != "" {
+		t.Fatalf("sorted pages = %s (next %q), want a,b,c,d with NULL score last", got, second.NextCursor)
+	}
+
+	// The cursor belongs to its sort: replaying it under another sort is a
+	// 400 that says to restart, and a bad sort key is a 422 naming it.
+	recorder := doJSON(t, handler, http.MethodGet,
+		"/api/v1/datastores/"+created.ID+"/rows?limit=3&sort=title&cursor="+first.NextCursor, nil)
+	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "start again") {
+		t.Fatalf("mismatched cursor = %d %s, want 400 saying to start again", recorder.Code, recorder.Body)
+	}
+	for query, name := range map[string]string{"sort=nope": "nope", "sort=title:sideways": "sideways"} {
+		recorder = doJSON(t, handler, http.MethodGet, "/api/v1/datastores/"+created.ID+"/rows?"+query, nil)
+		if recorder.Code != http.StatusUnprocessableEntity || !strings.Contains(recorder.Body.String(), name) {
+			t.Fatalf("%s = %d %s, want 422 naming %q", query, recorder.Code, recorder.Body, name)
+		}
+	}
+}
+
+// Repeated filter triples all reach the engine. The parameters used to be
+// read comma-separated, so a second repeat was silently dropped and a value
+// holding a comma split in two.
+func TestRowListingRepeatedTriplesAllApply(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	created := createDatastore(t, handler, "People")
+	requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/columns",
+		map[string]any{"name": "title", "type": "string"}, http.StatusOK)
+	for _, title := range []string{"a", "b", "Smith, John"} {
+		requestJSON[rowResource](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/rows",
+			map[string]any{"values": map[string]any{"title": title}}, http.StatusCreated)
+	}
+	listed := requestJSON[struct {
+		Items []rowResource `json:"items"`
+	}](t, handler, http.MethodGet, "/api/v1/datastores/"+created.ID+"/rows?match=any"+
+		"&columnName=title&condition=eq&value=a"+
+		"&columnName=title&condition=eq&value=Smith%2C+John", nil, http.StatusOK)
+	var titles []string
+	for _, item := range listed.Items {
+		titles = append(titles, fmt.Sprint(item["title"]))
+	}
+	if got := strings.Join(titles, "|"); got != "a|Smith, John" {
+		t.Fatalf("any-match of two triples = %q, want a|Smith, John", got)
+	}
+}
+
 func TestRowFilterShapeRoundTrip(t *testing.T) {
 	handler, _ := newDatastoreAPI(t, "tenant-a")
 	created := createDatastore(t, handler, "Metrics")

@@ -7,6 +7,15 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: `listDatastoreRows(id, { sort })` orders rows by up to five
+  keys (`'column'`, `'column:asc'`, `'column:desc'`), with id as the final
+  tiebreaker and NULL first ascending, last descending. Paging stays keyset;
+  a cursor replayed under another sort is refused with `400`.
+- **Fix**: repeated filter triples on `listDatastoreRows` all apply. The
+  server read `columnName`, `condition` and `value` as comma-separated
+  values, so a second repeat was silently dropped and a value holding a
+  comma was split. The SDK already sent them repeated; no caller changes.
+
 - **Additive**: test runs, the dry-run contract for host APIs.
   `runWorkflow(id, input, { test: true })` and `runWorkflowDraft(id, doc,
   { test: true })` queue a run marked as a trial; `ExecutionResource` and

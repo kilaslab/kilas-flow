@@ -221,6 +221,22 @@ describe('datastore methods', () => {
 		expect(params.has('value')).toBe(false);
 	});
 
+	it('sends every sort key and every filter triple as a repeated parameter', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: { items: [] } });
+		await client(fetchImpl).listDatastoreRows('datastore_1', {
+			match: 'any',
+			columnName: ['name', 'name'],
+			condition: ['eq', 'eq'],
+			value: ['"a"', '"Smith, John"'],
+			sort: ['score:desc', 'name']
+		});
+
+		const params = new URL(calls[0]!.url).searchParams;
+		expect(params.getAll('columnName')).toEqual(['name', 'name']);
+		expect(params.getAll('value')).toEqual(['"a"', '"Smith, John"']);
+		expect(params.getAll('sort')).toEqual(['score:desc', 'name']);
+	});
+
 });
 
 describe('datastore management', () => {
