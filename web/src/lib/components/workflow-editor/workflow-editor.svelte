@@ -144,11 +144,12 @@
 	import type { CanvasShortcut } from '$lib/workflow-editor/shortcuts';
 	import type { CanvasValidationIssue } from '$lib/workflow-editor/validation';
 	import { runOverlayViews } from '$lib/workflow-editor/event-stream.svelte';
-	import { nodeRunsByNode, preferredNodeRun } from '$lib/workflow-editor/execution';
+	import { nodeRunsByNode, preferredNodeRun, selectableNodeRuns } from '$lib/workflow-editor/execution';
 	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '$lib/workflow-editor/ai-log.svelte';
 	import { pinnableOutput, pinnedDataLimitLabel } from '$lib/workflow-editor/pinned-data';
 	import { debugPins } from '$lib/workflow-editor/debug-execution';
-	import { createRunOverlay, setRunOverlay, syncRunViews } from '$lib/workflow-editor/run-overlay.svelte';
+	import { createRunOverlay, setRunOverlay, syncRunSet, syncRunViews } from '$lib/workflow-editor/run-overlay.svelte';
+	import { staleRunNodes, type RunGraph } from '$lib/workflow-editor/stale-run';
 	import { toast } from 'svelte-sonner';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -1758,7 +1759,7 @@
 	// Plain, not state: nothing renders from these, the overlay does.
 	let runSession = 0;
 	let runFeed: ExecutionEvent[] = [];
-	let runGraph: Pick<Document, 'nodes' | 'connections'> = { nodes: [], connections: [] };
+	let runGraph: RunGraph = { nodes: [], connections: [] };
 	let runFrame = 0;
 	// The run's model and tool calls, for the logs panel under the canvas
 	// (FEAT-ky75b5). Keyed like the overlay: an event writes the one call it
@@ -1780,8 +1781,23 @@
 		lastRun = null;
 		runOverlay.nodes.clear();
 		runOverlay.edges.clear();
+		runOverlay.stale.clear();
 		aiLog.clear();
 	}
+
+	// An edit after a run leaves the badges of what it touched, and of
+	// everything downstream, describing a graph the canvas no longer shows
+	// (FEAT-p1k6ve). They stay, marked as from before the edit, rather than
+	// vanish: the run is still what the user is reading.
+	$effect(() => {
+		const current = draft;
+		if (runOverlay.nodes.size === 0) {
+			if (runOverlay.stale.size > 0) untrack(() => runOverlay.stale.clear());
+			return;
+		}
+		const stale = staleRunNodes(runGraph, current);
+		untrack(() => syncRunSet(runOverlay.stale, stale));
+	});
 
 	// A previewed revision is another graph: the last run says nothing about it.
 	$effect(() => {
@@ -1870,7 +1886,7 @@
 
 	// The runs of the selected node in the last run, for the inspector.
 	const lastRunGroups = $derived(nodeRunsByNode(lastRun?.nodeRuns));
-	const selectedLastRuns = $derived(selectedNodeID ? (lastRunGroups.get(selectedNodeID) ?? []) : []);
+	const selectedLastRuns = $derived(selectedNodeID ? selectableNodeRuns(lastRunGroups.get(selectedNodeID) ?? []) : []);
 	// null = the run that decided the node; the selector pins another one
 	// until the selection or the run changes.
 	let lastRunPick = $state<number | null>(null);

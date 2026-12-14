@@ -93,5 +93,6 @@
 	"canvas_node_pin_aria": "Sematkan data {name}",
 	"canvas_node_unpin_aria": "Lepas sematan data {name}",
 	"canvas_node_edit_pinned_aria": "Edit data sematan {name}",
-	"canvas_run_reused": "dari eksekusi terakhir"
+	"canvas_run_reused": "dari eksekusi terakhir",
+	"canvas_run_stale": "dari sebelum suntingan terakhir"
 }

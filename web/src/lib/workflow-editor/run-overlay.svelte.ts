@@ -1,5 +1,5 @@
 import { getContext, setContext } from 'svelte';
-import { SvelteMap } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
 import type { NodeRunView } from './execution';
 
@@ -25,10 +25,22 @@ export type EdgeRunView = {
 export type RunOverlay = {
 	nodes: SvelteMap<string, NodeRunView>;
 	edges: SvelteMap<string, EdgeRunView>;
+	/**
+	 * Nodes edited since the run, or downstream of an edit (FEAT-p1k6ve):
+	 * their badges, and the counts on the wires they feed, are from before
+	 * the edit. Only the editor fills it; a replay shows a run of its own graph.
+	 */
+	stale: SvelteSet<string>;
 };
 
 export function createRunOverlay(): RunOverlay {
-	return { nodes: new SvelteMap(), edges: new SvelteMap() };
+	return { nodes: new SvelteMap(), edges: new SvelteMap(), stale: new SvelteSet() };
+}
+
+/** Makes `held` hold what `next` holds, touching only the keys that changed. */
+export function syncRunSet(held: Set<string>, next: ReadonlySet<string>): void {
+	for (const key of [...held]) if (!next.has(key)) held.delete(key);
+	for (const key of next) if (!held.has(key)) held.add(key);
 }
 
 export function setRunOverlay(overlay: RunOverlay): void {

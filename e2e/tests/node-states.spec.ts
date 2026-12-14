@@ -538,15 +538,32 @@ test('a loop body counts its runs and its wires sum the iterations', async ({ pa
 	await expect(canvas(page).locator('[data-edge-items="c3"]')).toHaveText('5 items');
 	await expect(canvas(page).locator('[data-edge-items="c4"]')).toHaveText('5 items');
 	await expect(runState(canvas(page), 'done')).toHaveAttribute('data-run-state', 'success');
+	// The loop hands each item out on `loop` and again on `done`: it counts
+	// them once (FEAT-p1k6ve), not ten.
+	await expect(runState(canvas(page), 'loop').locator('[data-run-badge="success"]')).toHaveText('5');
 
 	// Each iteration stays reachable from the inspector. The trace holds a
-	// fourth, pruned row for the body, which the selector counts as the
-	// execution page's does; the default is the last run that has data.
+	// fourth, pruned row for the body, which the selector leaves out, so it
+	// agrees with the badge's 3 runs; the default is the last run.
 	await node(page, 'body').click();
 	const lastRun = page.getByRole('region', { name: 'Last run of Body' });
-	await expect(lastRun.getByText('Run 3 of 4')).toBeVisible();
+	await expect(lastRun.getByText('Run 3 of 3')).toBeVisible();
 	await lastRun.getByRole('button', { name: 'Previous run' }).click();
-	await expect(lastRun.getByText('Run 2 of 4')).toBeVisible();
+	await expect(lastRun.getByText('Run 2 of 3')).toBeVisible();
+
+	// Switching the body off after the run leaves its badge, and those of
+	// everything it feeds, from before the edit; what came before it keeps
+	// its own. Switching it back on makes the run current again.
+	await node(page, 'body').click();
+	await page.keyboard.press('d');
+	await expect(runState(canvas(page), 'body')).toHaveAttribute('data-run-stale', 'true');
+	await expect(runState(canvas(page), 'done')).toHaveAttribute('data-run-stale', 'true');
+	await expect(runState(canvas(page), 'emit')).not.toHaveAttribute('data-run-stale', 'true');
+	await expect(canvas(page).locator('[data-edge-items="c3"]')).toHaveAttribute('data-run-stale', 'true');
+	await expect(canvas(page).locator('[data-edge-items="c2"]')).not.toHaveAttribute('data-run-stale', 'true');
+	await expect(runState(canvas(page), 'body').getByRole('img', { name: /from before your last edit$/ })).toBeVisible();
+	await page.keyboard.press('d');
+	await expect(canvas(page).locator('[data-run-stale="true"]')).toHaveCount(0);
 });
 
 test('a run refused by validation names each blocking node in the toast and the list, badges it, and opens it', async ({ page, server }) => {

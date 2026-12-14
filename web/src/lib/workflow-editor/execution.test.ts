@@ -18,6 +18,7 @@ import {
 	runState,
 	runStateIcon,
 	runStateLabel,
+	selectableNodeRuns,
 	statusIcon,
 	statusLabel,
 	statusToken,
@@ -567,6 +568,71 @@ describe('the run-state language (FEAT-4bvcrb)', () => {
 		expect(views.get('empty')).toEqual({ status: 'succeeded', items: 0, runs: 1, issue: 'empty' });
 		expect(views.get('failed')?.issue).toBeUndefined();
 		expect(views.get('unrecorded')).toEqual({ status: 'succeeded', runs: 1 });
+	});
+
+	// FEAT-p1k6ve: a count a user can trust, and a warning only where zero is wrong.
+	const loop: Definition = {
+		...set,
+		type: 'kilasflow.loop',
+		displayName: 'Loop Over Items',
+		loopEntry: true,
+		outputs: [
+			{ name: 'done', kind: 'main' },
+			{ name: 'loop', kind: 'main' }
+		]
+	};
+	const filter: Definition = { ...set, type: 'kilasflow.filter', displayName: 'Filter' };
+	const typed = (id: string, type: string): Node => ({ ...node(id), type });
+
+	it('counts a loop over 5 items as 5, not once per port', () => {
+		const iterations = [1, 2, 3, 4, 5].map((index) =>
+			nodeRun({ nodeId: 'loop', sequence: index * 2, runIndex: index - 1, input: { main: items(index === 1 ? 5 : 1) }, output: [[], items(1)] })
+		);
+		const finish = nodeRun({ nodeId: 'loop', sequence: 12, runIndex: 5, input: { main: items(1) }, output: [items(5), []] });
+		expect(nodeRunViews([typed('loop', 'kilasflow.loop')], [loop], [...iterations, finish]).get('loop')).toEqual({ status: 'succeeded', items: 5, runs: 6 });
+		// Mid-run the loop has handed out three batches and finished nothing.
+		expect(nodeRunViews([typed('loop', 'kilasflow.loop')], [loop], iterations.slice(0, 3)).get('loop')?.items).toBe(3);
+		// A loop over nothing finishes at once with nothing, and that is no warning.
+		const none = nodeRunViews([typed('loop', 'kilasflow.loop')], [loop], [nodeRun({ nodeId: 'loop', sequence: 1, input: { main: [] }, output: [[], []] })]);
+		expect(none.get('loop')).toEqual({ status: 'succeeded', items: 0, runs: 1 });
+	});
+
+	it('does not warn about no output where zero items is a normal answer', () => {
+		const views = nodeRunViews(
+			[typed('filter', 'kilasflow.filter'), typed('dedupe', 'kilasflow.removeDuplicates'), node('starved'), node('unknown'), node('lost')],
+			[set, filter],
+			[
+				// A Filter whose conditions matched nothing, and a dedupe that saw every item before.
+				nodeRun({ nodeId: 'filter', sequence: 1, input: { main: items(4) }, output: [[]] }),
+				nodeRun({ nodeId: 'dedupe', sequence: 2, input: { main: items(2) }, output: [[]] }),
+				// Nothing in, nothing out.
+				nodeRun({ nodeId: 'starved', sequence: 3, input: { main: [] }, output: [[]] }),
+				// No recorded input: the run cannot say, so the warning stays.
+				nodeRun({ nodeId: 'unknown', sequence: 4, output: [[]] }),
+				// Items in and none out on a node that transforms them is the case the warning is for.
+				nodeRun({ nodeId: 'lost', sequence: 5, input: { main: items(3) }, output: [[]] })
+			]
+		);
+		expect(views.get('filter')).toEqual({ status: 'succeeded', items: 0, runs: 1 });
+		expect(views.get('dedupe')?.issue).toBeUndefined();
+		expect(views.get('starved')?.issue).toBeUndefined();
+		expect(views.get('unknown')?.issue).toBe('empty');
+		expect(views.get('lost')?.issue).toBe('empty');
+		expect(runState(views.get('lost'))).toBe('warning');
+	});
+
+	it('steps through the runs a badge counts, without the pruned bookkeeping row', () => {
+		const group = [
+			nodeRun({ nodeId: 'body', sequence: 2, runIndex: 0, output: [items(1)] }),
+			nodeRun({ nodeId: 'body', sequence: 4, runIndex: 1, output: [items(1)] }),
+			nodeRun({ nodeId: 'body', sequence: 6, runIndex: 2, output: [items(1)] }),
+			nodeRun({ nodeId: 'body', sequence: 8, runIndex: 3, status: 'skipped' })
+		];
+		expect(selectableNodeRuns(group)).toHaveLength(3);
+		expect(nodeRunViews([node('body')], [set], group).get('body')?.runs).toBe(3);
+		// A node that was never reached keeps its row, so the inspector can say so.
+		const unreached = [nodeRun({ nodeId: 'later', status: 'skipped' })];
+		expect(selectableNodeRuns(unreached)).toEqual(unreached);
 	});
 
 	it('says the state in words, with the count, the runs and the resume time', () => {

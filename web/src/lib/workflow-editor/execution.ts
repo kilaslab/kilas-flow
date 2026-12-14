@@ -135,6 +135,18 @@ export function nodeRunsByNode(
 }
 
 /**
+ * The runs a user can step through for one node: every run and retry, without
+ * the bookkeeping row the runner leaves when it prunes a loop body's tail
+ * (status `skipped`). Counting it put "Run 3 of 4" beside a badge that said
+ * "3 runs". A node that was never reached keeps its one row, so the inspector
+ * can still say so.
+ */
+export function selectableNodeRuns(group: ExecutionNodeRunResource[]): ExecutionNodeRunResource[] {
+	const ran = group.filter((run) => run.status !== 'skipped');
+	return ran.length > 0 ? ran : group;
+}
+
+/**
  * The run of a node whose data the inspector should show: the latest that
  * actually has one. A runner-pruned tail row (status `skipped`) decides
  * nothing — a node that ran three times and then had its bookkeeping row pruned
@@ -513,7 +525,7 @@ export type RunIssue = 'tolerated' | 'empty';
 export type NodeRunView = {
 	/** The raw status: a server node-run status, or `waiting`/`running` off the live feed. */
 	status: string;
-	/** Items the node put out, summed over its ports and its runs. */
+	/** Items the node put out, summed over its ports and its runs; a loop entry counts each item once. */
 	items?: number;
 	/** How many times the node ran; a loop body runs once per iteration. */
 	runs?: number;
@@ -610,10 +622,15 @@ function toleratesFailure(node: Node): 'branch' | 'regular' | null {
  *
  * The status is the run that decided the node (`preferredNodeRun`); the item
  * count sums every port of every run, the latest attempt of each sequence, the
- * way `edgeItemCounts` sums an edge; and a node that succeeded only because it
- * was told to continue past a failure, or that put out nothing at all on ports
- * something could have read, is marked so it reads as a warning rather than a
- * clean success.
+ * way `edgeItemCounts` sums an edge. A loop entry is the exception: its `loop`
+ * port hands each batch to the body and its `done` port hands the same items
+ * on again, so it counts what left on `done` once the loop finished, and what
+ * it has dispatched so far until then (`loopEntryItems`).
+ *
+ * A node that succeeded only because it was told to continue past a failure
+ * is marked so it reads as a warning rather than a clean success. So is one
+ * that put out nothing at all on ports something could have read, unless zero
+ * is an ordinary answer for it (`emptyIsNormal`).
  */
 export function nodeRunViews(nodes: Node[] | null | undefined, definitions: Definition[], nodeRuns: ExecutionNodeRunResource[] | null | undefined): Map<string, NodeRunView> {
 	const nodeByID = new Map((nodes ?? []).map((node) => [node.id, node]));
@@ -635,10 +652,11 @@ export function nodeRunViews(nodes: Node[] | null | undefined, definitions: Defi
 		const definition = node ? resolveDefinition(node.type, node.typeVersion, definitions) : null;
 		const ports = node && definition ? resolvedPorts(node, definition).outputs : [];
 		const tolerance = node ? toleratesFailure(node) : null;
+		const runs = [...latestBySequence.values()];
 		let items = 0;
 		let recorded = false;
 		let tolerated = false;
-		for (const run of latestBySequence.values()) {
+		for (const run of runs) {
 			if (!Array.isArray(run.output)) continue;
 			recorded = true;
 			(run.output as unknown[]).forEach((slot, index) => {
@@ -648,14 +666,62 @@ export function nodeRunViews(nodes: Node[] | null | undefined, definitions: Defi
 				if (tolerance === 'regular' && (slot as OutputItem[]).some((item) => isRecord(item?.json) && item.json.error !== undefined)) tolerated = true;
 			});
 		}
+		if (recorded && definition?.loopEntry) items = loopEntryItems(runs, ports);
 		if (recorded) view.items = items;
 		if (decided.status === 'succeeded') {
 			if (tolerated) view.issue = 'tolerated';
-			else if (recorded && items === 0 && ports.some((port) => port.kind === 'main')) view.issue = 'empty';
+			else if (recorded && items === 0 && ports.some((port) => port.kind === 'main') && !emptyIsNormal(node, ports, runs)) view.issue = 'empty';
 		}
 		views.set(nodeId, view);
 	}
 	return views;
+}
+
+/**
+ * Nodes whose job is to pick items, so that picking none is an answer rather
+ * than a sign something went wrong: a Filter whose conditions matched nothing,
+ * a dedupe that found every item already seen.
+ */
+const SELECTING_NODE_TYPES = new Set(['kilasflow.filter', 'kilasflow.removeDuplicates']);
+
+/**
+ * Whether a node that put out nothing still did what it was asked. Zero items
+ * is normal for a node that received none, for a node that selects items, and
+ * for a router (IF, Switch, Loop), whose branches are taken or not by design.
+ * The input is read off the trace; a run that recorded none keeps the warning.
+ */
+function emptyIsNormal(node: Node | undefined, ports: { kind: string }[], runs: ExecutionNodeRunResource[]): boolean {
+	if (node && SELECTING_NODE_TYPES.has(node.type)) return true;
+	if (ports.filter((port) => port.kind === 'main').length > 1) return true;
+	let known = false;
+	let received = 0;
+	for (const run of runs) {
+		if (!isRecord(run.input)) continue;
+		known = true;
+		for (const slot of Object.values(run.input)) if (Array.isArray(slot)) received += slot.length;
+	}
+	return known && received === 0;
+}
+
+/**
+ * What a loop entry put out, counted once. Every iteration sends a batch out
+ * on `loop` and nothing on `done`; the run that finishes sends everything the
+ * body handed back out on `done` and nothing on `loop`. Summing both ports
+ * counts each item twice, so a loop over 5 items read 10.
+ */
+function loopEntryItems(runs: ExecutionNodeRunResource[], ports: { name: string }[]): number {
+	const done = ports.findIndex((port) => port.name === 'done');
+	const loop = ports.findIndex((port) => port.name === 'loop');
+	let dispatched = 0;
+	let finished: number | null = null;
+	for (const run of runs) {
+		if (!Array.isArray(run.output)) continue;
+		const output = run.output as unknown[];
+		const out = loop >= 0 && Array.isArray(output[loop]) ? (output[loop] as unknown[]).length : 0;
+		dispatched += out;
+		if (done >= 0 && Array.isArray(output[done]) && out === 0) finished = (finished ?? 0) + (output[done] as unknown[]).length;
+	}
+	return finished ?? dispatched;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

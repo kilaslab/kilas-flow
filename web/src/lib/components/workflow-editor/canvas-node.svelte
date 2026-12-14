@@ -102,6 +102,7 @@
 	// view changed (see run-overlay.svelte.ts).
 	const overlay = getRunOverlay();
 	const run = $derived(overlay?.nodes.get(id) ?? null);
+	const stale = $derived(Boolean(run) && (overlay?.stale.has(id) ?? false));
 	const runVisual = $derived(runState(run));
 	const runNote = $derived(runCaption(run));
 	const annotation = $derived(isAnnotation(data.definition));
@@ -207,6 +208,7 @@
 		data-invalid={invalid ? 'true' : undefined}
 		data-run-status={run?.status}
 		data-run-state={runVisual ?? undefined}
+		data-run-stale={stale ? 'true' : undefined}
 	>
 		{#if editable}
 			<NodeToolbar position={Position.Top} offset={8}>
@@ -335,7 +337,7 @@
 			</button>
 		{/if}
 
-		<RunStateDecoration view={run} pinned={Boolean(data.pinned)} />
+		<RunStateDecoration view={run} pinned={Boolean(data.pinned)} {stale} />
 
 		<!-- Name and the one parameter worth reading at a glance. The hub carries its
 		     name inside the tile, so it only needs the subtitle here. Compact band
