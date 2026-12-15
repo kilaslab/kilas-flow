@@ -27,7 +27,9 @@ test('a Webhook from the picker has a path of its own and an address on the firs
 	const hook = tile(page, 'Webhook');
 	await hook.click();
 	const panel = page.getByRole('region', { name: 'Webhook properties' });
-	await expect(panel.getByLabel('Path', { exact: true })).toHaveValue(UUID);
+	await expect(panel).toBeVisible();
+	// The label also shows a required star, hidden from the accessible name.
+	await expect(panel.getByRole('textbox', { name: 'Path', exact: true })).toHaveValue(UUID);
 	const address = panel.getByTestId('webhook-address');
 	await expect(address).toContainText('Save the workflow to get this node');
 
