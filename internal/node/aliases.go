@@ -92,6 +92,9 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.discord":   {"chat", "message", "channel", "notify", "bot", "webhook"},
 	"kilasflow.whatsApp":  {"chat", "message", "messenger", "wa", "template", "meta", "send message"},
 
+	// Social
+	"kilasflow.facebookGraphApi": {"facebook", "meta", "instagram", "graph", "page", "post", "social media"},
+
 	// Apps
 	"kilasflow.gmail":          {"email", "mail", "google mail", "send email", "inbox"},
 	"kilasflow.emailSend":      {"email", "mail", "smtp", "message", "notify"},

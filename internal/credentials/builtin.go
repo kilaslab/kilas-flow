@@ -654,6 +654,28 @@ func RegisterAll(registry *Registry) error {
 			DefaultDomains: []string{"graph.facebook.com"},
 		},
 		{
+			// n8n's ID and field key, so an imported Facebook Graph API node asks
+			// for a credential of the name it was authored against.
+			ID: "facebookGraphApi", DisplayName: "Facebook Graph API",
+			Description: "A Meta access token, sent to the Graph API as its access_token query parameter.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "accessToken", Label: "Access token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A user, page or system-user access token from the Meta app, with the permissions the workflow's calls need.",
+				},
+			},
+			Secrets: []string{"accessToken"},
+			// The Graph API reads its token from the query string, and that is
+			// where n8n's node puts it.
+			Authenticate: &Authentication{Placement: PlacementQuery, Name: "access_token", Value: "{{ accessToken }}"},
+			// Reading the token's own user or page needs no permission beyond
+			// the token being valid.
+			Test: &TestRequest{URL: "https://graph.facebook.com/me"},
+			// The Graph API and the host it takes video uploads at.
+			DefaultDomains: []string{"graph.facebook.com", "graph-video.facebook.com"},
+		},
+		{
 			ID: "whatsAppTriggerApi", DisplayName: "WhatsApp Trigger",
 			Description: "What the WhatsApp Trigger checks Meta's requests with: the app secret that signs every delivery, and the verify token of the callback handshake.",
 			Properties: []property.PropertyDefinition{

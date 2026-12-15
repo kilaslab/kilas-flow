@@ -44,6 +44,9 @@ type harness struct {
 	// broker is the one the engine publishes to and the handler reads, so a
 	// test that builds a second boundary can hand it the same feed.
 	broker *events.Broker
+	// executors are the node executors the engine runs, for a test that
+	// builds a second worker over the same catalog.
+	executors *engine.Registry
 }
 
 // recordingRunner remembers what a delivery queued.
@@ -136,6 +139,13 @@ func newHarnessWith(t *testing.T, configure func(*engine.ServiceDeps)) harness {
 	if err := database.Migrate(db, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("Migrate() error = %v", err)
 	}
+	return newHarnessOn(t, db, repository.TenantScope{ID: repository.DefaultTenantID})
+}
+
+// newHarnessOn wires the harness over a database that is already open and
+// migrated, for one tenant.
+func newHarnessOn(t *testing.T, db *database.DB, tenant repository.TenantScope) harness {
+	t.Helper()
 
 	registry := node.NewRegistry()
 	if err := nodes.RegisterAll(registry); err != nil {
@@ -196,9 +206,10 @@ func newHarnessWith(t *testing.T, configure func(*engine.ServiceDeps)) harness {
 		runtime:     runtime,
 		runner:      runner,
 		registry:    registry,
-		tenant:      repository.TenantScope{ID: repository.DefaultTenantID},
+		tenant:      tenant,
 		db:          db,
 		broker:      broker,
+		executors:   executors,
 	}
 }
 

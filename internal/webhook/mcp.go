@@ -64,7 +64,9 @@ var mcpServerInfo = mcp.Info{Name: "kilasflow-workflow", Title: "KilasFlow workf
 
 // The errors a client is told, worded for a caller who is not the workflow's
 // author: like a webhook's "Error in workflow", they name no node and carry no
-// upstream text.
+// upstream text. Each is followed by the execution's id once there is one, for
+// the owner to look the run up by. A tool that ran and failed is answered by
+// the trigger itself, as nodes.MCPToolFailed, under the same rule.
 var (
 	errMCPWorkflowFailed = errors.New("the workflow failed before it answered")
 	errMCPNoAnswer       = errors.New("the workflow finished without answering")
@@ -73,6 +75,10 @@ var (
 	errMCPAnswerUnread   = errors.New("the workflow's answer could not be read")
 	errMCPTooDeep        = fmt.Errorf("the tool's arguments nest more than %d levels deep", maxBodyDepth)
 )
+
+// mcpAuthenticationFailed is the one refusal a caller whose credential an MCP
+// endpoint did not accept is given, whatever the endpoint's mode.
+const mcpAuthenticationFailed = "Authentication failed."
 
 // serveMCP answers one request to an MCP Server Trigger's endpoint. It is
 // reached after routing, the rate limit, CORS and authentication, and after
@@ -147,17 +153,38 @@ func (tools *mcpTools) Call(name string, arguments map[string]any) (mcp.Result, 
 		return mcp.Result{}, mcp.ErrUnknownTool
 	}
 	if answer.Result == nil {
-		return mcp.Result{}, errMCPAnswerUnread
+		return mcp.Result{}, answer.referenced(errMCPAnswerUnread)
 	}
 	return *answer.Result, nil
 }
 
+// mcpRun is a trigger's answer and the execution that gave it.
+type mcpRun struct {
+	MCPAnswer
+	executionID string
+}
+
+// referenced adds the execution to an error the client is told, so the
+// workflow's owner can find the run a client reports. The id is all it adds:
+// it opens nothing without the owner's own access, and a webhook caller is
+// already handed an execution id.
+func (run mcpRun) referenced(err error) error {
+	return mcpReferenced(err, run.executionID)
+}
+
+func mcpReferenced(err error, executionID string) error {
+	if executionID == "" {
+		return err
+	}
+	return fmt.Errorf("%w (reference: %s)", err, executionID)
+}
+
 // runMCP queues one execution of the trigger's workflow and waits for the
 // trigger's answer.
-func (handler *Handler) runMCP(ctx context.Context, binding repository.WebhookBinding, request MCPRequest) (MCPAnswer, error) {
+func (handler *Handler) runMCP(ctx context.Context, binding repository.WebhookBinding, request MCPRequest) (mcpRun, error) {
 	payload, err := json.Marshal(map[string]any{MCPRequestKey: request})
 	if err != nil {
-		return MCPAnswer{}, errMCPQueue
+		return mcpRun{}, errMCPQueue
 	}
 	// Arguments nested near encoding/json's own limit encode, but the run
 	// could never read them back; refuse them before a run is queued.
@@ -168,17 +195,17 @@ func (handler *Handler) runMCP(ctx context.Context, binding repository.WebhookBi
 	if err != nil {
 		handler.logger.Error("an MCP request could not be queued",
 			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
-		return MCPAnswer{}, errMCPQueue
+		return mcpRun{}, errMCPQueue
 	}
 	response, err := handler.awaitMCPAnswer(ctx, binding, record)
 	if err != nil {
-		return MCPAnswer{}, err
+		return mcpRun{}, mcpReferenced(err, record.ID)
 	}
 	var answer MCPAnswer
 	if err := json.Unmarshal([]byte(response.body), &answer); err != nil {
-		return MCPAnswer{}, errMCPAnswerUnread
+		return mcpRun{}, mcpReferenced(errMCPAnswerUnread, record.ID)
 	}
-	return answer, nil
+	return mcpRun{MCPAnswer: answer, executionID: record.ID}, nil
 }
 
 // awaitMCPAnswer waits for the trigger's answer the way awaitResponse waits for
