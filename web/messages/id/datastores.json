@@ -243,5 +243,15 @@
 	"datastores_error_options_too_many": "Isi paling banyak {max} nilai yang diizinkan.",
 	"datastores_error_options_repeated": "“{option}” tercantum dua kali.",
 	"datastores_error_references_required": "Pilih tabel data yang dirujuk kolom ini.",
-	"datastores_choose_option": "Pilih nilai"
+	"datastores_choose_option": "Pilih nilai",
+	"datastores_error_accept_too_many": "Isi paling banyak {max} jenis yang diterima.",
+	"datastores_accept_label": "Jenis berkas yang diterima",
+	"datastores_accept_hint": "Media type seperti application/pdf atau image/*, satu per baris atau dipisah koma. Kosongkan untuk menerima berkas apa pun. Isi berkas menentukan jenisnya, dan wildcard tidak pernah menerima HTML, SVG, atau skrip.",
+	"datastores_row_file_note": "Kolom berkas diisi setelah baris ditambahkan: unggah berkas ke sel baris itu di grid.",
+	"datastores_file_download_aria": "Unduh {name} dari {column} di baris {row}",
+	"datastores_file_upload": "Unggah berkas",
+	"datastores_file_uploading": "Sedang diproses…",
+	"datastores_file_upload_aria": "Unggah berkas ke {column} di baris {row}",
+	"datastores_file_clear": "Hapus berkas",
+	"datastores_file_clear_aria": "Hapus berkas dari {column} di baris {row}"
 }

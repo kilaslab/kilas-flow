@@ -9,9 +9,13 @@ import {
 	columnNameProblem,
 	columnSpec,
 	displayType,
+	fileCell,
+	formatFileSize,
 	gridColumns,
 	isSystemColumn,
+	parseAccept,
 	parseOptions,
+	typedCell,
 	uniqueAllowed,
 	wireType,
 	type ColumnForm
@@ -31,7 +35,7 @@ describe('isSystemColumn', () => {
 describe('the add-column vocabulary', () => {
 	it('offers the four n8n types verbatim, first, then the typed columns', () => {
 		expect([...COLUMN_TYPES].slice(0, 4)).toEqual(['string', 'number', 'boolean', 'datetime']);
-		expect([...COLUMN_TYPES].slice(4)).toEqual(['integer', 'decimal', 'dateOnly', 'options', 'json', 'reference']);
+		expect([...COLUMN_TYPES].slice(4)).toEqual(['integer', 'decimal', 'dateOnly', 'options', 'json', 'reference', 'file']);
 	});
 
 	it('maps only datetime between the label and the wire', () => {
@@ -277,7 +281,7 @@ describe('coerceValue for the typed columns', () => {
 });
 
 describe('uniqueAllowed', () => {
-	it.each([['boolean', false], ['json', false], ['string', true], ['integer', true], ['options', true]])('%s → %s', (type, allowed) => {
+	it.each([['boolean', false], ['json', false], ['file', false], ['string', true], ['integer', true], ['options', true]])('%s → %s', (type, allowed) => {
 		expect(uniqueAllowed(type)).toBe(allowed);
 	});
 });
@@ -318,6 +322,78 @@ describe('columnSpec', () => {
 			value: { name: 'stage', type: 'reference', references: 'datastore_1' }
 		});
 		expect(columnSpec(form({ type: 'decimal', defaultText: '9.90' }))).toEqual({ ok: true, value: { name: 'stage', type: 'decimal', default: '9.90' } });
+	});
+
+	it('sends a file column with only its accepted types: no default, unique or required flag', () => {
+		expect(columnSpec(form({ type: 'file', unique: true, required: true, defaultText: 'x' }))).toEqual({
+			ok: true,
+			value: { name: 'stage', type: 'file' }
+		});
+		expect(columnSpec(form({ type: 'file', acceptText: 'Application/PDF, image/*\n\nimage/*' }))).toEqual({
+			ok: true,
+			value: { name: 'stage', type: 'file', accept: ['application/pdf', 'image/*'] }
+		});
+	});
+
+	it('refuses more accepted types than the engine takes', () => {
+		const many = Array.from({ length: 51 }, (_, index) => `application/x-${index}`).join('\n');
+		expect(columnSpec(form({ type: 'file', acceptText: many }))).toMatchObject({ ok: false, field: 'accept' });
+		expect(columnSpec(form({ type: 'file', acceptText: many.split('\n').slice(0, 50).join('\n') })).ok).toBe(true);
+	});
+
+	it('leaves accepted types off every other type', () => {
+		expect(columnSpec(form({ type: 'string', acceptText: 'image/*' }))).toEqual({ ok: true, value: { name: 'stage', type: 'string' } });
+	});
+});
+
+describe('parseAccept', () => {
+	it('splits on lines and commas, lower-cases, and drops blanks and repeats', () => {
+		expect(parseAccept(' image/PNG ,\r\ntext/csv,,image/png\n')).toEqual(['image/png', 'text/csv']);
+		expect(parseAccept('')).toEqual([]);
+	});
+});
+
+describe('file cells', () => {
+	const column = { name: 'scan', type: 'file', system: false };
+	const meta = { id: 'file_00000000-0000-0000-0000-000000000000', name: 'scan.pdf', size: 2048, mimeType: 'application/pdf', sha256: 'ab' };
+
+	it('reads the metadata a file cell holds', () => {
+		expect(fileCell(meta)).toEqual(meta);
+		expect(fileCell({ id: meta.id, name: 'x' })).toEqual({ id: meta.id, name: 'x', size: 0, mimeType: '', sha256: '' });
+	});
+
+	it('reads nothing from a value that is not a file', () => {
+		for (const value of [null, undefined, 'scan.pdf', 3, [meta], { name: 'no id' }, { id: 1, name: 'x' }]) {
+			expect(fileCell(value)).toBeNull();
+		}
+	});
+
+	it('shows the name in the grid and the type and size on hover', () => {
+		expect(cellText(meta, column)).toBe('scan.pdf');
+		expect(cellHover(meta, column)).toBe('scan.pdf (application/pdf, 2 KB)');
+		expect(cellText(null, column)).toBe('');
+	});
+
+	it('shows a cell the server could not read as a file as its text', () => {
+		expect(cellText('not metadata', column)).toBe('not metadata');
+		expect(cellHover('not metadata', column)).toBe('not metadata');
+	});
+
+	it('is never typed: the grid and the row dialog leave it to upload', () => {
+		expect(typedCell('file')).toBe(false);
+		expect(typedCell('string')).toBe(true);
+		expect(typedCell('json')).toBe(true);
+	});
+
+	it.each([
+		[0, '0 B'],
+		[1023, '1023 B'],
+		[1024, '1 KB'],
+		[1536, '1.5 KB'],
+		[10 * 1024 * 1024, '10 MB'],
+		[5 * 1024 ** 4, '5 TB']
+	])('formats %d bytes as %s', (bytes, text) => {
+		expect(formatFileSize(bytes)).toBe(text);
 	});
 });
 
