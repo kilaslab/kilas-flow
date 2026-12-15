@@ -136,7 +136,10 @@ func TestHoldWaitsUntilTheWindowLessItsMarginAndSaysSo(t *testing.T) {
 
 	serveOnce(t, stopping, client, func(ctx context.Context) {
 		now := time.Now()
-		window := 400 * time.Millisecond
+		// Long enough that a loaded CI runner descheduling this goroutine
+		// between the signal and Hold cannot use up the hold before the
+		// assertion that it is still live; short enough to wait out.
+		window := 2 * time.Second
 		stop(shutdown.Cause(now, window))
 		<-ctx.Done()
 
