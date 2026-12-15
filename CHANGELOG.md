@@ -365,6 +365,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- MCP Server Trigger: a tool that fails tells the MCP client only `The tool
+  failed. Reference: <execution id>`. Its own failure text, which can name
+  credentials, internal hosts and addresses an outbound refusal blocked, and
+  repeat an upstream's error body, used to be sent to whoever held the
+  endpoint's URL; it is now kept in the execution's AI call log on the
+  trigger's run. A tool's answer still reaches the caller unchanged, arguments
+  are checked against the published input schema and refused in its terms, a
+  workflow failure or timeout names the execution too, and a refused
+  credential is `401 Authentication failed.` whichever mode the trigger uses.
 - A scoped key bound to one workflow, or an embed session, can no longer
   retry or cancel a sub-workflow run its own workflow started. It can still
   read that run, but a retry started the other workflow as a top-level run

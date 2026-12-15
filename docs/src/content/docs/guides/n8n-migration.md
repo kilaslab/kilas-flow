@@ -61,7 +61,9 @@ An MCP Server Trigger keeps its path, its authentication (none, bearer or
 header) and its attached tools, and exports back at n8n version 2. Its credential
 is re-bound like any other. Before version 2 n8n's trigger served the legacy SSE
 transport at `<path>/sse`; this server speaks Streamable HTTP only, at the
-trigger's own URL, and an import from those versions says so. See
+trigger's own URL, and an import from those versions says so. A tool that
+fails tells the MCP client `The tool failed.` and the execution's id, where
+n8n's sends the failure's own text; the text is on the execution. See
 [MCP Server Trigger](/concepts/webhooks/#mcp-server-trigger).
 
 The legacy Cron and Interval triggers map onto Schedule Trigger, which is what

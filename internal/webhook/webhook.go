@@ -522,7 +522,15 @@ func (handler *Handler) admit(w http.ResponseWriter, r *http.Request, binding re
 		if status == http.StatusUnauthorized && authentication == AuthAPIKey {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="api"`)
 		}
-		problem(w, status, err.Error())
+		message := err.Error()
+		if status == http.StatusUnauthorized && handler.triggers.Lookup(binding.NodeType).MCP {
+			// An MCP client is told its credential was refused, not which
+			// scheme the endpoint checks: the owner who handed out the token
+			// told its holder that, and nobody else needs it. A missing and a
+			// wrong credential read the same.
+			message = mcpAuthenticationFailed
+		}
+		problem(w, status, message)
 		return false
 	}
 	return true
