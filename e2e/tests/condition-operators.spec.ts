@@ -38,10 +38,11 @@ test('the operator list follows the row’s type, and a length check survives a 
 	await expect(operator.locator('option', { hasText: 'larger than' })).toHaveCount(1);
 	await expect(operator.locator('option', { hasText: 'starts with' })).toHaveCount(0);
 
-	// Array has no "equals", so the row moves to its first operation.
+	// A list asks "larger than" of its length, so the question carries over.
+	await operator.selectOption('gt');
 	await type.selectOption('array');
-	await expect(operator).toHaveValue('contains');
-	await operator.selectOption('lengthGt');
+	await expect(operator).toHaveValue('lengthGt');
+	await expect(operator.locator('option', { hasText: 'starts with' })).toHaveCount(0);
 	await panel.getByLabel('Conditions right value 1', { exact: true }).fill('2');
 
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
