@@ -4,7 +4,7 @@
 	import { onDestroy } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
-	import { ApiError } from '#lib/api/http.js';
+	import { message } from '#lib/api/http.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -65,11 +65,6 @@
 		objectURL = null;
 	}
 
-	function reason(error: unknown): string {
-		if (error instanceof ApiError) return error.message;
-		return error instanceof Error ? error.message : String(error);
-	}
-
 	async function view() {
 		const mine = ++generation;
 		release();
@@ -90,7 +85,7 @@
 				preview = { state: 'none' };
 			}
 		} catch (error) {
-			if (mine === generation) preview = { state: 'failed', detail: reason(error) };
+			if (mine === generation) preview = { state: 'failed', detail: message(error) };
 		}
 	}
 
@@ -100,7 +95,7 @@
 		try {
 			saveBlob(await fetchExecutionBinary(executionId, binaryId, true), name);
 		} catch (error) {
-			toast.error(m.executions_binary_download_failed({ detail: reason(error) }));
+			toast.error(m.executions_binary_download_failed({ detail: message(error) }));
 		} finally {
 			downloading = false;
 		}

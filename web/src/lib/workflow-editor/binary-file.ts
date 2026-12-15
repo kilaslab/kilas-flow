@@ -15,7 +15,7 @@ import { apiDownload } from '#lib/api/http.js';
 export type PreviewKind = 'image' | 'pdf' | 'text' | 'json';
 
 /** The largest text a preview draws. A bigger file shows its start, marked as cut. */
-export const PREVIEW_TEXT_LIMIT = 256 * 1024;
+export const PREVIEW_TEXT_LIMIT = 256_000;
 
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif']);
 const TEXT_TYPES = new Set(['text/plain', 'text/csv', 'text/markdown']);
