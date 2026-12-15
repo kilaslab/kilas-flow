@@ -133,3 +133,20 @@ describe('expressionIssues', () => {
 		expect(expressionIssues(documentOf(reader), definitions)[0].message).toContain('“target”');
 	});
 });
+
+describe('the $fromAI spellings', () => {
+	// The roots GET /api/v1/expression-grammar serves (expression.Roots()):
+	// every spelling of $fromAI the evaluator accepts is listed, so an imported
+	// workflow's `$fromai(…)` is not badged while the server runs it.
+	const servedRoots = ['$json', '$input', '$node', '$env', '$execution', '$workflow', '$itemIndex', '$runIndex', '$vars', '$now', '$today', '$fromAI', '$fromai', '$fromAi', '$items', '$('];
+
+	it('badges none of the spellings n8n accepts, and still badges a misspelling', () => {
+		setExpressionGrammar({ roots: servedRoots, functions: [] });
+		for (const spelling of ['$fromAI', '$fromai', '$fromAi']) {
+			const tool = node('tool', 'Tool', 'test.http', { url: expression(`https://example.com/{{ ${spelling}('city') }}`) });
+			expect(expressionIssues(documentOf(tool), definitions)).toEqual([]);
+		}
+		const typo = node('tool', 'Tool', 'test.http', { url: expression(`{{ $fromAl('city') }}`) });
+		expect(expressionIssues(documentOf(typo), definitions)[0].message).toContain('$fromAl');
+	});
+});

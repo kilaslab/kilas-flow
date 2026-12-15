@@ -31,7 +31,7 @@ A body must begin with one of these.
 | `$workflow` | `.id`, `.name`, `.active` |
 | `$itemIndex`, `$runIndex`, `$vars` | the current item's position, this node's run counter, and the workflow's static variables |
 | `$now`, `$today` | the current instant, and the start of today, as dates |
-| `$fromAI` | a function: `$fromAI('name')` is a parameter an agent fills |
+| `$fromAI` | a function: `$fromAI('name')` is a parameter an agent fills; `$fromai` and `$fromAi` are the same function, as n8n accepts them |
 
 `IsCallableRoot` is the server's own answer to "is this a function": `$fromAI`,
 `$items` and `$(` are, everything else holds a value. Calling a value root, or

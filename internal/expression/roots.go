@@ -3,6 +3,7 @@ package expression
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -10,6 +11,16 @@ import (
 
 // fromAIRoot is the marker an AI agent fills in.
 const fromAIRoot = "$fromAI"
+
+// fromAISpellings are the spellings of `$fromAI` that n8n accepts, which an
+// imported workflow carries as its author typed them. The evaluator defines
+// each (globals.go), and Roots() lists each so the editor accepts what the
+// evaluator does.
+var fromAISpellings = []string{fromAIRoot, "$fromai", "$fromAi"}
+
+func isFromAISpelling(name string) bool {
+	return slices.Contains(fromAISpellings, name)
+}
 
 // nodeItemsKey is where a node's item list lives on the value the grammar sees.
 // It is the same word the function is called by, so `$('X').all()` and
@@ -331,22 +342,18 @@ type lineageError struct{ reason string }
 // does not keep a second copy that drifts from this one. Keeping the list here
 // is what makes adding a root in Go require no client change.
 func Roots() []string {
-	return []string{
+	roots := []string{
 		"$json", "$input", "$node", "$env", "$execution", "$workflow",
 		"$itemIndex", "$runIndex", "$vars", "$now", "$today",
-		fromAIRoot, "$items", "$(",
 	}
+	roots = append(roots, fromAISpellings...)
+	return append(roots, "$items", "$(")
 }
 
 // IsCallableRoot reports a root that is a function rather than a value, so a
 // caller listing the surface does not have to keep its own copy of that set.
 func IsCallableRoot(root string) bool {
-	switch root {
-	case "$(", fromAIRoot, "$items":
-		return true
-	default:
-		return false
-	}
+	return root == "$(" || root == "$items" || isFromAISpelling(root)
 }
 
 func sortedStrings(values []string) []string {
@@ -416,9 +423,12 @@ func resolveRoot(name string, ctx Context) (any, error) {
 			fields[key] = value
 		}
 		return fields, nil
-	case fromAIRoot, "$items":
+	case "$items":
 		return nil, fmt.Errorf("%s is a function and has to be called: %s(…)", name, name)
 	default:
+		if isFromAISpelling(name) {
+			return nil, fmt.Errorf("%s is a function and has to be called: %s(…)", name, name)
+		}
 		return nil, fmt.Errorf("expression root %q is not supported", name)
 	}
 }
