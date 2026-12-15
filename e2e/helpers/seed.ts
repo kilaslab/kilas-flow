@@ -110,7 +110,7 @@ export async function createWorkflow(baseURL: string, document: Record<string, u
 
 export async function createCredential(
 	baseURL: string,
-	credential: { name: string; type: string; fields: Record<string, string> }
+	credential: { name: string; type: string; fields: Record<string, string>; allowedDomains?: string[] }
 ): Promise<{ id: string }> {
 	const created = await api(baseURL, 'POST', '/credentials', credential, 201);
 	return { id: created.id };
