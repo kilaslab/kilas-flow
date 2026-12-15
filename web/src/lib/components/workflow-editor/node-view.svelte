@@ -1,0 +1,120 @@
+<script lang="ts">
+	import ArrowRightToLine from '@lucide/svelte/icons/arrow-right-to-line';
+	import Play from '@lucide/svelte/icons/play';
+	import X from '@lucide/svelte/icons/x';
+	import { Dialog as DialogPrimitive } from 'bits-ui';
+	import type { Snippet } from 'svelte';
+
+	import type { ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import RunDataPane from '#lib/components/workflow-editor/run-data-pane.svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import { errorDetail, errorTitle } from '#lib/workflow-editor/execution.js';
+
+	/**
+	 * The node view: a double click or Enter on a node opens it over the
+	 * canvas with what came in on the left, its parameters in the middle and
+	 * what went out on the right (FEAT-eqzpzq AC5). The single-click side rail
+	 * stays as it was; this is the roomier place to work on one node with its
+	 * data beside it. Schema fields on the left drag into a parameter.
+	 */
+	let {
+		open = $bindable(false),
+		name,
+		nodeKey,
+		run,
+		canRunStep,
+		onRunStep,
+		parameters,
+		runPicker,
+		trigger = false
+	}: {
+		open?: boolean;
+		name: string;
+		nodeKey: string;
+		/** The node's run in the last execution from this editor, if any. */
+		run: ExecutionNodeRunResource | null;
+		canRunStep: boolean;
+		onRunStep: () => void;
+		parameters: Snippet;
+		/** Shown above Output when the node ran more than once. */
+		runPicker?: Snippet;
+		/** A trigger has no input: its column is left out. */
+		trigger?: boolean;
+	} = $props();
+</script>
+
+{#snippet empty(title: string, body: string)}
+	<div class="grid h-full place-items-center p-4 text-center">
+		<div class="max-w-60">
+			<p class="text-xs font-medium">{title}</p>
+			<p class="mt-1 text-xs leading-5 text-muted-foreground">{body}</p>
+		</div>
+	</div>
+{/snippet}
+
+<Dialog.Root bind:open>
+	<Dialog.Portal>
+		<Dialog.Overlay />
+		<DialogPrimitive.Content
+			data-testid="node-view"
+			aria-describedby={undefined}
+			class="focus-region fixed inset-4 z-50 flex flex-col overflow-hidden rounded-xl bg-popover text-sm text-popover-foreground shadow-xl ring-1 ring-foreground/10 duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 lg:inset-8"
+		>
+			<header class="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
+				<DialogPrimitive.Title class="min-w-0 truncate text-sm font-semibold">{name}</DialogPrimitive.Title>
+				<span class="ml-auto flex items-center gap-2">
+					<button
+						type="button"
+						data-testid="node-view-run-step"
+						class="inline-flex h-7 items-center gap-1 rounded-md bg-primary px-2 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary"
+						disabled={!canRunStep}
+						aria-label={m.canvas_node_run_step_aria({ name })}
+						onclick={onRunStep}><Play aria-hidden="true" class="size-3.5" />{m.canvas_menu_run_step()}</button
+					>
+					<DialogPrimitive.Close class="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1" aria-label={m.ndv_close()}>
+						<X aria-hidden="true" class="size-4" />
+					</DialogPrimitive.Close>
+				</span>
+			</header>
+
+			<div class="grid min-h-0 flex-1 {trigger ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'grid-cols-[minmax(0,1fr)_minmax(0,26rem)_minmax(0,1fr)]'}">
+				{#if !trigger}
+					<section aria-label={m.executions_input()} class="flex min-h-0 flex-col bg-muted/40 p-3" data-node-view-column="in">
+						{#if run}
+							<RunDataPane value={run.input} slot="in" {nodeKey} dragFields fill />
+						{:else}
+							{@render empty(m.ndv_no_input_title(), m.ndv_no_input_body())}
+						{/if}
+					</section>
+				{/if}
+
+				<section aria-label={m.ndv_parameters()} class="flex min-h-0 flex-col border-x border-border bg-card" data-node-view-column="parameters">
+					<div class="min-h-0 flex-1">{@render parameters()}</div>
+					{#if !trigger && run}
+						<p class="flex shrink-0 items-center gap-1 border-t border-border px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">
+							<ArrowRightToLine aria-hidden="true" class="size-3.5 shrink-0" />{m.ndv_drag_hint()}
+						</p>
+					{/if}
+				</section>
+
+				<section aria-label={m.executions_output()} class="flex min-h-0 flex-col gap-2 bg-muted/40 p-3" data-node-view-column="out">
+					{#if runPicker}{@render runPicker()}{/if}
+					{#if run?.error}
+						<div class="shrink-0 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2">
+							<p class="text-xs font-medium break-words text-destructive">{errorTitle(run.error)}</p>
+							{#if errorDetail(run.error)}
+								<p class="mt-1 text-xs leading-5 break-words text-muted-foreground">{errorDetail(run.error)}</p>
+							{/if}
+						</div>
+					{/if}
+					{#if run}
+						<div class="min-h-0 flex-1"><RunDataPane value={run.output} slot="out" {nodeKey} fill /></div>
+					{:else}
+						{@render empty(m.ndv_no_output_title(), m.ndv_no_output_body())}
+					{/if}
+				</section>
+			</div>
+		</DialogPrimitive.Content>
+	</Dialog.Portal>
+</Dialog.Root>
