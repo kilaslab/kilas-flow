@@ -77,6 +77,8 @@ export * from './embedSessionBody';
 export * from './embedSessionResource';
 export * from './embedWorkspace';
 export * from './endpoint';
+export * from './endpointListResource';
+export * from './endpointResource';
 export * from './errorDetail';
 export * from './errorModel';
 export * from './evalExpressionInputBody';

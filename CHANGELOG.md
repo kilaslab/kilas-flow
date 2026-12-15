@@ -60,6 +60,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   even with progress off. The compiler refuses malformed values, the n8n
   importer and exporter carry all four, and the editor's Workflow settings
   dialog offers them. Absent settings keep every run, as before.
+- API endpoints. An **API Endpoint** node answers one method on one path
+  pattern, such as `GET /v1/users/:id`, at
+  `/endpoints/<handle>/<version>/<path>`, where the handle is the workspace's
+  own and never changes. Literal segments beat parameters, a path answered on
+  another method gets 405 with `Allow`, `HEAD` and the CORS preflight are
+  answered, and two workflows of one workspace answering the same route is a
+  409 at activation. The answer comes from a Respond to Webhook node by
+  default; authentication, allowed origins and IP allow-lists work as on a
+  Webhook node. `GET /api/v1/endpoints` lists the workspace's active endpoints
+  (refused to embed sessions and workflow-bound keys), and a workflow's address
+  list shows the endpoint URL. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md).
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an

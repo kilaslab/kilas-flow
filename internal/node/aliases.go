@@ -26,6 +26,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.manual":                 {"trigger manually", "start", "run", "click", "test"},
 	"kilasflow.chatTrigger":            {"chat trigger", "chat", "message", "conversation", "bot"},
 	"kilasflow.webhook":                {"http", "api", "callback", "endpoint", "url", "hook", "listen", "incoming request"},
+	"kilasflow.apiEndpoint":            {"api", "rest", "endpoint", "route", "http", "backend", "crud", "request"},
 	"kilasflow.formTrigger":            {"form trigger", "on form submission", "survey", "submit", "input"},
 	"kilasflow.errorTrigger":           {"error workflow", "failure", "failed", "catch", "on error", "alert"},
 	"kilasflow.schedule":               {"schedule trigger", "cron", "interval", "timer", "every", "daily", "hourly", "weekly", "recurring", "time"},

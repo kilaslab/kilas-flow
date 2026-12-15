@@ -89,6 +89,7 @@ const OPERATION_COVERAGE = {
 	'list-schedule-timezones': 'listScheduleTimezones',
 	'get-overview': 'getOverview',
 	'get-usage': 'getUsage',
+	'list-endpoints': 'listEndpoints',
 	'list-node-types': 'listNodeTypes',
 	'get-node-icon': 'nodeIconUrl',
 	'load-node-property-options': 'loadNodePropertyOptions',
