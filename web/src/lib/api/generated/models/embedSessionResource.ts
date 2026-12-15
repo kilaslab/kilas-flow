@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0-dev
  */
 import type { Branding } from './branding';
+import type { EmbedWorkspace } from './embedWorkspace';
 
 export interface EmbedSessionResource {
   /** A URL to the JSON Schema for this object. */
@@ -18,4 +19,5 @@ export interface EmbedSessionResource {
   /** @nullable */
   scopes: string[] | null;
   token: string;
+  workspace?: EmbedWorkspace;
 }

@@ -21,6 +21,13 @@ export interface EmbedSessionHandle {
 	 * on such sessions — which cannot open the workflow editor at all.
 	 */
 	datastoreId?: string;
+	/**
+	 * The host metadata folder a workspace session may list, read, create
+	 * and duplicate workflows in. Present only on such sessions, which open
+	 * no frame: the page calls the API with the token itself, and opens a
+	 * workflow in the editor with a workflow session minted for it.
+	 */
+	workspace?: { key: string; value: string };
 }
 
 /**
@@ -302,6 +309,17 @@ function mountFrame(caller: string, options: FrameOptions, surface: FrameSurface
 	const { container, session } = options;
 	if (!container) throw new Error(`${caller} needs a container element`);
 	if (!session?.token) throw new Error(`${caller} needs an embed session token`);
+
+	// A workspace session reads the folder's workflows but cannot load the
+	// editor's catalogues or save, so a frame given one — even with a
+	// workflowId from its folder — would open half-loaded and refuse every
+	// edit. Refused here, before an iframe exists, whatever else was passed.
+	if (session.workspace) {
+		throw new Error(
+			`${caller} cannot open a frame with a workspace session for ${session.workspace.key}=${session.workspace.value}: ` +
+				'mint a workflow session for the workflow to open'
+		);
+	}
 
 	const editorOrigin = new URL(options.baseUrl).origin;
 	const workflowId = options.workflowId ?? workflowIdFrom(session);

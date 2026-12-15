@@ -126,16 +126,32 @@ export type EmbedScope =
 
 export interface EmbedSessionRequest {
 	/**
-	 * Workflow this session may open. Exactly one of this and
-	 * `datastoreId`: a session names one subject, never both, never neither.
+	 * Workflow this session may open. Exactly one of this, `datastoreId`
+	 * and `workspace`: a session names one subject, never two, never none.
 	 */
 	workflowId?: string;
 	/**
-	 * Datastore this session may touch. Exactly one of this and
-	 * `workflowId`. A datastore session carries scopes from the
+	 * Datastore this session may touch. Exactly one of this, `workflowId`
+	 * and `workspace`. A datastore session carries scopes from the
 	 * `datastore:*` family only.
 	 */
 	datastoreId?: string;
+	/**
+	 * Host metadata folder this session may list, read, create and
+	 * duplicate workflows in: workflows whose metadata holds exactly
+	 * `value` under `key`. Exactly one of this, `workflowId` and
+	 * `datastoreId`. Same limits as a metadata key and value; the value must
+	 * not be empty.
+	 *
+	 * A workspace session carries `workflow:read` (list and read) and
+	 * `workflow:write` (create and duplicate) only. Its list is narrowed to
+	 * the folder, a workflow outside it answers 404, and what it creates or
+	 * copies is filed in the folder server-side. It sees no metadata and
+	 * cannot save, run, publish or activate: open a workflow with a workflow
+	 * session minted for it. It opens no frame (`embedUrl` is empty); the
+	 * page calls the API with the token in `X-KilasFlow-Embed`.
+	 */
+	workspace?: { key: string; value: string };
 	scopes: EmbedScope[];
 	/** Exact origin of the page that will frame the editor. No wildcards. */
 	origin: string;
@@ -185,7 +201,8 @@ export interface EmbedSessionRequest {
 	 * mint with a 404. `'tenant'` opens the whole kind of this tenant and
 	 * needs a tenant-wide key. At most 50 ids per kind. The embedded
 	 * credential picker lists exactly the credentials this grants. Workflow
-	 * sessions only.
+	 * and workspace sessions only: a workspace session's creates are held to
+	 * it, so confine it as you confine the editor sessions you mint.
 	 */
 	allow?: EmbedAllowSet;
 }
@@ -1719,7 +1736,7 @@ export class KilasFlowClient {
 
 	/**
 	 * Mints a short-lived session for one host origin, scoped to one
-	 * workflow or one datastore.
+	 * workflow, one datastore, or one workspace folder (`workspace`).
 	 *
 	 * This is a backend call because it uses the host's own credentials. The
 	 * resulting token is what the browser receives — never the API key.
@@ -1728,8 +1745,12 @@ export class KilasFlowClient {
 	// synchronously: a caller awaits this, and a sync throw would escape their
 	// .catch() and surface as an unhandled error instead.
 	async createEmbedSession(request: EmbedSessionRequest, signal?: AbortSignal): Promise<EmbedSessionResource> {
-		if ((!request.workflowId && !request.datastoreId) || (request.workflowId && request.datastoreId)) {
-			throw new Error('createEmbedSession needs exactly one of workflowId and datastoreId');
+		const subjects = [request.workflowId, request.datastoreId, request.workspace].filter(Boolean).length;
+		if (subjects !== 1) {
+			throw new Error('createEmbedSession needs exactly one of workflowId, datastoreId and workspace');
+		}
+		if (request.workspace && (!request.workspace.key || !request.workspace.value)) {
+			throw new Error('createEmbedSession workspace needs a metadata key and a non-empty value');
 		}
 		if (!request.origin) throw new Error('createEmbedSession needs the exact origin that will frame the editor');
 		if (!request.scopes?.length) throw new Error('createEmbedSession needs at least one scope');
