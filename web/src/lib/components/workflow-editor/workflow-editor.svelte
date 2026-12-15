@@ -78,8 +78,6 @@
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Play from '@lucide/svelte/icons/play';
 	import Plus from '@lucide/svelte/icons/plus';
-	import Power from '@lucide/svelte/icons/power';
-	import PowerOff from '@lucide/svelte/icons/power-off';
 	import Save from '@lucide/svelte/icons/save';
 	import Settings from '@lucide/svelte/icons/settings';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -155,6 +153,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
 
 	import ActivationNotices from './activation-notices.svelte';
@@ -2135,11 +2134,7 @@
 		<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={m.editor_keyboard_shortcuts()} aria-label={m.editor_keyboard_shortcuts()} aria-haspopup="dialog" aria-expanded={shortcutsOpen} onclick={() => (shortcutsOpen = true)}>
 			<Keyboard aria-hidden="true" class="size-3.5" />
 		</button>
-		{#if canActivate}
-			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40" disabled={activating || activationBlockedByDirty} title={activating ? (active ? m.workflows_deactivating() : m.workflows_activating()) : active ? m.workflows_deactivate() : m.workflows_activate()} aria-label={activating ? (active ? m.workflows_deactivating() : m.workflows_activating()) : active ? m.workflows_deactivate() : m.workflows_activate()} aria-describedby={activationBlockedByDirty ? 'save-first-hint' : undefined} onclick={() => void toggleActivation()}>
-				{#if active}<PowerOff aria-hidden="true" class="size-3.5" />{:else}<Power aria-hidden="true" class="size-3.5" />{/if}
-			</button>
-		{/if}
+
 		{#if !locked && selectedEdgeID && !selectedNodeID}
 			<button type="button" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-2 focus-visible:outline-offset-2" aria-label={m.editor_delete_connection()} onclick={removeSelectedConnection}>
 				<Trash2 aria-hidden="true" class="size-3.5" />{m.workflows_delete()}
@@ -2150,8 +2145,19 @@
 			     about, so it is stated here rather than left to be inferred from
 			     the button's label. -->
 			{#if canActivate}
-				<span aria-hidden="true" class="size-1.5 rounded-full {active ? 'bg-success' : 'bg-muted-foreground/40'}"></span>
-				<span class="whitespace-nowrap">{active ? m.workflows_state_active() : m.editor_state_inactive()}</span>
+				<!-- One switch turns the workflow on and off; the word beside it
+				     is the state, so nothing has to be read off an icon. -->
+				<label class="inline-flex items-center gap-2" title={activating ? (active ? m.workflows_deactivating() : m.workflows_activating()) : active ? m.workflows_deactivate() : m.workflows_activate()}>
+					<span class="whitespace-nowrap {active ? 'text-success' : ''}">{active ? m.workflows_state_active() : m.editor_state_inactive()}</span>
+					<Switch
+						size="sm"
+						bind:checked={() => active, () => void toggleActivation()}
+						disabled={activating || activationBlockedByDirty}
+						aria-label={m.editor_active_switch()}
+						aria-describedby={activationBlockedByDirty ? 'save-first-hint' : undefined}
+						data-testid="editor-active-switch"
+					/>
+				</label>
 				<span aria-hidden="true" class="mx-1 h-3 w-px bg-border"></span>
 			{/if}
 			{#if dirty && !locked}<span aria-hidden="true" class="size-1.5 rounded-full bg-warning"></span>{/if}

@@ -176,6 +176,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- A workflow is turned on and off with one switch: in its row on the
+  Workflows page (in place of the Activate/Deactivate button) and in the
+  editor's header, beside the word Active or Inactive (in place of the power
+  icon).
 - The editor canvas has one filled button: Execute workflow, now at the
   bottom centre on every screen size (it was phone-only). The toolbar's Add
   step and Execute became outlined, with their shortcuts in the tooltip, and
