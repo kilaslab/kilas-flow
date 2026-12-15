@@ -131,13 +131,31 @@ const BUILDING_BLOCKS: Record<string, Exclude<NodeCategory, 'app'>> = {
 };
 
 /**
+ * The few core nodes whose server category ("Core") says where they live in
+ * the picker but not what they do. IF and Merge route items like Switch and
+ * Filter; Set and Extract From File shape them like Aggregate and Sort.
+ */
+const FAMILY_BY_TYPE: Record<string, Exclude<NodeCategory, 'app'>> = {
+	'kilasflow.if': 'flow',
+	'kilasflow.merge': 'flow',
+	'kilasflow.stopAndError': 'flow',
+	'kilasflow.set': 'data',
+	'kilasflow.extractFromFile': 'data'
+};
+
+/** Categories a stand-in is filed under: never a trigger, whatever its wiring. */
+const STAND_INS = new Set(['imported', 'unavailable']);
+
+/**
  * The family a node is drawn in. A node with no inputs that starts a workflow
- * is a trigger wherever the server filed it; otherwise its category decides,
- * and any category this list does not name is an integration.
+ * is a trigger wherever the server filed it; otherwise its type or category
+ * decides, and any category this list does not name is an integration.
  */
 export function nodeCategory(definition: Definition, ports?: ResolvedPorts): NodeCategory {
+	const category = (definition.category ?? '').trim().toLowerCase();
+	if (STAND_INS.has(category)) return 'utility';
 	if (nodeShape(definition, ports) === 'trigger' && !isAnnotation(definition)) return 'trigger';
-	return BUILDING_BLOCKS[(definition.category ?? '').trim().toLowerCase()] ?? 'app';
+	return FAMILY_BY_TYPE[definition.type] ?? BUILDING_BLOCKS[category] ?? 'app';
 }
 
 /** A colour the server sent, accepted only as a plain hex so it can be harmonised. */

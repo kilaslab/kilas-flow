@@ -336,9 +336,9 @@ test('a failed replay draws success, error and not-reached three ways, none of t
 			if (hue !== null) expect(hue < 85 || hue > 105, `${id} paints ${color}`).toBe(true);
 		}
 	}
-	// A status no longer repaints a port: reached or not, every port keeps
-	// the one neutral port colour.
-	const ports = await replay.locator('.svelte-flow__node:not([data-id="manual"]) .kf-port').evaluateAll((elements) => [...new Set(elements.map((element) => getComputedStyle(element).borderTopColor))]);
+	// A status no longer repaints a port: reached or not, every port, the
+	// trigger's included, keeps the one neutral port colour.
+	const ports = await replay.locator('.svelte-flow__node .kf-port').evaluateAll((elements) => [...new Set(elements.map((element) => getComputedStyle(element).borderTopColor))]);
 	expect(ports).toHaveLength(1);
 });
 

@@ -207,6 +207,11 @@ describe('nodeCategory', () => {
 		expect(nodeCategory({ ...definition([], [], 'Annotation'), group: ['organization'] })).toBe('utility');
 	});
 
+	it('never reads an import stand-in as a trigger, even with no inputs wired', () => {
+		expect(nodeCategory(definition([], MAIN_IN, 'Imported'))).toBe('utility');
+		expect(nodeCategory(definition([], MAIN_IN, 'Unavailable'))).toBe('utility');
+	});
+
 	it('reads any category it does not name as an integration', () => {
 		expect(nodeCategory(definition(MAIN_IN, MAIN_IN, 'Communication'))).toBe('app');
 		expect(nodeCategory(definition(MAIN_IN, MAIN_IN, 'Database'))).toBe('app');
@@ -230,9 +235,17 @@ describe('nodeVisual', () => {
 	});
 
 	it('draws a building block in its family’s colour, whatever brand colour it sends', () => {
-		const [, d] = typed('kilasflow.if');
+		const [, d] = typed('kilasflow.switch');
 		expect(nodeVisual({ ...d, category: 'Flow', iconColor: '#f59e0b' }).accent).toBe('var(--kf-cat-flow)');
 		expect(nodeVisual({ ...d, category: 'Transform', iconColor: '#a855f7' }).accent).toBe('var(--kf-cat-data)');
+	});
+
+	it('draws the core nodes that route or shape items with the nodes that do the same', () => {
+		// The server files these under Core, beside Code and HTTP Request.
+		for (const [type, family] of [['kilasflow.if', 'flow'], ['kilasflow.merge', 'flow'], ['kilasflow.stopAndError', 'flow'], ['kilasflow.set', 'data'], ['kilasflow.extractFromFile', 'data'], ['kilasflow.code', 'utility']]) {
+			const [, d] = typed(type);
+			expect(nodeVisual({ ...d, category: 'Core' }).accent, type).toBe(`var(--kf-cat-${family})`);
+		}
 	});
 
 	it('takes nothing but a plain hex colour into a style', () => {
