@@ -176,6 +176,12 @@ type Datastore struct {
 	// booleans and dates bind fixed-width and are exempt.
 	// Env: KILASFLOW_DATASTORE_MAX_VALUE_BYTES. Default: 1048576.
 	MaxValueBytes int `koanf:"max_value_bytes"`
+	// MaxFileBytes bounds one file uploaded to a data table's file column.
+	// binary.max_bytes bounds it too: the smaller of the two applies. File
+	// columns need binary storage (binary.root); without it they cannot be
+	// created.
+	// Env: KILASFLOW_DATASTORE_MAX_FILE_BYTES. Default: 10485760 (10 MiB).
+	MaxFileBytes int64 `koanf:"max_file_bytes"`
 }
 
 // MaxTablePrefixLength caps Database.TablePrefix so that the longest table,
@@ -1149,6 +1155,7 @@ func Default() Config {
 			MaxColumnsPerDatastore: 100,
 			MaxRowsPerDatastore:    100_000,
 			MaxValueBytes:          1 << 20,
+			MaxFileBytes:           10 << 20,
 		},
 		Security: Security{
 			EncryptionKeyEnv:          "KILASFLOW_ENCRYPTION_KEY",
@@ -1752,6 +1759,9 @@ func (c Config) Validate() error {
 	}
 	if c.Datastore.MaxValueBytes <= 0 {
 		return fmt.Errorf("datastore.max_value_bytes %d must be positive", c.Datastore.MaxValueBytes)
+	}
+	if c.Datastore.MaxFileBytes <= 0 {
+		return fmt.Errorf("datastore.max_file_bytes %d must be positive", c.Datastore.MaxFileBytes)
 	}
 
 	// A negative budget is not a smaller budget: it would evict every artifact

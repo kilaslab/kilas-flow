@@ -111,6 +111,20 @@ func (err *FileValueError) Error() string {
 	return fmt.Sprintf("datastore: column %q is a file column, which a row write cannot set: upload the file to the row's cell, or clear the cell, through the file endpoint", err.Column)
 }
 
+// FileStorageError is a failure of the store underneath, not of the request:
+// a full disk, a permission, a vanished directory. Its text names paths on
+// the server, so an API answers it as a server fault and logs it.
+type FileStorageError struct {
+	Op  string
+	Err error
+}
+
+func (err *FileStorageError) Error() string {
+	return fmt.Sprintf("datastore: %s: %v", err.Op, err.Err)
+}
+
+func (err *FileStorageError) Unwrap() error { return err.Err }
+
 // FileMeta is what a file cell holds and every read returns: never the bytes.
 // SHA256 is the hex digest of the bytes, computed while they were written.
 type FileMeta struct {
@@ -381,7 +395,7 @@ func (e *Engine) PutFile(ctx context.Context, tenantID, dsID string, rowID int64
 		if errors.Is(err, tooLarge) || errors.Is(err, binary.ErrTooLarge) {
 			return nil, tooLarge
 		}
-		return nil, fmt.Errorf("datastore: store the file: %w", err)
+		return nil, &FileStorageError{Op: "store the file", Err: err}
 	}
 	meta := FileMeta{
 		ID: fileID, Name: SanitizeFileName(upload.Name), Size: size,
@@ -515,7 +529,7 @@ func (e *Engine) OpenFile(ctx context.Context, tenantID, dsID string, rowID int6
 		if errors.Is(err, binary.ErrNotFound) {
 			return nil, FileMeta{}, ErrFileNotFound
 		}
-		return nil, FileMeta{}, fmt.Errorf("datastore: open the file: %w", err)
+		return nil, FileMeta{}, &FileStorageError{Op: "open the file", Err: err}
 	}
 	meta.Size = size
 	return body, meta, nil

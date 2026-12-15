@@ -128,6 +128,12 @@ type importDatastoreRowsOutput struct {
 	Body   any
 }
 
+// fileImportRefusal is the reason an import gives a file cell that holds
+// anything. A file is uploaded to its row's cell, never imported: the
+// metadata an export writes names a file of the table it came from, and
+// taking it back would point a row at a file it was never given.
+const fileImportRefusal = "the column is a file column, which an import cannot fill: leave its cells empty (or leave the column out) and upload each file to its row afterwards"
+
 // csvDecodedRow is one validated record ready for Insert, carrying its
 // one-based file line number for refusals raised mid-import.
 type csvDecodedRow struct {
@@ -237,7 +243,9 @@ func (handler *Datastores) ExportRows(ctx context.Context, input *exportDatastor
 	header := csvExportHeader(input.IncludeSystemColumns, definition.Columns)
 	jsonColumns := map[string]bool{}
 	for _, col := range definition.Columns {
-		if col.Type == datastore.ColumnJSON {
+		// A file cell exports its metadata as a JSON object, never its
+		// bytes; an import refuses it back (see decodeCSVImport).
+		if col.Type == datastore.ColumnJSON || col.Type == datastore.ColumnFile {
 			jsonColumns[col.Name] = true
 		}
 	}
@@ -806,6 +814,8 @@ func csvDecodeRecord(line int, record, header []string, targets []datastore.Colu
 			continue
 		}
 		switch column.Type {
+		case datastore.ColumnFile:
+			return fail(column.Name, fileImportRefusal)
 		case datastore.ColumnNumber:
 			parsed, err := strconv.ParseFloat(text, 64)
 			if err != nil {
