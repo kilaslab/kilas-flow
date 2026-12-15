@@ -319,8 +319,14 @@ func (s *Server) handle(message []byte) (response, bool) {
 		return failure(nil, CodeParseError, "parse error: "+err.Error()), true
 	}
 
-	// A message without an id is a notification: handle it, answer nothing.
-	notification := request.ID == nil
+	// A message without an id is a notification, and JSON-RPC forbids
+	// answering one. Every method this server answers is a request, so a
+	// request method sent as a notification is dropped rather than run: on the
+	// HTTP transport a tools/call without an id would otherwise queue a whole
+	// workflow execution whose answer nobody can correlate.
+	if request.ID == nil {
+		return response{}, false
+	}
 
 	switch request.Method {
 	case "initialize":
@@ -334,10 +340,6 @@ func (s *Server) handle(message []byte) (response, bool) {
 	case "tools/call":
 		return s.call(request), true
 	default:
-		if notification {
-			return response{}, false
-		}
-
 		return failure(request.ID, CodeMethodNotFound, "method not found: "+request.Method), true
 	}
 }

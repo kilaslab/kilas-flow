@@ -69,3 +69,54 @@ func TestAToolListerIsListedThroughItsOwnError(t *testing.T) {
 		t.Fatalf("tools/list = %v, want an empty list rather than null", empty)
 	}
 }
+
+// counting is a Handler that records every list and call it is asked for.
+type counting struct{ lists, calls int }
+
+func (handler *counting) Tools() []Tool { return nil }
+
+func (handler *counting) ListTools() ([]Tool, error) {
+	handler.lists++
+	return nil, nil
+}
+
+func (handler *counting) Call(string, map[string]any) (Result, error) {
+	handler.calls++
+	return Text("called", false), nil
+}
+
+// A request method sent without an id is a notification: JSON-RPC forbids
+// answering it, and running it would do work whose answer nobody can
+// correlate. On the HTTP transport a tools/call without an id used to run the
+// workflow and answer with no id at all.
+func TestARequestSentAsANotificationIsNeitherRunNorAnswered(t *testing.T) {
+	handler := &counting{}
+	server := NewServer(Info{Name: "t", Version: "1"}, handler)
+	for _, message := range []string{
+		`{"jsonrpc":"2.0","method":"tools/call","params":{"name":"read","arguments":{}}}`,
+		`{"jsonrpc":"2.0","method":"tools/list"}`,
+		`{"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2025-06-18"}}`,
+		`{"jsonrpc":"2.0","method":"ping"}`,
+	} {
+		if raw, answered := server.Answer([]byte(message)); answered {
+			t.Errorf("Answer(%s) answered a notification with %s", message, raw)
+		}
+	}
+	if handler.lists != 0 || handler.calls != 0 {
+		t.Fatalf("notifications ran %d lists and %d calls, want none", handler.lists, handler.calls)
+	}
+
+	// The same requests with an id still run and are answered, a null id
+	// included, which JSON-RPC allows and the answer echoes.
+	for _, message := range []string{
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read","arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":null,"method":"tools/list"}`,
+	} {
+		if _, answered := server.Answer([]byte(message)); !answered {
+			t.Errorf("Answer(%s) answered nothing", message)
+		}
+	}
+	if handler.lists != 1 || handler.calls != 1 {
+		t.Fatalf("requests ran %d lists and %d calls, want one of each", handler.lists, handler.calls)
+	}
+}

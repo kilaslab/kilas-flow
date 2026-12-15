@@ -434,7 +434,9 @@ credential).
 
 The endpoint speaks the **Streamable HTTP** transport (MCP revisions 2025-03-26
 to 2025-11-25): each POST carries one JSON-RPC message and is answered with one
-JSON object, or `202` with no body for a notification. It is stateless and
+JSON object, or `202` with no body for a notification; a message without an
+`id` is a notification whatever its method, so a `tools/call` sent without one
+runs nothing. It is stateless and
 issues no session id. A `GET`, which opens an event stream in both of the
 protocol's HTTP transports, is answered `405` naming the transport: the legacy
 HTTP+SSE transport that n8n's trigger served before its version 2 is not

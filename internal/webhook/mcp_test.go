@@ -6,8 +6,10 @@ package webhook_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -277,5 +279,189 @@ func TestTheMCPEndpointReportsAFailedWorkflowGenerically(t *testing.T) {
 	errorObject, _ := failed["error"].(map[string]any)
 	if errorObject["code"] != float64(-32603) || errorObject["message"] != "the workflow failed before it answered" {
 		t.Fatalf("tools/list = %v, want the generic internal error", failed)
+	}
+}
+
+// mcpCredential stores a bearer token for one tenant's MCP clients.
+func (h harness) mcpCredential(t *testing.T, tenant repository.TenantScope, token string) string {
+	t.Helper()
+	record, err := h.credentials.Create(context.Background(), tenant, credentials.Record{
+		Name: "MCP clients", Type: "httpBearerAuth", Fields: map[string]string{"token": token},
+	})
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	return record.ID
+}
+
+// bearerMCPDocument is an MCP Server Trigger behind a bearer credential, with
+// one calculator published under toolName.
+func bearerMCPDocument(credentialID, toolName string) workflow.Document {
+	document := mcpDocument(map[string]any{"path": "tools", "authentication": "bearerAuth"})
+	document.Nodes[0].Credentials = map[string]string{"httpBearerAuth": credentialID}
+	document.Nodes[1].Parameters["toolName"] = toolName
+	return document
+}
+
+// Two tenants publishing the same template each get an endpoint that answers
+// with their own tools, behind their own token. One tenant's token never
+// opens the other's endpoint, its tools are neither listed nor callable
+// there, and a workflow bound to another tenant's credential is closed.
+func TestAnMCPEndpointPublishesOnlyItsOwnTenantsTools(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	other := repository.TenantScope{ID: "tenant-b"}
+
+	tokenA, tokenB := "token-of-tenant-a", "token-of-tenant-b"
+	urlA := h.url(t, h.activate(t, bearerMCPDocument(h.mcpCredential(t, h.tenant, tokenA), "tenant_a_tool")))
+	credentialB := h.mcpCredential(t, other, tokenB)
+	draftB, err := h.workflows.SaveDraft(ctx, other, bearerMCPDocument(credentialB, "tenant_b_tool"))
+	if err != nil {
+		t.Fatalf("SaveDraft(tenant-b) error = %v", err)
+	}
+	activeB, err := h.workflows.Activate(ctx, other, draftB.ID, h.registry)
+	if err != nil {
+		t.Fatalf("Activate(tenant-b) error = %v", err)
+	}
+	routesB, err := h.workflows.WebhookRoutes(ctx, other, activeB.ID)
+	if err != nil || len(routesB) == 0 {
+		t.Fatalf("WebhookRoutes(tenant-b) = %v, %v", routesB, err)
+	}
+	urlB := "/webhook/" + routesB[0].Route
+	if urlA == urlB {
+		t.Fatal("two tenants share one MCP route")
+	}
+
+	stop := h.working(t)
+	defer stop()
+	bearer := func(token string) map[string]string { return map[string]string{"Authorization": "Bearer " + token} }
+	list := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+
+	// Each token opens its own endpoint only.
+	if response, _ := h.rpc(t, h.handler, urlA, list, bearer(tokenB)); response.Code != http.StatusUnauthorized {
+		t.Errorf("tenant B's token at tenant A's endpoint: status = %d, want 401", response.Code)
+	}
+	if response, _ := h.rpc(t, h.handler, urlB, list, bearer(tokenA)); response.Code != http.StatusUnauthorized {
+		t.Errorf("tenant A's token at tenant B's endpoint: status = %d, want 401", response.Code)
+	}
+
+	// Each endpoint lists its own tool and nothing of the other tenant's.
+	for name, testCase := range map[string]struct{ url, token, own string }{
+		"tenant A": {urlA, tokenA, "tenant_a_tool"},
+		"tenant B": {urlB, tokenB, "tenant_b_tool"},
+	} {
+		_, listed := h.rpc(t, h.handler, testCase.url, list, bearer(testCase.token))
+		tools, _ := listed["result"].(map[string]any)["tools"].([]any)
+		if len(tools) != 1 || tools[0].(map[string]any)["name"] != testCase.own {
+			t.Errorf("%s: tools/list = %v, want only %s", name, listed, testCase.own)
+		}
+	}
+
+	// Naming the other tenant's tool is an unknown tool, not a call.
+	_, crossed := h.rpc(t, h.handler, urlA,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"tenant_b_tool","arguments":{"expression":"1+1"}}}`, bearer(tokenA))
+	if errorObject, _ := crossed["error"].(map[string]any); errorObject["code"] != float64(-32602) {
+		t.Errorf("tenant B's tool called at tenant A's endpoint = %v, want unknown tool (invalid params)", crossed)
+	}
+
+	// A tenant A workflow that names tenant B's credential cannot use it:
+	// either activation refuses it, or the endpoint is closed to every
+	// caller, tenant B's token included.
+	draftStolen, err := h.workflows.SaveDraft(ctx, h.tenant, bearerMCPDocument(credentialB, "stolen"))
+	if err != nil {
+		t.Fatalf("SaveDraft(stolen) error = %v", err)
+	}
+	if stolen, err := h.workflows.Activate(ctx, h.tenant, draftStolen.ID, h.registry); err == nil {
+		if response, _ := h.rpc(t, h.handler, h.url(t, stolen), list, bearer(tokenB)); response.Code == http.StatusOK {
+			t.Fatalf("a workflow bound to another tenant's credential answered: %d %s", response.Code, response.Body)
+		}
+	}
+}
+
+// Clients are independent: many sessions call at once and each is answered
+// with its own result under its own id, never another session's.
+func TestConcurrentMCPSessionsEachGetTheirOwnAnswer(t *testing.T) {
+	h := newHarness(t)
+	url := h.url(t, h.activate(t, mcpDocument(map[string]any{"path": "tools"})))
+	stop := h.working(t)
+	defer stop()
+
+	const sessions = 8
+	type answer struct {
+		code int
+		body map[string]any
+	}
+	answers := make([]answer, sessions)
+	var group sync.WaitGroup
+	for index := range sessions {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			message := fmt.Sprintf(`{"jsonrpc":"2.0","id":"session-%d","method":"tools/call","params":{"name":"calculator","arguments":{"expression":"%d * 1000 + 7"}}}`, index, index)
+			request := httptest.NewRequest(http.MethodPost, url, strings.NewReader(message))
+			request.Header.Set("Content-Type", "application/json")
+			recorder := httptest.NewRecorder()
+			h.handler.ServeHTTP(recorder, request)
+			var decoded map[string]any
+			_ = json.Unmarshal(recorder.Body.Bytes(), &decoded)
+			answers[index] = answer{code: recorder.Code, body: decoded}
+		}()
+	}
+	group.Wait()
+
+	for index, got := range answers {
+		if got.code != http.StatusOK || got.body["id"] != fmt.Sprintf("session-%d", index) {
+			t.Errorf("session %d: %d %v, want 200 under its own id", index, got.code, got.body)
+			continue
+		}
+		result, _ := got.body["result"].(map[string]any)
+		content, _ := result["content"].([]any)
+		want := strconv.Itoa(index*1000 + 7)
+		if len(content) != 1 || !strings.Contains(content[0].(map[string]any)["text"].(string), want) {
+			t.Errorf("session %d: result = %v, want %s", index, result, want)
+		}
+	}
+	if queued := h.queuedCount(); queued != sessions {
+		t.Errorf("queued %d executions, want one per call (%d)", queued, sessions)
+	}
+}
+
+// A tools/call without an id is a notification: it is acknowledged with 202
+// and runs nothing, rather than queuing an execution nobody can read.
+func TestAnMCPToolCallSentAsANotificationRunsNothing(t *testing.T) {
+	h := newHarness(t)
+	url := h.url(t, h.activate(t, mcpDocument(map[string]any{"path": "tools"})))
+	response, _ := h.rpc(t, h.handler, url,
+		`{"jsonrpc":"2.0","method":"tools/call","params":{"name":"calculator","arguments":{"expression":"1+1"}}}`, nil)
+	if response.Code != http.StatusAccepted || response.Body.Len() != 0 {
+		t.Fatalf("status = %d %q, want 202 with no body", response.Code, response.Body)
+	}
+	if queued := h.queuedCount(); queued != 0 {
+		t.Fatalf("a notification queued %d executions, want none", queued)
+	}
+}
+
+// webhook.require_auth closes an unauthenticated MCP endpoint, before any
+// run, and names the modes this trigger actually offers.
+func TestRequireAuthClosesAnOpenMCPEndpoint(t *testing.T) {
+	h := newHarness(t)
+	strict := strictHandler(t, h)
+	open := h.activate(t, mcpDocument(map[string]any{"path": "open", "authentication": "none"}))
+	response, _ := h.rpc(t, strict, h.url(t, open), `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, nil)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403 (%s)", response.Code, response.Body)
+	}
+	if body := response.Body.String(); !strings.Contains(body, "Bearer auth or Header auth") || strings.Contains(body, "JWT") {
+		t.Errorf("detail = %s, want the MCP trigger's own modes named", body)
+	}
+
+	token := "s3cret-token"
+	guarded := h.url(t, h.activate(t, bearerMCPDocument(h.mcpCredential(t, h.tenant, token), "calculator")))
+	if response, _ := h.rpc(t, strict, guarded, `{"jsonrpc":"2.0","id":1,"method":"ping"}`,
+		map[string]string{"Authorization": "Bearer " + token}); response.Code != http.StatusOK {
+		t.Errorf("an authenticated endpoint under require_auth: status = %d, want 200 (%s)", response.Code, response.Body)
+	}
+	if queued := h.queuedCount(); queued != 0 {
+		t.Fatalf("queued %d executions, want none", queued)
 	}
 }

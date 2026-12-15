@@ -216,6 +216,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- The MCP server (`kilasflow mcp` and the MCP Server Trigger's endpoint) no
+  longer runs or answers a request sent without an id. JSON-RPC makes such a
+  message a notification, which is never answered; a `tools/call` without an
+  id used to run the tool anyway, and on the trigger's endpoint it queued an
+  execution and held the connection until the response timeout. It is now
+  acknowledged with `202` and runs nothing.
+- With `webhook.require_auth` on, an open MCP Server Trigger is refused with
+  the authentication modes it offers (Bearer auth or Header auth) rather than
+  the Webhook node's (Basic, Header or JWT auth), which it does not have.
 - A CSV import is one transaction. Rows used to be written one by one after
   validation, so a row refused while writing (a value another request had
   just taken in a unique column, or the row ceiling) left the rows above it

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -48,13 +49,17 @@ type harness struct {
 // id from here instead of from the response.
 type recordingRunner struct {
 	*engine.Service
+	// mu guards queued: concurrent requests (MCP sessions) queue at once.
+	mu     sync.Mutex
 	queued []string
 }
 
 func (runner *recordingRunner) QueueWebhook(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
 	record, err := runner.Service.QueueWebhook(ctx, binding, payload)
 	if err == nil {
+		runner.mu.Lock()
 		runner.queued = append(runner.queued, record.ID)
+		runner.mu.Unlock()
 	}
 	return record, err
 }
@@ -62,6 +67,8 @@ func (runner *recordingRunner) QueueWebhook(ctx context.Context, binding reposit
 // lastExecution is the execution the most recent delivery queued.
 func (h harness) lastExecution(t *testing.T) string {
 	t.Helper()
+	h.runner.mu.Lock()
+	defer h.runner.mu.Unlock()
 	if len(h.runner.queued) == 0 {
 		t.Fatal("no execution was queued")
 	}
@@ -69,7 +76,11 @@ func (h harness) lastExecution(t *testing.T) string {
 }
 
 // queuedCount is how many executions deliveries have queued.
-func (h harness) queuedCount() int { return len(h.runner.queued) }
+func (h harness) queuedCount() int {
+	h.runner.mu.Lock()
+	defer h.runner.mu.Unlock()
+	return len(h.runner.queued)
+}
 
 // drain runs queued work until the queue is empty, so a test never sleeps
 // waiting for a background worker.
