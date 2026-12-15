@@ -146,7 +146,9 @@ func CoerceValue(col ColumnDef, value any) (any, error) {
 // finiteNumber refuses NaN and the infinities for a number column. Both bind
 // (SQLite turns NaN into NULL, PostgreSQL keeps both), but no JSON encoder can
 // write them, so one stored infinity made every listing of its table fail.
-// CSV import could store one; this holds the line for every other writer.
+// CSV import could store one; this refuses one from every writer that binds
+// a value. Increment adds in SQL, so a sum past float64's range is not
+// caught here.
 func finiteNumber(column string, value float64) (any, error) {
 	if math.IsNaN(value) || math.IsInf(value, 0) {
 		return nil, fmt.Errorf("datastore: column %q is a number, got %v", column, value)
