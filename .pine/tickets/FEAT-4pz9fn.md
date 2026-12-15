@@ -1,16 +1,17 @@
 ---
 id: FEAT-4pz9fn
 title: "Brand and identity spec page: the Kunyit tokens, exclusion zones, type, motion and canvas grammar, generated from app.css"
-status: todo
+status: done
 priority: low
 labels:
+    - dropped
     - docs
     - design-system
     - brand
     - visual-revamp
 parent: EPIC-3en6xr
 created: "2026-09-23T03:05:16Z"
-updated: "2026-09-23T03:05:16Z"
+updated: "2026-12-15T07:00:00Z"
 ---
 
 # Description
@@ -29,6 +30,8 @@ The revamp needs one place where contributors, embed hosts and reviewers can see
 Prefer the docs site so embed hosts can read it. The page doubles as the fixture page for the VR-03 harness.
 
 # Notes
+
+Dropped 2026-12-15 by the maintainer: an internal brand spec page does not help an embedding host, and the one host-facing part (how `accent` is re-derived and kept readable) is already in the embedding guide's branding section.
 
 Source: the 2026-09-23 frontend visual audit. The owner chose direction A, "Kunyit", after rejecting "Nila" for resembling qonflo.ai. The full audit and draft tokens are attached to the parent epic.
 

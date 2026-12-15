@@ -23,6 +23,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Run data reads as a table, as JSON or as a schema. The Input and Output of
+  a node run, in the editor's Last run and the execution inspector, now open
+  on a switcher: Table (one row per item, one column per field, paged at
+  10/25/50/100), JSON (the payload, with the engine's `pairedItem` lineage
+  hidden unless asked) and Schema (the fields across all items, with a type
+  icon and a sample value). A search box filters items and highlights matches,
+  the header counts items, a node with several outputs gets one tab per
+  branch, and a schema field on the Input side can be dragged into a
+  parameter as `{{ $json.field }}`. The view you pick sticks for the next node.
 - SerpAPI Tool (`kilasflow.serpApiTool`) and a `serpApi` credential type: an
   AI Agent searches Google through serpapi.com and gets back the answer
   LangChain's SerpAPI tool would pick (answer box, then the specialised result
@@ -161,6 +170,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   step and Execute became outlined, with their shortcuts in the tooltip, and
   toasts sit above the canvas button. The canvas grid dots use the
   `--kf-grid-dot` token at 1.5 px, so the grid reads in both themes.
+- The node picker opens as a full-height panel on the right edge of the
+  editor, with a visible title, instead of a centred box over a blurred
+  canvas, so the canvas stays in view while you choose the next step.
 - Fair claiming across tenants. A free worker takes the oldest queued run of
   the tenant with the fewest runs in progress, so one tenant's burst no longer
   holds every worker while others wait.
