@@ -81,6 +81,125 @@ curl -X GET "$KILASFLOW_HOST/api/v1/endpoints/openapi.json" \
 
 Embed: Deny — `403` “This embed session cannot list the workspace's endpoints.”
 
+## Get each API endpoint's request stats (`get-endpoint-stats`)
+
+`GET /api/v1/endpoints/stats`
+
+Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted.
+
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `window` | query | no | string | How far back to count |
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | OK | `application/json` — `EndpointStatsListResource` |
+| `default` | Error | `application/problem+json` |
+
+Fields of the `EndpointStatsListResource` body:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `items` | yes | `array or null` | One row for each route called in the window, ordered by pattern then method |
+| `sampled` | yes | `boolean` | True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are always exact |
+| `since` | yes | `string` | Start of the window |
+| `window` | yes | `string` | — |
+
+Response (skeleton — every field, placeholder values):
+
+```json
+{
+  "items": [
+    {
+      "clientErrors": 0,
+      "lastAt": "2026-01-02T15:04:05Z",
+      "method": "string",
+      "nodeId": "string",
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "pattern": "string",
+      "requests": 0,
+      "serverErrors": 0,
+      "workflowId": "string"
+    }
+  ],
+  "sampled": false,
+  "since": "2026-01-02T15:04:05Z",
+  "window": "1h"
+}
+```
+
+```sh
+curl -X GET "$KILASFLOW_HOST/api/v1/endpoints/stats" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+Embed: Deny — `403` “This embed session cannot list the workspace's endpoints.”
+
+## List requests API endpoints answered (`list-endpoint-requests`)
+
+`GET /api/v1/endpoints/requests`
+
+Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days.
+
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `method` | query | no | string | Only this request method |
+| `pattern` | query | no | string | Only this route, as its pattern: /v1/users/:id |
+| `outcome` | query | no | string | Only requests answered below 400, with a 4xx, or with a 5xx |
+| `before` | query | no | integer | Only requests older than this id |
+| `limit` | query | no | integer | Requests to return |
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | OK | `application/json` — `EndpointRequestListResource` |
+| `default` | Error | `application/problem+json` |
+
+Fields of the `EndpointRequestListResource` body:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `items` | yes | `array or null` | — |
+| `next` | yes | `integer or null` | Pass as before for the next, older page; null on the last page |
+
+Response (skeleton — every field, placeholder values):
+
+```json
+{
+  "items": [
+    {
+      "at": "2026-01-02T15:04:05Z",
+      "durationMs": 0,
+      "executionId": "string",
+      "id": 0,
+      "keyPrefix": "string",
+      "method": "string",
+      "nodeId": "string",
+      "pattern": "string",
+      "status": 0,
+      "workflowId": "string",
+      "workflowVersionId": "string"
+    }
+  ],
+  "next": 0
+}
+```
+
+```sh
+curl -X GET "$KILASFLOW_HOST/api/v1/endpoints/requests" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+Embed: Deny — `403` “This embed session cannot list the workspace's endpoints.”
+
 ## List endpoint keys (`list-endpoint-keys`)
 
 `GET /api/v1/endpoint-keys`

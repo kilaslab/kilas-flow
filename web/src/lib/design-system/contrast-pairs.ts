@@ -3,7 +3,7 @@
 //
 // This list was rebuilt from the wording of FEAT-p75n7j's second acceptance
 // criterion because the audit's contrast-report-v2.txt (92 pairs) is not
-// available in this repository. It holds 47 pairs per theme (94 in all). If
+// available in this repository. It holds 49 pairs per theme (98 in all). If
 // the report is recovered, reconcile against it by ADDING pairs, never by
 // dropping one: the count test below the list fails on a removal.
 
@@ -46,7 +46,12 @@ export const TOKEN_PAIRS: ContrastPair[] = [
 	// keyboard row is marked by a selection rule on the hover surface.
 	line('--kf-port', '--kf-canvas'),
 	line('--kf-port', '--kf-raised'),
-	line('--kf-selection', '--kf-hover')
+	line('--kf-selection', '--kf-hover'),
+	// FEAT-kpn0m3: the Fixed | Expression switch is a hover-surface track whose
+	// idle segment is muted text and whose expression segment is accent text
+	// on the selection row, which is translucent over that track.
+	text('--kf-fg-muted', '--kf-hover', '--kf-panel'),
+	text('--kf-accent-text', '--kf-selection-row', '--kf-hover')
 ];
 
 /**

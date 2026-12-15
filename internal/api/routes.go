@@ -90,7 +90,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	if store, ok := deps.Workflows.(repository.EndpointRepository); ok {
 		endpointStore = store
 	}
-	handlers.NewEndpoints(endpointStore, deps.Tenants).Register(v1)
+	handlers.NewEndpoints(endpointStore, deps.Tenants).WithRequests(deps.EndpointRequests).Register(v1)
 	handlers.NewEndpointKeys(deps.EndpointKeys, deps.Tenants).Register(v1)
 	// The host → workflow path. Registered beside the interop surface because
 	// it answers the same question from the other side: how work that starts

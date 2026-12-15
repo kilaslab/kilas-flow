@@ -756,6 +756,22 @@ getEndpointsOpenAPI(signal?: AbortSignal): Promise<Record<string, unknown>>
 
 Returns the tenant's API as an OpenAPI 3.1 document: every endpoint, its parameters and request schemas, how callers authenticate, and the answers given before a run.
 
+#### `getEndpointStats`
+
+```ts
+getEndpointStats(params: GetEndpointStatsParams = {}, signal?: AbortSignal): Promise<EndpointStatsListResource>
+```
+
+Counts each route's requests over a window (`1h`, `24h` or `7d`, default `24h`): how many, how many got a 4xx or a 5xx, and the median and 95th percentile time to answer.
+
+#### `listEndpointRequests`
+
+```ts
+listEndpointRequests(params: ListEndpointRequestsParams = {}, signal?: AbortSignal): Promise<EndpointRequestListResource>
+```
+
+Lists requests the tenant's endpoints answered, newest first: route, status, time to answer, key prefix and run.
+
 #### `listEndpointKeys`
 
 ```ts

@@ -204,15 +204,29 @@ describe('a resource mapper that lets the model fill a column', () => {
 		expect(markup).not.toContain('&quot;mode&quot;');
 	});
 
-	it('renders the model switch as the editor’s pill, with no colour of its own', () => {
-		const markup = html(mapperProperty(true), stored);
-		const pill = switchOf(markup, 'tempC');
+	/** A column's whole model switch, its two segments included. */
+	function toggleOf(markup: string, column: string): string {
+		return markup.match(new RegExp(`<button[^>]*aria-label="${column}: defined by the model"[^>]*>[\\s\\S]*?</button>`))?.[0] ?? '';
+	}
+	const segment = (toggle: string, side: 'on' | 'off') => toggle.match(new RegExp(`<span[^>]*data-segment="${side}"[^>]*>([^<]*)</span>`));
 
-		expect(pill).toContain('border-border');
-		expect(pill).toContain('aria-checked:text-(--kf-accent-text)');
-		expect(pill).toContain('aria-checked:border-(--kf-selection)');
-		expect(pill).not.toMatch(/outline-none|outline-hidden|focus-visible:/);
-		expect(pill).not.toMatch(/#[0-9a-f]{3,6}|rgb\(|(?:red|green|blue|amber|emerald|sky)-\d/);
+	it('draws the model switch as Fixed | Model, the side in force filled with the selection tokens', () => {
+		const markup = html(mapperProperty(true), stored);
+		const model = toggleOf(markup, 'tempC');
+		const fixed = toggleOf(markup, 'unit');
+
+		expect(segment(model, 'off')?.[1]).toBe('Fixed');
+		expect(segment(model, 'on')?.[1]).toBe('Model');
+		expect(segment(model, 'on')?.[0]).toContain('bg-(--kf-selection-row) text-(--kf-accent-text)');
+		expect(segment(model, 'off')?.[0]).toContain('text-muted-foreground');
+		expect(segment(fixed, 'off')?.[0]).toContain('bg-background text-foreground');
+		expect(segment(fixed, 'on')?.[0]).not.toContain('--kf-selection-row');
+		// The segments are drawing only: the switch's own name and state are what is heard.
+		expect(segment(model, 'on')?.[0]).toContain('aria-hidden="true"');
+		expect(switchOf(markup, 'tempC')).toContain('border-border');
+		// The global focus ring applies; no colour of its own.
+		expect(model).not.toMatch(/outline-none|outline-hidden|focus-visible:/);
+		expect(model).not.toMatch(/#[0-9a-f]{3,6}|rgb\(|(?:red|green|blue|amber|emerald|sky)-\d/);
 	});
 
 	it('does not wrap the switch and the control in one label, so a click on the name cannot flip the switch', () => {
@@ -486,4 +500,35 @@ describe('a boolean property', () => {
 		expect(html(FLAG, false)).toContain('<span>Off</span>');
 		expect(html(FLAG, false)).not.toContain('Disabled');
 	});
+
+	it('is a switch named by the property’s label, with no box around it', () => {
+		const on = html(FLAG, true);
+		const control = on.match(/<button[^>]*role="switch"[^>]*>/)?.[0] ?? '';
+		const id = control.match(/id="([^"]+)"/)?.[1];
+
+		expect(control).toContain('aria-checked="true"');
+		expect(id).toBeTruthy();
+		expect(on).toContain(`for="${id}"`);
+		expect(on).not.toContain('type="checkbox"');
+		expect(on).not.toMatch(/<(?:label|div)[^>]*rounded-md border border-input[^>]*>\s*<button[^>]*role="switch"/);
+		expect(html(FLAG, false).match(/<button[^>]*role="switch"[^>]*>/)?.[0]).toContain('aria-checked="false"');
+	});
 });
+
+describe('the Fixed | Expression switch above a field', () => {
+	const URL_FIELD: PropertyDefinition = { key: 'url', label: 'URL', kind: 'string', required: false };
+	const toggle = (markup: string) => markup.match(/<button[^>]*aria-label="URL: expression mode"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
+	const filled = (markup: string) => [...toggle(markup).matchAll(/<span[^>]*data-segment="(on|off)"[^>]*class="([^"]*)"[^>]*>([^<]*)<\/span>/g)].filter((match) => /bg-/.test(match[2])).map((match) => match[3]);
+
+	it('names both modes and fills the one in force', () => {
+		expect(toggle(html(URL_FIELD, 'https://example.com'))).toContain('aria-checked="false"');
+		expect(filled(html(URL_FIELD, 'https://example.com'))).toEqual(['Fixed']);
+		expect(toggle(html(URL_FIELD, { mode: 'expression', value: '{{ $json.url }}' }))).toContain('aria-checked="true"');
+		expect(filled(html(URL_FIELD, { mode: 'expression', value: '{{ $json.url }}' }))).toEqual(['Expression']);
+	});
+
+	it('is 24 px tall, one of the editor’s control heights', () => {
+		expect(toggle(html(URL_FIELD, ''))).toMatch(/class="[^"]*\bh-6\b/);
+	});
+});
+
