@@ -576,6 +576,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **The API Endpoint and Webhook panels ask only for the credential the
+  chosen Authentication mode uses.** They used to offer every credential type
+  at once, so an endpoint set to API key or None still showed a credential
+  picker that did nothing. The Form Trigger gets the same fix, and an API
+  endpoint's address is now labelled *Endpoint URL*.
 - **Imported n8n transcriptions ask whisper-1 and keep their language.** n8n
   stores no model on a transcription and keeps the spoken language among its
   options; the import now writes `whisper-1` and carries the language, where
