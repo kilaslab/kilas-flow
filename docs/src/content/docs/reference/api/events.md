@@ -13,7 +13,7 @@ sidebar:
 
 | Event | Closes the stream | Meaning |
 | --- | --- | --- |
-| `execution.started` | no | The run left the queue and started. |
+| `execution.started` | no | The run left the queue and started. `data.recovered` is true when a worker took the run over from one that stopped mid-run, so output already streamed comes again. |
 | `execution.completed` | yes | The run finished successfully. |
 | `execution.failed` | yes | The run finished with an error. |
 | `execution.cancelled` | yes | The run was cancelled. |

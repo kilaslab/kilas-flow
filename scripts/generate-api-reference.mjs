@@ -970,7 +970,7 @@ function renderEvents(version, schemas) {
 	lines.push('| Event | Closes the stream | Meaning |');
 	lines.push('| --- | --- | --- |');
 	const meanings = {
-		'execution.started': 'The run left the queue and started.',
+		'execution.started': 'The run left the queue and started. `data.recovered` is true when a worker took the run over from one that stopped mid-run, so output already streamed comes again.',
 		'execution.completed': 'The run finished successfully.',
 		'execution.failed': 'The run finished with an error.',
 		'execution.cancelled': 'The run was cancelled.',

@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -75,8 +76,13 @@ func streamFilter(binding repository.WebhookBinding) (map[string]bool, bool) {
 // as it is published, and the run's result goes out last as a `done` event in
 // the shape the endpoint's Response Data names, or as an `error` event when
 // the run did not succeed. The deltas are a preview: a caller that fell
-// behind, or an API process that only hears event identifiers from a separate
-// worker, can miss some, and `done` always carries the complete result.
+// behind can miss some, and `done` always carries the complete result.
+//
+// The run may execute in another process; its deltas reach this one through
+// the cross-process event relay. If the worker running it dies and another
+// worker recovers the run, the text streamed so far is generated again, so
+// the stream sends a `reset` event first and the caller starts its preview
+// over.
 //
 // Nothing that names the workflow's structure reaches the caller: a delta
 // carries its text alone, not the node it came from, and a failure is the same
@@ -120,7 +126,24 @@ func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, b
 	}
 
 	allowed, filtered := streamFilter(binding)
+	// streamed is whether text went out since the run last started: a
+	// recovered start with nothing streamed before it has nothing to reset.
+	streamed := false
+	// ended is whether the run's terminal event has come through the feed:
+	// everything published before it has, too.
+	ended := false
 	forward := func(event events.Event) bool {
+		if event.Type.Terminal() {
+			ended = true
+			return true
+		}
+		if events.StartIsRecovery(event) {
+			if !streamed {
+				return true
+			}
+			streamed = false
+			return send("reset", map[string]any{})
+		}
 		if string(event.Type) != modelDeltaEvent {
 			return true
 		}
@@ -133,6 +156,7 @@ func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, b
 		if json.Unmarshal(event.Data, &detail) != nil || detail.Delta == "" {
 			return true
 		}
+		streamed = true
 		return send("delta", map[string]any{"text": detail.Delta})
 	}
 
@@ -173,9 +197,11 @@ func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, b
 
 		status, err := handler.executionStatus(r.Context(), tenant, record.ID)
 		if err == nil && terminal(status) {
-			// Text published before the run ended is already queued on the
-			// subscription; send it ahead of the result it led to.
-			if subscription != nil && !drainDeltas(subscription, forward) {
+			// Text published before the run ended goes out ahead of the result
+			// it led to. In this process it is already queued; relayed from a
+			// worker elsewhere it can still be on its way, ahead of the
+			// run's terminal event, so wait for that.
+			if subscription != nil && !ended && !awaitTail(r.Context(), subscription, forward, streamTailGrace) {
 				return
 			}
 			finished, err := handler.runner.Get(r.Context(), tenant, record.ID)
@@ -194,9 +220,20 @@ func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, b
 	}
 }
 
-// drainDeltas forwards whatever the subscription already holds, without
-// waiting for more.
-func drainDeltas(subscription *events.Subscription, forward func(events.Event) bool) bool {
+// streamTailGrace bounds how long a stream whose run has ended waits for
+// the rest of its feed. The terminal event normally arrives within
+// milliseconds of the status; the bound only matters when it never will (a
+// run settled as crashed, a relay that dropped it), and then costs that much
+// latency on the result, never the result.
+const streamTailGrace = time.Second
+
+// awaitTail forwards what the subscription still delivers until the run's
+// terminal event arrives, the feed closes, the grace runs out, or the caller
+// leaves.
+// It reports false when the stream should end without a result.
+func awaitTail(ctx context.Context, subscription *events.Subscription, forward func(events.Event) bool, grace time.Duration) bool {
+	timer := time.NewTimer(grace)
+	defer timer.Stop()
 	for {
 		select {
 		case event, open := <-subscription.Events():
@@ -206,8 +243,13 @@ func drainDeltas(subscription *events.Subscription, forward func(events.Event) b
 			if !forward(event) {
 				return false
 			}
-		default:
+			if event.Type.Terminal() {
+				return true
+			}
+		case <-timer.C:
 			return true
+		case <-ctx.Done():
+			return false
 		}
 	}
 }

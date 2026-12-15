@@ -41,6 +41,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the same name uses another wire format and stays refused. The Basic LLM
   Chain now batches its streamed tokens a few times a second, as the Agent
   already did, instead of one event per token.
+- **A streaming endpoint keeps its text when the API and the workers run
+  apart.** With separate API and worker processes on PostgreSQL, the API
+  process used to hear only that an AI node produced text, not the text, so
+  its callers got `done` alone. A delta's text now crosses on the
+  live-event LISTEN/NOTIFY channel (split across notifications when long,
+  kept in order), and the stream waits for the run's last deltas before it
+  sends the result. If the worker dies mid-run and another worker recovers
+  the run, the stream sends a `reset` event before the text starts again, so
+  a caller does not show half an answer followed by the whole one. The
+  `execution.started` event of a recovered run now carries
+  `{"recovered":true}` on every live feed.
 - **A workflow's Executions tab lists its runs beside the run picked.**
   The tab used to open the workspace-wide executions page filtered to the
   workflow, and reading another run meant a trip to its page and back. It
