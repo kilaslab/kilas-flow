@@ -5,6 +5,9 @@ bin/
 
 # Runtime data
 data/
+# The packs directory the "Build a WASM module pack" guide builds and seals
+# into from the repository root: a built module, never committed.
+/packs-local/
 *.db
 *.db-shm
 *.db-wal
