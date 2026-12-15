@@ -6,8 +6,8 @@ cd e2e && pnpm test:showcase
 
 Running 23 tests using 2 workers
 
-[1/23] showcase/api-endpoints.spec.ts:38:1 › 18 requests against a published API, and its reference
-[2/23] showcase/api-endpoints.spec.ts:27:1 › 16 an API endpoint in the editor
+[1/23] showcase/api-endpoints.spec.ts:27:1 › 16 an API endpoint in the editor
+[2/23] showcase/api-endpoints.spec.ts:38:1 › 18 requests against a published API, and its reference
 [3/23] showcase/api-endpoints.spec.ts:112:1 › 29 how a published API answered, on the API page
 [4/23] showcase/tour.spec.ts:115:1 › 01 workflows list
 [5/23] showcase/tour.spec.ts:123:1 › 02 editor with an AI agent
@@ -29,4 +29,4 @@ Running 23 tests using 2 workers
 [21/23] showcase/tour.spec.ts:488:1 › 26 an expression showing its result for an item of the last run
 [22/23] showcase/tour.spec.ts:498:1 › 27 the fields a node received, offered while typing an expression
 [23/23] showcase/tour.spec.ts:505:1 › 28 the node picker over a canvas coloured by what each node does
-  23 passed (47.7s)
+  23 passed (41.1s)
