@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -132,11 +133,15 @@ func validateVectorStorePGVector(n workflow.Node) error {
 	if strings.TrimSpace(n.Credentials["postgres"]) == "" {
 		return fmt.Errorf("a postgres credential pointing at the customer's database is required")
 	}
-	if err := validateSQLIdentifier(textValue(n.Parameters["tableName"], "documents"), "tableName"); err != nil {
-		return err
+	// A name given as an expression (an imported n8n column name can be one)
+	// is checked when it runs, once it resolves to text.
+	if table := n.Parameters["tableName"]; !expression.IsExpression(table) {
+		if err := validateSQLIdentifier(textValue(table, "documents"), "tableName"); err != nil {
+			return err
+		}
 	}
 	for _, key := range []string{"idColumn", "contentColumn", "metadataColumn", "embeddingColumn"} {
-		if raw, present := n.Parameters[key]; present && raw != nil && strings.TrimSpace(textValue(raw, "")) != "" {
+		if raw, present := n.Parameters[key]; present && raw != nil && !expression.IsExpression(raw) && strings.TrimSpace(textValue(raw, "")) != "" {
 			if err := validateSQLIdentifier(textValue(raw, ""), key); err != nil {
 				return err
 			}

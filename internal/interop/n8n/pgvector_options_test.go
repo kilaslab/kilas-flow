@@ -137,6 +137,48 @@ func TestPGVectorColumnNamesImportOntoTheColumnParameters(t *testing.T) {
 			t.Errorf("%s = %#v, want it absent so the shared default applies", key, value)
 		}
 	}
+	// The node it imports into can be saved: the name is checked once it
+	// resolves, not as the expression it is now.
+	if err := validateStore(t, store); err != nil {
+		t.Errorf("a store with an expression column name is refused: %v", err)
+	}
+	store, _ = importedStore(t, `{"mode": "insert", "tableName": "={{ $json.table }}", "options": {"columnNames": {"values": {"idColumnName": "={{ $json.id }}", "contentColumnName": "body", "metadataColumnName": "={{ 'meta' }}"}}}}`)
+	if err := validateStore(t, store); err != nil {
+		t.Errorf("a store with an expression table and columns is refused: %v", err)
+	}
+	// A plain name is still checked when the node is saved.
+	store, _ = importedStore(t, `{"mode": "insert", "options": {"columnNames": {"values": {"contentColumnName": "body; drop table kb"}}}}`)
+	if err := validateStore(t, store); err == nil {
+		t.Error("a plain column name that is not an identifier was accepted")
+	}
+}
+
+// A native node's mode may be written in any case, and a native graph from
+// before modes searches with operation: search. Each goes out in n8n's mode.
+func TestNativePGVectorModesExportInN8NsMode(t *testing.T) {
+	for _, mode := range []string{"Insert", " insert "} {
+		exported, _ := exportStore(t, map[string]any{"mode": mode, "tableName": "kb", "distanceStrategy": "euclidean"})
+		if exported.Parameters["mode"] != "insert" {
+			t.Errorf("mode %q exports as %#v, want insert", mode, exported.Parameters["mode"])
+		}
+		if options, _ := exported.Parameters["options"].(map[string]any); options["distanceStrategy"] != nil {
+			t.Errorf("mode %q exports a distance strategy n8n's insert mode has no field for: %#v", mode, options)
+		}
+	}
+	exported, _ := exportStore(t, map[string]any{"operation": "search", "tableName": "kb", "query": "leave", "distanceStrategy": "innerProduct"})
+	if exported.Parameters["mode"] != "load" || exported.Parameters["prompt"] != "leave" {
+		t.Errorf("operation search exports as %#v, want load with the query as its prompt", exported.Parameters)
+	}
+	if _, kept := exported.Parameters["operation"]; kept {
+		t.Errorf("operation is still written: %#v", exported.Parameters)
+	}
+	if options, _ := exported.Parameters["options"].(map[string]any); options["distanceStrategy"] != "innerProduct" {
+		t.Errorf("options = %#v, want the strategy carried in load mode", exported.Parameters["options"])
+	}
+	exported, _ = exportStore(t, map[string]any{"operation": "insert", "tableName": "kb"})
+	if exported.Parameters["mode"] != "insert" {
+		t.Errorf("operation insert exports as %#v, want insert", exported.Parameters["mode"])
+	}
 }
 
 func TestPGVectorWithNoOptionsKeepsTheDefaultColumnsAndCosine(t *testing.T) {

@@ -137,7 +137,12 @@ func vectorStorePGVectorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	// packToN8N has already turned an expression back into n8n's `=` string,
 	// which matches none of the cases below and goes out as written.
 	mode, _ := converted["mode"].(string)
-	switch strings.ToLower(strings.TrimSpace(mode)) {
+	normalized := strings.ToLower(strings.TrimSpace(mode))
+	if normalized == "" && strings.EqualFold(strings.TrimSpace(stringParameter(node.Parameters, "operation")), nodes.VectorOperationSearch) {
+		// A native graph from before modes searches with operation: search.
+		normalized = "search"
+	}
+	switch normalized {
 	case "":
 		converted["mode"] = nodes.VectorModeInsert
 		issues = append(issues, Lossy{
@@ -145,8 +150,11 @@ func vectorStorePGVectorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			Reason: "this store took its documents, with their vectors, on its main input; it goes out in n8n's insert mode, " +
 				"which reads documents from a Default Data Loader and embeds them with an Embeddings sub-node, so attach both in n8n",
 		})
+	case nodes.VectorModeInsert:
+		converted["mode"] = nodes.VectorModeInsert
 	case strings.ToLower(nodes.VectorModeGetMany), "get_many", "search", "load":
 		converted["mode"] = "load"
+		delete(converted, "operation")
 		if query, present := converted["query"]; present {
 			converted["prompt"] = query
 			delete(converted, "query")
