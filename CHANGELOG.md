@@ -26,6 +26,42 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **An unsupported node from an import can be replaced in place.** Its
+  panel used to list the importer's capsule (original type, version and the
+  whole original node) as fields that could be edited, which changed what an
+  export to n8n gave back. It now says what the node was and that the
+  workflow cannot run until it is replaced, shows the original settings as
+  read-only text, and offers **Replace node**: the node picker puts the chosen
+  node in the same place with the same name, so expressions that read it
+  still resolve, and keeps every wire the new node has a port for (an error
+  output stays an error output). The
+  status line says how many wires it could not keep, and one Undo brings the
+  placeholder back.
+- **n8n Google Sheets steps from versions 1 and 2 import.** Older templates
+  name the spreadsheet by its ID and the tab and cells with one A1 range;
+  the importer now rewrites that shape onto the native node: the tab from
+  the range (the first tab, gid 0, when the range names none, said as
+  lossy), Read with the range and header row where version 1 found them
+  and dates as serial numbers, Lookup as a filtered read, Append and
+  Update or Upsert matching the item's fields to the column names with
+  extra fields left out and the key column as the match, and Clear of the
+  range. What the native node does differently (it reads once per item,
+  returns empty cells and row numbers, and sees every column of the header
+  row, and compares update keys as the sheet shows them) is named as lossy;
+  a step with no spreadsheet, raw row lists, dotted field paths, a computed
+  range or header row, the old Delete and sheet creation stay blocked.
+  Version 1's default service-account sign-in is still refused.
+- **The OpenAI node draws pictures, speaks text and translates recordings.**
+  The image resource's Generate operation sends a prompt to
+  `/images/generations` and stores each picture as a file (with its revised
+  prompt when the model gives one); the audio resource's Generate operation
+  speaks a text in a chosen voice and format through `/audio/speech`; and
+  Translate turns a recording into English text through
+  `/audio/translations`. Imported n8n OpenAI nodes with these operations now
+  run instead of being refused. A step that asked a DALL·E model, which
+  OpenAI shut down on 12 May 2026, is pointed at `gpt-image-1` with the
+  change named as lossy; one that asked for image links instead of files is
+  refused with what to change.
 - **An expression that names a missing node says so as you type.** When a
   template reads `$('Name')`, `$items('Name')` or `$node['Name']` and the
   workflow has no node called that, the hint under the field reads `No node
@@ -92,6 +128,62 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   or whitespace is one; a longer piece is one per four characters) rather than
   counting them with `cl100k_base`, so chunk boundaries differ from n8n's; the
   import reports that as lossy.
+- MCP Server Trigger (`kilasflow.mcpTrigger`): the tools attached to it are
+  published as an MCP server at the trigger's webhook route, over the
+  Streamable HTTP transport, for MCP clients to list and call. The endpoint is
+  a webhook binding, so it exists only while the workflow is active and keeps
+  the webhook rate limit, body limit, `webhook.require_auth` switch and
+  authentication: none, bearer (a new `bearerAuth` mode checked against an
+  `httpBearerAuth` credential) or header auth. The handshake and ping are
+  answered with no run; each `tools/list` and `tools/call` is one execution
+  that builds the tools through the AI Agent's own executors, so the outbound
+  policy and credential scopes hold. The legacy SSE transport is refused with
+  a 405 that says so. n8n's `mcpTrigger` imports onto it and exports back at
+  version 2; an import from before version 2 names the transport change.
+- Code Tool (`kilasflow.codeTool`): JavaScript an AI Agent calls as a tool,
+  reading the model's input as `query`, as n8n's Code Tool does. It runs on the
+  Code (JavaScript) node's own runtime and executor, so the same refusals,
+  limits, worker confinement and outbound policy apply. A string answer is
+  returned as is, a number as its text, and anything else is n8n's "wrong
+  output type returned" error, shown to the model. An optional input schema,
+  from an example or written by hand, asks the model for an object and checks
+  it before the code runs. n8n's `toolCode` imports onto it and exports back;
+  a Python Code Tool imports with its code kept and a blocking diagnostic.
+- Data table imports read JSON and NDJSON beside CSV, and large files import
+  as a job. `POST /datastores/{id}/rows/import` takes `application/json` (an
+  array of row objects) or `application/x-ndjson` (one per line) with the same
+  rules as CSV: every row validated first, one transaction, `upsertOn`, and a
+  report naming each refused row's line and column. `async=true` answers
+  `202` with an import job and writes in the background, taking bodies up to
+  16 MiB (a synchronous import stays at 5 MiB and says to go async past it);
+  `GET /datastores/{id}/rows/import/{jobId}` reads its state, counts and
+  per-row report. A tenant has at most 3 pending imports and a server at
+  most 8 across every tenant (`429` past either), a file holding more records
+  than the table's row ceiling is refused with `422` while it is read, a job
+  whose server stopped reads failed, and finished jobs are kept for 7 days. Reading a job takes `datastore:write`, the scope the import takes.
+  Migration 000049 adds the `datastore_import_jobs` table.
+
+- Condition groups on the Data table node and its agent tool: *Condition
+  Groups* nests any/all groups up to four levels, compiling into the same
+  `{type, filters, groups}` filter the API and the SDK send. A group's join,
+  columns and operators are written literally; only values take expressions,
+  and a tool's write takes `$fromAI` only in a grouped condition's value. On
+  export to n8n a grouped filter leaves flat when it has an exact flat
+  equivalent and is otherwise reported as blocking; an *Order By* is now
+  reported instead of dropped without a word.
+- Data table column types and constraints: `integer` (whole, within
+  ±2^53−1), `decimal` (exact, up to 38 digits, read back as text),
+  `dateOnly` (a `YYYY-MM-DD` day no time zone moves), `options` (one of up to
+  100 allowed values), `json` (any document) and `reference` (a row id of
+  another data table in the same workspace, held by a foreign key), beside
+  string, number, boolean and date. Any column can be `required` and carry a
+  `default`. Deleting a referenced row empties an optional reference and is
+  refused (409) while a required one points at it; a referenced table cannot
+  be deleted until the column is. Refusals name the column, and in an import
+  the line. The API, SDK types, CSV import and export, the Data table node's
+  column mapper, the data table agent tool and the dashboard's Add column
+  dialog all know the new types. Existing columns keep their types; migration
+  000048 adds the constraint columns to the catalogue.
 - Durable chat memory. Postgres Chat Memory (`kilasflow.memoryPostgresChat`)
   keeps an AI Agent's conversation in a PostgreSQL database the `postgres`
   credential points at, in n8n's `n8n_chat_histories` table shape (created if
@@ -209,6 +301,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   re-importing after export, and is seeded from the fixtures and test cases
   already in the repository; `make test` runs every seed. CONTRIBUTING.md
   says how to fuzz one.
+- Fuzz tests for API endpoint paths: a parsed pattern reads back unchanged
+  from its stored spelling, a request path never splits into a segment that
+  changes its shape, and two patterns that both match a request are always
+  reported as overlapping, the check that stops an embed session taking over
+  another workflow's route.
 - An execution-queue load test for PostgreSQL. `make load-test` (with
   `KILASFLOW_LOADTEST_ADMIN_DSN` naming a throwaway server) measures completed
   executions per second, queue wait percentiles, fairness between a noisy
@@ -508,6 +605,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **The import report reads each cause once, and a node's name shows the
+  node.** The report was a five-column table that put the reason past the
+  right edge of the drawer, and a workflow with five nodes of one unsupported
+  type repeated the same sentence five times. It is now a list: the reason
+  first and wrapping, then the nodes it hit ("3 nodes: …", six names and a
+  count of the rest), the source type with its versions, and the field. In
+  the editor's import report and paste report, a node's name selects it and
+  moves the view to it; a node deleted since stays plain text. The
+  post-import dialog no longer scrolls sideways.
+- **Editor controls name their keyboard shortcut.** Hovering Undo, Redo,
+  Tidy up, Save, Add step, Execute, Keyboard shortcuts and the canvas zoom and
+  fit buttons shows the key that does the same thing, printed for the
+  platform (`⌘Z` on a Mac, `Ctrl+Z` elsewhere; Undo and Redo used to show
+  `⌘` everywhere). Each also carries the key in `aria-keyshortcuts`, and the
+  canvas zoom buttons now ease like the zoom keys do.
 - **One tab style across the editor's side panels.** The node inspector's
   Parameters | Settings, the run panel's Node data | Console and the version
   history's Versions | Publish timeline now draw their tabs the same way:
@@ -595,6 +707,41 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **Import n8n reads a template download as it is saved.** n8n's template
+  site wraps a workflow in the template's own record, and the importer
+  refused that file as a workflow with no nodes. The dialog takes the
+  workflow out of the envelope, and the template's title becomes the
+  workflow's name unless one is typed.
+- **An imported Python Code node shows its suggested replacement.** The
+  node's "Suggested replacement" read "What this server suggests instead…",
+  the property's own description, while the suggestion the importer had
+  worked out for that code ("A Filter node does this without code.", or the
+  general advice) was stored with the node and only shown in the import
+  report. The panel now shows the stored text, and falls back to the
+  description only when there is none.
+- **The API Endpoint and Webhook panels ask only for the credential the
+  chosen Authentication mode uses.** They used to offer every credential type
+  at once, so an endpoint set to API key or None still showed a credential
+  picker that did nothing. The Form Trigger gets the same fix, and an API
+  endpoint's address is now labelled *Endpoint URL*.
+- **Imported n8n transcriptions ask whisper-1 and keep their language.** n8n
+  stores no model on a transcription and keeps the spoken language among its
+  options; the import now writes `whisper-1` and carries the language, where
+  before the step fell to the node's chat model and lost the language. An n8n
+  OpenAI image or audio node that left its operation unset is now read as
+  n8n's own default (generate) rather than as a chat message. A transcription
+  also sends the temperature when the node sets one between 0 and 1, the
+  range the speech endpoints take; one set higher for a chat model is left
+  out rather than refused by the provider. Exporting a step built here that
+  left its operation unset now writes the operation it runs (analyze or
+  transcribe), since n8n would read the gap as generate, and a provider error
+  that echoes the API key is scrubbed before it is shown.
+- **Credentials with the same name can be told apart in a node's picker.**
+  Each one carries the first detail that tells the group apart: the hosts it
+  may be sent to, the account it is connected as, or when it was added, and
+  failing all three a number in the order they were made. A long credential
+  name is cut short inside the picker, with the whole name on hover, instead
+  of pushing the inspector sideways.
 - **A node picker group heading sits flush with the top of the list.** While
   scrolling, a strip of the rows underneath used to show above the pinned
   heading.
@@ -604,6 +751,29 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   switch is now a note instead of a blocking issue. A parser that was
   connected and did not import still blocks. This was the agent's biggest
   blocker in n8n's most-viewed templates (14 of them).
+
+- The MCP server (`kilasflow mcp` and the MCP Server Trigger's endpoint) no
+  longer runs or answers a request sent without an id. JSON-RPC makes such a
+  message a notification, which is never answered; a `tools/call` without an
+  id used to run the tool anyway, and on the trigger's endpoint it queued an
+  execution and held the connection until the response timeout. It is now
+  acknowledged with `202` and runs nothing.
+- With `webhook.require_auth` on, an open MCP Server Trigger is refused with
+  the authentication modes it offers (Bearer auth or Header auth) rather than
+  the Webhook node's (Basic, Header or JWT auth), which it does not have.
+- A shutdown no longer cancels the runs a process is in the middle of. On
+  SIGINT/SIGTERM the workers stop claiming at once, so a queued run stays
+  queued for another replica, and a run already executing keeps going until
+  `server.shutdown_timeout` (counted from the signal) less a settle margin of
+  the smaller of 2 s and a quarter of it; only a run still going then is
+  cancelled, and it is written as cancelled with its lease released as
+  before. A rolling restart used to cancel even a 200 ms HTTP call at the
+  first millisecond of a 15 s window. The HTTP server and the workers now
+  drain side by side inside one window rather than one after the other, a
+  worker-only process (`--role worker`) now waits for its runs instead of
+  exiting under them, and a run claimed just as a shutdown cancels it is
+  settled as cancelled instead of being left `running` until its lease
+  expires. `server.shutdown_timeout: 0` still cancels at once.
 
 - End-to-end suite: each PostgreSQL-backed test server now gets a database
   of its own, created and dropped by the harness
@@ -654,6 +824,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   disk-reading `require` refuses to start.
 - `?trigger=hostEvent` on the execution list was refused with 422; it filters
   now.
+- `$('X').item` pairs exactly after IF, Switch, Set, Filter, Sort, Merge and
+  Loop / Split in Batches nodes, in expressions and in the Code node. It used
+  to refuse there whenever two ports, two runs or two items shared one
+  origin. Each delivered item now records the address it was handed from
+  (node, port, run and position, the `from` field of `pairedItem`), and
+  `.item` follows those addresses back to X. A Merge item made from two items
+  pairs with the one on the path from X. It still refuses when both paths
+  reach X, when the item came from an earlier run of X in a loop, or when its
+  lineage was lost on the way, and it now refuses an item that came round X —
+  down IF's other arm or Merge's other input — where it used to answer with
+  the item of X at the same position or sharing a trigger item. Executions suspended before this change have
+  no recorded addresses and pair as before: exactly, or with a refusal, never
+  by guessing.
 - The MCP Client Tool pointed at an SSE endpoint now fails saying it looks
   like an SSE endpoint and naming the streamable HTTP endpoint to use, instead
   of quoting the server's HTML 404 page.
@@ -675,9 +858,54 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   read as the same row. A node that tolerates failures, and so runs once per
   item, logged every item's calls as item 0; they now name their own item,
   live and stored, across a wait as well.
+- A streamed answer from an OpenAI-compatible chat model (OpenAI,
+  OpenRouter, Ollama, Azure OpenAI) that stops before the provider says it is
+  done (no `data: [DONE]` and no `finish_reason`) fails the call with "model
+  stream ended before the answer was complete", as the Anthropic model's does,
+  instead of reaching the next node as a finished reply or a half-written tool
+  call. An error the provider reports inside the stream, or a `finish_reason`
+  of `error`, fails it too, with the provider's message. A run cancelled
+  mid-stream is reported as cancelled, not as a cut-off stream. A
+  `finish_reason` of `length` is still a short answer, as it is unstreamed.
 
 ### Security
 
+- An error from a model provider, an MCP server, Slack, Discord, WhatsApp
+  or the OpenAI media endpoints no longer keeps part of a secret it echoed.
+  The error quotes up to 500 bytes of the service's answer, and the answer
+  was cut before secrets were withheld, so a key that straddled the cut left
+  its first part behind. The answer is now scrubbed first and cut after.
+- **A timestamped HMAC-signed request to an API endpoint runs once.** The
+  same signature sent again while its timestamp is still accepted is
+  answered as a duplicate, with the first run's execution id once known, and
+  starts no run, whatever method, path or query it carries (with an empty
+  body, the address tells calls apart). If the check cannot be made the
+  request is refused with 503 rather than run; if the run could not be
+  queued, the retry runs. The record is kept in the database, so the guard
+  holds across server processes. A body-only signature names no single
+  request, so this guard does not apply to it.
+- Expired webhook delivery claims are now swept every hour. They were only
+  cleared when the same delivery id arrived again, so the table kept every
+  retried webhook it had seen.
+
+- A workspace can no longer hold more than 100 endpoint keys when several
+  are created at the same moment. Creates now count the keys and insert one
+  at a time per workspace on PostgreSQL.
+- An embed session with `workflow:activate` or `workflow:publish` can no longer
+  activate an API endpoint the router would choose over another workflow's for
+  some request. A literal route such as `GET /v1/users/me` beside another
+  workflow's `GET /v1/users/:id` used to be accepted, and that path then
+  reached the session's workflow. A session may also no longer activate a path
+  made only of parameters. Endpoints a workflow already served are kept, so
+  routes like these that a session activated before upgrading stay until the
+  tenant deactivates them. The tenant's own key may still activate overlapping
+  routes. A webhook or endpoint conflict answered to an embed session no longer
+  names the other workflow.
+- An API endpoint whose HMAC signature covers the body alone (no timestamp
+  header) now refuses a request with an empty body. Every empty body had the
+  same signature, so one seen request could be sent again to any method, path
+  or query of the endpoint. Endpoints that sign with a timestamp still accept
+  an empty body.
 - A workspace endpoint key (`kfk1_…`) sent to an endpoint or webhook that
   does not use API key authentication is now withheld from the workflow and
   the stored run, as it already was on endpoints that check keys. A host that
@@ -689,6 +917,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   or start the server with `KILASFLOW_TOKEN`. `auth_logout` and
   `skills_install`, which change files on the server's machine, now need
   `confirm: true`.
+- An API endpoint's per-caller rate limit now counts an IPv6 client by its
+  `/64` rather than by its exact address, so a client given a whole `/64`
+  can no longer reset its count, or fill the per-workspace caller table, by
+  changing address.
+- A workspace endpoint key (`kfk1_…`) sent to an endpoint or webhook that
+  does not use API key authentication is now withheld from the workflow and
+  the stored run, as it already was on endpoints that check keys. A host that
+  sends its key on every call no longer shows it to workflows that would
+  otherwise be able to read it.
 - `outbound.allowed_hosts` now bounds the Send Email and Email Trigger (IMAP)
   nodes as well. Their SMTP and IMAP dials applied the private-address guard
   but not the host list, so a tenant could point a mail credential at any

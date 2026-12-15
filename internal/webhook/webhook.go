@@ -335,6 +335,13 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	// workflow: a request that fails it should never become an execution.
 	kind := handler.triggers.Lookup(binding.NodeType)
 
+	// An MCP endpoint has passed every gate a delivery passes; what is left
+	// is a protocol of its own rather than a delivery.
+	if kind.MCP {
+		handler.serveMCP(w, r, binding, delivery)
+		return
+	}
+
 	// A trigger that owns a page answers GET with it and reads POST as the
 	// submission that page sent back. Neither is a workflow run of its own: the
 	// page is rendered from the workflow's own declaration, and the submission
@@ -419,9 +426,26 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	// A retried delivery must not run the workflow twice. WAHA retries fifteen
 	// times at two-second intervals, so a slow workflow that eventually
 	// succeeds could otherwise send fifteen WhatsApp replies.
-	deliveryID := deliveryIdentifier(r, binding)
+	// A verified timestamped signature identifies its request better than any
+	// header the sender sets, and is the one identifier a replay cannot
+	// change without the secret.
+	deliveryID, window := deliveryIdentifier(r, binding), handler.limits.DeliveryWindow
+	signed, replayGuarded := signedDeliveryFrom(r)
+	if replayGuarded {
+		deliveryID, window = signed.id, max(window, signed.window)
+	}
 	if deliveryID != "" {
-		owner, claimed, err := handler.bindings.ClaimDelivery(r.Context(), binding.TenantID, binding.Route, deliveryID, "", handler.limits.DeliveryWindow)
+		owner, claimed, err := handler.bindings.ClaimDelivery(r.Context(), binding.TenantID, binding.Route, deliveryID, "", window)
+		if err != nil && replayGuarded {
+			// A retry dedupe may fail open; the replay guard may not, or a
+			// database hiccup would let a captured request run twice. The
+			// sender is told to try again, which a genuine sender can.
+			handler.logger.Warn("a signed delivery could not be checked for replay",
+				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+			handler.count(binding.TenantID, metrics.WebhookRefused)
+			problem(w, http.StatusServiceUnavailable, "The request could not be checked for replay. Try again.")
+			return
+		}
 		if err == nil && !claimed {
 			// Consumed without a second run, which is what the sender wanted:
 			// counted as accepted rather than filtered, because a filter is a
@@ -449,6 +473,17 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		// compile, a version that was archived — is invisible to the operator.
 		handler.logger.Error("a webhook delivery could not be queued",
 			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+		if deliveryID != "" && r.Context().Err() == nil {
+			// Nothing ran, so the claim must not stand: the sender's retry of
+			// the same delivery would be answered as a duplicate of nothing.
+			// Kept when the caller went away mid-queue, because then the
+			// execution may have been stored after all, and a retry running a
+			// second time is worse than one answered as a duplicate.
+			if releaseErr := handler.bindings.ReleaseDelivery(context.WithoutCancel(r.Context()), binding.TenantID, binding.Route, deliveryID); releaseErr != nil {
+				handler.logger.Warn("a delivery claim could not be released after queueing failed",
+					"route", binding.Route, "error", releaseErr)
+			}
+		}
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
 		return
@@ -826,6 +861,9 @@ var credentialTypesForAuth = map[string]string{
 	"basicAuth":  "httpBasicAuth",
 	"headerAuth": "httpHeaderAuth",
 	"jwtAuth":    "jwtAuth",
+	// Offered by the MCP Server Trigger alone, as n8n's is: an MCP client
+	// sends a bearer token, and the Webhook node never offered this mode.
+	"bearerAuth": "httpBearerAuth",
 	AuthHMAC:     "hmacAuth",
 }
 
@@ -837,7 +875,7 @@ func (handler *Handler) authenticate(r *http.Request, binding repository.Webhook
 		return 0, nil
 	case AuthAPIKey:
 		return handler.authenticateEndpointKey(r, binding)
-	case "basicAuth", "headerAuth", "jwtAuth", AuthHMAC:
+	case "basicAuth", "headerAuth", "jwtAuth", "bearerAuth", AuthHMAC:
 	default:
 		return http.StatusInternalServerError, errors.New("The webhook authentication mode is not supported.")
 	}
@@ -872,6 +910,20 @@ func (handler *Handler) authenticate(r *http.Request, binding repository.Webhook
 			return http.StatusUnauthorized, errors.New("Header authentication failed.")
 		}
 		withVerifiedHeader(r, name)
+	case "bearerAuth":
+		if record.Type != credentialType {
+			return http.StatusInternalServerError, errors.New("This webhook is bound to a credential of the wrong type.")
+		}
+		// A credential with no token would match a request with none, and
+		// "Bearer " alone; it is a misconfiguration, so it is closed.
+		token := fields["token"]
+		if strings.TrimSpace(token) == "" {
+			return http.StatusInternalServerError, errors.New("This webhook's bearer credential has no token.")
+		}
+		scheme, presented, found := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
+		if !found || !strings.EqualFold(scheme, "Bearer") || !equal(strings.TrimSpace(presented), token) {
+			return http.StatusUnauthorized, errors.New("Bearer authentication failed.")
+		}
 	case "jwtAuth":
 		if record.Type != credentialType {
 			return http.StatusInternalServerError, errors.New("This webhook is bound to a credential of the wrong type.")

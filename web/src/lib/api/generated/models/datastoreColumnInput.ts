@@ -9,16 +9,28 @@
 export interface DatastoreColumnInput {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /** Value an inserted row takes when it gives none; it must fit the column type. Not for reference columns */
+  default?: unknown;
   /**
      * Column name
      * @minLength 1
      */
   name: string;
   /**
-     * Column type: string, number, boolean or date
+     * Allowed values of an options column, 1 to 100, each at most 255 bytes. Only for options columns
+     * @maxItems 100
+     * @nullable
+     */
+  options?: string[] | null;
+  /** Id of the data table in the same workspace a reference column points into; the column holds that table's row ids. Only for reference columns */
+  references?: string;
+  /** Every row must hold a value. Adding a required column to a table that has rows needs a default */
+  required?: boolean;
+  /**
+     * Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json or reference
      * @minLength 1
      */
   type: string;
-  /** Refuse a second row with the same non-empty value. Not for boolean columns */
+  /** Refuse a second row with the same non-empty value. Not for boolean or json columns */
   unique?: boolean;
 }

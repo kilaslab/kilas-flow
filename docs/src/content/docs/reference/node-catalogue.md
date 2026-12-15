@@ -29,6 +29,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.chatModel`](#kilasflowchatmodel) | OpenAI-Compatible Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOllama`, `@n8n/n8n-nodes-langchain.lmOllama`, `@n8n/n8n-nodes-langchain.lmChatGoogleGemini`, `@n8n/n8n-nodes-langchain.lmChatDeepSeek`, `@n8n/n8n-nodes-langchain.lmChatGroq`, `@n8n/n8n-nodes-langchain.lmChatMistralCloud`, `@n8n/n8n-nodes-langchain.lmChatXAiGrok` |
 | [`kilasflow.chatTrigger`](#kilasflowchattrigger) | When chat message received | 1 | Triggers | builtin | — |
 | [`kilasflow.code`](#kilasflowcode) | Code | 1 | Core | builtin | — |
+| [`kilasflow.codeTool`](#kilasflowcodetool) | Code Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolCode` |
 | [`kilasflow.compareDatasets`](#kilasflowcomparedatasets) | Compare Datasets | 1 | Transform | builtin | — |
 | [`kilasflow.compression`](#kilasflowcompression) | Compression | 1 | Transform | builtin | — |
 | [`kilasflow.convertToFile`](#kilasflowconverttofile) | Convert to File | 1 | Transform | builtin | — |
@@ -74,6 +75,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.manual`](#kilasflowmanual) | Manual Trigger | 1 | Triggers | builtin | `n8n-nodes-base.manualTrigger` |
 | [`kilasflow.markdown`](#kilasflowmarkdown) | Markdown | 1 | Transform | builtin | — |
 | [`kilasflow.mcpClientTool`](#kilasflowmcpclienttool) | MCP Client Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.mcpClientTool` |
+| [`kilasflow.mcpTrigger`](#kilasflowmcptrigger) | MCP Server Trigger | 1 | Triggers | builtin | `@n8n/n8n-nodes-langchain.mcpTrigger` |
 | [`kilasflow.memoryBuffer`](#kilasflowmemorybuffer) | Simple Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryBufferWindow` |
 | [`kilasflow.memoryManager`](#kilasflowmemorymanager) | Chat Memory Manager | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryManager` |
 | [`kilasflow.memoryPostgresChat`](#kilasflowmemorypostgreschat) | Postgres Chat Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryPostgresChat` |
@@ -417,6 +419,45 @@ Parameters:
 | `scriptTimeoutSeconds` | number | no | `10` |  |
 | `memoryMB` | number | no | `16` |  |
 
+## kilasflow.codeTool
+
+Lets an AI Agent call JavaScript you write. The code reads the model's input as `query` and returns the answer as a string.
+
+| | |
+| --- | --- |
+| Display name | Code Tool |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `tool` (ai_tool) |
+| Credentials | — |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.toolCode` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | — | What the tool does, written for the model. |
+| `language` | options | no | `javaScript` | JavaScript runs. Python is kept as it was imported so it can be ported; a tool written in it cannot run. Options: `javaScript`, `python`. |
+| `jsCode` | string | yes | `// Example: convert the incoming query to uppercase and return it
+return query.toUpperCase()` | The body of an async function. The model's input is in `query`: a string, or an object when an input schema is set. Return a string; a number is turned into one, anything else is an error. require() and this.helpers.httpRequest work as in the Code (JavaScript) node. |
+| `pythonCode` | string | no | — | The original Python, kept exactly as it arrived. It is not run. |
+| `specifyInputSchema` | boolean | no | `false` | Ask the model for structured input. Its arguments are checked against the schema, and `query` is then the object it sent. |
+| `schemaType` | options | no | `fromJson` |  Options: `fromJson`, `manual`. |
+| `jsonSchemaExample` | string | no | `{
+	"some_input": "some_value"
+}` | One example of the input; the schema is inferred from it. |
+| `inputSchema` | string | no | `{
+"type": "object",
+"properties": {
+	"some_input": {
+		"type": "string",
+		"description": "Some input to the function"
+		}
+	}
+}` | The input as a JSON Schema object. |
+
 ## kilasflow.compareDatasets
 
 Compares two item streams by matching fields and sorts every item into: in A only, same, different, or in B only.
@@ -554,6 +595,7 @@ Parameters:
 | `amount` | number | no | `1` | Added in one statement; negative subtracts; an empty cell counts as zero. |
 | `match` | options | no | `any` | Whether any or all of the conditions must hold for a row to match. Options: `any`, `all`. |
 | `filters` | fixedCollection | no | — | Which rows this acts on. Column is the column, condition defaults to equals, value supports expressions. |
+| `filterGroups` | fixedCollection | no | — | Groups of conditions, each joined to the conditions beside it by that level's Must Match, for filters that mix any and all, such as status is open and (tier is pro or seats over 10). Groups nest up to 4 levels, counting the top, and hold at most 100 conditions in all. |
 | `orderBy` | fixedCollection | no | — | The order rows come back in, first key first, at most five. Rows that tie on every key, or with no key, come in id order. An empty cell sorts first ascending and last descending. |
 | `returnAll` | boolean | no | `false` |  |
 | `limitPerInputRow` | number | no | `50` | How many rows one input item reads at most. |
@@ -588,6 +630,7 @@ Parameters:
 | `amount` | number | no | `1` | Added in one statement; negative subtracts; an empty cell counts as zero. |
 | `match` | options | no | `any` | Whether any or all of the conditions must hold for a row to match. Options: `any`, `all`. |
 | `filters` | fixedCollection | no | — | Which rows this acts on. Column is the column, condition defaults to equals, value supports expressions. |
+| `filterGroups` | fixedCollection | no | — | Groups of conditions, each joined to the conditions beside it by that level's Must Match, for filters that mix any and all, such as status is open and (tier is pro or seats over 10). Groups nest up to 4 levels, counting the top, and hold at most 100 conditions in all. |
 | `orderBy` | fixedCollection | no | — | The order rows come back in, first key first, at most five. Rows that tie on every key, or with no key, come in id order. An empty cell sorts first ascending and last descending. |
 | `returnAll` | boolean | no | `false` |  |
 | `limitPerInputRow` | number | no | `50` | How many rows one input item reads at most. |
@@ -1138,7 +1181,7 @@ Parameters:
 | `options` | collection | no | — | An option you do not add is not sent, so the provider applies its own default. |
 | `options.frequencyPenalty` | number | no | `0` |  |
 | `options.maxTokens` | number | no | `-1` | How many tokens the completion may run to. -1 leaves it to the model. |
-| `options.maxRetries` | number | no | `2` | How many times a rate-limited or failed model request is sent again. A transcription is sent once. |
+| `options.maxRetries` | number | no | `2` | How many times a rate-limited or failed model request is sent again. A media request (an image, speech, a transcription) is sent once. |
 | `options.presencePenalty` | number | no | `0` |  |
 | `options.temperature` | number | no | `0.7` |  |
 | `options.timeout` | number | no | `60000` | How long one request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
@@ -1707,6 +1750,27 @@ Parameters:
 | `excludeTools` | string | no | — | Comma-separated server tool names the agent must not see, applied after Tools to expose. A name the server does not list is ignored. |
 | `requestTimeoutSeconds` | number | no | `30` | Time budget for listing the server's tools and for each tool call. It can only tighten the deployment's ceiling, never raise it. |
 
+## kilasflow.mcpTrigger
+
+Publishes the tools connected to it as an MCP server, for MCP clients to list and call.
+
+| | |
+| --- | --- |
+| Display name | MCP Server Trigger |
+| Category | Triggers (trigger) |
+| Versions | `1` |
+| Inputs | `tools` (ai_tool, Tools) |
+| Outputs | — |
+| Credentials | `httpBearerAuth`, `httpHeaderAuth` |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.mcpTrigger` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `path` | string | yes | — | A label for this endpoint. The public URL uses an opaque route minted on activation. |
+| `authentication` | options | yes | `none` | How MCP clients prove who they are. An authenticated endpoint needs a credential of the matching type attached before the workflow can be activated. Options: `none`, `bearerAuth`, `headerAuth`. |
+
 ## kilasflow.memoryBuffer
 
 Lets an AI Agent remember the last few messages of a conversation.
@@ -1888,7 +1952,7 @@ Passes items through unchanged. Useful as a join point or a label.
 
 ## kilasflow.openAi
 
-Calls OpenAI directly: message a model, have it read an image, or transcribe audio.
+Calls OpenAI directly: message a model, read or draw an image, transcribe, translate or speak audio.
 
 | | |
 | --- | --- |
@@ -1905,18 +1969,26 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | yes | `text` | Which kind of call to make. Options: `text`, `image`, `audio`. |
-| `operation` | options | no | — | What to do with the model. Left unset, the operation follows the resource. Options: `message`, `analyze`, `transcribe`. |
+| `operation` | options | no | — | What to do with the model. Generate draws with an image model such as gpt-image-1, or speaks with a voice model such as tts-1; transcribe and translate use whisper-1. Left unset, an image is analyzed and audio is transcribed. Options: `message`, `analyze`, `generate`, `transcribe`, `translate`. |
 | `modelId` | resourceLocator | yes | `{"__rl":true,"mode":"list","value":"gpt-4o-mini"}` | Choose from the provider's catalogue, or type a model name. Modes: `list`, `id`. |
 | `baseUrl` | string | no | `https://api.openai.com/v1` | Change this only to reach the provider through a gateway or a proxy. |
 | `messages` | fixedCollection | yes | — | The conversation sent to the model, in order. Each row's content supports expressions. |
 | `jsonOutput` | boolean | no | `false` | Ask the model for a JSON object. The parsed object is also written to the item's output field. |
-| `text` | string | yes | — | What to ask about the image. Supports expressions. |
+| `text` | string | yes | — | What to ask about the image, or the picture to draw. Supports expressions. |
 | `binaryInput` | string | no | `data` | The binary field of the incoming item holding the image, or the audio file. |
 | `language` | string | no | — | The spoken language of the audio, as an ISO-639-1 code such as en or nl. Leave it empty to auto-detect. |
+| `input` | string | yes | — | The text to speak. Supports expressions. |
+| `voice` | options | no | `alloy` | The voice the text is spoken in. Options: `alloy`, `ash`, `ballad`, `cedar`, `coral`, `echo`, `fable`, `marin`, `nova`, `onyx`, `sage`, `shimmer`, …. |
+| `audioFormat` | options | no | `mp3` | The encoding of the audio file. Options: `mp3`, `opus`, `aac`, `flac`, `wav`, `pcm`. |
+| `audioSpeed` | number | no | `1` | How fast the text is spoken, from 0.25 to 4. |
+| `imageCount` | number | no | `1` | How many pictures to draw. Each is its own item. |
+| `imageSize` | options | no | — | The picture's size. Left unset, the model picks. Options: `auto`, `1024x1024`, `1536x1024`, `1024x1536`. |
+| `imageQuality` | options | no | — | Higher quality takes longer and costs more. Left unset, the model picks. Options: `auto`, `low`, `medium`, `high`. |
+| `binaryOutput` | string | no | `data` | The binary field the produced file is written to. |
 | `options` | collection | no | — | An option you do not add is not sent, so the provider applies its own default. |
 | `options.frequencyPenalty` | number | no | `0` |  |
 | `options.maxTokens` | number | no | `-1` | How many tokens the completion may run to. -1 leaves it to the model. |
-| `options.maxRetries` | number | no | `2` | How many times a rate-limited or failed model request is sent again. A transcription is sent once. |
+| `options.maxRetries` | number | no | `2` | How many times a rate-limited or failed model request is sent again. A media request (an image, speech, a transcription) is sent once. |
 | `options.presencePenalty` | number | no | `0` |  |
 | `options.temperature` | number | no | `0.7` |  |
 | `options.timeout` | number | no | `60000` | How long one request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |

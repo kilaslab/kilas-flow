@@ -162,3 +162,61 @@ func TestAWriteRefusesAFilterOfEmptyGroups(t *testing.T) {
 		})
 	}
 }
+
+// Flatten is what the n8n export leans on: a filter whose groups join the
+// way their parent does is a flat filter written longhand, and one that
+// mixes and with or is not, whatever its shape.
+func TestFilterFlatten(t *testing.T) {
+	a := condition("status", CondEq, "open")
+	b := condition("tier", CondEq, "pro")
+	c := condition("seats", CondGt, 10.0)
+	cases := []struct {
+		name   string
+		filter *Filter
+		want   *Filter // nil when it must not flatten
+	}{
+		{"already flat", &Filter{Type: "and", Conditions: []FilterCondition{a, b}},
+			&Filter{Type: "and", Conditions: []FilterCondition{a, b}}},
+		{"same join folds", &Filter{Type: "and", Conditions: []FilterCondition{a},
+			Groups: []Filter{{Type: "all", Conditions: []FilterCondition{b, c}}}},
+			&Filter{Type: "and", Conditions: []FilterCondition{a, b, c}}},
+		{"a one-condition group folds whatever its join", &Filter{Type: "or", Conditions: []FilterCondition{a},
+			Groups: []Filter{{Type: "and", Conditions: []FilterCondition{b}}}},
+			&Filter{Type: "or", Conditions: []FilterCondition{a, b}}},
+		{"a lone group lends its join", &Filter{Type: "or",
+			Groups: []Filter{{Type: "and", Conditions: []FilterCondition{a, b}}}},
+			&Filter{Type: "and", Conditions: []FilterCondition{a, b}}},
+		{"deep same join folds", &Filter{Type: "or", Conditions: []FilterCondition{a},
+			Groups: []Filter{{Type: "or", Groups: []Filter{{Type: "any", Conditions: []FilterCondition{b, c}}}}}},
+			&Filter{Type: "or", Conditions: []FilterCondition{a, b, c}}},
+		{"and over or does not", openAndBigOrPro(), nil},
+		{"two groups of the other join do not", &Filter{Type: "or", Groups: []Filter{
+			{Type: "and", Conditions: []FilterCondition{a, b}},
+			{Type: "and", Conditions: []FilterCondition{b, c}},
+		}}, nil},
+		{"an empty group does not", &Filter{Type: "and", Conditions: []FilterCondition{a}, Groups: []Filter{{Type: "or"}}}, nil},
+		{"an unknown join does not", &Filter{Type: "xor", Conditions: []FilterCondition{a}}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := tc.filter.Flatten()
+			if tc.want == nil {
+				if ok {
+					t.Fatalf("flattened to %+v, want no flat equivalent", got)
+				}
+				return
+			}
+			if !ok {
+				t.Fatalf("did not flatten, want %+v", tc.want)
+			}
+			if got.Type != tc.want.Type || len(got.Groups) != 0 || len(got.Conditions) != len(tc.want.Conditions) {
+				t.Fatalf("flattened to %+v, want %+v", got, tc.want)
+			}
+			for i := range got.Conditions {
+				if got.Conditions[i] != tc.want.Conditions[i] {
+					t.Fatalf("condition %d = %+v, want %+v", i, got.Conditions[i], tc.want.Conditions[i])
+				}
+			}
+		})
+	}
+}

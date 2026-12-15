@@ -80,7 +80,13 @@ type Server struct {
 	// ReadHeaderTimeout bounds reading one request's headers.
 	// Env: KILASFLOW_SERVER_READ_HEADER_TIMEOUT. Default: 10s.
 	ReadHeaderTimeout time.Duration `koanf:"read_header_timeout"`
-	// ShutdownTimeout bounds graceful drain on SIGINT/SIGTERM.
+	// ShutdownTimeout bounds graceful drain on SIGINT/SIGTERM, counted from
+	// the signal. Workers stop claiming at once; runs already executing keep
+	// going until the window closes less a settle margin of min(2s, a quarter
+	// of it), and are then cancelled and written as cancelled with their
+	// lease released. 0 cancels in-flight runs at once without waiting for
+	// them to settle: one still unwritten when the process exits keeps its
+	// lease until it expires and is then reclaimed, as after a crash.
 	// Env: KILASFLOW_SERVER_SHUTDOWN_TIMEOUT. Default: 15s.
 	ShutdownTimeout time.Duration `koanf:"shutdown_timeout"`
 

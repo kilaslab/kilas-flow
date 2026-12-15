@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { SHORTCUT_REFERENCE, canvasShortcut, controlOwnsKey, editorShortcut, formatKeys, isMacPlatform, isTypingTarget } from './shortcuts';
+import { SHORTCUT_REFERENCE, ariaKeyShortcuts, canvasShortcut, controlOwnsKey, editorShortcut, formatKeys, isMacPlatform, isTypingTarget, withShortcut } from './shortcuts';
 
 const press = (key: string, modifiers: Partial<{ metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; code: string }> = {}) => ({
 	key,
@@ -239,5 +239,68 @@ describe('isMacPlatform', () => {
 		expect(isMacPlatform({ platform: 'Linux x86_64', userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' })).toBe(false);
 		expect(isMacPlatform({ platform: '', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)' })).toBe(true);
 		expect(isMacPlatform(undefined)).toBe(false);
+	});
+});
+
+describe('withShortcut', () => {
+	it('names the key the way the platform prints it', () => {
+		expect(withShortcut('Undo', 'undo', true)).toBe('Undo (⌘Z)');
+		expect(withShortcut('Undo', 'undo', false)).toBe('Undo (Ctrl+Z)');
+		expect(withShortcut('Redo', 'redo', true)).toBe('Redo (⌘⇧Z)');
+		expect(withShortcut('Redo', 'redo', false)).toBe('Redo (Ctrl+Shift+Z)');
+		expect(withShortcut('Execute', 'execute', true)).toBe('Execute (⌘↵)');
+		expect(withShortcut('Execute', 'execute', false)).toBe('Execute (Ctrl+Enter)');
+		expect(withShortcut('Tidy up', 'tidy', true)).toBe('Tidy up (⇧⌥T)');
+		expect(withShortcut('Tidy up', 'tidy', false)).toBe('Tidy up (Shift+Alt+T)');
+	});
+
+	it('gives each zoom button its own key, not the overlay row for both', () => {
+		expect(withShortcut('Zoom in', 'zoom-in', false)).toBe('Zoom in (+)');
+		expect(withShortcut('Zoom out', 'zoom-out', false)).toBe('Zoom out (-)');
+		expect(withShortcut('Fit view', 'fit-view', true)).toBe('Fit view (1)');
+		expect(withShortcut('Shortcuts', 'help', false)).toBe('Shortcuts (?)');
+	});
+
+	it('names only keys the canvas keymap really takes', () => {
+		// Each tooltip key, pressed on the canvas, asks for the same action.
+		const tooltipKeys: Record<string, ReturnType<typeof press>> = {
+			undo: press('z', { ctrlKey: true }),
+			redo: press('z', { ctrlKey: true, shiftKey: true }),
+			save: press('s', { ctrlKey: true }),
+			execute: press('Enter', { ctrlKey: true }),
+			tidy: press('T', { code: 'KeyT', altKey: true, shiftKey: true }),
+			'fit-view': press('1'),
+			'zoom-in': press('+'),
+			'zoom-out': press('-'),
+			help: press('?')
+		};
+		for (const [action, event] of Object.entries(tooltipKeys)) {
+			expect(canvasShortcut(event)).toBe(action);
+		}
+	});
+});
+
+describe('ariaKeyShortcuts', () => {
+	it('spells the modifiers out for the platform', () => {
+		expect(ariaKeyShortcuts('undo', true)).toBe('Meta+Z');
+		expect(ariaKeyShortcuts('undo', false)).toBe('Control+Z');
+		expect(ariaKeyShortcuts('redo', false)).toBe('Control+Shift+Z');
+		expect(ariaKeyShortcuts('save', true)).toBe('Meta+S');
+		expect(ariaKeyShortcuts('execute', false)).toBe('Control+Enter');
+		expect(ariaKeyShortcuts('tidy', false)).toBe('Shift+Alt+T');
+	});
+
+	it('writes zoom in as = since a bare + is the separator, and zoom out as -', () => {
+		expect(ariaKeyShortcuts('zoom-in', false)).toBe('=');
+		expect(canvasShortcut(press('='))).toBe('zoom-in');
+		expect(ariaKeyShortcuts('zoom-out', false)).toBe('-');
+	});
+
+	it('separates alternatives with a space', () => {
+		expect(ariaKeyShortcuts('add-step', false)).toBe('Tab N');
+	});
+
+	it('is undefined for an action with no key', () => {
+		expect(ariaKeyShortcuts('open' as never, false)).toBeUndefined();
 	});
 });

@@ -13,7 +13,7 @@
 	import type { PropertyScope } from '#lib/workflow-editor/document.js';
 	import { nodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
 	import { credentialGone, credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, probeCredentials, requiresCredential } from '#lib/workflow-editor/credentials.js';
-	import { savedNodeBinds, webhookAddress } from '#lib/workflow-editor/webhook-address.js';
+	import { API_ENDPOINT_NODE_TYPE, savedNodeBinds, webhookAddress } from '#lib/workflow-editor/webhook-address.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 
@@ -23,7 +23,11 @@
 	import type { ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import { STICKY_SWATCHES } from '#lib/workflow-editor/sticky.js';
 	import WebhookAddress from './webhook-address.svelte';
+	import UnsupportedSummary from './unsupported-summary.svelte';
+	import { UNSUPPORTED_TYPE } from '#lib/workflow-editor/catalog.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { currentLocale } from '#lib/i18n/locale.svelte.js';
+	import { credentialOptionLabels } from '#lib/workflow-editor/credential-labels.js';
 	import { panelTabClass, panelTabListClass } from '#lib/components/ui/tabs/panel-tab.js';
 
 	let {
@@ -45,7 +49,8 @@
 		onCredentialChange,
 		onCreateCredential,
 		onDisabledChange,
-		onNoteChange
+		onNoteChange,
+		onReplace
 	}: {
 		node: Node;
 		definition: Definition;
@@ -83,6 +88,8 @@
 		onDisabledChange?: (disabled: boolean) => void;
 		/** Writes the node's note and its "display in flow" flag; Settings offers both only when this is given. */
 		onNoteChange?: (patch: Partial<NodeNote>) => void;
+		/** Puts another node in an import placeholder's place; its panel offers this instead of its capsule. */
+		onReplace?: () => void;
 	} = $props();
 
 	// Display names for credential type ids. Loaded here rather than passed
@@ -148,6 +155,15 @@
 		onCreateCredential?.(typeID);
 	}
 
+	// The suffix that tells two same-name credentials apart by when they were
+	// added. Empty for a timestamp that does not parse, so that suffix is not
+	// used for the group.
+	function addedLabel(createdAt: string): string {
+		const date = new Date(createdAt);
+		if (Number.isNaN(date.getTime())) return '';
+		return m.properties_credential_added({ date: new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(date) });
+	}
+
 	/** Display name for a credential type id; falls back to the raw id. */
 	function credentialTypeName(typeID: string): string {
 		return (credentialTypeList.data ?? []).find((candidate) => candidate.id === typeID)?.displayName ?? typeID;
@@ -204,6 +220,9 @@
 			: null
 	);
 	const activeTab = $derived(tab === 'parameters' && (definition.parameters?.length ?? 0) === 0 ? 'settings' : tab);
+	// An import placeholder's parameters are the capsule an export gives back
+	// to n8n, shown as a summary rather than as fields to fill in.
+	const placeholder = $derived(activeTab === 'parameters' && definition.type === UNSUPPORTED_TYPE);
 	// Credentials the section is showing whose id the picker's list does not
 	// hold. Each is asked about by id rather than assumed gone: the list is
 	// confined in an embed session and can fail to load, so a missing row says
@@ -339,11 +358,14 @@
 	     read and copy, and a read-only viewer needs it as much as an editor. -->
 	<div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-2" role="tabpanel" id="node-tabpanel" aria-labelledby={`node-tab-${activeTab}`}>
 		{#if activeTab === 'parameters' && webhookView}
-			<WebhookAddress address={webhookView} onRetry={() => void webhooks.refetch()} />
+			<WebhookAddress address={webhookView} endpoint={node.type === API_ENDPOINT_NODE_TYPE} onRetry={() => void webhooks.refetch()} />
 		{/if}
 		<div class="space-y-3" inert={readOnly} class:opacity-70={readOnly}>
 			{#if activeTab === 'parameters' && applicableCredentialTypes.length > 0 && onCredentialChange}
-				<div class="grid gap-2 rounded-lg border border-border bg-background/40 p-2">
+				<!-- One column that may shrink below its content: a native select is as
+				     wide as its longest option, so a long credential name would
+				     otherwise push the block, and the panel, sideways. -->
+				<div class="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border border-border bg-background/40 p-2" data-credential-block>
 					<p class="text-[0.6875rem] font-medium uppercase tracking-wider text-muted-foreground">
 						{m.properties_credential()}{#if credentialRequired}<span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">{m.properties_credential_required()}</span>{/if}
 					</p>
@@ -356,7 +378,7 @@
 							id={`credential-auth-${node.id}`}
 							data-testid="credential-auth-type"
 							value={authType}
-							class="h-7 min-w-0 rounded-md border border-input bg-background px-1 text-xs"
+							class="h-7 w-full min-w-0 truncate rounded-md border border-input bg-background px-1 text-xs"
 							aria-describedby={`credential-auth-${node.id}-hint`}
 							onchange={(event) => chooseAuth(event.currentTarget.value)}
 						>
@@ -369,12 +391,14 @@
 					{/if}
 					{#each shownCredentialTypes as typeID (typeID)}
 						{@const matching = credentials.filter((candidate) => candidate.type === typeID)}
+						{@const labels = credentialOptionLabels(matching, addedLabel)}
 						<label class="text-[0.6875rem] font-medium" for={`credential-${typeID}`}>{credentialTypeName(typeID)}</label>
-						<div class="flex items-center gap-2">
+						<div class="flex min-w-0 items-center gap-2">
 							<select
 								id={`credential-${typeID}`}
 								value={selectedCredential(typeID)}
-								class="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-1 text-xs"
+								title={labels.get(selectedCredential(typeID))}
+								class="h-7 w-full min-w-0 flex-1 truncate rounded-md border border-input bg-background px-1 text-xs"
 								aria-invalid={credentialDeleted(typeID) ? 'true' : undefined}
 								aria-describedby={credentialDeleted(typeID) ? `credential-${typeID}-deleted` : undefined}
 								data-testid="credential-select"
@@ -382,7 +406,7 @@
 							>
 								<option value="">{m.properties_credential_none()}</option>
 								{#each matching as candidate (candidate.id)}
-									<option value={candidate.id}>{candidate.name}</option>
+									<option value={candidate.id}>{labels.get(candidate.id) ?? candidate.name}</option>
 								{/each}
 								{#if onCreateCredential}
 									<option value={NEW_CREDENTIAL} data-testid="credential-new-option">{m.properties_credential_new_option({ type: credentialTypeName(typeID) })}</option>
@@ -438,7 +462,9 @@
 					{/if}
 				</div>
 			{/if}
-			{#if visibleProperties.length === 0}
+			{#if placeholder}
+				<UnsupportedSummary {node} {readOnly} {onReplace} />
+			{:else if visibleProperties.length === 0}
 				{#if !showNodeState}
 					<p class="text-xs leading-5 text-muted-foreground">{activeTab === 'parameters' ? m.properties_no_parameters_to_configure() : m.properties_no_settings_to_configure()}</p>
 				{/if}

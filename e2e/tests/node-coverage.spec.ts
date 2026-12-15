@@ -122,6 +122,7 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.thinkTool@1',
 	'kilasflow.wikipediaTool@1',
 	'kilasflow.serpApiTool@1',
+	'kilasflow.codeTool@1',
 	'kilasflow.workflowTool@1',
 	'kilasflow.outputParser@1',
 	'kilasflow.mcpClientTool@1',
@@ -193,6 +194,10 @@ const EXCLUDED: Record<string, string> = {
 	// internal/api/events_test.go.
 	'kilasflow.hostEvent@1':
 		'needs a host to publish the event; covered in internal/hostevents and internal/api/events_test.go',
+	// The MCP Server Trigger starts only from an MCP client's request to its
+	// webhook route, which no run the suite starts can stand in for.
+	'kilasflow.mcpTrigger@1':
+		'starts only from an MCP client request; covered in internal/webhook/mcp_test.go and nodes/mcp_trigger_run_test.go',
 };
 
 interface CatalogueEntry {
@@ -1172,6 +1177,11 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 	expect(serpApiToolAttempt.status).toBe(422);
 	expect(errorText(serpApiToolAttempt.body)).toContain('requires a serpApi credential');
 	expect(errorText(serpApiToolAttempt.body)).toContain('toolDescription is required');
+
+	const codeToolId = await createWorkflow(server.baseURL, 'Coverage Code Tool Bare', [manual(), node('tool', 'Tool', 'kilasflow.codeTool', 1, {})], []);
+	const codeToolAttempt = await startRun(server.baseURL, codeToolId);
+	expect(codeToolAttempt.status).toBe(422);
+	expect(errorText(codeToolAttempt.body)).toContain('toolDescription is required');
 
 	const wfToolId = await createWorkflow(server.baseURL, 'Coverage Workflow Tool Bare', [manual(), node('tool', 'Tool', 'kilasflow.workflowTool', 1, {})], []);
 	const wfToolAttempt = await startRun(server.baseURL, wfToolId);

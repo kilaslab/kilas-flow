@@ -8,6 +8,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -137,7 +138,7 @@ func (handler *Handler) allowCaller(w http.ResponseWriter, r *http.Request, bind
 	if limit <= 0 {
 		return true
 	}
-	caller := "ip:" + peerAddress(r)
+	caller := "ip:" + callerNetwork(peerAddress(r))
 	if hasKey {
 		caller = "key:" + verified.key.Prefix
 	}
@@ -149,6 +150,24 @@ func (handler *Handler) allowCaller(w http.ResponseWriter, r *http.Request, bind
 		float64(limit), float64(limit)/time.Minute.Seconds(), now)
 	return handler.answerLimit(w, binding, allowed, retryAfter, err,
 		"This endpoint allows "+strconv.Itoa(limit)+" requests a minute from each caller; retry after the named delay.")
+}
+
+// callerNetwork is the address a per-caller limit counts by. An IPv4 address
+// counts alone. An IPv6 address counts by its /64: one subscriber is usually
+// handed a whole /64, so counting each address apart would give one caller
+// 2^64 allowances, and as many tracked buckets as it cares to fill. An IPv4
+// address written as IPv6 (::ffff:a.b.c.d) counts as the IPv4 address it is.
+// Anything that does not parse is counted as written.
+func callerNetwork(peer string) string {
+	address, err := netip.ParseAddr(peer)
+	if err != nil {
+		return peer
+	}
+	address = address.WithZone("").Unmap()
+	if address.Is4() {
+		return address.String()
+	}
+	return netip.PrefixFrom(address, 64).Masked().String()
 }
 
 // answerLimit writes the refusal for a limit that said no, in the shape the

@@ -90,12 +90,11 @@ func (e *PreconditionError) Error() string {
 // Unwrap lets errors.Is see the sentinel through the detail.
 func (e *PreconditionError) Unwrap() error { return ErrPreconditionConflict }
 
-// Increment adds delta to a number column on every row matching the filter,
-// in one statement. NULL counts as zero, so incrementing an empty cell
-// starts the counter at delta. A non-number column is refused by the same
-// binding check every other value goes through — canonicalValues coerces the
-// delta against the catalogue first, so a string, boolean or date column
-// never reaches SQL — and that refusal is the single documented path. The
+// Increment adds delta to a number or integer column on every row matching
+// the filter, in one statement. NULL counts as zero, so incrementing an empty
+// cell starts the counter at delta. Any other column is refused by name
+// before SQL, and the delta is then coerced against the catalogue like every
+// other value, so an integer counter refuses a fractional delta. The
 // statement is atomic per row on both drivers: ten concurrent increments land
 // ten times, which the concurrent test pins. RETURNING makes the result each
 // statement's own post-image, so a racing writer's later value can never come
@@ -105,6 +104,15 @@ func (e *Engine) Increment(ctx context.Context, tenantID, dsID string, filter *F
 	_, cols, table, err := e.gatedLookup(ctx, tenantID, dsID)
 	if err != nil {
 		return nil, err
+	}
+	for _, col := range cols {
+		// A counter is a number or an integer column. Every other type is
+		// refused by name here rather than left to the delta's coercion: a
+		// float delta also binds to a decimal (inexactly, on SQLite) and to a
+		// reference (as a row id), and neither is a counter.
+		if strings.EqualFold(col.Name, column) && col.Type != ColumnNumber && col.Type != ColumnInteger {
+			return nil, fmt.Errorf("datastore: column %q is a %s column; increment adds to a number or integer column", col.Name, col.Type)
+		}
 	}
 	bound, err := canonicalValues(cols, map[string]any{column: delta})
 	if err != nil {
@@ -161,7 +169,13 @@ func (e *Engine) UpdateWithPrecondition(ctx context.Context, tenantID, dsID stri
 	if err != nil {
 		return nil, err
 	}
+	if err := checkRequired(cols, bound, false); err != nil {
+		return nil, err
+	}
 	if err := checkValueSizes(bound, e.limits.MaxValueBytes); err != nil {
+		return nil, err
+	}
+	if err := e.checkRowReferences(ctx, tenantID, dsID, cols, bound); err != nil {
 		return nil, err
 	}
 	dialect := e.dialect()
@@ -192,7 +206,7 @@ func (e *Engine) UpdateWithPrecondition(ctx context.Context, tenantID, dsID stri
 	e.emit(statement)
 	res := e.db.WithContext(ctx).Exec(statement, append(args, approvedID, stamp)...)
 	if res.Error != nil {
-		return nil, e.uniqueViolation(fmt.Errorf("datastore: preconditioned update: %w", res.Error), dsID, table, cols)
+		return nil, e.writeViolation(fmt.Errorf("datastore: preconditioned update: %w", res.Error), dsID, table, cols)
 	}
 	switch {
 	case res.RowsAffected == 1:
@@ -248,7 +262,7 @@ func (e *Engine) DeleteWithPrecondition(ctx context.Context, tenantID, dsID stri
 	e.emit(statement)
 	res := e.db.WithContext(ctx).Exec(statement, approvedID, stamp)
 	if res.Error != nil {
-		return nil, fmt.Errorf("datastore: preconditioned delete: %w", res.Error)
+		return nil, e.deleteViolation(ctx, fmt.Errorf("datastore: preconditioned delete: %w", res.Error), tenantID, dsID)
 	}
 	switch {
 	case res.RowsAffected == 1:

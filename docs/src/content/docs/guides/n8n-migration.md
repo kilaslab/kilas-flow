@@ -53,8 +53,16 @@ curl -s -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 | `n8n-nodes-base.telegramTrigger` | `kilasflow.telegramTrigger` |
 | `n8n-nodes-base.slackTrigger` | `kilasflow.slackTrigger` |
 | `n8n-nodes-base.whatsAppTrigger` | `kilasflow.whatsAppTrigger` |
+| `@n8n/n8n-nodes-langchain.mcpTrigger` | `kilasflow.mcpTrigger` |
 | `@devlikeapro/n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
+
+An MCP Server Trigger keeps its path, its authentication (none, bearer or
+header) and its attached tools, and exports back at n8n version 2. Its credential
+is re-bound like any other. Before version 2 n8n's trigger served the legacy SSE
+transport at `<path>/sse`; this server speaks Streamable HTTP only, at the
+trigger's own URL, and an import from those versions says so. See
+[MCP Server Trigger](/concepts/webhooks/#mcp-server-trigger).
 
 The legacy Cron and Interval triggers map onto Schedule Trigger, which is what
 n8n replaced them with. A Cron node's trigger times translate one mode to one
@@ -430,6 +438,7 @@ with an If node.
 | `@n8n/n8n-nodes-langchain.textSplitterTokenSplitter` | `kilasflow.tokenTextSplitter` (tokens estimated) |
 | `@n8n/n8n-nodes-langchain.embeddingsGoogleGemini` | `kilasflow.embeddings` (import only) |
 | `@n8n/n8n-nodes-langchain.toolVectorStore` | `kilasflow.vectorStoreTool` |
+| `@n8n/n8n-nodes-langchain.toolCode` | `kilasflow.codeTool` |
 
 An AI cluster's typed edges — `ai_languageModel`, `ai_memory`, `ai_tool`,
 `ai_embedding`, `ai_document`, `ai_vectorStore` — need no translation. n8n keys a
@@ -558,6 +567,15 @@ does not offer the clear operation to a model: a `googleSheetsTool` that clears,
 or maps its columns automatically, is a **blocking** diagnostic.
 A tool whose base node is mapped but that has no tool form here yet (Google
 Drive's, for one) imports as a placeholder that says so.
+
+**A Code Tool imports with its code as written.** Its name, description,
+JavaScript and input-schema fields are copied, and the code runs on the same
+runtime as a Code (JavaScript) node, as described in
+[the Code Tool](/guides/code-javascript/#the-code-tool). n8n leaves the default
+body out of an export, so a Code Tool without `jsCode` imports with n8n's
+default body. JavaScript the runtime refuses, an input schema that is not an
+object, and a Python Code Tool are **blocking** diagnostics; the Python is kept
+on the node, so it exports back as it came, but it does not run.
 
 **The PostgreSQL tool never runs SQL the model wrote.** n8n splices an
 expression in the query into the statement text, so a `postgresTool` whose
