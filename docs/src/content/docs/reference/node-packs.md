@@ -231,7 +231,9 @@ URL. Prefer `builtin:<name>` glyphs, which ship no bytes at all.
 ## Module packs
 
 A module pack is a wasip1 module the repository did not write, plus the
-manifest that says what it may do. It is the only pack kind that runs code, so
+manifest that says what it may do. The tutorial that builds one, from
+`sdk.MainCall` to installation and tests, is
+[Build a WASM module pack](/guides/wasm-module-pack/). It is the only pack kind that runs code, so
 every rule below is enforced twice: once by `nodepackgen validate` while the
 author is writing it, and once by the loader at boot. A manifest the tool
 accepts is one the server accepts.
