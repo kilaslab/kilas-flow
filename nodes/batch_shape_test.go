@@ -60,6 +60,7 @@ var perItemNodes = map[string]bool{
 	nodes.FacebookGraphAPINodeType: true,
 	nodes.OpenWeatherMapNodeType:   true,
 	nodes.GoogleCalendarNodeType:   true, nodes.GoogleDocsNodeType: true,
+	nodes.YouTubeNodeType: true,
 }
 
 // Every native node the runner could split into one-item calls is classified,

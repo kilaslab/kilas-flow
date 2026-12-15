@@ -242,6 +242,7 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	'kilasflow.slackTrigger@1': 'accepts only a Slack-signed request; covered in internal/webhook/chatops_trigger_test.go',
 	'kilasflow.whatsAppTrigger@1': 'accepts only a Meta-signed delivery; covered in internal/webhook/chatops_trigger_test.go',
 	'kilasflow.wordpress@1': 'calls the REST API of a WordPress site; unit-covered against a stand-in in nodes/wordpress_test.go',
+	'kilasflow.youTube@1': 'calls the YouTube Data API on googleapis.com only; unit-covered against a fake in nodes/youtube_test.go',
 	'kilasflow.github@1':
 		'calls the GitHub REST API; unit-covered against a stand-in in nodes/github_test.go and nodes/github_run_test.go',
 	'kilasflow.facebookGraphApi@1':

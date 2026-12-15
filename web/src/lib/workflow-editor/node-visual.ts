@@ -80,6 +80,7 @@ import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import Sigma from '@lucide/svelte/icons/sigma';
 import Signpost from '@lucide/svelte/icons/signpost';
 import Sparkles from '@lucide/svelte/icons/sparkles';
+import SquarePlay from '@lucide/svelte/icons/square-play';
 import Split from '@lucide/svelte/icons/split';
 import SquareTerminal from '@lucide/svelte/icons/square-terminal';
 import StickyNote from '@lucide/svelte/icons/sticky-note';
@@ -290,6 +291,7 @@ const GLYPHS: Record<string, Component> = {
 	sigma: Sigma,
 	signpost: Signpost,
 	sparkles: Sparkles,
+	'square-play': SquarePlay,
 	'square-terminal': SquareTerminal,
 	'sticky-note': StickyNote,
 	table: Table,

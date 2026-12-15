@@ -566,7 +566,8 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	// The Supabase Vector Store's project and key, under n8n's ID and fields.
 	want["supabaseApi"] = []string{"host", "serviceRole"}
 	// The Google Calendar and Google Docs types (FEAT-2m24nh), under n8n's IDs.
-	for _, id := range []string{"googleCalendarOAuth2Api", "googleDocsOAuth2Api"} {
+	// YouTube's is n8n's ID too (youTubeOAuth2Api), on the same Google fields.
+	for _, id := range []string{"googleCalendarOAuth2Api", "googleDocsOAuth2Api", "youTubeOAuth2Api"} {
 		want[id] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"}
 	}
 	// The native model providers (FEAT-ppnetz), under n8n's IDs and fields.

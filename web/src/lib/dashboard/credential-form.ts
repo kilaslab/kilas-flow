@@ -188,7 +188,9 @@ const GOOGLE_OAUTH_TYPES = new Set([
 	'googleSheetsOAuth2Api',
 	'googleSheetsTriggerOAuth2Api',
 	'googleCalendarOAuth2Api',
-	'googleDocsOAuth2Api'
+	'googleDocsOAuth2Api',
+	'googleAnalyticsOAuth2Api',
+	'youTubeOAuth2Api'
 ]);
 
 /** n8n's generic OAuth2 credential, whose endpoints are its own fields. */
