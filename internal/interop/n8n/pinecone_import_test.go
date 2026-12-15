@@ -124,10 +124,14 @@ func TestPineconeStoresImportInEveryModeAndCompile(t *testing.T) {
 }
 
 func pineconeStoreFixture(parameters string) string {
+	return pineconeStoreFixtureAt("1", parameters)
+}
+
+func pineconeStoreFixtureAt(version, parameters string) string {
 	return `{
   "name": "Pinecone options",
   "nodes": [
-    {"id": "s", "name": "Store", "type": "@n8n/n8n-nodes-langchain.vectorStorePinecone", "typeVersion": 1, "position": [0, 0],
+    {"id": "s", "name": "Store", "type": "@n8n/n8n-nodes-langchain.vectorStorePinecone", "typeVersion": ` + version + `, "position": [0, 0],
      "parameters": ` + parameters + `,
      "credentials": {"pineconeApi": {"id": "pc", "name": "Pinecone"}}}
   ],
@@ -187,11 +191,15 @@ func TestPineconeOptionsWithNoCounterpartAreNamed(t *testing.T) {
 			t.Errorf("%s severity = %s, want dropped", field, issue.Severity)
 		}
 	}
-	if len(issues) != 2 {
-		t.Errorf("issues = %+v, want exactly the reranker and the text field", issues)
+	if len(issues) != 3 {
+		t.Errorf("issues = %+v, want exactly the reranker, the text field and the JSON filter", issues)
 	}
-	// Both filter spellings meet in one Pinecone filter.
-	wantFilter := map[string]any{"team": "hr", "year": map[string]any{"$gte": float64(2024)}}
+	// n8n filters by the rows when there are any, so the JSON filter beside
+	// them did nothing there and is named as dropped.
+	if issue, found := pineconeIssueOn(issues, "options.searchFilterJson"); !found || issue.Severity != n8n.SeverityDropped {
+		t.Errorf("the JSON filter ignored beside rows is not named as dropped: %+v", issues)
+	}
+	wantFilter := map[string]any{"team": "hr"}
 	if !reflect.DeepEqual(store.Parameters["metadataFilter"], wantFilter) {
 		t.Errorf("metadataFilter = %#v, want %#v", store.Parameters["metadataFilter"], wantFilter)
 	}
@@ -327,7 +335,7 @@ func TestPineconeStoresGoBackToN8NAndImportTheSame(t *testing.T) {
 		"query": "leave", "topK": float64(5), "metadataFilter": map[string]any{"team": "hr"},
 	}
 	exported, issues := exportPinecone(t, original)
-	if exported.Type != "@n8n/n8n-nodes-langchain.vectorStorePinecone" || exported.TypeVersion != 1 {
+	if exported.Type != "@n8n/n8n-nodes-langchain.vectorStorePinecone" || exported.TypeVersion != 1.3 {
 		t.Errorf("exported as %s v%v", exported.Type, exported.TypeVersion)
 	}
 	if exported.Parameters["mode"] != "load" || exported.Parameters["prompt"] != "leave" {
@@ -361,5 +369,172 @@ func TestPineconeStoresGoBackToN8NAndImportTheSame(t *testing.T) {
 	options, _ := exported.Parameters["options"].(map[string]any)
 	if options["pineconeNamespace"] != "faq" || options["clearNamespace"] != true {
 		t.Errorf("options = %#v, want the namespace and the clear", options)
+	}
+}
+
+// importedPineconeAt imports one store at an n8n typeVersion and returns its
+// issues other than the credential and the topology.
+func importedPineconeAt(t *testing.T, version, parameters string) (workflow.Node, []n8n.Unsupported) {
+	t.Helper()
+	result := importFixture(t, pineconeStoreFixtureAt(version, parameters))
+	store := nodeByName(result.Document, "Store")
+	var issues []n8n.Unsupported
+	for _, issue := range result.Unsupported {
+		if issue.NodeName == "Store" && issue.Field != "credentials" && issue.Field != "topology" {
+			issues = append(issues, issue)
+		}
+	}
+	return store, issues
+}
+
+func TestPineconeImportsEveryPublishedVersion(t *testing.T) {
+	t.Parallel()
+
+	tool := `{"mode": "retrieve-as-tool", "toolName": "handbook", "toolDescription": "Answers questions about the handbook",
+		"pineconeIndex": {"__rl": true, "mode": "id", "value": "kb"}}`
+	for _, version := range []string{"1", "1.1", "1.2", "1.3"} {
+		store, issues := importedPineconeAt(t, version, tool)
+		if store.Type != nodes.VectorStorePineconeNodeType {
+			t.Errorf("v%s imported as %q", version, store.Type)
+			continue
+		}
+		if len(issues) != 0 {
+			t.Errorf("v%s issues = %+v, want none", version, issues)
+		}
+		if err := validatePinecone(t, store); err != nil {
+			t.Errorf("v%s: Validate() = %v", version, err)
+		}
+		// Up to 1.2 the tool is named by its toolName parameter; from 1.3 n8n
+		// ignores the parameter and calls the tool by the node's own name, so
+		// the store imports with none and the node here does the same.
+		name, named := store.Parameters["toolName"]
+		if version == "1.3" {
+			if named {
+				t.Errorf("v1.3 carried toolName %#v, which n8n does not read there", name)
+			}
+		} else if name != "handbook" {
+			t.Errorf("v%s toolName = %#v, want handbook", version, name)
+		}
+	}
+}
+
+func TestPineconeToolGoesBackToN8NAtTheVersionItCameFrom(t *testing.T) {
+	t.Parallel()
+
+	exportAt := func(version workflow.TypeVersion, name string, parameters map[string]any) (n8n.Node, []n8n.Lossy) {
+		t.Helper()
+		exported, err := n8n.Export(workflow.Document{
+			SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_pinecone_tool", Name: "Pinecone tool",
+			Nodes: []workflow.Node{{
+				ID: "s", Name: name, Type: nodes.VectorStorePineconeNodeType, TypeVersion: version,
+				Parameters: parameters, Credentials: map[string]string{"pineconeApi": "pc"},
+			}},
+			Settings: map[string]any{},
+		}, registry(t))
+		if err != nil {
+			t.Fatalf("Export() error = %v", err)
+		}
+		var issues []n8n.Lossy
+		for _, issue := range exported.Lossy {
+			if issue.NodeName == name && issue.Field != "credentials" {
+				issues = append(issues, issue)
+			}
+		}
+		return exported.Document.Nodes[0], issues
+	}
+	tool := func(toolName string) map[string]any {
+		parameters := map[string]any{
+			"mode": nodes.VectorModeRetrieveAsTool, "pineconeIndex": "kb", "topK": float64(4),
+			"toolDescription": "Answers questions about the handbook",
+		}
+		if toolName != "" {
+			parameters["toolName"] = toolName
+		}
+		return parameters
+	}
+
+	// A tool authored here goes out at 1.3, where n8n names it by the node.
+	// A node named for the tool goes and comes back the same.
+	exported, issues := exportAt(workflow.V(1), "handbook", tool(""))
+	if exported.TypeVersion != 1.3 {
+		t.Fatalf("exported at %v, want 1.3", exported.TypeVersion)
+	}
+	if _, written := exported.Parameters["toolName"]; written {
+		t.Errorf("toolName written at 1.3, where n8n has no such parameter: %#v", exported.Parameters)
+	}
+	if len(issues) != 0 {
+		t.Errorf("issues = %+v, want none", issues)
+	}
+	raw, err := json.Marshal(exported.Parameters)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, reimportIssues := importedPineconeAt(t, "1.3", string(raw))
+	if !reflect.DeepEqual(back.Parameters, tool("")) {
+		t.Errorf("round trip at 1.3 = %#v\nwant %#v", back.Parameters, tool(""))
+	}
+	if len(reimportIssues) != 0 {
+		t.Errorf("re-import issues = %+v", reimportIssues)
+	}
+
+	// A toolName that differs from the node's name cannot be said at 1.3.
+	_, issues = exportAt(workflow.V(1), "Pinecone Store", tool("handbook"))
+	if len(issues) != 1 || issues[0].Field != "toolName" {
+		t.Errorf("issues = %+v, want the unexpressible toolName named", issues)
+	}
+
+	version12, err := workflow.ParseTypeVersion("1.2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A tool imported at 1.2 goes back at 1.2 with its toolName.
+	exported, issues = exportAt(version12, "Pinecone Store", tool("handbook"))
+	if exported.TypeVersion != 1.2 || exported.Parameters["toolName"] != "handbook" || len(issues) != 0 {
+		t.Errorf("v1.2 export = v%v %#v, issues %+v; want 1.2 with toolName handbook", exported.TypeVersion, exported.Parameters, issues)
+	}
+	raw, err = json.Marshal(exported.Parameters)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, _ = importedPineconeAt(t, "1.2", string(raw))
+	if !reflect.DeepEqual(back.Parameters, tool("handbook")) {
+		t.Errorf("round trip at 1.2 = %#v\nwant %#v", back.Parameters, tool("handbook"))
+	}
+
+	// At 1.2 n8n requires a toolName, so one left empty is the node's name.
+	exported, _ = exportAt(version12, "Pinecone Store", tool(""))
+	if exported.Parameters["toolName"] != nodes.NormalizeToolName("Pinecone Store") {
+		t.Errorf("v1.2 toolName = %#v, want the node's name", exported.Parameters["toolName"])
+	}
+}
+
+func TestPineconeFilterFollowsN8NPrecedence(t *testing.T) {
+	t.Parallel()
+
+	// Rows beside an expression JSON filter: n8n filters by the rows, so the
+	// expression does not replace them and is named as dropped.
+	store, issues := importedPinecone(t, `{"mode": "load", "pineconeIndex": "kb",
+		"options": {"searchFilterJson": "={{ $json.filter }}", "metadata": {"metadataValues": [{"name": "team", "value": "hr"}]}}}`)
+	if !reflect.DeepEqual(store.Parameters["metadataFilter"], map[string]any{"team": "hr"}) {
+		t.Errorf("metadataFilter = %#v, want the rows", store.Parameters["metadataFilter"])
+	}
+	if issue, found := pineconeIssueOn(issues, "options.searchFilterJson"); !found || issue.Severity != n8n.SeverityDropped {
+		t.Errorf("the ignored expression filter is not named as dropped: %+v", issues)
+	}
+
+	// With no rows the JSON filter is the filter, expression or object.
+	store, issues = importedPinecone(t, `{"mode": "load", "pineconeIndex": "kb", "options": {"searchFilterJson": "={{ $json.filter }}", "metadata": {"metadataValues": []}}}`)
+	if !reflect.DeepEqual(store.Parameters["metadataFilter"], map[string]any{"mode": "expression", "value": "{{ $json.filter }}"}) {
+		t.Errorf("metadataFilter = %#v, want the expression", store.Parameters["metadataFilter"])
+	}
+	if len(issues) != 0 {
+		t.Errorf("issues = %+v, want none", issues)
+	}
+	store, issues = importedPinecone(t, `{"mode": "load", "pineconeIndex": "kb", "options": {"searchFilterJson": "{\"year\": {\"$gte\": 2024}}"}}`)
+	if !reflect.DeepEqual(store.Parameters["metadataFilter"], map[string]any{"year": map[string]any{"$gte": float64(2024)}}) {
+		t.Errorf("metadataFilter = %#v, want the JSON object", store.Parameters["metadataFilter"])
+	}
+	if len(issues) != 0 {
+		t.Errorf("issues = %+v, want none", issues)
 	}
 }

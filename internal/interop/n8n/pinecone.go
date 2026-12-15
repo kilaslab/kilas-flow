@@ -16,10 +16,41 @@ import (
 const VectorStorePineconeNodeType = "kilasflow.vectorStorePinecone"
 
 // pineconeCarried are the n8n Pinecone store parameters that have a
-// parameter of the same meaning here, by the name they take.
+// parameter of the same meaning here, by the name they take. toolName is
+// handled on its own: it exists only up to version 1.2.
 var pineconeCarried = map[string]string{
 	"prompt": "query", "topK": "topK", "includeDocumentMetadata": "includeDocumentMetadata",
-	"toolName": "toolName", "toolDescription": "toolDescription",
+	"toolDescription": "toolDescription",
+}
+
+// pineconePublishedVersions are the typeVersions n8n's Pinecone store
+// publishes; every vector store built by n8n's shared factory has the same
+// four.
+var pineconePublishedVersions = []float64{1, 1.1, 1.2, 1.3}
+
+// pineconeExportVersion is the version written on export: the newest.
+const pineconeExportVersion = 1.3
+
+// pineconeToolNameUpTo is the last version whose retrieve-as-tool mode names
+// its tool with a toolName parameter. From 1.3 the parameter is gone and the
+// tool is called by the node's own name.
+const pineconeToolNameUpTo = 1.2
+
+// pineconeWrittenVersion is the version the exporter writes this node at,
+// worked out as pinnedVersion does: a node imported at a version n8n
+// publishes, other than the one this server registers, keeps it; anything
+// else goes out at the newest. vectorStorePineconeToN8N needs it to know
+// whether toolName is still a parameter there.
+func pineconeWrittenVersion(node workflow.Node) float64 {
+	if node.TypeVersion.IsZero() || node.TypeVersion == workflow.V(1) {
+		return pineconeExportVersion
+	}
+	for _, published := range pineconePublishedVersions {
+		if published == node.TypeVersion.Float() {
+			return published
+		}
+	}
+	return pineconeExportVersion
 }
 
 // pineconeCarriedOptions are the options lifted out of n8n's `options`
@@ -47,9 +78,16 @@ func refusePineconeUpdateMode(node Node) string {
 // mode as insert. load is Get Many and its prompt is the query. The index is
 // a resource locator in n8n and a plain name (or expression) here. Of the
 // options, the namespace, clearNamespace and the embedding batch size become
-// parameters, and the metadata filter, in either of n8n's two spellings,
-// becomes one Pinecone filter object. Everything else is named, never
-// dropped quietly.
+// parameters, and the metadata filter becomes one Pinecone filter object.
+// n8n reads the filter rows (`options.metadata`) when there is at least one,
+// and `options.searchFilterJson` only when there is none, so a JSON filter
+// set beside rows did nothing there and is reported as dropped here.
+// Everything else is named, never dropped quietly.
+//
+// The tool name of retrieve-as-tool is the toolName parameter up to version
+// 1.2 and the node's own name from 1.3, where n8n no longer reads the
+// parameter. A node at 1.3 is imported with no toolName, which the node here
+// reads as its own name, as n8n does.
 func vectorStorePineconeToKilas(node Node) (map[string]any, []Unsupported) {
 	parameters := map[string]any{}
 	var issues []Unsupported
@@ -80,6 +118,10 @@ func vectorStorePineconeToKilas(node Node) (map[string]any, []Unsupported) {
 			continue
 		}
 		switch {
+		case name == "toolName" && node.TypeVersion <= pineconeToolNameUpTo:
+			parameters["toolName"] = fromN8NValue(value)
+		case name == "toolName":
+			// Left behind by an upgrade from 1.2; n8n does not read it at 1.3.
 		case name == "mode" || name == "pineconeIndex" || name == "options":
 		case name == "useReranker" && value == false:
 		case name == "useReranker":
@@ -100,6 +142,9 @@ func vectorStorePineconeToKilas(node Node) (map[string]any, []Unsupported) {
 	options, _ := node.Parameters["options"].(map[string]any)
 	filter := map[string]any{}
 	filtered := false
+	metadataCollection, _ := options["metadata"].(map[string]any)
+	metadataRows, _ := metadataCollection["metadataValues"].([]any)
+	rowsWin := len(metadataRows) > 0
 	for _, name := range sortedKeys(options) {
 		value := options[name]
 		if target, carried := pineconeCarriedOptions[name]; carried {
@@ -128,6 +173,17 @@ func vectorStorePineconeToKilas(node Node) (map[string]any, []Unsupported) {
 				filtered = true
 			}
 		case "searchFilterJson":
+			if value == nil || value == "" {
+				continue
+			}
+			if rowsWin {
+				issues = append(issues, Unsupported{
+					Severity: SeverityDropped, Field: "options.searchFilterJson",
+					Reason: "the store has metadata filter rows as well as a JSON search filter; n8n filters by the rows and ignores the JSON filter, " +
+						"so only the rows were carried. Move any condition the JSON filter held into the node's Metadata filter",
+				})
+				continue
+			}
 			if expressionText(value) {
 				parameters["metadataFilter"] = fromN8NValue(value)
 				continue
@@ -212,10 +268,14 @@ func jsonObjectOf(value any) (map[string]any, bool) {
 	return nil, false
 }
 
-// vectorStorePineconeToN8N writes the store back in n8n's shape at version 1:
-// Get Many is load with its query as the prompt, the index a resource
-// locator by id, and the namespace, clearNamespace and the batch size back
-// under `options`. A filter goes back as n8n's rows of name and value, which
+// vectorStorePineconeToN8N writes the store back in n8n's shape, at the
+// version pineconeWrittenVersion gives (1.3 unless it came from n8n at 1.1
+// or 1.2): Get Many is load with its query as the prompt, the index a
+// resource locator by id, and the namespace, clearNamespace and the batch
+// size back under `options`. In retrieve-as-tool the tool's name is the
+// toolName parameter up to 1.2, written from the node's name when none is
+// set, as n8n requires one; at 1.3 n8n calls the tool by the node's name, so
+// a different toolName is named as not carried. A filter goes back as n8n's rows of name and value, which
 // say "this key equals this value"; a filter that says more (an operator, a
 // list, an expression) has no such rows and is named as not written.
 func vectorStorePineconeToN8N(node workflow.Node) (map[string]any, []Lossy) {
@@ -235,6 +295,17 @@ func vectorStorePineconeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	for n8nKey, kilasKey := range pineconeCarried {
 		if value, present := node.Parameters[kilasKey]; present && value != nil && value != "" {
 			parameters[n8nKey] = toN8NValue(value)
+		}
+	}
+	if mode == nodes.VectorModeRetrieveAsTool {
+		if pineconeWrittenVersion(node) <= pineconeToolNameUpTo {
+			name := node.Parameters["toolName"]
+			if name == nil || name == "" {
+				name = nodes.NormalizeToolName(node.Name)
+			}
+			parameters["toolName"] = toN8NValue(name)
+		} else {
+			issues = append(issues, toolNameLossy(node)...)
 		}
 	}
 	options := map[string]any{}

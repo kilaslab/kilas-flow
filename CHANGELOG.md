@@ -34,9 +34,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   index and is refused unless it is an `https` host under `pinecone.io`.
   Namespaces, clearing a namespace before an insert, and a metadata filter on
   search are supported; upserts go at most 100 vectors and under 2 MB a request,
-  and a search returns at most 100 matches. n8n's Pinecone Vector Store imports
-  from version 1 in its insert, load, retrieve and retrieve-as-tool modes; update
-  mode, the reranker and options with no counterpart are reported by name.
+  and a search returns at most 100 matches; a record whose metadata is over
+  Pinecone's 40 KB fails the insert before a namespace is cleared. n8n's
+  Pinecone Vector Store imports at versions 1 to 1.3 in its insert, load,
+  retrieve and retrieve-as-tool modes and exports at 1.3 (the tool named by the
+  node from 1.3, by `toolName` before); the metadata filter follows n8n's
+  precedence, rows over JSON; update mode, the reranker and options with no
+  counterpart are reported by name. Get Many items carry a top-level `id`
+  that n8n's do not.
 
 - **Google Sheets signs in with a service account.** The Google Sheets node
   and trigger have a second Authentication choice, Service Account, backed by

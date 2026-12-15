@@ -729,7 +729,7 @@ var mappings = []mapping{
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.vectorStorePinecone", kilasType: VectorStorePineconeNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1, publishedVersions: []float64{1}, toKilas: vectorStorePineconeToKilas, toN8N: vectorStorePineconeToN8N,
+		exportTypeVersion: pineconeExportVersion, publishedVersions: pineconePublishedVersions, toKilas: vectorStorePineconeToKilas, toN8N: vectorStorePineconeToN8N,
 		refuseKilas: refusePineconeUpdateMode,
 	},
 	{
