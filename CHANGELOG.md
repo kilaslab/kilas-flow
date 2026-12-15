@@ -382,6 +382,23 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- `kilasflow mcp serve --http` no longer lends the server's filesystem to
+  whoever holds the bearer token. A tool argument that names a path on the
+  server's machine — `file`, `dir`, `out`, `out_dir`, `body_file`,
+  `input_file`, an `@<file>` value of `body`, `input` or `parameters`, a pack
+  to validate, a skills target — is refused over HTTP with a message saying
+  how to send the content inline instead, and is left out of the tool list;
+  `pack_validate`, `skills_install` and `skills_check`, which have no other
+  use, are not listed, and `auth_logout` is never a tool over HTTP. An
+  operator who wants file access passes `--http-allow-paths <dir>`: paths then
+  resolve inside that one directory through `os.Root`, so `..`, an absolute
+  path elsewhere and a symbolic link that leads out are refused. Over stdio
+  nothing changes.
+- An MCP tool's positional argument can no longer be read as a flag: a
+  workflow id of `--url=…`, `--token-file=<path>`, `--config=<path>` or
+  `--yes` was parsed as the global flag, pointing the server's credential at
+  another endpoint, reading a file into it, or standing in for `confirm`. Each
+  positional now reaches the verb as the argument it is.
 - The MCP server no longer offers `auth_login`. A tool that wrote the stored
   token let anything that reached the client's prompt replace the credential
   later calls run as; store a token with `kilasflow auth login` in a terminal
