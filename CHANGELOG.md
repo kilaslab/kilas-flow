@@ -406,6 +406,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - The web editor builds on SvelteKit 3.1, TypeScript 6 and Vitest 5.
 
 ### Fixed
+- **n8n agents and chains with the output-format switch on and no parser
+  connected import ready to run.** n8n treats the parser input as optional
+  and answers with the model's text, as the imported node does, so the
+  switch is now a note instead of a blocking issue. A parser that was
+  connected and did not import still blocks. This was the agent's biggest
+  blocker in n8n's most-viewed templates (14 of them).
 
 - A claim no longer gets slower as the queue grows. The fair-claiming pick
   grouped every queued run to choose a tenant, and the candidate select read
