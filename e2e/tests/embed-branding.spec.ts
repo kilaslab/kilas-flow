@@ -84,7 +84,10 @@ test('one host accent recolours every accent use inside the embed shell', async 
 	expect(await frame.locator('[data-embed-shell]').getAttribute('data-kf-brand')).toBe('');
 	expect(toHex(parseCssColor(await probe(frame, 'kunyit', 'background-color: var(--kf-accent)', 'background-color')))).toBe('#e1c34b');
 
-	const bg = () => addStep.evaluate((el) => getComputedStyle(el).backgroundColor);
+	// The canvas's Execute is the editor's one accent-filled button.
+	const execute = frameLocator.getByTestId('canvas-execute');
+	await expect(execute).toBeVisible();
+	const bg = () => execute.evaluate((el) => getComputedStyle(el).backgroundColor);
 	const brand: Record<string, string> = {};
 	brand.buttonRest = await bg();
 
@@ -107,7 +110,7 @@ test('one host accent recolours every accent use inside the embed shell', async 
 
 	// Hover and press last: releasing the press may still count as a click and
 	// open the node picker, which would steal focus from the probes above.
-	await addStep.hover();
+	await execute.hover();
 	brand.buttonHover = await bg();
 	await page.mouse.down();
 	brand.buttonPressed = await bg();
