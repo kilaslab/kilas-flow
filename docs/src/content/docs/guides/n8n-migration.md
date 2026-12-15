@@ -53,6 +53,7 @@ curl -s -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 | `n8n-nodes-base.telegramTrigger` | `kilasflow.telegramTrigger` |
 | `n8n-nodes-base.slackTrigger` | `kilasflow.slackTrigger` |
 | `n8n-nodes-base.whatsAppTrigger` | `kilasflow.whatsAppTrigger` |
+| `n8n-nodes-base.googleCalendarTrigger` | `kilasflow.googleCalendarTrigger` |
 | `@n8n/n8n-nodes-langchain.mcpTrigger` | `kilasflow.mcpTrigger` |
 | `@devlikeapro/n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
@@ -292,10 +293,42 @@ for records that need to persist.
 | `n8n-nodes-base.whatsApp` | `kilasflow.whatsApp` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
+| `n8n-nodes-base.googleCalendar` | `kilasflow.googleCalendar` |
+| `n8n-nodes-base.googleDocs` | `kilasflow.googleDocs` |
 | `n8n-nodes-base.gmail` | `kilasflow.gmail` (messages, threads, drafts, labels) |
 | `n8n-nodes-base.gmailTrigger` | `kilasflow.gmailTrigger` |
 | `n8n-nodes-base.googleDrive` | `kilasflow.googleDrive` (files, folders, shared drives) |
 | `n8n-nodes-base.googleDriveTrigger` | `kilasflow.googleDriveTrigger` |
+
+Google Calendar and Google Docs import with their parameters as n8n wrote them.
+Calendar events are created, read, listed (with `timeMin`, `timeMax`, a search
+query, single events and ordering), updated and deleted, and a calendar's
+availability is checked; recurrence, attendees and a Google Meet link carry.
+A start or end without an offset is read in the workflow's time zone. The
+Calendar Trigger polls for events created, updated, cancelled, started or
+ended. Google Docs creates a document, reads one (simplified to its text when
+asked) and updates one by inserting text or a page break, replacing all
+matches, or deleting a range. A Docs node signed in with a service account, an
+update action or option the node does not apply, and the `fields` option of a
+Calendar listing (dropped, and said) are the exceptions: the first two import
+as a placeholder that names them. The credentials to create are
+`googleCalendarOAuth2Api` and `googleDocsOAuth2Api`. The AI tool variants
+(`googleCalendarTool`, `googleDocsTool`) are not mapped yet.
+
+A Get Many from Calendar 1.3 or later that leaves After and Before at n8n's
+defaults imports with them written down (`{{ $now }}` and a week from now, with
+recurring events expanded), so it lists the same week it did in n8n; a native
+Get Many with no window exports with explicit empty bounds and First
+Occurrence, said in the export report. An all-day event's End is the day after
+its last day, as in n8n. The trigger reports a new recurring series once (only
+Event Started and Event Ended read each occurrence), reads an all-day event in
+the calendar's own time zone, and starts a new baseline if Google no longer
+keeps changes as far back as its last check. Google Docs' Create answers `id`
+and `name` as n8n's does, and a simplified Update answers the first action's
+reply (such as `occurrencesChanged`). Docs' "delete a content range" action has
+no n8n equivalent and is named in the export report. The Docs credential asks
+only for `drive.file` access, so Create can put a document only in a folder
+this app made.
 
 **Gmail carries every resource of n8n's version 2 but Send and Wait.** Messages
 get, list, send, reply, add and remove labels, mark read or unread and delete;

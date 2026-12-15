@@ -116,6 +116,25 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   private network needs an `outbound.allowed_private_endpoints` entry. n8n's
   `vectorStoreQdrant` imports onto it with its collection locator, payload
   keys and search filter, and exports back.
+- Google Calendar (`kilasflow.googleCalendar`), Google Calendar Trigger
+  (`kilasflow.googleCalendarTrigger`) and Google Docs (`kilasflow.googleDocs`)
+  nodes, with `googleCalendarOAuth2Api` and `googleDocsOAuth2Api` credential
+  types signed in through Connect. Calendar creates, gets, lists (time range,
+  search, single events, ordering, every page), updates and deletes events,
+  with recurrence, attendees and a Google Meet link, and checks a calendar's
+  availability; a time without an offset is read in the workflow's time zone.
+  The trigger polls for events created, updated, cancelled, started or ended.
+  Docs creates a document (in a Drive folder if asked), reads one, whole or as
+  its text, and updates one: insert text or a page break, replace all matches,
+  delete a range. n8n's `googleCalendar`, `googleCalendarTrigger` and
+  `googleDocs` import onto them and export back.
+  The trigger reports a new recurring series once, reads all-day events in the
+  calendar's time zone, keeps only the seen events its next read can return,
+  and starts a new baseline when Google no longer keeps changes back to its
+  last check. An event or calendar ID of `.` or `..` is refused before any
+  call. n8n's `repeatFrecuency` and `showMeAs` keys, an all-day End as n8n
+  sends it, the default one-week window of an n8n 1.3+ Get Many, and Docs
+  actions left at n8n's default object and index all import as they ran there.
 - Multi-page forms: the Form node (`kilasflow.form`, n8n's "Next Form Page"
   and "Form Ending") continues a Form Trigger into further pages and an ending
   within one execution. Each page is a durable wait served at
@@ -751,6 +770,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+
+- A number column in a data table refuses `NaN`, `Inf` and `Infinity`, from
+  CSV import and from every writer that sets a value. CSV import accepted
+  them: SQLite stored NaN as an empty value without a failure in the report,
+  and a stored infinity made every listing of the table's rows fail.
+- A data table with one column now exports a row whose value is empty or
+  unset as `""` rather than as a blank line. CSV readers skip blank lines, so
+  importing such an export, into this app or anywhere else, silently dropped
+  those rows.
 - **The import report no longer labels an issue "v0".** Issues the
   importer raises about an expression or a connection carry no node type,
   and the report showed their empty version as "v0". An entry with no type
