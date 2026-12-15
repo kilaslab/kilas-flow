@@ -617,3 +617,52 @@ func TestExternalChatMemoryFromInputReadsTheChatSessionID(t *testing.T) {
 		t.Fatalf("conversation = %#v, want the one stored under the chat's session id", got)
 	}
 }
+
+// TestRedisChatMemoryKeysAreTheSessionKeyAsResolved: neither this node nor
+// n8n's has a key-prefix option, so the Redis key is the session key exactly
+// as its expression resolves. The isolation the docs prescribe for tenants
+// sharing a Redis server is therefore the credential's database (selected
+// before any list command) and a prefix written into the Session Key
+// expression, and both reach Redis untouched: the list lands under the
+// prefixed key, never under the bare id a chat client sent.
+func TestRedisChatMemoryKeysAreTheSessionKeyAsResolved(t *testing.T) {
+	t.Parallel()
+
+	server := redistest.Start(t)
+	credentials := credentialMap{
+		"cred-redis": {
+			ID: "cred-redis", Name: "Shared cache, database 3", Type: nodes.RedisCredentialType,
+			Fields: map[string]string{"host": server.Host(), "port": server.Port(), "database": "3"},
+		},
+	}
+	descriptor := redisChatDescriptor(t, map[string]any{
+		"sessionIdType": "customKey", "sessionKey": map[string]any{"mode": "expression", "value": "acme:chat:{{ $json.sessionId }}"},
+	})
+	manager := nodes.NewMemoryManagerExecutor(nil, sqlGuard(), redisPolicy(server))
+	visitor := workflow.Item{JSON: map[string]any{"sessionId": "visitor-7", "chatInput": "hi"}}
+	mustRunManager(t, manager, descriptor, insertMessages("insert", [2]string{"user", "hello"}), credentials, visitor)
+
+	if list, _ := server.Value("acme:chat:visitor-7").([]string); len(list) != 1 {
+		t.Fatalf("prefixed key holds %#v, want the one message", server.Value("acme:chat:visitor-7"))
+	}
+	if bare := server.Value("visitor-7"); bare != nil {
+		t.Fatalf("the bare session id holds %#v, want nothing written there", bare)
+	}
+	selected := false
+	for _, command := range server.Commands() {
+		switch strings.ToUpper(command[0]) {
+		case "SELECT":
+			selected = selected || (len(command) == 2 && command[1] == "3")
+		case "LPUSH", "LRANGE", "LTRIM", "DEL", "EXPIRE":
+			if !selected {
+				t.Fatalf("%v was sent before SELECT 3; commands = %v", command, server.Commands())
+			}
+			if command[1] != "acme:chat:visitor-7" {
+				t.Fatalf("%v names key %q, want the prefixed acme:chat:visitor-7", command, command[1])
+			}
+		}
+	}
+	if !selected {
+		t.Fatalf("the credential's database was never selected; commands = %v", server.Commands())
+	}
+}

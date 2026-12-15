@@ -121,6 +121,25 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- Google Calendar (`kilasflow.googleCalendar`), Google Calendar Trigger
+  (`kilasflow.googleCalendarTrigger`) and Google Docs (`kilasflow.googleDocs`)
+  nodes, with `googleCalendarOAuth2Api` and `googleDocsOAuth2Api` credential
+  types signed in through Connect. Calendar creates, gets, lists (time range,
+  search, single events, ordering, every page), updates and deletes events,
+  with recurrence, attendees and a Google Meet link, and checks a calendar's
+  availability; a time without an offset is read in the workflow's time zone.
+  The trigger polls for events created, updated, cancelled, started or ended.
+  Docs creates a document (in a Drive folder if asked), reads one, whole or as
+  its text, and updates one: insert text or a page break, replace all matches,
+  delete a range. n8n's `googleCalendar`, `googleCalendarTrigger` and
+  `googleDocs` import onto them and export back.
+  The trigger reports a new recurring series once, reads all-day events in the
+  calendar's time zone, keeps only the seen events its next read can return,
+  and starts a new baseline when Google no longer keeps changes back to its
+  last check. An event or calendar ID of `.` or `..` is refused before any
+  call. n8n's `repeatFrecuency` and `showMeAs` keys, an all-day End as n8n
+  sends it, the default one-week window of an n8n 1.3+ Get Many, and Docs
+  actions left at n8n's default object and index all import as they ran there.
 - Multi-page forms: the Form node (`kilasflow.form`, n8n's "Next Form Page"
   and "Form Ending") continues a Form Trigger into further pages and an ending
   within one execution. Each page is a durable wait served at
@@ -254,6 +273,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Maximum messages and Maximum age, swept every 15 minutes once expired, and
   deleted with its workflow and its tenant (`chat_memory_messages`, migration
   000046). An `api` or `worker` process started with `memory` logs a warning.
+- `ai.max_memory_messages_per_tenant` (`KILASFLOW_AI_MAX_MEMORY_MESSAGES_PER_TENANT`,
+  default 100,000) and the tenant setting `limits.maxChatMemoryMessages`:
+  how many Simple Memory messages one tenant may keep in the database, across
+  all its workflows and sessions, since session ids come from end users. A
+  write past it evicts that tenant's least recently written conversations,
+  whole, to a hundredth under the bound, never refuses the turn, and never
+  counts or touches another tenant's; it is enforced inside the writing
+  transaction under a per-tenant lock on PostgreSQL. Zero, negative or
+  non-numeric values are refused at boot. The docs now say plainly that Redis
+  Chat Memory writes the session key as the raw Redis key, as n8n does, so
+  tenants sharing a Redis need their own credential and database and a prefix
+  in the Session Key expression.
 - **A condition's operator list follows its type.** In IF, Filter and the
   trigger filters, a String row lists only text checks, a Number row the
   comparisons, a Boolean row "is true" and "is false", and so on, the way n8n
@@ -654,6 +685,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **Save is the editor toolbar's one filled button while there is something
+  to save.** It now carries its label and fills with the accent colour as
+  soon as the workflow has unsaved changes; once saved it drops back to an
+  outline, so the canvas Execute is the only filled control left. The back
+  arrow beside the workflow name shows a tooltip like the other icon buttons.
 - **The import report reads each cause once, and a node's name shows the
   node.** The report was a five-column table that put the reason past the
   right edge of the drawer, and a workflow with five nodes of one unsupported
@@ -756,6 +792,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- A webhook body nested more than 1,000 levels deep, XML elements or JSON
+  arrays and objects, is kept as text. A deeper body decoded to an item the
+  execution store wrote but could not read back, so the delivery never
+  became a run. An MCP Server Trigger tool call whose arguments nest that
+  deep is refused before a run is queued; it used to wait out the response
+  timeout.
+
+- A number column in a data table refuses `NaN`, `Inf` and `Infinity`, from
+  CSV import and from every writer that sets a value. CSV import accepted
+  them: SQLite stored NaN as an empty value without a failure in the report,
+  and a stored infinity made every listing of the table's rows fail.
+- A data table with one column now exports a row whose value is empty or
+  unset as `""` rather than as a blank line. CSV readers skip blank lines, so
+  importing such an export, into this app or anywhere else, silently dropped
+  those rows.
 - **The import report no longer labels an issue "v0".** Issues the
   importer raises about an expression or a connection carry no node type,
   and the report showed their empty version as "v0". An entry with no type
