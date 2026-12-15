@@ -45,8 +45,13 @@
 	"properties_no_applicable_options": "No options apply to this operation.",
 	"properties_nested_fields": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "1 nested field(s)",
 				"countPlural=other": "{count} nested field(s)"
@@ -135,5 +140,7 @@
 	"properties_notes_label": "Notes",
 	"properties_notes_hint": "Documentation for this node. It is saved with the workflow.",
 	"properties_notes_in_flow": "Display note in flow",
-	"properties_notes_in_flow_hint": "Shows the note under the node on the canvas."
+	"properties_notes_in_flow_hint": "Shows the note under the node on the canvas.",
+	"properties_auth_type": "Authentication",
+	"properties_auth_type_hint": "Pick how this step signs in, then which saved credential it uses."
 }

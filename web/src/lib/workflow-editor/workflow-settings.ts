@@ -13,6 +13,22 @@ export const EXECUTION_TIMEOUT_KEY = 'executionTimeout';
 export const ERROR_WORKFLOW_KEY = 'errorWorkflow';
 export const TIMEZONE_KEY = 'timezone';
 
+/**
+ * n8n's four execution-saving settings, under the names n8n writes and the Go
+ * engine reads (`workflow.SaveDataSuccessSetting` and its siblings). The two
+ * data settings hold "all" or "none", the two flags a boolean; an absent key
+ * or n8n's "DEFAULT" keeps every run and writes progress as it happens.
+ */
+export const SAVE_ERROR_KEY = 'saveDataErrorExecution';
+export const SAVE_SUCCESS_KEY = 'saveDataSuccessExecution';
+export const SAVE_MANUAL_KEY = 'saveManualExecutions';
+export const SAVE_PROGRESS_KEY = 'saveExecutionProgress';
+
+/** A data setting as the form holds it: empty is the default. */
+export type SaveDataChoice = '' | 'all' | 'none';
+/** A flag as the form holds it, since a select binds strings: empty is the default. */
+export type SaveFlagChoice = '' | 'true' | 'false';
+
 /** n8n's own spelling of "no execution timeout", and the engine's. */
 const NO_TIMEOUT = -1;
 
@@ -26,6 +42,44 @@ export interface WorkflowSettingsForm {
 	errorWorkflow: string;
 	/** An IANA zone name; empty means the server's default zone. */
 	timezone: string;
+	/** Keep runs that failed or were cancelled (`saveDataErrorExecution`). */
+	saveError: SaveDataChoice;
+	/** Keep runs that succeeded (`saveDataSuccessExecution`). */
+	saveSuccess: SaveDataChoice;
+	/** Keep manual runs, whatever their outcome (`saveManualExecutions`). */
+	saveManual: SaveFlagChoice;
+	/** Write each node's result as it finishes rather than when the run ends (`saveExecutionProgress`). */
+	saveProgress: SaveFlagChoice;
+}
+
+/** The form of a document with no settings. */
+export const EMPTY_SETTINGS_FORM: WorkflowSettingsForm = {
+	timeoutSeconds: '',
+	noTimeout: false,
+	errorWorkflow: '',
+	timezone: '',
+	saveError: '',
+	saveSuccess: '',
+	saveManual: '',
+	saveProgress: ''
+};
+
+/** The four saving fields and the settings keys they own. */
+const SAVE_FIELDS = [
+	['saveError', SAVE_ERROR_KEY],
+	['saveSuccess', SAVE_SUCCESS_KEY],
+	['saveManual', SAVE_MANUAL_KEY],
+	['saveProgress', SAVE_PROGRESS_KEY]
+] as const;
+
+function readSaveData(value: unknown): SaveDataChoice {
+	if (typeof value !== 'string') return '';
+	const choice = value.trim().toLowerCase();
+	return choice === 'all' || choice === 'none' ? choice : '';
+}
+
+function readSaveFlag(value: unknown): SaveFlagChoice {
+	return typeof value === 'boolean' ? (String(value) as SaveFlagChoice) : '';
 }
 
 export type SettingsProblem = 'timeout';
@@ -41,7 +95,13 @@ export function readSettingsForm(document: Document): WorkflowSettingsForm {
 		noTimeout: typeof timeout === 'number' && timeout < 0,
 		errorWorkflow: typeof errorWorkflow === 'string' ? errorWorkflow.trim() : '',
 		// n8n's "DEFAULT" sentinel means the server's zone, which is what empty says here.
-		timezone: typeof timezone === 'string' && timezone.trim().toUpperCase() !== 'DEFAULT' ? timezone.trim() : ''
+		timezone: typeof timezone === 'string' && timezone.trim().toUpperCase() !== 'DEFAULT' ? timezone.trim() : '',
+		// "DEFAULT" and any value n8n would not write read as the default; the
+		// compiler names a malformed one when the workflow is activated.
+		saveError: readSaveData(settings[SAVE_ERROR_KEY]),
+		saveSuccess: readSaveData(settings[SAVE_SUCCESS_KEY]),
+		saveManual: readSaveFlag(settings[SAVE_MANUAL_KEY]),
+		saveProgress: readSaveFlag(settings[SAVE_PROGRESS_KEY])
 	};
 }
 
@@ -70,6 +130,19 @@ export function applySettingsForm(document: Document, form: WorkflowSettingsForm
 	if (errorWorkflow !== '') next[ERROR_WORKFLOW_KEY] = errorWorkflow;
 	const timezone = form.timezone.trim();
 	if (timezone !== '') next[TIMEZONE_KEY] = timezone;
+
+	// A saving field the person did not change leaves its key exactly as the
+	// document holds it, so an imported "DEFAULT" (or a value the form cannot
+	// show) is not rewritten by a dialog that was only opened. A changed field
+	// writes the value, or removes the key when set back to the default.
+	const before = readSettingsForm(document);
+	for (const [field, key] of SAVE_FIELDS) {
+		const choice = form[field];
+		if (choice === before[field]) continue;
+		if (choice === '') delete next[key];
+		else if (choice === 'true' || choice === 'false') next[key] = choice === 'true';
+		else next[key] = choice;
+	}
 
 	if (sameSettings(document.settings ?? {}, next)) return { document };
 	return { document: { ...document, settings: next } };

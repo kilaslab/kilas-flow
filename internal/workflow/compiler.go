@@ -260,6 +260,12 @@ func Compile(document Document, catalog Catalog) (IR, error) {
 			Message: err.Error(),
 		})
 	}
+	// The save settings decide what happens to a run after it ends, so a typo
+	// in one is refused here, before activation, rather than read at run time
+	// as "keep everything" (see ExecutionSavingProblems).
+	for _, issue := range ExecutionSavingProblems(document.Settings) {
+		issues.add(issue)
+	}
 	if len(document.Nodes) == 0 {
 		issues.add(ValidationError{
 			Code:    ErrorInvalidTopology,

@@ -41,6 +41,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Maximum messages and Maximum age, swept every 15 minutes once expired, and
   deleted with its workflow and its tenant (`chat_memory_messages`, migration
   43). An `api` or `worker` process started with `memory` logs a warning.
+- Per-workflow execution saving: the engine honours n8n's
+  `saveDataErrorExecution`, `saveDataSuccessExecution` (`"all"` or `"none"`),
+  `saveManualExecutions` and `saveExecutionProgress` in a workflow's
+  `settings`, with n8n's rules (a manual run follows `saveManualExecutions`
+  alone). A run that is not kept runs and is stored as usual, so the live
+  view, webhook answers, sub-workflow callers, the error workflow, retries,
+  notifications and usage metering all still see it; five minutes after it
+  ends a sweep deletes the whole row through the retention path. Usage still
+  counts it. Waiting runs are never deleted, and wait checkpoints are written
+  even with progress off. The compiler refuses malformed values, the n8n
+  importer and exporter carry all four, and the editor's Workflow settings
+  dialog offers them. Absent settings keep every run, as before.
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
@@ -194,6 +206,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- A step that can sign in more than one way (HTTP Request: basic, header,
+  bearer, query or custom auth) asks for the way first, under
+  Authentication, and then shows the saved credentials of that way only,
+  instead of a credential picker for every type at once.
 - A workflow is turned on and off with one switch: in its row on the
   Workflows page (in place of the Activate/Deactivate button) and in the
   editor's header, beside the word Active or Inactive (in place of the power

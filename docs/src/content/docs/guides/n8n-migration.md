@@ -625,7 +625,7 @@ in part — each reported as a **dropped** diagnostic:
 
 | Field | Why it is not carried |
 | --- | --- |
-| `settings` | Everything except the timezone, the workflow's own `executionTimeout` and `errorWorkflow`, and the execution order (KilasFlow always runs `v1`, which every export writes and which imports without an issue; any other value is reported as lossy, and a file that names none stays silent). The save-data flags and the other globals have no KilasFlow equivalent yet. The three carried keys matter: a scheduled workflow whose zone was dropped runs at the wrong hour every day, the timeout is the workflow's run budget, and an error workflow is started from its own error trigger when a run of this one fails. A zone this server cannot resolve is reported as lossy rather than silently falling back to UTC; so are n8n's `-1` "no timeout" (this server always applies the instance's budget) and an `errorWorkflow` id, because n8n's ids survive the trip only if that workflow was imported too. |
+| `settings` | Everything except the timezone, the workflow's own `executionTimeout` and `errorWorkflow`, the four execution-saving settings (`saveDataErrorExecution`, `saveDataSuccessExecution`, `saveManualExecutions`, `saveExecutionProgress`), and the execution order (KilasFlow always runs `v1`, which every export writes and which imports without an issue; any other value is reported as lossy, and a file that names none stays silent). The caller policy and the other globals have no KilasFlow equivalent yet. The saving settings are carried as n8n writes them and honoured as n8n honours them ([which runs are kept](/concepts/execution-model/#which-runs-are-kept)); n8n's `"DEFAULT"` is left out, since an absent key means the same, and a value n8n would not write is reported as lossy. The other carried keys matter: a scheduled workflow whose zone was dropped runs at the wrong hour every day, the timeout is the workflow's run budget, and an error workflow is started from its own error trigger when a run of this one fails. A zone this server cannot resolve is reported as lossy rather than silently falling back to UTC; so are n8n's `-1` "no timeout" (this server always applies the instance's budget) and an `errorWorkflow` id, because n8n's ids survive the trip only if that workflow was imported too. |
 | `pinData` | **Kept.** A pin naming a node of the workflow is carried onto the document's `pinData`, and a manual run feeds the pinned items as that node's output instead of executing it. A webhook, schedule, event or sub-workflow run ignores pins and executes the node, as n8n's production executions do. The editor's `P` pins a node's last output and unpins it, and "Edit pinned data" changes the items as JSON. Only the `json` payload of each pinned item crosses; n8n also pins binary attachments, which a document has no shape for. A pin naming a node the workflow does not have is reported dropped rather than parked. A *paste* drops pins and says so, because a paste lands under renamed nodes. |
 | `meta` | n8n instance metadata describing where the workflow came from. It has no meaning in another installation. |
 | `staticData` | n8n's per-workflow scratch space that its nodes persist between runs. KilasFlow keeps its own for each workflow (see [Helpers and static data](/guides/code-javascript/#helpers-and-static-data)), but the values n8n had are not carried: the imported workflow starts from empty static data. |
@@ -1091,8 +1091,10 @@ a round trip as lossless:
   and honoured by the runner, but the exporter writes a node's type, version,
   position and parameters only. An unsupported placeholder, by contrast, returns
   all of them from its capsule.
-- **Workflow settings, including the timezone.** The exported document carries
-  an empty `settings` object, so n8n will apply its own default zone.
+- **Workflow settings this server invented.** The exported `settings` carry the
+  execution order, the timezone, the workflow's own `executionTimeout`, its
+  `errorWorkflow` and the four execution-saving settings, all n8n's own; any
+  other key is left out, because n8n would ignore it.
 
 Tags do go back. They are written in document order as `{"name": "…"}` objects
 with no `id`: ids belong to one n8n instance, and when n8n imports a file it
@@ -1224,9 +1226,10 @@ enforces that on every run rather than trusting anyone to remember it.
   guessing: the honest answer is that each one will import, open, and not run
   until you replace that node — with an HTTP Request node against the same API,
   in most cases, since that is what the missing node would have been doing.
-- **n8n's save-data flags and the other global settings have no equivalent.**
+- **n8n's caller policy and the other global settings have no equivalent.**
   `settings` is read for the timezone, the workflow's own `executionTimeout` and
-  `errorWorkflow` — all three carried, and all three honoured — and for the
+  `errorWorkflow` and the four execution-saving settings — all carried, and all
+  honoured — and for the
   execution order: KilasFlow always runs the `v1` order, so a file that says
   `v1` (every KilasFlow export does) imports without an issue and `v0` is
   reported as lossy; a file with no execution order at all stays silent. The rest is reported as dropped rather than quietly

@@ -1696,7 +1696,7 @@ func TestWebhookResponseModeRoundTripsExactly(t *testing.T) {
 // nothing ("Ghost") is dropped and named.
 const annotatedFixture = `{
   "name": "Maximally annotated",
-  "settings": {"executionOrder":"v1","timezone":"Asia/Jakarta","errorWorkflow":"wf_other","saveDataSuccessExecution":"none"},
+  "settings": {"executionOrder":"v1","timezone":"Asia/Jakarta","errorWorkflow":"wf_other","callerPolicy":"workflowsFromSameOwner"},
   "pinData": {"Edit": [{"json":{"pinned":true}}], "Ghost": [{"json":{"stale":true}}]},
   "meta": {"instanceId":"abc123","templateId":"42"},
   "staticData": {"lastRunToken":"xyz"},
