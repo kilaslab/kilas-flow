@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
@@ -89,6 +90,10 @@ type Handler struct {
 	// endpointRequests receives one row per request an API endpoint
 	// answered. Nil keeps no log.
 	endpointRequests EndpointRequestRecorder
+	// binaries is where a Respond to Webhook node's file response is read
+	// from. Nil answers such a response with a generic 503 and logs the
+	// setting that is missing.
+	binaries binary.Store
 }
 
 // RateLimiter decides whether one more request from a tenant may proceed,
@@ -169,6 +174,15 @@ func (handler *Handler) WithLogger(logger *slog.Logger) *Handler {
 	if logger != nil {
 		handler.logger = logger
 	}
+	return handler
+}
+
+// WithBinaries lets a Respond to Webhook node answer with a stored file: the
+// node publishes the file's reference, and the boundary streams the contents
+// from the same store the run wrote them to. Nil is the default and leaves
+// such a response unanswerable.
+func (handler *Handler) WithBinaries(store binary.Store) *Handler {
+	handler.binaries = store
 	return handler
 }
 
@@ -1271,6 +1285,7 @@ func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, bi
 				if !found {
 					continue
 				}
+				response = handler.withFile(response, binding.TenantID, record.ID)
 				if ctx.Err() == nil {
 					writeResponse(w, response)
 					return
@@ -1343,7 +1358,7 @@ func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, bi
 				// run this 503 exists to avoid. A Respond node that answered
 				// before the interruption did answer, and still wins.
 				if response, found := findResponse(finished.NodeRuns); found {
-					writeResponse(w, response)
+					writeResponse(w, handler.withFile(response, binding.TenantID, finished.ID))
 				} else {
 					problem(w, http.StatusServiceUnavailable, shutdownCancelledDetail)
 				}
@@ -1491,7 +1506,7 @@ func writePage(w http.ResponseWriter, status int, page []byte) {
 // deployment reply with the node's body instead of an empty 200 (BUG-cq4yk3).
 func (handler *Handler) respondFromExecution(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
 	if response, found := findResponse(record.NodeRuns); found {
-		writeResponse(w, response)
+		writeResponse(w, handler.withFile(response, binding.TenantID, record.ID))
 		return
 	}
 	if record.Status != execution.StatusSucceeded {
@@ -1615,6 +1630,35 @@ type nodeResponse struct {
 	statusCode int
 	headers    map[string]string
 	body       string
+	// file is the stored file the answer sends in place of body, and open
+	// reads its contents; withFile binds it to the run that wrote them.
+	file *workflow.BinaryRef
+	open func(id string) (io.ReadCloser, workflow.BinaryRef, error)
+	// logger and executionID let a file answer report, server-side only,
+	// what the caller is not told: a missing store, a failed read, or a
+	// stream cut off after the headers went out.
+	logger      *slog.Logger
+	executionID string
+}
+
+// withFile binds a file response to the execution whose store holds it.
+//
+// The scope is the boundary's own tenant and execution, never one the
+// response names, so a response can only ever read a file of the run it
+// answers for.
+func (handler *Handler) withFile(response nodeResponse, tenantID, executionID string) nodeResponse {
+	if response.file == nil {
+		return response
+	}
+	response.logger, response.executionID = handler.logger, executionID
+	if handler.binaries == nil {
+		return response
+	}
+	store, scope := handler.binaries, binary.Scope{TenantID: tenantID, ExecutionID: executionID}
+	response.open = func(id string) (io.ReadCloser, workflow.BinaryRef, error) {
+		return store.Get(scope, id)
+	}
+	return response
 }
 
 // responseFromEvent reads a published response, if this event is one.
@@ -1639,10 +1683,22 @@ func parseResponse(payload json.RawMessage) (nodeResponse, bool) {
 		response.headers[name] = value
 	}
 	response.body, _ = decoded["body"].(string)
+	if file, ok := decoded["binary"].(map[string]any); ok {
+		if id, _ := file["id"].(string); id != "" {
+			reference := workflow.BinaryRef{ID: id}
+			reference.FileName, _ = file["fileName"].(string)
+			reference.MediaType, _ = file["mediaType"].(string)
+			response.file = &reference
+		}
+	}
 	return response, true
 }
 
 func writeResponse(w http.ResponseWriter, response nodeResponse) {
+	if response.file != nil {
+		writeFileResponse(w, response)
+		return
+	}
 	for key, value := range response.headers {
 		w.Header().Set(key, value)
 	}
@@ -1660,6 +1716,68 @@ func writeResponse(w http.ResponseWriter, response nodeResponse) {
 	w.WriteHeader(response.statusCode)
 	_, _ = io.WriteString(w, response.body)
 }
+
+// writeFileResponse streams a Respond node's file from the binary store.
+//
+// The file is opened before any of the node's headers are copied, so a file
+// that cannot be read answers with a problem document rather than with the
+// node's Content-Type over an error body. The node checked the file was there
+// when it ran; what is left to fail here is a process without the store, or a
+// store that lost the file since. The Content-Length is the store's, whatever
+// the author set, because the body is exactly the stored bytes.
+//
+// The caller is an outsider, so nothing it is told names a setting, a path or
+// a store error: those go to the server log with the execution id, and never
+// the file's contents.
+func writeFileResponse(w http.ResponseWriter, response nodeResponse) {
+	logger := response.logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	var (
+		contents io.ReadCloser
+		stored   workflow.BinaryRef
+		err      = binary.ErrNotConfigured
+	)
+	if response.open != nil {
+		contents, stored, err = response.open(response.file.ID)
+	}
+	if errors.Is(err, binary.ErrNotConfigured) {
+		// This process has no binary storage: in a split deployment the API
+		// process needs the same shared root as the workers, and the operator
+		// is the one who can fix that.
+		logger.Error("a webhook answer with a file could not be sent: this process has no binary storage",
+			"execution", response.executionID, "error", err)
+		problem(w, http.StatusServiceUnavailable, fileUnavailableDetail)
+		return
+	}
+	if err != nil {
+		// Generic on purpose, like every other failure this caller sees.
+		logger.Error("a webhook answer with a file could not be read from binary storage",
+			"execution", response.executionID, "error", err)
+		problem(w, http.StatusInternalServerError, "The file the workflow answered with could not be read.")
+		return
+	}
+	defer contents.Close()
+	for key, value := range response.headers {
+		w.Header().Set(key, value)
+	}
+	if w.Header().Get("Content-Type") == "" {
+		w.Header().Set("Content-Type", "application/octet-stream")
+	}
+	w.Header().Set("Content-Length", strconv.FormatInt(stored.Size, 10))
+	w.WriteHeader(response.statusCode)
+	if written, err := io.Copy(w, contents); err != nil {
+		// The status and headers are gone, so the caller sees a short body;
+		// the log is the only place the cut is recorded.
+		logger.Warn("a webhook answer with a file was cut off while streaming",
+			"execution", response.executionID, "written_bytes", written, "size_bytes", stored.Size, "error", err)
+	}
+}
+
+// fileUnavailableDetail answers a caller whose file response this process
+// cannot read. It names no setting: the log does that for the operator.
+const fileUnavailableDetail = "The workflow answered with a file, but this server cannot send it right now."
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")

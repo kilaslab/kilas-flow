@@ -131,6 +131,8 @@ the type:
 | `airtableTokenApi` | `api.airtable.com` only |
 | `facebookGraphApi` | `graph.facebook.com` and `graph-video.facebook.com` |
 | `serpApi` | `serpapi.com` only |
+| `qdrantApi` | the host of the credential's own **Qdrant URL** — your Qdrant server or Qdrant Cloud cluster |
+| `pineconeApi` | `api.pinecone.io` and the index hosts under `pinecone.io`, over `https` only |
 | `openWeatherMapApi` | `api.openweathermap.org` only |
 | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, and any pack type with no default | any host |
 
@@ -421,7 +423,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-41 credential types ship.
+42 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -462,6 +464,8 @@ those are not in this table.
 | `mistralCloudApi` | Mistral AI, for Embeddings Mistral Cloud: the API key, sent as a bearer token |
 | `huggingFaceApi` | Hugging Face, for Embeddings Hugging Face Inference: an access token allowed to call Inference Providers, sent as a bearer token |
 | `serpApi` | SerpAPI, for the SerpAPI tool of an AI Agent: the account's API key, sent as the `api_key` query parameter |
+| `qdrantApi` | Qdrant, for the Qdrant vector store: the server's URL and an optional API key, sent as the `api-key` header; its test lists the collections |
+| `pineconeApi` | Pinecone, for the Pinecone vector store: the project's API key, sent as the `Api-Key` header only to `api.pinecone.io` and to `https` index hosts under `pinecone.io`; its test lists the project's indexes |
 | `openWeatherMapApi` | the OpenWeatherMap node: the account's API key, sent as the `appid` query parameter; its test reads the current weather at 0,0 |
 | `googleDriveOAuth2Api` | Google Drive, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `gmailOAuth2` | Gmail, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |

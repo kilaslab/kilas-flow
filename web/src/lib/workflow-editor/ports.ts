@@ -19,6 +19,7 @@ const DATASTORE_NODE_TYPE = 'kilasflow.datastore';
 const VECTOR_STORE_NODE_TYPE = 'kilasflow.vectorStore';
 const VECTOR_STORE_PGVECTOR_NODE_TYPE = 'kilasflow.vectorStorePGVector';
 const VECTOR_STORE_PINECONE_NODE_TYPE = 'kilasflow.vectorStorePinecone';
+const VECTOR_STORE_QDRANT_NODE_TYPE = 'kilasflow.vectorStoreQdrant';
 const EMBEDDINGS_NODE_TYPE = 'kilasflow.embeddings';
 
 // Both numbers come from a document rather than from the user, so both are
@@ -313,7 +314,8 @@ export function resolvedPorts(node: Node, definition: Definition): { inputs: Por
 			return { inputs, outputs: withErrorPort(datastoreOutputs(node.parameters, outputs), node.settings) };
 		case VECTOR_STORE_NODE_TYPE:
 		case VECTOR_STORE_PGVECTOR_NODE_TYPE:
-		case VECTOR_STORE_PINECONE_NODE_TYPE: {
+		case VECTOR_STORE_PINECONE_NODE_TYPE:
+		case VECTOR_STORE_QDRANT_NODE_TYPE: {
 			const store = vectorStorePorts(node.parameters);
 			return { inputs: store.inputs, outputs: withErrorPort(store.outputs, node.settings) };
 		}

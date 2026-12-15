@@ -275,7 +275,7 @@ describe('variants against the ports Go resolves', () => {
 	const storeTypes = [...new Set(golden.cases.filter((c) => (c.outputs ?? []).some((port) => slotKinds.includes(port.kind))).map((c) => c.nodeType))].sort();
 
 	it('knows every vector store type the server registers', () => {
-		expect(storeTypes).toEqual(['kilasflow.vectorStore', 'kilasflow.vectorStorePGVector', 'kilasflow.vectorStorePinecone']);
+		expect(storeTypes).toEqual(['kilasflow.vectorStore', 'kilasflow.vectorStorePGVector', 'kilasflow.vectorStorePinecone', 'kilasflow.vectorStoreQdrant']);
 		// And the slots are the kinds the consumers really declare.
 		expect(golden.definitions['kilasflow.agent'].inputs?.find((port) => port.name === 'tools')?.kind).toBe(TOOL);
 		expect(golden.definitions['kilasflow.vectorStoreTool'].inputs?.find((port) => port.name === 'vectorStore')?.kind).toBe(VECTOR_STORE);

@@ -44,8 +44,8 @@ const (
 // HTML" is the tenant's answer and not the handler's — and SVG and XML render
 // script as well as HTML does. A CSP on a response the browser does not render
 // as a document is ignored, so fetch and API callers see no difference. The one
-// cost is that a browser will not show a PDF inline under a sandbox; Respond to
-// Webhook has no binary response, so nothing KilasFlow can send depends on it.
+// cost is that a browser will not show a PDF inline under a sandbox, which is
+// why a Respond to Webhook file response is sent as an attachment by default.
 type sandboxedWriter struct {
 	http.ResponseWriter
 	written bool
