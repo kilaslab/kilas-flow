@@ -40,11 +40,13 @@ var glyphVariants = map[string]string{
 	"kilasflow.slackTrigger":           "kilasflow.slack",
 	"kilasflow.whatsAppTrigger":        "kilasflow.whatsApp",
 	// Tool forms (tool_form.go) draw their base node's glyph.
-	"kilasflow.gmailTool":        "kilasflow.gmail",
-	"kilasflow.postgresTool":     "kilasflow.postgres",
-	"kilasflow.googleSheetsTool": "kilasflow.googleSheets",
-	"pack.telegramTool":          "pack.telegram",
-	"kilasflow.vectorStoreTool":  "kilasflow.vectorStorePGVector",
+	"kilasflow.gmailTool":          "kilasflow.gmail",
+	"kilasflow.postgresTool":       "kilasflow.postgres",
+	"kilasflow.googleSheetsTool":   "kilasflow.googleSheets",
+	"kilasflow.googleCalendarTool": "kilasflow.googleCalendar",
+	"kilasflow.googleDocsTool":     "kilasflow.googleDocs",
+	"pack.telegramTool":            "pack.telegram",
+	"kilasflow.vectorStoreTool":    "kilasflow.vectorStorePGVector",
 }
 
 // TestEveryNodeTypeHasAGlyphOfItsOwn refuses two catalogue types that draw
