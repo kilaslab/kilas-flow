@@ -147,8 +147,21 @@ test('21 how a published API answered, on the API page', async ({ page, server }
 		.poll(async () => (await v1(server.baseURL, 'GET', '/endpoints/requests')).items.length, { timeout: 15_000 })
 		.toBe(calls.length);
 
+	const browserErrors: string[] = [];
+	page.on('console', (message) => {
+		if (message.type() === 'error') browserErrors.push(message.text());
+	});
+	page.on('pageerror', (error) => browserErrors.push(error.message));
 	await page.goto(`${server.baseURL}/app/apis`);
-	await expect(page.getByText('/v1/stores/:storeId/orders').first()).toBeVisible();
-	await expect(page.getByText('401').first()).toBeVisible();
+	try {
+		await expect(page.getByText('/v1/stores/:storeId/orders').first()).toBeVisible();
+		await expect(page.getByText('401').first()).toBeVisible();
+	} catch (error) {
+		// The showcase's artifacts are not always at hand: print what the page
+		// showed instead, so the job log says why.
+		console.log(`API page at ${page.url()}:\n${await page.locator('body').innerText()}`);
+		console.log(`browser errors:\n${browserErrors.join('\n')}`);
+		throw error;
+	}
 	await shoot(page, '21-api-monitoring');
 });
