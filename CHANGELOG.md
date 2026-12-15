@@ -1140,6 +1140,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+
+- **A webhook test no longer fails at random.** The check that a failed MCP
+  tool's answer leaks nothing looked for the text `500` in the whole answer,
+  including the random execution id it had just verified, so it failed whenever
+  that id happened to contain `500`. It now reads the answer without the id.
 - **`workflow validate` catches broken expressions and missing nodes.** It
   accepted `{{ $('Nope').item.json.x }}` and `{{ $json.path + }}` as valid.
   Every expression is now read without running it, and a template that does
