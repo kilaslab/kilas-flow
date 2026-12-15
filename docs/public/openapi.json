@@ -1453,7 +1453,7 @@
             "type": "object"
           },
           "name": {
-            "description": "Display name",
+            "description": "Display name, trimmed of surrounding whitespace and at most 120 characters. An update that sends back a credential's current name is accepted even if that name is longer, so credentials saved before the limit keep working.",
             "minLength": 1,
             "type": "string"
           },

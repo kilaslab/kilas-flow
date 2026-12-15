@@ -76,6 +76,10 @@ type FormPage struct {
 	// Ending, when set, makes this the form's last screen: nothing to fill
 	// in, shown once and then the run goes on.
 	Ending *FormEnding `json:"ending,omitempty"`
+	// SendAndWait, when set, makes this the page a sent message links to,
+	// answered by its recipient (see send_and_wait.go). A free-text answer
+	// is still Form; an approval is drawn from this alone.
+	SendAndWait *SendAndWaitPage `json:"sendAndWait,omitempty"`
 }
 
 // Ending kinds, n8n's respondWith values for a Form node's ending page.

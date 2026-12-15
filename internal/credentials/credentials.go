@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/fielderr"
 	"github.com/kilaslab/kilas-flow/internal/property"
@@ -27,6 +28,33 @@ const RedactedValue = "••••••••"
 // with "$", so it cannot collide with a field, and the store lifts it out into
 // Record.SetSecrets before any caller sees the field map.
 const SetSecretsKey = "$setSecrets"
+
+// MaxNameLength is the most characters a credential's name may have, counted
+// in runes after surrounding whitespace is trimmed. A name is a label in a
+// picker, and one longer than this only pushes the node panel off-screen.
+const MaxNameLength = 120
+
+// ValidateName checks a credential name as the store will save it: trimmed,
+// non-empty, and at most MaxNameLength runes.
+//
+// stored is the name the credential already has ("" for a new one). A name
+// equal to it, once trimmed, is not held to the length cap: rows saved before
+// the cap existed keep their names, and an update that sends the name back
+// unchanged (an edit form, a token refresh) still goes through. Only setting
+// a new name is refused.
+func ValidateName(name, stored string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return fielderr.New("name", "Name is required.")
+	}
+	if name == stored {
+		return nil
+	}
+	if count := utf8.RuneCountInString(name); count > MaxNameLength {
+		return fielderr.New("name", "Name must be at most %d characters; this one has %d.", MaxNameLength, count)
+	}
+	return nil
+}
 
 // ErrNoKey reports that the configured environment variable holds no key.
 var ErrNoKey = errors.New("credential encryption key is not set")
