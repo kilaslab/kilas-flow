@@ -13,15 +13,29 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   request that makes it, under one of `Added`, `Changed`, `Deprecated`,
   `Removed`, `Fixed` or `Security`.
 - Cutting a release moves `[Unreleased]`'s entries under the new version's own
-  heading. Two tag namespaces exist and each publishes exactly one artefact:
-  `vX.Y.Z` publishes the container image and `sdk-vX.Y.Z` publishes
-  `@kilaslab/flow-sdk`. What each one does is in `.github/workflows/release.yml`.
-- The SDK keeps its own history in [`sdk/CHANGELOG.md`](sdk/CHANGELOG.md); this
-  file is the product.
+  heading. Four tag namespaces exist and each publishes exactly one artefact:
+  `vX.Y.Z` publishes the container image, `sdk-vX.Y.Z` publishes
+  `@kilaslab/flow-sdk`, and `flow-react-vX.Y.Z` and `flow-vue-vX.Y.Z` publish
+  `@kilaslab/flow-react` and `@kilaslab/flow-vue`. What each one does is in
+  `.github/workflows/release.yml`; the steps are under "Releasing" in
+  [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- The SDK and the two wrappers keep their own histories in
+  [`sdk/CHANGELOG.md`](sdk/CHANGELOG.md), `sdk-react/CHANGELOG.md` and
+  `sdk-vue/CHANGELOG.md`; this file is the product.
 
 ## [Unreleased]
 
 ### Added
+- **View and download a run's files.** Every file a node produced now has
+  Download in the run's attachments, in the editor's last run and on the
+  execution page, and View for images, PDF, text and JSON (a long text file
+  shows its first 256 kB). The bytes come from the new
+  `GET /api/v1/executions/{id}/binary/{binaryId}`, which checks the caller
+  may read the execution, embed sessions included. Only those safe types are
+  served inline; HTML, SVG and any other type arrive as an
+  `application/octet-stream` attachment with `nosniff` and a sandboxing
+  content policy, so a stored file never runs in the editor. Files from
+  pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
 - MCP Server Trigger (`kilasflow.mcpTrigger`): the tools attached to it are
   published as an MCP server at the trigger's webhook route, over the
@@ -44,6 +58,39 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   from an example or written by hand, asks the model for an object and checks
   it before the code runs. n8n's `toolCode` imports onto it and exports back;
   a Python Code Tool imports with its code kept and a blocking diagnostic.
+- **A new Webhook, Form or chat-app trigger gets a path of its own.** A trigger
+  placed from the picker starts with a random path (a UUID), the way n8n does
+  it, so it lands without the empty-path warning and gets its public URL on
+  the first save with nothing typed. A duplicate copies the path as it is,
+  since each node's route is minted for that node. An API Endpoint keeps its
+  default `/`.
+- **Empty required fields are marked while you edit.** A node whose shown,
+  required field is empty (an HTTP Request with no URL, a Webhook with no
+  path) gets the error badge on the canvas at once, its accessible name says
+  which field, and the field itself is outlined with a line saying it is
+  required. Before, nothing showed until a run or activation was refused.
+  Disabled and pinned nodes are not marked, since they never run. Like the
+  server, only a required field with no default of its own (or a list) is
+  asked for, so an imported node that leaves defaults out is not flagged;
+  blank text counts as empty.
+
+- Documentation: [Build a WASM module pack](docs/src/content/docs/guides/wasm-module-pack.md),
+  a tutorial that takes `pkg/sdk/example/fetch` from `sdk.MainCall` through
+  its capabilities, credential and manifest to a sealed, installed pack and a
+  `SetHost` test, making an HTTP call through an attached credential. The
+  example now ships its `pack.json` template and tests, and a loader test
+  builds, seals and loads it. The Community nodes guide no longer says module
+  packs are unbuilt and shows `MainCall` rather than the legacy `sdk.Main`.
+- Embeddable data table grid. A datastore embed session now opens
+  `/embed/datastores/{id}` (its `embedUrl`, empty before), and the SDK's
+  `mountDatastore` frames it: the table's typed columns, cursor paging with the
+  matching total, search, condition filters in the API's filter model, sort,
+  CSV export and, with `datastore:write`, inline cell edits, adding and
+  deleting rows and CSV import. The frame accepts only a datastore session for
+  the table it names, draws the session's branding (deployment defaults now
+  fill a datastore session too), never offers column changes, and reports
+  `rows-changed` and `error` to the host. The dashboard's data table page is the
+  same grid and gains the condition filters and the total.
 - Anthropic Chat Model (`kilasflow.lmChatAnthropic`) and an `anthropicApi`
   credential type: a native adapter for Anthropic's Messages API rather than
   its OpenAI-compatible endpoint. The system prompt goes top-level, the agent's
@@ -86,6 +133,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   from. Items whose lineage the engine could not keep (a node that dropped or
   merged items) are left unmarked rather than guessed. Hover marking works in
   the Table view.
+- Fuzz tests for the parsers that read tenant input: `{{ }}` expressions, n8n
+  workflow import, data table filters (with SQLite as the oracle for the SQL
+  they compile to and for the `like` translation), and the SQL statement
+  guard. Each checks an invariant beyond not panicking, such as the filter
+  SQL holding no byte of a supplied value or an imported workflow
+  re-importing after export, and is seeded from the fixtures and test cases
+  already in the repository; `make test` runs every seed. CONTRIBUTING.md
+  says how to fuzz one.
 - n8n template coverage scoreboard. `make templates` fetches the most-viewed
   public templates from n8n.io (never committed, pinned by digest) and
   `make templates-check` reports how many import ready to run once you attach
@@ -132,6 +187,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   token is shown once, a workspace holds at most 100, and they open nothing
   under `/api/v1`. Embed sessions and workflow-bound keys cannot see them, and
   scoped keys may only list them.
+- Request validation for API endpoints. The API Endpoint node takes a JSON
+  Schema for the body, the query string and the path parameters. A request
+  that does not match gets `400` with code `invalid_request` and every failing
+  field (`body.items[2].sku`), before a run is queued; values are never echoed.
+  Query and path values are converted to the declared integer, number or
+  boolean, so the workflow reads `$json.params.id` as a number. The schemas
+  are a strict JSON Schema 2020-12 subset, and anything outside it (`$ref`,
+  `oneOf`, a misspelt type) is refused when the workflow is saved rather than
+  skipped. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#request-validation).
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
@@ -325,6 +390,23 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - With `webhook.require_auth` on, an open MCP Server Trigger is refused with
   the authentication modes it offers (Bearer auth or Header auth) rather than
   the Webhook node's (Basic, Header or JWT auth), which it does not have.
+- A claim no longer gets slower as the queue grows. The fair-claiming pick
+  grouped every queued run to choose a tenant, and the candidate select read
+  every execution the tenant had ever run, finished ones included, so on
+  PostgreSQL a claim cost more the deeper the backlog and the longer the
+  history: about 8 to 13 ms at 3,000 queued runs over 20,000 finished ones,
+  and the load test's throughput fell from 188 to 54 runs a second as its
+  backlog grew. Migration 000051 adds a partial index over queued runs
+  (`idx_executions_queued_tenant`), the pick walks it one tenant at a time,
+  and the queued and expired-lease halves of the candidate select are two
+  indexed queries; the same claim now takes under 1 ms. Claim order and
+  fairness are unchanged. SQLite keeps the grouped pick.
+- `nodepackgen validate` refused every module pack ("declares neither
+  resources, a trigger nor a module") although the server loads them; it now
+  accepts what the loader accepts, and refuses what the loader's registration
+  refuses (a module pack with a broken subtitle template no longer validates
+  and then fails the boot). A pack with neither resources, a trigger nor a
+  module is still refused.
 - A run data pane whose items carry no fields (a manual trigger's `{}`) says
   so, instead of showing an empty schema or a table with only its # column.
 - A CSV import is one transaction. Rows used to be written one by one after
@@ -365,6 +447,39 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- `outbound.allowed_hosts` now bounds every outbound request, the first one
+  included. It was applied to redirect hops and to callers that checked the
+  URL themselves, so a credential's **Test** button and a trigger's webhook
+  registration at the tenant's own service could reach hosts outside the list
+  (the private-address guard still held). A credential test refused this way
+  now says the URL is outside the deployment's outbound policy. A deployment
+  that sets an allowlist has to list every host its integrations call,
+  including token endpoints such as `oauth2.googleapis.com` (a
+  `*.googleapis.com` entry covers it).
+- The private-address guard now also refuses `0.0.0.0/8` and the IPv6 ranges that carry an IPv4 address (6to4, Teredo,
+  IPv4-compatible and IPv4-translated), so an internal address cannot be
+  reached through them. `outbound.allow_private_networks` still opens them.
+- An embed session's confinement now covers the workflow's error workflow
+  (`settings.errorWorkflow`). A session could save or run a document that named
+  any workflow of the tenant there, and a failed run would start it. The error
+  workflow its published revision names is granted at mint, so documents that
+  already used one keep working; naming the workflow itself is not refused.
+- An expression can no longer take down the process that evaluates it by
+  asking for a huge string. `'ab'.repeat(4611686018427387904)`,
+  `'x'.padStart(…)` with a count that large, and `JSON.stringify(v, null, n)`
+  with a large `n` panicked, and nothing above the evaluator recovers a
+  panic; a merely large count (`'a'.repeat(1e11)`) asked for an allocation
+  the runtime cannot refuse. `repeat`, `padStart` and `padEnd` now refuse to
+  build more than 16 MiB, and `JSON.stringify` clamps its indent to ten, as
+  JavaScript does. A count past 2^53 now reads as huge on every CPU; beyond
+  int's range it used to convert differently on amd64 and arm64.
+- Parsing an expression is linear in its nesting. Deciding whether a `(`
+  opened an arrow function read to its matching `)`, so nested parentheses
+  were quadratic: a 200 KB parameter held the worker evaluating it for most
+  of a minute, once per item.
+- Template literals nest at most 32 deep inside one another's `${ }`. Each
+  level was lexed again by the level inside it, so deep nesting was
+  quadratic too: an 80 KB parameter took forty seconds to parse.
 - A scoped key bound to one workflow, or an embed session, can no longer
   retry or cancel a sub-workflow run its own workflow started. It can still
   read that run, but a retry started the other workflow as a top-level run

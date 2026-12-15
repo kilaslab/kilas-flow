@@ -434,6 +434,10 @@ jobs:
 
       # Shared-core agreement, then typecheck, tests and build for each.
       - run: make wrappers-check
+      # Each wrapper packed with the SDK and checked as a consumer receives it,
+      # the same target its release job runs before publishing.
+      - run: make flow-react-package-check
+      - run: make flow-vue-package-check
 
   smoke:
     name: Smoke

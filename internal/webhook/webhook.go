@@ -309,6 +309,9 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		problem(w, http.StatusRequestEntityTooLarge, err.Error())
 		return
 	}
+	if !handler.checkEndpointRequest(w, binding, &delivery) {
+		return
+	}
 
 	// The trigger's own type decides both the shape and whether the delivery is
 	// acceptable at all. A signature check belongs here rather than inside the

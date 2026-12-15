@@ -593,12 +593,14 @@ func (issuer *Issuer) Issue(request Request) (Session, string, error) {
 		actor = &named
 	}
 	// The deployment defaults fill what the session leaves blank. They exist for
-	// the header an embedded editor draws, and only a workflow session has an
-	// editor: a datastore session renders nothing, so it keeps exactly what its
-	// host asked for. The host's values are validated above, before the merge,
-	// so a bad one is still refused the way it always was.
+	// the surfaces an embed session opens: the editor for a workflow session
+	// and the data table grid for a datastore session (FEAT-9ep5pw), which
+	// draws the same brand bar and theme. A workspace session opens no frame,
+	// so it keeps exactly what its host asked for. The host's values are
+	// validated above, before the merge, so a bad one is still refused the
+	// way it always was.
 	branding := request.Branding
-	if request.WorkflowID != "" {
+	if request.WorkflowID != "" || request.DatastoreID != "" {
 		branding = branding.WithDefaults(issuer.defaultBranding)
 	}
 
