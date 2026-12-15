@@ -13,3 +13,11 @@ func SetGoogleSheetsBasesForTest(drive, sheets string) func() {
 	}
 	return func() { googleDriveBase, googleSheetsBase = previousDrive, previousSheets }
 }
+
+// SetAirtableMetaBaseForTest aims the Airtable loaders at a stub and returns
+// the function that puts the real address back.
+func SetAirtableMetaBaseForTest(base string) func() {
+	previous := airtableMetaBase
+	airtableMetaBase = base
+	return func() { airtableMetaBase = previous }
+}

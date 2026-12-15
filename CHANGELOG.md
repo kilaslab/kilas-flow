@@ -26,6 +26,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **Airtable node.** `kilasflow.airtable` creates, updates, upserts, gets,
+  searches and deletes records through Airtable's REST API with a personal
+  access token credential (`airtableTokenApi`, held to `api.airtable.com`).
+  Writes go ten records a request with each record paired to its item, a
+  refused batch is retried record by record so only the item at fault fails,
+  search follows Airtable's page offsets up to a limit and a run reads at most
+  100,000 records, requests to a base are paced across every run in the
+  process, and a 429 is waited out a bounded number of times, after which the
+  run sends nothing more to that base. The base, table and column pickers
+  read the base's schema. n8n's Airtable node imports from versions 1, 2, 2.1
+  and 2.2; an API key, OAuth2, the base resource and attachment downloads
+  import as blocking with advice.
 - **A loop may pass through a Wait, so a poll runs.** Ask a service, and while
   the answer is not ready, wait and ask again: the most common loop in n8n
   templates was refused as a cycle because it does not close onto Loop Over
