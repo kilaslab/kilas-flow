@@ -319,12 +319,74 @@ the API Endpoint nodes when the draft is made and do not follow the table:
 after you add, rename or drop a column, edit the body schemas or make the API
 again.
 
+## Versions
+
+An endpoint serves its workflow's **published** version. Saving the workflow
+in the editor saves a draft, which callers never see: the endpoint keeps
+answering from the version that was published, and changes only when you
+publish again (**Activate**, or **Publish** in the version panel). Publishing
+an older version from the version panel rolls the endpoint back to it at
+once. To try a draft before it goes live, run it from the editor, or serve it
+on another version segment (`v2`) beside the live `v1` and move callers over
+when it is ready.
+
+Each request in the log below names the version that answered it, so after a
+publish you can see which callers were still answered by the old one.
+
+## Monitoring
+
+The dashboard's **API** page lists every route the workspace serves and every
+route called in the period (the last hour, day or seven days), with:
+
+- the requests it answered, refused ones included (a missing key, a `400`, a
+  `429`),
+- how many got a `4xx` and how many a `5xx`,
+- the median and 95th percentile time to answer,
+- when it was last called.
+
+A route nobody called shows as *Not called*; a route that was called but is no
+longer served (its workflow was deactivated) stays listed for the period.
+Under it are the newest requests, filtered by route and by outcome: when, the
+status, the time to answer, the prefix of the endpoint key the caller used, and
+a link to the run the request started. A request answered before a run was
+queued, such as a `401` or a `429`, has no run.
+
+The same figures are `GET /api/v1/endpoints/stats?window=1h|24h|7d` and
+`GET /api/v1/endpoints/requests` (filters `method`, `pattern`,
+`outcome=success|clientError|serverError`, paged with `before`), and the SDK's
+`getEndpointStats()` and `listEndpointRequests()`.
+
+What is recorded, and what is not:
+
+- **No body, header, query string or path value is kept.** A request is
+  logged under the route it matched (`/v1/users/:id`), never the path the
+  caller sent (`/v1/users/42`), so the log cannot leak what callers send.
+- A path no route matches, a method a route does not answer, and a CORS
+  preflight are not logged: they belong to no workflow, and logging them would
+  let anyone fill the log.
+- A caller that hangs up before the answer is logged with status `499`.
+- `HEAD` is its own row, beside the `GET` route that answers it.
+- Requests are kept for **seven days**, then deleted by an hourly sweep.
+- The log is written off the request path, in batches. When the database falls
+  behind and the queue (4,096 requests) is full, requests are left out of the
+  log rather than slowing the endpoint; the server logs how many. One
+  workspace may hold at most a quarter of the queue at once, so a flood of
+  calls to one workspace's URLs (anyone can call them, and refused calls are
+  logged too) cannot push other workspaces' requests out of the log.
+- Requests answered while the server shuts down are still written.
+- With more than 20,000 requests in the period, the latency figures come from
+  the newest 20,000 and the page says so; the counts are always exact.
+- Deleting a workspace deletes its log. A request still being answered at
+  that moment may be logged just after; it is deleted by the sweep with the
+  rest of that day.
+
 ## Embedding
 
 An embed session sees the endpoints of the workflows it may open through each
 workflow's address list. The workspace-wide list at `GET /api/v1/endpoints` and its OpenAPI document at
 `GET /api/v1/endpoints/openapi.json` are refused to embed sessions and to keys bound to one workflow, because it names
-workflows they cannot see.
+workflows they cannot see. The request log, `GET /api/v1/endpoints/stats` and
+`GET /api/v1/endpoints/requests`, is refused to them for the same reason.
 
 A datastore session with `datastore:read` may read its own table's REST API
 draft, and no other table's; creating the workflow is a workflow write, which a
