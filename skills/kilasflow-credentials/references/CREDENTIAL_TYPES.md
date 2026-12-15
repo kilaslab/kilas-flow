@@ -52,6 +52,9 @@ A credential type is one `credentials.Type` value:
 | `openRouterApi` | OpenRouter | `apiKey` (secret) | bearer placement |
 | `anthropicApi` | Anthropic | `apiKey` (secret), `url` (optional, default `https://api.anthropic.com`) | the `x-api-key` and `anthropic-version` headers |
 | `azureOpenAiApi` | an Azure OpenAI resource | `apiKey` (secret), `resourceName`, `apiVersion`, `endpoint` (optional) | the `api-key` header |
+| `cohereApi` | Cohere | `apiKey` (secret), `url` (optional, default `https://api.cohere.com`) | bearer placement |
+| `mistralCloudApi` | Mistral AI | `apiKey` (secret) | bearer placement |
+| `huggingFaceApi` | Hugging Face | `apiKey` (secret, the access token) | bearer placement |
 
 The table lists the types that were current when it was written; the types an
 installation serves are what `kilasflow api list-credential-types` prints, and
@@ -81,7 +84,8 @@ today; the registry is built when the server starts.
 
 A probe exists where a harmless authenticated call proves the credential:
 `openAiApi` (`{url}/models`), `openRouterApi`, `anthropicApi` (`{url}/v1/models`),
-`azureOpenAiApi` (the resource's model list), `telegramApi`
+`azureOpenAiApi` (the resource's model list), `cohereApi` (`{url}/v1/models`),
+`mistralCloudApi`, `huggingFaceApi` (`whoami-v2`), `telegramApi`
 (`{baseUrl}/bot<token>/getMe`) and the two Google types declare one, and the
 three database types are tested by connecting.
 An optional field left empty is probed at its declared default.
