@@ -693,7 +693,13 @@
 				onDismissNotice={(key) => (notices = dismissNotice(notices, key))}
 			/>
 		{/key}
-		<ImportReportDrawer bind:open={reportOpen} workflowName={currentWorkflow.name} report={importReport} />
+		<ImportReportDrawer
+			bind:open={reportOpen}
+			workflowName={currentWorkflow.name}
+			report={importReport}
+			onSelectNode={(nodeID) => editor?.focusNode(nodeID)}
+			canSelectNode={(nodeID) => editor?.hasNode(nodeID) ?? false}
+		/>
 	{/if}
 
 	<Dialog.Root bind:open={() => leaveTarget !== null, (open) => { if (!open && !leaveSaving) leaveTarget = null; }}>

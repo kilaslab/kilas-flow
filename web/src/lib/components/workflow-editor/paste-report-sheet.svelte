@@ -18,12 +18,22 @@
 	let {
 		open = $bindable(false),
 		workflowName,
-		issues
+		issues,
+		onSelectNode = null,
+		canSelectNode = () => true
 	}: {
 		open?: boolean;
 		workflowName: string;
 		issues: ImportIssue[];
+		/** Shows a pasted node on the canvas; the sheet closes so the node is in sight. */
+		onSelectNode?: ((nodeID: string) => void) | null;
+		canSelectNode?: (nodeID: string) => boolean;
 	} = $props();
+
+	function selectNode(nodeID: string) {
+		open = false;
+		onSelectNode?.(nodeID);
+	}
 </script>
 
 <Sheet.Root bind:open>
@@ -39,7 +49,7 @@
 			<Sheet.Description class="text-xs">{m.editor_paste_report_description({ name: workflowName })}</Sheet.Description>
 		</Sheet.Header>
 		<div class="min-h-0 flex-1 overflow-y-auto p-4">
-			<ImportReport {issues} {workflowName} />
+			<ImportReport {issues} {workflowName} onSelectNode={onSelectNode ? selectNode : null} {canSelectNode} />
 		</div>
 	</Sheet.Content>
 </Sheet.Root>

@@ -19,12 +19,22 @@
 	let {
 		open = $bindable(false),
 		workflowName,
-		report
+		report,
+		onSelectNode = null,
+		canSelectNode = () => true
 	}: {
 		open?: boolean;
 		workflowName: string;
 		report: WorkflowDiagnosticsResource | null;
+		/** Shows a node on the canvas; the drawer closes so the node is in sight. */
+		onSelectNode?: ((nodeID: string) => void) | null;
+		canSelectNode?: (nodeID: string) => boolean;
 	} = $props();
+
+	function selectNode(nodeID: string) {
+		open = false;
+		onSelectNode?.(nodeID);
+	}
 
 	const issues = $derived(report?.issues ?? []);
 	const importedAt = $derived(report?.importedAt ? new Date(report.importedAt).toLocaleString() : null);
@@ -55,7 +65,7 @@
 		<div class="min-h-0 flex-1 overflow-y-auto p-4">
 			<!-- The same report component the import dialog renders: one wording
 			     for the diagnostics, whichever surface the reader arrives from. -->
-			<ImportReport {issues} {workflowName} />
+			<ImportReport {issues} {workflowName} onSelectNode={onSelectNode ? selectNode : null} {canSelectNode} />
 		</div>
 	</Sheet.Content>
 </Sheet.Root>
