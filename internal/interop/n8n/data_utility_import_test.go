@@ -444,7 +444,7 @@ func TestServerLocalNodesSayTheyAreIntentionallyUnavailableAndPointElsewhere(t *
 func TestAnOrdinaryGapIsNotCalledDeliberate(t *testing.T) {
 	t.Parallel()
 
-	result := importFixture(t, legacyNodeFixture("n8n-nodes-base.microsoftOutlook", 2, `{}`))
+	result := importFixture(t, legacyNodeFixture("n8n-nodes-base.mandrill", 2, `{}`))
 	blocking := blockingFor(result, "Legacy")
 	if len(blocking) != 1 {
 		t.Fatalf("blocking issues = %#v, want exactly one", blocking)

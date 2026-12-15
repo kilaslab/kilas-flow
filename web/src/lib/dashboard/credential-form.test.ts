@@ -8,6 +8,7 @@ import {
 	fieldPath,
 	fieldProblems,
 	isGoogleOAuthType,
+	isMicrosoftOAuthType,
 	jsonProblem,
 	OAUTH2_TYPE,
 	redirectReach,
@@ -227,6 +228,17 @@ describe('which credentials sign in through Connect (FEAT-c81kp3)', () => {
 	it('says Google only for a Google type', () => {
 		expect(isGoogleOAuthType('googleSheetsTriggerOAuth2Api')).toBe(true);
 		expect(isGoogleOAuthType(OAUTH2_TYPE)).toBe(false);
+	});
+
+	it('connects the Outlook type with Microsoft and never shows the fields Connect writes on it', () => {
+		expect(usesConnect('microsoftOutlookOAuth2Api', {})).toBe(true);
+		expect(isMicrosoftOAuthType('microsoftOutlookOAuth2Api')).toBe(true);
+		expect(isGoogleOAuthType('microsoftOutlookOAuth2Api')).toBe(false);
+		expect(isMicrosoftOAuthType(OAUTH2_TYPE)).toBe(false);
+		for (const key of ['access_token', 'refresh_token', 'expiry', 'account']) {
+			expect(serverWrittenField('microsoftOutlookOAuth2Api', key)).toBe(true);
+		}
+		expect(serverWrittenField('microsoftOutlookOAuth2Api', 'tenantId')).toBe(false);
 	});
 
 	it('connects Google Analytics and YouTube like the other Google types, and hides what Connect writes', () => {

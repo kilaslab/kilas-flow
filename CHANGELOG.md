@@ -46,6 +46,25 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - The SDK has no breaking change; `@kilaslab/flow-react` and `flow-vue` are new.
 
 ### Added
+- **Microsoft Outlook node.** `kilasflow.microsoftOutlook` reads and sends
+  mail through Microsoft Graph: message get, get many (filters, search, a limit
+  or Return All, paged along Graph's next link and bounded at 100 pages),
+  update, move, delete, reply (to the sender or to everyone) and send with
+  attachments; draft create and send; folder and folder-message listing; and
+  attachment download into binary storage, a file at a time up to
+  `binary.max_bytes` each, naming the item and link attachments it skips under
+  `skippedAttachments`. A new `microsoftOutlookOAuth2Api` credential signs in
+  with Connect through the Microsoft identity platform, under the credential's
+  own tenant and app registration, always asking for `offline_access`,
+  refreshes its token there, and is held to `graph.microsoft.com`; it can act on
+  a shared mailbox. A reconnect, for any Connect credential, that signs in as
+  another account and brings no refresh token no longer keeps the previous
+  account's; a generic `oAuth2Api` credential, whose account is never known,
+  drops the stored refresh token on such a reconnect but stays connected on
+  its new access token. n8n's Microsoft Outlook node imports onto it (version 2 and 2.1 as
+  written, version 1 rewritten where it reads the same); other sign-ins,
+  resources, operations and options import as the placeholder with the reason
+  named.
 - **LinkedIn node and n8n import.** `kilasflow.linkedIn` publishes a post as a
   member or an organization through LinkedIn's Posts API: text, an article link
   with an optional uploaded thumbnail, or an image from the item, uploaded

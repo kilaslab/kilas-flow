@@ -148,8 +148,8 @@ func oAuth2CredentialType() Type {
 func IsOAuth2(typeID string) bool { return typeID == OAuth2Type }
 
 // IsOAuth reports whether a type holds tokens an OAuth flow writes: a Google
-// type or the generic one.
-func IsOAuth(typeID string) bool { return IsGoogleOAuth(typeID) || IsOAuth2(typeID) }
+// type, a Microsoft one or the generic one.
+func IsOAuth(typeID string) bool { return IsConnectOAuth(typeID) || IsOAuth2(typeID) }
 
 // OAuth2Grant is the grant a generic OAuth2 credential's fields name, its
 // default when they name none.
@@ -163,10 +163,11 @@ func OAuth2Grant(fields map[string]string) string {
 }
 
 // UsesConnect reports whether a credential of this type signs in through the
-// Connect popup: every Google type, and a generic OAuth2 credential whose grant
-// is authorization code or PKCE. Client credentials has nobody to sign in.
+// Connect popup: every Google and Microsoft type, and a generic OAuth2
+// credential whose grant is authorization code or PKCE. Client credentials has
+// nobody to sign in.
 func UsesConnect(typeID string, fields map[string]string) bool {
-	if IsGoogleOAuth(typeID) {
+	if IsConnectOAuth(typeID) {
 		return true
 	}
 	return IsOAuth2(typeID) && OAuth2Grant(fields) != OAuth2GrantClientCredentials

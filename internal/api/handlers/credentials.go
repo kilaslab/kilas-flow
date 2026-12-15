@@ -115,13 +115,15 @@ type Credentials struct {
 	// in for a probe that never returns.
 	probeFunc func(ctx context.Context, tenant repository.TenantScope, record credentials.Record, fields map[string]string, fromStorage []string) *testCredentialOutput
 	// oauthSigningKey HMAC-signs the Connect popup's state. Empty disables start.
-	oauthSigningKey    []byte
-	oauthPublicURL     string
-	oauthHTTP          *http.Client
-	oauthTokenURL      string
-	oauthIdentityURL   string
-	googleClientID     string
-	googleClientSecret string
+	oauthSigningKey      []byte
+	oauthPublicURL       string
+	oauthHTTP            *http.Client
+	oauthTokenURL        string
+	oauthIdentityURL     string
+	microsoftTokenURL    func(tenant string) string
+	microsoftIdentityURL string
+	googleClientID       string
+	googleClientSecret   string
 	// oauthStates records used Connect states so each callback runs once. Set
 	// through WithOAuthStateLedger, and defaulted lazily to an in-process one.
 	oauthStates     OAuthStateLedger
@@ -395,7 +397,7 @@ func rejectSQLiteScope(credentialType string, domains []string) error {
 // the value it was shown, which then keeps what is stored, and a typed one
 // would let anyone label a credential with an account it is not signed in as.
 func dropConnectedAccount(credentialType string, fields map[string]string) {
-	if credentials.IsGoogleOAuth(credentialType) {
+	if credentials.IsConnectOAuth(credentialType) {
 		delete(fields, credentials.GoogleAccountField)
 	}
 }

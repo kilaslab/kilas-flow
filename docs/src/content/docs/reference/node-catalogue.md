@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **131 distinct node types** across **139 type-and-version pairs**: 127 types (133 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **132 distinct node types** across **140 type-and-version pairs**: 128 types (134 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -95,6 +95,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.memoryPostgresChat`](#kilasflowmemorypostgreschat) | Postgres Chat Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryPostgresChat` |
 | [`kilasflow.memoryRedisChat`](#kilasflowmemoryredischat) | Redis Chat Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryRedisChat` |
 | [`kilasflow.merge`](#kilasflowmerge) | Merge | 1 | Core | builtin | `n8n-nodes-base.merge` |
+| [`kilasflow.microsoftOutlook`](#kilasflowmicrosoftoutlook) | Microsoft Outlook | 1 | Communication | builtin | — |
 | [`kilasflow.mysql`](#kilasflowmysql) | MySQL | 1, 2 | Database | builtin | `n8n-nodes-base.mySql` |
 | [`kilasflow.noOp`](#kilasflownoop) | No Operation | 1 | Flow | builtin | — |
 | [`kilasflow.openAi`](#kilasflowopenai) | OpenAI | 1 | AI | builtin | — |
@@ -2551,6 +2552,77 @@ Parameters:
 | `fieldsToMatch` | string | no | — | Comma-separated field names that must be equal for two items to combine. |
 | `joinMode` | options | no | `keepMatches` |  Options: `keepMatches`, `keepEverything`, `enrichInput1`, `enrichInput2`, `keepNonMatches`. |
 | `chooseBranch` | number | no | `1` | Which input's items to pass on, counting from 1. |
+
+## kilasflow.microsoftOutlook
+
+Gets, lists, sends, replies to, updates, moves and deletes Outlook mail, creates and sends drafts and lists mail folders, through Microsoft Graph with an Outlook OAuth2 credential. Calendars, contacts and events are not in this node.
+
+| | |
+| --- | --- |
+| Display name | Microsoft Outlook |
+| Category | Communication (output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `microsoftOutlookOAuth2Api` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `resource` | options | no | `message` |  Options: `message`, `draft`, `folder`, `folderMessage`. |
+| `operation` | options | no | `send` | Message: get, getAll, update, move, delete, reply, send. Draft: create, send. Folder and Folder Message: getAll. Options: `create`, `delete`, `get`, `getAll`, `move`, `reply`, `send`, `update`. |
+| `messageId` | resourceLocator | yes | — | The message's ID, as Microsoft Graph gives it. Modes: `id`. |
+| `draftId` | resourceLocator | yes | — | The draft's ID, as Microsoft Graph gives it. Modes: `id`. |
+| `folderId` | resourceLocator | no | — | The folder's ID, as Microsoft Graph gives it. Modes: `id`, `url`. |
+| `toRecipients` | string | yes | — | Email addresses, separated by commas. |
+| `subject` | string | no | — |  |
+| `bodyContent` | string | no | — |  |
+| `replyToSenderOnly` | boolean | no | `false` | Answer the sender alone. Off answers everyone the message went to. |
+| `message` | string | no | — |  |
+| `to` | string | no | — | Addresses, separated by commas, that replace the draft's recipients before it is sent. Empty sends it to the recipients it has. |
+| `additionalFields` | collection | no | — | Send and draft create take every field but Subject and To, which they have as their own parameters; a reply to the sender takes every field but Save To Sent Items, and a reply to everyone every field but those and the body's content and type, its text being Message. |
+| `additionalFields.attachments` | fixedCollection | no | — | Binary fields of the input item to attach. Graph takes attachments of up to 3 MiB in all this way. |
+| `additionalFields.bccRecipients` | string | no | — | Email addresses, separated by commas. |
+| `additionalFields.categories` | string | no | — | Category names, separated by commas, or an expression that gives a list. |
+| `additionalFields.ccRecipients` | string | no | — | Email addresses, separated by commas. |
+| `additionalFields.internetMessageHeaders` | fixedCollection | no | — | Headers whose names start with X- to add to a new message. Graph takes them only when a message is created. |
+| `additionalFields.from` | string | no | — | The mailbox the message is sent from; it must be one the signed-in account may send as. |
+| `additionalFields.importance` | options | no | `Normal` |  Options: `Low`, `Normal`, `High`. |
+| `additionalFields.bodyContentType` | options | no | `html` |  Options: `html`, `Text`. |
+| `additionalFields.isReadReceiptRequested` | boolean | no | `false` |  |
+| `additionalFields.replyTo` | string | no | — | Email addresses, separated by commas. |
+| `additionalFields.toRecipients` | string | no | — | Email addresses, separated by commas. |
+| `additionalFields.subject` | string | no | — |  |
+| `additionalFields.saveToSentItems` | boolean | no | `true` |  |
+| `updateFields` | collection | no | — |  |
+| `updateFields.bccRecipients` | string | no | — | Email addresses, separated by commas. |
+| `updateFields.categories` | string | no | — | Category names, separated by commas, or an expression that gives a list. |
+| `updateFields.ccRecipients` | string | no | — | Email addresses, separated by commas. |
+| `updateFields.folderId` | resourceLocator | no | — | The folder's ID, as Microsoft Graph gives it. |
+| `updateFields.flag` | options | no | `notFlagged` | The follow-up flag's status. Options: `notFlagged`, `flagged`, `complete`. |
+| `updateFields.isRead` | boolean | no | `false` |  |
+| `updateFields.importance` | options | no | `Normal` |  Options: `Low`, `Normal`, `High`. |
+| `updateFields.bodyContent` | string | no | — |  |
+| `updateFields.bodyContentType` | options | no | `html` |  Options: `html`, `Text`. |
+| `updateFields.isReadReceiptRequested` | boolean | no | `false` |  |
+| `updateFields.replyTo` | string | no | — | Email addresses, separated by commas. |
+| `updateFields.toRecipients` | string | no | — | Email addresses, separated by commas. |
+| `updateFields.subject` | string | no | — |  |
+| `returnAll` | boolean | no | `false` | Follow every page, up to 10000 results. |
+| `limit` | number | no | `100` |  |
+| `output` | options | no | `simple` |  Options: `simple`, `raw`, `fields`. |
+| `fields` | multiOptions | no | — |  Options: `bccRecipients`, `body`, `bodyPreview`, `categories`, `ccRecipients`, `changeKey`, `conversationId`, `createdDateTime`, `flag`, `from`, `hasAttachments`, `importance`, …. |
+| `filtersUI` | fixedCollection | no | — |  |
+| `filters` | collection | no | — |  |
+| `filters.filter` | string | no | — | An OData $filter on the folders, such as displayName eq 'Invoices'. |
+| `options` | collection | no | — | Get and Get Many take the attachment options, Reply takes Save as Draft, and folder Get Many takes Fields and Parent Folder. |
+| `options.downloadAttachments` | boolean | no | `false` | Store each message's file attachments as binary fields of its item. |
+| `options.attachmentsPrefix` | string | no | `attachment_` | The binary fields are named this and a number from 0. |
+| `options.saveAsDraft` | boolean | no | `false` | Keep the reply as a draft instead of sending it. |
+| `options.fields` | multiOptions | no | — |  Options: `childFolderCount`, `displayName`, `isHidden`, `parentFolderId`, `totalItemCount`, `unreadItemCount`. |
+| `options.folderId` | resourceLocator | no | — | The parent folder's ID, as Microsoft Graph gives it. |
 
 ## kilasflow.mysql
 
