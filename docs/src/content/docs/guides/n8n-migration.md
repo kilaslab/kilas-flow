@@ -286,16 +286,86 @@ imports as that default.
 Extract From File's **Replace item data** is off unless you turn it on, so a
 workflow saved before it existed runs as it did.
 
+### Read/Write Files from Disk
+
+| n8n node type | KilasFlow node type |
+| --- | --- |
+| `n8n-nodes-base.readWriteFile` (1, 1.1) | `kilasflow.readWriteFile` |
+
+The node reads files into binary data and writes an item's binary data to a
+file, under n8n's parameter names: `operation`, `fileSelector`, `fileName`,
+`dataPropertyName`, and the options `fileName`, `fileExtension`, `mimeType`,
+`dataPropertyName` and `literalBrackets` (read) and `append` (write).
+
+It is off unless the server's operator sets
+[`files.root`](/operate/configuration-reference/#filesroot)
+(`KILASFLOW_FILES_ROOT`); a run that reaches it on a server without one fails
+with a message naming that setting. The import never blocks on it, since it is
+the server's setting rather than the workflow's, but every imported node
+carries a note saying so.
+
+Where it is on, each tenant has its own folder, `<files.root>/<tenant id>/`,
+and every path is read inside it:
+
+- **A leading `/` means the tenant's folder**, not the machine's root. A
+  template's `/data/report.csv` is
+  `<files.root>/<tenant>/data/report.csv`, so files a workflow expects
+  to find have to be placed there. A backslash reads as a separator; a drive
+  letter (`C:\...`) is refused.
+- A `..` that climbs out of the folder, and a symbolic link that leads out of
+  it (into another tenant's folder included), are refused; the check is done
+  by the operating system's walk (Go's `os.Root`, opened on the tenant's
+  folder), not by inspecting the text. A tenant folder that is itself a link
+  is refused.
+- The selector takes a path or a pattern: `*` and `?` within one folder, and
+  `**` for any number of folders. As in n8n, `[ ]` and `( )` are the
+  characters themselves unless the option **Treat Brackets and Parentheses as
+  Literal** (`literalBrackets`) is off, when `[abc]` and `[!abc]` are
+  character classes. `{a,b}` alternatives, and `(a|b)` groups with that option
+  off, are not expanded: an import with one in a fixed selector is blocked on
+  `fileSelector`. A selector has at most 32 folder levels and a walk goes at
+  most 32 folders deep. Matches come back sorted by path, one item each.
+- A selector that matches nothing fails the item with **No file(s) found**, as
+  n8n's version 1.1 does. Version 1 returned no items instead; an import of a
+  version 1 node turns on the option **Allow No Match** (`allowNoMatch`),
+  which does that, and an export of a node with it on says that n8n's 1.1
+  fails instead.
+- A read returns at most 1,000 files and 256 MiB per input item, and each
+  file, read or written (appends included), is at most `binary.max_bytes`.
+  Larger is refused rather than cut short. Appends to one file are serialised,
+  so two at once cannot pass the bound together. The node needs binary storage
+  (`binary.root`).
+- A read item's JSON is `fileName`, `directory` (from the tenant's folder, with
+  a leading `/`), `fileExtension`, `mimeType`, `fileType` (`text`, `json`,
+  `image`, `audio`, `video`, `pdf` or `html`, absent for other types, as in
+  n8n) and `fileSize`. `fileSize` is a number of bytes, where n8n writes a
+  rounded human-readable size such as `1.2 kB`: an expression that reads it as
+  text needs changing. A write returns its input item with `fileName` set to
+  the path written. Missing folders are created; files are written with mode
+  0600.
+- There is no disk quota: an operator who turns the node on should set one on
+  the volume. Deleting a tenant removes its folder under `files.root`.
+  `files.root` may not be, contain or sit inside another data folder of the
+  server (`binary.root`, `sql.sqlite_root`, the database's folder,
+  `code.cache_dir`, the sidecar's folders, `packs.dir`); the server refuses to
+  start with one that does.
+
+An option of the other operation, which n8n's shared options collection can
+hold without reading it, is dropped and reported. An option the node does not
+have, or an operation other than read or write, imports as the placeholder.
+
 ### Nodes that are absent on purpose
 
-Some n8n nodes are not gaps. Execute Command, Read/Write Files from Disk, Write
-Binary File, Local File Trigger, SSH and FTP all work on the machine that hosts
-the engine, and KilasFlow runs workflows from many tenants in one engine, so
-none of them is offered. Each imports as a placeholder whose reason says that
-the absence is deliberate and names what to use instead: the Google Drive node
-for files, the HTTP Request node for a service or an API on another machine, a
-Webhook or Google Drive Trigger in place of watching a folder, and a Data table
-for records that need to persist.
+Some n8n nodes are not gaps. Execute Command, Write Binary File, Local File
+Trigger, SSH and FTP all work on the machine that hosts the engine, and
+KilasFlow runs workflows from many tenants in one engine, so none of them is
+offered. Each imports as a placeholder whose reason says that the absence is
+deliberate and names what to use instead: the Google Drive node for files, the
+HTTP Request node for a service or an API on another machine, a Webhook or
+Google Drive Trigger in place of watching a folder, and a Data table for
+records that need to persist. (Read/Write Files from Disk is the exception,
+above: confined to a folder per tenant, and off unless the operator turns it
+on.)
 
 ### Integrations
 
@@ -319,6 +389,7 @@ for records that need to persist.
 | `n8n-nodes-base.facebookGraphApi` | `kilasflow.facebookGraphApi` |
 | `n8n-nodes-base.googleCalendar` | `kilasflow.googleCalendar` |
 | `n8n-nodes-base.googleDocs` | `kilasflow.googleDocs` |
+| `n8n-nodes-base.youTube` | `kilasflow.youTube` |
 | `n8n-nodes-base.gmail` | `kilasflow.gmail` (messages, threads, drafts, labels) |
 | `n8n-nodes-base.gmailTrigger` | `kilasflow.gmailTrigger` |
 | `n8n-nodes-base.googleDrive` | `kilasflow.googleDrive` (files, folders, shared drives) |
@@ -354,6 +425,65 @@ reply (such as `occurrencesChanged`). Docs' "delete a content range" action has
 no n8n equivalent and is named in the export report. The Docs credential asks
 only for `drive.file` access, so Create can put a document only in a folder
 this app made.
+
+**YouTube** (version 1) imports with n8n's own parameter names, so a node runs
+as written: the resource, operation, Fields (`part`), filters, options and
+update fields cross unchanged, expressions included, and the defaults n8n
+leaves out of an export (Channel, the resource's default operation, all
+fields, a limit of 25 when Return All is off, and the binary field `data` for
+an upload) are written down. It signs in with a `youTubeOAuth2Api` credential,
+the same type name as n8n's, with the scope `youtube`, which covers every
+call the node makes. An HTTP Request node that calls captions or comment
+threads with this credential needs `youtube.force-ssl` added to its scope.
+
+| Runs | Imports as a placeholder |
+| --- | --- |
+| Channel: Get, Get Many. Playlist: Create, Get, Get Many, Update, Delete. Playlist Item: Add, Get, Get Many, Delete. Video: Get, Get Many (search), Update, Upload, Rate, Delete. Video Category: Get Many. One item out per channel, playlist, playlist item, video or category. | Channel Update and Upload Banner. A resource the node does not know. A filter, option or update field the node does not apply to that operation, named in the reason. |
+
+- **A video update with no category blocks.** YouTube will not take a video's
+  title without its category, so the node imports with a blocking diagnostic
+  on `categoryId` and no category is made up.
+- **Only what an update holds is sent.** A video or playlist update with no
+  status setting sends no `status` part, and one with no recording date sends
+  no `recordingDetails`, so YouTube keeps what it had. n8n sends both parts
+  empty, which can reset them.
+- **A video's status settings survive an update that names only some.**
+  YouTube resets every status field a `status` part leaves out, so a private
+  video updated with only Embeddable or License would turn public. When a
+  video update sets any status field, the node first reads the video's status
+  and sends its current privacy, license, embedding, statistics, made-for-kids
+  and scheduled publish time beside the change (a publish time is dropped when
+  the update makes the video other than private).
+- **Switches n8n never sent stay unsent.** n8n's video update sends Embeddable,
+  Public Stats Viewable and Self-Declared Made For Kids only when they are on;
+  one saved as off is left out on import rather than switching the video's
+  setting off.
+- **Playlist Create sends what it is given.** The description goes in the
+  snippet and the privacy setting in `status`, where YouTube reads them.
+- **Get Many pages.** A limit above 50 (YouTube's most per request) and Return
+  All follow `nextPageToken`. A video search with no filters lists the
+  account's own videos (`forMine`); Video Syndicated is sent only when on, and
+  Related To Video with For Developer fails the item, as YouTube refuses the
+  pair.
+- **Rate and Delete send the ID in the query,** where YouTube reads it.
+- **Upload reads the item's binary field from the run's binary store** and
+  sends it with YouTube's resumable upload in 4 MiB pieces, resending what
+  YouTube did not keep. After a server error (500, 502, 503 or 504) or a
+  dropped connection it asks the upload session how much it has and goes on
+  from there, waiting 1 second before the first ask and doubling up to 30
+  seconds; six failed asks in a row stop the upload, and so do five pieces in
+  a row that YouTube keeps none of. A run with no binary store, or an item without the
+  field, fails the item with its name. A file the binary store holds without
+  its size is read into memory to learn it, up to 32 MiB; a larger one fails
+  the item before anything is sent. The output is the video, with `uploadId`
+  set to its ID.
+- **A content owner on a video update exports with a note,** since n8n's node
+  does not offer one.
+- **An HTTP Request node with the predefined `youTubeOAuth2Api` credential**
+  imports as other HTTP Request nodes with an n8n credential do: the node asks
+  for a credential to be attached, and this server's HTTP Request node does not
+  take a Google OAuth2 credential yet. Use the YouTube node, or an HTTP
+  Request with a bearer token.
 
 **Gmail carries every resource of n8n's version 2.** Messages
 get, list, send, send and wait, reply, add and remove labels, mark read or unread and delete;

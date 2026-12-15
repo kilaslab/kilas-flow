@@ -760,6 +760,16 @@ func RegisterAll(registry *Registry) error {
 		googleDocsOAuthType(GoogleDocsOAuthType, "Google Docs OAuth2",
 			"Connects to Google Docs. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file"),
+		// n8n's YouTube type, under the ID an imported YouTube node or HTTP
+		// Request node names. youtube covers every call the YouTube node
+		// makes (listing, writing, rating, deleting and uploading videos,
+		// playlists and their items, and channels), so it is the only scope
+		// asked for. youtube.force-ssl, which captions and comment threads
+		// need, is not: the node calls neither, and an operator whose HTTP
+		// Request calls do can add it to the editable scope field.
+		youTubeOAuthType(YouTubeOAuthType, "YouTube OAuth2",
+			"Connects to YouTube. Client ID and secret can be from your Google Cloud project or the platform app.",
+			"https://www.googleapis.com/auth/youtube"),
 		// Google Analytics, read only: n8n's HTTP Request templates sign GA4
 		// Data API reports with it (Predefined Credential Type).
 		googleAnalyticsOAuthType(GoogleAnalyticsOAuthType, "Google Analytics OAuth2",

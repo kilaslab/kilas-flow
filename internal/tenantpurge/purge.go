@@ -53,6 +53,14 @@ type BinaryPurger interface {
 	DeleteTenant(tenantID string) (binary.TenantResult, error)
 }
 
+// FilesPurger removes one tenant's folder under files.root, where the
+// Read/Write Files from Disk node keeps the files its workflows wrote.
+// nodes.ReadWriteFileExecutor implements it; a deployment without files.root
+// configures none, or one that finds nothing to remove.
+type FilesPurger interface {
+	DeleteTenantFolder(tenantID string) error
+}
+
 // SessionForgetter drops one tenant's in-process conversation sessions.
 // *ai.BufferMemory implements it. It is a different interface from the
 // handler-side SessionForgetter, which forgets one workflow.
@@ -81,6 +89,8 @@ type Deps struct {
 	Datastores DatastorePurger
 	// Binaries is nil when this server has no payload storage configured.
 	Binaries BinaryPurger
+	// Files is nil when this server gives workflows no folder on its disk.
+	Files FilesPurger
 	// Sessions is nil in a process that holds no sessions (a worker).
 	Sessions SessionForgetter
 	// Triggers is nil in a process that serves no inbound triggers.
@@ -133,6 +143,7 @@ type Service struct {
 	rows       RowPurger
 	datastores DatastorePurger
 	binaries   BinaryPurger
+	files      FilesPurger
 	sessions   SessionForgetter
 	triggers   TriggerStopper
 	lifecycles func() map[string]string
@@ -168,6 +179,7 @@ func New(deps Deps) (*Service, error) {
 		rows:       deps.Rows,
 		datastores: deps.Datastores,
 		binaries:   deps.Binaries,
+		files:      deps.Files,
 		sessions:   deps.Sessions,
 		triggers:   deps.Triggers,
 		lifecycles: deps.TriggerLifecycles,
@@ -194,6 +206,7 @@ func (s *Service) steps() []step {
 			},
 		},
 		{name: "binaries", run: s.purgeBinaries},
+		{name: "files", run: s.purgeFiles},
 		{
 			name:   "runs",
 			tables: []string{"execution_node_runs", "execution_waits", "execution_plans", "executions", "idempotency_keys"},
@@ -367,6 +380,17 @@ func (s *Service) purgeBinaries(_ context.Context, tenant repository.TenantScope
 	}
 	result.Binaries = removed
 	return nil, nil
+}
+
+// purgeFiles removes the tenant's folder under files.root, so a tenant later
+// created with the same id does not find the deleted one's files. Like the
+// payloads it has no transaction to join, and it goes before the definitions
+// whose workflows wrote it, so a failure leaves them to say what it was for.
+func (s *Service) purgeFiles(_ context.Context, tenant repository.TenantScope, _ *Result) (map[string]int64, error) {
+	if s.files == nil {
+		return nil, nil
+	}
+	return nil, s.files.DeleteTenantFolder(tenant.ID)
 }
 
 // purgeRuns deletes the tenant's execution trace: node runs, then waits, then

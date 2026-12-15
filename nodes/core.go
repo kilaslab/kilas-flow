@@ -105,6 +105,9 @@ func RegisterAll(registry *node.Registry) error {
 		googleCalendarNode(),
 		googleCalendarTrigger(),
 		googleDocsNode(),
+		// YouTube Data API v3, under n8n's resource, operation and parameter
+		// names so an import runs unchanged.
+		youTubeNode(),
 		// The email pair: Send Email over SMTP and the IMAP trigger on the
 		// leased poll framework. n8n's names, so an import maps by type.
 		emailSendNode(),
@@ -160,6 +163,9 @@ func RegisterAll(registry *node.Registry) error {
 		compressionNode(),
 		htmlNode(),
 		convertToFileNode(),
+		// Files on the server's disk, one folder per tenant under files.root,
+		// off unless the operator sets it. n8n's parameter names.
+		readWriteFileNode(),
 		editImageNode(),
 		dateTimeNode(),
 		datastoreNode(),

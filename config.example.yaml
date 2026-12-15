@@ -537,6 +537,30 @@ binary:
   # Env: KILASFLOW_BINARY_MAX_BYTES
   max_bytes: 16777216
 
+files:
+  # Root is the directory the Read/Write Files from Disk node works in. Each
+  # tenant gets its own folder below it, created on first use, and every
+  # path a workflow names is read inside that folder: a leading slash means
+  # the tenant's folder, not the server's filesystem root, so `/data/x.csv`
+  # for tenant acme is `<root>/acme/data/x.csv`. A `..` that climbs out of
+  # the folder, and a symbolic link that leads out of it, are refused.
+  #
+  # Empty, the default, turns the node off: a run that reaches it fails and
+  # names this key. A multi-tenant server should leave it empty unless every
+  # tenant may keep files on this machine; the node does not enforce a disk
+  # quota, so set one on the volume. A file is read or written up to
+  # binary.max_bytes, and the node needs binary storage (binary.root).
+  #
+  # It must be a folder of its own: the server refuses to start when it is,
+  # contains or sits inside binary.root, sql.sqlite_root, code.cache_dir,
+  # sidecar.runtime_dir, sidecar.packages_dir or packs.dir, when it is or
+  # contains the SQLite database's folder, or when it contains
+  # sidecar.node_path or code.go_binary, because a tenant named after a
+  # folder in it would reach that data. Deleting a tenant removes its
+  # folder.
+  # Env: KILASFLOW_FILES_ROOT
+  root: ''
+
 packs:
   # Dir is the directory packs are loaded from at startup, before the
   # registry is shared. Empty disables directory loading, and an absent or
