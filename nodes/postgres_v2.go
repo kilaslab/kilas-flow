@@ -136,6 +136,7 @@ func postgresV2Node() node.Definition {
 			},
 			{
 				Key: "where", Label: "Conditions", Kind: node.PropertyConditions,
+				TypeOptions: &node.TypeOptions{Operations: sqlWhereOperations},
 				Description: "Which rows this acts on. Deleting rows needs at least one; " +
 					"use the truncate command to empty the whole table.",
 				VisibleWhen: shownFor(PostgresOperationSelect, PostgresOperationDeleteTable),
@@ -737,6 +738,13 @@ func isConditionWithColumn(value any) bool {
 	column, isText := row["field"].(string)
 	return isText && strings.TrimSpace(column) != ""
 }
+
+// sqlWhereOperations are the condition operations a WHERE row can pick: the
+// ones postgresOperator maps onto a comparison internal/sqlbuild builds, for
+// MySQL as for PostgreSQL. The editor lists exactly these, so a row never
+// picks "starts with" or "is true" and finds out at run time that SQL has no
+// such comparison here.
+var sqlWhereOperations = []string{"equals", "notEquals", "gt", "gte", "lt", "lte", "like", "ilike", "exists", "notExists"}
 
 // postgresOperator maps the shared condition vocabulary onto the builder's.
 func postgresOperator(name string) string {

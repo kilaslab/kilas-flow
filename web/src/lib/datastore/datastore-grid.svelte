@@ -69,6 +69,7 @@
 	} from '#lib/datastore/transfer.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
+	import CreateApiDialog from './create-api-dialog.svelte';
 	import GridFilterBar from './grid-filter-bar.svelte';
 	import { filterParam, gridFilter, liveConditions, searchConditions, type ApiFilterCondition, type FilterMatch } from './grid-filter';
 
@@ -88,6 +89,7 @@
 		datastoreId,
 		canWriteRows = true,
 		canManageColumns = true,
+		canCreateApi = true,
 		backHref,
 		onDetail,
 		onRowsChanged,
@@ -98,6 +100,8 @@
 		canWriteRows?: boolean;
 		/** Add, rename, delete and make unique a column. */
 		canManageColumns?: boolean;
+		/** "Create REST API": a workflow serving the table, opened in the editor. Dashboard only. */
+		canCreateApi?: boolean;
 		/** Where a table that does not exist offers to go back to; no way back is offered without it. */
 		backHref?: string;
 		/** The table's definition each time it is read, or null when it could not be. */
@@ -705,6 +709,9 @@
 			<Button variant="outline" onclick={() => openTransfer('export')}>
 				<Download aria-hidden="true" />{m.datastores_export()}
 			</Button>
+			{#if canCreateApi}
+				<CreateApiDialog datastoreId={id} tableName={detail.name} />
+			{/if}
 			{#if canWriteRows}
 				<Button onclick={openRowDialog}>
 					<Plus aria-hidden="true" />{m.datastores_add_row()}

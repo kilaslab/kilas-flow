@@ -24,9 +24,11 @@ import type {
 import type {
   ClearedDatastoreOutputBody,
   CreateDatastoreInputBody,
+  DatastoreEndpointWorkflowOutputBody,
   DatastoreListOutputBody,
   DatastoreResource,
   ErrorModel,
+  GetDatastoreEndpointWorkflowParams,
   ListDatastoresParams,
   RenameDatastoreInputBody
 } from '../models';
@@ -687,3 +689,113 @@ export const createClearDatastore = <TError = ErrorType<ErrorModel>,
       > => {
       return createMutation(() => ({ ...getClearDatastoreMutationOptions(options?.()) }), queryClient);
     }
+    export type getDatastoreEndpointWorkflowResponse200 = {
+  data: DatastoreEndpointWorkflowOutputBody
+  status: 200
+}
+
+export type getDatastoreEndpointWorkflowResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getDatastoreEndpointWorkflowResponseSuccess = (getDatastoreEndpointWorkflowResponse200) & {
+  headers: Headers;
+};
+export type getDatastoreEndpointWorkflowResponseError = (getDatastoreEndpointWorkflowResponseDefault) & {
+  headers: Headers;
+};
+
+export type getDatastoreEndpointWorkflowResponse = (getDatastoreEndpointWorkflowResponseSuccess | getDatastoreEndpointWorkflowResponseError)
+
+export const getGetDatastoreEndpointWorkflowUrl = (id: string,
+    params?: GetDatastoreEndpointWorkflowParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/datastores/${id}/endpoint-workflow?${stringifiedParams}` : `/api/v1/datastores/${id}/endpoint-workflow`
+}
+
+/**
+ * Returns a workflow draft that serves the data table as a REST resource: list (keyset pages), get, create, update and delete, each an API Endpoint with a request schema built from the table's columns. Nothing is saved; create the draft with POST /workflows and activate it.
+ * @summary Draft a REST API for a datastore
+ */
+export const getDatastoreEndpointWorkflow = async (id: string,
+    params?: GetDatastoreEndpointWorkflowParams, options?: Parameters<typeof apiFetch>[1]): Promise<getDatastoreEndpointWorkflowResponse> => {
+
+  return apiFetch<getDatastoreEndpointWorkflowResponse>(getGetDatastoreEndpointWorkflowUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDatastoreEndpointWorkflowQueryKey = (id: string,
+    params?: GetDatastoreEndpointWorkflowParams,) => {
+    const queryKey = [
+    `/api/v1/datastores/${id}/endpoint-workflow`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getDatastoreEndpointWorkflow>>, ErrorType<ErrorModel>>;
+    }
+
+
+export const getGetDatastoreEndpointWorkflowQueryOptions = <TData = Awaited<ReturnType<typeof getDatastoreEndpointWorkflow>>, TError = ErrorType<ErrorModel>>(id: string,
+    params?: GetDatastoreEndpointWorkflowParams, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getDatastoreEndpointWorkflow>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDatastoreEndpointWorkflowQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDatastoreEndpointWorkflow>>> = ({ signal }) => getDatastoreEndpointWorkflow(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getDatastoreEndpointWorkflow>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDatastoreEndpointWorkflow>>, TError> }
+}
+
+export type GetDatastoreEndpointWorkflowQueryResult = NonNullable<Awaited<ReturnType<typeof getDatastoreEndpointWorkflow>>>
+export type GetDatastoreEndpointWorkflowQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * Returns a workflow draft that serves the data table as a REST resource: list (keyset pages), get, create, update and delete, each an API Endpoint with a request schema built from the table's columns. Nothing is saved; create the draft with POST /workflows and activate it.
+ * @summary Draft a REST API for a datastore
+ */
+export function createGetDatastoreEndpointWorkflow<TData = Awaited<ReturnType<typeof getDatastoreEndpointWorkflow>>, TError = ErrorType<ErrorModel>>(
+ id: () =>  string,
+    params?: () =>  GetDatastoreEndpointWorkflowParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getDatastoreEndpointWorkflow>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDatastoreEndpointWorkflow>>, TError> } {
+
+
+
+  const query = createQuery(() => getGetDatastoreEndpointWorkflowQueryOptions(id(),
+    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDatastoreEndpointWorkflow>>, TError> };
+
+  return query
+}
+
+
+
+
+
+

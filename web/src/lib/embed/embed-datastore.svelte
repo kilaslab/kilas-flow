@@ -40,6 +40,7 @@
 		datastoreId={session.datastoreId ?? ''}
 		canWriteRows={canWrite}
 		canManageColumns={false}
+		canCreateApi={false}
 		onRowsChanged={(change, count) => notifyHost(session, 'rows-changed', { change, count })}
 		onFailure={(code, message) => notifyHost(session, 'error', { code, message })}
 	/>
