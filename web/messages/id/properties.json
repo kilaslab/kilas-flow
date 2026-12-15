@@ -20,6 +20,8 @@
 	"properties_credential_none": "Tidak ada",
 	"properties_no_credential_yet": "Belum ada kredensial {type} — ",
 	"properties_add_one_under_credentials": "tambahkan satu di Kredensial",
+	"properties_credential_new_option": "Kredensial {type} baru…",
+	"properties_create_one_here": "buat di sini",
 	"properties_credential_reference_note": "Alur kerja hanya mencatat referensinya. Rahasia tetap di penyimpanan kredensial.",
 	"properties_no_parameters_to_configure": "Node ini tidak punya parameter untuk dikonfigurasi.",
 	"properties_no_settings_to_configure": "Node ini tidak punya pengaturan bersama untuk dikonfigurasi.",

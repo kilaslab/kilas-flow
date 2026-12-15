@@ -46,6 +46,7 @@ var baselineTables = []string{
 // against the same server, which is exactly when it is hardest to read.
 var postBaselineTables = []string{
 	"chat_memory_messages",
+	"endpoint_handles",
 	"workflow_metadata",
 	"usage_model_days",
 	"usage_days",

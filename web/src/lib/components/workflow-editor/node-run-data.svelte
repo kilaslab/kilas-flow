@@ -4,6 +4,7 @@
 	import type { ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
 	import RunDataPane from '#lib/components/workflow-editor/run-data-pane.svelte';
 	import * as m from '#lib/paraglide/messages.js';
+	import { PairedHover } from '#lib/workflow-editor/paired-hover.svelte.js';
 	import { binaryAttachments, errorDetail, errorTitle, executionDurationMs, formatBytes, formatDuration, formatTimestamp, prettyJSON } from '#lib/workflow-editor/execution.js';
 
 	/**
@@ -21,6 +22,14 @@
 	// Payloads never leave the server's binary store, so this lists what an
 	// attachment *is* — name, type, size — and never tries to render one.
 	const attachments = $derived(binaryAttachments(run?.output));
+
+	// Hovering a table row on one side marks the same item on the other.
+	const hover = new PairedHover();
+	$effect(() => {
+		void nodeKey;
+		void run;
+		hover.clear();
+	});
 
 </script>
 
@@ -40,8 +49,8 @@
 			</details>
 		</div>
 	{/if}
-	<RunDataPane value={run.input} slot="in" {nodeKey} />
-	<RunDataPane value={run.output} slot="out" {nodeKey} />
+	<RunDataPane value={run.input} slot="in" {nodeKey} pairedLineage={hover.partnerOf('in')} onHoverItem={hover.from('in')} />
+	<RunDataPane value={run.output} slot="out" {nodeKey} pairedLineage={hover.partnerOf('out')} onHoverItem={hover.from('out')} />
 	{#if attachments.length > 0}
 		<div>
 			<h3 class="text-sm font-medium">{m.executions_attachments()}</h3>

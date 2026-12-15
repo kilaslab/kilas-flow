@@ -33,6 +33,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/embed"
+	"github.com/kilaslab/kilas-flow/internal/endpoints"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/hostevents"
@@ -1089,6 +1090,7 @@ func run(args []string) error {
 		Usage:           repository.NewUsageStore(db.DB),
 		NotificationLog: outbox,
 		Webhook:         webhookHandler,
+		Endpoints:       endpoints.NewRouter(workflows, webhookHandler, webhook.ApplyCORS).WithLogger(log),
 		Credentials:     credentialsRepo,
 		OptionLoader:    optionLoader,
 		CredentialResolverFor: func(tenant repository.TenantScope) loadoptions.CredentialResolver {

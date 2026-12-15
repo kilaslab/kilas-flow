@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cellText, fieldExpression, highlightParts, itemCount, matchingItems, runBranches, schemaOf, tableColumns, valueKind, withoutLineage } from './run-data.js';
+import { cellText, fieldExpression, highlightParts, itemCount, lineageOf, matchingItems, pairedWith, runBranches, schemaOf, tableColumns, valueKind, withoutLineage } from './run-data.js';
 
 const lineage = { itemIndex: 0, runIndex: 0, sourceNodeId: 'manual' };
 
@@ -8,14 +8,14 @@ describe('runBranches', () => {
 	it('reads an output as one branch per port, items unwrapped from {json}', () => {
 		const branches = runBranches([[{ json: { a: 1 }, pairedItem: lineage }], [{ json: { a: 2 }, binary: { file: { id: 'b1' } } }]], 'out');
 		expect(branches).toEqual([
-			{ key: '0', port: 0, items: [{ json: { a: 1 }, binary: [] }] },
+			{ key: '0', port: 0, items: [{ json: { a: 1 }, binary: [], lineage: lineageOf(lineage) }] },
 			{ key: '1', port: 1, items: [{ json: { a: 2 }, binary: ['file'] }] }
 		]);
 		expect(itemCount(branches!)).toBe(2);
 	});
 
 	it('reads an input map as one branch per destination port', () => {
-		expect(runBranches({ main: [{ json: {}, pairedItem: lineage }] }, 'in')).toEqual([{ key: 'main', port: 'main', items: [{ json: {}, binary: [] }] }]);
+		expect(runBranches({ main: [{ json: {}, pairedItem: lineage }] }, 'in')).toEqual([{ key: 'main', port: 'main', items: [{ json: {}, binary: [], lineage: lineageOf(lineage) }] }]);
 	});
 
 	it('keeps an empty port as an empty branch, so an IF shows "0 items" on false', () => {
@@ -30,6 +30,85 @@ describe('runBranches', () => {
 		expect(runBranches('text', 'out')).toBeNull();
 		expect(runBranches({ main: 'oops' }, 'in')).toBeNull();
 		expect(runBranches(null, 'in')).toEqual([]);
+	});
+});
+
+describe('lineage', () => {
+	// Stamps shaped as the engine writes them (seen on a real run: a manual
+	// trigger, a Code node making three items of one, a Code node mapping
+	// them one to one, a Code node dropping one, then a Set node).
+	const origin = (sourceNodeId: string, itemIndex: number, extra: Record<string, unknown> = {}) => ({ sourceNodeId, runIndex: 0, itemIndex, ...extra });
+	const fanned = (itemIndex: number) => origin('prepare', itemIndex, { sourcePort: 'main', parent: origin('manual', 0) });
+	const lost = (sourceNodeId: string, itemIndex: number) => origin(sourceNodeId, itemIndex, { lost: true });
+
+	it('reads the nearest origin first, then the fan-outs it came through', () => {
+		const keys = lineageOf(fanned(2));
+		expect(keys).toHaveLength(2);
+		expect(keys![1]).toBe(lineageOf(origin('manual', 0))![0]);
+	});
+
+	it('has nothing to pair by when the item is unstamped or malformed', () => {
+		expect(lineageOf(undefined)).toBeUndefined();
+		expect(lineageOf({ sourceNodeId: 'x', itemIndex: '0', runIndex: 0 })).toBeUndefined();
+		expect(lineageOf('manual')).toBeUndefined();
+	});
+
+	it('keeps a lost level as the last key, since nothing is known above it', () => {
+		expect(lineageOf(lost('shape', 0))).toHaveLength(1);
+		expect(lineageOf(origin('split', 1, { parent: { ...lost('merge', 0), parent: origin('manual', 0) } }))).toHaveLength(2);
+	});
+
+	it('reads at most sixteen levels of a cyclic or runaway chain', () => {
+		const loop: Record<string, unknown> = origin('loop', 0);
+		loop.parent = loop;
+		expect(lineageOf(loop)).toHaveLength(16);
+	});
+
+	it('keeps node ids and ports with colons apart', () => {
+		const a = lineageOf(origin('a:b', 0, { sourcePort: 'c' }));
+		const b = lineageOf(origin('a', 0, { sourcePort: 'b:c' }));
+		expect(pairedWith(a, b)).toBe(false);
+	});
+
+	it('pairs a one-to-one item with the input it inherited its origin from', () => {
+		expect(pairedWith(lineageOf(fanned(1)), lineageOf(fanned(1)))).toBe(true);
+		expect(pairedWith(lineageOf(fanned(1)), lineageOf(fanned(0)))).toBe(false);
+	});
+
+	it('pairs every item of a fan-out with the one input it came from, in both directions', () => {
+		const input = lineageOf(origin('manual', 0));
+		expect(pairedWith(lineageOf(fanned(0)), input)).toBe(true);
+		expect(pairedWith(input, lineageOf(fanned(2)))).toBe(true);
+		// Siblings share an ancestor but are not the same item.
+		expect(pairedWith(lineageOf(fanned(0)), lineageOf(fanned(1)))).toBe(false);
+	});
+
+	it('does not pair an item whose lineage the node lost with anything it read', () => {
+		for (const index of [0, 1, 2]) {
+			expect(pairedWith(lineageOf(lost('shape', 0)), lineageOf(fanned(index)))).toBe(false);
+		}
+	});
+
+	it('pairs items after a lost node when the next node passes the stamp on', () => {
+		expect(pairedWith(lineageOf(lost('shape', 1)), lineageOf(lost('shape', 1)))).toBe(true);
+		expect(pairedWith(lineageOf(lost('shape', 1)), lineageOf(lost('shape', 0)))).toBe(false);
+	});
+
+	it('pairs a lost input with the pointer the engine stamps on its output', () => {
+		const pointer = lineageOf(origin('shape', 1, { sourcePort: 'main' }));
+		expect(pairedWith(lineageOf(lost('shape', 1)), pointer)).toBe(true);
+		expect(pairedWith(pointer, lineageOf(lost('shape', 1)))).toBe(true);
+		expect(pairedWith(lineageOf(lost('shape', 0)), pointer)).toBe(false);
+		expect(pairedWith(lineageOf(lost('other', 1)), pointer)).toBe(false);
+		// Two different ports of one node are still different items.
+		expect(pairedWith(pointer, lineageOf(origin('shape', 1, { sourcePort: 'other' })))).toBe(false);
+	});
+
+	it('never pairs an item without lineage', () => {
+		const some = lineageOf(origin('manual', 0));
+		expect(pairedWith(undefined, some)).toBe(false);
+		expect(pairedWith(some, null)).toBe(false);
+		expect(pairedWith([], [])).toBe(false);
 	});
 });
 

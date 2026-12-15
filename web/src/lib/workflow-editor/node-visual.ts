@@ -52,6 +52,7 @@ import MessageCircle from '@lucide/svelte/icons/message-circle';
 import MessageCircleMore from '@lucide/svelte/icons/message-circle-more';
 import MessagesSquare from '@lucide/svelte/icons/messages-square';
 import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
+import Network from '@lucide/svelte/icons/network';
 import OctagonAlert from '@lucide/svelte/icons/octagon-alert';
 import Pause from '@lucide/svelte/icons/pause';
 import PencilLine from '@lucide/svelte/icons/pencil-line';
@@ -174,6 +175,7 @@ const GLYPHS: Record<string, Component> = {
 	'messages-square': MessagesSquare,
 	'memory-stick': MemoryStick,
 	'mouse-pointer-click': MousePointerClick,
+	network: Network,
 	pause: Pause,
 	pencil: PencilLine,
 	reply: CornerDownLeft,

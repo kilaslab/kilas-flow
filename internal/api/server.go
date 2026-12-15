@@ -84,6 +84,9 @@ type Deps struct {
 	// Webhook serves the reserved /webhook prefix. A nil handler keeps the
 	// prefix answering "not implemented" rather than falling through to the SPA.
 	Webhook http.Handler
+	// Endpoints serves tenant API endpoints under /endpoints. A nil handler
+	// answers "not implemented" there, like Webhook.
+	Endpoints http.Handler
 	// EmbedIssuer mints and verifies iframe sessions. A nil issuer disables
 	// embedding rather than defaulting it open.
 	EmbedIssuer *embed.Issuer

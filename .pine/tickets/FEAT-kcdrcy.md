@@ -114,7 +114,7 @@ none
 
 
 # Acceptance Criteria
-- [ ] "+ Create new credential" in the NDV opens the credential form over the canvas with the type preselected, and selects the new credential on save
+- [x] "+ Create new credential" in the NDV opens the credential form over the canvas with the type preselected, and selects the new credential on save
 - [ ] HTTP Request and HTTP Tool have `authentication` + `genericAuthType` options (n8n parity), and exactly one credential select is visible
 - [ ] Duplicate credential names are disambiguated in pickers (type or host suffix)
 - [ ] Credential selects stay inside the panel with ellipsis truncation, and names are capped at about 120 characters server-side

@@ -43,7 +43,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   history, scoped by tenant, workflow and session, bounded by the node's
   Maximum messages and Maximum age, swept every 15 minutes once expired, and
   deleted with its workflow and its tenant (`chat_memory_messages`, migration
-  000044). An `api` or `worker` process started with `memory` logs a warning.
+  000046). An `api` or `worker` process started with `memory` logs a warning.
+- **Follow one item through a node.** In the node view and the run inspector,
+  hovering a row in the Input or Output table marks the row on the other side
+  that is the same item before or after the node: one row for a node that maps
+  items one to one, every item a node split one into, and the one item it came
+  from. Items whose lineage the engine could not keep (a node that dropped or
+  merged items) are left unmarked rather than guessed. Hover marking works in
+  the Table view.
+- n8n template coverage scoreboard. `make templates` fetches the most-viewed
+  public templates from n8n.io (never committed, pinned by digest) and
+  `make templates-check` reports how many import with no blocking node and
+  which n8n node types block the rest, ranked by templates each would unlock.
+  CI measures it on every change and fails if a template that imported clean
+  stops doing so.
 - Per-workflow execution saving: the engine honours n8n's
   `saveDataErrorExecution`, `saveDataSuccessExecution` (`"all"` or `"none"`),
   `saveManualExecutions` and `saveExecutionProgress` in a workflow's
@@ -56,6 +69,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   even with progress off. The compiler refuses malformed values, the n8n
   importer and exporter carry all four, and the editor's Workflow settings
   dialog offers them. Absent settings keep every run, as before.
+- API endpoints. An **API Endpoint** node answers one method on one path
+  pattern, such as `GET /v1/users/:id`, at
+  `/endpoints/<handle>/<version>/<path>`, where the handle is the workspace's
+  own and never changes. Literal segments beat parameters, a path answered on
+  another method gets 405 with `Allow`, `HEAD` and the CORS preflight are
+  answered, and two workflows of one workspace answering the same route is a
+  409 at activation. The answer comes from a Respond to Webhook node by
+  default; authentication, allowed origins and IP allow-lists work as on a
+  Webhook node. `GET /api/v1/endpoints` lists the workspace's active endpoints
+  (refused to embed sessions and workflow-bound keys), and a workflow's address
+  list shows the endpoint URL. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md).
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
@@ -209,6 +234,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- A step's credential picker can make a new credential in place: its list
+  ends with "New … credential", and the "no credential yet" hint opens the
+  same form over the canvas with the type already chosen. The saved
+  credential is attached to the step at once; the editor no longer sends you
+  to the Credentials page and away from unsaved work. The form itself is now
+  one component shared with the Credentials page.
+- The node view's empty Input and Output panes carry an Execute step
+  button, so a step can be run from the place that says it has no data yet.
 - A step that can sign in more than one way (HTTP Request: basic, header,
   bearer, query or custom auth) asks for the way first, under
   Authentication, and then shows the saved credentials of that way only,
@@ -277,6 +310,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- A scoped key bound to one workflow, or an embed session, can no longer
+  retry or cancel a sub-workflow run its own workflow started. It can still
+  read that run, but a retry started the other workflow as a top-level run
+  (with `useCurrentRevision`, its latest saved revision), which the same
+  caller is refused when it asks to run that workflow directly. Retry, cancel
+  and delete now act only on the bound workflow's own runs and answer `404`
+  for any other.
+- A scoped key bound to one workflow could list every workflow and data table
+  in its tenant through a node's load-options (the Execute Workflow and Data
+  table pickers), though `GET /workflows` and `GET /datastores` refuse it.
+  Its option lists are now held to its own workflow, as an embed session's
+  are, and a request naming another workflow answers `403`.
 - Go dependencies updated (golang.org/x/crypto, x/net and other modules),
   and CI fails on any reachable Go vulnerability (govulncheck).
 - Vulnerable transitive JavaScript dependencies in the web editor, SDK and docs

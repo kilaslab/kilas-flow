@@ -520,6 +520,11 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	).Error; err != nil {
 		env.t.Fatalf("seed rate_limit_buckets(%s) error = %v", id, err)
 	}
+	// The handle the tenant's API endpoints are served under, which the
+	// triggers step removes with the bindings.
+	if _, err := env.workflows.EndpointHandle(ctx, tenant); err != nil {
+		env.t.Fatalf("EndpointHandle(%s) error = %v", id, err)
+	}
 	// One outbound event, which the triggers step claims with the rest of
 	// the tenant's delivery rows.
 	if err := env.db.Exec(

@@ -65,6 +65,7 @@ import type {
 	GetTenantUsageParams,
 	GetUsageParams,
 	UsageResource,
+	EndpointListResource,
 	PreviewScheduleParams,
 	ScheduleBody,
 	SchedulePreviewResource,
@@ -1229,6 +1230,20 @@ export class KilasFlowClient {
 	 */
 	getUsage(params: GetUsageParams = {}, signal?: AbortSignal): Promise<UsageResource> {
 		return this.#transport.request('GET', '/usage', { query: { ...params }, signal });
+	}
+
+	// --- Endpoints ---------------------------------------------------------------
+	// The API Endpoint nodes the tenant has published. Each answers at a public
+	// URL under `/endpoints/<handle>/`, where the handle is the tenant's own and
+	// never changes.
+
+	/**
+	 * Lists every API Endpoint the caller's tenant has published, sorted by path
+	 * and method, with the public URL each answers at. Refused to embed sessions
+	 * and to keys bound to one workflow.
+	 */
+	listEndpoints(signal?: AbortSignal): Promise<EndpointListResource> {
+		return this.#transport.request('GET', '/endpoints', { signal });
 	}
 
 	// --- Variables ---------------------------------------------------------------
