@@ -116,12 +116,14 @@ model wrote, even when that text spells `{{ $env.TOKEN }}` or code. An argument
 that is itself an expression marker is refused. `$fromai` and `$fromAi`, the
 other spellings n8n accepts, behave the same.
 
-`$('Name').item` is checked against the
-[paired-item lineage](/concepts/items-and-lineage/), and resolves only when the
-named node produced exactly one item and every item it produced carries intact
-provenance. Anything else — a node that merged unrelated streams, one that
-changed the item count, or simply one that emitted several items — fails with a
-message naming which of those it was.
+`$('Name').item` follows the
+[paired-item lineage](/concepts/items-and-lineage/) of the item being processed
+back to the named node, through IF, Switch, Set, Filter, Sort, Merge and loops
+alike, and resolves to the one item of that node it descends from. When that
+cannot be proved — the item was combined from several of the node's items, it
+came from an earlier run of a node in a loop, or a node after it changed the
+item count without saying how — it fails with a message naming which of those it
+was, rather than guessing.
 
 It never falls back to the first item. That answer is correct only when every
 node processed exactly one item, and confidently wrong otherwise, so a refusal

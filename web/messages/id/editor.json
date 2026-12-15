@@ -2,9 +2,7 @@
 	"editor_aria_label": "Editor alur kerja",
 	"editor_add_step": "Tambah langkah",
 	"editor_undo": "Urungkan",
-	"editor_undo_title": "Urungkan (⌘Z)",
 	"editor_redo": "Ulangi",
-	"editor_redo_title": "Ulangi (⌘⇧Z)",
 	"editor_tidy_up": "Rapikan",
 	"editor_saving": "Menyimpan…",
 	"editor_running": "Menjalankan…",
@@ -253,5 +251,21 @@
 	"editor_run_unsaved_hint": "Menjalankan kanvas apa adanya, termasuk perubahan yang belum disimpan, tanpa menyimpannya.",
 	"editor_active_switch": "Alur kerja aktif",
 	"editor_required_parameter": "“{label}” wajib diisi dan masih kosong",
-	"editor_required_parameters": "{count} kolom wajib masih kosong: {labels}"
+	"editor_required_parameters": "{count} kolom wajib masih kosong: {labels}",
+	"editor_replaced": "Diganti dengan {type}. Namanya tetap {name}, jadi ekspresi yang membacanya tetap menemukannya. Urungkan untuk mengembalikan node lama.",
+	"editor_replaced_dropped": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Diganti dengan {type}. 1 sambungan tidak punya port yang cocok di node baru dan dihapus. Urungkan untuk mengembalikan node lama.",
+				"countPlural=other": "Diganti dengan {type}. {count} sambungan tidak punya port yang cocok di node baru dan dihapus. Urungkan untuk mengembalikan node lama."
+			}
+		}
+	]
 }

@@ -54,6 +54,9 @@ type ExecutionInfo struct {
 	Mode        string `json:"mode"`
 	ResumeURL   string `json:"resumeUrl"`
 	ApprovalURL string `json:"approvalUrl"`
+	// ResumeFormURL backs $execution.resumeFormUrl, the hosted form a Wait or
+	// Form node is waiting on.
+	ResumeFormURL string `json:"resumeFormUrl"`
 }
 
 // NodeView is one node that ran, as a body sees it.

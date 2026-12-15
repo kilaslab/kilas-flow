@@ -305,6 +305,15 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-base.formTrigger", kilasType: FormTriggerType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 2.2, toKilas: formTriggerToKilas, toN8N: formTriggerToN8N, importOnly: true,
 	},
+	// The pages after a form trigger: n8n's Form node, whose "Next Form Page"
+	// and "Form Ending" continue the same execution in the same browser.
+	// Exported at 1, the one version known to read these parameters as
+	// written; an imported node keeps no other version, for the reason
+	// publishedVersions gives.
+	{
+		n8nType: "n8n-nodes-base.form", kilasType: FormNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1}, toKilas: formToKilas, toN8N: formToN8N,
+	},
 	{
 		n8nType: "n8n-nodes-base.scheduleTrigger", kilasType: "kilasflow.schedule", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, toKilas: scheduleToKilas, toN8N: scheduleToN8N,
@@ -681,6 +690,14 @@ var mappings = []mapping{
 		exportTypeVersion: 1, toKilas: toolSerpAPIToKilas, toN8N: toolSerpAPIToN8N,
 	},
 	{
+		n8nType: "@n8n/n8n-nodes-langchain.toolCode", kilasType: "kilasflow.codeTool", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, toKilas: toolCodeToKilas, toN8N: toolCodeToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.mcpTrigger", kilasType: "kilasflow.mcpTrigger", kilasVersion: workflow.V(1),
+		exportTypeVersion: 2, toKilas: mcpTriggerToKilas, toN8N: mcpTriggerToN8N,
+	},
+	{
 		n8nType: "@n8n/n8n-nodes-langchain.mcpClientTool", kilasType: "kilasflow.mcpClientTool", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, toKilas: mcpClientToolToKilas, toN8N: mcpClientToolToN8N,
 	},
@@ -718,6 +735,16 @@ var mappings = []mapping{
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter", kilasType: TextSplitterNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: packToKilas, toN8N: packToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.textSplitterCharacterTextSplitter", kilasType: CharacterTextSplitterNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: packToKilas, toN8N: packToN8N,
+	},
+	// n8n counts tokens with cl100k_base; this server estimates them, so the
+	// import says the chunk boundaries move.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.textSplitterTokenSplitter", kilasType: TokenTextSplitterNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: tokenSplitterToKilas, toN8N: packToN8N,
 	},
 	{
 		n8nType: "n8n-nodes-base.extractFromFile", kilasType: ExtractFromFileNodeType, kilasVersion: workflow.V(1),
@@ -1007,6 +1034,10 @@ const (
 // type here is; TestMirroredNodeTypesMatchTheNodePack keeps them in step.
 const FormTriggerType = "kilasflow.formTrigger"
 
+// FormNodeType is the Form node's canonical type, the pages after a form
+// trigger, mirrored from nodes.FormNodeType.
+const FormNodeType = "kilasflow.form"
+
 // ChatTriggerNodeType is the editor chat start, mirrored from
 // nodes.ChatTriggerNodeType. Hosted chat is not mapped; the node itself is.
 const ChatTriggerNodeType = "kilasflow.chatTrigger"
@@ -1022,6 +1053,13 @@ const (
 	GoogleDriveTriggerNodeType  = "kilasflow.googleDriveTrigger"
 	GmailNodeType               = "kilasflow.gmail"
 	GmailTriggerNodeType        = "kilasflow.gmailTrigger"
+)
+
+// CharacterTextSplitterNodeType and TokenTextSplitterNodeType are n8n's
+// character and token splitters, mirrored from the node pack.
+const (
+	CharacterTextSplitterNodeType = "kilasflow.characterTextSplitter"
+	TokenTextSplitterNodeType     = "kilasflow.tokenTextSplitter"
 )
 
 // The email pair's canonical types, mirrored from nodes.EmailSendNodeType and

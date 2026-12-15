@@ -1,6 +1,6 @@
 ---
 title: Datastores
-description: "Tenant-owned row stores: tables, columns, rows, and CSV import and export. Generated from the live OpenAPI document."
+description: "Tenant-owned row stores: tables, columns, rows, CSV export, and CSV, JSON or NDJSON import, in the request or as a job. Generated from the live OpenAPI document."
 sidebar:
   order: 13
 ---
@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the OpenAPI document a real binary serves at `/api/openapi.json`, not hand-written. [Which reference to trust](/reference/api/).
 
-Tenant-owned row stores: tables, columns, rows, and CSV import and export.
+Tenant-owned row stores: tables, columns, rows, CSV export, and CSV, JSON or NDJSON import, in the request or as a job.
 
 ## List datastores (`list-datastores`)
 
@@ -45,7 +45,13 @@ Response (skeleton — every field, placeholder values):
     {
       "columns": [
         {
+          "default": null,
           "name": "string",
+          "options": [
+            "string"
+          ],
+          "references": "string",
+          "required": false,
           "type": "string",
           "unique": false
         }
@@ -108,7 +114,13 @@ Response (skeleton — every field, placeholder values):
 {
   "columns": [
     {
+      "default": null,
       "name": "string",
+      "options": [
+        "string"
+      ],
+      "references": "string",
+      "required": false,
       "type": "string",
       "unique": false
     }
@@ -177,7 +189,13 @@ Response (skeleton — every field, placeholder values):
 {
   "columns": [
     {
+      "default": null,
       "name": "string",
+      "options": [
+        "string"
+      ],
+      "references": "string",
+      "required": false,
       "type": "string",
       "unique": false
     }
@@ -325,7 +343,13 @@ Response (skeleton — every field, placeholder values):
 {
   "columns": [
     {
+      "default": null,
       "name": "string",
+      "options": [
+        "string"
+      ],
+      "references": "string",
+      "required": false,
       "type": "string",
       "unique": false
     }
@@ -388,9 +412,13 @@ Request fields:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `default` | no |  | Value an inserted row takes when it gives none; it must fit the column type. Not for reference columns |
 | `name` | yes | `string` | Column name |
-| `type` | yes | `string` | Column type: string, number, boolean or date |
-| `unique` | no | `boolean` | Refuse a second row with the same non-empty value. Not for boolean columns |
+| `options` | no | `array or null` | Allowed values of an options column, 1 to 100, each at most 255 bytes. Only for options columns |
+| `references` | no | `string` | Id of the data table in the same workspace a reference column points into; the column holds that table's row ids. Only for reference columns |
+| `required` | no | `boolean` | Every row must hold a value. Adding a required column to a table that has rows needs a default |
+| `type` | yes | `string` | Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json or reference |
+| `unique` | no | `boolean` | Refuse a second row with the same non-empty value. Not for boolean or json columns |
 
 Responses:
 
@@ -403,7 +431,11 @@ Fields of the `DatastoreColumnResource` body:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `default` | no |  | Value an inserted row takes when it gives none |
 | `name` | yes | `string` | — |
+| `options` | no | `array or null` | Allowed values of an options column, in display order |
+| `references` | no | `string` | Id of the data table a reference column points into |
+| `required` | no | `boolean` | Every row must hold a value: an insert needs one (or the default) and no write may set it to null |
 | `type` | yes | `string` | — |
 | `unique` | no | `boolean` | No two rows may hold the same non-empty value |
 
@@ -420,7 +452,13 @@ Response (skeleton — every field, placeholder values):
 
 ```json
 {
+  "default": null,
   "name": "string",
+  "options": [
+    "string"
+  ],
+  "references": "string",
+  "required": false,
   "type": "string",
   "unique": false
 }
@@ -467,7 +505,11 @@ Fields of the `DatastoreColumnResource` body:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `default` | no |  | Value an inserted row takes when it gives none |
 | `name` | yes | `string` | — |
+| `options` | no | `array or null` | Allowed values of an options column, in display order |
+| `references` | no | `string` | Id of the data table a reference column points into |
+| `required` | no | `boolean` | Every row must hold a value: an insert needs one (or the default) and no write may set it to null |
 | `type` | yes | `string` | — |
 | `unique` | no | `boolean` | No two rows may hold the same non-empty value |
 
@@ -483,7 +525,13 @@ Response (skeleton — every field, placeholder values):
 
 ```json
 {
+  "default": null,
   "name": "string",
+  "options": [
+    "string"
+  ],
+  "references": "string",
+  "required": false,
   "type": "string",
   "unique": false
 }
@@ -530,7 +578,11 @@ Fields of the `DatastoreColumnResource` body:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `default` | no |  | Value an inserted row takes when it gives none |
 | `name` | yes | `string` | — |
+| `options` | no | `array or null` | Allowed values of an options column, in display order |
+| `references` | no | `string` | Id of the data table a reference column points into |
+| `required` | no | `boolean` | Every row must hold a value: an insert needs one (or the default) and no write may set it to null |
 | `type` | yes | `string` | — |
 | `unique` | no | `boolean` | No two rows may hold the same non-empty value |
 
@@ -546,7 +598,13 @@ Response (skeleton — every field, placeholder values):
 
 ```json
 {
+  "default": null,
   "name": "string",
+  "options": [
+    "string"
+  ],
+  "references": "string",
+  "required": false,
   "type": "string",
   "unique": false
 }
@@ -1020,7 +1078,7 @@ Request fields:
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
 | `amount` | no | `number` | Added to the column in one statement; negative subtracts; absent means 1 |
-| `column` | yes | `string` | The number column to add to |
+| `column` | yes | `string` | The number or integer column to add to |
 | `filter` | yes | `Filter` | Rows to increment; an empty filter is refused |
 | `filter.filters` | yes | `array or null` | — |
 | `filter.groups` | no | `array or null` | Nested groups, each {type, filters, groups}, joined to the filters by this level's type. At most 4 levels deep and 100 conditions in all |
@@ -1215,11 +1273,11 @@ curl -X POST "$KILASFLOW_HOST/api/v1/datastores/{id}/clear" \
 
 Embed: Deny — `403` “This embed session cannot manage datastores.” Renaming, dropping, clearing and editing columns reshape the table itself, not its contents.
 
-## Import rows from CSV (`import-datastore-rows`)
+## Import rows from CSV, JSON or NDJSON (`import-datastore-rows`)
 
 `POST /api/v1/datastores/{id}/rows/import`
 
-Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number. With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does.
+Validates every record before writing any row, then writes them in one transaction: a file with a failed row imports nothing and reports each failure with its line number. The body is CSV (text/csv, a header row naming user columns), a JSON array of row objects (application/json) or one row object per line (application/x-ndjson). With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does: keep an old system's own id in a unique column to import it and re-run the import safely. With async=true the shape is checked in the request, which answers 202 with an import job, and the rows are validated and written in the background; get-datastore-import reads the job's state, counts and per-row report. A synchronous body may be 5 MiB, an asynchronous one 16 MiB.
 
 Parameters:
 
@@ -1227,14 +1285,16 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `id` | path | yes | string | Datastore identifier |
 | `upsertOn` | query | no | string | A unique column the file carries: each row updates the row holding the same value there, or is inserted when none does. Every row needs a value in it, and the file may name each value once |
+| `async` | query | no | boolean | Validate the file's shape, answer 202 with an import job, and import in the background; poll get-datastore-import for its state and per-row report. Required for a body over 5 MiB |
 
-Request body: `text/csv` (required)
+Request body: `application/json`, `application/x-ndjson`, `text/csv` (required)
 
 Responses:
 
 | Status | Description | Body |
 | --- | --- | --- |
-| `200` | OK | `application/json` — `CSVImportReport` |
+| `200` | The import ran in the request: its per-row report. | `application/json` — `CSVImportReport` |
+| `202` | async=true: the import job, queued. Poll get-datastore-import for its outcome. | `application/json` — `DatastoreImportJobResource` |
 | `default` | Error | `application/problem+json` |
 
 Fields of the `CSVImportReport` body:
@@ -1268,6 +1328,94 @@ Response (skeleton — every field, placeholder values):
 curl -X POST "$KILASFLOW_HOST/api/v1/datastores/{id}/rows/import" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
+
+Embed: Allow with `datastore:write`. On the session’s own datastore only: the handler answers another datastore’s id with `404`, not `403`, so a session cannot probe ids.
+
+## Get an import job (`get-datastore-import`)
+
+`GET /api/v1/datastores/{id}/rows/import/{jobId}`
+
+Reads an asynchronous import's job: its state (queued, running, succeeded or failed), its counts, and the per-row report a synchronous import would have answered with. A job that succeeded wrote all its rows; any other job wrote none. A job whose server stopped before it finished reads failed, with a reason saying so. Finished jobs are kept for 7 days.
+
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string | Datastore identifier |
+| `jobId` | path | yes | string | Import job identifier, from import-datastore-rows with async=true |
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | OK | `application/json` — `DatastoreImportJobResource` |
+| `default` | Error | `application/problem+json` |
+
+Fields of the `DatastoreImportJobResource` body:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `createdAt` | yes | `string` | — |
+| `datastoreId` | yes | `string` | — |
+| `error` | no | `string` | Why a failed job wrote nothing |
+| `failed` | yes | `array or null` | The rows that kept the file out, each with its line, column and reason; empty while pending and on success |
+| `finishedAt` | no | `string` | — |
+| `format` | yes | `string` | — |
+| `id` | yes | `string` | The job's identifier, for get-datastore-import |
+| `inserted` | yes | `integer` | — |
+| `records` | yes | `integer` | Rows the file holds, refused ones included and blank lines not |
+| `skipped` | yes | `integer` | Blank lines passed over |
+| `startedAt` | no | `string` | — |
+| `state` | yes | `string` | queued and running are pending; a succeeded job wrote every row, a failed one wrote none |
+| `updated` | yes | `integer` | — |
+| `upsertOn` | no | `string` | The unique column each row upserts on, when the import named one |
+
+Response (skeleton — every field, placeholder values):
+
+```json
+{
+  "createdAt": "2026-01-02T15:04:05Z",
+  "datastoreId": "string",
+  "error": "string",
+  "failed": [
+    {
+      "column": "string",
+      "line": 0,
+      "reason": "string",
+      "severity": "string"
+    }
+  ],
+  "finishedAt": "2026-01-02T15:04:05Z",
+  "format": "csv",
+  "id": "string",
+  "inserted": 0,
+  "records": 0,
+  "skipped": 0,
+  "startedAt": "2026-01-02T15:04:05Z",
+  "state": "queued",
+  "updated": 0,
+  "upsertOn": "string"
+}
+```
+
+:::code
+
+```sh title="curl"
+curl -X GET "$KILASFLOW_HOST/api/v1/datastores/{id}/rows/import/{jobId}" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+```ts title="TypeScript"
+// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
+const job = await client.importDatastoreRows(datastoreId, ndjson, { format: "ndjson", async: true });
+const done = await client.getDatastoreImport(datastoreId, job.id);
+```
+
+```go title="Go"
+resp, err := http.Get(baseURL + "/api/v1/datastores/" + url.PathEscape(datastoreId) + "/rows/import/" + url.PathEscape(jobId))
+```
+
+:::
 
 Embed: Allow with `datastore:write`. On the session’s own datastore only: the handler answers another datastore’s id with `404`, not `403`, so a session cannot probe ids.
 

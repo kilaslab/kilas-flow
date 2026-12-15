@@ -68,6 +68,12 @@ const (
 	WaitModeUntil = "until"
 	// WaitModeWebhook suspends until a call arrives on the resume URL.
 	WaitModeWebhook = "webhook"
+	// WaitModeForm suspends until a person submits the hosted form page the
+	// suspension carries (SuspendError.Page): a Form node's next page, or the
+	// fields a Wait set to resume on a form declares. Resumed like a webhook
+	// wait, by a call whose body becomes the node's output, and failed by name
+	// like one when nobody answers before the deadline.
+	WaitModeForm = "form"
 )
 
 // EventExecutionWaiting is published when an execution suspends. Non-terminal
@@ -159,6 +165,12 @@ type SuspendError struct {
 	// ExpiresAt bounds the suspension. Zero takes DefaultApprovalTTL at
 	// the service boundary; past MaxWaitTTL out fails the run.
 	ExpiresAt time.Time
+	// Page is the hosted form page the suspension serves while it waits, as
+	// the suspending executor rendered it (internal/webhook.FormPage, JSON).
+	// Nil for every wait that serves no page. The runner carries it into the
+	// checkpoint, which is the only durable state a wait has, so the page
+	// survives a restart exactly as the rest of the suspension does.
+	Page json.RawMessage
 	// NodeID and Checkpoint are filled by the runner at catch time: the
 	// suspending node and the exact run state a resumed run continues from.
 	NodeID     string

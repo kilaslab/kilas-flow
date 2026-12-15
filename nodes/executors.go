@@ -35,6 +35,9 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 	// The root chains share one executor: they are five prompt assemblies over
 	// the one model call, repair loop and event publisher.
 	rootChains := NewRootChainExecutor(httpPolicy, settings.modelTimeoutCeiling)
+	// One agent executor, so a tool runs through the same code wherever it
+	// is called from. Code Tools run on the Code node's own executor.
+	agent := NewAgentExecutor(agentRuntime, httpPolicy, agentMemory, WithModelTimeoutCeiling(settings.modelTimeoutCeiling), WithDatastoreStore(datastoreStoreOf(settings.datastoreEngine)), WithAgentVectorStore(settings.vectorStore, NewEmbeddingsExecutor(httpPolicy, settings.vectorStore)), WithAgentSQLGuard(databaseGuard), WithAgentToolForms(settings.nodeCatalog, registry), WithAgentJavaScript(javaScript))
 	for id, executor := range map[string]engine.Executor{
 		"core.manual":                    engine.ExecutorFunc(executeManual),
 		ChatTriggerExecutorID:            engine.ExecutorFunc(executeChatTrigger),
@@ -68,7 +71,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		MemoryManagerExecutorID:          NewMemoryManagerExecutor(agentMemory, databaseGuard, httpPolicy),
 		HTTPToolExecutorID:               engine.ExecutorFunc(executeHTTPTool),
 		ToolFormExecutorID:               engine.ExecutorFunc(executeToolForm),
-		AgentExecutorID:                  NewAgentExecutor(agentRuntime, httpPolicy, agentMemory, WithModelTimeoutCeiling(settings.modelTimeoutCeiling), WithDatastoreStore(datastoreStoreOf(settings.datastoreEngine)), WithAgentVectorStore(settings.vectorStore, NewEmbeddingsExecutor(httpPolicy, settings.vectorStore)), WithAgentSQLGuard(databaseGuard), WithAgentToolForms(settings.nodeCatalog, registry)),
+		AgentExecutorID:                  agent,
 		ChainExecutorID:                  NewChainExecutor(httpPolicy, settings.modelTimeoutCeiling),
 		InformationExtractorExecutorID:   engine.ExecutorFunc(rootChains.executeInformationExtractor),
 		TextClassifierExecutorID:         engine.ExecutorFunc(rootChains.executeTextClassifier),
@@ -81,11 +84,15 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		ThinkToolExecutorID:              engine.ExecutorFunc(executeThinkTool),
 		WikipediaToolExecutorID:          engine.ExecutorFunc(executeWikipediaTool),
 		SerpAPIToolExecutorID:            engine.ExecutorFunc(executeSerpAPITool),
+		CodeToolExecutorID:               codeToolExecutor{javaScript: javaScript},
+		MCPTriggerExecutorID:             mcpTriggerExecutor{agent: agent},
 		OutputParserExecutorID:           engine.ExecutorFunc(executeOutputParser),
 		EmbeddingsExecutorID:             NewEmbeddingsExecutor(httpPolicy, settings.vectorStore),
 		VectorStoreExecutorID:            NewVectorStoreExecutor(settings.vectorStore).WithEmbedder(NewEmbeddingsExecutor(httpPolicy, settings.vectorStore)),
 		DocumentLoaderExecutorID:         engine.ExecutorFunc(executeDocumentLoader),
 		TextSplitterExecutorID:           engine.ExecutorFunc(executeTextSplitter),
+		CharacterTextSplitterExecutorID:  engine.ExecutorFunc(executeCharacterTextSplitter),
+		TokenTextSplitterExecutorID:      engine.ExecutorFunc(executeTokenTextSplitter),
 		ExtractFromFileExecutorID:        engine.ExecutorFunc(executeExtractFromFile),
 		VectorStorePGVectorExecutorID:    NewVectorStorePGVectorExecutor(NewEmbeddingsExecutor(httpPolicy, settings.vectorStore), databaseGuard),
 		VectorStoreToolExecutorID:        engine.ExecutorFunc(executeVectorStoreTool),
@@ -133,6 +140,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		EditImageExecutorID:              engine.ExecutorFunc(executeEditImage),
 		DateTimeExecutorID:               engine.ExecutorFunc(executeDateTime),
 		WaitExecutorID:                   engine.ExecutorFunc(executeWait),
+		FormExecutorID:                   engine.ExecutorFunc(executeForm),
 		ExecuteWorkflowExecutorID:        engine.ExecutorFunc(executeExecuteWorkflow),
 		ExecuteWorkflowTriggerExecutorID: engine.ExecutorFunc(executeExecuteWorkflowTrigger),
 		JSCodeExecutorID:                 javaScript,
@@ -740,6 +748,22 @@ func mergeItems(items []workflow.Item) workflow.Item {
 	}
 	// The correspondence between a combined item and any one of its sources is
 	// genuinely unknown, and saying so is better than pointing at the first.
+	// What is known is each item it was made from, which is n8n's pairedItem
+	// for a combined item: every source. Their hops are kept, so `$('X').item`
+	// follows whichever of them leads to X and refuses when several lead to
+	// different items of it. A source whose hop was not recorded leaves the
+	// whole list off, because a walk that could not see one of them could not
+	// tell that it led to X as well.
+	from := make([]workflow.ItemRef, 0, len(items))
+	for _, item := range items {
+		if item.Paired == nil || len(item.Paired.From) == 0 {
+			return merged
+		}
+		from = append(from, item.Paired.From...)
+	}
+	if len(from) > 0 {
+		merged.Paired = &workflow.PairedItem{Lost: true, From: from}
+	}
 	return merged
 }
 

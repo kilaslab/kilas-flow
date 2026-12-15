@@ -2,8 +2,10 @@ package engine
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -50,7 +52,7 @@ func TestAFanOutAddsALevelOnlyUpToTheBound(t *testing.T) {
 		}
 		level = level.Parent
 	}
-	if *level != *root {
+	if !reflect.DeepEqual(*level, *root) {
 		t.Fatalf("the last level is %+v, want the root %+v", level, root)
 	}
 }
@@ -70,5 +72,45 @@ func TestAnchorFanOutsLeavesUniqueAndLostOriginsAlone(t *testing.T) {
 		if output[0][index].Paired != want {
 			t.Errorf("item %d stamped %+v, want it left as %+v", index, output[0][index].Paired, want)
 		}
+	}
+}
+
+// A walk that would read more items than maxLineageWalk refuses rather than
+// running on: an IF with a back edge adds hops on every pass.
+func TestALineageWalkPastItsBoundRefuses(t *testing.T) {
+	const runs = maxLineageWalk + 10
+	recorded := make([]workflow.NodeOutput, runs)
+	for run := range recorded {
+		paired := &workflow.PairedItem{SourceNodeID: "trigger"}
+		if run > 0 {
+			paired.From = []workflow.ItemRef{{NodeID: "step", Port: "main", Run: run - 1}}
+		}
+		recorded[run] = workflow.NodeOutput{{{JSON: map[string]any{}, Paired: paired}}}
+	}
+	view := &lineageView{runs: map[string][]workflow.NodeOutput{"step": recorded}, upstream: map[string]map[string]bool{}}
+	current := &workflow.PairedItem{SourceNodeID: "trigger", From: []workflow.ItemRef{{NodeID: "step", Port: "main", Run: runs - 1}}}
+	index, reason, decided := view.pair("X", expression.NodeItem{NodeID: "x", Items: []map[string]any{{}, {}}}, current)
+	if !decided || index != -1 || reason == "" {
+		t.Fatalf("pair = %d, %q, decided %v; want a refusal", index, reason, decided)
+	}
+}
+
+// A pinned node's items and a reused node's output come from outside the run,
+// so the hops they carry name another execution's runs and are dropped; their
+// origins are kept.
+func TestWithoutHopsDropsOnlyTheHops(t *testing.T) {
+	shared := &workflow.PairedItem{SourceNodeID: "fan", ItemIndex: 2, Lost: true,
+		From: []workflow.ItemRef{{NodeID: "if", Port: "true", Run: 3, Index: 1}}}
+	output := workflow.NodeOutput{{{Paired: shared}, {}}}
+	withoutHops(output)
+	got := output[0][0].Paired
+	if got.From != nil || got.SourceNodeID != "fan" || got.ItemIndex != 2 || !got.Lost {
+		t.Errorf("stripped stamp = %+v, want the same origin with no hops", got)
+	}
+	if shared.From == nil {
+		t.Error("withoutHops changed a PairedItem other items may share")
+	}
+	if output[0][1].Paired != nil {
+		t.Error("an item with no lineage was given some")
 	}
 }

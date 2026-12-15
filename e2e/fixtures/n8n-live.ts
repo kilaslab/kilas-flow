@@ -125,11 +125,14 @@ export const STUB_EXECUTED = [
 	'kilasflow.chatTrigger@1',
 	'kilasflow.documentLoader@1',
 	'kilasflow.textSplitter@1',
+	'kilasflow.characterTextSplitter@1',
+	'kilasflow.tokenTextSplitter@1',
 	// The error pair and the hosted form are exercised end-to-end by
 	// fixtures/error-form-nodes.ts, which n8n-compare.spec.ts calls below.
 	'kilasflow.errorTrigger@1',
 	'kilasflow.stopAndError@1',
 	'kilasflow.formTrigger@1',
+	'kilasflow.form@1',
 	'pack.telegram@1',
 	'pack.waha@202409',
 	'pack.waha@202502',
@@ -163,6 +166,7 @@ export const EDITOR_VALIDATED = [
 	'kilasflow.thinkTool@1',
 	'kilasflow.wikipediaTool@1',
 	'kilasflow.serpApiTool@1',
+	'kilasflow.codeTool@1',
 	'kilasflow.workflowTool@1',
 	'kilasflow.outputParser@1',
 	'kilasflow.mcpClientTool@1',
@@ -230,6 +234,10 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	// internal/api/events_test.go.
 	'kilasflow.hostEvent@1':
 		'needs a host to publish the event; covered in internal/hostevents and internal/api/events_test.go',
+	// The MCP Server Trigger starts only from an MCP client's JSON-RPC request
+	// to its webhook route. Covered through the real webhook handler.
+	'kilasflow.mcpTrigger@1':
+		'starts only from an MCP client request; covered in internal/webhook/mcp_test.go and nodes/mcp_trigger_run_test.go',
 };
 
 // One live comparison case per node family with an n8n counterpart. The

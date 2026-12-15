@@ -6,6 +6,7 @@
 	"properties_node_configuration": "Konfigurasi node",
 	"properties_tab_parameters": "Parameter",
 	"properties_webhook_url": "URL webhook",
+	"properties_endpoint_url": "URL endpoint",
 	"properties_webhook_set_path": "Tetapkan path di bawah lalu simpan alur kerja — URL publiknya muncul di sini setelah disimpan.",
 	"properties_webhook_needs_save": "Simpan alur kerja untuk mendapatkan URL publik node ini. Node tidak boleh dinonaktifkan dan harus memiliki path.",
 	"properties_webhook_loading": "Mencari URL publik…",
@@ -159,5 +160,13 @@
 	"properties_notes_in_flow_hint": "Menampilkan catatan di bawah node pada kanvas.",
 	"properties_auth_type": "Autentikasi",
 	"properties_auth_type_hint": "Pilih cara langkah ini masuk, lalu kredensial tersimpan yang dipakai.",
-	"properties_required_empty": "Wajib diisi. Node belum bisa jalan sebelum kolom ini terisi."
+	"properties_required_empty": "Wajib diisi. Node belum bisa jalan sebelum kolom ini terisi.",
+	"properties_unsupported_heading": "Tidak tersedia di KilasFlow",
+	"properties_unsupported_summary": "Ini adalah node n8n {type}, versi {version}. KilasFlow belum punya padanannya, jadi impor menyimpannya sebagai placeholder.",
+	"properties_unsupported_summary_no_version": "Ini adalah node n8n {type}. KilasFlow belum punya padanannya, jadi impor menyimpannya sebagai placeholder.",
+	"properties_unsupported_blocks": "Alur kerja tetap bisa diedit dan disimpan, tapi tidak bisa dijalankan atau diaktifkan sampai node ini diganti.",
+	"properties_unsupported_replace": "Ganti node",
+	"properties_unsupported_replace_hint": "Pilih node untuk menggantikannya. Node baru memakai nama, posisi, catatan, dan sambungan yang punya port cocok dari node ini. Pengaturannya mulai dari awal.",
+	"properties_unsupported_original": "Pengaturan n8n asli",
+	"properties_unsupported_original_hint": "Disimpan seperti saat diimpor dan ditulis kembali saat diekspor ke n8n. Di sini hanya bisa dibaca: pengaturan ini milik node n8n, bukan node KilasFlow."
 }
