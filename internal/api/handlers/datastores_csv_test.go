@@ -68,7 +68,7 @@ func TestCSVExportNeutralisesFormulaCells(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			record := csvExportRecord(header, datastore.Row{"note": testCase.value})
+			record := csvExportRecord(header, nil, datastore.Row{"note": testCase.value})
 			if got := record[0]; got != testCase.want {
 				t.Errorf("exported %q as %q, want %q", testCase.value, got, testCase.want)
 			}
@@ -94,10 +94,10 @@ func TestCSVExportRoundTripRestoresTheStoredValue(t *testing.T) {
 	records := make([][]string, 0, len(rows)+1)
 	records = append(records, header)
 	for _, row := range rows {
-		records = append(records, csvExportRecord(header, row))
+		records = append(records, csvExportRecord(header, nil, row))
 	}
 
-	decoded, skipped, failed, err := decodeCSVImport(csvTestBody(t, records), csvTestColumns(), 1<<20)
+	decoded, skipped, failed, err := decodeCSVImport(csvTestBody(t, records), csvTestColumns(), 1<<20, 1000)
 	if err != nil {
 		t.Fatalf("import the exported file: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestCSVImportAcceptsNeutralisedNumericCells(t *testing.T) {
 		{"'-5", "'-1.5", "true"},
 		{"'=1+1", "'+2", "false"},
 	})
-	decoded, _, failed, err := decodeCSVImport(body, csvTestColumns(), 1<<20)
+	decoded, _, failed, err := decodeCSVImport(body, csvTestColumns(), 1<<20, 1000)
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}

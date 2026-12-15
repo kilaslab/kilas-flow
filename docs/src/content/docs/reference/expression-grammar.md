@@ -91,7 +91,7 @@ An expression body must begin with one of these. Anything else is a parse error.
 | `$('Name')` | the named node, as a receiver for `.item`, `.first()`, `.last()`, `.all()`, `.params` — the item methods take an optional `(branch, run)` |
 | `$items('Name', output?, run?)` | that node's items on one output as a list, output 0 unless `output` names another (an IF's `false` branch is 1); `$items()` is this node's own input items. Only the node's latest run is kept: `run` may name it by its number (`$runIndex` in a loop that runs in step) or as `-1`, and an earlier run is an error rather than the latest run's items |
 | `$env` | the allowlisted environment (see below) |
-| `$execution` | `.id`, `.mode`, `.test` (true for a [test run](/guides/test-runs/)), `.resumeUrl` and `.approvalUrl` |
+| `$execution` | `.id`, `.mode`, `.test` (true for a [test run](/guides/test-runs/)), `.resumeUrl`, `.approvalUrl` and `.resumeFormUrl` |
 | `$workflow` | `.id`, `.name` and `.active` |
 | `$itemIndex` | the current item's position, as a number |
 | `$runIndex` | the current run of this node, as a number |
@@ -167,10 +167,13 @@ multi-item flow — a Split Out followed by `$node["Split Out"].json.v` returned
 the first value three times instead of a, b, c.
 
 `.item` is checked against [paired-item lineage](/concepts/items-and-lineage/)
-and gives you the paired item or nothing: when the runtime could not establish
-the correspondence it **fails with the reason** — a node that merged unrelated
-streams, one that changed the item count, or one that emitted several items with
-no lineage — rather than falling back to the first item. To reach one of several,
+and gives you the paired item or nothing. It follows the item back hop by hop
+through the nodes that handed it on, so it resolves exactly after IF, Set,
+Filter, Merge and loops; when the runtime could not establish the
+correspondence it **fails with the reason** — an item combined from several of
+the node's items, one from an earlier run of a node in a loop, or a node that
+changed the item count without recording how — rather than falling back to the
+first item. To reach one of several,
 use `.all()`, `.first()` or `.last()`.
 
 `$('Name')` and `$items('Name')` naming a node that has not produced output in

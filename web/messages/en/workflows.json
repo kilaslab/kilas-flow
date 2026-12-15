@@ -181,11 +181,12 @@
   "workflows_export_empty_note": "Nothing was lost — every node and connection in this workflow has an n8n equivalent.",
   "workflows_diagnostics_caption": "{heading} import diagnostics",
   "workflows_diagnostics_label": "{heading} diagnostics",
-  "workflows_column_severity": "Severity",
   "workflows_column_node": "Node",
   "workflows_column_source_type": "Source type",
   "workflows_column_field": "Field",
-  "workflows_column_what_happened": "What happened",
+  "workflows_diagnostic_node_count": "{count} nodes:",
+  "workflows_diagnostic_more_nodes": "+{count} more",
+  "workflows_diagnostic_open_node": "Show {name} on the canvas",
   "workflows_import_issues": [
     {
       "declarations": [

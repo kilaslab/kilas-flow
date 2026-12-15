@@ -165,3 +165,27 @@ test('29 how a published API answered, on the API page', async ({ page, server }
 	}
 	await shoot(page, '29-api-monitoring');
 });
+
+test('30 endpoint keys made on the API page', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, ordersApiDocument());
+	await v1(server.baseURL, 'POST', `/workflows/${workflow.id}/activate`);
+	await v1(server.baseURL, 'POST', '/endpoint-keys', { name: 'back office', rateLimitPerMinute: 600 }, 201);
+
+	await page.goto(`${server.baseURL}/apis`);
+	const keys = page.getByTestId('endpoint-keys');
+	await expect(keys.getByText('back office', { exact: true })).toBeVisible();
+	await keys.getByRole('button', { name: 'New endpoint key' }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByLabel('Name', { exact: true }).fill('storefront');
+	await dialog.getByLabel('Requests a minute').fill('120');
+	await dialog.getByRole('checkbox', { name: 'Only some endpoints' }).check();
+	await dialog.getByRole('checkbox', { name: 'POST /v1/stores/:storeId/orders' }).check();
+	await shoot(page, '30-endpoint-key-create');
+
+	await dialog.getByRole('button', { name: 'Create key' }).click();
+	await expect(dialog.getByTestId('minted-endpoint-key')).toBeVisible();
+	await dialog.getByRole('button', { name: 'Done' }).click();
+	await expect(keys.getByText('storefront', { exact: true })).toBeVisible();
+	await keys.scrollIntoViewIfNeeded();
+	await shoot(page, '31-endpoint-keys');
+});

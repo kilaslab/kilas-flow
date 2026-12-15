@@ -230,3 +230,47 @@ func TestWaitingStatusFlowsThroughListAndStream(t *testing.T) {
 		t.Error("sanity: execution.cancelled must stay terminal")
 	}
 }
+
+// A wait that serves a hosted form page is resumed only by submitting that
+// page. Its token is handed to whoever fills the form in, so the resume URL
+// takes nothing from it: no info (the ids the page keeps from the person) and
+// no resume, whatever the wait's mode — a form page, a form Wait held as a
+// timer by its limit, or a form ending whose items a caller would otherwise
+// replace. Nothing is consumed by the refusal.
+func TestResumeRefusesAWaitThatServesAFormPage(t *testing.T) {
+	page := json.RawMessage(`{"version":2,"suspendNode":"page","page":{"form":{"title":"Next","fields":[{"label":"Name","kind":"text","required":true}]}}}`)
+	for _, mode := range []string{engine.WaitModeForm, engine.WaitModeInterval, engine.WaitModeUntil} {
+		for _, method := range []string{http.MethodGet, http.MethodPost} {
+			t.Run(mode+" "+method, func(t *testing.T) {
+				wait := resumeTestWait()
+				wait.Mode = mode
+				wait.Checkpoint = page
+				stub := &stubResumeService{info: wait, wait: wait}
+				handler := NewResume(stub, nil).Handler()
+				recorder := resumeServe(handler, method, "/resume/token-1", `[[{"json":{"Name":"forged"}}]]`)
+				status, problem := decodeRefusal(t, recorder)
+				if status != http.StatusNotFound || problem["code"] != "wait.form_page" {
+					t.Fatalf("status/code = (%d, %v), want (404, wait.form_page): %s", status, problem["code"], recorder.Body)
+				}
+				if stub.calls != 0 {
+					t.Errorf("resume calls = %d, want none", stub.calls)
+				}
+				for _, leaked := range []string{"exec_1", "wf_1", "hold"} {
+					if strings.Contains(recorder.Body.String(), leaked) {
+						t.Errorf("refusal leaks %q: %s", leaked, recorder.Body)
+					}
+				}
+			})
+		}
+	}
+
+	// A timer with no page is still resumable here, as before.
+	timer := resumeTestWait()
+	timer.Mode = engine.WaitModeInterval
+	timer.Checkpoint = json.RawMessage(`{"version":2,"suspendNode":"hold"}`)
+	stub := &stubResumeService{info: timer, wait: timer, record: execution.Record{ID: "exec_1", Status: execution.StatusQueued}}
+	recorder := resumeServe(NewResume(stub, nil).Handler(), http.MethodPost, "/resume/token-1", `[[{"json":{}}]]`)
+	if recorder.Code != http.StatusOK || stub.calls != 1 {
+		t.Fatalf("timer resume = %d (%d calls) %s, want it resumed", recorder.Code, stub.calls, recorder.Body)
+	}
+}

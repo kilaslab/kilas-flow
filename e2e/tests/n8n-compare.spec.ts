@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
-import { exerciseErrorWorkflow, exerciseFormTrigger } from '../fixtures/error-form-nodes';
+import { exerciseErrorWorkflow, exerciseFormTrigger, exerciseMultiPageForm } from '../fixtures/error-form-nodes';
 import { readExecutionEvents, waitForExecution } from '../helpers/seed';
 import {
 	comparisonCaseNames,
@@ -642,6 +642,7 @@ test('trigger nodes fire on a manual run', async ({ server, stub }) => {
 test('the error workflow pair and the hosted form run against the binary', async ({ server }) => {
 	await exerciseErrorWorkflow(server.baseURL, 'Compare');
 	await exerciseFormTrigger(server.baseURL, 'Compare');
+	await exerciseMultiPageForm(server.baseURL, 'Compare');
 });
 
 test('a loop iterates, notes stay inert, sub-workflows call out, datastores round-trip, and packs reach the stub', async ({
@@ -928,6 +929,7 @@ test('the editor-validated tier refuses with user-facing diagnostics', async ({ 
 		{ name: 'Wikipedia Tool', type: 'kilasflow.wikipediaTool', message: 'toolDescription is required' },
 		{ name: 'SerpAPI Tool', type: 'kilasflow.serpApiTool', message: 'requires a serpApi credential' },
 		{ name: 'Qdrant Store', type: 'kilasflow.vectorStoreQdrant', message: 'requires a qdrantApi credential' },
+		{ name: 'Code Tool', type: 'kilasflow.codeTool', message: 'toolDescription is required' },
 		{ name: 'Anthropic Chat Model', type: 'kilasflow.lmChatAnthropic', message: 'requires a anthropicApi credential' },
 		{ name: 'Azure OpenAI Chat Model', type: 'kilasflow.lmChatAzureOpenAi', message: 'model (the deployment name) is required' },
 		{ name: 'Workflow Tool', type: 'kilasflow.workflowTool', message: 'toolDescription is required' },

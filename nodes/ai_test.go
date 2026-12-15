@@ -2693,6 +2693,42 @@ func TestStreamedTokensReachTheFeedCoalesced(t *testing.T) {
 	}
 }
 
+// TestAStreamCutOffFailsTheNodeRatherThanAnsweringWithItsFirstHalf: a
+// provider whose stream stops before its finish_reason and [DONE] has not
+// answered. The AI Agent and the Basic LLM Chain both stream through the
+// OpenAI-compatible adapter, and both used to hand the words that had arrived
+// downstream as a finished reply.
+func TestAStreamCutOffFailsTheNodeRatherThanAnsweringWithItsFirstHalf(t *testing.T) {
+	t.Parallel()
+
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: " + `{"choices":[{"delta":{"content":"The refund was appro"}}]}` + "\n\n"))
+	}))
+	// The subtests run after this function returns, so the server outlives it.
+	t.Cleanup(provider.Close)
+
+	streamed := func(input workflow.NodeInput) workflow.NodeInput {
+		input["model"][0].JSON["$ai"].(map[string]any)["stream"] = true
+		return input
+	}
+	t.Run("agent", func(t *testing.T) {
+		t.Parallel()
+		output, err := runAgentNode(t, map[string]any{"prompt": "was it approved?"}, streamed(agentModelInput(provider.URL)), bearerResolver(), nil)
+		if err == nil || !strings.Contains(err.Error(), "model stream ended before the answer was complete") {
+			t.Fatalf("Execute() = %#v, %v; want the cut-off stream to fail the node", output, err)
+		}
+	})
+	t.Run("chain", func(t *testing.T) {
+		t.Parallel()
+		output, err := runChainNode(t, map[string]any{"promptType": "define", "text": "was it approved?"},
+			streamed(chainModelInput(provider.URL, workflow.Item{JSON: map[string]any{}})), bearerResolver(), nil)
+		if err == nil || !strings.Contains(err.Error(), "model stream ended before the answer was complete") {
+			t.Fatalf("Execute() = %#v, %v; want the cut-off stream to fail the node", output, err)
+		}
+	})
+}
+
 // TestChainSendsTheParserSchemaWithThePrompt: the chain used the parser only
 // to judge the answer afterwards, so the first reply was free text and the run
 // usually failed — especially on a small local model.

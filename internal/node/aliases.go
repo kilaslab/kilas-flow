@@ -28,6 +28,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.webhook":                {"http", "api", "callback", "endpoint", "url", "hook", "listen", "incoming request"},
 	"kilasflow.apiEndpoint":            {"api", "rest", "endpoint", "route", "http", "backend", "crud", "request"},
 	"kilasflow.formTrigger":            {"form trigger", "on form submission", "survey", "submit", "input"},
+	"kilasflow.mcpTrigger":             {"mcp server trigger", "mcp", "model context protocol", "server", "expose tools", "publish tools"},
 	"kilasflow.errorTrigger":           {"error workflow", "failure", "failed", "catch", "on error", "alert"},
 	"kilasflow.schedule":               {"schedule trigger", "cron", "interval", "timer", "every", "daily", "hourly", "weekly", "recurring", "time"},
 	"kilasflow.hostEvent":              {"event", "app event", "embed", "sdk"},
@@ -50,6 +51,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.limit":            {"top", "first", "last", "max", "take", "head"},
 	"kilasflow.noOp":             {"no operation, do nothing", "noop", "do nothing", "pass through", "placeholder"},
 	"kilasflow.wait":             {"delay", "sleep", "pause", "timeout", "later"},
+	"kilasflow.form":             {"n8n form", "next form page", "form ending", "multi-page form", "multi-step form", "survey"},
 	"kilasflow.loop":             {"loop over items (split in batches)", "split in batches", "loop", "batch", "iterate", "for each", "foreach", "repeat"},
 	"kilasflow.executeWorkflow":  {"execute workflow", "sub-workflow", "subworkflow", "call workflow", "child workflow", "reuse"},
 	"kilasflow.stopAndError":     {"throw", "fail", "abort", "raise", "exception"},
@@ -124,6 +126,9 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.vectorStore":          {"simple vector store", "in-memory vector store", "vector", "rag", "semantic search", "similarity", "knowledge base"},
 	"kilasflow.vectorStorePGVector":  {"pgvector", "vector", "rag", "semantic search", "similarity"},
 	"kilasflow.vectorStoreQdrant":    {"qdrant", "vector", "rag", "semantic search", "similarity"},
+	// Text splitters beside the recursive one
+	"kilasflow.characterTextSplitter": {"chunk", "split", "separator", "rag"},
+	"kilasflow.tokenTextSplitter":     {"chunk", "split", "tokens", "token splitter", "rag"},
 
 	// AI tools
 	"kilasflow.httpTool":         {"api", "rest", "url", "call"},
@@ -131,6 +136,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.thinkTool":        {"think", "reason", "scratchpad", "plan", "chain of thought"},
 	"kilasflow.wikipediaTool":    {"wikipedia", "wiki", "encyclopedia", "search", "lookup"},
 	"kilasflow.serpApiTool":      {"serpapi", "google", "web search", "search", "serp"},
+	"kilasflow.codeTool":         {"code", "javascript", "script", "function", "custom tool"},
 	"kilasflow.workflowTool":     {"call n8n workflow tool", "sub-workflow", "subworkflow", "call workflow"},
 	"kilasflow.mcpClientTool":    {"mcp", "model context protocol", "server", "tools"},
 	"kilasflow.vectorStoreTool":  {"rag", "retrieval", "knowledge base", "search", "documents"},

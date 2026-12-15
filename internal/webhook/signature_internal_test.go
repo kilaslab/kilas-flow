@@ -85,6 +85,28 @@ func TestHMACSignatureAcceptsWhatTheSenderSigned(t *testing.T) {
 		if verifiedHeader(request) != header {
 			t.Errorf("%s: the verified signature header is %q, want %q withheld", name, verifiedHeader(request), header)
 		}
+		// A timestamped signature names its request for the replay guard,
+		// remembered for as long as the timestamp could still be accepted; a
+		// body-only one names nothing, since two identical bodies may be two
+		// genuine events.
+		signed, named := signedDeliveryFrom(request)
+		switch {
+		case test.stamp == "" && named:
+			t.Errorf("%s: a body-only signature named its request %q", name, signed.id)
+		case test.stamp != "" && !named:
+			t.Errorf("%s: a timestamped signature did not name its request", name)
+		case named && signed.id != wantSignedID(test.signature):
+			// With a body the digest alone names the request, and the prefix
+			// and case of the header must not matter: "SHA256=ABC" and "abc"
+			// are one request.
+			t.Errorf("%s: the request is named %q, want the hash of the lower-case digest", name, signed.id)
+		case named && (len(signed.id) > 128 || strings.Contains(signed.id, strings.ToLower(test.signature))):
+			t.Errorf("%s: the request is named %q, want a hash that fits the claim column", name, signed.id)
+		case named && signed.window != 2*hmacMaxTolerance:
+			// Twice the largest tolerance a credential may set, so that
+			// raising this one's later cannot reopen a remembered request.
+			t.Errorf("%s: remembered for %s, want %s", name, signed.window, 2*hmacMaxTolerance)
+		}
 		// The body was read to be hashed and must reach the run unchanged.
 		if rest, _ := io.ReadAll(request.Body); string(rest) != body {
 			t.Errorf("%s: the body left for the run is %q, want %q", name, rest, body)
@@ -124,6 +146,38 @@ func TestHMACSignatureRefusesEverythingElse(t *testing.T) {
 		if err != nil && strings.Contains(err.Error(), "shared-secret-7f") {
 			t.Errorf("%s: the refusal names the secret: %v", name, err)
 		}
+	}
+}
+
+// A signature over the body alone is the same for every empty body, so a
+// body-only endpoint refuses an empty body even when its signature is right.
+// With a timestamp the signature changes with the time, so an empty body is
+// fine there.
+func TestHMACSignatureOverTheBodyAloneNeedsABody(t *testing.T) {
+	bodyOnly := hmacFields(map[string]string{"timestampHeader": ""})
+	empty := hmacHex(sha256.New, "shared-secret-7f", "")
+	for name, method := range map[string]string{"GET": http.MethodGet, "POST": http.MethodPost, "DELETE": http.MethodDelete} {
+		request := httptest.NewRequest(method, "https://api.test/endpoints/h/v1/orders/7?all=1", nil)
+		request.Header.Set("X-Signature", "sha256="+empty)
+		status, err := signatureHandler(1<<20).verifyHMACSignature(request, bodyOnly, signedAt)
+		if err == nil || status != http.StatusUnauthorized {
+			t.Errorf("%s with an empty body and the empty body's signature: (%d, %v), want 401", name, status, err)
+		}
+		if verifiedHeader(request) != "" {
+			t.Errorf("%s: a refused request was marked verified", name)
+		}
+	}
+
+	stamp := strconv.FormatInt(signedAt.Unix(), 10)
+	timed := signedRequest("", map[string]string{"X-Signature": hmacHex(sha256.New, "shared-secret-7f", stamp+"."), "X-Signature-Timestamp": stamp})
+	if status, err := signatureHandler(1<<20).verifyHMACSignature(timed, hmacFields(nil), signedAt); err != nil {
+		t.Errorf("an empty body signed with a timestamp: refused (%d %v), want accepted", status, err)
+	}
+
+	const body = "{}"
+	withBody := signedRequest(body, map[string]string{"X-Signature": hmacHex(sha256.New, "shared-secret-7f", body)})
+	if status, err := signatureHandler(1<<20).verifyHMACSignature(withBody, bodyOnly, signedAt); err != nil {
+		t.Errorf("a non-empty body signed alone: refused (%d %v), want accepted", status, err)
 	}
 }
 
@@ -175,5 +229,70 @@ func TestHMACSignatureHonoursTheBodyLimit(t *testing.T) {
 	}
 	if status, err := signatureHandler(16).verifyHMACSignature(empty, hmacFields(nil), signedAt); err != nil {
 		t.Errorf("an empty body = (%d, %v), want accepted", status, err)
+	}
+}
+
+// wantSignedID is the replay guard's name for a request with a body, worked
+// out here from the header's own text rather than from the code under test.
+func wantSignedID(signature string) string {
+	digest := strings.ToLower(signature)
+	if _, after, found := strings.Cut(digest, "="); found {
+		digest = after
+	}
+	sum := sha256.Sum256([]byte(digest + "\x00"))
+	return "hmac:" + hex.EncodeToString(sum[:])
+}
+
+func TestASignedRequestIsNamedByItsBodyOrItsAddress(t *testing.T) {
+	const digest = "9f2c"
+	name := func(emptyBody bool, method, target string) string {
+		return signedDeliveryID(digest, emptyBody, httptest.NewRequest(method, target, nil))
+	}
+
+	// With an empty body the digest covers only the timestamp, so the address
+	// tells two genuine calls apart.
+	base := name(true, http.MethodGet, "https://api.test/endpoints/h/v1/users/1?expand=team&page=2")
+	for label, other := range map[string]string{
+		"another path parameter": name(true, http.MethodGet, "https://api.test/endpoints/h/v1/users/2?expand=team&page=2"),
+		"another query value":    name(true, http.MethodGet, "https://api.test/endpoints/h/v1/users/1?expand=org&page=2"),
+		"no query":               name(true, http.MethodGet, "https://api.test/endpoints/h/v1/users/1"),
+		"another method":         name(true, http.MethodDelete, "https://api.test/endpoints/h/v1/users/1?expand=team&page=2"),
+		// Separators keep the parts apart: a path that ends where the query
+		// begins must not collide with one split elsewhere.
+		"the same text split differently": name(true, http.MethodGet, "https://api.test/endpoints/h/v1/users/1expand=team&page=2"),
+	} {
+		if other == base {
+			t.Errorf("%s: named %q, the same as the original request", label, other)
+		}
+	}
+	// Spellings of the same address are the same request, or a replay could
+	// slip past by reordering the query or escaping the path.
+	for label, same := range map[string]string{
+		"the same request":    name(true, http.MethodGet, "https://api.test/endpoints/h/v1/users/1?expand=team&page=2"),
+		"a reordered query":   name(true, http.MethodGet, "https://api.test/endpoints/h/v1/users/1?page=2&expand=team"),
+		"an escaped path":     name(true, http.MethodGet, "https://api.test/endpoints/h/v1/%75sers/1?expand=team&page=2"),
+		"an escaped query":    name(true, http.MethodGet, "https://api.test/endpoints/h/v1/users/1?expand=t%65am&page=2"),
+		"another host":        name(true, http.MethodGet, "https://other.test/endpoints/h/v1/users/1?expand=team&page=2"),
+		"a lower-case method": name(true, "get", "https://api.test/endpoints/h/v1/users/1?expand=team&page=2"),
+	} {
+		if same != base {
+			t.Errorf("%s: named %q, want %q", label, same, base)
+		}
+	}
+
+	// With a body the signature covers what the workflow acts on, and the
+	// unsigned address must not make a replay new.
+	withBody := name(false, http.MethodPost, "https://api.test/endpoints/h/v1/hooks")
+	for label, other := range map[string]string{
+		"an added query": name(false, http.MethodPost, "https://api.test/endpoints/h/v1/hooks?x=1"),
+		"another path":   name(false, http.MethodPost, "https://api.test/endpoints/h/v1/users/9"),
+		"another method": name(false, http.MethodPut, "https://api.test/endpoints/h/v1/hooks"),
+	} {
+		if other != withBody {
+			t.Errorf("a request with a body under %s was named %q, want %q", label, other, withBody)
+		}
+	}
+	if withBody == name(true, http.MethodPost, "https://api.test/endpoints/h/v1/hooks") {
+		t.Error("a request with a body and one without share a name")
 	}
 }

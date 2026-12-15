@@ -29,6 +29,14 @@ describe('isEditorRoute', () => {
 	it('matches a workflow editor and nothing around it', () => {
 		expect(isEditorRoute('/app/workflows/wf_123')).toBe(true);
 		expect(isEditorRoute('/app/workflows')).toBe(false);
-		expect(isEditorRoute('/app/workflows/wf_123/executions')).toBe(false);
+		expect(isEditorRoute('/app/workflows/')).toBe(false);
+		expect(isEditorRoute('/executions')).toBe(false);
+	});
+
+	it('lays out a workflow\'s Executions view as its editor', () => {
+		expect(isEditorRoute('/app/workflows/wf_123/executions')).toBe(true);
+		expect(isEditorRoute('/app/workflows/wf_123/executions/')).toBe(false);
+		expect(isEditorRoute('/app/workflows/wf_123/executions/exec_1')).toBe(false);
+		expect(isEditorRoute('/app/workflows/wf_123/export')).toBe(false);
 	});
 });
