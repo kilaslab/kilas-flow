@@ -192,6 +192,7 @@ the type:
 | `qdrantApi` | the host of the credential's own **Qdrant URL** — your Qdrant server or Qdrant Cloud cluster |
 | `pineconeApi` | `api.pinecone.io` and the index hosts under `pinecone.io`, over `https` only |
 | `openWeatherMapApi` | `api.openweathermap.org` only |
+| `linkedInOAuth2Api` | `*.linkedin.com` and `*.licdn.com`, LinkedIn's API and its image upload hosts |
 | `supabaseApi` | the host of the credential's own **Host** — your project's address, so the service-role key never leaves it |
 | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, and any pack type with no default | any host |
 | `githubApi` | the host of the credential's own **GitHub server** — `api.github.com` by default, or your GitHub Enterprise Server |
@@ -497,7 +498,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-47 credential types ship.
+48 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -542,6 +543,8 @@ those are not in this table.
 | `pineconeApi` | Pinecone, for the Pinecone vector store: the project's API key, sent as the `Api-Key` header only to `api.pinecone.io` and to `https` index hosts under `pinecone.io`; its test lists the project's indexes |
 | `openWeatherMapApi` | the OpenWeatherMap node: the account's API key, sent as the `appid` query parameter; its test reads the current weather at 0,0 |
 | `supabaseApi` | a Supabase project, for the Supabase node and the Supabase Vector Store: the project URL and its service role or secret key, sent as `apikey` (and, for a legacy JWT key, also as a bearer token); the key bypasses row-level security, so it is held to the project's host on every call and every redirect; its test reads the project's REST root |
+| `linkedInOAuth2Api` | the LinkedIn node: a pasted LinkedIn member access token (scopes `openid`, `profile`, `w_member_social`, and `w_organization_social` for organizations), sent as a bearer token; its test reads `GET https://api.linkedin.com/v2/userinfo`, and a 403 there passes with a note that the person ID must then be set |
+| `supabaseApi` | a Supabase project, for the Supabase Vector Store: the project URL and its service role or secret key, sent as `apikey` (and, for a legacy JWT key, also as a bearer token); the key bypasses row-level security, so it is held to the project's host on every call and every redirect; its test reads the project's REST root |
 | `googleDriveOAuth2Api` | Google Drive, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `gmailOAuth2` | Gmail, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsOAuth2Api` | the Google Sheets node, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |

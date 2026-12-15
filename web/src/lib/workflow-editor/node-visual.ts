@@ -10,6 +10,7 @@ import BookOpen from '@lucide/svelte/icons/book-open';
 import Box from '@lucide/svelte/icons/box';
 import Boxes from '@lucide/svelte/icons/boxes';
 import Braces from '@lucide/svelte/icons/braces';
+import BriefcaseBusiness from '@lucide/svelte/icons/briefcase-business';
 import Brain from '@lucide/svelte/icons/brain';
 import Calculator from '@lucide/svelte/icons/calculator';
 import CalendarClock from '@lucide/svelte/icons/calendar-clock';
@@ -39,6 +40,7 @@ import FilePenLine from '@lucide/svelte/icons/file-pen-line';
 import FileText from '@lucide/svelte/icons/file-text';
 import Filter from '@lucide/svelte/icons/filter';
 import Folder from '@lucide/svelte/icons/folder';
+import FolderOpen from '@lucide/svelte/icons/folder-open';
 import GitCompare from '@lucide/svelte/icons/git-compare';
 import GitPullRequest from '@lucide/svelte/icons/git-pull-request';
 import Globe from '@lucide/svelte/icons/globe';
@@ -217,6 +219,7 @@ const GLYPHS: Record<string, Component> = {
 	box: Box,
 	boxes: Boxes,
 	braces: Braces,
+	'briefcase-business': BriefcaseBusiness,
 	brain: Brain,
 	// An older name the server may still send for the alert glyph; both map to
 	// the same lucide icon so a cached catalogue and a fresh one agree.
@@ -252,6 +255,7 @@ const GLYPHS: Record<string, Component> = {
 	'file-output': FileOutput,
 	filter: Filter,
 	folder: Folder,
+	'folder-open': FolderOpen,
 	form: ClipboardList,
 	'git-branch': Split,
 	'git-compare': GitCompare,

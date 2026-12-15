@@ -369,11 +369,17 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 		}
 		// Only a manual run replays pinned data. A retry of a webhook or
 		// schedule run stays that kind of run, and executes its nodes.
+		//
+		// A manual run is checked as a version on its way in, with a person
+		// at the editor to read why it is refused: a required field left
+		// blank refuses it. A retry of a production run re-runs a version
+		// activation already let in, so it keeps that version's rule
+		// (workflow.CompileAdmitted): only an absent field refuses it.
 		var ir workflow.IR
 		if trigger == execution.TriggerManual {
 			ir, err = workflow.Compile(document, catalog)
 		} else {
-			ir, err = workflow.CompileUnpinned(document, catalog)
+			ir, err = workflow.CompileAdmittedUnpinned(document, catalog)
 		}
 		if err != nil {
 			return err

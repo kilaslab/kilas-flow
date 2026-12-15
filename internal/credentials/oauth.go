@@ -32,6 +32,9 @@ const (
 	// The Google Calendar node and its trigger share one type, as in n8n.
 	GoogleCalendarOAuthType = "googleCalendarOAuth2Api"
 	GoogleDocsOAuthType     = "googleDocsOAuth2Api"
+	// LinkedInOAuthType is n8n's ID for the LinkedIn node's credential. It
+	// holds a pasted access token: it has no Connect flow.
+	LinkedInOAuthType = "linkedInOAuth2Api"
 	// YouTubeOAuthType is n8n's ID for the YouTube node's credential, which
 	// n8n's HTTP Request node also names as a predefined credential type.
 	YouTubeOAuthType = "youTubeOAuth2Api"

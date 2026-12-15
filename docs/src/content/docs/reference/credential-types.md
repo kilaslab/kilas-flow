@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**47 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**48 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -39,6 +39,7 @@ sidebar:
 | [`huggingFaceApi`](#huggingfaceapi) | Hugging Face | `apiKey` | yes |
 | [`imap`](#imap) | IMAP | `user`, `password`, `host`, `port`, `secure`, `allowUnauthorizedCerts` | yes |
 | [`jwtAuth`](#jwtauth) | JWT Auth | `keyType`, `secret`, `publicKey`, `privateKey`, `algorithm` | no |
+| [`linkedInOAuth2Api`](#linkedinoauth2api) | LinkedIn OAuth2 | `accessToken` | yes |
 | [`mistralCloudApi`](#mistralcloudapi) | Mistral Cloud | `apiKey` | yes |
 | [`mysql`](#mysql) | MySQL | `host`, `port`, `database`, `user`, `password`, `tls` | yes |
 | [`oAuth2Api`](#oauth2api) | OAuth2 API | `grantType`, `authUrl`, `accessTokenUrl`, `clientId`, `clientSecret`, `scope`, `authQueryParameters`, `authentication`, `access_token`, `refresh_token`, `expiry` | no |
@@ -439,6 +440,18 @@ Holds the key that verifies incoming JSON Web Tokens.
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
 
 This type answers `untestable` on the test endpoints — there is no probe that proves it.
+
+## linkedInOAuth2Api
+
+A LinkedIn OAuth 2.0 access token, sent as a bearer token to LinkedIn's API. It needs the openid, profile and w_member_social scopes to post as yourself, and w_organization_social to post as a page you administer.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `accessToken` | yes | yes | — | A member access token for your LinkedIn app, for example from the OAuth token tool in LinkedIn's developer portal, granted openid, profile and w_member_social (and w_organization_social to post as an organization). LinkedIn's member tokens last 60 days; paste a new one when it expires. |
+
+An empty allowed-domains list means **`*.linkedin.com`, `*.licdn.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
 ## mistralCloudApi
 

@@ -108,9 +108,11 @@ var catalogueAliases = map[string][]string{
 	"pack.waha":                {"whatsapp", "wa", "chat", "message", "messenger", "send message"},
 	"pack.wahaTrigger":         {"whatsapp", "wa", "chat", "message received", "messenger"},
 	"kilasflow.wordpress":      {"wp", "blog", "post", "page", "cms", "publish", "article"},
+	"kilasflow.readWriteFile":  {"file", "disk", "read file", "write file", "save file", "local file", "filesystem", "folder"},
 	"kilasflow.github":         {"git", "repository", "repo", "issue", "pull request", "release", "commit", "code review"},
 	"kilasflow.supabase":       {"postgres", "postgrest", "database", "table", "rows", "row", "sql", "db"},
 
+	"kilasflow.linkedIn":       {"linkedin", "social", "post", "share", "publish", "company page"},
 	"kilasflow.openWeatherMap": {"weather", "forecast", "temperature", "rain", "climate", "owm"},
 
 	// AI

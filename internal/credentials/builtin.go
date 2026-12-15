@@ -955,6 +955,38 @@ func RegisterAll(registry *Registry) error {
 			DefaultDomains: []string{"api.airtable.com"},
 		},
 		{
+			// n8n's ID, so an imported LinkedIn node asks for a credential of
+			// the name it was authored against. n8n runs LinkedIn's sign-in
+			// flow to fill it; here the access token that flow ends in is
+			// pasted, as the Connect flow is Google's alone.
+			ID: LinkedInOAuthType, DisplayName: "LinkedIn OAuth2",
+			Description: "A LinkedIn OAuth 2.0 access token, sent as a bearer token to LinkedIn's API. " +
+				"It needs the openid, profile and w_member_social scopes to post as yourself, and w_organization_social to post as a page you administer.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "accessToken", Label: "Access token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A member access token for your LinkedIn app, for example from the OAuth token tool in LinkedIn's developer portal, " +
+						"granted openid, profile and w_member_social (and w_organization_social to post as an organization). " +
+						"LinkedIn's member tokens last 60 days; paste a new one when it expires.",
+				},
+			},
+			Secrets:      []string{"accessToken"},
+			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ accessToken }}"},
+			// The OpenID userinfo call names the member the token belongs to;
+			// a token minted without openid/profile is refused it with a 403
+			// and can still post when the node names the person.
+			Test: &TestRequest{
+				URL: "https://api.linkedin.com/v2/userinfo",
+				ForbiddenNote: "the token is valid, but it lacks the openid and profile scopes this check reads; " +
+					"the LinkedIn node then needs the person ID set to post as a member.",
+			},
+			// The API, and the hosts LinkedIn hands out image uploads on. The
+			// node sends the token to an upload address only when it is https on
+			// one of these.
+			DefaultDomains: []string{"*.linkedin.com", "*.licdn.com"},
+		},
+		{
 			ID: "sqlite", DisplayName: "SQLite file",
 			Description: "Opens a SQLite file in this tenant's own directory on the server. The file is created on first use if it does not exist.",
 			Properties: []property.PropertyDefinition{
