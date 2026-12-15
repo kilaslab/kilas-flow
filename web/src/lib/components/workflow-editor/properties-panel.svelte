@@ -149,7 +149,6 @@
 		onCreateCredential?.(typeID);
 	}
 
-	/** Display name for a credential type id; falls back to the raw id. */
 	// The suffix that tells two same-name credentials apart by when they were
 	// added. Empty for a timestamp that does not parse, so that suffix is not
 	// used for the group.
@@ -159,6 +158,7 @@
 		return m.properties_credential_added({ date: new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(date) });
 	}
 
+	/** Display name for a credential type id; falls back to the raw id. */
 	function credentialTypeName(typeID: string): string {
 		return (credentialTypeList.data ?? []).find((candidate) => candidate.id === typeID)?.displayName ?? typeID;
 	}
@@ -388,7 +388,7 @@
 							<select
 								id={`credential-${typeID}`}
 								value={selectedCredential(typeID)}
-								title={labels.get(selectedCredential(typeID)) ?? undefined}
+								title={labels.get(selectedCredential(typeID))}
 								class="h-7 w-full min-w-0 flex-1 truncate rounded-md border border-input bg-background px-1 text-xs"
 								aria-invalid={credentialDeleted(typeID) ? 'true' : undefined}
 								aria-describedby={credentialDeleted(typeID) ? `credential-${typeID}-deleted` : undefined}

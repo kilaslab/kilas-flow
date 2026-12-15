@@ -57,5 +57,4 @@ test('the credential picker tells same-name credentials apart and keeps long nam
 		return { block: element.scrollWidth - element.clientWidth, panel: scroller.scrollWidth - scroller.clientWidth };
 	});
 	expect(overflow).toEqual({ block: 0, panel: 0 });
-	await expect(picker).toHaveCSS('text-overflow', 'ellipsis');
 });

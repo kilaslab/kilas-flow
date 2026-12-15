@@ -24,7 +24,7 @@ describe('credentialOptionLabels', () => {
 			added
 		);
 		expect(labels.get('a')).toBe('Header auth · api.partner.test');
-		expect(labels.get('b')).toBe('Header auth · staging.partner.test, eu.partner.test');
+		expect(labels.get('b')).toBe('Header auth · eu.partner.test, staging.partner.test');
 		expect(labels.get('c')).toBe('Other');
 	});
 
@@ -99,6 +99,65 @@ describe('credentialOptionLabels', () => {
 		);
 		expect(labels.get('a')).toBe('Key · #1');
 		expect(labels.get('b')).toBe('Key · #2');
+	});
+
+	it('groups names that read the same once the picker collapses their spaces', () => {
+		const labels = credentialOptionLabels(
+			[credential('a', 'Key  auth', { allowedDomains: ['one.test'] }), credential('b', 'Key\tauth', { allowedDomains: ['two.test'] })],
+			added
+		);
+		expect(labels.get('a')).toBe('Key auth · one.test');
+		expect(labels.get('b')).toBe('Key auth · two.test');
+	});
+
+	it('reads the same hosts in another order as the same scope', () => {
+		const labels = credentialOptionLabels(
+			[
+				credential('a', 'Key', { allowedDomains: ['x.test', 'y.test'], createdAt: '2026-12-01T09:00:00Z' }),
+				credential('b', 'Key', { allowedDomains: ['y.test', 'x.test'], createdAt: '2026-12-02T09:00:00Z' })
+			],
+			added
+		);
+		expect(labels.get('a')).toBe('Key · added 2026-12-01T09:00');
+		expect(labels.get('b')).toBe('Key · added 2026-12-02T09:00');
+	});
+
+	it('numbers by the time a credential was made, not by how its timestamp is written', () => {
+		// The server drops trailing zeros from the fraction, so ".5Z" is later
+		// than "Z" in the same second though it sorts first as text.
+		const labels = credentialOptionLabels(
+			[credential('a', 'Key', { createdAt: '2026-12-01T09:00:05.5Z' }), credential('b', 'Key', { createdAt: '2026-12-01T09:00:05Z' })],
+			added
+		);
+		expect(labels.get('b')).toBe('Key · #1');
+		expect(labels.get('a')).toBe('Key · #2');
+	});
+
+	it('numbers again when a suffixed label reads like another credential\'s own name', () => {
+		const labels = credentialOptionLabels(
+			[
+				credential('a', 'Key', { allowedDomains: ['one.test'], createdAt: '2026-12-01T09:00:00Z' }),
+				credential('b', 'Key', { allowedDomains: ['two.test'], createdAt: '2026-12-02T09:00:00Z' }),
+				credential('u', 'Key · one.test', { createdAt: '2026-12-03T09:00:00Z' }),
+				credential('c', 'Key · #1', { createdAt: '2026-12-01T08:00:00Z' }),
+				credential('d', 'Pair', { createdAt: '2026-12-01T08:00:00Z' }),
+				credential('e', 'Pair', { createdAt: '2026-12-01T08:00:00Z' })
+			],
+			added
+		);
+		expect(labels.get('a')).toBe('Key · one.test (1)');
+		expect(labels.get('u')).toBe('Key · one.test (2)');
+		expect(labels.get('b')).toBe('Key · two.test');
+		expect(new Set(labels.values()).size).toBe(labels.size);
+	});
+
+	it('gives every credential a label that reads differently from all the others', () => {
+		const names = ['Key', 'Key', 'Key · #1', 'Key · #2', 'Key · #1 (1)', ' Key ', 'Other'];
+		const group = names.map((name, index) => credential(`id-${index}`, name, { createdAt: '2026-12-01T09:00:00Z' }));
+		const labels = credentialOptionLabels(group, () => '');
+		expect(labels.size).toBe(names.length);
+		const read = [...labels.values()].map((label) => label.trim().replace(/\s+/g, ' '));
+		expect(new Set(read).size).toBe(names.length);
 	});
 
 	it('returns nothing for no credentials', () => {
