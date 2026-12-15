@@ -62,19 +62,45 @@ describe('settleFocusOnNode', () => {
 		expect(node.focused).toBeNull();
 	});
 
-	it('tries again on the next frame, once focus has fallen to the page', () => {
-		const { doc, node } = fakeDocument('open');
-		let later: (() => void) | undefined;
-		settleFocusOnNode('n-1', doc, (run) => (later = run));
+	it('waits for a node the canvas has not drawn yet, while focus stays free', () => {
+		const { doc, node } = fakeDocument('body');
+		let drawn = false;
+		const query = doc.querySelector.bind(doc);
+		(doc as unknown as { querySelector: (selector: string) => unknown }).querySelector = (selector: string) => (drawn ? query(selector) : null);
+		const frames: (() => void)[] = [];
+		settleFocusOnNode('n-1', doc, (run) => frames.push(run));
+		for (let frame = 0; frame < 5; frame++) frames.shift()?.();
 		expect(node.focused).toBeNull();
-		(doc as unknown as { activeElement: unknown }).activeElement = doc.body;
-		later?.();
+		drawn = true;
+		frames.shift()?.();
 		expect(node.focused).toBe('n-1');
+		expect(frames).toHaveLength(0);
 	});
 
-	it('does nothing for a node that is not on the canvas', () => {
+	it('stops waiting when something else takes focus', () => {
 		const { doc, node } = fakeDocument('body');
-		settleFocusOnNode('gone', doc, () => {});
+		const query = doc.querySelector.bind(doc);
+		let drawn = false;
+		(doc as unknown as { querySelector: (selector: string) => unknown }).querySelector = (selector: string) => (drawn ? query(selector) : null);
+		const frames: (() => void)[] = [];
+		settleFocusOnNode('n-1', doc, (run) => frames.push(run));
+		(doc as unknown as { activeElement: unknown }).activeElement = { isConnected: true, closest: () => null };
+		drawn = true;
+		frames.shift()?.();
 		expect(node.focused).toBeNull();
+		expect(frames).toHaveLength(0);
+	});
+
+	it('gives up on a node that never appears', () => {
+		const { doc, node } = fakeDocument('body');
+		let frames = 0;
+		const queue: (() => void)[] = [];
+		settleFocusOnNode('gone', doc, (run) => {
+			frames++;
+			queue.push(run);
+		});
+		while (queue.length > 0) queue.shift()?.();
+		expect(node.focused).toBeNull();
+		expect(frames).toBeLessThanOrEqual(60);
 	});
 });
