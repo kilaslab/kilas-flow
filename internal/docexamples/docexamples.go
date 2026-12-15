@@ -41,8 +41,9 @@ type Example struct {
 	// ExpectedExit is N when Comment says `exit N`, and 0 otherwise.
 	ExpectedExit int
 	// ServerPath is true for an invocation that boots the server rather than
-	// running a verb: a bare `kilasflow`, `kilasflow serve`, or one that starts
-	// with a flag. Running one would not return.
+	// running a verb: a bare `kilasflow`, `kilasflow serve`, one that starts
+	// with a flag, or `kilasflow mcp serve --http`, which listens rather than
+	// reading stdin to its end. Running one would not return.
 	ServerPath bool
 }
 
@@ -131,6 +132,22 @@ func Extract(markdown string) []Example {
 	return examples
 }
 
+// mcpListens reports whether words run `kilasflow mcp serve` over HTTP. Over
+// stdio it reads the runner's empty stdin and returns; with --http it serves
+// until it is stopped.
+func mcpListens(words []string) bool {
+	if len(words) < 3 || words[1] != "mcp" || words[2] != "serve" {
+		return false
+	}
+	for _, word := range words[3:] {
+		if word == "--http" || word == "-http" || strings.HasPrefix(word, "--http=") || strings.HasPrefix(word, "-http=") {
+			return true
+		}
+	}
+
+	return false
+}
+
 // build turns one command's text into an Example. ok is false when the text is
 // not a kilasflow invocation.
 func build(line, block int, text string) (Example, bool) {
@@ -150,7 +167,7 @@ func build(line, block int, text string) (Example, bool) {
 		return Example{}, false
 	}
 	example.Words = words
-	example.ServerPath = len(words) == 1 || words[1] == "serve" || strings.HasPrefix(words[1], "-")
+	example.ServerPath = len(words) == 1 || words[1] == "serve" || strings.HasPrefix(words[1], "-") || mcpListens(words)
 
 	return example, true
 }

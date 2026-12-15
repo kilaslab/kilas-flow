@@ -407,6 +407,33 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   argument limited to the table's own columns plus id, createdAt and
   updatedAt.
 
+- MCP tools describe themselves better. Every tool carries
+  `readOnlyHint`, `destructiveHint` and `idempotentHint` worked out from its
+  HTTP method and whether it is guarded; flags with a fixed set of values (an
+  execution's `status`, a column's `type`, `skills install`'s `target` and
+  `scope`) are `enum`s; every argument has a description; and summaries name
+  tool properties instead of command-line flags.
+- The MCP tools that read a workflow document from `file` also take
+  `document`, the JSON object itself, passed to the verb in memory without
+  touching disk.
+- `--skills-used` is recorded on publish events (`actorMeta` on
+  `workflow publish-events`) and on credential audit rows, not only on
+  revisions, through the `X-KilasFlow-Skills-Used` header on activate,
+  deactivate and credential create, update, test and delete. A name the
+  binary's bundle does not ship is sent anyway and reported in
+  `meta.warnings` and on stderr. The server keeps the first 32 names, each cut to 128
+  bytes, on every trail.
+
+- `kilasflow mcp serve --http <port|host:port>` serves the same MCP tools
+  over the streamable HTTP transport at `/mcp`, so a client that cannot start
+  a process — including KilasFlow's own MCP Client Tool — can use them. It
+  requires a bearer token of at least 32 characters from
+  `KILASFLOW_MCP_TOKEN` or `--http-token-file`, compares it in constant time,
+  listens on 127.0.0.1 unless `--http-allow-remote` is given, and refuses
+  browser requests from non-loopback origins.
+- The MCP Client Tool has a Tools to hide list (`excludeTools`), applied after
+  Tools to expose.
+
 ### Changed
 - **Node colours say what a node does, and the tile around it stays neutral.**
   The building blocks are drawn in six family colours (trigger, AI, flow,
@@ -460,6 +487,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the tenant with the fewest runs in progress, so one tenant's burst no longer
   holds every worker while others wait.
 - The web editor builds on SvelteKit 3.1, TypeScript 6 and Vitest 5.
+- **Breaking:** `--skills-used` is only accepted by verbs that write to the
+  server; a read given it fails with an unknown flag (exit 2) instead of
+  dropping the value. To upgrade, drop the flag from read commands in scripts
+  and agent prompts; nothing was ever recorded for them.
+- **Breaking:** MCP tool names use underscores throughout:
+  `workflow_get-version` is now `workflow_get_version` and
+  `workflow_publish-events` is `workflow_publish_events`; no other tool
+  changes name. To upgrade, rename them wherever a client lists tools by name —
+  an auto-approve or allow list, an MCP Client Tool's Tools to expose or Tools
+  to hide, a prompt. A call to an old name is refused with invalid params
+  naming the new one, rather than run.
 - Simple Memory is durable by default: its conversations are kept in the
   server's database rather than the process, so they survive a restart and
   are shared by worker processes. Set `ai.memory_store: memory` for the old
@@ -523,6 +561,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   disk-reading `require` refuses to start.
 - `?trigger=hostEvent` on the execution list was refused with 422; it filters
   now.
+- The MCP Client Tool pointed at an SSE endpoint now fails saying it looks
+  like an SSE endpoint and naming the streamable HTTP endpoint to use, instead
+  of quoting the server's HTML 404 page.
+- Importing an n8n MCP Client tool reads n8n's own `include` parameter.
+  "All except" now hides the excluded tools instead of exposing every tool,
+  and a tool that reached its server over SSE (version 1, version 1.1's
+  default, or `serverTransport: sse`) is reported as lossy. Export writes
+  `include`, `includeTools`/`excludeTools` and `serverTransport:
+  httpStreamable`.
 - The five specialised chains (Information Extractor, Text Classifier,
   Summarization, Question and Answer, Sentiment Analysis) and the OpenAI and
   Google Gemini app nodes keep an AI call log, as the AI Agent and Basic LLM
@@ -543,6 +590,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the stored run, as it already was on endpoints that check keys. A host that
   sends its key on every call no longer shows it to workflows that would
   otherwise be able to read it.
+- The MCP server no longer offers `auth_login`. A tool that wrote the stored
+  token let anything that reached the client's prompt replace the credential
+  later calls run as; store a token with `kilasflow auth login` in a terminal
+  or start the server with `KILASFLOW_TOKEN`. `auth_logout` and
+  `skills_install`, which change files on the server's machine, now need
+  `confirm: true`.
 - `outbound.allowed_hosts` now bounds the Send Email and Email Trigger (IMAP)
   nodes as well. Their SMTP and IMAP dials applied the private-address guard
   but not the host list, so a tenant could point a mail credential at any
