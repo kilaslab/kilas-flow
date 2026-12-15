@@ -157,6 +157,35 @@ type PairedItem struct {
 	// one level deeper, up to a fixed depth. A PairedItem is never changed
 	// once written, so copies of an item share its Parent.
 	Parent *PairedItem `json:"parent,omitempty"`
+	// From is the hop the item took, as n8n records it: the items, one hop
+	// up, that this item is or was made from, each named by where it sits in
+	// a node's recorded output. On an item a node was handed it is the item
+	// of the delivering node's run it is a copy of, which the runner writes
+	// when it delivers. On an item in a node's output it is that of the input
+	// item it was made from, carried along with the rest of the PairedItem —
+	// by the executor that handed the item on (IF, Filter, Merge, a loop) or
+	// by the runner where it pairs one item in with one out. Two entries are
+	// an item combined from two (Merge by position or by fields).
+	//
+	// The origin above is flat and can be shared by several items, runs and
+	// ports; From is exact, and `$('X').item` walks it back through each
+	// node's recorded runs to X. Nil means not recorded: an item written
+	// before From existed, or one with no single item it was made from (a
+	// node that changed the item count). A recorded hop is a non-nil list
+	// even when it names run 0, item 0, so the two never read alike.
+	From []ItemRef `json:"from,omitempty"`
+}
+
+// ItemRef names one item of one run of a node's recorded output: the node,
+// the output (by name and by position), the run, and the item's position on
+// that output. It is an address, not a copy, so a lineage walk reads the item
+// itself from the run it names.
+type ItemRef struct {
+	NodeID string `json:"nodeId"`
+	Port   string `json:"port"`
+	Output int    `json:"output"`
+	Run    int    `json:"run"`
+	Index  int    `json:"index"`
 }
 
 // Item is the unit a node receives and emits.

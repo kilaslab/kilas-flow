@@ -13,7 +13,7 @@
 	import type { PropertyScope } from '#lib/workflow-editor/document.js';
 	import { nodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
 	import { credentialGone, credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, probeCredentials, requiresCredential } from '#lib/workflow-editor/credentials.js';
-	import { savedNodeBinds, webhookAddress } from '#lib/workflow-editor/webhook-address.js';
+	import { API_ENDPOINT_NODE_TYPE, savedNodeBinds, webhookAddress } from '#lib/workflow-editor/webhook-address.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 
@@ -24,6 +24,9 @@
 	import { STICKY_SWATCHES } from '#lib/workflow-editor/sticky.js';
 	import WebhookAddress from './webhook-address.svelte';
 	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { currentLocale } from '#lib/i18n/locale.svelte.js';
+	import { credentialOptionLabels } from '#lib/workflow-editor/credential-labels.js';
+	import { panelTabClass, panelTabListClass } from '#lib/components/ui/tabs/panel-tab.js';
 
 	let {
 		node,
@@ -145,6 +148,15 @@
 		}
 		select.value = selectedCredential(typeID);
 		onCreateCredential?.(typeID);
+	}
+
+	// The suffix that tells two same-name credentials apart by when they were
+	// added. Empty for a timestamp that does not parse, so that suffix is not
+	// used for the group.
+	function addedLabel(createdAt: string): string {
+		const date = new Date(createdAt);
+		if (Number.isNaN(date.getTime())) return '';
+		return m.properties_credential_added({ date: new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(date) });
 	}
 
 	/** Display name for a credential type id; falls back to the raw id. */
@@ -325,11 +337,11 @@
 		{/if}
 	</div>
 
-	<div class="flex shrink-0 gap-3 border-b border-border px-2" role="tablist" tabindex="-1" aria-label={m.properties_node_configuration()} onkeydown={(event) => {
+	<div class="{panelTabListClass} px-2" role="tablist" tabindex="-1" aria-label={m.properties_node_configuration()} onkeydown={(event) => {
 		if (event.key === 'ArrowRight' || event.key === 'ArrowLeft' || event.key === 'ArrowUp' || event.key === 'ArrowDown') moveTab(event, tab);
 	}}>
-		<button bind:this={tabButtons.parameters} type="button" role="tab" id="node-tab-parameters" aria-controls="node-tabpanel" aria-selected={activeTab === 'parameters'} tabindex={activeTab === 'parameters' ? 0 : -1} class="h-7 border-b-2 border-transparent py-0 text-xs text-muted-foreground transition-colors aria-selected:border-(--kf-selection) aria-selected:font-medium aria-selected:text-foreground" onclick={() => (tab = 'parameters')}>{m.properties_tab_parameters()}</button>
-		<button bind:this={tabButtons.settings} type="button" role="tab" id="node-tab-settings" aria-controls="node-tabpanel" aria-selected={activeTab === 'settings'} tabindex={activeTab === 'settings' ? 0 : -1} class="h-7 border-b-2 border-transparent py-0 text-xs text-muted-foreground transition-colors aria-selected:border-(--kf-selection) aria-selected:font-medium aria-selected:text-foreground" onclick={() => (tab = 'settings')}>{m.nav_settings()}</button>
+		<button bind:this={tabButtons.parameters} type="button" role="tab" id="node-tab-parameters" aria-controls="node-tabpanel" aria-selected={activeTab === 'parameters'} tabindex={activeTab === 'parameters' ? 0 : -1} class={panelTabClass} onclick={() => (tab = 'parameters')}>{m.properties_tab_parameters()}</button>
+		<button bind:this={tabButtons.settings} type="button" role="tab" id="node-tab-settings" aria-controls="node-tabpanel" aria-selected={activeTab === 'settings'} tabindex={activeTab === 'settings' ? 0 : -1} class={panelTabClass} onclick={() => (tab = 'settings')}>{m.nav_settings()}</button>
 	</div>
 
 	<!-- `inert` rather than a pointer-events class: a keyboard user could tab
@@ -338,11 +350,14 @@
 	     read and copy, and a read-only viewer needs it as much as an editor. -->
 	<div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-2" role="tabpanel" id="node-tabpanel" aria-labelledby={`node-tab-${activeTab}`}>
 		{#if activeTab === 'parameters' && webhookView}
-			<WebhookAddress address={webhookView} onRetry={() => void webhooks.refetch()} />
+			<WebhookAddress address={webhookView} endpoint={node.type === API_ENDPOINT_NODE_TYPE} onRetry={() => void webhooks.refetch()} />
 		{/if}
 		<div class="space-y-3" inert={readOnly} class:opacity-70={readOnly}>
 			{#if activeTab === 'parameters' && applicableCredentialTypes.length > 0 && onCredentialChange}
-				<div class="grid gap-2 rounded-lg border border-border bg-background/40 p-2">
+				<!-- One column that may shrink below its content: a native select is as
+				     wide as its longest option, so a long credential name would
+				     otherwise push the block, and the panel, sideways. -->
+				<div class="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border border-border bg-background/40 p-2" data-credential-block>
 					<p class="text-[0.6875rem] font-medium uppercase tracking-wider text-muted-foreground">
 						{m.properties_credential()}{#if credentialRequired}<span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">{m.properties_credential_required()}</span>{/if}
 					</p>
@@ -355,7 +370,7 @@
 							id={`credential-auth-${node.id}`}
 							data-testid="credential-auth-type"
 							value={authType}
-							class="h-7 min-w-0 rounded-md border border-input bg-background px-1 text-xs"
+							class="h-7 w-full min-w-0 truncate rounded-md border border-input bg-background px-1 text-xs"
 							aria-describedby={`credential-auth-${node.id}-hint`}
 							onchange={(event) => chooseAuth(event.currentTarget.value)}
 						>
@@ -368,12 +383,14 @@
 					{/if}
 					{#each shownCredentialTypes as typeID (typeID)}
 						{@const matching = credentials.filter((candidate) => candidate.type === typeID)}
+						{@const labels = credentialOptionLabels(matching, addedLabel)}
 						<label class="text-[0.6875rem] font-medium" for={`credential-${typeID}`}>{credentialTypeName(typeID)}</label>
-						<div class="flex items-center gap-2">
+						<div class="flex min-w-0 items-center gap-2">
 							<select
 								id={`credential-${typeID}`}
 								value={selectedCredential(typeID)}
-								class="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-1 text-xs"
+								title={labels.get(selectedCredential(typeID))}
+								class="h-7 w-full min-w-0 flex-1 truncate rounded-md border border-input bg-background px-1 text-xs"
 								aria-invalid={credentialDeleted(typeID) ? 'true' : undefined}
 								aria-describedby={credentialDeleted(typeID) ? `credential-${typeID}-deleted` : undefined}
 								data-testid="credential-select"
@@ -381,7 +398,7 @@
 							>
 								<option value="">{m.properties_credential_none()}</option>
 								{#each matching as candidate (candidate.id)}
-									<option value={candidate.id}>{candidate.name}</option>
+									<option value={candidate.id}>{labels.get(candidate.id) ?? candidate.name}</option>
 								{/each}
 								{#if onCreateCredential}
 									<option value={NEW_CREDENTIAL} data-testid="credential-new-option">{m.properties_credential_new_option({ type: credentialTypeName(typeID) })}</option>

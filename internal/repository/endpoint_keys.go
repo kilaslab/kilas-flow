@@ -252,6 +252,11 @@ func (store *GORMEndpointKeyStore) CreateEndpointKey(ctx context.Context, tenant
 	var minted auth.MintedKey
 	var model endpointKeyModel
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Two creates counting at once would each see a free place and both
+		// insert, so the count and the insert are serialised per tenant.
+		if _, err := lockTenantQuota(tx, quotaLockEndpointKeys, tenant.ID, true); err != nil {
+			return err
+		}
 		var count int64
 		if err := tx.Model(&endpointKeyModel{}).Where("tenant_id = ?", tenant.ID).Count(&count).Error; err != nil {
 			return fmt.Errorf("count endpoint keys: %w", err)

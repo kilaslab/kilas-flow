@@ -12,6 +12,7 @@
 	import { appendPage, canLoadMore, emptyPage, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
+	import { Tabs as TabsPrimitive } from 'bits-ui';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -348,10 +349,12 @@
 		</Sheet.Header>
 
 		<Tabs.Root bind:value={tab} class="flex min-h-0 flex-1 flex-col">
-			<Tabs.List variant="line" class="shrink-0 gap-3 border-b border-border px-4 py-1">
-				<Tabs.Trigger value="versions">{m.versions_tab_versions()}</Tabs.Trigger>
-				<Tabs.Trigger value="timeline">{m.versions_tab_timeline()}</Tabs.Trigger>
-			</Tabs.List>
+			<!-- The panel tab style the inspector and the run panel use, on the
+			     bits-ui primitives so the keyboard handling stays the library's. -->
+			<TabsPrimitive.List class="{Tabs.panelTabListClass} px-4">
+				<TabsPrimitive.Trigger value="versions" class={Tabs.panelTabClass}>{m.versions_tab_versions()}</TabsPrimitive.Trigger>
+				<TabsPrimitive.Trigger value="timeline" class={Tabs.panelTabClass}>{m.versions_tab_timeline()}</TabsPrimitive.Trigger>
+			</TabsPrimitive.List>
 
 			<Tabs.Content value="versions" class="flex min-h-0 flex-1 flex-col">
 				<div bind:this={listRegion} onscroll={onListScroll} class="min-h-0 flex-1 overflow-y-auto p-2">
