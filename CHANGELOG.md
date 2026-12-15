@@ -26,6 +26,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **Summarization Chain imports from n8n and chunks long text.** Version 2 of
+  `kilasflow.chainSummarization` writes one summary per item from the item's
+  text values (or a text you name) or from a Default Data Loader on its
+  document port, splits long text with its own chunk sizes or a Text Splitter
+  sub-node, and summarizes by map-reduce, refine or stuff with prompts you can
+  set (`{text}`, `{existing_answer}`). Map-reduce collapses summaries that do
+  not fit one combine prompt in groups that do, so one item costs fewer than
+  four model calls per chunk. The summary lands
+  under `response` (or `output`, as n8n 2.1 writes it) as both `text` and
+  `output_text`, the fields n8n's methods answer, and
+  an item may split into at most Max Chunks chunks (100 by default, 1000 at
+  most), refused before any model call. n8n's Summarization Chain 1, 2 and
+  2.1 import onto it, document-loader mode included, with their methods and
+  prompts; binary input stays refused, and prompts or settings that cannot be
+  honoured are named on import. Version 1 of the chain is unchanged.
 - **Gmail sends a question and waits for the answer.** The Gmail node's
   Send and Wait for Response (n8n's `sendAndWait`) mails one recipient the
   message with links to the run's own hosted page and parks the run until they
