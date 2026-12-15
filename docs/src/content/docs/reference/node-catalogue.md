@@ -2634,7 +2634,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `operation` | options | yes | `read` | Every path is inside this tenant's folder: a leading / means that folder, never the server's own root. Options: `read`, `write`. |
-| `fileSelector` | string | no | — | For example /data/*.csv. A file path, or a pattern: * and ? match within one folder, [abc] matches one of the characters, and ** matches any number of folders. Each matching file becomes an item. |
+| `fileSelector` | string | no | — | For example /data/*.csv. A file path, or a pattern: * and ? match within one folder, and ** matches any number of folders. [ ] and ( ) are literal unless Treat Brackets and Parentheses as Literal is off, when [abc] matches one of the characters. Each matching file becomes an item with fileName, directory, fileExtension, mimeType, fileType and fileSize (a number of bytes). A selector that matches no file fails the item unless Allow No Match is on. |
 | `fileName` | string | no | — | For example /data/report.csv: where the file is written. Missing folders are created. |
 | `dataPropertyName` | string | no | `data` | The binary field on the item that holds the file to write. |
 | `options` | collection | no | — |  |
@@ -2642,6 +2642,8 @@ Parameters:
 | `options.fileName` | string | no | — | Name the file this instead of its name on disk. |
 | `options.mimeType` | string | no | — | The file's media type. Empty detects it from the name and the bytes. |
 | `options.dataPropertyName` | string | no | `data` | The binary field each file is read into. |
+| `options.literalBrackets` | boolean | no | `true` | Match [ ] and ( ) as the characters themselves. Off, [abc] matches one of the characters, and a (a\|b) group is refused rather than expanded. |
+| `options.allowNoMatch` | boolean | no | `false` | Return no items for a selector that matches no file, instead of failing the item. n8n's version 1 of this node behaves this way. |
 | `options.append` | boolean | no | `false` | Add to the end of an existing file instead of replacing it. |
 
 ## kilasflow.redis

@@ -17,6 +17,12 @@ import (
 // path is inside the tenant's own folder there, a leading slash included.
 // Neither blocks the import: a server that has files.root runs the workflow
 // unchanged.
+//
+// n8n's two versions differ on a selector that matches nothing: 1 returns no
+// items, 1.1 fails the item with "No file(s) found". The native node fails,
+// as 1.1 does, unless its allowNoMatch option is on, which a version 1 import
+// sets. [ ] and ( ) are literal unless literalBrackets is false, as in n8n,
+// and that option is carried as it is.
 
 // ReadWriteFileNodeType is the native node n8n's readWriteFile imports onto.
 const ReadWriteFileNodeType = "kilasflow.readWriteFile"
@@ -25,9 +31,13 @@ const ReadWriteFileNodeType = "kilasflow.readWriteFile"
 // operations, so an option of the other operation can linger in a document
 // where n8n never read it.
 var (
-	readWriteFileReadOptions  = map[string]bool{"fileExtension": true, "fileName": true, "mimeType": true, "dataPropertyName": true}
+	readWriteFileReadOptions  = map[string]bool{"fileExtension": true, "fileName": true, "mimeType": true, "dataPropertyName": true, "literalBrackets": true}
 	readWriteFileWriteOptions = map[string]bool{"append": true}
 )
+
+// readWriteFileAllowNoMatch is the native read option no n8n document
+// carries: the importer sets it for version 1, and the exporter leaves it out.
+const readWriteFileAllowNoMatch = "allowNoMatch"
 
 // ReadWriteFileOptionSupported reports whether the importer carries an option
 // for an operation, so a test can hold the importer's lists to the node's.
@@ -35,12 +45,16 @@ func ReadWriteFileOptionSupported(operation, key string) bool {
 	if operation == "write" {
 		return readWriteFileWriteOptions[key]
 	}
-	return readWriteFileReadOptions[key]
+	return readWriteFileReadOptions[key] || key == readWriteFileAllowNoMatch
 }
 
 // readWriteFileBraces is a {a,b} group, which n8n's glob expands and the
 // native matcher refuses.
 var readWriteFileBraces = regexp.MustCompile(`\{[^{}]*,[^{}]*\}`)
+
+// readWriteFileGroups is a (a|b) group, which n8n's glob reads as
+// alternatives once brackets are not literal, and the native matcher refuses.
+var readWriteFileGroups = regexp.MustCompile(`\([^()]*\|[^()]*\)`)
 
 func readWriteFileOperation(node Node) string {
 	return defaultString(stringParameter(node.Parameters, "operation"), "read")
@@ -73,9 +87,9 @@ func readWriteFileToKilas(node Node) (map[string]any, []Unsupported) {
 	operation := readWriteFileOperation(node)
 	issues := []Unsupported{{
 		Severity: SeverityLossy,
-		Reason: "this node reads and writes files only in the tenant's own folder under the server's files.root, which is empty, and the node off, " +
-			"until the server's operator sets it (KILASFLOW_FILES_ROOT). A path starting with / means that folder, not the machine's root, " +
-			"so files the workflow expects (/data, /home/node/.n8n) have to be placed there",
+		Reason: "this node reads and writes files only in the tenant's own folder under the server's files.root, and is off on a server whose operator " +
+			"has not set it (KILASFLOW_FILES_ROOT). A path starting with / means that folder, not the machine's root, " +
+			"so files the workflow expects (/data, /home/node/.n8n) have to be placed there. fileSize is a number of bytes, where n8n writes a size like 1.2 kB",
 	}}
 
 	// n8n's default operation is read, written down so the native node does
@@ -90,16 +104,24 @@ func readWriteFileToKilas(node Node) (map[string]any, []Unsupported) {
 	for key, value := range copyToKilas(node.Parameters, keys...) {
 		converted[key] = value
 	}
-	if selector, literal := node.Parameters["fileSelector"].(string); literal && operation == "read" &&
-		!strings.HasPrefix(selector, "=") && readWriteFileBraces.MatchString(selector) {
-		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: "fileSelector",
-			Reason: "the selector " + selector + " picks between alternatives with {a,b}, which this server's file selector does not expand; split it into one selector per pattern",
-		})
+	source, _ := node.Parameters["options"].(map[string]any)
+	if selector, literal := node.Parameters["fileSelector"].(string); literal && operation == "read" && !strings.HasPrefix(selector, "=") {
+		if readWriteFileBraces.MatchString(selector) {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: "fileSelector",
+				Reason: "the selector " + selector + " picks between alternatives with {a,b}, which this server's file selector does not expand; split it into one selector per pattern",
+			})
+		}
+		if literalBrackets, set := source["literalBrackets"].(bool); set && !literalBrackets && readWriteFileGroups.MatchString(selector) {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: "fileSelector",
+				Reason: "the selector " + selector + " picks between alternatives with a (a|b) group, which this server's file selector does not support; split it into one selector per pattern",
+			})
+		}
 	}
 
-	if source, ok := node.Parameters["options"].(map[string]any); ok {
-		options := map[string]any{}
+	options := map[string]any{}
+	if source != nil {
 		for _, key := range sortedKeys(source) {
 			if accepted[key] || operation != "read" && operation != "write" {
 				options[key] = fromN8NValue(source[key])
@@ -114,21 +136,38 @@ func readWriteFileToKilas(node Node) (map[string]any, []Unsupported) {
 				Reason: "the option " + key + " belongs to the other operation of this node; n8n ignored it here and it was not carried",
 			})
 		}
-		if len(options) > 0 {
-			converted["options"] = options
-		}
+	}
+	// Version 1 returns no items for a selector that matches nothing, where
+	// 1.1 and the native node fail the item.
+	if operation == "read" && node.TypeVersion < 1.1 {
+		options[readWriteFileAllowNoMatch] = true
+	}
+	if len(options) > 0 {
+		converted["options"] = options
 	}
 	return converted, issues
 }
 
 func readWriteFileToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	written := copyToN8N(node.Parameters, "operation", "fileSelector", "fileName", "dataPropertyName")
+	var issues []Lossy
 	if source, ok := node.Parameters["options"].(map[string]any); ok && len(source) > 0 {
 		options := map[string]any{}
 		for key, value := range source {
+			if key == readWriteFileAllowNoMatch {
+				if allow, _ := value.(bool); allow {
+					issues = append(issues, Lossy{
+						Severity: SeverityLossy, Field: "options." + key,
+						Reason: "this node returns no items when its selector matches no file; n8n's version 1.1 fails the item with No file(s) found instead",
+					})
+				}
+				continue
+			}
 			options[key] = toN8NValue(value)
 		}
-		written["options"] = options
+		if len(options) > 0 {
+			written["options"] = options
+		}
 	}
-	return written, nil
+	return written, issues
 }

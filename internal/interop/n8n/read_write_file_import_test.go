@@ -116,8 +116,10 @@ func TestReadWriteFileImportsADefaultsNodeAsARead(t *testing.T) {
 		imported.Parameters["fileSelector"] != "/files/report.pdf" {
 		t.Fatalf("imported = %s %#v", imported.Type, imported.Parameters)
 	}
-	if _, kept := imported.Parameters["options"]; kept {
-		t.Fatalf("an empty options collection was carried: %#v", imported.Parameters)
+	// An empty options collection is not carried; version 1's empty result
+	// for a selector that matches nothing is.
+	if !reflect.DeepEqual(imported.Parameters["options"], map[string]any{"allowNoMatch": true}) {
+		t.Fatalf("options = %#v, want only allowNoMatch for version 1", imported.Parameters["options"])
 	}
 	if blocking := blockingFor(result, "Legacy"); len(blocking) != 0 {
 		t.Fatalf("blocking issues %#v", blocking)
@@ -257,4 +259,85 @@ func TestReadWriteFileImportedNodesRunInsideTheTenantFolder(t *testing.T) {
 // deployment options builds.
 func registerDefaultExecutors(executors *engine.Registry) error {
 	return nodes.RegisterExecutors(executors, safehttp.DefaultPolicy(), sqlnode.Guard{}, nil, nil, nil)
+}
+
+// n8n's 1 returns no items for a selector that matches nothing and 1.1 fails
+// the item; the import keeps each version's behaviour.
+func TestReadWriteFileImportKeepsEachVersionsAnswerToNoMatch(t *testing.T) {
+	t.Parallel()
+
+	version1, _ := importNode(t, "n8n-nodes-base.readWriteFile", 1, `{"operation":"read","fileSelector":"/data/*.txt"}`)
+	version11, result11 := importNode(t, "n8n-nodes-base.readWriteFile", 1.1, `{"operation":"read","fileSelector":"/data/*.txt"}`)
+	if _, set := version11.Parameters["options"]; set {
+		t.Fatalf("a 1.1 import set options %#v, want the node's default (fail on no match)", version11.Parameters["options"])
+	}
+	store := binaryStoreForImport(t)
+	executor := nodes.NewReadWriteFileExecutor(t.TempDir(), 1<<20)
+	request := engine.Request{Binaries: store, Execution: engine.ExecutionContext{ID: "exec-1", TenantID: "tenant-a"}}
+	run := func(imported workflow.Node) (workflow.NodeOutput, error) {
+		definition, _ := registry(t).Lookup(imported.Type, imported.TypeVersion)
+		return executor.Execute(context.Background(), workflow.IRNode{
+			ID: imported.ID, Name: imported.Name, Type: imported.Type, TypeVersion: imported.TypeVersion,
+			Parameters: imported.Parameters, Definition: definition,
+		}, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, request)
+	}
+	if output, err := run(version1); err != nil || len(output[0]) != 0 {
+		t.Fatalf("version 1 with nothing to read = %#v (%v), want no items", output, err)
+	}
+	if _, err := run(version11); err == nil || !strings.Contains(err.Error(), "no file(s) found") {
+		t.Fatalf("version 1.1 with nothing to read = %v, want No file(s) found", err)
+	}
+
+	// Exported, the 1.1 node goes back as it came; a node set to return no
+	// items says that n8n's 1.1 fails instead, and the option is not written.
+	if returned := exportedLegacyNode(t, result11); returned.TypeVersion != 1.1 || returned.Parameters["options"] != nil {
+		t.Fatalf("exported 1.1 = v%v %#v", returned.TypeVersion, returned.Parameters)
+	}
+	_, result1 := importNode(t, "n8n-nodes-base.readWriteFile", 1, `{"operation":"read","fileSelector":"/data/*.txt","options":{"mimeType":"text/plain"}}`)
+	exported, err := n8n.Export(result1.Document, registry(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lossy []n8n.ExportIssue
+	for _, issue := range exported.Lossy {
+		if issue.NodeName == "Legacy" {
+			lossy = append(lossy, issue)
+		}
+	}
+	if len(lossy) != 1 || lossy[0].Field != "options.allowNoMatch" || !strings.Contains(lossy[0].Reason, "No file(s) found") {
+		t.Fatalf("export issues = %#v, want one on options.allowNoMatch", lossy)
+	}
+	if returned := exportedLegacyNode(t, result1); !reflect.DeepEqual(returned.Parameters["options"], map[string]any{"mimeType": "text/plain"}) {
+		t.Fatalf("exported options = %#v", returned.Parameters["options"])
+	}
+}
+
+// n8n reads [ ] and ( ) literally unless literalBrackets is false; the option
+// is carried, and a (a|b) group it would then expand is blocked.
+func TestReadWriteFileImportCarriesLiteralBrackets(t *testing.T) {
+	t.Parallel()
+
+	imported, result := importNode(t, "n8n-nodes-base.readWriteFile", 1.1,
+		`{"operation":"read","fileSelector":"/data/report[0-9].csv","options":{"literalBrackets":false}}`)
+	if !reflect.DeepEqual(imported.Parameters["options"], map[string]any{"literalBrackets": false}) {
+		t.Fatalf("options = %#v", imported.Parameters["options"])
+	}
+	if blocking := blockingFor(result, "Legacy"); len(blocking) != 0 {
+		t.Fatalf("blocking = %#v", blocking)
+	}
+	if returned := exportedLegacyNode(t, result); !reflect.DeepEqual(returned.Parameters["options"], map[string]any{"literalBrackets": false}) {
+		t.Fatalf("exported options = %#v", returned.Parameters["options"])
+	}
+
+	_, result = importNode(t, "n8n-nodes-base.readWriteFile", 1.1,
+		`{"operation":"read","fileSelector":"/data/(a|b).csv","options":{"literalBrackets":false}}`)
+	blocking := blockingFor(result, "Legacy")
+	if len(blocking) != 1 || blocking[0].Field != "fileSelector" || !strings.Contains(blocking[0].Reason, "(a|b)") {
+		t.Fatalf("blocking = %#v, want one on fileSelector naming the group", blocking)
+	}
+	// Literal, as by default, the same selector names a file.
+	_, result = importNode(t, "n8n-nodes-base.readWriteFile", 1.1, `{"operation":"read","fileSelector":"/data/(a|b).csv"}`)
+	if blocking := blockingFor(result, "Legacy"); len(blocking) != 0 {
+		t.Fatalf("a literal (a|b) was blocked: %#v", blocking)
+	}
 }

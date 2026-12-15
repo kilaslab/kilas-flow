@@ -80,6 +80,12 @@ func readParameters(selector string) map[string]any {
 	return map[string]any{"operation": "read", "fileSelector": selector}
 }
 
+// readAllowingNone is a read that returns no items, rather than failing, when
+// nothing matches: n8n's version 1 behaviour.
+func readAllowingNone(selector string) map[string]any {
+	return map[string]any{"operation": "read", "fileSelector": selector, "options": map[string]any{"allowNoMatch": true}}
+}
+
 func wantErrorContaining(t *testing.T, err error, needles ...string) {
 	t.Helper()
 	if err == nil {
@@ -203,7 +209,7 @@ func TestReadWriteFileReadsAnAbsolutePathInsideTheTenantFolderNotTheHost(t *test
 	if err := os.WriteFile(hostFile, []byte("host secret"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	out := fixture.mustRun(t, "tenant-a", readParameters(hostFile))
+	out := fixture.mustRun(t, "tenant-a", readAllowingNone(hostFile))
 	if len(out) != 0 {
 		t.Fatalf("reading %s from a tenant returned %#v, want nothing: the path is inside the tenant's folder", hostFile, out)
 	}
@@ -245,7 +251,7 @@ func TestReadWriteFileRefusesSymbolicLinksThatLeadOut(t *testing.T) {
 	}
 	// ** does not follow a link to a folder, so the outside file is never
 	// listed, and the link to a file is refused when reached.
-	_, err := fixture.run(t, "tenant-a", readParameters("/**/outside.txt"))
+	_, err := fixture.run(t, "tenant-a", readAllowingNone("/**/outside.txt"))
 	if err != nil {
 		t.Fatalf("** walking past a linked folder: %v", err)
 	}
@@ -279,7 +285,7 @@ func TestReadWriteFileKeepsTenantsApart(t *testing.T) {
 	if len(out) != 1 || out[0].JSON["fileName"] != "mine.csv" {
 		t.Fatalf("tenant A read %#v, want only its own mine.csv", out)
 	}
-	if out := fixture.mustRun(t, "tenant-a", readParameters("/data/private.csv")); len(out) != 0 {
+	if out := fixture.mustRun(t, "tenant-a", readAllowingNone("/data/private.csv")); len(out) != 0 {
 		t.Fatalf("tenant A read tenant B's file: %#v", out)
 	}
 	// Naming B's folder by climbing is refused, and so is a link to it.
@@ -347,15 +353,18 @@ func TestReadWriteFileReadsEveryFileAGlobMatchesAsItsOwnItem(t *testing.T) {
 	if strings.Join(names, " ") != "/data/a.csv /data/b.csv /data/sub/c.csv /data/sub/deep/d.csv" {
 		t.Fatalf("** matched %v", names)
 	}
-	// ? and [] match within one name; a selector matching nothing returns nothing.
-	if out := fixture.mustRun(t, "tenant-a", readParameters("/data/[a]?csv")); len(out) != 1 || out[0].JSON["fileName"] != "a.csv" {
-		t.Fatalf("[a]?csv matched %#v", out)
+	// ? matches one character within a name.
+	if out := fixture.mustRun(t, "tenant-a", readParameters("/data/a?csv")); len(out) != 1 || out[0].JSON["fileName"] != "a.csv" {
+		t.Fatalf("a?csv matched %#v", out)
 	}
-	if out := fixture.mustRun(t, "tenant-a", readParameters("/nowhere/*.csv")); len(out) != 0 {
-		t.Fatalf("a selector under a missing folder matched %#v", out)
-	}
-	if out := fixture.mustRun(t, "tenant-a", readParameters("/data/missing.csv")); len(out) != 0 {
-		t.Fatalf("a missing file matched %#v", out)
+	// A selector matching nothing fails the item, as n8n's 1.1 does, unless
+	// Allow No Match (n8n's 1) asks for no items instead.
+	for _, selector := range []string{"/nowhere/*.csv", "/data/missing.csv"} {
+		_, err := fixture.run(t, "tenant-a", readParameters(selector))
+		wantErrorContaining(t, err, "no file(s) found", selector, "Allow No Match")
+		if out := fixture.mustRun(t, "tenant-a", readAllowingNone(selector)); len(out) != 0 {
+			t.Fatalf("%s matched %#v", selector, out)
+		}
 	}
 }
 
@@ -417,8 +426,13 @@ func TestReadWriteFileRefusesSelectorsItCannotMatchFaithfully(t *testing.T) {
 	fixture.tenantFile(t, "tenant-a", "data/a.csv", []byte("a"))
 	_, err := fixture.run(t, "tenant-a", readParameters("/data/*.{csv,txt}"))
 	wantErrorContaining(t, err, "{a,b} alternatives")
-	_, err = fixture.run(t, "tenant-a", readParameters("/data/[a.csv"))
+	classes := func(selector string) map[string]any {
+		return map[string]any{"operation": "read", "fileSelector": selector, "options": map[string]any{"literalBrackets": false}}
+	}
+	_, err = fixture.run(t, "tenant-a", classes("/data/[a.csv"))
 	wantErrorContaining(t, err, "not a valid pattern")
+	_, err = fixture.run(t, "tenant-a", classes("/data/(a|b).csv"))
+	wantErrorContaining(t, err, "(a|b) group")
 	_, err = fixture.run(t, "tenant-a", readParameters("/data"))
 	wantErrorContaining(t, err, "not a regular file")
 	_, err = fixture.run(t, "tenant-a", readParameters(""))
