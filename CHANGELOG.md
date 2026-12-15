@@ -217,6 +217,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- Connect works on an OAuth credential whose refresh token has stopped
+  working. Connect read the credential through the token refresh, so a Google
+  (or generic OAuth2) credential whose refresh token was revoked, expired or
+  rotated away answered Connect with that refresh's own error and could only
+  be reconnected after editing it. Connect now reads the credential as
+  stored, and replaces its tokens.
 - A CSV import is one transaction. Rows used to be written one by one after
   validation, so a row refused while writing (a value another request had
   just taken in a unique column, or the row ceiling) left the rows above it
