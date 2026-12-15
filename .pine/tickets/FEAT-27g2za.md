@@ -37,7 +37,7 @@ Valid, with a constraint. The binary store is keyed (tenant, execution) (interna
 
 ## Progress (2026-12-15)
 
-Branch `feat/datastore-file-columns` (on top of the migrations 000046/000047 PR).
+Branch `feat/datastore-file-columns` (on top of the migrations 000048/000049 PR).
 
 - Storage: bytes in the binary store under `<root>/<tenant>/.datastore-files/<datastoreID>/<fileID>`, a reserved directory no execution scope can name and execution pruning does not walk; tenant purge removes it. The cell holds `{id,name,size,mimeType,sha256}`; rows, node, tool and export read only that. Creating or adding a file column without `binary.root` is refused (422, names the setting); uploads/downloads answer 503.
 - Endpoints: `PUT|GET|DELETE /datastores/{id}/rows/{rowId}/files/{column}`; write scope uploads/clears, read scope downloads; an embed session is confined to its own table (another table answers 404). Downloads: attachment with RFC 6266/5987 filename, `nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`, `Cache-Control: private, no-store`, active content served as `application/octet-stream`.
