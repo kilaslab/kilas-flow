@@ -170,7 +170,16 @@ with nothing reporting it.
 **Respond node** answers when the Respond to Webhook node runs. Its `statusCode`,
 `headers` and `body` are the answer, and if it set no `Content-Type` the handler
 picks `application/json` when the body parses as JSON and
-`text/html; charset=utf-8` otherwise. Two headers are not the node's to set:
+`text/html; charset=utf-8` otherwise. A node set to respond with a **binary
+file** publishes the file's reference rather than a body, and the handler
+streams the stored bytes with their exact `Content-Length`. The file is sent
+as `Content-Disposition: attachment` (with its name when it has one) unless the
+node sets that header itself. This needs binary storage on the process that
+holds the caller as well as on the worker, and in a split API and worker
+deployment `binary.root` must be storage both kinds of process share (a shared
+volume), not a directory local to each. A process without binary storage
+answers a generic `503`, and a file it cannot read a generic `500`; the reason,
+with the execution id, goes to the server log. Two headers are not the node's to set:
 `Content-Security-Policy` and `X-Content-Type-Options` are replaced by the
 [sandbox](#responses-render-sandboxed) whatever the node wrote. The answer travels as an event the node
 publishes, so the caller is answered at that moment and **the rest of the
@@ -264,7 +273,8 @@ SVG and XML run script as readily as HTML does, so "is this a page" is not a
 question the handler can answer for it; a policy on a response the browser does
 not render as a document is ignored, so an API caller sees no difference. The
 one visible cost is that a browser will not render a PDF inline under a sandbox,
-and Respond to Webhook has no binary response to send one with.
+which is why a Respond to Webhook binary response is sent as an attachment
+unless the node sets its own `Content-Disposition`.
 
 A form trigger's hosted page — and the refusal and thank-you pages that answer
 its submission — is KilasFlow's own markup around labels the workflow wrote.

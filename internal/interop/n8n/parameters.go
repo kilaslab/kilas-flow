@@ -2719,14 +2719,8 @@ func respondToKilas(node Node) (map[string]any, []Unsupported) {
 	case "text", "json", "allIncomingItems", "firstIncomingItem", "noData", "redirect":
 		parameters["respondWith"] = respondWith
 	case "binary":
-		// Blocking rather than rewritten: a response silently downgraded from a
-		// file to a JSON body is a broken integration that returns 200.
-		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: "respondWith",
-			Reason: "responding with a binary file needs the response streamed from the binary store, " +
-				"which this server does not do yet; respond with JSON carrying a link to the file instead",
-		})
 		parameters["respondWith"] = respondWith
+		issues = append(issues, respondFileToKilas(node.Parameters, parameters)...)
 	case "jwt":
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "respondWith",
@@ -2746,6 +2740,34 @@ func respondToKilas(node Node) (map[string]any, []Unsupported) {
 		issues = reportUnconsumedOptions(options, consumed, issues)
 	}
 	return parameters, issues
+}
+
+// respondFileToKilas carries where a binary response finds its file.
+//
+// n8n chooses automatically unless told to read a named property, and an
+// export omits the choice when it holds that default; the property name in
+// turn defaults to "data" and is omitted the same way.
+func respondFileToKilas(source, parameters map[string]any) []Unsupported {
+	switch dataSource := stringParameter(source, "responseDataSource"); dataSource {
+	case "", "automatic":
+		parameters["responseDataSource"] = "automatic"
+	case "set":
+		parameters["responseDataSource"] = "set"
+		parameters["inputFieldName"] = "data"
+		if name, present := source["inputFieldName"]; present {
+			parameters["inputFieldName"] = fromN8NValue(name)
+		}
+	default:
+		// Blocking: guessing which file answers would return the wrong one
+		// with a 200.
+		parameters["responseDataSource"] = dataSource
+		return []Unsupported{{
+			Severity: SeverityBlocking, Field: "responseDataSource",
+			Reason: fmt.Sprintf("the binary response source %q has no equivalent; choose the item's file "+
+				"automatically or name its binary property", dataSource),
+		}}
+	}
+	return nil
 }
 
 // responseHeaderEntries reads n8n's `{entries: [{name, value}]}` header list.
@@ -2811,6 +2833,14 @@ func respondToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
 	}
 	if url, ok := node.Parameters["redirectURL"]; ok {
 		parameters["redirectURL"] = toN8NValue(url)
+	}
+	if respondWith == "binary" {
+		if source := stringParameter(node.Parameters, "responseDataSource"); source != "" {
+			parameters["responseDataSource"] = source
+		}
+		if name, ok := node.Parameters["inputFieldName"]; ok {
+			parameters["inputFieldName"] = toN8NValue(name)
+		}
 	}
 	return parameters, nil
 }
