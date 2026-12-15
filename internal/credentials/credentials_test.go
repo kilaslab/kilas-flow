@@ -383,6 +383,7 @@ func TestRedactedWithholdsTheChatOpsSecrets(t *testing.T) {
 		"discordWebhookApi":  {"webhookUri": "https://discord.com/api/webhooks/1/SECRET-a"},
 		"whatsAppApi":        {"accessToken": "SECRET-a", "businessAccountId": "1029384756"},
 		"whatsAppTriggerApi": {"clientId": "44556677", "clientSecret": "SECRET-a", "verifyToken": "SECRET-b"},
+		"airtableTokenApi":   {"accessToken": "SECRET-a"},
 	} {
 		redacted := credentials.Redacted(typeID, fields)
 		for key, value := range redacted {
@@ -566,6 +567,8 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	// The native model providers (FEAT-ppnetz), under n8n's IDs and fields.
 	want["anthropicApi"] = []string{"apiKey", "url"}
 	want["azureOpenAiApi"] = []string{"apiKey", "resourceName", "apiVersion", "endpoint"}
+	// Airtable's personal access token, under n8n's ID and field.
+	want["airtableTokenApi"] = []string{"accessToken"}
 	// A WordPress site and its application password, under n8n's ID and
 	// fields, without n8n's switch that skips certificate checks.
 	want["wordpressApi"] = []string{"url", "username", "password"}
