@@ -341,12 +341,12 @@ func (executor *VectorStorePGVectorExecutor) search(ctx context.Context, ir work
 	if queryText == "" || descriptor == nil {
 		return nil, fmt.Errorf("node %q: query text and an embeddings sub-node are required", ir.Name)
 	}
-	vectors, err := executor.embedder.EmbedFromDescriptor(ctx, ir.Name, descriptor, request, []string{queryText})
+	vector, err := executor.embedder.EmbedQueryFromDescriptor(ctx, ir.Name, descriptor, request, queryText)
 	if err != nil {
 		return nil, err
 	}
 	tool := cfg.searchTool(int(numberValue(ir.Parameters["topK"])), request, executor.guard)
-	matches, err := queryCustomerPGVector(ctx, tool, vectors[0])
+	matches, err := queryCustomerPGVector(ctx, tool, vector)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}

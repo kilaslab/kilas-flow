@@ -567,6 +567,10 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	// The native model providers (FEAT-ppnetz), under n8n's IDs and fields.
 	want["anthropicApi"] = []string{"apiKey", "url"}
 	want["azureOpenAiApi"] = []string{"apiKey", "resourceName", "apiVersion", "endpoint"}
+	// The native embeddings providers (FEAT-gcq50s), under n8n's IDs and fields.
+	want["cohereApi"] = []string{"apiKey", "url"}
+	want["mistralCloudApi"] = []string{"apiKey"}
+	want["huggingFaceApi"] = []string{"apiKey"}
 	// The Google service account, under n8n's ID and field keys.
 	want["googleApi"] = []string{"email", "privateKey", "delegatedEmail"}
 	// Airtable's personal access token, under n8n's ID and field.

@@ -9,13 +9,14 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**38 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**40 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
 | [`airtableTokenApi`](#airtabletokenapi) | Airtable Personal Access Token | `accessToken` | yes |
 | [`anthropicApi`](#anthropicapi) | Anthropic | `apiKey`, `url` | yes |
 | [`azureOpenAiApi`](#azureopenaiapi) | Azure OpenAI | `apiKey`, `resourceName`, `apiVersion`, `endpoint` | yes |
+| [`cohereApi`](#cohereapi) | Cohere | `apiKey`, `url` | yes |
 | [`discordBotApi`](#discordbotapi) | Discord Bot | `botToken` | yes |
 | [`discordWebhookApi`](#discordwebhookapi) | Discord Webhook | `webhookUri` | yes |
 | [`facebookGraphApi`](#facebookgraphapi) | Facebook Graph API | `accessToken` | yes |
@@ -33,10 +34,11 @@ sidebar:
 | [`httpCustomAuth`](#httpcustomauth) | HTTP Custom Auth | `json` | no |
 | [`httpHeaderAuth`](#httpheaderauth) | HTTP Header Auth | `name`, `value` | no |
 | [`httpQueryAuth`](#httpqueryauth) | HTTP Query Auth | `name`, `value` | no |
+| [`huggingFaceApi`](#huggingfaceapi) | Hugging Face | `apiKey` | yes |
 | [`imap`](#imap) | IMAP | `user`, `password`, `host`, `port`, `secure`, `allowUnauthorizedCerts` | yes |
 | [`jwtAuth`](#jwtauth) | JWT Auth | `keyType`, `secret`, `publicKey`, `privateKey`, `algorithm` | no |
+| [`mistralCloudApi`](#mistralcloudapi) | Mistral Cloud | `apiKey` | yes |
 | [`mysql`](#mysql) | MySQL | `host`, `port`, `database`, `user`, `password`, `tls` | yes |
-| [`oAuth2Api`](#oauth2api) | OAuth2 API | `grantType`, `authUrl`, `accessTokenUrl`, `clientId`, `clientSecret`, `scope`, `authQueryParameters`, `authentication`, `access_token`, `refresh_token`, `expiry` | no |
 | [`openAiApi`](#openaiapi) | OpenAI | `apiKey`, `url` | yes |
 | [`openRouterApi`](#openrouterapi) | OpenRouter | `apiKey` | yes |
 | [`openWeatherMapApi`](#openweathermapapi) | OpenWeatherMap | `accessToken` | yes |
@@ -89,6 +91,19 @@ An Azure OpenAI resource's key, name and API version, for the Azure OpenAI Chat 
 | `endpoint` | no | no | — | Leave it empty to use https://<resource name>.openai.azure.com. A custom endpoint outside the default domains needs Allowed domains set to its host. |
 
 An empty allowed-domains list means **`*.openai.azure.com`, `*.cognitiveservices.azure.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## cohereApi
+
+A Cohere API key, for the Embeddings Cohere node.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `apiKey` | yes | yes | — | A key from dashboard.cohere.com, under API keys. |
+| `url` | no | no | `https://api.cohere.com` | Leave it as it is for Cohere. Set it only to reach Cohere's API through a gateway or a proxy. |
+
+An empty allowed-domains list means **the host of `url`** for this type — the address its owner set.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
@@ -341,6 +356,18 @@ An empty allowed-domains list means **any host** for this type: scope it before 
 
 This type answers `untestable` on the test endpoints — there is no probe that proves it.
 
+## huggingFaceApi
+
+A Hugging Face access token, for the Embeddings Hugging Face Inference node.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `apiKey` | yes | yes | — | A token from huggingface.co/settings/tokens, in the form hf_…, allowed to make calls to Inference Providers. |
+
+An empty allowed-domains list means **`huggingface.co`, `router.huggingface.co`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
 ## imap
 
 Reads a mailbox over IMAP. The field keys are n8n's own, so an imported workflow's credential shape survives the mapping.
@@ -374,6 +401,18 @@ An empty allowed-domains list means **any host** for this type: scope it before 
 
 This type answers `untestable` on the test endpoints — there is no probe that proves it.
 
+## mistralCloudApi
+
+A Mistral AI API key, for the Embeddings Mistral Cloud node.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `apiKey` | yes | yes | — | A key from console.mistral.ai, under API Keys. |
+
+An empty allowed-domains list means **`api.mistral.ai`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
 ## mysql
 
 Connects to a MySQL or MariaDB database you own.
@@ -390,28 +429,6 @@ Connects to a MySQL or MariaDB database you own.
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
-
-## oAuth2Api
-
-A generic OAuth2 client for any service: authorization code (with Connect), PKCE, or client credentials. The token is refreshed by the server. Set Allowed hosts to the API it is for: the type has no default scope.
-
-| Field | Required | Secret | Default | Description |
-| --- | --- | --- | --- | --- |
-| `grantType` | no | no | `authorizationCode` | Authorization Code and PKCE sign a person in with Connect; Client Credentials fetches a token with the client alone. |
-| `authUrl` | no | no | — | Where Connect sends the browser to sign in, for example https://example.com/oauth/authorize. |
-| `accessTokenUrl` | yes | no | — | The token endpoint, for example https://example.com/oauth/token. The client secret and the refresh token are sent here and nowhere else. |
-| `clientId` | yes | no | — |  |
-| `clientSecret` | no | yes | — | Required by Authorization Code and Client Credentials; optional for a PKCE public client. |
-| `scope` | no | no | — | Space-separated scopes to ask for. Leave empty for the provider's default. |
-| `authQueryParameters` | no | no | — | Extra parameters added to the authorization URL, written as a query string, for example access_type=offline&prompt=consent. They cannot replace client_id, redirect_uri, response_type, scope, state or the PKCE challenge. |
-| `authentication` | no | no | `header` | How the client ID and secret reach the token endpoint: as a Basic Authorization header, or as form fields in the body. |
-| `access_token` | no | yes | — | Filled by Connect or fetched by the server. Do not paste tokens. |
-| `refresh_token` | no | yes | — |  |
-| `expiry` | no | no | — | RFC3339 timestamp written with the token. |
-
-An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
-
-This type answers `untestable` on the test endpoints — there is no probe that proves it.
 
 ## openAiApi
 

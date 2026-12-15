@@ -747,6 +747,24 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini", kilasType: EmbeddingsNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, importOnly: true, toKilas: embeddingsGoogleGeminiToKilas,
 	},
+	// The embeddings providers with APIs of their own (FEAT-gcq50s), each on
+	// a native node of the same name whose parameters are n8n's.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi", kilasType: "kilasflow.embeddingsAzureOpenAi", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: embeddingsAzureOpenAiToKilas, toN8N: embeddingsAzureOpenAiToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.embeddingsCohere", kilasType: "kilasflow.embeddingsCohere", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: embeddingsCohereToKilas, toN8N: embeddingsCohereToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.embeddingsMistralCloud", kilasType: "kilasflow.embeddingsMistralCloud", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: embeddingsMistralCloudToKilas, toN8N: embeddingsMistralCloudToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference", kilasType: "kilasflow.embeddingsHuggingFaceInference", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: embeddingsHuggingFaceInferenceToKilas, toN8N: embeddingsHuggingFaceInferenceToN8N,
+	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.documentDefaultDataLoader", kilasType: DocumentLoaderNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.1, toKilas: packToKilas, toN8N: packToN8N,

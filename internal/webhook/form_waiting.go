@@ -46,7 +46,7 @@ type FormFollower interface {
 type FormWaits interface {
 	FormFollower
 	WaitInfo(ctx context.Context, callerTenant, token string) (repository.Wait, error)
-	ResumeCall(ctx context.Context, callerTenant, token string, output json.RawMessage, viaEmbed bool) (repository.Wait, execution.Record, error)
+	ResumeItems(ctx context.Context, callerTenant, token string, output workflow.NodeOutput, viaEmbed bool) (repository.Wait, execution.Record, error)
 	ResumePassthrough(ctx context.Context, callerTenant, token string, viaEmbed bool) (repository.Wait, execution.Record, error)
 }
 
@@ -228,12 +228,10 @@ func (handler *FormWaiting) submit(w http.ResponseWriter, r *http.Request, token
 			"these fields are required: "+strings.Join(missing, ", "), page.Form.Attribution))
 		return
 	}
-	output, err := json.Marshal(workflow.NodeOutput{{workflow.Item{JSON: fields}}})
-	if err != nil {
-		writePage(w, http.StatusBadRequest, RenderFormMessage("Submission rejected", "The submission could not be read.", page.Form.Attribution))
-		return
-	}
-	if _, _, err := handler.waits.ResumeCall(ctx, "", token, output, false); err != nil {
+	// The checked fields go to the run as items, on the server's own path:
+	// the resume URL would read a body as a webhook call, not as items.
+	output := workflow.NodeOutput{{workflow.Item{JSON: fields}}}
+	if _, _, err := handler.waits.ResumeItems(ctx, "", token, output, false); err != nil {
 		switch {
 		case errors.Is(err, repository.ErrWaitConsumed), errors.Is(err, engine.ErrWaitConsumed):
 			http.Redirect(w, r, engine.FormWaitingPath(token), http.StatusSeeOther)
@@ -241,6 +239,8 @@ func (handler *FormWaiting) submit(w http.ResponseWriter, r *http.Request, token
 			writeFormGone(w, http.StatusGone)
 		case errors.Is(err, repository.ErrWaitNotFound), errors.Is(err, engine.ErrWaitNotFound):
 			writeFormGone(w, http.StatusNotFound)
+		case errors.Is(err, engine.ErrWaitBadOutput):
+			writePage(w, http.StatusBadRequest, RenderFormMessage("Submission rejected", "The submission could not be read.", page.Form.Attribution))
 		default:
 			handler.logger.Error("a hosted form submission could not resume its run", "execution", wait.ExecutionID, "node", wait.NodeID, "error", err)
 			writePage(w, http.StatusInternalServerError, RenderFormMessage("Submission failed", "Your answers could not be recorded. Please try again.", page.Form.Attribution))
