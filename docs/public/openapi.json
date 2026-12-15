@@ -1365,6 +1365,64 @@
         ],
         "type": "object"
       },
+      "CreatedEndpointKeyResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/CreatedEndpointKeyResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "endpoints": {
+            "description": "Endpoints the key may call, as METHOD /v1/path. Empty means every endpoint that uses API key authentication.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "description": "A label telling keys apart, such as the client it was given to. A workflow reads it as $json.apiKey.name.",
+            "type": "string"
+          },
+          "prefix": {
+            "description": "The public part of the key, shown so two keys can be told apart. Not a secret.",
+            "type": "string"
+          },
+          "rateLimitPerMinute": {
+            "description": "Requests a minute this key may make across every endpoint it calls; 0 is no limit of its own.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "token": {
+            "description": "The whole key, kfk1_…. Shown only in this answer; only a hash is stored, so a lost key is replaced, not recovered.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "id",
+          "name",
+          "prefix",
+          "endpoints",
+          "rateLimitPerMinute",
+          "createdAt"
+        ],
+        "type": "object"
+      },
       "CredentialBody": {
         "additionalProperties": false,
         "properties": {
@@ -2226,6 +2284,182 @@
         "required": [
           "nodeId",
           "port"
+        ],
+        "type": "object"
+      },
+      "EndpointKeyBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/EndpointKeyBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "endpoints": {
+            "description": "Endpoints the key may call, as METHOD /v1/path (parameter names do not matter). Omit for every endpoint.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "A label telling keys apart, at most 64 characters.",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "rateLimitPerMinute": {
+            "description": "Requests a minute across every endpoint the key calls; 0 or omitted is no limit of its own.",
+            "format": "int64",
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "EndpointKeyResource": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "endpoints": {
+            "description": "Endpoints the key may call, as METHOD /v1/path. Empty means every endpoint that uses API key authentication.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "description": "A label telling keys apart, such as the client it was given to. A workflow reads it as $json.apiKey.name.",
+            "type": "string"
+          },
+          "prefix": {
+            "description": "The public part of the key, shown so two keys can be told apart. Not a secret.",
+            "type": "string"
+          },
+          "rateLimitPerMinute": {
+            "description": "Requests a minute this key may make across every endpoint it calls; 0 is no limit of its own.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "endpoints",
+          "rateLimitPerMinute",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "EndpointListResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/EndpointListResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "baseUrl": {
+            "description": "Where this workspace's endpoints are served, relative to this instance: /endpoints/<handle>",
+            "type": "string"
+          },
+          "items": {
+            "description": "Every endpoint an active workflow serves, ordered by pattern then method",
+            "items": {
+              "$ref": "#/components/schemas/EndpointResource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "baseUrl",
+          "items"
+        ],
+        "type": "object"
+      },
+      "EndpointResource": {
+        "additionalProperties": false,
+        "properties": {
+          "authentication": {
+            "description": "How callers authenticate: none, basicAuth, headerAuth, jwtAuth or apiKey",
+            "type": "string"
+          },
+          "method": {
+            "description": "HTTP method the endpoint answers",
+            "type": "string"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "parameters": {
+            "description": "Names of the pattern's path parameters, in order",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "pattern": {
+            "description": "Path pattern with the version, as in /v1/users/:id",
+            "type": "string"
+          },
+          "summary": {
+            "description": "The author's one-line description, empty when none",
+            "type": "string"
+          },
+          "url": {
+            "description": "The endpoint's address, relative to this instance, with parameters left as :name",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version segment, empty for none",
+            "type": "string"
+          },
+          "workflowId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "pattern",
+          "version",
+          "parameters",
+          "summary",
+          "authentication",
+          "workflowId",
+          "nodeId",
+          "url"
         ],
         "type": "object"
       },
@@ -4236,6 +4470,9 @@
         "properties": {
           "baseUrlParameter": {
             "type": "string"
+          },
+          "credentialOptional": {
+            "type": "boolean"
           },
           "credentialType": {
             "type": "string"
@@ -9197,6 +9434,161 @@
         "summary": "Create an embed session",
         "tags": [
           "Embed"
+        ]
+      }
+    },
+    "/api/v1/endpoint-keys": {
+      "get": {
+        "description": "Returns the keys this workspace's API endpoints accept, newest first, without their secrets. The list is not paged: a workspace holds at most 100 keys.",
+        "operationId": "list-endpoint-keys",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EndpointKeyResource"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List endpoint keys",
+        "tags": [
+          "Endpoints"
+        ]
+      },
+      "post": {
+        "description": "Mints a key for the callers of this workspace's API endpoints. The answer carries the whole key once; only a hash is kept. Callers send it as X-API-Key or Authorization: Bearer to an endpoint whose authentication is API key. An endpoint key cannot call this management API.",
+        "operationId": "create-endpoint-key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointKeyBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedEndpointKeyResource"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create an endpoint key",
+        "tags": [
+          "Endpoints"
+        ]
+      }
+    },
+    "/api/v1/endpoint-keys/{id}": {
+      "delete": {
+        "description": "Revokes a key: a caller holding it is refused with 401 from the next request on.",
+        "operationId": "delete-endpoint-key",
+        "parameters": [
+          {
+            "description": "Endpoint key identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Endpoint key identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete an endpoint key",
+        "tags": [
+          "Endpoints"
+        ]
+      }
+    },
+    "/api/v1/endpoints": {
+      "get": {
+        "description": "Returns where this workspace's API is served and every endpoint an active workflow answers there. An endpoint is a workflow whose trigger is an API Endpoint node; it answers at the base URL followed by its pattern, with each :name segment filled in by the caller.",
+        "operationId": "list-endpoints",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointListResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the workspace's API endpoints",
+        "tags": [
+          "Endpoints"
         ]
       }
     },

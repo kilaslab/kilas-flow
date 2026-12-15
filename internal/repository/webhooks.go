@@ -37,6 +37,20 @@ type WebhookBinding struct {
 	// answer, opened. Only Resolve fills it: a delivery is where a captured
 	// value is read, as the secret its signature is checked with.
 	Captured map[string]string
+	// Endpoint is set when the binding is an API endpoint, served under its
+	// tenant's handle rather than at /webhook/<route>.
+	Endpoint *EndpointRoute
+}
+
+// EndpointRoute is where an API endpoint answers within its tenant's API.
+type EndpointRoute struct {
+	// Version is the version segment, empty for none.
+	Version string
+	// Pattern is the canonical path pattern, version included: /v1/users/:id.
+	Pattern string
+	// Key is Pattern with parameter names erased: /v1/users/:. It is unique
+	// per tenant and method.
+	Key string
 }
 
 // WebhookTrigger describes one webhook node found in a document. The workflow
@@ -47,6 +61,8 @@ type WebhookTrigger struct {
 	Method     string
 	Path       string
 	Parameters map[string]any
+	// Endpoint is set for an API endpoint trigger.
+	Endpoint *EndpointRoute
 }
 
 // WebhookExtractor pulls the routable triggers out of a document. Injecting it
@@ -191,11 +207,15 @@ func bindingFromModel(model webhookBindingModel) (WebhookBinding, error) {
 	// path here, which would have handed every caller a label to use as an
 	// address; the row is now unroutable and the migration that backfills routes
 	// leaves none of them.
-	return WebhookBinding{
+	binding := WebhookBinding{
 		TenantID: model.TenantID, WorkflowID: model.WorkflowID, WorkflowVersionID: model.WorkflowVersionID,
 		NodeID: model.NodeID, NodeType: model.NodeType, Method: model.Method,
 		Route: model.Route, Path: model.Path, Parameters: parameters,
-	}, nil
+	}
+	if model.APIKey != "" {
+		binding.Endpoint = &EndpointRoute{Version: model.APIVersion, Pattern: model.APIPattern, Key: model.APIKey}
+	}
+	return binding, nil
 }
 
 // ErrWebhookPathClaimed reports that an activation was refused because an
@@ -234,6 +254,41 @@ func (e *WebhookConflictError) Error() string {
 // Unwrap is what makes errors.Is(err, ErrWebhookPathClaimed) work.
 func (e *WebhookConflictError) Unwrap() error { return ErrWebhookPathClaimed }
 
+// EndpointConflictError reports that an API endpoint could not be activated
+// because another workflow of the same tenant already answers the same method
+// on a pattern that matches the same requests.
+//
+// It wraps ErrWebhookPathClaimed, so the HTTP boundary answers it with the 409
+// it already gives a webhook conflict.
+type EndpointConflictError struct {
+	Method  string
+	Pattern string
+	// WorkflowID is the workflow already answering. Empty when the row
+	// disappeared before it could be named.
+	WorkflowID string
+}
+
+func (e *EndpointConflictError) Error() string {
+	if e.WorkflowID == "" {
+		return fmt.Sprintf("endpoint %s %s is already served by another workflow", e.Method, e.Pattern)
+	}
+	return fmt.Sprintf("endpoint %s %s is already served by workflow %s", e.Method, e.Pattern, e.WorkflowID)
+}
+
+// Unwrap is what makes errors.Is(err, ErrWebhookPathClaimed) work.
+func (e *EndpointConflictError) Unwrap() error { return ErrWebhookPathClaimed }
+
+// endpointOwner names the workflow of one tenant already serving a method on
+// an endpoint key.
+func endpointOwner(tx *gorm.DB, tenantID, method, key string) (string, bool) {
+	var owner webhookBindingModel
+	if err := tx.Where("tenant_id = ? AND method = ? AND api_key = ?", tenantID, method, key).
+		First(&owner).Error; err != nil {
+		return "", false
+	}
+	return owner.WorkflowID, true
+}
+
 // syncWebhookBindings replaces a workflow's bindings inside the caller's
 // transaction.
 //
@@ -262,7 +317,27 @@ func syncWebhookBindings(tx *gorm.DB, tenantID, workflowID, versionID string, tr
 			NodeID: trigger.NodeID, NodeType: trigger.NodeType,
 			Method: trigger.Method, Route: route, Path: trigger.Path, Parameters: parameters, CreatedAt: now,
 		}
+		if trigger.Endpoint != nil {
+			if trigger.Endpoint.Key == "" || trigger.Endpoint.Pattern == "" {
+				return fmt.Errorf("record webhook binding for node %q: an endpoint needs a pattern and a key", trigger.NodeID)
+			}
+			binding.APIVersion = trigger.Endpoint.Version
+			binding.APIPattern = trigger.Endpoint.Pattern
+			binding.APIKey = trigger.Endpoint.Key
+			// Checked before the insert rather than read off the unique
+			// violation: the index on (method, route) can refuse the same
+			// insert, and the two conflicts need different messages. The index
+			// is still what guarantees it when two activations race.
+			if owner, taken := endpointOwner(tx, tenantID, trigger.Method, trigger.Endpoint.Key); taken {
+				return &EndpointConflictError{Method: trigger.Method, Pattern: trigger.Endpoint.Pattern, WorkflowID: owner}
+			}
+		}
 		if err := insertBinding(tx, &binding); err != nil {
+			if trigger.Endpoint != nil && isRouteCollision(err) {
+				if owner, taken := endpointOwner(tx, tenantID, trigger.Method, trigger.Endpoint.Key); taken {
+					return &EndpointConflictError{Method: trigger.Method, Pattern: trigger.Endpoint.Pattern, WorkflowID: owner}
+				}
+			}
 			// The path is not unique, so the only index that can refuse this
 			// row is the global one on the minted route: another workflow is
 			// already answering on it. That is a genuine conflict — the
@@ -355,11 +430,12 @@ func mintWebhookRoute(tx *gorm.DB, tenantID, workflowID, nodeID string) (string,
 //
 // Both drivers translate a unique violation into gorm.ErrDuplicatedKey, so the
 // test is on that sentinel rather than on the message text, which differs by
-// dialect and by whether a table prefix rewrote the table name. The route
-// index is the only unique index webhook_bindings carries — the path label is
-// deliberately not unique — so a duplicate key from this insert is the route
-// index and nothing else. A failure inside mintWebhookRoute is not passed
-// through here: a route that cannot be minted is a fault, not a conflict.
+// dialect and by whether a table prefix rewrote the table name. The path label
+// is deliberately not unique; the indexes that can refuse the insert are the
+// one on the minted route and, for an API endpoint, the one on (tenant,
+// method, endpoint key), which syncWebhookBindings tells apart by looking the
+// endpoint up first. A failure inside mintWebhookRoute is not passed through
+// here: a route that cannot be minted is a fault, not a conflict.
 func isRouteCollision(err error) bool {
 	return errors.Is(err, gorm.ErrDuplicatedKey)
 }
@@ -509,7 +585,7 @@ func (store *GORMWorkflowStore) EnsureWebhookRoutes(ctx context.Context, tenant 
 			}
 			bindings = append(bindings, WebhookBinding{
 				TenantID: tenant.ID, WorkflowID: workflowID, NodeID: trigger.NodeID,
-				Method: trigger.Method, Route: route, Path: trigger.Path,
+				Method: trigger.Method, Route: route, Path: trigger.Path, Endpoint: trigger.Endpoint,
 			})
 		}
 		return nil

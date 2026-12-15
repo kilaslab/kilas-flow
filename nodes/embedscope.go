@@ -219,12 +219,12 @@ func sendableCredentialIDs(node workflow.Node) []string {
 }
 
 // inboundCredentialTypes maps each trigger that verifies arriving requests to
-// the credential types it verifies them with. Read off the two definitions
+// the credential types it verifies them with. Read off the definitions
 // rather than restated, so a mode added to either trigger is covered here
 // without a second list to keep in step.
 var inboundCredentialTypes = func() map[string]map[string]bool {
 	triggers := map[string]map[string]bool{}
-	for _, definition := range []node.Definition{webhookTrigger(), formTrigger()} {
+	for _, definition := range []node.Definition{webhookTrigger(), apiEndpointTrigger(), formTrigger()} {
 		types := map[string]bool{}
 		for _, requirement := range definition.Credentials {
 			types[requirement.Type] = true

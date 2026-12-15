@@ -25,6 +25,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -638,11 +639,15 @@ func (store *PostgresVectorStore) ClearCollection(ctx context.Context, tenant, c
 func EmbeddingsNode(unavailable string) node.Definition {
 	_ = unavailable
 	return node.Definition{
-		Type:        EmbeddingsNodeType,
-		Version:     workflow.V(1),
-		Credentials: []node.CredentialRequirement{{Type: OpenAICredentialType}, {Type: OpenRouterCredentialType}, {Type: BearerCredentialType}},
+		Type:    EmbeddingsNodeType,
+		Version: workflow.V(1),
+		// None is required: a local endpoint such as Ollama's /v1 takes no
+		// key. Gemini's key reaches its OpenAI-compatible embeddings endpoint.
+		Credentials: []node.CredentialRequirement{
+			{Type: OpenAICredentialType}, {Type: OpenRouterCredentialType}, {Type: GoogleGeminiCredentialType}, {Type: BearerCredentialType},
+		},
 		DisplayName: "Embeddings",
-		Description: "Turns text into vectors through an OpenAI-compatible embeddings API. Attach it to a Vector Store, or use it as a step to embed each item's text.",
+		Description: "Turns text into vectors through an OpenAI-compatible embeddings API: OpenAI, OpenRouter, Gemini, or a local Ollama. Attach it to a Vector Store, or use it as a step to embed each item's text.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:axis-3d"},
@@ -662,7 +667,7 @@ func EmbeddingsNode(unavailable string) node.Definition {
 			},
 			{
 				Key: "baseUrl", Label: "Base URL", Kind: node.PropertyString, Default: DefaultEmbeddingsBaseURL,
-				Description: "Change this only to reach the provider through a gateway or a proxy. Any OpenAI-compatible /embeddings endpoint works.",
+				Description: "Any OpenAI-compatible /embeddings endpoint: http://localhost:11434/v1 for a local Ollama (no credential needed), https://generativelanguage.googleapis.com/v1beta/openai for Gemini.",
 			},
 			{
 				Key: "timeout", Label: "Timeout (ms)", Kind: node.PropertyNumber, Default: float64(60000),
@@ -683,10 +688,30 @@ func validateEmbeddings(n workflow.Node) error {
 	return nil
 }
 
+// embeddingsCredentialTypes are the credentials an embeddings call can be
+// signed with, in the order a node carrying several is read.
+var embeddingsCredentialTypes = []string{
+	OpenAICredentialType, OpenRouterCredentialType, GoogleGeminiCredentialType, BearerCredentialType,
+}
+
+// keyedEmbeddingsHosts are the hosted providers' own addresses, which refuse
+// every call without a key.
+var keyedEmbeddingsHosts = []string{"api.openai.com", "openrouter.ai", "generativelanguage.googleapis.com"}
+
+// embeddingsAPIKeyFields is modelAPIKeyFields narrowed to those types: an
+// Anthropic or Azure key signs a chat model, not this bearer-token call.
+var embeddingsAPIKeyFields = func() map[string]string {
+	fields := make(map[string]string, len(embeddingsCredentialTypes))
+	for _, credentialType := range embeddingsCredentialTypes {
+		fields[credentialType] = modelAPIKeyFields[credentialType]
+	}
+	return fields
+}()
+
 // embeddingsCredentialID names the first embeddings credential the node
 // carries, in provider order.
 func embeddingsCredentialID(credentials map[string]string) string {
-	for _, credentialType := range []string{OpenAICredentialType, OpenRouterCredentialType, BearerCredentialType} {
+	for _, credentialType := range embeddingsCredentialTypes {
 		if id := strings.TrimSpace(credentials[credentialType]); id != "" {
 			return id
 		}
@@ -862,37 +887,13 @@ func (executor *EmbeddingsExecutor) Execute(ctx context.Context, ir workflow.IRN
 		}
 		texts = append(texts, text)
 	}
-	credentialID := embeddingsCredentialID(ir.Credentials)
-	if credentialID == "" {
-		return nil, fmt.Errorf("node %q: an openAiApi, openRouterApi or httpBearerAuth credential holding the API key is required", ir.Name)
-	}
-	if request.Credentials == nil {
-		return nil, fmt.Errorf("node %q: credentials are not available in this runtime", ir.Name)
-	}
-	secret, err := request.Credentials.ResolveCredential(ctx, credentialID)
+	// A credential is optional, as it is on the chat model: a local
+	// endpoint such as Ollama's authenticates nobody, and demanding one made
+	// users store a token the server ignores.
+	target, apiKey, scope, err := executor.embeddingsTarget(ctx, ir.Name, embeddingsCredentialID(ir.Credentials),
+		textValue(ir.Parameters["baseUrl"], DefaultEmbeddingsBaseURL), request)
 	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	apiKeyField, usable := modelAPIKeyFields[secret.Type]
-	if !usable {
-		return nil, fmt.Errorf("node %q: credential %q is a %s credential, which no embeddings model can authenticate with",
-			ir.Name, secret.Name, secret.Type)
-	}
-	baseURL := textValue(ir.Parameters["baseUrl"], DefaultEmbeddingsBaseURL)
-	target, err := url.Parse(strings.TrimSuffix(strings.TrimSpace(baseURL), "/"))
-	if err != nil || strings.TrimSpace(baseURL) == "" {
-		return nil, fmt.Errorf("node %q: the embeddings base URL is not a valid URL", ir.Name)
-	}
-	// The same pre-flight gate the HTTP node applies, and the credential's
-	// own domain scope binding the call exactly as it binds a chat model: a
-	// credential scoped to one host cannot be pointed at another by editing
-	// one parameter on this node.
-	if err := executor.policy.CheckURL(target); err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	if !secret.AllowsHost(target.Host) {
-		return nil, fmt.Errorf("node %q: credential %q is not allowed for host %q",
-			ir.Name, secret.Name, target.Hostname())
+		return nil, err
 	}
 	model := textValue(ir.Parameters["model"], DefaultEmbeddingsModel)
 	if strings.TrimSpace(model) == "" {
@@ -902,7 +903,7 @@ func (executor *EmbeddingsExecutor) Execute(ctx context.Context, ir workflow.IRN
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	embeddings, err := executor.embed(ctx, target.String(), secret.Fields[apiKeyField], secret.RedirectScope(), model, texts, timeout)
+	embeddings, err := executor.embed(ctx, target, apiKey, scope, model, texts, timeout)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
@@ -946,19 +947,24 @@ func embeddingsTimeout(ir workflow.IRNode) (time.Duration, error) {
 // The credential's scope rides on the request's context, so the redirect check
 // applies its rules to the call: the key is in an Authorization header, which
 // Go keeps on a same-host redirect, including one down to plain http.
-func (executor *EmbeddingsExecutor) embed(ctx context.Context, baseURL, apiKey string, scope safehttp.CredentialScope, model string, texts []string, timeout time.Duration) ([][]float64, error) {
+func (executor *EmbeddingsExecutor) embed(ctx context.Context, baseURL, apiKey string, scope *safehttp.CredentialScope, model string, texts []string, timeout time.Duration) ([][]float64, error) {
 	body, err := json.Marshal(map[string]any{"model": model, "input": texts})
 	if err != nil {
 		return nil, fmt.Errorf("the embeddings request does not encode as JSON: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(safehttp.WithCredentialScope(ctx, scope), timeout)
+	if scope != nil {
+		ctx = safehttp.WithCredentialScope(ctx, *scope)
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	call, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/embeddings", bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("the embeddings request could not be built: %w", err)
 	}
 	call.Header.Set("Content-Type", "application/json")
-	call.Header.Set("Authorization", "Bearer "+apiKey)
+	if apiKey != "" {
+		call.Header.Set("Authorization", "Bearer "+apiKey)
+	}
 	response, err := executor.client.Do(call)
 	if err != nil {
 		return nil, safehttp.RedactError(err)
@@ -996,6 +1002,51 @@ func (executor *EmbeddingsExecutor) embed(ctx context.Context, baseURL, apiKey s
 	return embeddings, nil
 }
 
+// embeddingsTarget checks where an embeddings call goes and with which key.
+//
+// With no credential the call goes out unauthenticated, the way the chat
+// model's does to a local endpoint; the deployment's outbound policy still
+// gates the address. With one, its type must carry a key and its domain scope
+// binds the base URL: a credential scoped to one host cannot be pointed at
+// another by editing one parameter on this node.
+func (executor *EmbeddingsExecutor) embeddingsTarget(ctx context.Context, nodeName, credentialID, baseURL string, request engine.Request) (string, string, *safehttp.CredentialScope, error) {
+	target, err := url.Parse(strings.TrimSuffix(strings.TrimSpace(baseURL), "/"))
+	if err != nil || strings.TrimSpace(baseURL) == "" {
+		return "", "", nil, fmt.Errorf("node %q: the embeddings base URL is not a valid URL", nodeName)
+	}
+	if err := executor.policy.CheckURL(target); err != nil {
+		return "", "", nil, fmt.Errorf("node %q: %w", nodeName, err)
+	}
+	if credentialID == "" {
+		// A hosted provider never answers without its key, so asking for the
+		// credential here says what is wrong rather than relaying a 401.
+		if slices.Contains(keyedEmbeddingsHosts, strings.ToLower(target.Hostname())) {
+			return "", "", nil, fmt.Errorf("node %q: %s needs a credential: attach an %s credential holding the API key "+
+				"(only an endpoint that authenticates nobody, such as a local Ollama, runs without one)",
+				nodeName, target.Hostname(), strings.Join(embeddingsCredentialTypes, ", "))
+		}
+		return target.String(), "", nil, nil
+	}
+	if request.Credentials == nil {
+		return "", "", nil, fmt.Errorf("node %q: credentials are not available in this runtime", nodeName)
+	}
+	secret, err := request.Credentials.ResolveCredential(ctx, credentialID)
+	if err != nil {
+		return "", "", nil, fmt.Errorf("node %q: %w", nodeName, err)
+	}
+	apiKeyField, usable := embeddingsAPIKeyFields[secret.Type]
+	if !usable {
+		return "", "", nil, fmt.Errorf("node %q: credential %q is a %s credential, which no embeddings model can authenticate with",
+			nodeName, secret.Name, secret.Type)
+	}
+	if !secret.AllowsHost(target.Host) {
+		return "", "", nil, fmt.Errorf("node %q: credential %q is not allowed for host %q",
+			nodeName, secret.Name, target.Hostname())
+	}
+	scope := secret.RedirectScope()
+	return target.String(), secret.Fields[apiKeyField], &scope, nil
+}
+
 // EmbedFromDescriptor calls the embeddings API using a cluster sub-node's
 // $ai descriptor, so a Vector Store or retrieve-as-tool can embed without
 // the embeddings node itself processing main items.
@@ -1006,33 +1057,10 @@ func (executor *EmbeddingsExecutor) EmbedFromDescriptor(ctx context.Context, nod
 	if len(texts) == 0 {
 		return nil, fmt.Errorf("node %q: at least one text is required to embed", nodeName)
 	}
-	credentialID := textValue(descriptor["credentialId"], "")
-	if credentialID == "" {
-		return nil, fmt.Errorf("node %q: an embeddings credential is required", nodeName)
-	}
-	if request.Credentials == nil {
-		return nil, fmt.Errorf("node %q: credentials are not available in this runtime", nodeName)
-	}
-	secret, err := request.Credentials.ResolveCredential(ctx, credentialID)
+	target, apiKey, scope, err := executor.embeddingsTarget(ctx, nodeName, textValue(descriptor["credentialId"], ""),
+		textValue(descriptor["baseUrl"], DefaultEmbeddingsBaseURL), request)
 	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", nodeName, err)
-	}
-	apiKeyField, usable := modelAPIKeyFields[secret.Type]
-	if !usable {
-		return nil, fmt.Errorf("node %q: credential %q is a %s credential, which no embeddings model can authenticate with",
-			nodeName, secret.Name, secret.Type)
-	}
-	baseURL := textValue(descriptor["baseUrl"], DefaultEmbeddingsBaseURL)
-	target, err := url.Parse(strings.TrimSuffix(strings.TrimSpace(baseURL), "/"))
-	if err != nil || strings.TrimSpace(baseURL) == "" {
-		return nil, fmt.Errorf("node %q: the embeddings base URL is not a valid URL", nodeName)
-	}
-	if err := executor.policy.CheckURL(target); err != nil {
-		return nil, fmt.Errorf("node %q: %w", nodeName, err)
-	}
-	if !secret.AllowsHost(target.Host) {
-		return nil, fmt.Errorf("node %q: credential %q is not allowed for host %q",
-			nodeName, secret.Name, target.Hostname())
+		return nil, err
 	}
 	model := textValue(descriptor["model"], DefaultEmbeddingsModel)
 	if strings.TrimSpace(model) == "" {
@@ -1042,7 +1070,7 @@ func (executor *EmbeddingsExecutor) EmbedFromDescriptor(ctx context.Context, nod
 	if milliseconds := numberValue(descriptor["timeout"]); milliseconds > 0 {
 		timeout = time.Duration(milliseconds) * time.Millisecond
 	}
-	embeddings, err := executor.embed(ctx, target.String(), secret.Fields[apiKeyField], secret.RedirectScope(), model, texts, timeout)
+	embeddings, err := executor.embed(ctx, target, apiKey, scope, model, texts, timeout)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", nodeName, err)
 	}

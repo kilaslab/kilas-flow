@@ -781,12 +781,9 @@ func (handler *Workflows) ListWebhooks(ctx context.Context, input *workflowPathI
 	}
 	// An empty array rather than null: a workflow with no trigger has an empty
 	// list of addresses, not an absent one.
-	resources := make([]WebhookRouteResource, 0, len(bindings))
-	for _, binding := range bindings {
-		resources = append(resources, WebhookRouteResource{
-			NodeID: binding.NodeID, Method: binding.Method, Path: binding.Path,
-			URL: "/webhook/" + binding.Route,
-		})
+	resources, err := webhookRouteResources(ctx, handler.workflows, tenant, bindings)
+	if err != nil {
+		return nil, handler.problem(ctx, err)
 	}
 	return &workflowWebhookListOutput{Body: resources}, nil
 }
@@ -1293,6 +1290,16 @@ func (handler *Workflows) problem(ctx context.Context, err error) error {
 		detail := "another workflow already serves this webhook path: change the path on one of them"
 		if conflict.WorkflowID != "" {
 			detail = "workflow " + conflict.WorkflowID + " already serves this webhook path: change the path on one of them"
+		}
+		return &huma.ErrorModel{Status: http.StatusConflict, Title: "Conflict", Detail: detail}
+	}
+	// The same mistake for an API endpoint: another workflow of the workspace
+	// already answers this method on a pattern matching the same requests.
+	var endpointConflict *repository.EndpointConflictError
+	if errors.As(err, &endpointConflict) {
+		detail := "another workflow already serves " + endpointConflict.Method + " " + endpointConflict.Pattern + ": change the path or method on one of them"
+		if endpointConflict.WorkflowID != "" {
+			detail = "workflow " + endpointConflict.WorkflowID + " already serves " + endpointConflict.Method + " " + endpointConflict.Pattern + ": change the path or method on one of them"
 		}
 		return &huma.ErrorModel{Status: http.StatusConflict, Title: "Conflict", Detail: detail}
 	}
