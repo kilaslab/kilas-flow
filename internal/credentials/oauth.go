@@ -35,8 +35,11 @@ const (
 	// YouTubeOAuthType is n8n's ID for the YouTube node's credential, which
 	// n8n's HTTP Request node also names as a predefined credential type.
 	YouTubeOAuthType = "youTubeOAuth2Api"
-	googleTokenURL   = "https://oauth2.googleapis.com/token"
-	googleAuthURL    = "https://accounts.google.com/o/oauth2/v2/auth"
+	// n8n's Google Analytics type. No node here uses it yet: an HTTP Request
+	// in Predefined Credential Type mode signs with it, as n8n's templates do.
+	GoogleAnalyticsOAuthType = "googleAnalyticsOAuth2Api"
+	googleTokenURL           = "https://oauth2.googleapis.com/token"
+	googleAuthURL            = "https://accounts.google.com/o/oauth2/v2/auth"
 )
 
 // GoogleDefaultDomains is the host allowlist every Google credential gets when
@@ -123,11 +126,21 @@ func youTubeOAuthType(id, display, description, scope string) Type {
 	return credentialType
 }
 
+// googleAnalyticsOAuthType is a Google type whose Test button lists one of the
+// signed-in user's Analytics account summaries, a call the read-only Analytics
+// scope answers. Its account address is not looked up: no call under that
+// scope names it.
+func googleAnalyticsOAuthType(id, display, description, scope string) Type {
+	credentialType := googleOAuthType(id, display, description, scope)
+	credentialType.Test = &TestRequest{URL: "https://analyticsadmin.googleapis.com/v1beta/accountSummaries?pageSize=1"}
+	return credentialType
+}
+
 // IsGoogleOAuth reports whether a stored credential type talks to Google.
 func IsGoogleOAuth(typeID string) bool {
 	switch typeID {
 	case GoogleDriveOAuthType, GmailOAuthType, GoogleSheetsOAuthType, GoogleSheetsTriggerOAuthType,
-		GoogleCalendarOAuthType, GoogleDocsOAuthType, YouTubeOAuthType:
+		GoogleCalendarOAuthType, GoogleDocsOAuthType, GoogleAnalyticsOAuthType, YouTubeOAuthType:
 		return true
 	default:
 		return false
@@ -142,7 +155,26 @@ func IsGoogleOAuth(typeID string) bool {
 // keep working after the first access token expires. A row written before the
 // store kept that record cannot say, so it is read from the token expiry
 // Connect writes beside the tokens, which is not secret.
+//
+// A generic OAuth2 credential is asked the same question only when its grant
+// signs a person in; a client-credentials one has no account to connect. It
+// counts as connected once it holds an access token, since a provider need not
+// issue a refresh token at all.
 func OAuthConnected(record Record) (connected, isOAuth bool) {
+	if IsOAuth2(record.Type) {
+		if !UsesConnect(record.Type, record.Fields) {
+			return false, false
+		}
+		if record.SetSecrets == nil {
+			return strings.TrimSpace(record.Fields["expiry"]) != "", true
+		}
+		for _, key := range record.SetSecrets {
+			if key == "access_token" || key == "refresh_token" {
+				return true, true
+			}
+		}
+		return false, true
+	}
 	if !IsGoogleOAuth(record.Type) {
 		return false, false
 	}
@@ -314,14 +346,6 @@ func GoogleAuthorizeURL(clientID, redirectURI, scope, state, codeChallenge strin
 	return googleAuthURL + "?" + values.Encode()
 }
 
-type googleTokenResponse struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
-	ExpiresIn    int    `json:"expires_in"`
-	TokenType    string `json:"token_type"`
-	Scope        string `json:"scope"`
-}
-
 // ExchangeGoogleCode trades an authorization code for tokens. codeVerifier is
 // the PKCE verifier the authorize URL's challenge was made from, and it is
 // required: every code this server asks for was requested with a challenge.
@@ -376,6 +400,10 @@ func MergeGoogleToken(fields, token map[string]string) map[string]string {
 	return merged
 }
 
+// postGoogleToken is the generic token request with Google's client: the ID
+// and secret in the body, as Google's documentation sends them, and Google's
+// own endpoint when the caller names none. The granted scope is kept, because
+// a Google credential's scope field is what Connect reports back.
 func postGoogleToken(client *http.Client, tokenURL string, values url.Values) (map[string]string, error) {
 	if client == nil {
 		return nil, fmt.Errorf("google token http client is not configured")
@@ -383,47 +411,27 @@ func postGoogleToken(client *http.Client, tokenURL string, values url.Values) (m
 	if strings.TrimSpace(tokenURL) == "" {
 		tokenURL = googleTokenURL
 	}
-	// The body carries the client secret and the refresh token or code, and a
-	// 307 or 308 re-sends a body to wherever it points. The request is held to
-	// the token endpoint's own host and never steps down to plain http — the
-	// same scope a credential with no domains carries.
-	request, err := http.NewRequestWithContext(
-		safehttp.WithCredentialScope(context.Background(), safehttp.CredentialScope{Unbounded: true}),
-		http.MethodPost, tokenURL, strings.NewReader(values.Encode()))
-	if err != nil {
-		return nil, fmt.Errorf("google token request could not be built")
+	form := url.Values{}
+	for key, entries := range values {
+		if key == "client_id" || key == "client_secret" {
+			continue
+		}
+		form[key] = entries
 	}
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	response, err := client.Do(request)
+	fields, scope, err := requestOAuth2Token(context.Background(), client, nil, OAuth2Client{
+		TokenURL: tokenURL, ClientID: values.Get("client_id"), ClientSecret: values.Get("client_secret"),
+		ClientAuth: OAuth2ClientAuthBody,
+	}, form)
 	if err != nil {
 		return nil, fmt.Errorf("google token request: %w", err)
 	}
-	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
-	if err != nil {
-		return nil, fmt.Errorf("google token response: %w", err)
+	if fields["expiry"] == "" {
+		// Google always states a lifetime; an answer without one leaves the
+		// stored expiry as it was rather than clearing it, as before.
+		delete(fields, "expiry")
 	}
-	if response.StatusCode >= 300 {
-		return nil, fmt.Errorf("google token request failed with status %d: %.200s", response.StatusCode, strings.TrimSpace(string(body)))
-	}
-	var decoded googleTokenResponse
-	if err := json.Unmarshal(body, &decoded); err != nil {
-		return nil, fmt.Errorf("google token response is not JSON: %w", err)
-	}
-	if strings.TrimSpace(decoded.AccessToken) == "" {
-		return nil, fmt.Errorf("google did not return an access token")
-	}
-	fields := map[string]string{
-		"access_token": decoded.AccessToken,
-	}
-	if decoded.RefreshToken != "" {
-		fields["refresh_token"] = decoded.RefreshToken
-	}
-	if decoded.ExpiresIn > 0 {
-		fields["expiry"] = time.Now().Add(time.Duration(decoded.ExpiresIn) * time.Second).UTC().Format(time.RFC3339)
-	}
-	if decoded.Scope != "" {
-		fields["scope"] = decoded.Scope
+	if scope != "" {
+		fields["scope"] = scope
 	}
 	return fields, nil
 }

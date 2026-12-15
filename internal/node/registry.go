@@ -131,6 +131,23 @@ type Definition struct {
 	// catalogue exists, and it is what would otherwise invert the dependency
 	// the moment a credential type wanted to reference a node.
 	Credentials []CredentialRequirement `json:"credentials,omitempty"`
+	// CredentialTypeParameter names a parameter whose value is one more
+	// credential type this node accepts, beyond the ones Credentials lists.
+	//
+	// It is for a node that can sign a request with a credential of any type
+	// whose authentication applies to one — the HTTP Request node's
+	// "predefined credential type", n8n's escape hatch for every service
+	// without a node. Listing every such type in Credentials would freeze the
+	// list at the moment the definition was built, before a node pack had
+	// registered its own types, and offer the editor a picker per type. The
+	// editor reads the parameter instead and offers a picker for the one type
+	// it names, while VisibleWhen holds.
+	CredentialTypeParameter *CredentialTypeParameter `json:"credentialTypeParameter,omitempty"`
+	// AcceptsCredential is the compiler's half of CredentialTypeParameter: it
+	// reports whether a node configured with these parameters may attach a
+	// credential of a type Credentials does not list. Nil accepts none, which
+	// is every node but the few that name a type by parameter.
+	AcceptsCredential func(parameters map[string]any, credentialType string) bool `json:"-"`
 	// Source says where this definition came from.
 	//
 	// It is set by the registration path, never read from the definition: a
@@ -313,6 +330,16 @@ type CredentialRequirement struct {
 	// VisibleWhen shows this requirement only for some parameter values, so a
 	// node offering several auth modes asks for the credential the chosen mode
 	// actually needs.
+	VisibleWhen []propertypkg.VisibilityCondition `json:"visibleWhen,omitempty"`
+}
+
+// CredentialTypeParameter is a parameter naming a credential type the node
+// accepts; see Definition.CredentialTypeParameter.
+type CredentialTypeParameter struct {
+	// Parameter is the key of the parameter whose value is the type ID.
+	Parameter string `json:"parameter"`
+	// VisibleWhen limits when the parameter's type is offered, by the same
+	// rule a CredentialRequirement's VisibleWhen follows.
 	VisibleWhen []propertypkg.VisibilityCondition `json:"visibleWhen,omitempty"`
 }
 
@@ -614,6 +641,7 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 			return visibleRequiredCredentials(definition, parameters, typeVersion.String())
 		},
 		CredentialTypes:      declaredCredentials(definition),
+		AcceptsCredential:    definition.AcceptsCredential,
 		ExecutorID:           definition.ExecutorID,
 		Validate:             definition.Validate,
 		WebhookPathParameter: webhookPathParameter(definition),
@@ -978,6 +1006,11 @@ func cloneDefinition(definition Definition) Definition {
 	for index := range definition.Credentials {
 		definition.Credentials[index].VisibleWhen =
 			append([]propertypkg.VisibilityCondition(nil), definition.Credentials[index].VisibleWhen...)
+	}
+	if definition.CredentialTypeParameter != nil {
+		parameter := *definition.CredentialTypeParameter
+		parameter.VisibleWhen = append([]propertypkg.VisibilityCondition(nil), parameter.VisibleWhen...)
+		definition.CredentialTypeParameter = &parameter
 	}
 	if definition.Icon != nil {
 		icon := *definition.Icon

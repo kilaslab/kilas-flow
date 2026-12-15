@@ -119,7 +119,7 @@ the type:
 | `cohereApi` | the host of the credential's own **Base URL** — `api.cohere.com` by default, or the gateway you set |
 | `mistralCloudApi` | `api.mistral.ai` only |
 | `huggingFaceApi` | `huggingface.co` and `router.huggingface.co`; a dedicated Inference Endpoint needs its host listed, since anyone can run one |
-| `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api`, `googleCalendarOAuth2Api`, `googleDocsOAuth2Api`, `youTubeOAuth2Api`, `googleApi` | the Google API and sign-in hosts |
+| `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api`, `googleCalendarOAuth2Api`, `googleDocsOAuth2Api`, `googleAnalyticsOAuth2Api`, `youTubeOAuth2Api`, `googleApi` | the Google API and sign-in hosts |
 | `telegramApi` | the host of the credential's own **Base URL** — `api.telegram.org` by default, or your local Bot API server |
 | `wahaApi` | the host of the credential's own **Base URL** |
 | `wordpressApi` | the host of the credential's own **Site URL** |
@@ -132,10 +132,16 @@ the type:
 | `serpApi` | `serpapi.com` only |
 | `qdrantApi` | the host of the credential's own **Qdrant URL** — your Qdrant server or Qdrant Cloud cluster |
 | `openWeatherMapApi` | `api.openweathermap.org` only |
-| `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, and any pack type with no default | any host |
+| `githubApi` | the host of the credential's own **GitHub server** — `api.github.com` by default, or your GitHub Enterprise Server |
+| `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api`, and any pack type with no default | any host |
 
 A type whose service lives at one address declares it, and an empty list on that
-type means that address rather than everywhere. Without it, anyone who could
+type means that address rather than everywhere. `oAuth2Api` declares none: its
+provider is whatever its own authorization and token URLs name, and the API its
+token is for can be anywhere else, so no host can be assumed. Like
+`httpHeaderAuth`, it is unscoped until you list its API's hosts — which an
+[embed session or a scoped API key](#google-connect) requires before it will
+run a workflow that attaches it. Without it, anyone who could
 edit a workflow could point an OpenAI key at a server they run and read it off
 the wire. A type whose address is part of the credential is held to the host its
 owner set, and a workflow editor cannot edit a credential. A list you type
@@ -232,7 +238,12 @@ reach it if the deployment's outbound policy refuses the resolved address. See
 ### A node carries only the credential types it declares
 
 A node definition declares the credential types it uses — the HTTP Request node
-the five generic HTTP types, a chat model node its provider's type. The compiler
+the six generic HTTP types (the five above and `oAuth2Api`), a chat model node
+its provider's type. The HTTP Request node also takes exactly one more type when
+its **Authentication** is *Predefined Credential Type*: the one its
+**Credential Type** parameter names, and only a type that can sign a request (a
+database, mail or trigger-only type cannot). A type named by an expression is
+not known until the run, so it is not admitted. The compiler
 refuses a node that attaches any other type, naming the node, the type and what
 the node accepts. The runtime resolves whatever a node attaches and checks it
 only against the key it was attached under, so without this an HTTP Request node
@@ -421,7 +432,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-42 credential types ship.
+45 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -473,6 +484,9 @@ those are not in this table.
 | `googleCalendarOAuth2Api` | the Google Calendar node and Google Calendar Trigger, signed in with OAuth2 (scope `calendar`); same client ID and secret rules |
 | `googleDocsOAuth2Api` | the Google Docs node, signed in with OAuth2 (scopes `documents` and `drive.file`); same client ID and secret rules |
 | `youTubeOAuth2Api` | the YouTube node, signed in with OAuth2 (scope `youtube`, which covers every call the node makes; add `youtube.force-ssl` for HTTP Request calls to captions or comments); same client ID and secret rules. Its test lists the signed-in account's own channel |
+| `googleAnalyticsOAuth2Api` | an HTTP Request in Predefined Credential Type mode, for the Google Analytics APIs, signed in with OAuth2 (scope `analytics.readonly`); same client ID and secret rules; its test lists one Analytics account summary |
+| `githubApi` | an HTTP Request in Predefined Credential Type mode, for GitHub's REST API: a personal access token sent as `Authorization: token …` to the **GitHub server** (`https://api.github.com` unless you run GitHub Enterprise Server); its test reads the signed-in user |
+| `oAuth2Api` | n8n's generic OAuth2 API, for the HTTP Request node: your own provider's authorization and token URLs, client ID and secret, scope, and grant — authorization code and PKCE through Connect, or client credentials fetched by the server (see [Generic OAuth2](#generic-oauth2)) |
 
 Three details in that table are load-bearing rather than arbitrary. `wahaApi`'s
 `baseUrl` is deliberately **not** marked secret, because a declarative pack reads
@@ -767,6 +781,46 @@ verify the requests arriving at it, which it never sends, nor one on a disabled
 node, which never runs. See
 [what a session may actually do](/concepts/tenancy-and-embedding/#credentials-in-a-confined-callers-document).
 
+## Generic OAuth2
+
+`oAuth2Api` is n8n's generic OAuth2 credential, under n8n's ID and field keys:
+`grantType` (`authorizationCode`, `pkce` or `clientCredentials`), `authUrl`,
+`accessTokenUrl`, `clientId`, `clientSecret`, `scope`, `authQueryParameters`
+and `authentication` (`header` sends the client as HTTP Basic, n8n's default;
+`body` sends `client_id` and `client_secret` as form fields). The token it
+holds is sent as `Authorization: Bearer …`.
+
+- **Authorization code and PKCE** sign in through the same Connect popup as
+  the Google types, against the credential's own authorization URL: the state
+  is signed, bound to the browser and used once, and every authorize URL
+  carries an S256 PKCE challenge whatever the grant. `pkce` differs only in
+  that the client secret may be left empty. Register the **OAuth redirect URL**
+  the form shows with your provider. `authQueryParameters` is appended to the
+  authorize URL, and may not set `client_id`, `redirect_uri`, `response_type`,
+  `state`, `scope` or the PKCE parameters, which are what bind the sign-in. The
+  access token is refreshed with the refresh token before it expires, as a
+  Google token is.
+- **Client credentials** has nobody to sign in. The server fetches a token from
+  the token URL the first time the credential is used, keeps it sealed in the
+  credential, and fetches another when it is within two minutes of expiry. A
+  token answered with no `expires_in` is kept until the credential changes.
+
+Both URLs are the credential's own, so both go through the outbound policy:
+the authorization URL must be `http` or `https` and pass the instance's host
+allowlist before a browser is sent to it, and the token URL passes the same
+check and is called through the guarded client, so the private-address rule
+applies at dial time, the request stays on the token endpoint's host across a
+redirect, and it never steps down to plain `http`. A token request's error
+names only the HTTP status and the provider's OAuth error code, never the body
+of the answer, the client secret or a token.
+
+The tokens are secrets: the API never returns them, and the form never shows
+them. Changing the grant, either URL, the client ID or the scope clears the
+stored tokens, so a refresh token is never sent to a token endpoint that did
+not issue it; rotating the client secret keeps them. A credential that has not
+been connected yet is refused before a request is signed, with a message that
+says to press **Connect**, rather than sending an empty bearer token.
+
 ## Google service accounts
 
 A `googleApi` credential signs in as a Google Cloud service account instead of
@@ -817,6 +871,9 @@ API is not enabled in the account's Cloud project.
 (`undeclaredCredentials`), `internal/credentials/registry.go` (`Placement`,
 `Authentication`, `ApplyAuthentication`, `RunTest`),
 `internal/credentials/builtin.go` (the built-in types, including Google Drive, Gmail and Google Sheets OAuth2),
+`internal/credentials/oauth2.go` (the generic `oAuth2Api` type, its authorize URL and token requests),
+`internal/repository/refresh.go` (renewing an OAuth token on `Resolve`),
+
 `internal/credentials/serviceaccount.go` (the `googleApi` type, its key parsing,
 the JWT bearer exchange and the token cache),
 `internal/nodepack/credentialtypes.go` (a pack's `credentialTypes`: the

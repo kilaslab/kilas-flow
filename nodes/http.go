@@ -14,9 +14,11 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -24,26 +26,112 @@ import (
 // HTTPExecutorID is the server-owned binding for the HTTP Request node.
 const HTTPExecutorID = "core.httpRequest"
 
+// The HTTP Request node's authentication modes, under n8n's own values so an
+// imported node's `authentication` parameter means here what it meant there.
+const (
+	// HTTPAuthNone sends no credential, whatever is attached.
+	HTTPAuthNone = "none"
+	// HTTPAuthGeneric signs with one of the generic types: basic, header,
+	// bearer, query, custom, or OAuth2. It is the default, and a node saved
+	// before the parameter existed reads as it, so its attached credential is
+	// applied exactly as it always was.
+	HTTPAuthGeneric = "genericCredentialType"
+	// HTTPAuthPredefined signs with a credential of the type nodeCredentialType
+	// names: any stored type whose authentication applies to a request, a
+	// node pack's included. It is n8n's escape hatch for every service without
+	// a node of its own.
+	HTTPAuthPredefined = "predefinedCredentialType"
+
+	// HTTPCredentialTypesLoader lists the types nodeCredentialType may name.
+	HTTPCredentialTypesLoader = "httpCredentialTypes"
+)
+
+// httpGenericAuthTypes are the generic credential types, in the order the
+// node declares them and genericAuthType offers them.
+var httpGenericAuthTypes = []string{
+	"httpBasicAuth", "httpHeaderAuth", "httpBearerAuth", "httpQueryAuth", "httpCustomAuth", credentials.OAuth2Type,
+}
+
+// HTTPGenericAuthTypes are the generic credential types genericAuthType may
+// name, in the order the node declares them.
+func HTTPGenericAuthTypes() []string {
+	return append([]string(nil), httpGenericAuthTypes...)
+}
+
+// IsHTTPGenericAuthType reports whether genericAuthType may name the type.
+func IsHTTPGenericAuthType(credentialType string) bool {
+	return isHTTPGenericAuthType(credentialType)
+}
+
+func isHTTPGenericAuthType(credentialType string) bool {
+	for _, generic := range httpGenericAuthTypes {
+		if generic == credentialType {
+			return true
+		}
+	}
+	return false
+}
+
+// HTTPSignable reports whether a credential type can sign an HTTP Request
+// node's request: it is registered — built in or by a node pack — and declares
+// how it authenticates a request. A database or mail credential declares no
+// placement, and a type that only verifies requests arriving here is never
+// sent anywhere, so neither can be named.
+//
+// It is asked at run time, not when the node's definition is built, because a
+// pack registers its credential types after the built-in nodes are.
+func HTTPSignable(credentialType string) bool {
+	registered, found := credentials.Default().Get(strings.TrimSpace(credentialType))
+	return found && registered.Authenticate != nil && !registered.NeverSentOverHTTP
+}
+
+// httpAcceptsCredential is the HTTP Request node's AcceptsCredential: beyond
+// the generic types it declares, it takes exactly the one type its predefined
+// mode names, and only one that can sign a request. A type named by an
+// expression is not known until the run, so nothing is admitted for it.
+func httpAcceptsCredential(parameters map[string]any, credentialType string) bool {
+	mode, _ := parameters["authentication"].(string)
+	named, _ := parameters["nodeCredentialType"].(string)
+	return mode == HTTPAuthPredefined && strings.TrimSpace(named) == credentialType && HTTPSignable(credentialType)
+}
+
+// HTTPCredentialTypeOptions lists the types the predefined mode may name, for
+// its picker: every signable type in the registry, by display name.
+func HTTPCredentialTypeOptions() []node.PropertyOption {
+	options := make([]node.PropertyOption, 0)
+	for _, registered := range credentials.Default().List() {
+		if isHTTPGenericAuthType(registered.ID) || !HTTPSignable(registered.ID) {
+			continue
+		}
+		options = append(options, node.PropertyOption{Label: registered.DisplayName, Value: registered.ID})
+	}
+	return options
+}
+
 func httpRequestNode() node.Definition {
+	generic := []node.VisibilityCondition{{Key: "authentication", Equals: HTTPAuthGeneric}}
+	credentialRequirements := make([]node.CredentialRequirement, 0, len(httpGenericAuthTypes))
+	for _, credentialType := range httpGenericAuthTypes {
+		credentialRequirements = append(credentialRequirements, node.CredentialRequirement{Type: credentialType, VisibleWhen: generic})
+	}
 	return node.Definition{
-		Type: "kilasflow.httpRequest",
-		Credentials: []node.CredentialRequirement{
-			{Type: "httpBasicAuth"},
-			{Type: "httpHeaderAuth"},
-			{Type: "httpBearerAuth"},
-			{Type: "httpQueryAuth"},
-			{Type: "httpCustomAuth"},
+		Type:        "kilasflow.httpRequest",
+		Credentials: credentialRequirements,
+		CredentialTypeParameter: &node.CredentialTypeParameter{
+			Parameter:   "nodeCredentialType",
+			VisibleWhen: []node.VisibilityCondition{{Key: "authentication", Equals: HTTPAuthPredefined}},
 		},
-		Version:     workflow.V(1),
-		DisplayName: "HTTP Request",
-		Description: "Calls an external HTTP API and returns its response as items.",
-		Category:    "Core",
-		Group:       []node.NodeGroup{node.GroupOutput},
-		Icon:        &node.NodeIcon{Light: "builtin:globe"},
-		IconColor:   "#10b981",
-		Subtitle:    "{{ $parameter.method }} {{ $parameter.url }}",
-		Inputs:      mainInput(),
-		Outputs:     mainOutput(),
+		AcceptsCredential: httpAcceptsCredential,
+		Version:           workflow.V(1),
+		DisplayName:       "HTTP Request",
+		Description:       "Calls an external HTTP API and returns its response as items.",
+		Category:          "Core",
+		Group:             []node.NodeGroup{node.GroupOutput},
+		Icon:              &node.NodeIcon{Light: "builtin:globe"},
+		IconColor:         "#10b981",
+		Subtitle:          "{{ $parameter.method }} {{ $parameter.url }}",
+		Inputs:            mainInput(),
+		Outputs:           mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "method", Label: "Method", Kind: node.PropertyOptions, Required: true, Default: "GET",
@@ -55,6 +143,37 @@ func httpRequestNode() node.Definition {
 			{
 				Key: "url", Label: "URL", Kind: node.PropertyString, Required: true,
 				Description: "Absolute http or https URL. Supports expressions.",
+			},
+			{
+				Key: "authentication", Label: "Authentication", Kind: node.PropertyOptions, Default: HTTPAuthGeneric,
+				Options: []node.PropertyOption{
+					{Label: "None", Value: HTTPAuthNone},
+					{Label: "Generic credential type", Value: HTTPAuthGeneric},
+					{Label: "Predefined credential type", Value: HTTPAuthPredefined},
+				},
+				Description: "Generic signs with a basic, header, bearer, query, custom or OAuth2 credential. Predefined " +
+					"signs with a credential of any type that can sign a request, such as OpenAI or Google Sheets, held to " +
+					"that credential's allowed hosts. None sends no credential.",
+			},
+			{
+				Key: "genericAuthType", Label: "Generic auth type", Kind: node.PropertyOptions,
+				Options: []node.PropertyOption{
+					{Label: "Basic Auth", Value: "httpBasicAuth"},
+					{Label: "Header Auth", Value: "httpHeaderAuth"},
+					{Label: "Bearer Auth", Value: "httpBearerAuth"},
+					{Label: "Query Auth", Value: "httpQueryAuth"},
+					{Label: "Custom Auth", Value: "httpCustomAuth"},
+					{Label: "OAuth2", Value: credentials.OAuth2Type},
+				},
+				Description: "Which attached credential signs the request. Leave it empty to use the first attached one.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "authentication", Equals: HTTPAuthGeneric}},
+			},
+			{
+				Key: "nodeCredentialType", Label: "Credential type", Kind: node.PropertyOptions,
+				Description: "The credential type to sign with, by its ID, for example openAiApi or googleSheetsOAuth2Api. " +
+					"Attach a credential of that type below.",
+				LoadOptions: &node.OptionsLoader{Source: property.LoaderInternal, Name: HTTPCredentialTypesLoader},
+				VisibleWhen: []node.VisibilityCondition{{Key: "authentication", Equals: HTTPAuthPredefined}},
 			},
 			{Key: "sendQuery", Label: "Send query parameters", Kind: node.PropertyBoolean, Default: false},
 			{
@@ -72,9 +191,39 @@ func httpRequestNode() node.Definition {
 				Options: []node.PropertyOption{
 					{Label: "JSON", Value: "json"},
 					{Label: "Form URL-encoded", Value: "form"},
+					{Label: "Multipart form-data", Value: "multipart"},
 					{Label: "Raw text", Value: "raw"},
 				},
 				VisibleWhen: []node.VisibilityCondition{{Key: "sendBody", Equals: true}},
+			},
+			{
+				Key: "formParts", Label: "Form parts", Kind: node.PropertyFixedCollection,
+				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add part"},
+				Description: "The parts of a multipart body, in order: a text field, or a file read from one of the " +
+					"item's binary properties. A file is streamed from binary storage, never held in the item.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "sendBody", Equals: true}, {Key: "bodyType", Equals: "multipart"}},
+				Groups: []node.PropertyGroup{{
+					Key: httpFormPartsGroup, Label: "Part",
+					Fields: []node.PropertyDefinition{
+						{
+							Key: "parameterType", Label: "Type", Kind: node.PropertyOptions, Default: httpFormText,
+							Options: []node.PropertyOption{
+								{Label: "Text", Value: httpFormText},
+								{Label: "File from binary data", Value: httpFormBinary},
+							},
+						},
+						{Key: "name", Label: "Name", Kind: node.PropertyString, Required: true},
+						{
+							Key: "value", Label: "Value", Kind: node.PropertyString,
+							VisibleWhen: []node.VisibilityCondition{{Key: "parameterType", Equals: httpFormText}},
+						},
+						{
+							Key: "inputDataFieldName", Label: "Binary property", Kind: node.PropertyString, Default: "data",
+							Description: "The item's binary property the file is read from.",
+							VisibleWhen: []node.VisibilityCondition{{Key: "parameterType", Equals: httpFormBinary}},
+						},
+					},
+				}},
 			},
 			{
 				Key: "body", Label: "Body", Kind: node.PropertyString,
@@ -264,7 +413,7 @@ func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, i
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		produced, err := executor.sendOne(ctx, ir, resolved, request)
+		produced, err := executor.sendOne(ctx, ir, resolved, request, item)
 		if err != nil {
 			return nil, err
 		}
@@ -279,7 +428,7 @@ func expressionContext(item workflow.Item, input workflow.NodeInput, request eng
 	return request.ExpressionContext(item, input, index)
 }
 
-func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, parameters map[string]any, request engine.Request) ([]workflow.Item, error) {
+func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, parameters map[string]any, request engine.Request, item workflow.Item) ([]workflow.Item, error) {
 	method := strings.ToUpper(textValue(parameters["method"], http.MethodGet))
 	if !knownHTTPMethod(method) {
 		return nil, fmt.Errorf("node %q: method %q is not supported", ir.Name, method)
@@ -300,7 +449,16 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		target.RawQuery = query.Encode()
 	}
 
-	body, contentType, err := requestBody(parameters)
+	var (
+		body        io.Reader
+		contentType string
+		multipart   *multipartBody
+	)
+	if boolValue(parameters["sendBody"]) && textValue(parameters["bodyType"], "json") == "multipart" {
+		multipart, err = newMultipartBody(parameters, item, request.Binaries)
+	} else {
+		body, contentType, err = requestBody(parameters)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
@@ -324,6 +482,12 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	if err != nil {
 		return nil, fmt.Errorf("node %q: build request: %w", ir.Name, err)
 	}
+	if multipart != nil {
+		if err := multipart.attach(httpRequest); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		contentType = multipart.contentType()
+	}
 	if contentType != "" {
 		httpRequest.Header.Set("Content-Type", contentType)
 	}
@@ -332,7 +496,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 			httpRequest.Header.Set(key, textValue(value, ""))
 		}
 	}
-	if err := request.Authenticate(requestCtx, ir, httpRequest); err != nil {
+	if err := authenticateHTTPRequest(requestCtx, ir, parameters, request, httpRequest); err != nil {
 		return nil, err
 	}
 
@@ -379,7 +543,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	}
 	// The payload itself never enters the item, the execution record or a log
 	// line — only the reference does.
-	item := workflow.Item{
+	stored := workflow.Item{
 		JSON: map[string]any{},
 		Binary: map[string]workflow.BinaryRef{
 			textValue(parameters["outputPropertyName"], "data"): reference,
@@ -390,9 +554,41 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		// a workflow reading `$json.statusCode` still resolves. The payload is
 		// deliberately absent from it: a stored file's bytes never enter the
 		// item, and n8n leaves `body` out of this shape for the same reason.
-		item.JSON = responseEnvelope(response, nil, "", truncated)
+		stored.JSON = responseEnvelope(response, nil, "", truncated)
 	}
-	return []workflow.Item{item}, nil
+	return []workflow.Item{stored}, nil
+}
+
+// authenticateHTTPRequest signs the request with the credential the node's
+// authentication mode selects. Every branch ends in the engine's credential
+// seam, so the credential's type, its owner and its allowed hosts are checked
+// before its secret touches the request, whichever mode chose it.
+func authenticateHTTPRequest(ctx context.Context, ir workflow.IRNode, parameters map[string]any, request engine.Request, httpRequest *http.Request) error {
+	switch mode := strings.TrimSpace(textValue(parameters["authentication"], "")); mode {
+	case HTTPAuthNone:
+		return nil
+	case HTTPAuthPredefined:
+		credentialType := strings.TrimSpace(textValue(parameters["nodeCredentialType"], ""))
+		if credentialType == "" {
+			return fmt.Errorf("node %q: authentication is a predefined credential type, but no credential type is chosen", ir.Name)
+		}
+		if !HTTPSignable(credentialType) {
+			return fmt.Errorf("node %q: credential type %s cannot sign an HTTP request on this server: create the credential from a type it has, or use a generic credential type", ir.Name, credentialType)
+		}
+		return request.AuthenticateAs(ctx, ir, credentialType, httpRequest)
+	case "", HTTPAuthGeneric:
+		if credentialType := strings.TrimSpace(textValue(parameters["genericAuthType"], "")); credentialType != "" {
+			if !isHTTPGenericAuthType(credentialType) {
+				return fmt.Errorf("node %q: generic auth type %s is not supported; use one of %s", ir.Name, credentialType, strings.Join(httpGenericAuthTypes, ", "))
+			}
+			return request.AuthenticateAs(ctx, ir, credentialType, httpRequest)
+		}
+		// No type chosen: the first attached credential, as a node saved
+		// before the mode existed has always been signed.
+		return request.Authenticate(ctx, ir, httpRequest)
+	default:
+		return fmt.Errorf("node %q: authentication %q is not supported", ir.Name, mode)
+	}
 }
 
 // httpErrorBodyLimit bounds how much of a failed response's body its error
