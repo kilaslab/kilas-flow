@@ -1285,10 +1285,14 @@ func (handler *Workflows) problem(ctx context.Context, err error) error {
 	// server fault: the operator can see which endpoint is taken and change
 	// one of the two paths. Answering 500 sent them to the logs for a mistake
 	// they could have fixed from the response.
+	// A confined caller is not told which workflow holds the path: it may not
+	// open that workflow, and an id it cannot open is still one it should not
+	// learn exists.
+	_, _, _, confined := confinedCaller(ctx)
 	var conflict *repository.WebhookConflictError
 	if errors.As(err, &conflict) {
 		detail := "another workflow already serves this webhook path: change the path on one of them"
-		if conflict.WorkflowID != "" {
+		if conflict.WorkflowID != "" && !confined {
 			detail = "workflow " + conflict.WorkflowID + " already serves this webhook path: change the path on one of them"
 		}
 		return &huma.ErrorModel{Status: http.StatusConflict, Title: "Conflict", Detail: detail}
@@ -1298,10 +1302,17 @@ func (handler *Workflows) problem(ctx context.Context, err error) error {
 	var endpointConflict *repository.EndpointConflictError
 	if errors.As(err, &endpointConflict) {
 		detail := "another workflow already serves " + endpointConflict.Method + " " + endpointConflict.Pattern + ": change the path or method on one of them"
-		if endpointConflict.WorkflowID != "" {
+		if endpointConflict.Overlap {
+			detail = endpointConflict.Method + " " + endpointConflict.Pattern + " would take requests another workflow already serves: change the path or method"
+		} else if endpointConflict.WorkflowID != "" && !confined {
 			detail = "workflow " + endpointConflict.WorkflowID + " already serves " + endpointConflict.Method + " " + endpointConflict.Pattern + ": change the path or method on one of them"
 		}
 		return &huma.ErrorModel{Status: http.StatusConflict, Title: "Conflict", Detail: detail}
+	}
+	var unanchored *repository.EndpointUnanchoredError
+	if errors.As(err, &unanchored) {
+		return huma.Error403Forbidden("this embed session cannot activate " + unanchored.Method + " " + unanchored.Pattern +
+			": a path made only of parameters answers every path of its length, so start it with a fixed segment")
 	}
 	var validation *workflow.ValidationErrors
 	if errors.As(err, &validation) {
