@@ -645,6 +645,9 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		ExecutorID:           definition.ExecutorID,
 		Validate:             definition.Validate,
 		WebhookPathParameter: webhookPathParameter(definition),
+		ParameterLabel: func(parameters map[string]any, typeVersion workflow.TypeVersion, path []any) string {
+			return propertypkg.ParameterLabel(definition.Parameters, parameters, typeVersion.String(), path)
+		},
 	}, true
 }
 

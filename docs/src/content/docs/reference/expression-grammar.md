@@ -178,8 +178,42 @@ use `.all()`, `.first()` or `.last()`.
 
 `$('Name')` and `$items('Name')` naming a node that has not produced output in
 this run are an **error**, not an absent value: a node that never ran cannot be
-what the author meant. `$node["Name"]` behaves the other way — it is an ordinary
-field read on a map, so an unknown name resolves to undefined and yields `null`.
+what the author meant. The error says which of two mistakes it is, because they
+are fixed in different places:
+
+```
+$('Nope'): no node named "Nope" in this workflow
+$('Yes'): node "Yes" did not run before this one in this execution, so it has no output to read
+```
+
+The first is a typo, or a node renamed or deleted since, and is fixed in the
+expression. The second names a node on a branch this run did not take, or one
+that runs after the reader, and is fixed in the graph. `$node["Name"]` behaves
+the other way — it is an ordinary field read on a map, so an unknown name
+resolves to undefined and yields `null`.
+
+A failed expression names the field it sits in the way the editor labels it,
+and the node once:
+
+```
+execute node "Missing node": parameter "Fields to Set → x": $('Nope'): no node named "Nope" in this workflow
+```
+
+A row of a Set node, a key/value pair or a fixed collection is named by the
+name it carries, and a row without one by its position (`row 2`).
+
+### Checked before a run
+
+`kilasflow workflow validate` (`POST /workflows/validate`) reads every
+expression without running it and reports, as a blocking diagnostic at the
+node and the field, a template that does not parse — the same message the run
+would fail with — and a `$('Name')`, `$items('Name')`, `$node["Name"]` or
+`$node.Name` naming a node the workflow does not have. A name that exists is
+not reported even when the node is not upstream of the reader: whether it ran
+is the run's to say. Neither check gates activation or a run, so a workflow
+that reads a deleted node on a rarely-taken branch keeps running until that
+branch is taken. The editor marks the node on the canvas for an unclosed
+`{{`, an unknown root and an unknown node name.
 
 ### `$env`
 

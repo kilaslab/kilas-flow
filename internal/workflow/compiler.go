@@ -85,6 +85,13 @@ type NodeDefinition struct {
 	AcceptsCredential func(parameters map[string]any, credentialType string) bool
 	ExecutorID        string
 	Validate          ConfigValidator
+	// ParameterLabel names a place in a node's stored parameters the way the
+	// editor labels it — `Fields to Set → x` for the stored path
+	// `assignments`, `assignments`, 0, `value` — or "" when it cannot. The
+	// compiler does not read it: it is carried so an error about a parameter,
+	// at run time or from a dry run, names the field the author sees. Nil
+	// names nothing, and the stored path is used.
+	ParameterLabel func(parameters map[string]any, typeVersion TypeVersion, path []any) string
 	// WebhookPathParameter is the parameter key holding this trigger's route
 	// label, when it declares an inbound webhook.
 	//
@@ -870,6 +877,7 @@ func cloneNodeDefinition(definition NodeDefinition) NodeDefinition {
 		AcceptsCredential:      definition.AcceptsCredential,
 		ExecutorID:             definition.ExecutorID,
 		Validate:               definition.Validate,
+		ParameterLabel:         definition.ParameterLabel,
 	}
 }
 
