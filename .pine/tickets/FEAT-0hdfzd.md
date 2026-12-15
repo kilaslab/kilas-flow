@@ -1,14 +1,14 @@
 ---
 id: FEAT-0hdfzd
 title: 'MCP tool quality: inline documents, annotations, enums, real descriptions; record `--skills-used` beyond revisions'
-status: todo
+status: done
 priority: medium
 labels:
     - mcp
     - agents
 parent: EPIC-8rbys7
 created: "2026-09-23T03:06:00Z"
-updated: "2026-09-23T03:06:00Z"
+updated: "2026-12-15T00:00:00Z"
 ---
 
 # Description
@@ -88,10 +88,10 @@ none
 
 
 # Acceptance Criteria
-- [ ] The document tools accept an inline `document` object next to `file`
-- [ ] Annotations (readOnly/destructive/idempotent) are derived from `Guarded` and the HTTP method; enums in schemas; real descriptions
-- [ ] There is no `auth_login` tool that writes a token file, or it reads the token from the environment
-- [ ] `--skills-used` is recorded on publish events and audit rows, warns on unknown names, and is registered only on mutating verbs
+- [x] The document tools accept an inline `document` object next to `file`
+- [x] Annotations (readOnly/destructive/idempotent) are derived from `Guarded` and the HTTP method; enums in schemas; real descriptions
+- [x] There is no `auth_login` tool that writes a token file, or it reads the token from the environment
+- [x] `--skills-used` is recorded on publish events and audit rows, warns on unknown names, and is registered only on mutating verbs
 
 # Implementation Plan
 
@@ -100,6 +100,16 @@ See each finding's suggested fix above.
 # Notes
 
 Related tickets: FEAT-qf0hsa
+
+## Progress (2026-12-15)
+
+- Inline documents: every tool whose verb reads `--file` (`workflow_create`, `workflow_import`, `workflow_validate`, `credential_create`, `credential_update`) takes `document`, a JSON object handed to the verb in memory as `--file -` — no temp file, so nothing lands on the server's disk. `file` plus `document` is invalid params. The credential tools' description says inline secrets enter the client's transcript.
+- Annotations come from `internal/cli/verb_effects.go`: operation id → HTTP method (a test checks the table against the served OpenAPI document), plus the three computing POSTs as reads and the state-setting POSTs as idempotent. Reads carry `readOnlyHint` only; writes state all three hints; `api` is always destructive.
+- Enums for closed sets via `Verb.Choices` (exec `status`, workflow list `active`, export `format`, column `type`, skills `target`/`scope` with `dir:` as a pattern, skills export `format`); every positional argument has a written description; summaries name properties, not flags.
+- `auth_login` is withheld from the tool list (a call names `kilasflow auth login` / `KILASFLOW_TOKEN`). `auth_logout` and `skills_install` need `confirm: true` (`dry_run` excepted).
+- Tool names use `_` only (`workflow_get_version`, `workflow_publish_events`). The `mcp serve --token` docs example was already gone.
+- `--skills-used` is registered only on verbs that write to the server; unknown names are sent as given and reported in `meta.warnings` and on stderr. Activate/deactivate and credential create/update/test/delete take `X-KilasFlow-Skills-Used`; publish events (`actorMeta` in the API) and credential audit rows keep it in a new `actor_meta` column (migration 000045; 000043/000044 are claimed by open branches). Datastore writes leave no audit trail, so there is nothing to record on.
+- Not done: normalising `workflow publish-events` to `{items,count,nextCursor}` (in the finding, not in the acceptance criteria). The payload credential test (`credential-types/{type}/test`) and OAuth connect still record no skills, as no CLI verb sends the header there.
 
 # Related Files
 

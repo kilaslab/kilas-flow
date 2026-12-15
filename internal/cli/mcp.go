@@ -28,19 +28,32 @@
 // It is a verb of this binary rather than a second executable, so the shipped
 // image carries one command (design §4.1 and §6).
 //
-// Deliberately not here: streamable HTTP (§6 defers it to after stdio), the
-// `initialize`-less modern protocol revisions (see internal/mcp), and the
-// global flags — --url, --token, --config and the rest are how the server was
-// started, not something a tool call gets to change.
+// What the schema says beyond the flags (FEAT-0hdfzd): every tool carries the
+// MCP annotations — readOnlyHint, destructiveHint, idempotentHint — derived from
+// what the verb does (verb_effects.go), so a client can auto-approve a read and
+// flag a write; a flag with a closed set of values publishes it as an enum; a
+// verb that sends a document takes it inline as `document` beside `file`, so a
+// client that cannot write to this server's disk can still create something;
+// and a verb that changes this machine's files rather than the server's asks for
+// `confirm` too, because a model deciding to delete a token file is not the
+// person typing `auth logout`. `auth login` is not a tool at all: it stores a
+// token, and the token a tool call uses is the one this server was started
+// with.
+//
+// Deliberately not here: the `initialize`-less modern protocol revisions (see
+// internal/mcp), and the global flags — --url, --token, --config and the rest
+// are how the server was started, not something a tool call gets to change.
 package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -59,6 +72,26 @@ const mcpServeVerb = "mcp serve"
 // nest a protocol loop inside the protocol.
 var mcpServerModes = map[string]bool{ServeVerb: true, mcpServeVerb: true}
 
+// mcpWithheldVerbs are verbs this adapter does not publish, with the sentence a
+// call naming one is refused with.
+//
+// `auth login` validates a token and writes it into the CLI's configuration
+// file. Over MCP that is a model writing a credential to this machine's disk,
+// and it would not even take effect: every tool call uses the credential this
+// server resolved when it started. A person stores a token from a terminal.
+var mcpWithheldVerbs = map[string]string{
+	"auth login": "storing a token is done from a terminal: run `kilasflow auth login` there, or start this server " +
+		"with KILASFLOW_TOKEN set; every tool call uses the credential this server was started with",
+}
+
+// mcpLocalRefusals are the sentences a tool that changes this machine's files
+// is refused with when the call carries no confirm. Each local mutator in
+// verb_effects.go has one; a test holds the two together.
+var mcpLocalRefusals = map[string]string{
+	"auth logout":    "deletes the token stored in the CLI's configuration file on the machine this server runs on",
+	"skills install": "writes the skills bundle into a directory on the machine this server runs on, and with force overwrites files there",
+}
+
 // mcpInstructions is what the client shows the model beside the tool list. It
 // says the three things a model cannot read off a schema: where the credential
 // comes from, what a result is, and what `confirm` means.
@@ -67,8 +100,8 @@ const mcpInstructions = `Every tool is one verb of the kilasflow command line: i
 	`JSON envelope, {"ok":true,"data":…} or {"ok":false,"error":{"code":…,"message":…}}, with isError set when the ` +
 	`command failed. The endpoint and credential are the environment this server was started with, not tool ` +
 	`arguments. A tool whose description says Guarded publishes, destroys or stores something a user has to decide: ` +
-	`pass confirm: true only on an explicit instruction from the user. Read the skill a tool's description names ` +
-	`before using it.`
+	`pass confirm: true only on an explicit instruction from the user. A tool that writes takes skills_used: name ` +
+	`the skills you read before the call. Read the skill a tool's description names before using it.`
 
 // mcpVerbs is the adapter's own verb.
 func mcpVerbs() []Verb {
@@ -206,21 +239,37 @@ func serverGetenv(ctx *Context) func(string) string {
 func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, error) {
 	tool, known := h.catalogue.byName[name]
 	if !known {
+		if reason, withheld := h.catalogue.withheld[name]; withheld {
+			return mcp.Result{}, mcp.BadParamsf("%s is not an MCP tool: %s", name, reason)
+		}
+
 		return mcp.Result{}, mcp.ErrUnknownTool
 	}
 
-	argv, err := tool.argv(arguments, h.forward)
+	call, err := tool.argv(arguments, h.forward)
 	if err != nil {
 		return mcp.Result{}, err
 	}
 
+	if refusal, local := mcpLocalRefusals[tool.verb.Path]; local && !call.confirmed && !call.dryRun {
+		return localRefusal(tool.verb, refusal), nil
+	}
+
 	var out, errOut bytes.Buffer
 
+	// A verb that reads standard input would consume the protocol's: the
+	// reader refuses instead of swallowing the next request. An inline
+	// document is the one thing a call may hand the verb that way, and it is
+	// handed over in memory, so a credential sent inline is never written to
+	// this machine's disk.
+	var input io.Reader = mcpStdin{}
+	if call.stdin != nil {
+		input = bytes.NewReader(call.stdin)
+	}
+
 	env := Env{
-		Args: argv,
-		// A verb that reads standard input would consume the protocol's: the
-		// reader refuses instead of swallowing the next request.
-		Stdin:   mcpStdin{},
+		Args:    call.argv,
+		Stdin:   input,
 		Stdout:  &out,
 		Stderr:  &errOut,
 		Getenv:  h.getenv,
@@ -250,6 +299,27 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 	return mcp.Text(text, code != ExitOK), nil
 }
 
+// localRefusal answers a tool call that would change this machine's files
+// without confirm: the same envelope, code and exit a guarded verb refuses
+// with, so an agent handles both refusals with one rule.
+//
+// The message names confirm rather than --yes: the refusal is the adapter's,
+// not the CLI's, and a tool caller has no command line to add a flag to.
+func localRefusal(verb Verb, refusal string) mcp.Result {
+	var out bytes.Buffer
+
+	writeEnvelope(&out, Envelope{
+		OK: false,
+		Error: &ErrorEnvelope{
+			Code:    confirmationCode,
+			Message: verb.Path + " " + refusal + "; pass confirm: true only on an explicit instruction from the user",
+		},
+		Meta: Meta{Operation: verb.Path},
+	})
+
+	return mcp.Text(out.String(), true)
+}
+
 // mcpStdin refuses a verb that tries to read the process's standard input.
 //
 // On `mcp serve` that stream is the protocol's: a verb reading it would swallow
@@ -259,7 +329,7 @@ type mcpStdin struct{}
 
 // Read implements io.Reader by refusing.
 func (mcpStdin) Read([]byte) (int, error) {
-	return 0, errors.New("standard input is the MCP transport here: pass a file path instead of -")
+	return 0, errors.New("standard input is the MCP transport here: pass the document inline as document, or a file path, instead of -")
 }
 
 // mcpCatalogue is the command tree as tools: the descriptors tools/list
@@ -267,6 +337,9 @@ func (mcpStdin) Read([]byte) (int, error) {
 type mcpCatalogue struct {
 	descriptors []mcp.Tool
 	byName      map[string]*mcpTool
+	// withheld are the tool names of verbs this adapter does not publish,
+	// with the reason a call naming one is told.
+	withheld map[string]string
 }
 
 // mcpTool is one verb as a tool: what the protocol publishes, and what turning
@@ -283,6 +356,27 @@ type mcpTool struct {
 	skills []string
 	// schema is the input schema tools/list publishes.
 	schema map[string]any
+	// document is set on a verb that sends a document from --file: the tool
+	// also takes the document inline, as this property.
+	document bool
+	// confirmable is a tool that publishes confirm: a guarded verb, the
+	// escape hatch, or a verb that changes this machine's files.
+	confirmable bool
+}
+
+// mcpDocumentProperty is the inline counterpart of a document verb's file.
+const mcpDocumentProperty = "document"
+
+// mcpCall is one tool call turned back into a command line.
+type mcpCall struct {
+	argv []string
+	// stdin is the inline document, handed to the verb as --file -.
+	stdin []byte
+	// confirmed is the call's confirm: true.
+	confirmed bool
+	// dryRun is a call that set dry_run: true, which writes nothing and so
+	// needs no confirm even from a tool that otherwise would.
+	dryRun bool
 }
 
 // mcpArg is one positional argument as a schema property.
@@ -299,6 +393,8 @@ type mcpFlag struct {
 	usage    string
 	defValue string
 	kind     mcpFlagKind
+	// choice is the flag's closed set of values, when the verb declares one.
+	choice *Choice
 }
 
 // mcpFlagKind is how a flag's value maps onto a JSON Schema type.
@@ -331,16 +427,31 @@ func buildMCPCatalogue(verbs []Verb) (*mcpCatalogue, error) {
 	if err != nil {
 		return nil, err
 	}
-	catalogue := &mcpCatalogue{descriptors: make([]mcp.Tool, 0, len(verbs)), byName: make(map[string]*mcpTool, len(verbs))}
+	catalogue := &mcpCatalogue{
+		descriptors: make([]mcp.Tool, 0, len(verbs)),
+		byName:      make(map[string]*mcpTool, len(verbs)),
+		withheld:    make(map[string]string, len(mcpWithheldVerbs)),
+	}
 
 	for _, verb := range verbs {
 		if mcpServerModes[verb.Path] {
+			continue
+		}
+		if reason, withheld := mcpWithheldVerbs[verb.Path]; withheld {
+			catalogue.withheld[mcpToolName(verb.Path)] = reason
+
 			continue
 		}
 
 		tool, err := mcpToolFor(verb, globals, index[verb.Path])
 		if err != nil {
 			return nil, err
+		}
+		if _, taken := catalogue.byName[tool.name]; taken {
+			// Two paths that differ only by a space or a hyphen would collide
+			// once both become underscores; refusing is cheaper than finding
+			// out which one a client reached.
+			return nil, fmt.Errorf("verb %q renders as tool %q, which another verb already has", verb.Path, tool.name)
 		}
 
 		catalogue.descriptors = append(catalogue.descriptors, tool.descriptor())
@@ -366,7 +477,7 @@ func mcpToolFor(verb Verb, globals map[string]bool, skillNames []string) (*mcpTo
 		tool.args = append(tool.args, mcpArg{property: property, name: declared.Name, optional: declared.Optional})
 		properties[property] = map[string]any{
 			"type":        "string",
-			"description": "the verb's " + declared.Name + ", as `kilasflow " + verb.Path + "` takes it",
+			"description": mcpArgDescription(declared.Name),
 		}
 		if !declared.Optional {
 			required = append(required, property)
@@ -381,9 +492,31 @@ func mcpToolFor(verb Verb, globals map[string]bool, skillNames []string) (*mcpTo
 
 	for _, flag := range flags {
 		properties[flag.property] = flag.schema()
+
+		if flag.name == "file" {
+			// The document verbs read --file, and a path names a file on
+			// the machine this server runs on, which a remote client cannot
+			// write to. The document itself is accepted inline instead.
+			tool.document = true
+			properties[flag.property] = map[string]any{
+				"type": "string",
+				"description": "path to the document on the machine this MCP server runs on; " +
+					"pass " + mcpDocumentProperty + " instead to send it inline",
+			}
+			properties[mcpDocumentProperty] = map[string]any{
+				"type":        "object",
+				"description": mcpDocumentDescription(flag.usage),
+			}
+		}
 	}
 
 	switch {
+	case mcpLocalRefusals[verb.Path] != "":
+		properties[mcpConfirmProperty] = map[string]any{
+			"type": "boolean",
+			"description": "confirms what the tool does — it " + mcpLocalRefusals[verb.Path] + ". " +
+				"Pass it only on an explicit instruction from the user.",
+		}
 	case verb.Guarded:
 		// Not required: the CLI's own guard is what refuses a call without
 		// consent, and it has to be reachable for that refusal to be the one
@@ -405,6 +538,8 @@ func mcpToolFor(verb Verb, globals map[string]bool, skillNames []string) (*mcpTo
 				"instruction from the user. Ignored for an operation id nothing guards.",
 		}
 	}
+
+	_, tool.confirmable = properties[mcpConfirmProperty]
 
 	schema := map[string]any{
 		"type":                 "object",
@@ -433,9 +568,12 @@ const mcpConfirmProperty = "confirm"
 func mcpFlagsFor(verb Verb, globals map[string]bool) ([]mcpFlag, error) {
 	set := flag.NewFlagSet(verb.Path, flag.ContinueOnError)
 	set.SetOutput(io.Discard)
-	registerGlobalFlags(set)
-	if verb.Flags != nil {
-		verb.Flags(set)
+	registerVerbFlags(set, verb)
+
+	for name := range verb.Choices {
+		if set.Lookup(name) == nil {
+			return nil, fmt.Errorf("verb %q declares choices for --%s, which it does not register", verb.Path, name)
+		}
 	}
 
 	flags := make([]mcpFlag, 0, 8)
@@ -460,13 +598,17 @@ func mcpFlagsFor(verb Verb, globals map[string]bool) ([]mcpFlag, error) {
 			return
 		}
 
-		flags = append(flags, mcpFlag{
+		described := mcpFlag{
 			property: property,
 			name:     registered.Name,
 			usage:    registered.Usage,
 			defValue: registered.DefValue,
 			kind:     kind,
-		})
+		}
+		if declared, has := verb.Choices[registered.Name]; has {
+			described.choice = &declared
+		}
+		flags = append(flags, described)
 	})
 	if err != nil {
 		return nil, err
@@ -534,9 +676,12 @@ func (f mcpFlag) schema() map[string]any {
 		property["description"] = f.usage + " (a Go duration, such as 30s or 5m)"
 	case mcpFlagList:
 		property["type"] = "array"
-		property["items"] = map[string]any{"type": "string"}
+		items := map[string]any{"type": "string"}
+		f.choice.constrain(items)
+		property["items"] = items
 	case mcpFlagString:
 		property["type"] = "string"
+		f.choice.constrain(property)
 	}
 
 	if value, ok := mcpDefault(f); ok {
@@ -544,6 +689,27 @@ func (f mcpFlag) schema() map[string]any {
 	}
 
 	return property
+}
+
+// constrain writes a choice into a string schema: an enum for a closed set,
+// and for a set that also takes any value after a prefix, the enum or a
+// pattern — `dir:` followed by something — as alternatives.
+func (c *Choice) constrain(schema map[string]any) {
+	if c == nil || len(c.Values) == 0 {
+		return
+	}
+
+	values := append([]string(nil), c.Values...)
+	if c.OpenPrefix == "" {
+		schema["enum"] = values
+
+		return
+	}
+
+	schema["anyOf"] = []any{
+		map[string]any{"enum": values},
+		map[string]any{"pattern": "^" + regexp.QuoteMeta(c.OpenPrefix) + ".+"},
+	}
 }
 
 // mcpDefault is a flag's default as the schema's own type, when saying it adds
@@ -575,9 +741,12 @@ func mcpDefault(f mcpFlag) (any, bool) {
 
 // descriptor is the tool as tools/list publishes it.
 func (t *mcpTool) descriptor() mcp.Tool {
-	description := []string{sentence(t.verb.Summary)}
+	description := []string{sentence(mcpSummary(t.verb.Summary, t.flags))}
 	if t.verb.Guarded {
 		description = append(description, "Guarded: "+sentence(t.verb.Refusal))
+	}
+	if refusal := mcpLocalRefusals[t.verb.Path]; refusal != "" {
+		description = append(description, "Needs confirm: it "+sentence(refusal))
 	}
 	if t.verb.Path == apiVerbPath {
 		description = append(description, "Destructive: an operation id that a guarded verb wraps needs "+
@@ -589,22 +758,160 @@ func (t *mcpTool) descriptor() mcp.Tool {
 		description = append(description, "KilasFlow skills: "+strings.Join(t.skills, ", ")+".")
 	}
 
-	tool := mcp.Tool{
+	return mcp.Tool{
 		Name:        t.name,
 		Description: strings.Join(description, " "),
 		InputSchema: t.schema,
+		Annotations: mcpAnnotations(effectOf(t.verb)),
+	}
+}
+
+// mcpAnnotations renders a verb's effect as the MCP behavioural hints.
+//
+// Every hint is stated, true or false, rather than left to the specification's
+// defaults: an unset destructiveHint means true, so a write that only adds
+// something has to say false or a client will warn about it as loudly as about
+// a delete. The write hints mean nothing on a read, so a read states only that
+// it is one.
+func mcpAnnotations(effect verbEffect) *mcp.ToolAnnotations {
+	readOnly := effect.readOnly
+	if readOnly {
+		return &mcp.ToolAnnotations{ReadOnlyHint: &readOnly}
 	}
 
-	// A guarded verb and the escape hatch both reach an operation that
-	// publishes, destroys or stores something a user has to decide — the
-	// escape hatch always, because the operation id is not known until the
-	// call is made. Every other tool's annotations are left to FEAT-0hdfzd.
-	if t.verb.Guarded || t.verb.Path == apiVerbPath {
-		destructive := true
-		tool.Annotations = &mcp.ToolAnnotations{DestructiveHint: &destructive}
+	destructive, idempotent := effect.destructive, effect.idempotent
+
+	return &mcp.ToolAnnotations{ReadOnlyHint: &readOnly, DestructiveHint: &destructive, IdempotentHint: &idempotent}
+}
+
+// summaryParenthetical is one parenthesised aside of a verb's summary.
+var summaryParenthetical = regexp.MustCompile(`\s*\(([^()]*)\)`)
+
+// summaryCode is one backticked span of a verb's summary.
+var summaryCode = regexp.MustCompile("`([^`]*)`")
+
+// summaryWords finds what a parenthetical says once its command-line syntax is
+// gone: a word that is not a conjunction.
+var summaryWords = regexp.MustCompile(`[A-Za-z]{2,}`)
+
+// mcpSummary is a verb's summary as a tool's description reads it.
+//
+// The summaries are written for a shell: they list flags as `--limit`, give
+// argument syntax as `<datastoreId> <name>`, and append "guarded". None of that
+// is how a tool is called. An aside that is only syntax is dropped — the schema
+// already lists every property — and a flag a sentence explains is renamed to
+// the property it becomes, `force: true` for a switch, so the sentence still
+// reads. "guarded" is dropped because the description says Guarded on its own.
+func mcpSummary(summary string, flags []mcpFlag) string {
+	kinds := make(map[string]mcpFlagKind, len(flags))
+	for _, flag := range flags {
+		kinds[flag.name] = flag.kind
 	}
 
-	return tool
+	property := func(code string) string {
+		names := make([]string, 0, 2)
+		for _, word := range strings.Fields(code) {
+			name, isFlag := strings.CutPrefix(word, "--")
+			if !isFlag {
+				continue
+			}
+			if kinds[name] == mcpFlagBool {
+				names = append(names, mcpProperty(name)+": true")
+			} else {
+				names = append(names, mcpProperty(name))
+			}
+		}
+
+		return strings.Join(names, " with ")
+	}
+
+	summary = summaryParenthetical.ReplaceAllStringFunc(summary, func(aside string) string {
+		inner := summaryParenthetical.FindStringSubmatch(aside)[1]
+		inner = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(inner), "guarded"))
+		inner = strings.TrimSpace(strings.TrimSuffix(inner, ","))
+
+		prose := summaryCode.ReplaceAllString(inner, "")
+		meaningful := false
+		for _, word := range summaryWords.FindAllString(prose, -1) {
+			if word != "or" && word != "and" {
+				meaningful = true
+
+				break
+			}
+		}
+		if !meaningful {
+			return ""
+		}
+
+		return " (" + summaryCode.ReplaceAllStringFunc(inner, func(code string) string {
+			return property(strings.Trim(code, "`"))
+		}) + ")"
+	})
+
+	return strings.TrimSpace(summaryCode.ReplaceAllStringFunc(summary, func(code string) string {
+		if rendered := property(strings.Trim(code, "`")); rendered != "" {
+			return rendered
+		}
+
+		return strings.Trim(code, "`")
+	}))
+}
+
+// mcpArgDescriptions describe the positional arguments by the name the
+// command tree gives them. A tool's argument is described by what it is and
+// where a caller finds one — not by the command line it would have been typed
+// on, which a tool caller never sees. Every declared argument has an entry; a
+// test refuses one that does not.
+var mcpArgDescriptions = map[string]string{
+	"operation id":                "An operation id of the running server's API, such as get-workflow; call this tool with list: true to print every id the server serves.",
+	"workflow id":                 "The workflow's identifier, as workflow_list returns it.",
+	"revision id":                 "The revision's identifier, as workflow_versions returns it.",
+	"execution id":                "The execution's identifier, as exec_list or run returns it.",
+	"expression":                  "The expression to evaluate, such as {{ $json.id }}, as a node parameter would hold it.",
+	"node type":                   "A node type name, such as kilasflow.httpRequest, as node_list returns it.",
+	"credential id":               "The credential's identifier, as credential_list returns it.",
+	"datastore id":                "The data table's identifier, as datastore_list returns it.",
+	"datastore name":              "The name of the data table to create.",
+	"new name":                    "The data table's new name.",
+	"column name":                 "The column's name, as datastore_get lists it.",
+	"new column name":             "The column's new name.",
+	"tenant id":                   "The tenant's identifier, as tenant_list returns it.",
+	"pack directory or pack.json": "A pack directory or its pack.json, as a path on the machine this MCP server runs on.",
+	"skill name":                  "A skill's name, as skills_list returns it.",
+}
+
+// mcpArgDescription describes one positional argument.
+func mcpArgDescription(name string) string {
+	if description, known := mcpArgDescriptions[name]; known {
+		return description
+	}
+
+	return "The " + name + "."
+}
+
+// mcpDocumentDescription describes the inline document from the file flag's
+// own usage sentence, which names the kind of document the verb takes.
+//
+// The usage reads "workflow document to send: a path, or - for stdin"; the
+// part before " to " is the kind.
+func mcpDocumentDescription(usage string) string {
+	kind, _, _ := strings.Cut(usage, ":")
+	kind, _, _ = strings.Cut(kind, " to ")
+	kind = strings.TrimPrefix(strings.TrimSpace(kind), "the ")
+	if kind == "" {
+		kind = "document"
+	}
+
+	description := "The " + kind + " itself, as a JSON object, instead of file; nothing is written to disk."
+	if strings.HasPrefix(kind, "credential") {
+		// A credential document carries its secret, and an argument is part
+		// of the client's transcript. Inline is still offered — a client
+		// that cannot reach this disk has no other way — but the choice is
+		// the client's to make knowingly.
+		description += " Its secret fields become part of the client's transcript; file keeps them out of it."
+	}
+
+	return description
 }
 
 // sentence ends a summary or a refusal the way a description reads: the tree's
@@ -628,9 +935,10 @@ func sentence(text string) string {
 // an argument would answer a question nobody asked. A missing required argument
 // is refused here rather than sent as an empty string, because the verb would
 // read the empty string as a real identifier.
-func (t *mcpTool) argv(arguments map[string]any, forward []string) ([]string, error) {
-	known := make(map[string]bool, len(t.args)+len(t.flags)+1)
+func (t *mcpTool) argv(arguments map[string]any, forward []string) (mcpCall, error) {
+	known := make(map[string]bool, len(t.args)+len(t.flags)+2)
 	argv := strings.Fields(t.verb.Path)
+	var call mcpCall
 
 	for _, argument := range t.args {
 		known[argument.property] = true
@@ -641,12 +949,12 @@ func (t *mcpTool) argv(arguments map[string]any, forward []string) ([]string, er
 				continue
 			}
 
-			return nil, mcp.BadParamsf("%s takes its %s: pass %s", t.verb.Path, argument.name, argument.property)
+			return mcpCall{}, mcp.BadParamsf("%s takes its %s: pass %s", t.verb.Path, argument.name, argument.property)
 		}
 
 		text, ok := value.(string)
 		if !ok {
-			return nil, mcp.BadParamsf("%s must be a string", argument.property)
+			return mcpCall{}, mcp.BadParamsf("%s must be a string", argument.property)
 		}
 
 		argv = append(argv, text)
@@ -662,10 +970,36 @@ func (t *mcpTool) argv(arguments map[string]any, forward []string) ([]string, er
 
 		rendered, err := flag.argv(value)
 		if err != nil {
-			return nil, err
+			return mcpCall{}, err
+		}
+		if flag.name == "dry-run" && value == true {
+			call.dryRun = true
 		}
 
 		argv = append(argv, rendered...)
+	}
+
+	if t.document {
+		known[mcpDocumentProperty] = true
+
+		if value, present := arguments[mcpDocumentProperty]; present {
+			if _, both := arguments["file"]; both {
+				return mcpCall{}, mcp.BadParamsf("%s takes file or %s, not both", t.verb.Path, mcpDocumentProperty)
+			}
+			if _, isObject := value.(map[string]any); !isObject {
+				return mcpCall{}, mcp.BadParamsf("%s must be a JSON object", mcpDocumentProperty)
+			}
+
+			encoded, err := json.Marshal(value)
+			if err != nil {
+				return mcpCall{}, mcp.BadParamsf("%s cannot be encoded: %v", mcpDocumentProperty, err)
+			}
+
+			// The verb reads --file -, and Call hands it the document as
+			// its standard input: the same bytes a shell would pipe in.
+			call.stdin = encoded
+			argv = append(argv, "--file", "-")
+		}
 	}
 
 	// confirm is accepted on every tool, the way --yes is: an unguarded verb
@@ -676,20 +1010,23 @@ func (t *mcpTool) argv(arguments map[string]any, forward []string) ([]string, er
 	if value, present := arguments[mcpConfirmProperty]; present {
 		confirmed, ok := value.(bool)
 		if !ok {
-			return nil, mcp.BadParamsf("%s must be a boolean", mcpConfirmProperty)
+			return mcpCall{}, mcp.BadParamsf("%s must be a boolean", mcpConfirmProperty)
 		}
 		if confirmed {
+			call.confirmed = true
 			argv = append(argv, "--yes")
 		}
 	}
 
 	for property := range arguments {
 		if !known[property] {
-			return nil, mcp.BadParamsf("%s has no argument %q", t.verb.Path, property)
+			return mcpCall{}, mcp.BadParamsf("%s has no argument %q", t.verb.Path, property)
 		}
 	}
 
-	return append(argv, forward...), nil
+	call.argv = append(argv, forward...)
+
+	return call, nil
 }
 
 // argv is one flag and the value the caller gave it, spelled the way the
@@ -785,14 +1122,17 @@ func mcpWholeNumber(value any) (int64, bool) {
 }
 
 // mcpToolName is a verb's path as a tool name: the words joined with an
-// underscore.
+// underscore, and a verb's own hyphen (`get-version`) an underscore too.
 //
 // The specification's tool-name rule allows letters, digits, underscore, hyphen
-// and dot, and no spaces; a verb's own words already carry the hyphens
-// (`get-version`), so the separator is the underscore and nothing needs
-// escaping. Names are unique because verb paths are, which the registry's own
-// test asserts.
-func mcpToolName(path string) string { return strings.ReplaceAll(path, " ", "_") }
+// and dot, and no spaces. Keeping the hyphen was allowed, but it gave one name
+// two separators (`workflow_get-version`), which a model spelling a tool from
+// memory gets wrong; one separator throughout is the convention its property
+// names already follow. Names stay unique, and the catalogue refuses to build
+// if two verbs ever render the same.
+func mcpToolName(path string) string {
+	return strings.NewReplacer(" ", "_", "-", "_").Replace(path)
+}
 
 // mcpProperty is a name as a JSON Schema property: lower case, with everything
 // that is not a letter or a digit collapsed into one underscore.

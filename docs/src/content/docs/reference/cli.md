@@ -830,13 +830,27 @@ shipped image carries one command.
 kilasflow mcp serve   # the server comes from KILASFLOW_URL, the credential from KILASFLOW_TOKEN
 ```
 
-- **One tool per verb**, named after the verb's path with spaces replaced by
-  underscores (`workflow_get`, `datastore_columns_rename`). A tool's
+- **One tool per verb**, named after the verb's path with spaces and hyphens
+  replaced by underscores (`workflow_get`, `datastore_columns_rename`,
+  `workflow_get_version`), so every tool name uses one separator. A tool's
   `inputSchema` is generated from the verb's own metadata, never from a second
   list: the flags its `Flags` function registers become properties — so a flag
   added to a verb appears in the schema without this page being edited — and the
   positional arguments the verb declares (`workflow id`, `revision id`) become
-  required properties.
+  required properties, each with a sentence saying what it names. A flag whose
+  values are a closed set carries them as an `enum` — `exec list`'s `status`,
+  `workflow list`'s `active`, `datastore columns add`'s `type`, `skills
+  install`'s `target` and `scope` (`target` also takes `dir:<path>`, as a
+  pattern) — so a client can offer the choice rather than guess the spelling.
+- **A document can travel inline.** Every tool that reads a document from
+  `file` (`workflow create`, `import` and `validate`, `credential create` and
+  `update`) also takes `document`: the JSON object itself. It is handed to the verb as its standard
+  input in memory — the same path `--file -` takes on a shell — so nothing is
+  written to disk, and `file` and `document` together are refused as invalid
+  params. `file` is a path on the machine `mcp serve` runs on, which is not
+  necessarily the client's. A credential sent inline puts its secret fields in
+  the client's transcript, and the tool's description says so; `file` keeps
+  them out of it.
 - **A call is a CLI invocation.** The arguments are turned back into argv and
   dispatched through the same `Verb` the CLI dispatches, so the same guard, the
   same configuration chain and the same envelope apply. The result is that
@@ -848,13 +862,34 @@ kilasflow mcp serve   # the server comes from KILASFLOW_URL, the credential from
   `error.code = "confirmation_required"` and **nothing is sent**, not even the
   identity read. The adapter passes `--yes` only when `confirm` is true, and it
   never infers consent.
+- **Local writes take `confirm` too.** `auth logout` (removes the stored token)
+  and `skills install` (writes skill files into an agent's directory) change the
+  machine the server runs on rather than the server it talks to, so they have no
+  `--yes` on a shell; as tools they still refuse to run without `confirm: true`,
+  answering `confirmation_required` with nothing changed. `skills install` with
+  `dry_run: true` writes nothing and needs no `confirm`.
+- **`auth login` is not a tool.** Storing a token belongs in a terminal
+  (`kilasflow auth login`) or in `KILASFLOW_TOKEN` before the server starts; a
+  tool that wrote a token file would let any prompt that reaches the client
+  replace the credential every later call runs as. A call naming it is answered
+  with invalid params and that sentence.
 - **`api` also takes `confirm`.** It is not itself a guarded tool — most
   operations it reaches need none — but an `operation_id` that a guarded tool
   wraps asks `api`'s own `confirm` for the same consent that tool would need,
-  checked once the id is resolved, before `/api/openapi.json` is read. `api`
-  and every guarded tool carry `annotations.destructiveHint: true`
-  (the MCP `2026-07-28` schema); `api` always does, because which operation a
-  call reaches is not known until the call is made.
+  checked once the id is resolved, before `/api/openapi.json` is read.
+- **Annotations say what a tool does.** Each tool's `annotations` are derived
+  from the verb's operation — its HTTP method — and whether it is guarded, from
+  one table in the binary that a test checks against the served OpenAPI
+  document. A read (a `GET`, or one of the three `POST`s that only compute an
+  answer: `workflow validate`, `debug eval`, `node options`) carries
+  `readOnlyHint: true` and nothing else. Every write states all three hints:
+  `destructiveHint` is true for a guarded verb, a `DELETE`, and every local
+  write; `idempotentHint` is true for a `PUT`, a `DELETE`, and the `POST`s that
+  set a state rather than add one (`workflow activate|deactivate`, `exec
+  cancel`, `datastore clear`). A read whose `out` or `out_dir` property writes a
+  file (`workflow export`, `skills export`) counts as a local write. `api`
+  always carries `destructiveHint: true`, because which operation a call
+  reaches is not known until the call is made.
 - **The server's configuration is the tool call's configuration.** `--url`,
   `--token`, `--config` and `KILASFLOW_URL`/`KILASFLOW_TOKEN` are resolved once,
   when `mcp serve` starts, and every tool call inherits what was resolved; none
@@ -865,8 +900,10 @@ kilasflow mcp serve   # the server comes from KILASFLOW_URL, the credential from
   is refused with a message naming the way out rather than swallowing the next
   request.
 - **Descriptions come from the bundle.** A tool's description is the verb's own
-  summary, plus its refusal sentence when it is guarded, plus the name of the
-  skill in `skills/index.json` that teaches it — so the adapter cannot describe a
+  summary — with its command-line spelling turned into property names, so it
+  says `force: true` where the shell says `--force` — plus its refusal sentence
+  when it is guarded, plus the name of the skill in `skills/index.json` that
+  teaches it — so the adapter cannot describe a
   capability the CLI does not have, and a renamed skill shows up in the tool list
   without anything here being edited.
 - **What it speaks**: the `initialize` handshake and `tools/list`, `tools/call`
@@ -933,6 +970,9 @@ A real one, from this build against a local server:
   its one-line message can only name the first.
 - `meta.operation` is the operation id, or the verb path for a local verb, so a
   log line can be traced back to the API call it came from.
+- `meta.warnings` lists anything the CLI noticed but did not refuse — today, a
+  `--skills-used` name the binary's bundle does not ship. Each one is also
+  printed to stderr; the key is absent when there is nothing to say.
 - Nothing but the envelope goes to stdout in JSON mode. `--verbose` traces
   requests (`> GET <url>`, `< 200 <n> bytes`) to **stderr**, with
   `Authorization` and any credential field redacted: a request body is traced
@@ -1144,6 +1184,20 @@ are: `workflow activate|deactivate|delete`,
 add|columns rename|columns drop|clear`, and `tenant delete`. `pack install` also
 carries the mark in the design but has no server operation behind it — the pack
 surface is a local loader — so there is nothing for a verb to guard yet.
+
+### Saying which skills informed a write
+
+Every verb that writes to the server — and only those — takes
+`--skills-used <name,name>`: the skills an agent consulted to make the write. It
+is sent as `X-KilasFlow-Skills-Used` and recorded beside who made the write, on
+whatever trail that write leaves: the revision a save or restore creates, the
+publish event an activation, deactivation, publish or unpublish appends
+(`actorMeta` on `workflow publish-events`), and the row a credential create,
+update, test or delete appends to that credential's audit trail. Reads do not
+take the flag, so it cannot be passed where nothing would keep it. A name the
+binary's own bundle does not ship is still sent as given — a team may keep its
+own skills — and the CLI says so in `meta.warnings` and on stderr, so a typo is
+seen rather than silently recorded.
 
 Both gates apply through [the escape hatch](#the-escape-hatch-kilasflow-api-operation-id)
 too: an operation id that a guarded verb wraps is guarded whichever name

@@ -72,7 +72,8 @@ type Actor struct {
 	ID string
 	// Meta is what the caller reported using to make the write, today the
 	// skills an agent listed in X-KilasFlow-Skills-Used. It is stored as JSON
-	// on the revision the write creates.
+	// on the revision the write creates, on the publish event it appends, and
+	// on the credential audit row it leaves.
 	Meta []string
 }
 
@@ -377,18 +378,23 @@ func (store *GORMWorkflowStore) ListPublishEvents(ctx context.Context, tenant Te
 			WorkflowID: model.WorkflowID, VersionID: model.VersionID,
 			Action: workflow.PublishAction(model.Action), Actor: model.Actor,
 			ActorKind: model.ActorKind, ActorLabel: model.ActorLabel, ActorKeyID: model.ActorKeyID,
-			ActorID: model.ActorID, Reason: model.Reason, CreatedAt: model.CreatedAt,
+			ActorID: model.ActorID, ActorMeta: decodeActorMeta(model.ActorMeta),
+			Reason: model.Reason, CreatedAt: model.CreatedAt,
 		})
 	}
 	return events, nil
 }
 
 func appendPublishEvent(tx *gorm.DB, tenant TenantScope, workflowID, versionID string, action workflow.PublishAction, actor Actor, reason string) error {
+	meta, err := encodeActorMeta(actor.Meta)
+	if err != nil {
+		return err
+	}
 	event := workflowPublishEventModel{
 		TenantID: tenant.ID, WorkflowID: workflowID, VersionID: versionID,
 		Action: string(action), Actor: actor.Label, Reason: reason,
 		ActorKind: actor.Kind, ActorLabel: actor.Label, ActorKeyID: actor.KeyID,
-		ActorID: actor.ID, CreatedAt: time.Now().UTC(),
+		ActorID: actor.ID, ActorMeta: meta, CreatedAt: time.Now().UTC(),
 	}
 	if err := tx.Create(&event).Error; err != nil {
 		return fmt.Errorf("record workflow publish event: %w", err)

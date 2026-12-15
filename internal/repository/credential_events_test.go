@@ -120,3 +120,39 @@ func assertFindCredentialEvent(t *testing.T, db *database.DB) {
 		t.Fatalf("FindCredentialEvent() under another tenant = %t, %v, want no match", ok, err)
 	}
 }
+
+// A credential's audit row keeps what the caller reported using to make the
+// write beside who made it, and a row that reported nothing reads back with
+// nothing rather than an empty list.
+func TestCredentialEventsRecordTheSkillsTheirWriterReported(t *testing.T) {
+	eachDriver(t, assertCredentialEventsRecordTheReport)
+}
+
+func assertCredentialEventsRecordTheReport(t *testing.T, db *database.DB) {
+	ctx := context.Background()
+	store := repository.NewCredentialStore(db.DB, stateCipher(t, 0x56))
+	tenant := repository.TenantScope{ID: "drv-events-meta"}
+	created := mustBearer(t, store, tenant, "Billing API", "token")
+
+	agent := repository.Actor{Kind: repository.ActorKindKey, Label: "agent", KeyID: "key_a",
+		Meta: []string{"kilasflow-credentials"}}
+	for _, event := range []repository.CredentialEvent{
+		{CredentialID: created.ID, Action: repository.CredentialEventCreated, Actor: agent},
+		{CredentialID: created.ID, Action: repository.CredentialEventTested,
+			Actor: repository.Actor{Kind: repository.ActorKindUser, Label: "owner@acme.example"}},
+	} {
+		if err := store.RecordCredentialEvent(ctx, tenant, event); err != nil {
+			t.Fatalf("RecordCredentialEvent(%s) error = %v", event.Action, err)
+		}
+	}
+	events, err := store.CredentialEvents(ctx, tenant, created.ID)
+	if err != nil || len(events) != 2 {
+		t.Fatalf("CredentialEvents() = %d rows, %v; want 2", len(events), err)
+	}
+	if got := events[1].Actor.Meta; len(got) != 1 || got[0] != "kilasflow-credentials" {
+		t.Errorf("meta of a reported write = %v, want [kilasflow-credentials]", got)
+	}
+	if got := events[0].Actor.Meta; len(got) != 0 {
+		t.Errorf("meta of a write that reported nothing = %v, want none", got)
+	}
+}

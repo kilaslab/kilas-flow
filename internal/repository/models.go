@@ -198,17 +198,20 @@ func (credentialModel) TableName(namer schema.Namer) string {
 // workflow_publish_events vocabulary and are empty rather than null when
 // nobody was identified.
 type credentialEventModel struct {
-	ID             uint      `gorm:"primaryKey;autoIncrement"`
-	TenantID       string    `gorm:"not null;size:64;index:idx_credential_events_credential,priority:1"`
-	CredentialID   string    `gorm:"not null;size:64;index:idx_credential_events_credential,priority:2"`
-	CredentialName string    `gorm:"not null;size:255;default:''"`
-	CredentialType string    `gorm:"not null;size:64;default:''"`
-	Action         string    `gorm:"not null;size:32"`
-	ActorKind      string    `gorm:"not null;size:16;default:''"`
-	ActorLabel     string    `gorm:"not null;size:255;default:''"`
-	ActorKeyID     string    `gorm:"not null;size:64;default:''"`
-	Detail         string    `gorm:"not null;size:255;default:''"`
-	CreatedAt      time.Time `gorm:"not null;index:idx_credential_events_credential,priority:3"`
+	ID             uint   `gorm:"primaryKey;autoIncrement"`
+	TenantID       string `gorm:"not null;size:64;index:idx_credential_events_credential,priority:1"`
+	CredentialID   string `gorm:"not null;size:64;index:idx_credential_events_credential,priority:2"`
+	CredentialName string `gorm:"not null;size:255;default:''"`
+	CredentialType string `gorm:"not null;size:64;default:''"`
+	Action         string `gorm:"not null;size:32"`
+	ActorKind      string `gorm:"not null;size:16;default:''"`
+	ActorLabel     string `gorm:"not null;size:255;default:''"`
+	ActorKeyID     string `gorm:"not null;size:64;default:''"`
+	Detail         string `gorm:"not null;size:255;default:''"`
+	// ActorMeta is what the caller reported about the write (000045), as on
+	// workflow_publish_events.
+	ActorMeta []byte
+	CreatedAt time.Time `gorm:"not null;index:idx_credential_events_credential,priority:3"`
 }
 
 func (credentialEventModel) TableName(namer schema.Namer) string {
@@ -332,11 +335,15 @@ type workflowPublishEventModel struct {
 	// names the key that acted. Empty rather than null when unknown, exactly as
 	// Actor is, because an unpublish nobody is named for is still a fact worth
 	// recording.
-	ActorKind  string    `gorm:"not null;size:16;default:''"`
-	ActorLabel string    `gorm:"not null;size:255;default:''"`
-	ActorKeyID string    `gorm:"not null;size:64;default:''"`
-	ActorID    string    `gorm:"not null;size:128;default:''"`
-	CreatedAt  time.Time `gorm:"not null;index:idx_workflow_publish_events_workflow,priority:3"`
+	ActorKind  string `gorm:"not null;size:16;default:''"`
+	ActorLabel string `gorm:"not null;size:255;default:''"`
+	ActorKeyID string `gorm:"not null;size:64;default:''"`
+	ActorID    string `gorm:"not null;size:128;default:''"`
+	// ActorMeta is what the caller reported about the write, the skills an
+	// agent listed in X-KilasFlow-Skills-Used, encoded as workflow_versions
+	// encodes it (000045). NULL when nothing was reported.
+	ActorMeta []byte
+	CreatedAt time.Time `gorm:"not null;index:idx_workflow_publish_events_workflow,priority:3"`
 }
 
 func (workflowPublishEventModel) TableName(namer schema.Namer) string {

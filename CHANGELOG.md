@@ -154,12 +154,33 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   argument limited to the table's own columns plus id, createdAt and
   updatedAt.
 
+- MCP tools describe themselves better. Every tool carries
+  `readOnlyHint`, `destructiveHint` and `idempotentHint` worked out from its
+  HTTP method and whether it is guarded; flags with a fixed set of values (an
+  execution's `status`, a column's `type`, `skills install`'s `target` and
+  `scope`) are `enum`s; every argument has a description; and summaries name
+  tool properties instead of command-line flags.
+- The MCP tools that read a workflow document from `file` also take
+  `document`, the JSON object itself, passed to the verb in memory without
+  touching disk.
+- `--skills-used` is recorded on publish events (`actorMeta` on
+  `workflow publish-events`) and on credential audit rows, not only on
+  revisions, through the `X-KilasFlow-Skills-Used` header on activate,
+  deactivate and credential create, update, test and delete. A name the
+  binary's bundle does not ship is sent anyway and reported in
+  `meta.warnings` and on stderr.
+
 ### Changed
 
 - Fair claiming across tenants. A free worker takes the oldest queued run of
   the tenant with the fewest runs in progress, so one tenant's burst no longer
   holds every worker while others wait.
 - The web editor builds on SvelteKit 3.1, TypeScript 6 and Vitest 5.
+- `--skills-used` is only accepted by verbs that write to the server; a read
+  given it fails with an unknown flag instead of dropping the value.
+- MCP tool names use underscores throughout: `workflow_get-version` is now
+  `workflow_get_version` and `workflow_publish-events` is
+  `workflow_publish_events`.
 
 ### Fixed
 
@@ -189,6 +210,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- The MCP server no longer offers `auth_login`. A tool that wrote the stored
+  token let anything that reached the client's prompt replace the credential
+  later calls run as; store a token with `kilasflow auth login` in a terminal
+  or start the server with `KILASFLOW_TOKEN`. `auth_logout` and
+  `skills_install`, which change files on the server's machine, now need
+  `confirm: true`.
 - Go dependencies updated (golang.org/x/crypto, x/net and other modules),
   and CI fails on any reachable Go vulnerability (govulncheck).
 - Vulnerable transitive JavaScript dependencies in the web editor, SDK and docs
