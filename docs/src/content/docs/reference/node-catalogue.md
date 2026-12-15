@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **126 distinct node types** across **133 type-and-version pairs**: 122 types (127 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **128 distinct node types** across **136 type-and-version pairs**: 124 types (130 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -25,7 +25,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.calculatorTool`](#kilasflowcalculatortool) | Calculator Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolCalculator` |
 | [`kilasflow.chainLlm`](#kilasflowchainllm) | Basic LLM Chain | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.chainLlm` |
 | [`kilasflow.chainRetrievalQa`](#kilasflowchainretrievalqa) | Question and Answer Chain | 1 | AI | builtin | — |
-| [`kilasflow.chainSummarization`](#kilasflowchainsummarization) | Summarization Chain | 1 | AI | builtin | — |
+| [`kilasflow.chainSummarization`](#kilasflowchainsummarization) | Summarization Chain | 1, 2 | AI | builtin | — |
 | [`kilasflow.characterTextSplitter`](#kilasflowcharactertextsplitter) | Character Text Splitter | 1 | AI | builtin | — |
 | [`kilasflow.chatModel`](#kilasflowchatmodel) | OpenAI-Compatible Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOllama`, `@n8n/n8n-nodes-langchain.lmOllama`, `@n8n/n8n-nodes-langchain.lmChatGoogleGemini`, `@n8n/n8n-nodes-langchain.lmChatDeepSeek`, `@n8n/n8n-nodes-langchain.lmChatGroq`, `@n8n/n8n-nodes-langchain.lmChatMistralCloud`, `@n8n/n8n-nodes-langchain.lmChatXAiGrok` |
 | [`kilasflow.chatTrigger`](#kilasflowchattrigger) | When chat message received | 1 | Triggers | builtin | — |
@@ -57,6 +57,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.foreignCode`](#kilasflowforeigncode) | Code (JavaScript or Python) | 1 | Core | builtin | — |
 | [`kilasflow.form`](#kilasflowform) | Form Page | 1 | Flow | builtin | — |
 | [`kilasflow.formTrigger`](#kilasflowformtrigger) | Form | 1 | Triggers | builtin | — |
+| [`kilasflow.github`](#kilasflowgithub) | GitHub | 1 | Development | builtin | — |
 | [`kilasflow.gmail`](#kilasflowgmail) | Gmail | 1 | Communication | builtin | — |
 | [`kilasflow.gmailTool`](#kilasflowgmailtool) | Gmail Tool | 1 | AI | builtin | — |
 | [`kilasflow.gmailTrigger`](#kilasflowgmailtrigger) | Gmail Trigger | 1 | Triggers | builtin | — |
@@ -130,6 +131,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.vectorStorePGVector`](#kilasflowvectorstorepgvector) | Postgres PGVector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStorePinecone`](#kilasflowvectorstorepinecone) | Pinecone Vector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStoreQdrant`](#kilasflowvectorstoreqdrant) | Qdrant Vector Store | 1 | AI | builtin | — |
+| [`kilasflow.vectorStoreSupabase`](#kilasflowvectorstoresupabase) | Supabase Vector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStoreTool`](#kilasflowvectorstoretool) | Vector Store Tool | 1 | AI | builtin | — |
 | [`kilasflow.wait`](#kilasflowwait) | Wait | 1 | Flow | builtin | — |
 | [`kilasflow.webhook`](#kilasflowwebhook) | Webhook | 1 | Triggers | builtin | `n8n-nodes-base.webhook` |
@@ -356,26 +358,76 @@ Parameters:
 
 ## kilasflow.chainSummarization
 
-Summarizes text with a chat model: every item's text together, or each item on its own.
+Summarizes each item's text with a chat model, splitting long text into chunks and summarizing them by map-reduce, refine or stuff.
 
 | | |
 | --- | --- |
 | Display name | Summarization Chain |
 | Category | AI (transform) |
-| Versions | `1` |
+| Versions | `1`, `2` |
 | Inputs | `main` (main), `model` (ai_languageModel, Chat Model) |
 | Outputs | `main` (main) |
 | Credentials | — |
 | n8n equivalent | — |
 
+Parameters below are version `2`, the newest; earlier versions may differ.
+
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `operationMode` | options | yes | `node` | Summarize every item's text into one summary, or summarize each item separately. Options: `node`, `perItem`. |
-| `textToSummarize` | string | no | — | The text to summarize. Supports expressions. Left empty, the item's chatInput field is read. |
+| `operationMode` | options | yes | `nodeInputJson` | Summarize each incoming item, or the documents a Default Data Loader on the document port hands over. Options: `nodeInputJson`, `documentLoader`. |
+| `textToSummarize` | string | no | — | Optional. Supports expressions. Left empty, every text value in the item is summarized. |
+| `chunkingMode` | options | no | `simple` | Split long text with the sizes below, or with the Text Splitter connected to the splitter port. Options: `simple`, `advanced`. |
+| `chunkSize` | number | no | `1000` | Longest chunk, in characters. Text is split at paragraphs, then lines, then words. |
+| `chunkOverlap` | number | no | `200` | Characters repeated from the end of one chunk at the start of the next. |
+| `summarizationMethod` | options | no | `map_reduce` | Map Reduce summarizes each chunk, then combines the summaries (text that fits one prompt is combined in one call; summaries that do not fit are combined in groups first). Refine summarizes the first chunk and rewrites the summary with each next one. Stuff sends every chunk in one prompt. Options: `map_reduce`, `refine`, `stuff`. |
+| `mapPrompt` | string | no | `Write a short summary of the text between the markers. Keep its key facts, names and figures, and leave out repetition.
+
+<<<
+{text}
+>>>
+
+Summary:` | The prompt for one chunk. {text} is the chunk. |
+| `combinePrompt` | string | no | `The passages between the markers summarize consecutive parts of one text. Merge them into one short summary that keeps their key facts, names and figures and says nothing twice.
+
+<<<
+{text}
+>>>
+
+Summary:` | The prompt that combines the summaries (or the chunks, when they fit), and each group of summaries when they do not fit in one. {text} is them, a blank line apart. |
+| `stuffPrompt` | string | no | `Write a short summary of the text between the markers. Keep its key facts, names and figures, and leave out repetition.
+
+<<<
+{text}
+>>>
+
+Summary:` | The one prompt. {text} is every chunk, a blank line apart. |
+| `initialPrompt` | string | no | `Write a short summary of the text between the markers. Keep its key facts, names and figures, and leave out repetition.
+
+<<<
+{text}
+>>>
+
+Summary:` | The prompt for the first chunk. {text} is the chunk. |
+| `refinePrompt` | string | no | `Here is a summary of a text so far:
+
+<<<
+{existing_answer}
+>>>
+
+Here is the next part of the text:
+
+<<<
+{text}
+>>>
+
+Rewrite the summary so that it also covers the next part. If the next part adds nothing, return the summary unchanged.
+
+Summary:` | The prompt for each next chunk. {existing_answer} is the summary so far and {text} the chunk. |
+| `outputKey` | options | no | `response` | The field the summary lands in: response as n8n's version 2 writes it, or output as its version 2.1 does. The summary is written twice under it, as text and as output_text, so expressions written for any method (response.text, output.output_text) find it. Options: `response`, `output`. |
 | `options` | collection | no | — |  |
-| `options.systemPromptTemplate` | string | no | `You are an expert summarizer. You write a summary that keeps every fact and loses every repetition, in fewer words than the text you are given.` | The system turn sent before the prompt. Supports expressions. |
+| `options.maxChunks` | number | no | `100` | The most chunks one item may split into, at most 1000. An item that splits into more fails before any model call is made. One item costs at most 4 model calls per chunk (Map Reduce; Refine makes one per chunk and Stuff one in all). |
 
 ## kilasflow.characterTextSplitter
 
@@ -1209,6 +1261,87 @@ Parameters:
 | `options.responseData` | string | no | — | The thank-you text shown after a submission. |
 | `options.allowedOrigins` | string | no | `*` |  |
 | `options.ipWhitelist` | string | no | — | Comma-separated addresses or CIDR ranges allowed to open and submit this form. |
+
+## kilasflow.github
+
+Works with GitHub through its REST API, signing in with a personal access token: issues and their comments, files in a repository, releases, pull request reviews, a repository's details and listings, and repositories of users and organizations. GitHub Enterprise Server works through the credential's server address.
+
+| | |
+| --- | --- |
+| Display name | GitHub |
+| Category | Development (output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `githubApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `authentication` | options | no | `accessToken` | A personal access token in a GitHub credential. OAuth2 sign-in is not supported. Options: `accessToken`. |
+| `resource` | options | no | `issue` |  Options: `file`, `issue`, `organization`, `release`, `repository`, `review`, `user`. |
+| `operation` | options | no | `create` | What to do. Each resource offers some of these; the resource in brackets says which. Options: `create`, `createComment`, `delete`, `edit`, `get`, `getAll`, `getIssues`, `getLicense`, `getProfile`, `getPullRequests`, `getRepositories`, `invite`, …. |
+| `owner` | resourceLocator | yes | — | The user or organization that owns the repository; for Get Repositories, the user or organization whose repositories to list. Modes: `name`, `url`. |
+| `repository` | resourceLocator | yes | — | The repository's name, without its owner. Modes: `name`, `url`. |
+| `filePath` | string | no | — | The file's path in the repository, such as docs/README.md, with no leading slash. For List, the folder to list; empty lists the top of the repository. |
+| `binaryData` | boolean | no | `false` | Commit the file held in one of the item's binary fields instead of text typed here. |
+| `fileContent` | string | no | — | The file's whole new content, as text. It is sent as UTF-8. |
+| `asBinaryProperty` | boolean | no | `true` | Put the file in a binary field of the item, keeping the item's own JSON, instead of returning GitHub's answer with the content in base64. |
+| `binaryPropertyName` | string | no | `data` | The binary field that holds the file to commit, or that receives the file read. |
+| `commitMessage` | string | no | — |  |
+| `additionalParameters` | collection | no | — |  |
+| `additionalParameters.author` | collection | no | — | Who wrote the change. GitHub uses the committer, or the token's user, when it is not set. |
+| `additionalParameters.branch` | collection | no | — | The branch to commit to. The repository's default branch when it is not set. |
+| `additionalParameters.committer` | collection | no | — | Who committed the change. The token's user when it is not set. |
+| `additionalParameters.reference` | string | no | — | The branch, tag or commit SHA to read the file at. The repository's default branch when it is not set. |
+| `title` | string | yes | — |  |
+| `body` | string | no | — | Markdown. For a review, the review's comment, which Request Changes and Comment need and Update replaces. |
+| `assignees` | string | no | — | GitHub logins to assign, one per entry. An entry may be an expression that gives a list. |
+| `labels` | string | no | — | Label names, one per entry. An entry may be an expression that gives a list. |
+| `issueNumber` | number | yes | — | The issue's number in the repository, as shown after the # on GitHub. |
+| `editFields` | collection | no | — |  |
+| `editFields.assignees` | string | no | — | GitHub logins to assign, one per entry. An entry may be an expression that gives a list. |
+| `editFields.labels` | string | no | — | Label names, one per entry. An entry may be an expression that gives a list. |
+| `editFields.title` | string | no | — |  |
+| `editFields.body` | string | no | — |  |
+| `editFields.state` | options | no | `open` |  Options: `closed`, `open`. |
+| `editFields.state_reason` | options | no | `completed` | Why the state changed. GitHub reads it only beside a state. Options: `completed`, `not_planned`, `reopened`. |
+| `editFields.milestone` | number | no | — | The number of the milestone to put the issue in. |
+| `lockReason` | options | no | `resolved` |  Options: `off-topic`, `too heated`, `resolved`, `spam`. |
+| `releaseTag` | string | yes | — | The tag to release, such as v1.2.0. GitHub creates it at Target Commitish when it does not exist. |
+| `release_id` | string | yes | — | The release's numeric ID, as GitHub's answer for a release gives it in id. |
+| `pullRequestNumber` | number | yes | — |  |
+| `event` | options | no | `approve` | What the review does. Pending leaves it unsubmitted, for its author to submit on GitHub. Options: `approve`, `requestChanges`, `comment`, `pending`. |
+| `reviewId` | string | yes | — |  |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.name` | string | no | — |  |
+| `additionalFields.body` | string | no | — |  |
+| `additionalFields.draft` | boolean | no | `false` |  |
+| `additionalFields.prerelease` | boolean | no | `false` |  |
+| `additionalFields.tag_name` | string | no | — | A new tag for the release. |
+| `additionalFields.target_commitish` | string | no | — | The branch or commit SHA a new tag is made at. The default branch when it is not set. |
+| `additionalFields.commit_id` | string | no | — | The SHA of the commit the review is on. The pull request's latest commit when it is not set. |
+| `organization` | string | yes | — | The organization to invite the person to, by its login. |
+| `email` | string | yes | — | The address the invitation is sent to. |
+| `getRepositoryIssuesFilters` | collection | no | — | The repository's issues include its pull requests, as GitHub lists them. |
+| `getRepositoryIssuesFilters.assignee` | string | no | — | A login, none for unassigned issues, or * for any. |
+| `getRepositoryIssuesFilters.creator` | string | no | — | The login of the person who opened them. |
+| `getRepositoryIssuesFilters.mentioned` | string | no | — | A login mentioned in them. |
+| `getRepositoryIssuesFilters.labels` | string | no | — | Label names separated by commas; an issue must have all of them. |
+| `getRepositoryIssuesFilters.since` | dateTime | no | — | Only issues updated at or after this time. |
+| `getRepositoryIssuesFilters.state` | options | no | `open` |  Options: `all`, `closed`, `open`. |
+| `getRepositoryIssuesFilters.sort` | options | no | `created` |  Options: `created`, `updated`, `comments`. |
+| `getRepositoryIssuesFilters.direction` | options | no | `desc` |  Options: `asc`, `desc`. |
+| `getRepositoryPullRequestsFilters` | collection | no | — |  |
+| `getRepositoryPullRequestsFilters.state` | options | no | `open` |  Options: `all`, `closed`, `open`. |
+| `getRepositoryPullRequestsFilters.head` | string | no | — | Only pull requests from this branch, written user:branch. |
+| `getRepositoryPullRequestsFilters.base` | string | no | — | Only pull requests into this branch. |
+| `getRepositoryPullRequestsFilters.sort` | options | no | `created` |  Options: `created`, `updated`, `popularity`, `long-running`. |
+| `getRepositoryPullRequestsFilters.direction` | options | no | `desc` |  Options: `asc`, `desc`. |
+| `returnAll` | boolean | no | `false` | Read every page, a hundred to a request, instead of stopping at the limit. A listing stops with an error past 10,000 results. |
+| `limit` | number | no | `50` | The most to return. |
 
 ## kilasflow.gmail
 
@@ -3402,6 +3535,34 @@ Parameters:
 | `options.metadataPayloadKey` | string | no | `metadata` | The payload key a document's metadata is stored under. |
 | `options.collectionConfig` | json | no | — | The body Insert creates an absent collection with, in Qdrant's own shape. Without a `vectors` entry the collection is sized to the embeddings and ranked by cosine. |
 | `options.searchFilterJson` | json | no | — | A Qdrant filter object every search applies, for example {"must": [{"key": "metadata.source", "match": {"value": "handbook"}}]}. |
+
+## kilasflow.vectorStoreSupabase
+
+Inserts and retrieves vectors in a table of your Supabase project through its REST API. The table and its match function must already exist; this node never creates them.
+
+| | |
+| --- | --- |
+| Display name | Supabase Vector Store |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `supabaseApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `mode` | options | no | `insert` |  Options: `insert`, `getMany`, `retrieve-as-tool`, `retrieve`. |
+| `tableName` | resourceLocator | yes | `{"__rl":true,"mode":"id","value":"documents"}` | An existing table with content (text), metadata (jsonb) and embedding (vector) columns. Modes: `id`. |
+| `queryName` | string | no | `match_documents` | The SQL function that ranks rows: it takes query_embedding, match_count and filter, and returns rows with a similarity. |
+| `metadataFilter` | json | no | — | A JSON object every match's metadata must contain, for example {"source": "handbook"}. Passed to the query function as its filter. |
+| `toolName` | string | no | — | Name the agent calls when mode is retrieve-as-tool. |
+| `toolDescription` | string | no | — | What the tool retrieves, written for the model. |
+| `topK` | number | no | `4` | How many matches Get Many or a tool call returns, from 1 to 100. |
+| `query` | string | no | — | The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used. |
+| `includeDocumentMetadata` | boolean | no | `true` | Return each match's metadata beside its text. |
 
 ## kilasflow.vectorStoreTool
 

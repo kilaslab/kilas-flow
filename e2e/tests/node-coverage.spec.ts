@@ -134,6 +134,7 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.mcpClientTool@1',
 	'kilasflow.vectorStorePGVector@1',
 	'kilasflow.vectorStoreQdrant@1',
+	'kilasflow.vectorStoreSupabase@1',
 	'kilasflow.vectorStoreTool@1',
 	'kilasflow.googleDrive@1',
 	'kilasflow.googleDriveTrigger@1',
@@ -177,6 +178,7 @@ const EXCLUDED: Record<string, string> = {
 	'kilasflow.informationExtractor@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
 	'kilasflow.textClassifier@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
 	'kilasflow.chainSummarization@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
+	'kilasflow.chainSummarization@2': 'needs a live model endpoint; unit-covered in nodes/ai_summarization_test.go',
 	'kilasflow.chainRetrievalQa@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
 	'kilasflow.sentimentAnalysis@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
 	// The email pair dials a mail server, which no HTTP stub can stand in
@@ -215,6 +217,12 @@ const EXCLUDED: Record<string, string> = {
 	// harness has no WordPress to stand for; unit-covered against an in-memory
 	// WordPress, and run end to end from an imported workflow.
 	'kilasflow.wordpress@1': 'calls the REST API of a WordPress site; unit-covered in nodes/wordpress_test.go',
+	// GitHub calls api.github.com, or the Enterprise server its credential
+	// names, which the harness has no GitHub to stand for; unit-covered
+	// against an in-process GitHub, and run end to end from an imported
+	// workflow.
+	'kilasflow.github@1':
+		'calls the GitHub REST API; unit-covered in nodes/github_test.go and nodes/github_run_test.go',
 	// The Facebook Graph API node calls graph.facebook.com and
 	// graph-video.facebook.com only, which the loopback stub cannot stand in
 	// for; unit-covered against a fake Graph server, and run end to end from
@@ -1424,6 +1432,19 @@ test('extract from file, customer pgvector, qdrant and google nodes fail closed 
 	const qdrantAttempt = await startRun(server.baseURL, qdrantId);
 	expect(qdrantAttempt.status).toBe(422);
 	expect(errorText(qdrantAttempt.body)).toContain('requires a qdrantApi credential');
+
+	// The Supabase store calls a Supabase project, which the harness has none
+	// of: without its credential the run is refused before any call. Its Go
+	// tests run every mode against an in-process stand-in.
+	const supabaseId = await createWorkflow(
+		server.baseURL,
+		'Coverage Supabase Vector Store',
+		[manual(), node('store', 'Supabase', 'kilasflow.vectorStoreSupabase', 1, { tableName: { __rl: true, mode: 'id', value: 'documents' } })],
+		[conn('c1', 'manual', 'main', 'store', 'main')]
+	);
+	const supabaseAttempt = await startRun(server.baseURL, supabaseId);
+	expect(supabaseAttempt.status).toBe(422);
+	expect(errorText(supabaseAttempt.body)).toContain('supabaseApi');
 
 	// The Sheets nodes also need a document and a tab before the missing
 	// credential is the only thing wrong with them.

@@ -236,6 +236,12 @@ type mapping struct {
 	// path literally from 1.1 and as an escape at 1, so the version written
 	// is the one whose reading the node has, however it was authored.
 	versionFor func(node workflow.Node) float64
+	// importVersionFor overrides the version an imported node lands at, for
+	// an n8n version whose behaviour only another of this server's versions
+	// has: n8n's Summarization Chain 1 always read a document loader, which
+	// only this server's version 2 does. A zero version keeps the source's.
+	// Nil keeps the source's.
+	importVersionFor func(node Node) workflow.TypeVersion
 	// sharedVersion marks a mapping whose two sides use the same version
 	// numbers, so export writes the node's own version rather than a fixed one.
 	//
@@ -739,6 +745,13 @@ var mappings = []mapping{
 		exportTypeVersion: n8nQdrantExportVersion, toKilas: vectorStoreQdrantToKilas, toN8N: vectorStoreQdrantToN8N,
 		refuseKilas: refuseQdrantUpdateMode,
 	},
+	// n8n's Supabase Vector Store, onto the native store over the project's
+	// REST API. Update mode has no counterpart and imports as a placeholder.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.vectorStoreSupabase", kilasType: VectorStoreSupabaseNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.3, publishedVersions: vectorStoreSupabasePublishedVersions,
+		toKilas: vectorStoreSupabaseToKilas, toN8N: vectorStoreSupabaseToN8N, refuseKilas: refuseSupabaseUpdateMode,
+	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.vectorStorePinecone", kilasType: VectorStorePineconeNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: pineconeExportVersion, publishedVersions: pineconePublishedVersions, toKilas: vectorStorePineconeToKilas, toN8N: vectorStorePineconeToN8N,
@@ -933,6 +946,17 @@ var mappings = []mapping{
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: wordPressToKilas, toN8N: wordPressToN8N, refuseKilas: refuseUnsupportedWordPress,
 	},
+	// GitHub, under n8n's own parameter names. Versions 1 and 1.1 share one
+	// shape but for the owner and the repository, text at 1 and locators from
+	// 1.1, which the import reads either way and the export writes as 1.1.
+	// OAuth2 imports with a blocking issue to attach a token; a resource, an
+	// operation or a field the node does not send is refused by name. See
+	// github.go.
+	{
+		n8nType: "n8n-nodes-base.github", kilasType: GitHubNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1},
+		toKilas: gitHubToKilas, toN8N: gitHubToN8N, refuseKilas: refuseUnsupportedGitHub,
+	},
 	// The Facebook Graph API node. The native node reads n8n's names, so the
 	// parameters cross as written, with the defaults an export leaves out
 	// written down on import and left out again on export. A node the native
@@ -1053,10 +1077,16 @@ var mappings = []mapping{
 		refuseKilas: refuseMultiClassClassification,
 	},
 	{
-		n8nType: "@n8n/n8n-nodes-langchain.chainSummarization", kilasType: ChainSummarizationType, kilasVersion: workflow.V(1),
+		// Every n8n version lands on this server's version 2, which chunks
+		// and summarizes by map-reduce, refine or stuff as n8n's does; n8n's
+		// version 1 always read a document loader, so it is moved up to 2 as
+		// well. The version written back is the one whose output field the
+		// node has: 2 answers under response, 2.1 under output.
+		n8nType: "@n8n/n8n-nodes-langchain.chainSummarization", kilasType: ChainSummarizationType, kilasVersion: workflow.V(2),
 		exportTypeVersion: 2.1, publishedVersions: []float64{1, 2, 2.1},
 		toKilas: chainSummarizationToKilas, toN8N: chainSummarizationToN8N,
-		refuseKilas: refuseUnsupportedSummarizationInput,
+		refuseKilas: refuseUnsupportedSummarizationInput, importVersionFor: summarizationImportVersion,
+		versionFor: summarizationExportVersion,
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.chainRetrievalQa", kilasType: ChainRetrievalQaType, kilasVersion: workflow.V(1),
@@ -1777,6 +1807,11 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 		converted.TypeVersion = entry.kilasVersion
 		if sourceVersion := sourceTypeVersion(node.TypeVersion); !sourceVersion.IsZero() {
 			converted.TypeVersion = sourceVersion
+		}
+		if entry.importVersionFor != nil {
+			if version := entry.importVersionFor(node); !version.IsZero() {
+				converted.TypeVersion = version
+			}
 		}
 		if issue, mismatched := versionIssue(catalog, entry, name, id, node, converted); mismatched {
 			unsupported = append(unsupported, issue)

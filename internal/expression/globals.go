@@ -145,7 +145,7 @@ func registerBuiltins() {
 	// to splice the model's value over the call before the evaluator saw it,
 	// so any spelling worked there; now that the tools evaluate the call with
 	// the value as data, the evaluator has to know every spelling itself.
-	for _, spelling := range []string{"$fromAI", "$fromai", "$fromAi"} {
+	for _, spelling := range fromAISpellings {
 		define(spelling, arity{min: 1, max: 4}, func(e *evaluator, args []any) (any, error) {
 			return callRoot(fromAIRoot, e.ctx, args)
 		})

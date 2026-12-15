@@ -313,6 +313,7 @@ for records that need to persist.
 | `n8n-nodes-base.whatsApp` | `kilasflow.whatsApp` |
 | `n8n-nodes-base.airtable` | `kilasflow.airtable` |
 | `n8n-nodes-base.wordpress` | `kilasflow.wordpress` |
+| `n8n-nodes-base.github` | `kilasflow.github` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-base.facebookGraphApi` | `kilasflow.facebookGraphApi` |
@@ -803,6 +804,61 @@ site's admin), sent as HTTP basic auth and held to the site URL's host.
   lists Delete for pages only, so the export says the operation will not show
   among a post's operations there.
 
+**GitHub** (versions 1 and 1.1) imports with n8n's own parameter names, so an
+issue, file, release or review node runs as written: the fields, the
+Additional Fields, Edit Fields and filters, and the expressions inside them
+cross unchanged, and the defaults n8n leaves out of an export (Access Token,
+the Issue resource, each resource's first operation, and a limit of 50 when
+Return All is off) are written down. It signs in with the `githubApi`
+credential: a personal access token (classic or fine-grained) sent to the
+credential's **GitHub server**, `https://api.github.com` unless you run GitHub
+Enterprise Server, where it is `https://<host>/api/v3`. The token is held to
+that host.
+
+| Runs | Imports as a placeholder |
+| --- | --- |
+| Issue: Create, Create Comment, Edit, Get, Lock. File: Create, Edit, Delete (each a commit, on a branch if one is set, with an author and a committer), Get (into a binary field, or GitHub's answer with the content in base64), List. Repository: Get, Get License, Get Profile, List Popular Paths, List Referrers, Get Issues and Get Pull Requests (with n8n's filters). Release: Create, Delete, Get, Get Many, Update. Review: Create, Get, Get Many, Update. User: Get Repositories, Invite (to an organization). Organization: Get Repositories. | A resource or an operation not in that list. A field in Additional Parameters, Additional Fields, Edit Fields or the filters that the node does not send. A sign-in other than a token or OAuth2. The agent-tool form, `n8n-nodes-base.githubTool`, and the GitHub Trigger, which have no native counterpart yet. |
+
+- **OAuth2 imports set to Access Token, blocking.** GitHub's REST API answers
+  a token as it answers OAuth2, so the node imports runnable once a
+  `githubApi` credential is attached; the blocking diagnostic on
+  `authentication` says so. The export writes Access Token.
+- **What an operation needs blocks until it is set.** An owner, a
+  repository, a title for a new issue, a file path and commit message for a
+  commit, a tag for a release and so on: a node without one imports with a
+  blocking diagnostic naming the field, and nothing is made up.
+- **The owner and the repository are a name or a link.** Version 1 keeps
+  them as text, version 1.1 as a picker; both import as the name, which the
+  node reads, and a link in any form GitHub shows (`https://github.com/octo/hello`,
+  with `.git`, a `/tree/...` path or an Enterprise host) works in either mode.
+  There is no picker that lists your repositories, so n8n's list mode imports
+  as the name it picked and exports in name mode. The export is at version
+  1.1, whose locators n8n reads.
+- **Labels and assignees are lists.** n8n saves them as rows,
+  `[{"label": "bug"}]`; they import as a list of text and export back as the
+  rows.
+- **Listings ask for no more than they need.** A limit is sent as GitHub's
+  `per_page` (100 at most, paging on above that), and Return All follows
+  GitHub's `Link` header up to 10,000 results, failing with a message that
+  says to narrow the listing beyond that rather than stopping short in silence.
+- **The token goes to the GitHub server only.** A next-page link or a
+  redirect to another host is not followed, and a create, edit or delete
+  that GitHub answers with a 301 or 302 fails the item rather than being
+  repeated as a read. A 307 or 308, which GitHub answers a write to a renamed
+  repository with, is followed on the same server.
+- **The server must be `https://`.** It may be `http://` only on this machine.
+- **Refusals say what to do.** A used-up rate limit names the time it resets,
+  a token without a permission names the one GitHub asks for, an edit or a
+  delete of a file that is not there says to use Create, a create over an
+  existing file says to use Edit, and an edit that another push made stale
+  (409) says to run the node again.
+- **A file over 1 MB is read in full.** GitHub leaves such a file's content
+  out of its answer; the node reads it through the raw media type into the
+  binary field. A commit's content is at most 25 MiB.
+- **An empty repository lists nothing.** Listing the files of a repository
+  with no commits gives no items instead of failing, and Create makes its
+  first file.
+
 ### AI
 
 | n8n node type | KilasFlow node type |
@@ -826,6 +882,7 @@ site's admin), sent as HTTP basic auth and held to the site URL's host.
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
 | `@n8n/n8n-nodes-langchain.vectorStorePGVector` | `kilasflow.vectorStorePGVector` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStorePinecone` | `kilasflow.vectorStorePinecone` (modes insert, load, retrieve, retrieve-as-tool; update is refused) |
+| `@n8n/n8n-nodes-langchain.vectorStoreSupabase` | `kilasflow.vectorStoreSupabase` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreQdrant` | `kilasflow.vectorStoreQdrant` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` | `kilasflow.vectorStore` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.embeddingsOllama` | `kilasflow.embeddings` |
@@ -965,6 +1022,33 @@ is refused until the operator lists its `host:port` in
 unsupported placeholder, and a reranker is not carried. On export the store goes
 back as n8n's Qdrant Vector Store at version 1.3.
 
+A Supabase Vector Store imports from versions 1 to 1.3 onto
+`kilasflow.vectorStoreSupabase`, which talks to your project's REST API: it
+inserts rows with `POST /rest/v1/{table}` and searches by calling the match
+function with `POST /rest/v1/rpc/{queryName}`. The table name keeps n8n's
+resource locator; **Query Name** (`match_documents` by default) and the
+**Metadata Filter** values come across from Options, the filter as one JSON
+object the function receives as `filter`. Limit and Include Metadata keep their
+meaning, and a store saved with no `mode` imports in n8n's default mode,
+retrieve. The table and the function must already exist, laid out as n8n's
+setup guide has them; the node never creates them, and a table or function name
+that is not a plain identifier is refused before any call. The **Supabase**
+credential (`supabaseApi`: Host and Service Role Secret) is not in the workflow
+file, so create one and attach it; the key is sent as `apikey`, and a legacy
+`service_role` JWT also as a bearer token, only ever to that host. Some things
+differ:
+
+- **Update mode** has no counterpart and imports as an unsupported placeholder.
+- **The reranker** option is dropped and named, and the embedding batch size is
+  ignored: documents go to Supabase in batches of 500 rows.
+- **Load (Get Many)** returns one item holding a `matches` list, each match with
+  its `id`, `text`, `metadata`, `similarity` and `distance`, where n8n returns
+  one item per document.
+- **On export** the store goes back at version 1.3 (or the version it came from)
+  with its table as a resource locator and the filter as Metadata Filter values;
+  a filter value that is not text is written as JSON text, and a filter written
+  as an expression is dropped and named.
+
 A Simple Vector Store imports onto the server's own vector store, which runs on
 the default SQLite install. Its memory key becomes the collection, read from
 either the plain string or the resource locator newer versions save, and a store
@@ -988,6 +1072,56 @@ piece longer than 8 characters as one token per 4 characters. Chunks come out
 about the size n8n's do for English prose, but they break in different places,
 and text in a script written without spaces gets larger chunks. The import
 says so as a **lossy** diagnostic on every Token Splitter.
+
+**Summarization Chain.** `@n8n/n8n-nodes-langchain.chainSummarization`
+imports onto version 2 of `kilasflow.chainSummarization`, whatever n8n version
+it was saved at, and writes one summary per item as n8n's does:
+
+- **Input.** "Use Node Input (JSON)" summarizes every text value of the item,
+  each a document of its own, read in key order (n8n reads them in the order the
+  item's JSON lists them). "Use Document Loader" reads the documents the Default
+  Data Loader hands over: the items move onto the loader on import, as they do
+  for an insert-mode vector store, and each item the loader read gets its own
+  summary. An item whose documents are all blank fails the node, as an item
+  with no text does in JSON mode; no items at all (nothing reached the loader)
+  writes no summaries. n8n's version 1 always read a loader and lands on this mode. Binary
+  input imports as a blocking placeholder: extract the text first.
+- **Chunking.** Simple splits with the node's own Characters Per Chunk and
+  Overlap (1000 and 200 by default) at paragraphs, then lines, then words;
+  Advanced uses the Text Splitter on the chain's splitter port, and with none
+  connected leaves each text whole, as n8n does.
+- **Methods and prompts.** Map Reduce, Refine and Stuff run as in n8n, with the
+  prompts carried across: Individual Summary Prompt (`combineMapPrompt`), Final
+  Prompt to Combine and Stuff's Prompt (both n8n's `prompt`), Initial Prompt
+  (`refineQuestionPrompt`) and the Refine Prompt. `{text}` and
+  `{existing_answer}` are filled as LangChain fills them, and `{{` is a literal
+  brace. Map Reduce combines the chunks in one call when the combine prompt fits
+  3000 estimated tokens, and otherwise summarizes each chunk first, as n8n's
+  chain does. Where the summaries still do not fit, it collapses them: it packs
+  consecutive summaries into groups that each fit and combines every group in
+  one call with the Final Prompt to Combine, for at most three rounds, then
+  combines what is left. n8n instead summarizes every summary again on its own,
+  up to ten times, which need not leave fewer of them. When no grouping would
+  leave fewer summaries (each too long to share a prompt), the combine is sent
+  as it is. One item therefore costs fewer than four model calls per chunk. The default prompts are this
+  server's own wording, so a node that kept n8n's defaults sends different
+  words. A prompt missing `{text}` (or a Refine Prompt missing
+  `{existing_answer}`) imports as **blocking**, since it would never show the
+  model the text; a prompt the method never reads is reported as dropped.
+- **Output.** The summary lands under `response` for a version 2 node and
+  under `output` for 2.1, which batches its items unless its batch size is 1;
+  the node's Output Field records which, and export writes the version that
+  matches. Under that field the summary is written twice, as `text` and as
+  `output_text`, whatever the method: in n8n, Stuff and Map Reduce answer
+  `text` and Refine answers `output_text`, so `{{ $json.response.text }}` and
+  `{{ $json.output.output_text }}` both keep working. The batch pause (`delayBetweenBatches`) is dropped,
+  since items are summarized one after another.
+- **A bound.** One item may split into at most Max Chunks chunks (100 by
+  default, at most 1000); an item that splits into more fails before any model
+  call. n8n has no such bound, and export reports it.
+
+Version 1 of `kilasflow.chainSummarization`, which summarizes every item's text
+in one call, stays as it was for workflows built with it.
 
 Embeddings Ollama imports onto the Embeddings node, pointed at
 `http://localhost:11434/v1`, Ollama's OpenAI-compatible API on its default port.

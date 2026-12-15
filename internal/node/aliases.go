@@ -107,6 +107,7 @@ var catalogueAliases = map[string][]string{
 	"pack.waha":                {"whatsapp", "wa", "chat", "message", "messenger", "send message"},
 	"pack.wahaTrigger":         {"whatsapp", "wa", "chat", "message received", "messenger"},
 	"kilasflow.wordpress":      {"wp", "blog", "post", "page", "cms", "publish", "article"},
+	"kilasflow.github":         {"git", "repository", "repo", "issue", "pull request", "release", "commit", "code review"},
 
 	"kilasflow.openWeatherMap": {"weather", "forecast", "temperature", "rain", "climate", "owm"},
 
@@ -137,6 +138,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.vectorStorePGVector":  {"pgvector", "vector", "rag", "semantic search", "similarity"},
 	"kilasflow.vectorStorePinecone":  {"pinecone", "vector", "rag", "semantic search", "similarity"},
 	"kilasflow.vectorStoreQdrant":    {"qdrant", "vector", "rag", "semantic search", "similarity"},
+	"kilasflow.vectorStoreSupabase":  {"supabase", "vector", "rag", "semantic search", "similarity", "postgrest"},
 	// Text splitters beside the recursive one
 	"kilasflow.characterTextSplitter": {"chunk", "split", "separator", "rag"},
 	"kilasflow.tokenTextSplitter":     {"chunk", "split", "tokens", "token splitter", "rag"},
