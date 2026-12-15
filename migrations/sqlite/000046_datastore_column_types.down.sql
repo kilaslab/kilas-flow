@@ -1,4 +1,4 @@
--- Reverse of 000045_datastore_column_types.up.sql. The catalogue forgets the
+-- Reverse of 000046_datastore_column_types.up.sql. The catalogue forgets the
 -- constraints; the physical tables keep their defaults and foreign keys,
 -- which hold no data of their own.
 
