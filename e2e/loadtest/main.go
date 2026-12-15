@@ -68,6 +68,13 @@ func run() error {
 	list := flag.Bool("list", false, "print the scenarios of the suite and exit")
 	flag.Parse()
 
+	// Each server runs in its own work directory, so a relative binary path
+	// (the Makefile passes bin/kilasflow-loadtest) has to be resolved here,
+	// against the directory the test was started from.
+	if absolute, err := filepath.Abs(*binary); err == nil {
+		*binary = absolute
+	}
+
 	scenarios, err := Suite(*suiteName)
 	if err != nil {
 		return err
