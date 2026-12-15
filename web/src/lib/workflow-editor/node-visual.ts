@@ -58,6 +58,7 @@ import PencilLine from '@lucide/svelte/icons/pencil-line';
 import Repeat from '@lucide/svelte/icons/repeat';
 import Route from '@lucide/svelte/icons/route';
 import Scissors from '@lucide/svelte/icons/scissors';
+import Search from '@lucide/svelte/icons/search';
 import Send from '@lucide/svelte/icons/send';
 import Server from '@lucide/svelte/icons/server';
 import Sheet from '@lucide/svelte/icons/sheet';
@@ -119,6 +120,7 @@ const GLYPHS: Record<string, Component> = {
 	'axis-3d': Axis3d,
 	bot: Bot,
 	'book-open': BookOpen,
+	search: Search,
 	box: Box,
 	boxes: Boxes,
 	braces: Braces,

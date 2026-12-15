@@ -3,8 +3,8 @@
 //
 // Third-party cookies are unreliable, so the host backend mints a session and
 // hands the token to the iframe over postMessage. A token carries the tenant,
-// the one workflow it may touch, its permissions, and the single origin
-// allowed to use it.
+// the one subject it may touch (a workflow, a datastore, or a workspace
+// folder), its permissions, and the single origin allowed to use it.
 //
 // Not to be confused with internal/web, which embeds the SPA into the binary.
 package embed
@@ -25,6 +25,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // Scope names one permission an embed session may carry.
@@ -236,12 +238,53 @@ func (actor Actor) Validate() error {
 	return nil
 }
 
+// Workspace is the folder a workspace session is confined to: one host
+// metadata key and the exact value a workflow must carry under it to be in the
+// folder (FEAT-7t0xks).
+//
+// It is a metadata pair rather than a folder object of its own because the
+// host already files its workflows that way, with its own key, and the list
+// filter it is enforced through is the indexed one the host uses itself. The
+// session never sees the rest of a workflow's metadata; the pair is the host's
+// choice, signed into the token, and grants nothing outside the folder.
+type Workspace struct {
+	Key   string `json:"k"`
+	Value string `json:"v"`
+}
+
+// Validate refuses a folder that could not name a metadata entry. The limits
+// are host metadata's own, so a folder the host can file a workflow under is a
+// folder a session can be minted for, and no other. The value must not be
+// empty: an empty value is how an unset variable on the host's side arrives,
+// and a session for "every workflow whose folder is blank" is never what was
+// meant.
+func (workspace Workspace) Validate() error {
+	if !workflow.ValidMetadataKey(workspace.Key) {
+		return fmt.Errorf("workspace key must be 1 to %d characters from A-Z, a-z, 0-9, _ . : and -", workflow.MaxMetadataKeyLength)
+	}
+	if workspace.Value == "" {
+		return fmt.Errorf("workspace value must not be empty")
+	}
+	if len(workspace.Value) > workflow.MaxMetadataValueBytes || !utf8.ValidString(workspace.Value) {
+		return fmt.Errorf("workspace value must be valid UTF-8 of at most %d bytes", workflow.MaxMetadataValueBytes)
+	}
+	return nil
+}
+
+// Contains reports whether a workflow's host metadata puts it in the folder.
+func (workspace Workspace) Contains(metadata map[string]string) bool {
+	value, found := metadata[workspace.Key]
+	return found && value == workspace.Value
+}
+
 // Session is one issued embed authorization.
 //
-// A session names exactly one subject: the workflow it may open, or the
-// datastore whose rows it may touch. The other subject field stays empty, so
-// a token minted before datastores existed — carrying only a workflow — still
-// verifies and still resolves to its original workflow scopes.
+// A session names exactly one subject: the workflow it may open, the
+// datastore whose rows it may touch, or the workspace folder whose workflows
+// it may list, create and duplicate. The other subject fields stay empty, so
+// a token minted before datastores or workspaces existed — carrying only a
+// workflow — still verifies and still resolves to its original workflow
+// scopes.
 type Session struct {
 	ID         string `json:"sid"`
 	TenantID   string `json:"tid"`
@@ -249,12 +292,16 @@ type Session struct {
 	// DatastoreID is the one datastore a datastore-scoped session may touch.
 	// Empty on every workflow session, including every token minted before
 	// this field existed.
-	DatastoreID string    `json:"did,omitempty"`
-	Scopes      []Scope   `json:"scp"`
-	Origin      string    `json:"org"`
-	IssuedAt    time.Time `json:"iat"`
-	ExpiresAt   time.Time `json:"exp"`
-	Branding    Branding  `json:"brd,omitempty"`
+	DatastoreID string `json:"did,omitempty"`
+	// Workspace is the folder a workspace session may list, create and
+	// duplicate in. Nil on every workflow and datastore session, including
+	// every token minted before this field existed.
+	Workspace *Workspace `json:"wsp,omitempty"`
+	Scopes    []Scope    `json:"scp"`
+	Origin    string     `json:"org"`
+	IssuedAt  time.Time  `json:"iat"`
+	ExpiresAt time.Time  `json:"exp"`
+	Branding  Branding   `json:"brd,omitempty"`
 	// Confinement is what this session's document may reference: the
 	// credentials, data tables, and sub-workflows a save or a run is checked
 	// against. It is minted here rather than derived per request, because a
@@ -474,14 +521,16 @@ func (issuer *Issuer) OriginAllowed(origin string) bool {
 
 // Request describes a session to mint.
 //
-// Exactly one of WorkflowID and DatastoreID names the session's subject. A
-// session bound to both would be ambiguous — every check downstream reads one
-// field — and a session bound to neither can do nothing, so both readings are
-// refused rather than minted into a token that silently reaches nowhere.
+// Exactly one of WorkflowID, DatastoreID and Workspace names the session's
+// subject. A session bound to two would be ambiguous — every check downstream
+// reads one field — and a session bound to none can do nothing, so both
+// readings are refused rather than minted into a token that silently reaches
+// nowhere.
 type Request struct {
 	TenantID    string
 	WorkflowID  string
 	DatastoreID string
+	Workspace   *Workspace
 	Scopes      []Scope
 	Origin      string
 	Lifetime    time.Duration
@@ -499,14 +548,23 @@ type Request struct {
 	SessionID string
 }
 
-// Issue mints a signed token for one workflow or one datastore, one origin,
-// and one scope set.
+// Issue mints a signed token for one workflow, one datastore or one
+// workspace folder, one origin, and one scope set.
 func (issuer *Issuer) Issue(request Request) (Session, string, error) {
-	if request.TenantID == "" || (request.WorkflowID == "" && request.DatastoreID == "") {
-		return Session{}, "", fmt.Errorf("an embed session needs a tenant and a workflow")
+	subjects := countSubjects(request.WorkflowID, request.DatastoreID, request.Workspace)
+	if request.TenantID == "" || subjects == 0 {
+		return Session{}, "", fmt.Errorf("an embed session needs a tenant and a workflow, a datastore or a workspace")
 	}
-	if request.WorkflowID != "" && request.DatastoreID != "" {
-		return Session{}, "", fmt.Errorf("an embed session is scoped to one workflow or one datastore, not both")
+	if subjects > 1 {
+		return Session{}, "", fmt.Errorf("an embed session is scoped to one workflow, one datastore or one workspace, not more than one")
+	}
+	var workspace *Workspace
+	if request.Workspace != nil {
+		if err := request.Workspace.Validate(); err != nil {
+			return Session{}, "", err
+		}
+		folder := *request.Workspace
+		workspace = &folder
 	}
 	if !issuer.OriginAllowed(request.Origin) {
 		return Session{}, "", fmt.Errorf("origin %q is not in this deployment's embed allowlist", request.Origin)
@@ -515,7 +573,12 @@ func (issuer *Issuer) Issue(request Request) (Session, string, error) {
 	if err != nil {
 		return Session{}, "", err
 	}
-	if err := scopesMatchSubject(scopes, request.WorkflowID != ""); err != nil {
+	if workspace != nil {
+		err = scopesFitWorkspace(scopes)
+	} else {
+		err = scopesMatchSubject(scopes, request.WorkflowID != "")
+	}
+	if err != nil {
 		return Session{}, "", err
 	}
 	if err := request.Branding.Validate(); err != nil {
@@ -554,8 +617,8 @@ func (issuer *Issuer) Issue(request Request) (Session, string, error) {
 	now := issuer.now().UTC()
 	session := Session{
 		ID: sessionID, TenantID: request.TenantID, WorkflowID: request.WorkflowID,
-		DatastoreID: request.DatastoreID,
-		Scopes:      scopes, Origin: NormalizeOrigin(request.Origin),
+		DatastoreID: request.DatastoreID, Workspace: workspace,
+		Scopes: scopes, Origin: NormalizeOrigin(request.Origin),
 		IssuedAt: now, ExpiresAt: now.Add(lifetime), Branding: branding,
 		Confinement: request.Confinement.normalized(request.WorkflowID),
 		Actor:       actor,
@@ -571,18 +634,49 @@ func (issuer *Issuer) Issue(request Request) (Session, string, error) {
 // scopes on a datastore session and datastore scopes on a workflow session
 // would mint a token that passes every check yet reaches nothing, which reads
 // as success to the host that requested it.
-func scopesMatchSubject(scopes []Scope, workflow bool) error {
+func scopesMatchSubject(scopes []Scope, workflowSubject bool) error {
 	for _, scope := range scopes {
 		datastore := scope == ScopeDatastoreRead || scope == ScopeDatastoreWrite
-		if datastore == workflow {
+		if datastore == workflowSubject {
 			subject, family := "a datastore session", "datastore"
-			if workflow {
+			if workflowSubject {
 				subject, family = "a workflow session", "workflow"
 			}
 			return fmt.Errorf("scope %q does not belong on %s: mint with a %s scope", scope, subject, family)
 		}
 	}
 	return nil
+}
+
+// scopesFitWorkspace refuses a workspace session a scope it could never use.
+//
+// A workspace session lists and reads the folder's workflows (workflow:read)
+// and creates and duplicates them (workflow:write); editing, running,
+// publishing and activating one is a workflow session's work, minted for that
+// workflow. A run, publish or activate scope on a workspace token would pass
+// every mint check yet open nothing, which reads as success to the host.
+func scopesFitWorkspace(scopes []Scope) error {
+	for _, scope := range scopes {
+		if scope != ScopeRead && scope != ScopeWrite {
+			return fmt.Errorf("scope %q does not belong on a workspace session: it carries workflow:read and workflow:write only; mint a workflow session to run, publish or activate", scope)
+		}
+	}
+	return nil
+}
+
+// countSubjects counts the subjects a request or a token names.
+func countSubjects(workflowID, datastoreID string, workspace *Workspace) int {
+	subjects := 0
+	if workflowID != "" {
+		subjects++
+	}
+	if datastoreID != "" {
+		subjects++
+	}
+	if workspace != nil {
+		subjects++
+	}
+	return subjects
 }
 
 // NormalizeScopes validates and canonicalises a scope list against the one
@@ -689,17 +783,13 @@ func (issuer *Issuer) Verify(token string) (Session, error) {
 		return Session{}, fmt.Errorf("%w: malformed payload", ErrInvalidSession)
 	}
 	// Exactly one subject, as Issue mints: a token minted before datastores
-	// existed carries only a workflow and still passes, while a payload with
-	// neither — or an ambiguous both — is refused without its contents ever
-	// being honoured.
-	subjects := 0
-	if session.WorkflowID != "" {
-		subjects++
-	}
-	if session.DatastoreID != "" {
-		subjects++
-	}
-	if subjects != 1 || session.TenantID == "" || len(session.Scopes) == 0 {
+	// or workspaces existed carries only a workflow and still passes, while a
+	// payload with none — or an ambiguous two — is refused without its
+	// contents ever being honoured. A workspace with no key would match no
+	// folder the filter can express, so it is incomplete too.
+	if countSubjects(session.WorkflowID, session.DatastoreID, session.Workspace) != 1 ||
+		session.TenantID == "" || len(session.Scopes) == 0 ||
+		(session.Workspace != nil && session.Workspace.Key == "") {
 		return Session{}, fmt.Errorf("%w: incomplete session", ErrInvalidSession)
 	}
 	if !issuer.now().UTC().Before(session.ExpiresAt) {

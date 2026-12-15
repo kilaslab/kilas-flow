@@ -138,7 +138,7 @@
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import { chatHasMemory, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
-	import { executeIntent } from '#lib/workflow-editor/run-trigger.js';
+	import { executeIntent, isTriggerNode } from '#lib/workflow-editor/run-trigger.js';
 	import { defaultSampleInput, sampleInputTrigger, storedSampleInput, storeSampleInput } from '#lib/workflow-editor/sample-input.js';
 	import { canConnect, connectionForPickedNode, connectionFromCanvas, describeConnections, removeNodesReconnecting, resolvedPorts, staleConnections } from '#lib/workflow-editor/ports.js';
 	import { createPortSettler } from '#lib/workflow-editor/port-settle.js';
@@ -168,6 +168,8 @@
 	import NodeContextMenu from './node-context-menu.svelte';
 	import NodePicker from './node-picker.svelte';
 	import NodeRunData from './node-run-data.svelte';
+	import NodeView from './node-view.svelte';
+	import WorkflowViewTabs from './workflow-view-tabs.svelte';
 	import PropertiesPanel from './properties-panel.svelte';
 	import RunIssuesToast from './run-issues-toast.svelte';
 	import RunSelector from './run-selector.svelte';
@@ -383,6 +385,8 @@
 		'controls.fitView.ariaLabel': m.canvas_fit_view()
 	});
 	let propertyPanelOpen = $state(false);
+	/** The node view over the canvas (double click or Enter on a node, wide screens). */
+	let nodeViewOpen = $state(false);
 	let propertyDialog = $state<HTMLDivElement>();
 	let propertyCloseButton = $state<HTMLButtonElement>();
 	let propertyReturnFocus = $state<HTMLElement | null>(null);
@@ -477,7 +481,7 @@
 				}
 			: null
 	);
-	const showInspector = $derived(!narrow.current && Boolean(selectedNode && selectedDefinition));
+	const showInspector = $derived(!narrow.current && !nodeViewOpen && Boolean(selectedNode && selectedDefinition));
 	// The node whose pinned data is being edited, and what the editor opens on.
 	/** The webhook trigger Execute is waiting on a sample request for (FEAT-bfrkyk). */
 	let sampleEditor = $state<{ triggerID: string; name: string; initial: string } | null>(null);
@@ -485,7 +489,7 @@
 	// A surface that owns the keyboard while it is open. The canvas shortcuts
 	// must not act behind a dialog, and on a narrow screen the inspector *is* a
 	// modal.
-	const overlayOpen = $derived(shortcutsOpen || settingsOpen || pickerOpen || historyOpen || pinEditor !== null || nodeMenu !== null || (narrow.current && propertyPanelOpen));
+	const overlayOpen = $derived(nodeViewOpen || shortcutsOpen || settingsOpen || pickerOpen || historyOpen || pinEditor !== null || nodeMenu !== null || (narrow.current && propertyPanelOpen));
 
 	// Whether a step can be run from a node now. A locked canvas can still run:
 	// a read-only session with the run scope executes the saved revision.
@@ -924,10 +928,21 @@
 	}
 
 	/** A double click opens the node, the way it opens n8n's NDV; F2 renames. */
-	function openNode(nodeID: string) {
+	/** Selects a node and opens it. `view` is false for opens that come from
+	 * somewhere other than the canvas (a chat issue, a host's focusNode), which
+	 * keep the side inspector so the place they came from stays in sight. */
+	function openNode(nodeID: string, { view = true }: { view?: boolean } = {}) {
 		selectOnCanvas([nodeID]);
 		propertyPanelOpen = true;
+		// On a narrow screen the properties dialog is already the whole view.
+		if (view && !narrow.current) nodeViewOpen = true;
 	}
+
+	// The node view follows the selection: a node deleted under it, or one
+	// with no catalogue entry, closes it.
+	$effect(() => {
+		if (nodeViewOpen && (!selectedNode || !selectedDefinition || narrow.current)) nodeViewOpen = false;
+	});
 
 	/** Drops ids that no longer exist, after an undo or a delete. */
 	function forgetMissingSelection() {
@@ -1622,7 +1637,7 @@
 				return true;
 			case 'open-selection':
 				if (!selectedNodeID) return false;
-				propertyPanelOpen = true;
+				openNode(selectedNodeID);
 				return true;
 			case 'add-step':
 				if (locked) return false;
@@ -1717,7 +1732,7 @@
 	export function focusNode(nodeID: string): boolean {
 		const present = (displayed.nodes ?? []).some((node) => node.id === nodeID);
 		if (!present) return false;
-		openNode(nodeID);
+		openNode(nodeID, { view: false });
 		return true;
 	}
 
@@ -2046,7 +2061,8 @@
 	{/if}
 {/snippet}
 
-<Toaster position="bottom-center" />
+<!-- Lifted clear of the canvas's Execute button at the bottom centre. -->
+<Toaster position="bottom-center" offset={{ bottom: 64 }} />
 
 <section bind:this={editorSection} data-workflow-editor onpaste={onPaste} class="relative flex h-full min-h-0 flex-col bg-background" aria-label={m.editor_aria_label()}>
 	{#snippet workflowTitle()}
@@ -2058,7 +2074,7 @@
 			<span aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-border"></span>
 		{/if}
 		{#if !locked}
-			<button type="button" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-primary px-2 text-xs font-medium text-primary-foreground transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2" onclick={openPickerForSelection}>
+			<button type="button" data-testid="toolbar-add-step" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={`${m.editor_add_step()} (Tab)`} onclick={openPickerForSelection}>
 				<Plus aria-hidden="true" class="size-3.5" />{m.editor_add_step()}
 			</button>
 		{/if}
@@ -2089,16 +2105,22 @@
 			<!-- Running is refused while a past revision is on screen: the run
 			     would execute the saved draft, not the graph being looked at,
 			     which is the one thing a preview must never be mistaken for.
-			     Primary brand CTA — n8n-style prominence without orange. -->
-			<button type="button" data-testid="toolbar-run" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-primary px-2 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary" disabled={running || previewing} aria-describedby={dirty ? 'run-unsaved-hint' : undefined} onclick={execute}>
+			     The filled Execute is the one at the bottom of the canvas; this
+			     one stays for the keyboard and for hosts that hide the canvas
+			     button's space, so the toolbar has no filled button. -->
+			<button type="button" data-testid="toolbar-run" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40" title={`${m.editor_execute()} (${macKeys ? '⌘' : 'Ctrl'}+Enter)`} disabled={running || previewing} aria-describedby={dirty ? 'run-unsaved-hint' : undefined} onclick={execute}>
 				<Play aria-hidden="true" class="size-3.5" />{running ? m.editor_running() : m.editor_execute()}
 			</button>
 		{/if}
 		{#if header}
 			<!-- Dashboard-only: embed hosts own execution UX via host events. -->
-			<a href={workflowId ? `/executions?workflowId=${encodeURIComponent(workflowId)}` : '/executions'} data-testid="open-executions" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={m.editor_open_executions()} aria-label={m.editor_open_executions()}>
-				<Activity aria-hidden="true" class="size-3.5" />
-			</a>
+			{#if workflowId}
+				<WorkflowViewTabs {workflowId} current="editor" />
+			{:else}
+				<a href="/executions" data-testid="open-executions" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={m.editor_open_executions()} aria-label={m.editor_open_executions()}>
+					<Activity aria-hidden="true" class="size-3.5" />
+				</a>
+			{/if}
 		{/if}
 		{#if header && !locked}
 			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={m.editor_settings_open()} aria-label={m.editor_settings_open()} aria-haspopup="dialog" aria-expanded={settingsOpen} data-testid="workflow-settings-toolbar" onclick={() => (settingsOpen = true)}>
@@ -2251,7 +2273,8 @@
 				ariaLabelConfig={ariaLabels}
 				onpaneclick={() => onSelectionChange({ nodes: [], edges: [] })}
 			>
-				<Background variant={BackgroundVariant.Dots} gap={16} size={1} patternColor="var(--border)" />
+				<!-- The dot colour comes from --kf-grid-dot (app.css), tuned per theme to read without competing with edges. -->
+				<Background variant={BackgroundVariant.Dots} gap={16} size={1.5} />
 				<EditorControls locked={locked} onTidy={tidyUp} />
 				<!-- Svelte Flow owns the viewport and only a component inside it can
 				     read that context; this hands the editor the handful of calls it
@@ -2356,13 +2379,13 @@
 			{/if}
 
 			{#if !hideRun && (displayed.nodes?.length ?? 0) > 0}
-				<!-- n8n-style bottom-center execute affordance; same guards as toolbar Run.
-				     Mobile-only: on md+ the compact toolbar Execute covers it. -->
-				<div class="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center px-3 md:hidden">
+				<!-- The canvas's one filled button, bottom centre where a workflow
+				     is run from; same guards as the toolbar's Execute. -->
+				<div class="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center px-3">
 					<button
 						type="button"
 						data-testid="canvas-execute"
-						class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-lg shadow-black/40 transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
+						class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-lg shadow-black/40 transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary"
 						disabled={running || previewing}
 						aria-describedby={dirty ? 'run-unsaved-hint' : undefined}
 						onclick={execute}
@@ -2427,6 +2450,27 @@
 					{/if}
 				</section>
 			</aside>
+		{/if}
+
+		{#if !narrow.current && selectedNode && selectedDefinition}
+			<NodeView
+				bind:open={nodeViewOpen}
+				name={selectedNode.name}
+				nodeKey={selectedNode.id}
+				run={selectedLastRun}
+				trigger={isTriggerNode(selectedNode, definitions)}
+				canRunStep={canRunStep}
+				onRunStep={() => selectedNode && void runStep(selectedNode.id, 'inclusive')}
+			>
+				{#snippet parameters()}
+					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} {credentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+				{/snippet}
+				{#snippet runPicker()}
+					{#if selectedNode && selectedLastRuns.length > 1}
+						<RunSelector name={selectedNode.name} index={lastRunIndex} total={selectedLastRuns.length} onSelect={(index) => (lastRunPick = index)} />
+					{/if}
+				{/snippet}
+			</NodeView>
 		{/if}
 
 		{#if narrow.current && propertyPanelOpen && selectedNode && selectedDefinition}

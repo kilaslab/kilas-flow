@@ -10,9 +10,10 @@ end user hits a `403`. The walk-through that mints and mounts one is
 [Embedding and multi-tenancy](/guides/embedding/). The reasoning behind the
 boundary is [Tenancy and the embed boundary](/concepts/tenancy-and-embedding/).
 
-A session names exactly one **tenant**, one **subject** (a workflow or a
-datastore, never both), a list of **scopes**, one exact **origin** and an expiry.
-A workflow session also carries a **confinement**. All of it is signed into the
+A session names exactly one **tenant**, one **subject** (a workflow, a datastore
+or a [workspace folder](#workspace-sessions), never two), a list of **scopes**,
+one exact **origin** and an expiry. A workflow or workspace session also carries
+a **confinement**. All of it is signed into the
 token, so a browser cannot change any of it.
 
 ## Scopes and subjects
@@ -20,7 +21,9 @@ token, so a browser cannot change any of it.
 There are seven scopes, in two families. A workflow session takes workflow
 scopes only, and a datastore session takes datastore scopes only. Mixing them is
 refused at mint with a `422`, for example `scope "datastore:read" does not belong
-on a workflow session: mint with a workflow scope`.
+on a workflow session: mint with a workflow scope`. A workspace session takes
+`workflow:read` and `workflow:write` only; see [workspace
+sessions](#workspace-sessions).
 
 | Subject | Scope | What it opens |
 | --- | --- | --- |
@@ -70,6 +73,77 @@ page uses the token directly against the API.
 - It cannot reach any workflow, execution or credential route.
 - `allow` does not apply to it. A mint that sends `allow` with `datastoreId`
   answers `422`.
+
+### Workspace sessions
+
+This is the one description of what a workspace session reaches. The other
+pages link here.
+
+A host that files its customers' workflows in folders, with [host
+metadata](/guides/embedding/#host-metadata-your-own-labels-on-a-workflow), can
+hand the browser a session for one folder instead of one workflow, so the page
+can show the folder's list and let the user add to it. Mint it with `workspace`
+instead of `workflowId` or `datastoreId`. The folder is one metadata key and one
+exact value:
+
+```js
+const session = await tenantClient.createEmbedSession({
+  workspace: { key: 'folder', value: customer.folderId },
+  scopes: ['workflow:read', 'workflow:write'],
+  origin: 'https://app.example.com',
+  allow: { nodeTypes: ['kilasflow.webhook', 'kilasflow.if', 'kilasflow.set', '@acme/*'] }
+});
+// session.embedUrl is '': a workspace session has no editor.
+```
+
+A workflow is in the folder when its metadata holds that key with exactly that
+value, case included. The key follows the metadata rules (1 to 64 characters
+from `A-Z a-z 0-9 _ . : -`); the value must be non-empty and at most 512 bytes.
+
+It reaches four operations, and nothing else:
+
+| Operation | Scope | What the server does |
+| --- | --- | --- |
+| `GET /workflows` | `workflow:read` | Lists the folder's workflows only. A `?metadata=` filter is refused with `403`; `?tag=` and the other filters narrow the folder's list. |
+| `GET /workflows/{id}` | `workflow:read` | Reads one workflow of the folder. |
+| `POST /workflows` | `workflow:write` | Creates a workflow in the folder. The server sets its metadata to the folder's pair. |
+| `POST /workflows/{id}/duplicate` | `workflow:write` | Copies a workflow of the folder. The copy is in the folder too. |
+
+What the handler decides after the scope check:
+
+- **Membership answers `404`.** A workflow outside the folder, of another
+  tenant, or that does not exist answers the same `404` problem (`workflow not
+  found`), on a read and on a duplicate, so a workspace session cannot probe
+  for ids or learn what other folders hold.
+- **The folder is set by the server.** A create body that carries `metadata` is
+  refused with `403`, as for every embed session; the new workflow's metadata
+  is exactly the folder's pair. A duplicate made with a workspace session keeps
+  only that pair too, so a host label on the source, such as a routing flag,
+  does not travel to a copy the customer made. The tenant's own key still
+  copies the whole map.
+- **No host metadata in answers.** List rows and reads carry no `metadata`, as
+  for every embed session. The session knows its own folder; it learns no
+  other label.
+- **Creates are confined.** A new workflow's document is held to the session's
+  confinement, like a workflow session's save: it may reference only what
+  `allow` grants. Without `allow` it may reference no credential, data table or
+  sub-workflow, and may use every node type. Send the same `allow.nodeTypes` you
+  give the workflow sessions for that customer, or a create can hold a node
+  the editor would then refuse to save. A duplicate is not re-checked, because
+  it references only what a workflow already in the folder references.
+
+It cannot save, run, publish, activate, delete, import or set metadata on any
+workflow, read executions, the node catalogue or credentials, or reach a
+datastore. Each of those answers `403`, mostly with `This embed session is a
+workspace session: it may list, read, create and duplicate the workflows in its
+folder, and nothing else.` To open one of the folder's workflows in the editor,
+your backend checks the user may, then mints a workflow session for that id.
+`mountWorkflowEditor` and `mountExecutions` refuse a workspace session.
+
+Your page calls the API with the token itself, in the `X-KilasFlow-Embed`
+header, from the origin the session was minted for; see [origins and
+CORS](#origins-and-cors). A workspace session is no different from a datastore
+session there: no editor, no events, and a new session when `expiresAt` nears.
 
 ## Confinement
 
@@ -257,6 +331,7 @@ The refusals you will meet from the scope check, as the server writes them:
 | `403` | `This embed session is scoped to a different workflow.` | A path naming another workflow. |
 | `403` | `This embed session must list executions of its own workflow.` | `GET /executions` without the session's `workflowId`. |
 | `403` | `This embed session cannot use this endpoint.` | Anything the table does not allow. |
+| `403` | `This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else.` | A workspace session outside its four operations. |
 
 The generated table lists the exact sentence for every refused operation.
 

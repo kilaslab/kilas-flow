@@ -68,6 +68,7 @@ func RegisterAll(registry *node.Registry) error {
 		calculatorToolNode(),
 		thinkToolNode(),
 		wikipediaToolNode(),
+		serpAPIToolNode(),
 		workflowToolNode(),
 		outputParserNode(),
 		mcpClientToolNode(),
