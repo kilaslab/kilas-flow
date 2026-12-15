@@ -43,6 +43,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   in n8n's shape; channel update, banner upload and any member a collection
   does not apply import as the blocking placeholder, and a video update with no
   category imports with a blocking issue on `categoryId`.
+- **Summarization Chain imports from n8n and chunks long text.** Version 2 of
+  `kilasflow.chainSummarization` writes one summary per item from the item's
+  text values (or a text you name) or from a Default Data Loader on its
+  document port, splits long text with its own chunk sizes or a Text Splitter
+  sub-node, and summarizes by map-reduce, refine or stuff with prompts you can
+  set (`{text}`, `{existing_answer}`). Map-reduce collapses summaries that do
+  not fit one combine prompt in groups that do, so one item costs fewer than
+  four model calls per chunk. The summary lands
+  under `response` (or `output`, as n8n 2.1 writes it) as both `text` and
+  `output_text`, the fields n8n's methods answer, and
+  an item may split into at most Max Chunks chunks (100 by default, 1000 at
+  most), refused before any model call. n8n's Summarization Chain 1, 2 and
+  2.1 import onto it, document-loader mode included, with their methods and
+  prompts; binary input stays refused, and prompts or settings that cannot be
+  honoured are named on import. Version 1 of the chain is unchanged.
 - **Gmail sends a question and waits for the answer.** The Gmail node's
   Send and Wait for Response (n8n's `sendAndWait`) mails one recipient the
   message with links to the run's own hosted page and parks the run until they
@@ -1494,6 +1509,29 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - Template literals nest at most 32 deep inside one another's `${ }`. Each
   level was lexed again by the level inside it, so deep nesting was
   quadratic too: an 80 KB parameter took forty seconds to parse.
+- A credential's stored secrets no longer follow an edit that sends them
+  somewhere else (BUG-l4mwwi). An update keeps a secret it does not resend, so
+  anyone allowed to edit a credential could point it at a host they run and
+  receive the stored secret with the next run, credential test or token
+  request: an OpenAI or Anthropic key via its Base URL, a Telegram token via
+  its Bot API server, a WAHA key, an Azure OpenAI key via its resource name, a
+  database or mail password via its host or port, a generic `oAuth2Api`
+  credential's `client_secret` via its access token or authorization URL — or
+  any scoped credential's secret by widening `allowedDomains`, which an HTTP
+  Request node or a chat model's own Base URL then uses. An update that moves
+  one of the fields a type declares as its address to another origin (scheme,
+  host or port), or widens the scope, must now send every stored secret again
+  (or clear it), or it is refused with `422` and one error on each
+  `fields.<secret>` not sent. The fields are read from each type's declaration
+  (`defaultDomainsFrom`, its test URL, `host`/`port`/`url`/`baseUrl`), so pack
+  types are covered. A path change on the same origin, the default written
+  out, or a narrower scope needs nothing. The move clears the tokens Connect
+  stored for a Google or OAuth2 credential, which must be connected again.
+- A generic OAuth2 refresh now spends its refresh token under a lease every
+  replica sees (a row in `idempotency_keys`), not only the process's own lock,
+  so two replicas never both send a refresh token that a rotating provider
+  retires on first use; the other replica waits and uses the token the first
+  stored. A lease whose holder died expires after two minutes. No migration.
 - A scoped key bound to one workflow, or an embed session, can no longer
   retry or cancel a sub-workflow run its own workflow started. It can still
   read that run, but a retry started the other workflow as a top-level run
