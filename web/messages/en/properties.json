@@ -20,6 +20,8 @@
 	"properties_credential_none": "None",
 	"properties_no_credential_yet": "No {type} credential yet — ",
 	"properties_add_one_under_credentials": "add one under Credentials",
+	"properties_credential_new_option": "New {type} credential…",
+	"properties_create_one_here": "create one here",
 	"properties_credential_reference_note": "The workflow records only the reference. Secrets stay in credential storage.",
 	"properties_no_parameters_to_configure": "This node has no parameters to configure.",
 	"properties_no_settings_to_configure": "This node has no shared settings to configure.",

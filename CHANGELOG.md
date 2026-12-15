@@ -176,6 +176,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- A step's credential picker can make a new credential in place: its list
+  ends with "New … credential", and the "no credential yet" hint opens the
+  same form over the canvas with the type already chosen. The saved
+  credential is attached to the step at once; the editor no longer sends you
+  to the Credentials page and away from unsaved work. The form itself is now
+  one component shared with the Credentials page.
 - A step that can sign in more than one way (HTTP Request: basic, header,
   bearer, query or custom auth) asks for the way first, under
   Authentication, and then shows the saved credentials of that way only,

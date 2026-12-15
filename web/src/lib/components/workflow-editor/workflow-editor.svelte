@@ -85,7 +85,7 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import X from '@lucide/svelte/icons/x';
 
-	import type { CredentialResource, Definition, ExecutionResource, ImportIssue, Item, Node as WorkflowNode, WorkflowDocumentInput } from '#lib/api/generated/models/index.js';
+	import type { CredentialResource, CredentialTypeResource, Definition, ExecutionResource, ImportIssue, Item, Node as WorkflowNode, WorkflowDocumentInput } from '#lib/api/generated/models/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 	import { setCanvasActions } from '#lib/workflow-editor/canvas-actions.js';
@@ -170,6 +170,8 @@
 	import NodeView from './node-view.svelte';
 	import WorkflowViewTabs from './workflow-view-tabs.svelte';
 	import PropertiesPanel from './properties-panel.svelte';
+	import CredentialEditor from '#lib/components/dashboard/credential-editor.svelte';
+	import { createListCredentialTypes } from '#lib/api/generated/credentials/credentials.js';
 	import RunIssuesToast from './run-issues-toast.svelte';
 	import RunSelector from './run-selector.svelte';
 	import VersionPanel from './version-panel.svelte';
@@ -210,7 +212,8 @@
 		onDismissNotice,
 		onDirtyChange,
 		onReloadConflict,
-		onOverwriteConflict
+		onOverwriteConflict,
+		canCreateCredentials = false
 	}: {
 		/**
 		 * Rendered at the head of the toolbar, and handed the workflow's title to
@@ -275,7 +278,46 @@
 		onReloadConflict?: () => void;
 		/** Keep this draft and store it over the newer revision. */
 		onOverwriteConflict?: () => void;
+		/**
+		 * Whether a node's credential picker may make a new credential in place.
+		 * The dashboard says yes; an embedded editor keeps to what its host lists.
+		 */
+		canCreateCredentials?: boolean;
 	} = $props();
+
+	// A credential made from a node's picker, held here until the host's list
+	// is read again: the picker has to offer it at once, or the node would
+	// name an id the select cannot show.
+	let createdCredentials = $state<CredentialResource[]>([]);
+	const pickerCredentials = $derived([
+		...credentials.map((listed) => createdCredentials.find((created) => created.id === listed.id) ?? listed),
+		...createdCredentials.filter((created) => !credentials.some((listed) => listed.id === created.id))
+	]);
+	const credentialTypes = createListCredentialTypes<CredentialTypeResource[]>(() => ({
+		query: {
+			enabled: canCreateCredentials,
+			select: (response) => (response.status === 200 ? (response.data ?? []) : [])
+		}
+	}));
+	let credentialEditor = $state<ReturnType<typeof CredentialEditor>>();
+	// Which node and type the open form is for, fixed when it opens: the
+	// attachment goes where the user asked even if the selection moves.
+	let creatingCredentialFor: { nodeID: string; typeID: string } | null = null;
+
+	function createCredentialFor(typeID: string) {
+		if (locked || !selectedNode) return;
+		creatingCredentialFor = { nodeID: selectedNode.id, typeID };
+		credentialEditor?.openCreate(typeID, true);
+	}
+
+	function credentialSaved(credential: CredentialResource) {
+		createdCredentials = [...createdCredentials.filter((created) => created.id !== credential.id), credential];
+		const target = creatingCredentialFor;
+		if (!target || credential.type !== target.typeID || locked) return;
+		creatingCredentialFor = null;
+		if (!(draft.nodes ?? []).some((candidate) => candidate.id === target.nodeID)) return;
+		replaceDraft(updateNodeCredential(draft, target.nodeID, target.typeID, credential.id));
+	}
 
 	const nodeTypes = { workflow: CanvasNode };
 	// n8n's navigation (UXE-9): the wheel and a two-finger scroll pan, Shift
@@ -2424,7 +2466,7 @@
 				<RailGrip />
 				<div class="flex h-full min-h-0 flex-col">
 					<div class="min-h-0 flex-1">
-						<PropertiesPanel node={selectedNode} definition={selectedDefinition} {credentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+						<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={canCreateCredentials && !locked ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
 					</div>
 					{@render lastRunSection(false)}
 					{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
@@ -2469,7 +2511,7 @@
 				onRunStep={() => selectedNode && void runStep(selectedNode.id, 'inclusive')}
 			>
 				{#snippet parameters()}
-					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} {credentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={canCreateCredentials && !locked ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
 				{/snippet}
 				{#snippet runPicker()}
 					{#if selectedNode && selectedLastRuns.length > 1}
@@ -2483,7 +2525,7 @@
 			<div bind:this={propertyDialog} class="focus-region absolute inset-x-2 bottom-2 z-30 flex max-h-[min(28rem,calc(100%-1rem))] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
 				<div class="flex shrink-0 justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
 				<div class="flex min-h-0 flex-1 flex-col">
-					<PropertiesPanel node={selectedNode} definition={selectedDefinition} {credentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+					<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={canCreateCredentials && !locked ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
 				</div>
 				{@render lastRunSection(true)}
 				{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
@@ -2597,5 +2639,9 @@
 
 	{#if pasteReport}
 		<PasteReportSheet bind:open={pasteReportOpen} workflowName={draft.name} issues={pasteReport.issues} />
+	{/if}
+
+	{#if canCreateCredentials}
+		<CredentialEditor bind:this={credentialEditor} types={credentialTypes.data ?? []} onSaved={credentialSaved} />
 	{/if}
 </section>
