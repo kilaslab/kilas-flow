@@ -91,7 +91,8 @@ type Handler struct {
 	// answered. Nil keeps no log.
 	endpointRequests EndpointRequestRecorder
 	// binaries is where a Respond to Webhook node's file response is read
-	// from. Nil answers such a response with a 503 naming the setting.
+	// from. Nil answers such a response with a generic 503 and logs the
+	// setting that is missing.
 	binaries binary.Store
 }
 
@@ -1656,6 +1657,11 @@ type nodeResponse struct {
 	// reads its contents; withFile binds it to the run that wrote them.
 	file *workflow.BinaryRef
 	open func(id string) (io.ReadCloser, workflow.BinaryRef, error)
+	// logger and executionID let a file answer report, server-side only,
+	// what the caller is not told: a missing store, a failed read, or a
+	// stream cut off after the headers went out.
+	logger      *slog.Logger
+	executionID string
 }
 
 // withFile binds a file response to the execution whose store holds it.
@@ -1664,7 +1670,11 @@ type nodeResponse struct {
 // response names, so a response can only ever read a file of the run it
 // answers for.
 func (handler *Handler) withFile(response nodeResponse, tenantID, executionID string) nodeResponse {
-	if response.file == nil || handler.binaries == nil {
+	if response.file == nil {
+		return response
+	}
+	response.logger, response.executionID = handler.logger, executionID
+	if handler.binaries == nil {
 		return response
 	}
 	store, scope := handler.binaries, binary.Scope{TenantID: tenantID, ExecutionID: executionID}
@@ -1738,14 +1748,36 @@ func writeResponse(w http.ResponseWriter, response nodeResponse) {
 // when it ran; what is left to fail here is a process without the store, or a
 // store that lost the file since. The Content-Length is the store's, whatever
 // the author set, because the body is exactly the stored bytes.
+//
+// The caller is an outsider, so nothing it is told names a setting, a path or
+// a store error: those go to the server log with the execution id, and never
+// the file's contents.
 func writeFileResponse(w http.ResponseWriter, response nodeResponse) {
-	if response.open == nil {
-		problem(w, http.StatusServiceUnavailable, "The workflow answered with a file, but "+binary.ErrNotConfigured.Error()+".")
+	logger := response.logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	var (
+		contents io.ReadCloser
+		stored   workflow.BinaryRef
+		err      = binary.ErrNotConfigured
+	)
+	if response.open != nil {
+		contents, stored, err = response.open(response.file.ID)
+	}
+	if errors.Is(err, binary.ErrNotConfigured) {
+		// This process has no binary storage: in a split deployment the API
+		// process needs the same shared root as the workers, and the operator
+		// is the one who can fix that.
+		logger.Error("a webhook answer with a file could not be sent: this process has no binary storage",
+			"execution", response.executionID, "error", err)
+		problem(w, http.StatusServiceUnavailable, fileUnavailableDetail)
 		return
 	}
-	contents, stored, err := response.open(response.file.ID)
 	if err != nil {
 		// Generic on purpose, like every other failure this caller sees.
+		logger.Error("a webhook answer with a file could not be read from binary storage",
+			"execution", response.executionID, "error", err)
 		problem(w, http.StatusInternalServerError, "The file the workflow answered with could not be read.")
 		return
 	}
@@ -1758,8 +1790,17 @@ func writeFileResponse(w http.ResponseWriter, response nodeResponse) {
 	}
 	w.Header().Set("Content-Length", strconv.FormatInt(stored.Size, 10))
 	w.WriteHeader(response.statusCode)
-	_, _ = io.Copy(w, contents)
+	if written, err := io.Copy(w, contents); err != nil {
+		// The status and headers are gone, so the caller sees a short body;
+		// the log is the only place the cut is recorded.
+		logger.Warn("a webhook answer with a file was cut off while streaming",
+			"execution", response.executionID, "written_bytes", written, "size_bytes", stored.Size, "error", err)
+	}
 }
+
+// fileUnavailableDetail answers a caller whose file response this process
+// cannot read. It names no setting: the log does that for the operator.
+const fileUnavailableDetail = "The workflow answered with a file, but this server cannot send it right now."
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")

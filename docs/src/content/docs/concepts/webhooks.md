@@ -172,9 +172,14 @@ with nothing reporting it.
 picks `application/json` when the body parses as JSON and
 `text/html; charset=utf-8` otherwise. A node set to respond with a **binary
 file** publishes the file's reference rather than a body, and the handler
-streams the stored bytes with their exact `Content-Length`; this needs binary
-storage on the process that holds the caller as well as on the worker, and a
-process without it answers `503`. Two headers are not the node's to set:
+streams the stored bytes with their exact `Content-Length`. The file is sent
+as `Content-Disposition: attachment` (with its name when it has one) unless the
+node sets that header itself. This needs binary storage on the process that
+holds the caller as well as on the worker, and in a split API and worker
+deployment `binary.root` must be storage both kinds of process share (a shared
+volume), not a directory local to each. A process without binary storage
+answers a generic `503`, and a file it cannot read a generic `500`; the reason,
+with the execution id, goes to the server log. Two headers are not the node's to set:
 `Content-Security-Policy` and `X-Content-Type-Options` are replaced by the
 [sandbox](#responses-render-sandboxed) whatever the node wrote. The answer travels as an event the node
 publishes, so the caller is answered at that moment and **the rest of the

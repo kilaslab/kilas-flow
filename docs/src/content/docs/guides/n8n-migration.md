@@ -105,9 +105,11 @@ the item's only file, or the one under `data` when it carries several, and
 fails the run rather than guess when none of them is `data`; `set` sends the
 binary property named by `inputFieldName` (default `data`). The file's type and
 name become `Content-Type` and `Content-Disposition: attachment` unless the
-node's own headers set them. The bytes are streamed from the binary store, so
-binary storage (`binary.root`) has to be configured; without it the run fails
-with an error naming the setting. A file the run did not store itself, such as
+node's own headers set them; a file without a name is still sent as an
+attachment. The bytes are streamed from the binary store, so binary storage
+(`binary.root`) has to be configured, on storage shared by the API and worker
+processes when they run apart; without it the run fails with an error naming
+the setting. A file the run did not store itself, such as
 one from pinned data, fails the run too.
 
 ### Forms

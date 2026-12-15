@@ -198,8 +198,8 @@ func TestRespondWithABinaryFileChoosesWhichFile(t *testing.T) {
 				if headers["Content-Type"] != "application/octet-stream" {
 					t.Errorf("Content-Type = %#v, want application/octet-stream", headers["Content-Type"])
 				}
-				if _, present := headers["Content-Disposition"]; present {
-					t.Errorf("Content-Disposition = %#v, want none without a name", headers["Content-Disposition"])
+				if headers["Content-Disposition"] != "attachment" {
+					t.Errorf("Content-Disposition = %#v, want a bare attachment without a name", headers["Content-Disposition"])
 				}
 			}
 		})

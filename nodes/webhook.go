@@ -1030,12 +1030,19 @@ func fileHeaders(headers map[string]any, reference workflow.BinaryRef) {
 		}
 		headers["Content-Type"] = contentType
 	}
-	if !hasHeader(headers, "Content-Disposition") && strings.TrimSpace(reference.FileName) != "" {
+	if !hasHeader(headers, "Content-Disposition") {
+		// Always an attachment: the sandbox stops a browser rendering the
+		// file inline anyway, and a download is what the caller gets either
+		// way. The name rides along only when the file has one;
 		// FormatMediaType encodes a name outside ASCII as RFC 2231 asks and
-		// answers empty for one it cannot carry, which leaves the header off.
-		if disposition := mime.FormatMediaType("attachment", map[string]string{"filename": reference.FileName}); disposition != "" {
-			headers["Content-Disposition"] = disposition
+		// answers empty for one it cannot carry, which leaves the name off.
+		disposition := "attachment"
+		if name := strings.TrimSpace(reference.FileName); name != "" {
+			if named := mime.FormatMediaType("attachment", map[string]string{"filename": reference.FileName}); named != "" {
+				disposition = named
+			}
 		}
+		headers["Content-Disposition"] = disposition
 	}
 }
 

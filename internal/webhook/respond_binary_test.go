@@ -164,8 +164,8 @@ func TestWebhookAnswersWithAFileFromTheDurableResponse(t *testing.T) {
 }
 
 // A boundary without the store cannot read the file the worker stored, and
-// says so with a 503 rather than an empty 200 the caller would take for the
-// file.
+// says so with a generic 503 rather than an empty 200 the caller would take
+// for the file.
 func TestWebhookWithoutBinaryStorageRefusesAFileResponse(t *testing.T) {
 	h, _ := harnessWithFiles(t)
 	active := h.activate(t, fileResponder(t, "file-nostore", upstreamFile(t, filePayload()), map[string]any{
@@ -180,8 +180,12 @@ func TestWebhookWithoutBinaryStorageRefusesAFileResponse(t *testing.T) {
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503 (body: %s)", recorder.Code, recorder.Body)
 	}
-	if !strings.Contains(recorder.Body.String(), "binary storage is not configured") {
-		t.Errorf("body = %s, want the missing setting named", recorder.Body)
+	// The caller is an outsider: the setting is the operator's business and
+	// goes to the log, never into the answer.
+	for _, leak := range []string{"binary.root", "KILASFLOW_BINARY_ROOT", "binary storage"} {
+		if strings.Contains(recorder.Body.String(), leak) {
+			t.Errorf("body = %s, want a generic answer without %q", recorder.Body, leak)
+		}
 	}
 	if got := recorder.Header().Get("X-Kilas"); got != "" {
 		t.Errorf("X-Kilas = %q, want none of the node's headers on the problem document", got)
