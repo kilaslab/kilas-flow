@@ -20,6 +20,7 @@ import ClipboardList from '@lucide/svelte/icons/clipboard-list';
 import Clock from '@lucide/svelte/icons/clock';
 import Cloud from '@lucide/svelte/icons/cloud';
 import CloudCog from '@lucide/svelte/icons/cloud-cog';
+import CloudSun from '@lucide/svelte/icons/cloud-sun';
 import Code from '@lucide/svelte/icons/code';
 import CodeXml from '@lucide/svelte/icons/code-xml';
 import Coins from '@lucide/svelte/icons/coins';
@@ -229,6 +230,7 @@ const GLYPHS: Record<string, Component> = {
 	clock: Clock,
 	cloud: Cloud,
 	'cloud-cog': CloudCog,
+	'cloud-sun': CloudSun,
 	code: Code,
 	coins: Coins,
 	'code-xml': CodeXml,

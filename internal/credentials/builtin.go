@@ -501,6 +501,26 @@ func RegisterAll(registry *Registry) error {
 			DefaultDomains: []string{"serpapi.com"},
 		},
 		{
+			// n8n's ID and field key, so an imported OpenWeatherMap node asks
+			// for a credential of the name it was authored against.
+			ID: "openWeatherMapApi", DisplayName: "OpenWeatherMap",
+			Description: "An OpenWeatherMap API key, for the OpenWeatherMap node's current weather and forecast calls.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "accessToken", Label: "API key", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The key listed under API keys in your openweathermap.org account. A new key can take a while to start working.",
+				},
+			},
+			Secrets: []string{"accessToken"},
+			// OpenWeatherMap reads its key from the appid query parameter only.
+			Authenticate: &Authentication{Placement: PlacementQuery, Name: "appid", Value: "{{ accessToken }}"},
+			// One current-weather read at fixed coordinates: it needs no
+			// geocoding, and the API answers 401 to a key it does not know.
+			Test:           &TestRequest{URL: "https://api.openweathermap.org/data/2.5/weather?lat=0&lon=0"},
+			DefaultDomains: []string{"api.openweathermap.org"},
+		},
+		{
 			ID: "smtp", DisplayName: "SMTP",
 			Description: "Sends email through an SMTP server. The field keys are n8n's own, so an imported workflow's credential shape survives the mapping.",
 			Properties: []property.PropertyDefinition{

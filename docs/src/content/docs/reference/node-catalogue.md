@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **118 distinct node types** across **125 type-and-version pairs**: 114 types (119 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **115 distinct node types** across **122 type-and-version pairs**: 111 types (116 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -43,10 +43,6 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.emailReadImap`](#kilasflowemailreadimap) | Email Trigger (IMAP) | 1 | Triggers | builtin | — |
 | [`kilasflow.emailSend`](#kilasflowemailsend) | Send Email | 1 | Communication | builtin | — |
 | [`kilasflow.embeddings`](#kilasflowembeddings) | Embeddings | 1 | AI | builtin | — |
-| [`kilasflow.embeddingsAzureOpenAi`](#kilasflowembeddingsazureopenai) | Embeddings Azure OpenAI | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi` |
-| [`kilasflow.embeddingsCohere`](#kilasflowembeddingscohere) | Embeddings Cohere | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsCohere` |
-| [`kilasflow.embeddingsHuggingFaceInference`](#kilasflowembeddingshuggingfaceinference) | Embeddings Hugging Face Inference | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference` |
-| [`kilasflow.embeddingsMistralCloud`](#kilasflowembeddingsmistralcloud) | Embeddings Mistral Cloud | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsMistralCloud` |
 | [`kilasflow.errorTrigger`](#kilasflowerrortrigger) | Error Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.executeWorkflow`](#kilasflowexecuteworkflow) | Execute Sub-workflow | 1 | Flow | builtin | — |
 | [`kilasflow.executeWorkflowTrigger`](#kilasflowexecuteworkflowtrigger) | When Executed by Another Workflow | 1 | Triggers | builtin | — |
@@ -92,6 +88,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.mysql`](#kilasflowmysql) | MySQL | 1, 2 | Database | builtin | `n8n-nodes-base.mySql` |
 | [`kilasflow.noOp`](#kilasflownoop) | No Operation | 1 | Flow | builtin | — |
 | [`kilasflow.openAi`](#kilasflowopenai) | OpenAI | 1 | AI | builtin | — |
+| [`kilasflow.openWeatherMap`](#kilasflowopenweathermap) | OpenWeatherMap | 1 | Core | builtin | `n8n-nodes-base.openWeatherMap` |
 | [`kilasflow.outputParser`](#kilasflowoutputparser) | Structured Output Parser | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.outputParserStructured` |
 | [`kilasflow.postgres`](#kilasflowpostgres) | PostgreSQL | 1, 2 | Database | builtin | `n8n-nodes-base.postgres` |
 | [`kilasflow.postgresTool`](#kilasflowpostgrestool) | PostgreSQL Tool | 2 | AI | builtin | — |
@@ -207,7 +204,7 @@ Parameters:
 | `path` | string | yes | `/` | The path after the version. Name a variable segment with a colon, as in /users/:id; the workflow reads it as {{ $json.params.id }}. |
 | `summary` | string | no | — | One line describing the endpoint, shown in the endpoint list and the API docs. |
 | `authentication` | options | yes | `none` | API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as {{ $json.apiKey.name }}. HMAC signature checks a signature the caller computes over the request body with a shared secret, for machine-to-machine calls such as webhooks from another service. Basic, header, JWT and HMAC need a credential of the matching type attached before the workflow can be activated. Options: `none`, `apiKey`, `basicAuth`, `headerAuth`, `jwtAuth`, `hmacAuth`. |
-| `responseMode` | options | yes | `responseNode` |  Options: `responseNode`, `lastNode`, `immediate`. |
+| `responseMode` | options | yes | `responseNode` | Streaming answers with a text/event-stream: each piece of text an AI node generates arrives as a delta event, and the run's result arrives last as a done event. Options: `responseNode`, `lastNode`, `immediate`, `streaming`. |
 | `responseData` | options | no | `firstEntryJson` |  Options: `firstEntryJson`, `allEntries`, `noData`. |
 | `options` | collection | no | — |  |
 | `options.responseCode` | number | no | — | The status the caller is answered with when the workflow does not choose one. |
@@ -217,6 +214,7 @@ Parameters:
 | `options.bodySchema` | json | no | — | A JSON Schema the request body must match, for POST, PUT, PATCH and DELETE. A request that does not match is answered 400, listing each failing field, before any run starts. |
 | `options.querySchema` | json | no | — | A JSON Schema of type object for the query string. Values are converted to the declared types, so `?limit=10` reaches the workflow as the number 10. |
 | `options.paramsSchema` | json | no | — | A JSON Schema of type object for the path parameters, such as `{"type":"object","properties":{"id":{"type":"integer"}}}` for `/users/:id`. Values are converted like the query's. |
+| `options.streamNodes` | string | no | — | Comma-separated names of the AI nodes whose text the caller sees as it is generated. Empty streams every AI node in the run; name the one that writes the answer when another, such as a classifier, should stay private. |
 | `options.rateLimit` | number | no | — | How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. Further requests get 429 with Retry-After. Empty or 0 is no limit of its own. |
 
 ## kilasflow.calculator
@@ -848,101 +846,6 @@ Parameters:
 | `model` | string | yes | `text-embedding-3-small` | The embeddings model to call, for example text-embedding-3-small. |
 | `baseUrl` | string | no | `https://api.openai.com/v1` | Any OpenAI-compatible /embeddings endpoint: http://localhost:11434/v1 for a local Ollama (no credential needed), https://generativelanguage.googleapis.com/v1beta/openai for Gemini. |
 | `timeout` | number | no | `60000` | How long one embeddings call may take before it fails. |
-
-## kilasflow.embeddingsAzureOpenAi
-
-Turns text into vectors with an embeddings model deployed in Azure OpenAI. Attach it to a Vector Store.
-
-| | |
-| --- | --- |
-| Display name | Embeddings Azure OpenAI |
-| Category | AI (transform) |
-| Versions | `1` |
-| Inputs | — |
-| Outputs | `embedding` (ai_embedding) |
-| Credentials | `azureOpenAiApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi` |
-
-Parameters:
-
-| Parameter | Kind | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `notice` | notice | no | — | An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input. |
-| `model` | string | yes | — | The name of the embeddings deployment in your Azure OpenAI resource, such as text-embedding-3-small. |
-| `options` | collection | no | — | An option you do not add keeps n8n's default. |
-| `options.batchSize` | number | no | `512` | How many texts one request carries, at most 2048. |
-| `options.stripNewLines` | boolean | no | `true` | Replace every line break with a space before the text is embedded, as n8n does. |
-| `options.timeout` | number | no | `-1` | How long one request may take, in seconds. -1 leaves it at 60 seconds; more than this deployment's model ceiling is refused. |
-| `options.dimensions` | number | no | `1536` | How long each vector is: 256, 512, 1024, 1536 or 3072. Only text-embedding-3 and later models take it; leave it out for older ones. |
-
-## kilasflow.embeddingsCohere
-
-Turns text into vectors with a Cohere embed model. Attach it to a Vector Store.
-
-| | |
-| --- | --- |
-| Display name | Embeddings Cohere |
-| Category | AI (transform) |
-| Versions | `1` |
-| Inputs | — |
-| Outputs | `embedding` (ai_embedding) |
-| Credentials | `cohereApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsCohere` |
-
-Parameters:
-
-| Parameter | Kind | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `notice` | notice | no | — | An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input. |
-| `modelName` | options | no | `embed-english-v3.0` | The Cohere embed model. Vectors from one model do not match another's, so keep the model a collection was filled with. Options: `embed-english-light-v3.0`, `embed-english-v3.0`, `embed-multilingual-light-v3.0`, `embed-multilingual-v3.0`. |
-
-## kilasflow.embeddingsHuggingFaceInference
-
-Turns text into vectors with a feature-extraction model on Hugging Face Inference, or on an Inference Endpoint of your own. Attach it to a Vector Store.
-
-| | |
-| --- | --- |
-| Display name | Embeddings Hugging Face Inference |
-| Category | AI (transform) |
-| Versions | `1` |
-| Inputs | — |
-| Outputs | `embedding` (ai_embedding) |
-| Credentials | `huggingFaceApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference` |
-
-Parameters:
-
-| Parameter | Kind | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `notice` | notice | no | — | An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input. |
-| `modelName` | string | no | `sentence-transformers/distilbert-base-nli-mean-tokens` | A sentence-embedding model on the Hub, such as sentence-transformers/all-MiniLM-L6-v2. |
-| `options` | collection | no | — | An option you do not add keeps n8n's default. |
-| `options.endpointUrl` | string | no | — | The URL of a dedicated Inference Endpoint to call instead of Hugging Face's shared inference. Its host must be in the credential's Allowed domains, which hold only Hugging Face's own inference hosts until the owner adds it. |
-| `options.provider` | options | no | `auto` | Who runs the model. Only Hugging Face's own inference (hf-inference) serves feature extraction here; auto means it. Options: `auto`, `hf-inference`. |
-
-## kilasflow.embeddingsMistralCloud
-
-Turns text into vectors with Mistral AI's embeddings model. Attach it to a Vector Store.
-
-| | |
-| --- | --- |
-| Display name | Embeddings Mistral Cloud |
-| Category | AI (transform) |
-| Versions | `1` |
-| Inputs | — |
-| Outputs | `embedding` (ai_embedding) |
-| Credentials | `mistralCloudApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsMistralCloud` |
-
-Parameters:
-
-| Parameter | Kind | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `notice` | notice | no | — | An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input. |
-| `model` | string | no | `mistral-embed` | The Mistral embeddings model, such as mistral-embed. |
-| `options` | collection | no | — | An option you do not add keeps n8n's default. |
-| `options.batchSize` | number | no | `512` | How many texts one request carries, at most 512. |
-| `options.stripNewLines` | boolean | no | `true` | Replace every line break with a space before the text is embedded, as n8n does. |
 
 ## kilasflow.errorTrigger
 
@@ -2271,6 +2174,34 @@ Parameters:
 | `options.temperature` | number | no | `0.7` |  |
 | `options.timeout` | number | no | `60000` | How long one request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
 | `options.topP` | number | no | `1` |  |
+
+## kilasflow.openWeatherMap
+
+Reads the current weather or the five-day forecast for a place from OpenWeatherMap.
+
+| | |
+| --- | --- |
+| Display name | OpenWeatherMap |
+| Category | Core (input) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `openWeatherMapApi` (required) |
+| n8n equivalent | `n8n-nodes-base.openWeatherMap` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `operation` | options | no | `currentWeather` | Current Weather is one reading now; 5 Day Forecast is a list of readings three hours apart. Options: `currentWeather`, `5DayForecast`. |
+| `format` | options | no | `metric` | The units temperatures and wind speeds come back in. Options: `imperial`, `metric`, `standard`. |
+| `locationSelection` | options | no | `cityName` | How the place is named. Options: `cityName`, `cityId`, `coordinates`, `zipCode`. |
+| `cityName` | string | yes | — | A city name, optionally followed by a comma and a two-letter country code, such as berlin,de. |
+| `cityId` | number | yes | `160001123` | OpenWeatherMap's numeric ID for the city, from the city list it publishes. |
+| `latitude` | string | yes | — | Decimal degrees, from -90 to 90, such as 52.52. |
+| `longitude` | string | yes | — | Decimal degrees, from -180 to 180, such as 13.39. |
+| `zipCode` | string | yes | — | A postal code, followed by a comma and a two-letter country code, such as 10115,de; without one the API assumes the United States. |
+| `language` | string | no | — | A language code for the weather descriptions, such as en, de or id. Empty leaves the API's own, English. |
 
 ## kilasflow.outputParser
 
