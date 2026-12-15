@@ -1817,7 +1817,8 @@ func withDefaultExportSeverity(issues []ExportIssue) []ExportIssue {
 // importPinData, and a manual run feeds a pinned node's items as its output
 // instead of executing the node.
 // importSettings carries the workflow settings this product understands: the
-// timezone, the workflow's own run budget, and the error workflow.
+// timezone, the workflow's own run budget, the error workflow, and the four
+// settings that decide which runs are kept.
 //
 // The timezone matters because a scheduled workflow whose zone was dropped runs
 // at the wrong hour every day, and nothing anywhere says why; it was reported
@@ -1891,6 +1892,32 @@ func importSettings(source map[string]any) (map[string]any, []ImportIssue) {
 				"was imported into this workspace as well, the reference resolves to nothing",
 		})
 	}
+
+	// Which runs are kept (FEAT-5xp08w): the engine honours all four, so each
+	// is carried in the form n8n writes it. "DEFAULT" — what n8n's dialog
+	// writes for a field left alone — and an absent key both mean the instance
+	// default, and are left out so the document says nothing it did not mean.
+	// A value n8n would not have written is named and dropped rather than
+	// carried, because the compiler refuses it and the workflow could not then
+	// be activated.
+	for _, key := range workflow.ExecutionSavingKeys {
+		value, present := source[key]
+		if !present {
+			continue
+		}
+		canonical, set, valid := workflow.CanonicalSaveSetting(key, value)
+		switch {
+		case !valid:
+			encoded, _ := json.Marshal(value)
+			issues = append(issues, ImportIssue{
+				Severity: SeverityLossy, Field: "settings." + key,
+				Reason: fmt.Sprintf("the value %s is not one n8n writes for %s, so it was not carried and "+
+					"the instance default applies (every run is kept)", preview(encoded), key),
+			})
+		case set:
+			settings[key] = canonical
+		}
+	}
 	return settings, issues
 }
 
@@ -1898,7 +1925,9 @@ func importSettings(source map[string]any) (map[string]any, []ImportIssue) {
 func hasUncarriedSettings(source map[string]any) bool {
 	for key := range source {
 		switch key {
-		case "timezone", "executionTimeout", "errorWorkflow", "executionOrder":
+		case "timezone", "executionTimeout", "errorWorkflow", "executionOrder",
+			workflow.SaveDataSuccessSetting, workflow.SaveDataErrorSetting,
+			workflow.SaveManualSetting, workflow.SaveProgressSetting:
 		default:
 			return true
 		}
@@ -1914,8 +1943,9 @@ func documentIssues(source Document) []ImportIssue {
 		reason  string
 	}{
 		{"settings", hasUncarriedSettings(source.Settings),
-			"n8n workflow settings beyond the timezone, the execution timeout, the error workflow and the execution order — " +
-				"the save-data flags and the rest — have no KilasFlow equivalent yet and were not carried"},
+			"n8n workflow settings beyond the timezone, the execution timeout, the error workflow, the execution order " +
+				"and the four execution-saving settings — the caller policy and the rest — have no KilasFlow equivalent " +
+				"yet and were not carried"},
 		{"meta", len(source.Meta) > 0,
 			"n8n instance metadata describes where the workflow came from and has no meaning here; it was not carried"},
 		{"staticData", len(source.StaticData) > 0,
@@ -3253,6 +3283,16 @@ func exportSettings(settings map[string]any) map[string]any {
 	// caveat the import reports in the other direction.
 	if target, _ := settings["errorWorkflow"].(string); strings.TrimSpace(target) != "" {
 		exported["errorWorkflow"] = strings.TrimSpace(target)
+	}
+	// The execution-saving settings are n8n's own and mean the same there, so
+	// a workflow that keeps none of its webhook runs here keeps none of them
+	// after the round trip. A setting left on the default is left out, which
+	// n8n reads as its instance default, exactly as it reads its own
+	// "DEFAULT".
+	for _, key := range workflow.ExecutionSavingKeys {
+		if canonical, set, valid := workflow.CanonicalSaveSetting(key, settings[key]); set && valid {
+			exported[key] = canonical
+		}
 	}
 	return exported
 }

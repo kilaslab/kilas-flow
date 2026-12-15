@@ -23,6 +23,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Per-workflow execution saving: the engine honours n8n's
+  `saveDataErrorExecution`, `saveDataSuccessExecution` (`"all"` or `"none"`),
+  `saveManualExecutions` and `saveExecutionProgress` in a workflow's
+  `settings`, with n8n's rules (a manual run follows `saveManualExecutions`
+  alone). A run that is not kept runs and is stored as usual, so the live
+  view, webhook answers, sub-workflow callers, the error workflow, retries,
+  notifications and usage metering all still see it; five minutes after it
+  ends a sweep deletes the whole row through the retention path. Usage still
+  counts it. Waiting runs are never deleted, and wait checkpoints are written
+  even with progress off. The compiler refuses malformed values, the n8n
+  importer and exporter carry all four, and the editor's Workflow settings
+  dialog offers them. Absent settings keep every run, as before.
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
@@ -182,6 +194,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   credential is attached to the step at once; the editor no longer sends you
   to the Credentials page and away from unsaved work. The form itself is now
   one component shared with the Credentials page.
+- The node view's empty Input and Output panes carry an Execute step
+  button, so a step can be run from the place that says it has no data yet.
 - A step that can sign in more than one way (HTTP Request: basic, header,
   bearer, query or custom auth) asks for the way first, under
   Authentication, and then shows the saved credentials of that way only,

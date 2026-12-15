@@ -72,3 +72,36 @@ test('a double click opens the node view with Input, Parameters and Output from 
 	// Closed, the side rail is back for the selected node.
 	await expect(page.getByRole('region', { name: 'Last run of Shape' })).toBeVisible();
 });
+
+test('an empty pane runs the step from where it says nothing has come yet', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, DOCUMENT);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(node(page, 'shape')).toBeVisible();
+
+	await node(page, 'shape').dblclick();
+	const view = page.getByTestId('node-view');
+	await expect(view).toBeVisible();
+	// Both empty panes offer the run, and either one starts it.
+	await expect(view.getByTestId('node-view-run-step-empty')).toBeEnabled();
+	await view.getByTestId('node-view-run-step-input').click();
+
+	// The run up to this step fills both sides in place, and the buttons go
+	// with the emptiness they answered.
+	await expect(view.locator('[data-node-view-column="in"]').getByTestId('run-pane-count')).toHaveText('3 items');
+	await expect(view.locator('[data-node-view-column="out"]').getByTestId('run-pane-count')).toHaveText('3 items');
+	await expect(view.getByTestId('node-view-run-step-empty')).toHaveCount(0);
+	await expect(view.getByTestId('node-view-run-step-input')).toHaveCount(0);
+});
+
+test('a trigger has no input pane, so only its output offers the run', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, DOCUMENT);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(node(page, 'manual')).toBeVisible();
+
+	await node(page, 'manual').dblclick();
+	const view = page.getByTestId('node-view');
+	await expect(view).toBeVisible();
+	await expect(view.locator('[data-node-view-column="in"]')).toHaveCount(0);
+	await expect(view.getByTestId('node-view-run-step-input')).toHaveCount(0);
+	await expect(view.getByTestId('node-view-run-step-empty')).toBeVisible();
+});
