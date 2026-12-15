@@ -128,3 +128,141 @@ func TestNonObjectNodeDecodesEmpty(t *testing.T) {
 		t.Fatalf("nodes = %+v", current.Nodes)
 	}
 }
+
+// credentialed builds a fixture whose one step is a Telegram node that
+// referenced the given n8n credential types, plus any extra steps after it.
+func credentialed(t *testing.T, template int, credentialTypes []string, after ...string) fixture {
+	t.Helper()
+	references := map[string]any{}
+	for _, credentialType := range credentialTypes {
+		references[credentialType] = map[string]any{"id": "1", "name": "author's account"}
+	}
+	nodes := []map[string]any{
+		{"id": "trigger", "name": "Start", "type": "n8n-nodes-base.manualTrigger", "typeVersion": 1, "position": []float64{0, 0}, "parameters": map[string]any{}},
+		{"id": "send", "name": "Send", "type": "n8n-nodes-base.telegram", "typeVersion": 1.2, "position": []float64{200, 0},
+			"parameters": map[string]any{"chatId": "1", "text": "hi"}, "credentials": references},
+	}
+	connections := map[string]any{"Start": map[string]any{"main": [][]map[string]any{{{"node": "Send", "type": "main", "index": 0}}}}}
+	previous := "Send"
+	for index, nodeType := range after {
+		name := "After " + string(rune('A'+index))
+		nodes = append(nodes, map[string]any{"id": name, "name": name, "type": nodeType, "typeVersion": 1, "position": []float64{float64(400 + 200*index), 0}, "parameters": map[string]any{}})
+		connections[previous] = map[string]any{"main": [][]map[string]any{{{"node": name, "type": "main", "index": 0}}}}
+		previous = name
+	}
+	payload, err := json.Marshal(map[string]any{"template": template, "nodes": nodes, "connections": connections})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var current fixture
+	if err := json.Unmarshal(payload, &current); err != nil {
+		t.Fatal(err)
+	}
+	current.Template = template
+	current.payload = payload
+	return current
+}
+
+func TestCredentialToAttachIsReadyNotAGap(t *testing.T) {
+	measured := measure([]fixture{
+		credentialed(t, 1, []string{"telegramApi"}),
+		authored(t, 2, "n8n-nodes-base.noOp"),
+	}, shippedCatalog(t))
+
+	if measured.Ready != 2 || measured.Clean != 1 {
+		t.Fatalf("ready %d clean %d, want 2 1", measured.Ready, measured.Clean)
+	}
+	credential := measured.Templates[0]
+	if !credential.Ready || credential.Clean || len(credential.Blockers) != 0 {
+		t.Fatalf("credentialed template = %+v, want ready, not clean, no blockers", credential)
+	}
+	if len(credential.Attach) != 1 || credential.Attach[0] != "telegramApi" {
+		t.Fatalf("attach = %v, want [telegramApi]", credential.Attach)
+	}
+	if len(measured.Blockers) != 0 || len(measured.Greedy) != 0 {
+		t.Fatalf("an attachable credential is not a gap: blockers %+v greedy %+v", measured.Blockers, measured.Greedy)
+	}
+	if noCredential := measured.Templates[1]; !noCredential.Ready || !noCredential.Clean || len(noCredential.Attach) != 0 {
+		t.Fatalf("credential-free template = %+v", noCredential)
+	}
+}
+
+func TestCredentialTheNodeCannotTakeIsAGap(t *testing.T) {
+	measured := measure([]fixture{
+		// openAiApi exists here, but the Telegram node does not take it.
+		credentialed(t, 1, []string{"openAiApi"}),
+		// No credential type of this name exists here at all.
+		credentialed(t, 2, []string{"exampleNoSuchApi"}),
+		// One attachable and one not: the template is still blocked, and
+		// only the one it cannot take is named.
+		credentialed(t, 3, []string{"exampleNoSuchApi", "telegramApi"}),
+	}, shippedCatalog(t))
+
+	if measured.Ready != 0 {
+		t.Fatalf("ready = %d, want 0: %+v", measured.Ready, measured.Templates)
+	}
+	if len(measured.Blockers) != 1 || measured.Blockers[0].Type != "n8n-nodes-base.telegram" {
+		t.Fatalf("blockers = %+v", measured.Blockers)
+	}
+	reasons := measured.Blockers[0].Reasons
+	if reasons["credential openAiApi"] != 1 || reasons["credential exampleNoSuchApi"] != 2 || len(reasons) != 2 {
+		t.Fatalf("reasons = %v", reasons)
+	}
+	for _, score := range measured.Templates {
+		if len(score.Attach) != 0 {
+			t.Fatalf("a blocked template lists nothing to attach: %+v", score)
+		}
+	}
+}
+
+func TestReasonsNameTheGapAndGreedyCountsReady(t *testing.T) {
+	measured := measure([]fixture{
+		// Ready only once the unknown node is covered: the credential on
+		// the Telegram node does not hold it back.
+		credentialed(t, 1, []string{"telegramApi"}, "example.unknownA"),
+		authored(t, 2, "example.unknownA"),
+	}, shippedCatalog(t))
+
+	if measured.Ready != 0 || len(measured.Blockers) != 1 {
+		t.Fatalf("ready %d blockers %+v", measured.Ready, measured.Blockers)
+	}
+	if got := measured.Blockers[0].Reasons; got["node type"] != 2 || len(got) != 1 {
+		t.Fatalf("reasons = %v, want node type 2", got)
+	}
+	want := greedyStep{Type: "example.unknownA", Unlocks: 2, Ready: 2}
+	if len(measured.Greedy) != 1 || measured.Greedy[0] != want {
+		t.Fatalf("greedy = %+v, want [%+v]", measured.Greedy, want)
+	}
+}
+
+func TestRegressionsHoldReadyAndClean(t *testing.T) {
+	committed := coverage{Templates: []templateScore{
+		{Template: 1, Imported: true, Ready: true, Clean: true},
+		{Template: 2, Imported: true, Ready: true, Attach: []string{"telegramApi"}},
+		{Template: 3, Imported: true, Ready: true},
+		{Template: 4, Imported: true, Blockers: []string{"example.unknownA"}},
+		{Template: 5, Imported: true, Ready: true, Clean: true},
+	}}
+	measured := coverage{Templates: []templateScore{
+		// Clean before, now asks for a credential: a regression.
+		{Template: 1, Imported: true, Ready: true, Attach: []string{"openAiApi"}},
+		// Ready before and after: fine.
+		{Template: 2, Imported: true, Ready: true, Attach: []string{"telegramApi"}},
+		// Ready before, refused now: a regression that says why.
+		{Template: 3, Refusal: "not JSON"},
+		// Blocked before, ready now: a gain.
+		{Template: 4, Imported: true, Ready: true},
+		// Template 5 drifted upstream and was not measured: neither.
+		// Template 6 is new to the ranking and ready: a gain.
+		{Template: 6, Imported: true, Ready: true, Clean: true},
+	}}
+	regressed, gained := regressions(committed, measured)
+	if len(regressed) != 2 ||
+		regressed[0] != "template 1 needed no credential and now asks for openAiApi" ||
+		regressed[1] != "template 3 is now blocked by an import refusal: not JSON" {
+		t.Fatalf("regressed = %q", regressed)
+	}
+	if len(gained) != 2 || gained[0] != "4" || gained[1] != "6" {
+		t.Fatalf("gained = %q", gained)
+	}
+}
