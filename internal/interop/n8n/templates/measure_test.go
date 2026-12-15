@@ -93,3 +93,38 @@ func TestManifestParses(t *testing.T) {
 		seen[pin.Template] = true
 	}
 }
+
+// A template n8n.io serves in a shape the importer refuses must be scored as
+// refused, with the importer's reason, and must not stop the measurement of
+// the others. Template 6976 carried a node whose credentials were a string.
+func TestMalformedTemplateIsScoredNotFatal(t *testing.T) {
+	malformed := []byte(`{"template": 7, "nodes": [
+		{"name": "Start", "type": "n8n-nodes-base.manualTrigger", "typeVersion": "1", "parameters": {}, "position": [0, 0]},
+		{"name": "Fetch", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "credentials": "oops", "parameters": {"url": "https://example.com"}, "position": [200, 0]}
+	], "connections": {}}`)
+	var current fixture
+	_ = json.Unmarshal(malformed, &current)
+	current.payload = malformed
+	if len(current.Nodes) != 2 || current.Nodes[0].TypeVersion != "1" || current.Nodes[1].TypeVersion != "4.2" {
+		t.Fatalf("loose decode = %+v", current.Nodes)
+	}
+
+	measured := measure([]fixture{authored(t, 1, "n8n-nodes-base.noOp"), current}, shippedCatalog(t))
+	if measured.Total != 2 || measured.Imported != 1 || measured.Clean != 1 {
+		t.Fatalf("tiers = total %d imported %d clean %d, want 2 1 1", measured.Total, measured.Imported, measured.Clean)
+	}
+	refused := measured.Templates[1]
+	if refused.Imported || refused.Clean || refused.Refusal == "" {
+		t.Fatalf("malformed template score = %+v", refused)
+	}
+}
+
+func TestNonObjectNodeDecodesEmpty(t *testing.T) {
+	var current fixture
+	if err := json.Unmarshal([]byte(`{"nodes": [42, {"name": "A", "type": "x.y", "typeVersion": 2}]}`), &current); err != nil {
+		t.Fatalf("decode error = %v", err)
+	}
+	if len(current.Nodes) != 2 || current.Nodes[0].Name != "" || current.Nodes[1].TypeVersion != "2" {
+		t.Fatalf("nodes = %+v", current.Nodes)
+	}
+}

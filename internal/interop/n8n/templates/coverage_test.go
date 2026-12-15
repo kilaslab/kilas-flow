@@ -41,9 +41,39 @@ func fixtureDir() string {
 
 // fixture is one template as the sync script keeps it.
 type fixture struct {
-	Template int        `json:"template"`
-	Nodes    []n8n.Node `json:"nodes"`
+	Template int          `json:"template"`
+	Nodes    []sourceNode `json:"nodes"`
 	payload  []byte
+}
+
+// sourceNode is the part of a template's node the report reads: enough to
+// attribute a blocking issue and describe its shape. It is decoded loosely on
+// purpose. Templates on n8n.io are not all well formed (a credentials entry
+// written as a string, a version as text), and the importer is the authority
+// on what it accepts: a malformed template has to reach it and be scored as
+// refused, not stop the measurement.
+type sourceNode struct {
+	Name        string
+	Type        string
+	TypeVersion string
+	Parameters  map[string]any
+}
+
+func (current *sourceNode) UnmarshalJSON(payload []byte) error {
+	var raw map[string]any
+	if err := json.Unmarshal(payload, &raw); err != nil {
+		return nil // not an object: nothing to describe, the importer decides
+	}
+	current.Name, _ = raw["name"].(string)
+	current.Type, _ = raw["type"].(string)
+	switch version := raw["typeVersion"].(type) {
+	case float64:
+		current.TypeVersion = strconv.FormatFloat(version, 'f', -1, 64)
+	case string:
+		current.TypeVersion = version
+	}
+	current.Parameters, _ = raw["parameters"].(map[string]any)
+	return nil
 }
 
 // templateScore is one template's result. Nothing in it is the author's: the
@@ -138,10 +168,11 @@ func loadFixtures(t *testing.T) []fixture {
 		if err != nil {
 			t.Fatalf("read template %d: %v", id, err)
 		}
+		// A file that does not decode is still scored: the importer refuses
+		// it and the report says so.
 		var current fixture
-		if err := json.Unmarshal(payload, &current); err != nil {
-			t.Fatalf("parse template %d: %v", id, err)
-		}
+		_ = json.Unmarshal(payload, &current)
+		current.Template = id
 		current.payload = payload
 		fixtures = append(fixtures, current)
 	}
@@ -166,7 +197,7 @@ func shippedCatalog(t *testing.T) workflow.Catalog {
 // blockerType names the n8n type a blocking issue is about. A Python Code
 // node and a JavaScript one the runtime refuses are different gaps, so the
 // language is part of the name.
-func blockerType(issue n8n.ImportIssue, source map[string]n8n.Node) string {
+func blockerType(issue n8n.ImportIssue, source map[string]sourceNode) string {
 	nodeType := issue.Type
 	original, found := source[issue.NodeName]
 	if nodeType == "" && found {
@@ -186,7 +217,7 @@ func blockerType(issue n8n.ImportIssue, source map[string]n8n.Node) string {
 // operationOf is the resource and operation a node instance is configured
 // for, or its mode where it has those instead. They are option values from
 // the node's schema, never free text.
-func operationOf(source n8n.Node) string {
+func operationOf(source sourceNode) string {
 	parts := []string{}
 	for _, key := range []string{"resource", "operation", "mode"} {
 		if value, ok := source.Parameters[key].(string); ok && value != "" && !strings.HasPrefix(value, "=") && len(value) <= 48 {
@@ -204,7 +235,7 @@ func measure(fixtures []fixture, catalog workflow.Catalog) coverage {
 	byType := map[string]*blocker{}
 	for _, current := range fixtures {
 		score := templateScore{Template: current.Template, Nodes: len(current.Nodes)}
-		source := map[string]n8n.Node{}
+		source := map[string]sourceNode{}
 		for _, sourceNode := range current.Nodes {
 			source[sourceNode.Name] = sourceNode
 		}
@@ -229,7 +260,7 @@ func measure(fixtures []fixture, catalog workflow.Catalog) coverage {
 			}
 			entry.Instances++
 			if original, ok := source[issue.NodeName]; ok && name != graphBlocker {
-				entry.Versions[strconv.FormatFloat(original.TypeVersion, 'f', -1, 64)]++
+				entry.Versions[original.TypeVersion]++
 				entry.Operations[operationOf(original)]++
 				for key := range original.Parameters {
 					entry.ParameterKeys[key]++
