@@ -403,6 +403,43 @@ describe('a field marked missing', () => {
 	});
 });
 
+describe('an expression’s Result line', () => {
+	const URL_FIELD: PropertyDefinition = { key: 'url', label: 'URL', kind: 'string', required: false };
+	const expression = { mode: 'expression', value: '{{ $json.id }}' };
+
+	function markup(value: unknown, preview: unknown): string {
+		return render(PropertyField, { props: { property: URL_FIELD, value, preview: preview as never, onChange() {} } }).body.replace(/<!--.*?-->/g, '');
+	}
+
+	it('steps through the items of the node’s last run', () => {
+		const body = markup(expression, { items: 3, evaluate: async () => ({ state: 'value', text: '7' }) });
+
+		expect(body).toContain('data-testid="expression-result"');
+		expect(body).toContain('Result 1/3:');
+		expect(body).toContain('aria-label="Previous item"');
+		expect(body).toContain('aria-label="Next item"');
+	});
+
+	it('shows no stepper for a run of one item', () => {
+		const body = markup(expression, { items: 1, evaluate: async () => ({ state: 'value', text: '7' }) });
+
+		expect(body).toContain('Result:');
+		expect(body).not.toContain('aria-label="Next item"');
+	});
+
+	it('says to run the workflow when the last run never reached the node', () => {
+		const body = markup(expression, 'not-run');
+
+		expect(body).toContain('data-testid="expression-result-unavailable"');
+		expect(body).not.toContain('data-testid="expression-result"');
+	});
+
+	it('shows nothing for a fixed value or a node with nothing to preview', () => {
+		expect(markup('https://example.com', { items: 2, evaluate: async () => ({ state: 'value', text: '' }) })).not.toContain('expression-result');
+		expect(markup(expression, undefined)).not.toContain('expression-result');
+	});
+});
+
 describe('a Set field row', () => {
 	const FIELDS: PropertyDefinition = { key: 'fields', label: 'Fields', kind: 'assignmentCollection', required: false };
 
