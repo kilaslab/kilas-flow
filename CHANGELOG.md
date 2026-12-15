@@ -26,6 +26,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **n8n Google Sheets steps from versions 1 and 2 import.** Older templates
+  name the spreadsheet by its ID and the tab and cells with one A1 range;
+  the importer now rewrites that shape onto the native node: the tab from
+  the range (the first tab, gid 0, when the range names none, said as
+  lossy), Read with the range and header row where version 1 found them
+  and dates as serial numbers, Lookup as a filtered read, Append and
+  Update or Upsert matching the item's fields to the column names with
+  extra fields left out and the key column as the match, and Clear of the
+  range. What the native node does differently (it reads once per item,
+  returns empty cells and row numbers, and sees every column of the header
+  row, and compares update keys as the sheet shows them) is named as lossy;
+  a step with no spreadsheet, raw row lists, dotted field paths, a computed
+  range or header row, the old Delete and sheet creation stay blocked.
+  Version 1's default service-account sign-in is still refused.
 - **The OpenAI node draws pictures, speaks text and translates recordings.**
   The image resource's Generate operation sends a prompt to
   `/images/generations` and stores each picture as a file (with its revised
