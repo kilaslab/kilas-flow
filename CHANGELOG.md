@@ -670,6 +670,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **Save is the editor toolbar's one filled button while there is something
+  to save.** It now carries its label and fills with the accent colour as
+  soon as the workflow has unsaved changes; once saved it drops back to an
+  outline, so the canvas Execute is the only filled control left. The back
+  arrow beside the workflow name shows a tooltip like the other icon buttons.
 - **The import report reads each cause once, and a node's name shows the
   node.** The report was a five-column table that put the reason past the
   right edge of the drawer, and a workflow with five nodes of one unsupported
