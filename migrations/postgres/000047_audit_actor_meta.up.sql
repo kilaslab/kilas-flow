@@ -11,10 +11,6 @@
 -- written once and read back whole, never queried into, and NULL for every row
 -- written before the column existed or by a caller that reported nothing —
 -- which is the honest answer, rather than an empty array nobody wrote.
---
--- The number skips 000043 and 000044, which open branches have claimed, so the
--- three can merge in any order without renumbering. The runner applies every
--- version it has not recorded, not only those above the highest.
 
 ALTER TABLE "workflow_publish_events" ADD COLUMN "actor_meta" bytea;
 
