@@ -1,7 +1,7 @@
 ---
 id: FEAT-4e376e
 title: Multi-page n8n Form node and Wait-for-form with custom fields
-status: todo
+status: done
 priority: medium
 labels:
     - n8n
@@ -9,7 +9,7 @@ labels:
     - forms
 parent: EPIC-8rbys7
 created: "2026-09-23T01:17:55Z"
-updated: "2026-09-23T01:17:55Z"
+updated: "2026-12-15T06:39:51Z"
 ---
 
 # Description
@@ -35,9 +35,9 @@ The form trigger continues into subsequent pages and an ending page within one e
 - The Wait imports with the lossy note "n8n's form wait resumes on a form the workflow defines; this server resumes on its approval page, where the run is approved or denied. Any fields the n8n form collected are not part of that page."
 
 # Acceptance Criteria
-- [ ] A Form Trigger continues into Next Form Page and Form Ending pages within one execution
-- [ ] Wait `resume: form` renders the declared fields and passes the submission on as items
-- [ ] Template 2878 imports with no blocking issue
+- [x] A Form Trigger continues into Next Form Page and Form Ending pages within one execution
+- [x] Wait `resume: form` renders the declared fields and passes the submission on as items
+- [x] Template 2878 imports with no blocking issue
 
 # Implementation Plan
 
@@ -48,6 +48,34 @@ Reuse the durable Wait/resume machinery (FEAT-rj17xj) to serve a `kilasflow.form
 Related tickets: FEAT-rj17xj
 
 Related (from the audit): none (FEAT-rj17xj done, approval page only)
+
+# Progress (2026-12-15)
+
+- `kilasflow.form` (nodes/form.go) is n8n's Form node: `operation` page or
+  completion, `defineForm` fields or JSON, the trigger's field rows, page
+  options (`formTitle`, `formDescription`, `buttonLabel`,
+  `appendAttribution`) and the ending's `respondWith` text, redirect or
+  showText with `completionTitle`, `completionMessage`, `redirectUrl` and
+  `responseText`. A page suspends as a `form` wait carrying the page it
+  rendered (stored in the checkpoint, no migration); an ending is a
+  five-minute timer that is shown once and then passes the run through.
+- Pages are served at `/form-waiting/{token}` (internal/webhook/form_waiting.go)
+  with the wait's own single-use token, also `$execution.resumeFormUrl`. A
+  submission resumes the run and 303s to the next page; the trigger's own POST
+  does the same when the workflow has Form pages. A token of any other kind of
+  wait reads as 404, a spent page follows to where the run is, an embed
+  session is refused.
+- Security decisions: Custom HTML fields are rendered as text only (tags
+  stripped, script and style contents dropped, then escaped), because a hosted
+  page runs on the instance's own origin; custom CSS is dropped; a redirect
+  ending follows only an absolute http(s) URL; `returnBinary` is refused.
+- Wait `resume: form` with fields serves that form and outputs the
+  submission; with no fields it keeps the approval page.
+- Template 2878: a hand-authored fixture of its shape
+  (internal/interop/n8n/testdata/n8n_form_multipage_2878.json) imports with no
+  blocking issue, exports back, and runs end to end over HTTP
+  (internal/webhook/form_pages_test.go). `KILASFLOW_TEST_FORM_TEMPLATE` runs
+  the import check against the real template when pointed at it.
 
 # Related Files
 

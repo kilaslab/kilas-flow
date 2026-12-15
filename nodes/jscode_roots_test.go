@@ -31,7 +31,7 @@ func rootsRequest() (engine.Request, workflow.NodeInput) {
 		{JSON: map[string]any{"n": 2}, Paired: origin(1)},
 	}}
 	request := engine.Request{
-		Execution: engine.ExecutionContext{ID: "ex-1", Mode: "manual", ResumeURL: "https://kf.example/resume"},
+		Execution: engine.ExecutionContext{ID: "ex-1", Mode: "manual", ResumeURL: "https://kf.example/resume", ResumeFormURL: "https://kf.example/form-waiting/t"},
 		Env:       map[string]string{"REGION": "eu"},
 		NodeItems: map[string]expression.NodeItem{"Source": source},
 		Workflow:  expression.WorkflowContext{ID: "wf-1", Name: "Orders", Active: true},
@@ -51,6 +51,7 @@ func TestTheCodeRootsMatchWhatAnExpressionSees(t *testing.T) {
 		"workflow":  "$workflow.name",
 		"execution": "$execution.id",
 		"resume":    "$execution.resumeUrl",
+		"form":      "$execution.resumeFormUrl",
 		"env":       "$env.REGION",
 		"run":       "$runIndex",
 		"all":       "$('Source').all().length",
@@ -80,6 +81,10 @@ func TestTheCodeRootsMatchWhatAnExpressionSees(t *testing.T) {
 				t.Errorf("item %d: %s = %v in code, %v in an expression", index, expr, got, want)
 			}
 		}
+	}
+	// The form page address is a root of its own, not left undefined in code.
+	if got := result.Items[0].JSON["form"]; got != "https://kf.example/form-waiting/t" {
+		t.Errorf("$execution.resumeFormUrl = %v in code, want the hosted form page", got)
 	}
 	// Lineage, not position, decided the pairing.
 	if got := result.Items[0].JSON["paired"]; got != "c" {

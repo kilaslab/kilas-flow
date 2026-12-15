@@ -7,7 +7,7 @@ labels:
     - parity
 parent: EPIC-8rbys7
 created: "2026-09-21T12:03:36Z"
-updated: "2026-10-09T11:01:23Z"
+updated: "2026-12-15T08:00:00Z"
 ---
 
 # Description
@@ -15,10 +15,10 @@ updated: "2026-10-09T11:01:23Z"
 Work deliberately left out of the first RAG/Google slice. The shipped subset is enough for the four template *shapes* (Search/Download/Move, Gmail Trigger/Get, cluster insert + retrieve-as-tool). This ticket tracks the rest of n8n's Drive/Gmail/RAG surface.
 
 # Acceptance Criteria
-- [ ] Google Shared Drives (corpora, driveId) on Drive nodes and trigger
-- [ ] Remaining Drive trigger events beyond file created/updated in a folder
-- [ ] Gmail drafts, labels, reply, threads, attachment download/upload
-- [ ] Additional text splitters (character, token)
+- [x] Google Shared Drives (corpora, driveId) on Drive nodes and trigger
+- [x] Remaining Drive trigger events beyond file created/updated in a folder
+- [x] Gmail drafts, labels, reply, threads, attachment download/upload
+- [x] Additional text splitters (character, token)
 - [ ] Vector Store rerank / retrieve-for-chain; in-memory and Supabase stores
 - [ ] n8n embeddings types that are not OpenAI-compatible `/v1/embeddings` (Cohere, Gemini, Azure, HuggingFace, Bedrock, Vertex) except behind an OpenAI-compatible gateway
 
@@ -38,6 +38,13 @@ OCR, Pinecone, Q&A Chain retriever and tenant `CREATE EXTENSION` stay out of sco
 - A natively authored Get Many exports `mode: getMany`, which n8n does not know (its value is `load`); and `load`'s `prompt` is not read as `query`.
 
 Re-parented (2026-10-09) from EPIC-hkypt5 to the parity backlog EPIC-8rbys7: it is a low-priority list of remaining Drive/Gmail/RAG surface, to be split into its own tickets when someone needs an area, and it no longer holds the RAG-templates epic open.
+
+**Progress (2026-12-15), branch feat/gmail-drive-parity:** the first four criteria shipped.
+- Gmail: the node now has the resources message, thread, draft and label. Message: send (cc, bcc, reply-to, sender name, attachments from binary properties, refuses a line break in any header), reply (in thread, In-Reply-To/References, reply-all minus this mailbox unless replyToSenderOnly), get (simple or full, attachment download into binary with a prefix), getAll (query, labels, read status, sender, received after/before, pages up to limit or 500), add/remove labels, mark read/unread, delete. Thread: get, getAll, reply, add/remove labels, trash/untrash, delete. Draft: create (with attachments, threadId, sendTo), get, getAll, delete. Label: create, get, getAll, delete. Gmail Tool and n8n import/export follow (v1 additionalFields too). sendAndWait still imports as blocking.
+- Drive: every call sends supportsAllDrives (and includeItemsFromAllDrives when listing); search takes a shared drive (corpora=drive, driveId) and a folder inside it; create/upload/copy/move write into a shared drive root; a Shared Drive resource (create, get, getAll, update, delete). The trigger watches My Drive or a shared drive, and has every n8n event: specific file updated, file created/updated in a folder or the whole drive, folder created/updated, watched folder updated. File events no longer fire for folders (changelog notes it).
+- Splitters: kilasflow.characterTextSplitter (separator, chunkSize, chunkOverlap) and kilasflow.tokenTextSplitter (chunkSize, chunkOverlap), mapped to n8n's textSplitterCharacterTextSplitter and textSplitterTokenSplitter. The token splitter counts tokens with a regex pre-tokenizer estimate (word, number and punctuation pieces, long pieces counted per 4 characters), not cl100k_base ranks, so chunk boundaries will differ from n8n's; imports carry a lossy note on chunkSize and the migration guide says so. The tokenizer licence decision in the note above is still open: once a vendored cl100k_base (with LICENSE and PROVENANCE.md) or an offline Go module is approved, swap estimateTokens/splitTokens in nodes/rag_splitters.go.
+
+Left, and best split into their own tickets: (1) Vector Store rerank and retrieve-for-chain, and the Supabase store; (2) non-OpenAI-compatible embeddings (Cohere, HuggingFace, Bedrock, Vertex; Gemini and Azure are being covered elsewhere, check before starting); (3) the exact cl100k_base token counting above; (4) the PGVector import leftovers listed above; (5) Gmail sendAndWait and a Gmail trigger that emits full messages rather than id/threadId. Once those exist, this umbrella can close.
 
 # Related Files
 
