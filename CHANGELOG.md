@@ -120,6 +120,27 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   into a workflow item's binary data, and writing one from it, is not
   supported yet.
 
+- MCP Server Trigger (`kilasflow.mcpTrigger`): the tools attached to it are
+  published as an MCP server at the trigger's webhook route, over the
+  Streamable HTTP transport, for MCP clients to list and call. The endpoint is
+  a webhook binding, so it exists only while the workflow is active and keeps
+  the webhook rate limit, body limit, `webhook.require_auth` switch and
+  authentication: none, bearer (a new `bearerAuth` mode checked against an
+  `httpBearerAuth` credential) or header auth. The handshake and ping are
+  answered with no run; each `tools/list` and `tools/call` is one execution
+  that builds the tools through the AI Agent's own executors, so the outbound
+  policy and credential scopes hold. The legacy SSE transport is refused with
+  a 405 that says so. n8n's `mcpTrigger` imports onto it and exports back at
+  version 2; an import from before version 2 names the transport change.
+- Code Tool (`kilasflow.codeTool`): JavaScript an AI Agent calls as a tool,
+  reading the model's input as `query`, as n8n's Code Tool does. It runs on the
+  Code (JavaScript) node's own runtime and executor, so the same refusals,
+  limits, worker confinement and outbound policy apply. A string answer is
+  returned as is, a number as its text, and anything else is n8n's "wrong
+  output type returned" error, shown to the model. An optional input schema,
+  from an example or written by hand, asks the model for an object and checks
+  it before the code runs. n8n's `toolCode` imports onto it and exports back;
+  a Python Code Tool imports with its code kept and a blocking diagnostic.
 - Data table imports read JSON and NDJSON beside CSV, and large files import
   as a job. `POST /datastores/{id}/rows/import` takes `application/json` (an
   array of row objects) or `application/x-ndjson` (one per line) with the same
@@ -675,6 +696,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **The import report no longer labels an issue "v0".** Issues the
+  importer raises about an expression or a connection carry no node type,
+  and the report showed their empty version as "v0". An entry with no type
+  now shows no version.
 - **Import n8n reads a template download as it is saved.** n8n's template
   site wraps a workflow in the template's own record, and the importer
   refused that file as a workflow with no nodes. The dialog takes the
@@ -720,6 +745,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   connected and did not import still blocks. This was the agent's biggest
   blocker in n8n's most-viewed templates (14 of them).
 
+- The MCP server (`kilasflow mcp` and the MCP Server Trigger's endpoint) no
+  longer runs or answers a request sent without an id. JSON-RPC makes such a
+  message a notification, which is never answered; a `tools/call` without an
+  id used to run the tool anyway, and on the trigger's endpoint it queued an
+  execution and held the connection until the response timeout. It is now
+  acknowledged with `202` and runs nothing.
+- With `webhook.require_auth` on, an open MCP Server Trigger is refused with
+  the authentication modes it offers (Bearer auth or Header auth) rather than
+  the Webhook node's (Basic, Header or JWT auth), which it does not have.
 - A shutdown no longer cancels the runs a process is in the middle of. On
   SIGINT/SIGTERM the workers stop claiming at once, so a queued run stays
   queued for another replica, and a run already executing keeps going until
@@ -817,6 +851,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   read as the same row. A node that tolerates failures, and so runs once per
   item, logged every item's calls as item 0; they now name their own item,
   live and stored, across a wait as well.
+- A streamed answer from an OpenAI-compatible chat model (OpenAI,
+  OpenRouter, Ollama, Azure OpenAI) that stops before the provider says it is
+  done (no `data: [DONE]` and no `finish_reason`) fails the call with "model
+  stream ended before the answer was complete", as the Anthropic model's does,
+  instead of reaching the next node as a finished reply or a half-written tool
+  call. An error the provider reports inside the stream, or a `finish_reason`
+  of `error`, fails it too, with the provider's message. A run cancelled
+  mid-stream is reported as cancelled, not as a cut-off stream. A
+  `finish_reason` of `length` is still a short answer, as it is unstreamed.
 
 ### Security
 

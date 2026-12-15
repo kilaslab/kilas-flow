@@ -681,6 +681,14 @@ var mappings = []mapping{
 		exportTypeVersion: 1, toKilas: toolSerpAPIToKilas, toN8N: toolSerpAPIToN8N,
 	},
 	{
+		n8nType: "@n8n/n8n-nodes-langchain.toolCode", kilasType: "kilasflow.codeTool", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, toKilas: toolCodeToKilas, toN8N: toolCodeToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.mcpTrigger", kilasType: "kilasflow.mcpTrigger", kilasVersion: workflow.V(1),
+		exportTypeVersion: 2, toKilas: mcpTriggerToKilas, toN8N: mcpTriggerToN8N,
+	},
+	{
 		n8nType: "@n8n/n8n-nodes-langchain.mcpClientTool", kilasType: "kilasflow.mcpClientTool", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, toKilas: mcpClientToolToKilas, toN8N: mcpClientToolToN8N,
 	},
