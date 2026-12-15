@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**32 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**33 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -35,6 +35,7 @@ sidebar:
 | [`mysql`](#mysql) | MySQL | `host`, `port`, `database`, `user`, `password`, `tls` | yes |
 | [`openAiApi`](#openaiapi) | OpenAI | `apiKey`, `url` | yes |
 | [`openRouterApi`](#openrouterapi) | OpenRouter | `apiKey` | yes |
+| [`openWeatherMapApi`](#openweathermapapi) | OpenWeatherMap | `accessToken` | yes |
 | [`postgres`](#postgres) | PostgreSQL | `host`, `port`, `database`, `user`, `password`, `sslMode` | yes |
 | [`redis`](#redis) | Redis | `password`, `user`, `host`, `port`, `database`, `ssl`, `disableTlsVerification` | yes |
 | [`serpApi`](#serpapi) | SerpAPI | `apiKey` | yes |
@@ -369,6 +370,18 @@ An OpenRouter API key.
 | `apiKey` | yes | yes | — | A key from openrouter.ai, in the form sk-or-… |
 
 An empty allowed-domains list means **`openrouter.ai`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## openWeatherMapApi
+
+An OpenWeatherMap API key, for the OpenWeatherMap node's current weather and forecast calls.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `accessToken` | yes | yes | — | The key listed under API keys in your openweathermap.org account. A new key can take a while to start working. |
+
+An empty allowed-domains list means **`api.openweathermap.org`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 

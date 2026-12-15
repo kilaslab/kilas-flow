@@ -33,6 +33,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   already in Retrieve as Tool or Retrieve mode, wired to the slot, with its
   embedding input drawn. A store is never offered in a mode that does not
   fit the slot, and the general picker still lists each store once.
+- **An API endpoint can stream its AI answer as it is generated.** The
+  new response mode *Streaming AI output as it is generated* answers with a
+  server-sent event stream: a `delta` event with each piece of text an AI
+  Agent or Basic LLM Chain produces, then one `done` event with the run's
+  result shaped by *Response Data*, or an `error` event if the run failed.
+  *Stream From Nodes* limits the stream to the AI nodes named, so a
+  classifier or planning step can stay private, and a name that matches no
+  node is refused on save. Deltas carry text only, never a node or model
+  name; the stream stays open for the run (up to `execution.max_timeout`)
+  rather than the 30-second response timeout, sends a keep-alive every 15
+  seconds, and the generated OpenAPI document describes it as
+  `text/event-stream`. Only the API Endpoint offers it: n8n's Webhook mode of
+  the same name uses another wire format and stays refused. The Basic LLM
+  Chain now batches its streamed tokens a few times a second, as the Agent
+  already did, instead of one event per token.
 - **A workflow's Executions tab lists its runs beside the run picked.**
   The tab used to open the workspace-wide executions page filtered to the
   workflow, and reading another run meant a trip to its page and back. It
@@ -55,6 +70,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   output stays an error output). The
   status line says how many wires it could not keep, and one Undo brings the
   placeholder back.
+- **OpenWeatherMap node.** `kilasflow.openWeatherMap` reads the current
+  weather or the five-day forecast for a place named by city name, city ID,
+  coordinates or zip code, in metric, imperial or standard units and an
+  optional language, one answer per item, with an OpenWeatherMap API key
+  credential (`openWeatherMapApi`, sent as `appid` and held to
+  `api.openweathermap.org`). An empty or malformed place, or a place or
+  language that is a list or an object, fails its item before any call, and a refusal fails the item with the API's message and never the
+  key. n8n's OpenWeatherMap node imports from versions 1 and 1.1 with n8n's
+  defaults for what the file leaves out and exports back unchanged; an
+  operation, format or location the node does not run imports as blocking,
+  and a parameter it does not read is dropped and named.
 - **n8n Google Sheets steps from versions 1 and 2 import.** Older templates
   name the spreadsheet by its ID and the tab and cells with one A1 range;
   the importer now rewrites that shape onto the native node: the tab from
