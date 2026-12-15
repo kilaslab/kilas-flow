@@ -654,6 +654,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- An API endpoint whose HMAC signature covers the body alone (no timestamp
+  header) now refuses a request with an empty body. Every empty body had the
+  same signature, so one seen request could be sent again to any method, path
+  or query of the endpoint. Endpoints that sign with a timestamp still accept
+  an empty body.
 - A workspace endpoint key (`kfk1_…`) sent to an endpoint or webhook that
   does not use API key authentication is now withheld from the workflow and
   the stored run, as it already was on endpoints that check keys. A host that
