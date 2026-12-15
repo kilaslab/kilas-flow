@@ -284,6 +284,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- Qdrant Vector Store (`kilasflow.vectorStoreQdrant`) and a `qdrantApi`
+  credential type: insert (creating the collection when absent, sized to the
+  embeddings with cosine distance), Get Many, retrieve for a Vector Store Tool
+  and retrieve-as-tool for an AI Agent, all over Qdrant's REST API with no
+  client library. Payload keys default to `content` and `metadata`, and a
+  Qdrant filter narrows searches. The `api-key` header is held to the host of
+  the credential's URL and scrubbed from errors; a Qdrant on loopback or a
+  private network needs an `outbound.allowed_private_endpoints` entry. n8n's
+  `vectorStoreQdrant` imports onto it with its collection locator, payload
+  keys and search filter, and exports back.
 - File columns in data tables. A `file` column holds one uploaded file per
   row in the tenant's binary storage, outside every execution's reach and
   untouched by execution pruning; rows, the Data table node, the agent tool

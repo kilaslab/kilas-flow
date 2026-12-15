@@ -928,6 +928,7 @@ test('the editor-validated tier refuses with user-facing diagnostics', async ({ 
 		{ name: 'Think Tool', type: 'kilasflow.thinkTool', message: 'toolDescription is required' },
 		{ name: 'Wikipedia Tool', type: 'kilasflow.wikipediaTool', message: 'toolDescription is required' },
 		{ name: 'SerpAPI Tool', type: 'kilasflow.serpApiTool', message: 'requires a serpApi credential' },
+		{ name: 'Qdrant Store', type: 'kilasflow.vectorStoreQdrant', message: 'requires a qdrantApi credential' },
 		{ name: 'Code Tool', type: 'kilasflow.codeTool', message: 'toolDescription is required' },
 		{ name: 'Anthropic Chat Model', type: 'kilasflow.lmChatAnthropic', message: 'requires a anthropicApi credential' },
 		{ name: 'Azure OpenAI Chat Model', type: 'kilasflow.lmChatAzureOpenAi', message: 'model (the deployment name) is required' },
