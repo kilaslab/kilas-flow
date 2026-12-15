@@ -630,7 +630,7 @@ The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/te
 
 ## supabaseApi
 
-A Supabase project's address and its service role or secret key, for the Supabase Vector Store.
+A Supabase project's address and its service role or secret key, for the Supabase node and the Supabase Vector Store.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
