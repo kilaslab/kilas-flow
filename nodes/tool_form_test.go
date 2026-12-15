@@ -57,6 +57,14 @@ var toolFormRows = []struct {
 		},
 	},
 	{
+		toolType: nodes.GoogleCalendarToolNodeType, baseType: nodes.GoogleCalendarNodeType, version: workflow.V(1), source: node.SourceBuiltin,
+		valid: map[string]any{
+			"toolDescription": "Reads one event.", "resource": "event", "operation": "get",
+			"calendar": map[string]any{"__rl": true, "mode": "id", "value": "primary"},
+			"eventId":  formExpression("{{ $fromAI('event', 'the event id') }}"),
+		},
+	},
+	{
 		toolType: nodes.PostgresToolNodeType, baseType: nodes.PostgresNodeType, version: workflow.V(2), source: node.SourceBuiltin,
 		valid: map[string]any{
 			"toolDescription": "Looks a customer up.", "operation": "select",

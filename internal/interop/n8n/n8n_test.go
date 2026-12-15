@@ -781,6 +781,8 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.gmail ↔ kilasflow.gmail",
 		"n8n-nodes-base.gmailTool ↔ kilasflow.gmailTool",
 		"n8n-nodes-base.gmailTrigger ↔ kilasflow.gmailTrigger",
+		"n8n-nodes-base.googleCalendar ↔ kilasflow.googleCalendar",
+		"n8n-nodes-base.googleCalendarTool ↔ kilasflow.googleCalendarTool",
 		"n8n-nodes-base.googleDrive ↔ kilasflow.googleDrive",
 		"n8n-nodes-base.googleDriveTrigger ↔ kilasflow.googleDriveTrigger",
 		"n8n-nodes-base.googleSheets ↔ kilasflow.googleSheets",
@@ -923,6 +925,9 @@ func TestMirroredNodeTypesMatchTheNodePack(t *testing.T) {
 		"javascript code":      {n8n.JSCodeNodeType, nodes.JSCodeNodeType},
 		"foreign code":         {n8n.ForeignCodeNodeType, nodes.ForeignCodeNodeType},
 		"vector store tool":    {n8n.VectorStoreToolNodeType, nodes.VectorStoreToolNodeType},
+
+		"google calendar":      {n8n.GoogleCalendarNodeType, nodes.GoogleCalendarNodeType},
+		"google calendar tool": {n8n.GoogleCalendarToolNodeType, nodes.GoogleCalendarToolNodeType},
 	} {
 		if pair[0] != pair[1] {
 			t.Errorf("%s node type: adapter has %q, node pack has %q", name, pair[0], pair[1])

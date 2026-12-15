@@ -71,6 +71,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   carry n8n's keys. n8n's `toolSerpApi` (the tool in n8n's most-viewed
   template, 1954) now imports onto it, with an unknown option named instead of
   dropped in silence. The credential test calls SerpAPI's free Account API.
+- Google Calendar node (`kilasflow.googleCalendar`) and its agent tool
+  (`kilasflow.googleCalendarTool`): create, get, list, update and delete
+  events, and check a calendar's availability through Google's free/busy
+  query, under a new `googleCalendarOAuth2Api` credential (n8n's type ID,
+  `calendar` scope) that connects through the same Google OAuth flow as Drive,
+  Gmail and Sheets. Get many pages through results and reads at most 10,000
+  events with Return All. n8n's `googleCalendar` and `googleCalendarTool`
+  (versions 1 to 1.4) now import onto them and export back at 1.3; settings
+  the node does not run are reported, and the two that would return different
+  events (the next occurrence of each series, and Get's Return Next Instance)
+  are blocking.
 - Wikipedia Tool (`kilasflow.wikipediaTool`): an AI Agent searches Wikipedia
   and reads the lead section of the top three matches, answered in
   LangChain's "Page: / Summary:" layout and capped at 4000 bytes. No

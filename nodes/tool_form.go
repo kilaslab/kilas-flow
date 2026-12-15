@@ -78,6 +78,11 @@ var toolForms = []toolForm{
 		description: "Lets an AI Agent get, list and send Gmail messages through the Gmail node.",
 	},
 	{
+		toolType: GoogleCalendarToolNodeType, baseType: GoogleCalendarNodeType, baseVersion: workflow.V(1),
+		displayName: "Google Calendar Tool",
+		description: "Lets an AI Agent create, read, list, change and delete Google Calendar events, and check availability, through the Google Calendar node.",
+	},
+	{
 		toolType: PostgresToolNodeType, baseType: PostgresNodeType, baseVersion: PostgresV2Version,
 		displayName: "PostgreSQL Tool",
 		description: "Lets an AI Agent select, insert, update and delete rows through the PostgreSQL node. " +

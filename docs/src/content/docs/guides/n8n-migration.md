@@ -242,6 +242,7 @@ for records that need to persist.
 | `n8n-nodes-base.slack` | `kilasflow.slack` |
 | `n8n-nodes-base.discord` | `kilasflow.discord` |
 | `n8n-nodes-base.whatsApp` | `kilasflow.whatsApp` |
+| `n8n-nodes-base.googleCalendar` | `kilasflow.googleCalendar` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
 
@@ -274,6 +275,19 @@ rather than as the template that produced it; it is sent as JSON for
 `rawContentType` (default `text/plain; charset=utf-8`). An interpolated value in
 the URL's query string is percent-encoded after resolution as well, so a space or
 an `&` inside `{{ $json.query }}` no longer truncates the request line.
+
+**Google Calendar** imports every version (1 to 1.4) onto one node in version
+1.3's shape, and exports back at 1.3. It runs event create, get, get many, update
+and delete, and the calendar's availability check, under the same
+`googleCalendarOAuth2Api` credential n8n uses. A window that a 1.3 export left
+at its defaults is written out as n8n's own `$now` expressions, because the node
+has no implicit window; one this server's node leaves open is named when you
+export. A calendar picked from a list arrives as the same calendar by its ID.
+Get many with Return All reads at most 10,000 events and fails with a reason
+past that. Two settings would return different events, so they are **blocking**:
+returning only the next occurrence of each recurring event, and Get's Return Next
+Instance. A field mask (`options.fields`) is dropped as lossy, since whole events
+come back instead.
 
 **Redis** imports with n8n's own operations and parameter names, so the node's
 parameters cross as written, and it attaches a `redis` credential whose fields
@@ -381,6 +395,7 @@ with an If node.
 | `n8n-nodes-base.gmailTool` | `kilasflow.gmailTool` |
 | `n8n-nodes-base.postgresTool` | `kilasflow.postgresTool` |
 | `n8n-nodes-base.googleSheetsTool` | `kilasflow.googleSheetsTool` |
+| `n8n-nodes-base.googleCalendarTool` | `kilasflow.googleCalendarTool` |
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
 | `@n8n/n8n-nodes-langchain.vectorStorePGVector` | `kilasflow.vectorStorePGVector` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` | `kilasflow.vectorStore` (modes insert, load, retrieve, retrieve-as-tool) |

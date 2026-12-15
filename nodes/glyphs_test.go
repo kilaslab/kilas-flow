@@ -39,6 +39,8 @@ var glyphVariants = map[string]string{
 	"kilasflow.googleSheetsTool": "kilasflow.googleSheets",
 	"pack.telegramTool":          "pack.telegram",
 	"kilasflow.vectorStoreTool":  "kilasflow.vectorStorePGVector",
+
+	"kilasflow.googleCalendarTool": "kilasflow.googleCalendar",
 }
 
 // TestEveryNodeTypeHasAGlyphOfItsOwn refuses two catalogue types that draw

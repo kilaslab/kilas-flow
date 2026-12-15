@@ -709,6 +709,14 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.gmailTrigger", kilasType: GmailTriggerNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, toKilas: packToKilas, toN8N: packToN8N,
 	},
+	// Google Calendar. Every version imports onto the one node, whose
+	// parameters are version 1.3's; export writes that shape, so it goes out
+	// at 1.3 or 1.4, the versions that read it.
+	{
+		n8nType: "n8n-nodes-base.googleCalendar", kilasType: "kilasflow.googleCalendar", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.3, publishedVersions: googleCalendarPublishedVersions,
+		toKilas: googleCalendarToKilas, toN8N: googleCalendarToN8N,
+	},
 	// Google Sheets and its trigger. The action node imports at the version it
 	// was authored at and goes back out at it; 4.7 is the pin because it is the
 	// newest n8n publishes. Version 3 has a different parameter shape and is not
@@ -1183,6 +1191,8 @@ var toolVariants = map[string]toolVariant{
 	RssFeedReadNodeType: {kilasType: RssFeedReadToolNodeType},
 	// The Google Sheets tool has the base node's versions (4 to 4.7).
 	GoogleSheetsNodeType: {kilasType: GoogleSheetsToolNodeType, toKilas: googleSheetsToolToKilas},
+	// The Google Calendar tool has the base node's versions.
+	GoogleCalendarNodeType: {kilasType: GoogleCalendarToolNodeType},
 }
 
 // toolVariantMapping derives the import mapping of an n8n <type>Tool from

@@ -170,6 +170,8 @@ export const EDITOR_VALIDATED = [
 	'kilasflow.googleSheets@1',
 	'kilasflow.googleSheetsTrigger@1',
 	'kilasflow.googleSheetsTool@1',
+	'kilasflow.googleCalendar@1',
+	'kilasflow.googleCalendarTool@1',
 	'kilasflow.rssFeedReadTool@1',
 	'kilasflow.datastoreTool@1',
 	'kilasflow.postgres@1',

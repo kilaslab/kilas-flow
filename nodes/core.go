@@ -77,6 +77,7 @@ func RegisterAll(registry *node.Registry) error {
 		googleDriveTrigger(),
 		gmailNode(),
 		gmailTrigger(),
+		googleCalendarNode(),
 		googleSheetsNode(),
 		googleSheetsTrigger(),
 		// The email pair: Send Email over SMTP and the IMAP trigger on the

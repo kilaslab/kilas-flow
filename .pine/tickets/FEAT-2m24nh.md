@@ -56,3 +56,7 @@ Related (from the audit): none
 ## Note (2026-12-03)
 
 n8n template 19147 imports with three blocking issues left after FEAT-wzfz3d: two `n8n-nodes-base.googleCalendar` nodes and one `n8n-nodes-base.hubspot` node. Google Calendar is already in this ticket's list; HubSpot is not and should be considered with it.
+
+## Note (2026-12-15)
+
+Google Calendar is done: `kilasflow.googleCalendar` and `kilasflow.googleCalendarTool` are built-in nodes (not a pack), with the `googleCalendarOAuth2Api` credential on the shared Google OAuth flow. n8n's `googleCalendar` and `googleCalendarTool` import onto them and run (template 19147 was not re-measured here). Airtable, Google Docs, Notion, Supabase and GitHub are still open here.

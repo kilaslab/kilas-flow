@@ -436,6 +436,11 @@ func RegisterAll(registry *Registry) error {
 		googleSheetsOAuthType(GoogleSheetsTriggerOAuthType, "Google Sheets Trigger OAuth2",
 			"Connects the Google Sheets Trigger. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly"),
+		// n8n's Calendar type, under the ID an imported workflow names. The
+		// one scope covers every call the node makes: events and free/busy.
+		googleCalendarOAuthType(GoogleCalendarOAuthType, "Google Calendar OAuth2",
+			"Connects to Google Calendar. Client ID and secret can be from your Google Cloud project or the platform app.",
+			"https://www.googleapis.com/auth/calendar"),
 		// The chat-ops types (FEAT-wzfz3d), under n8n's own IDs and field keys so
 		// an imported workflow asks for a credential of exactly the name it was
 		// authored against. Each is confined to its vendor's API host by

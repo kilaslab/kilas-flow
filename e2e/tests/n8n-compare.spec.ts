@@ -919,6 +919,7 @@ test('the editor-validated tier refuses with user-facing diagnostics', async ({ 
 		{ name: 'Calculator Tool', type: 'kilasflow.calculatorTool', message: 'toolDescription is required' },
 		{ name: 'Think Tool', type: 'kilasflow.thinkTool', message: 'toolDescription is required' },
 		{ name: 'Wikipedia Tool', type: 'kilasflow.wikipediaTool', message: 'toolDescription is required' },
+		{ name: 'Google Calendar Tool', type: 'kilasflow.googleCalendarTool', message: 'toolDescription is required' },
 		{ name: 'SerpAPI Tool', type: 'kilasflow.serpApiTool', message: 'requires a serpApi credential' },
 		{ name: 'Workflow Tool', type: 'kilasflow.workflowTool', message: 'toolDescription is required' },
 		{ name: 'Output Parser', type: 'kilasflow.outputParser', message: 'jsonSchema is required when the schema type is JSON Schema' },
@@ -987,7 +988,12 @@ test('the editor-validated tier refuses with user-facing diagnostics', async ({ 
 		{ type: 'kilasflow.gmail', credential: 'gmailOAuth2' },
 		{ type: 'kilasflow.gmailTrigger', credential: 'gmailOAuth2' },
 		{ type: 'kilasflow.googleSheets', credential: 'googleSheetsOAuth2Api', parameters: { operation: 'read', ...sheetsLocators } },
-		{ type: 'kilasflow.googleSheetsTrigger', credential: 'googleSheetsTriggerOAuth2Api', parameters: sheetsLocators }
+		{ type: 'kilasflow.googleSheetsTrigger', credential: 'googleSheetsTriggerOAuth2Api', parameters: sheetsLocators },
+		{
+			type: 'kilasflow.googleCalendar',
+			credential: 'googleCalendarOAuth2Api',
+			parameters: { operation: 'getAll', calendar: { __rl: true, mode: 'id', value: 'primary' } }
+		}
 	] as Array<{ type: string; credential: string; parameters?: Record<string, unknown> }>) {
 		const isTrigger = remote.type.endsWith('Trigger');
 		const remoteId = await createWorkflow(

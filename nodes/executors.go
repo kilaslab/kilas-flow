@@ -88,6 +88,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		GoogleDriveTriggerExecutorID:     GoogleDriveTriggerExecutor{},
 		GmailExecutorID:                  NewGmailExecutor(httpPolicy),
 		GmailTriggerExecutorID:           GmailTriggerExecutor{},
+		GoogleCalendarExecutorID:         NewGoogleCalendarExecutor(httpPolicy),
 		GoogleSheetsExecutorID:           NewGoogleSheetsExecutor(httpPolicy),
 		GoogleSheetsTriggerExecutorID:    GoogleSheetsTriggerExecutor{},
 		EmailSendExecutorID:              NewEmailSendExecutor(httpPolicy),

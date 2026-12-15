@@ -536,7 +536,7 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	}
 	// Added one by one rather than inside the literal: a longer key would make
 	// gofmt realign every line above, for no change to them.
-	for _, id := range []string{"googleSheetsOAuth2Api", "googleSheetsTriggerOAuth2Api"} {
+	for _, id := range []string{"googleSheetsOAuth2Api", "googleSheetsTriggerOAuth2Api", "googleCalendarOAuth2Api"} {
 		want[id] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"}
 	}
 	want["redis"] = []string{"password", "user", "host", "port", "database", "ssl", "disableTlsVerification"}

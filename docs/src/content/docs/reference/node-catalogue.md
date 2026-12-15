@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **100 distinct node types** across **107 type-and-version pairs**: 96 types (101 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **102 distinct node types** across **109 type-and-version pairs**: 98 types (103 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -50,6 +50,8 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.gmail`](#kilasflowgmail) | Gmail | 1 | Communication | builtin | — |
 | [`kilasflow.gmailTool`](#kilasflowgmailtool) | Gmail Tool | 1 | AI | builtin | — |
 | [`kilasflow.gmailTrigger`](#kilasflowgmailtrigger) | Gmail Trigger | 1 | Triggers | builtin | — |
+| [`kilasflow.googleCalendar`](#kilasflowgooglecalendar) | Google Calendar | 1 | Productivity | builtin | `n8n-nodes-base.googleCalendar` |
+| [`kilasflow.googleCalendarTool`](#kilasflowgooglecalendartool) | Google Calendar Tool | 1 | AI | builtin | — |
 | [`kilasflow.googleDrive`](#kilasflowgoogledrive) | Google Drive | 1 | Files | builtin | — |
 | [`kilasflow.googleDriveTrigger`](#kilasflowgoogledrivetrigger) | Google Drive Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.googleGemini`](#kilasflowgooglegemini) | Google Gemini | 1 | AI | builtin | — |
@@ -970,6 +972,186 @@ Parameters:
 | `filters` | collection | no | — |  |
 | `q` | string | no | — |  |
 | `pollTimes` | collection | no | — |  |
+
+## kilasflow.googleCalendar
+
+Creates, gets, lists, updates and deletes Google Calendar events, and checks a calendar's availability.
+
+| | |
+| --- | --- |
+| Display name | Google Calendar |
+| Category | Productivity (output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `googleCalendarOAuth2Api` (required) |
+| n8n equivalent | `n8n-nodes-base.googleCalendar` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `resource` | options | no | `event` |  Options: `calendar`, `event`. |
+| `operation` | options | no | `create` | Availability is the Calendar resource's operation; the others act on events. Options: `availability`, `create`, `delete`, `get`, `getAll`, `update`. |
+| `calendar` | resourceLocator | yes | — | The calendar's ID: primary for the signed-in account's own, or an address such as team@group.calendar.google.com. Modes: `id`. |
+| `eventId` | string | no | — |  |
+| `modifyTarget` | options | no | `instance` | For an occurrence of a recurring event (an ID with an underscore): change that occurrence, or the whole series. Options: `instance`, `event`. |
+| `start` | dateTime | no | — | When the event starts. A value without an offset is read in the workflow's time zone. |
+| `end` | dateTime | no | — |  |
+| `useDefaultReminders` | boolean | no | `true` | Off sets the reminders below instead. On, an update leaves the event's reminders as they are. |
+| `remindersUi` | fixedCollection | no | — |  |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.allday` | options | no | `no` | An all-day event runs from the start date to the end date, which Google reads as exclusive. Options: `yes`, `no`. |
+| `additionalFields.attendees` | string | no | — | Email addresses. One entry may hold several, separated by commas. |
+| `additionalFields.color` | string | no | — | Google's event color number, 1 to 11. |
+| `additionalFields.conferenceDataUi` | fixedCollection | no | — | Asks Google to create a conference link for the event. |
+| `additionalFields.description` | string | no | — |  |
+| `additionalFields.guestsCanInviteOthers` | boolean | no | `true` |  |
+| `additionalFields.guestsCanModify` | boolean | no | `false` |  |
+| `additionalFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
+| `additionalFields.id` | string | no | — | Your own ID for the event: 5 to 1024 characters, lowercase a to v and digits. |
+| `additionalFields.location` | string | no | — |  |
+| `additionalFields.maxAttendees` | number | no | — | How many attendees Google returns in the answer. |
+| `additionalFields.repeatFrecuency` | options | no | — |  Options: `Daily`, `weekly`, `monthly`, `yearly`. |
+| `additionalFields.repeatHowManyTimes` | number | no | `1` |  |
+| `additionalFields.repeatUntil` | dateTime | no | — |  |
+| `additionalFields.rrule` | string | no | — | A recurrence rule such as FREQ=WEEKLY;BYDAY=MO. It takes precedence over the repeat fields. |
+| `additionalFields.sendUpdates` | options | no | — | Who Google emails about the change. Unset leaves it to the calendar's own setting. Options: `all`, `externalOnly`, `none`. |
+| `additionalFields.showMeAs` | options | no | `opaque` |  Options: `transparent`, `opaque`. |
+| `additionalFields.summary` | string | no | — |  |
+| `additionalFields.timezone` | string | no | — | The zone a start or end without an offset is read in. Unset uses the workflow's time zone. |
+| `additionalFields.visibility` | options | no | `default` |  Options: `confidential`, `default`, `private`, `public`. |
+| `updateFields` | collection | no | — |  |
+| `updateFields.allday` | options | no | `no` | An all-day event runs from the start date to the end date, which Google reads as exclusive. Options: `yes`, `no`. |
+| `updateFields.attendeesUi` | fixedCollection | no | — |  |
+| `updateFields.color` | string | no | — | Google's event color number, 1 to 11. |
+| `updateFields.conferenceDataUi` | fixedCollection | no | — | Asks Google to create a conference link for the event. |
+| `updateFields.description` | string | no | — |  |
+| `updateFields.end` | dateTime | no | — |  |
+| `updateFields.guestsCanInviteOthers` | boolean | no | `true` |  |
+| `updateFields.guestsCanModify` | boolean | no | `false` |  |
+| `updateFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
+| `updateFields.id` | string | no | — | Your own ID for the event: 5 to 1024 characters, lowercase a to v and digits. |
+| `updateFields.location` | string | no | — |  |
+| `updateFields.maxAttendees` | number | no | — | How many attendees Google returns in the answer. |
+| `updateFields.repeatFrecuency` | options | no | — |  Options: `Daily`, `weekly`, `monthly`, `yearly`. |
+| `updateFields.repeatHowManyTimes` | number | no | `1` |  |
+| `updateFields.repeatUntil` | dateTime | no | — |  |
+| `updateFields.rrule` | string | no | — | A recurrence rule such as FREQ=WEEKLY;BYDAY=MO. It takes precedence over the repeat fields. |
+| `updateFields.sendUpdates` | options | no | — | Who Google emails about the change. Unset leaves it to the calendar's own setting. Options: `all`, `externalOnly`, `none`. |
+| `updateFields.showMeAs` | options | no | `opaque` |  Options: `transparent`, `opaque`. |
+| `updateFields.start` | dateTime | no | — |  |
+| `updateFields.summary` | string | no | — |  |
+| `updateFields.timezone` | string | no | — | The zone a start or end without an offset is read in. Unset uses the workflow's time zone. |
+| `updateFields.visibility` | options | no | `default` |  Options: `confidential`, `default`, `private`, `public`. |
+| `returnAll` | boolean | no | `false` | Reads every page, up to 10000 events. |
+| `limit` | number | no | `50` |  |
+| `timeMin` | dateTime | no | — | Events that end after this time. Unset lists from the beginning. |
+| `timeMax` | dateTime | no | — | Events that start before this time. Unset lists to the end. |
+| `options` | collection | no | — |  |
+| `options.iCalUID` | string | no | — | Get Many: only the event with this iCalendar ID. |
+| `options.maxAttendees` | number | no | — | Get and Get Many: how many attendees each event carries. |
+| `options.orderBy` | options | no | — | Get Many. Start Time needs Expand Events. Options: `startTime`, `updated`. |
+| `options.outputFormat` | options | no | `availability` | Availability: whether the calendar is free, as {available}; booked slots, one item each; or Google's whole answer. Options: `availability`, `bookedSlots`, `raw`. |
+| `options.query` | string | no | — | Get Many: free-text search over the events. |
+| `options.sendUpdates` | options | no | — | Who Google emails about the change. Unset leaves it to the calendar's own setting. Options: `all`, `externalOnly`, `none`. |
+| `options.showDeleted` | boolean | no | `false` |  |
+| `options.showHiddenInvitations` | boolean | no | `false` |  |
+| `options.singleEvents` | boolean | no | `true` | Get Many: list each occurrence of a recurring event rather than the series itself. |
+| `options.timeZone` | resourceLocator | no | — | An IANA zone such as Asia/Jakarta. Unset uses the workflow's time zone. |
+| `options.timezone` | resourceLocator | no | — | An IANA zone such as Asia/Jakarta. Unset uses the workflow's time zone. |
+| `options.updatedMin` | dateTime | no | — | Get Many: only events changed after this time. |
+
+## kilasflow.googleCalendarTool
+
+Lets an AI Agent create, read, list, change and delete Google Calendar events, and check availability, through the Google Calendar node.
+
+| | |
+| --- | --- |
+| Display name | Google Calendar Tool |
+| Category | AI (output) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `tool` (ai_tool) |
+| Credentials | `googleCalendarOAuth2Api` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | — | What the tool does, written for the model. |
+| `resource` | options | no | `event` |  Options: `calendar`, `event`. |
+| `operation` | options | no | `create` | Availability is the Calendar resource's operation; the others act on events. Options: `availability`, `create`, `delete`, `get`, `getAll`, `update`. |
+| `calendar` | resourceLocator | yes | — | The calendar's ID: primary for the signed-in account's own, or an address such as team@group.calendar.google.com. Modes: `id`. |
+| `eventId` | string | no | — |  |
+| `modifyTarget` | options | no | `instance` | For an occurrence of a recurring event (an ID with an underscore): change that occurrence, or the whole series. Options: `instance`, `event`. |
+| `start` | dateTime | no | — | When the event starts. A value without an offset is read in the workflow's time zone. |
+| `end` | dateTime | no | — |  |
+| `useDefaultReminders` | boolean | no | `true` | Off sets the reminders below instead. On, an update leaves the event's reminders as they are. |
+| `remindersUi` | fixedCollection | no | — |  |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.allday` | options | no | `no` | An all-day event runs from the start date to the end date, which Google reads as exclusive. Options: `yes`, `no`. |
+| `additionalFields.attendees` | string | no | — | Email addresses. One entry may hold several, separated by commas. |
+| `additionalFields.color` | string | no | — | Google's event color number, 1 to 11. |
+| `additionalFields.conferenceDataUi` | fixedCollection | no | — | Asks Google to create a conference link for the event. |
+| `additionalFields.description` | string | no | — |  |
+| `additionalFields.guestsCanInviteOthers` | boolean | no | `true` |  |
+| `additionalFields.guestsCanModify` | boolean | no | `false` |  |
+| `additionalFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
+| `additionalFields.id` | string | no | — | Your own ID for the event: 5 to 1024 characters, lowercase a to v and digits. |
+| `additionalFields.location` | string | no | — |  |
+| `additionalFields.maxAttendees` | number | no | — | How many attendees Google returns in the answer. |
+| `additionalFields.repeatFrecuency` | options | no | — |  Options: `Daily`, `weekly`, `monthly`, `yearly`. |
+| `additionalFields.repeatHowManyTimes` | number | no | `1` |  |
+| `additionalFields.repeatUntil` | dateTime | no | — |  |
+| `additionalFields.rrule` | string | no | — | A recurrence rule such as FREQ=WEEKLY;BYDAY=MO. It takes precedence over the repeat fields. |
+| `additionalFields.sendUpdates` | options | no | — | Who Google emails about the change. Unset leaves it to the calendar's own setting. Options: `all`, `externalOnly`, `none`. |
+| `additionalFields.showMeAs` | options | no | `opaque` |  Options: `transparent`, `opaque`. |
+| `additionalFields.summary` | string | no | — |  |
+| `additionalFields.timezone` | string | no | — | The zone a start or end without an offset is read in. Unset uses the workflow's time zone. |
+| `additionalFields.visibility` | options | no | `default` |  Options: `confidential`, `default`, `private`, `public`. |
+| `updateFields` | collection | no | — |  |
+| `updateFields.allday` | options | no | `no` | An all-day event runs from the start date to the end date, which Google reads as exclusive. Options: `yes`, `no`. |
+| `updateFields.attendeesUi` | fixedCollection | no | — |  |
+| `updateFields.color` | string | no | — | Google's event color number, 1 to 11. |
+| `updateFields.conferenceDataUi` | fixedCollection | no | — | Asks Google to create a conference link for the event. |
+| `updateFields.description` | string | no | — |  |
+| `updateFields.end` | dateTime | no | — |  |
+| `updateFields.guestsCanInviteOthers` | boolean | no | `true` |  |
+| `updateFields.guestsCanModify` | boolean | no | `false` |  |
+| `updateFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
+| `updateFields.id` | string | no | — | Your own ID for the event: 5 to 1024 characters, lowercase a to v and digits. |
+| `updateFields.location` | string | no | — |  |
+| `updateFields.maxAttendees` | number | no | — | How many attendees Google returns in the answer. |
+| `updateFields.repeatFrecuency` | options | no | — |  Options: `Daily`, `weekly`, `monthly`, `yearly`. |
+| `updateFields.repeatHowManyTimes` | number | no | `1` |  |
+| `updateFields.repeatUntil` | dateTime | no | — |  |
+| `updateFields.rrule` | string | no | — | A recurrence rule such as FREQ=WEEKLY;BYDAY=MO. It takes precedence over the repeat fields. |
+| `updateFields.sendUpdates` | options | no | — | Who Google emails about the change. Unset leaves it to the calendar's own setting. Options: `all`, `externalOnly`, `none`. |
+| `updateFields.showMeAs` | options | no | `opaque` |  Options: `transparent`, `opaque`. |
+| `updateFields.start` | dateTime | no | — |  |
+| `updateFields.summary` | string | no | — |  |
+| `updateFields.timezone` | string | no | — | The zone a start or end without an offset is read in. Unset uses the workflow's time zone. |
+| `updateFields.visibility` | options | no | `default` |  Options: `confidential`, `default`, `private`, `public`. |
+| `returnAll` | boolean | no | `false` | Reads every page, up to 10000 events. |
+| `limit` | number | no | `50` |  |
+| `timeMin` | dateTime | no | — | Events that end after this time. Unset lists from the beginning. |
+| `timeMax` | dateTime | no | — | Events that start before this time. Unset lists to the end. |
+| `options` | collection | no | — |  |
+| `options.iCalUID` | string | no | — | Get Many: only the event with this iCalendar ID. |
+| `options.maxAttendees` | number | no | — | Get and Get Many: how many attendees each event carries. |
+| `options.orderBy` | options | no | — | Get Many. Start Time needs Expand Events. Options: `startTime`, `updated`. |
+| `options.outputFormat` | options | no | `availability` | Availability: whether the calendar is free, as {available}; booked slots, one item each; or Google's whole answer. Options: `availability`, `bookedSlots`, `raw`. |
+| `options.query` | string | no | — | Get Many: free-text search over the events. |
+| `options.sendUpdates` | options | no | — | Who Google emails about the change. Unset leaves it to the calendar's own setting. Options: `all`, `externalOnly`, `none`. |
+| `options.showDeleted` | boolean | no | `false` |  |
+| `options.showHiddenInvitations` | boolean | no | `false` |  |
+| `options.singleEvents` | boolean | no | `true` | Get Many: list each occurrence of a recurring event rather than the series itself. |
+| `options.timeZone` | resourceLocator | no | — | An IANA zone such as Asia/Jakarta. Unset uses the workflow's time zone. |
+| `options.timezone` | resourceLocator | no | — | An IANA zone such as Asia/Jakarta. Unset uses the workflow's time zone. |
+| `options.updatedMin` | dateTime | no | — | Get Many: only events changed after this time. |
 
 ## kilasflow.googleDrive
 
