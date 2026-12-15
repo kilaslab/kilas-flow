@@ -140,5 +140,7 @@
 	"properties_notes_label": "Catatan",
 	"properties_notes_hint": "Dokumentasi untuk node ini. Disimpan bersama alur kerja.",
 	"properties_notes_in_flow": "Tampilkan catatan di alur",
-	"properties_notes_in_flow_hint": "Menampilkan catatan di bawah node pada kanvas."
+	"properties_notes_in_flow_hint": "Menampilkan catatan di bawah node pada kanvas.",
+	"properties_auth_type": "Autentikasi",
+	"properties_auth_type_hint": "Pilih cara langkah ini masuk, lalu kredensial tersimpan yang dipakai."
 }

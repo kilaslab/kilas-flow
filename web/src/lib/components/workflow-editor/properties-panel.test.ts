@@ -296,3 +296,27 @@ describe('which credentials the panel asks the server about', () => {
 		expect(probedKeys(client)).toEqual([credentialPresenceKey(['cred_far'])]);
 	});
 });
+
+describe('a node that can sign in more than one way', () => {
+	const MULTI: Definition = { ...HTTP_DEFINITION, credentials: [{ type: 'httpBasicAuth' }, { type: 'httpHeaderAuth' }] };
+	const bare: Node = { ...httpNode(''), credentials: {} };
+
+	it('asks for the way first and shows no credential picker until one is chosen', () => {
+		const markup = html({ client: probed({}), definition: MULTI, node: bare, credentials: [LISTED] });
+		expect(markup).toMatch(/<select[^>]*data-testid="credential-auth-type"/);
+		expect(markup).not.toMatch(/id="credential-httpBasicAuth"/);
+		expect(markup).not.toMatch(/id="credential-httpHeaderAuth"/);
+	});
+
+	it('shows only the attached way', () => {
+		const markup = html({ client: probed({ cred_live: 'present' }), definition: MULTI, node: httpNode('cred_live'), credentials: [LISTED] });
+		expect(markup).toMatch(/id="credential-httpHeaderAuth"/);
+		expect(markup).not.toMatch(/id="credential-httpBasicAuth"/);
+	});
+
+	it('keeps a single-way node as it was, with no way to choose', () => {
+		const markup = html({ client: probed({ cred_live: 'present' }), definition: HTTP_DEFINITION, node: httpNode('cred_live'), credentials: [LISTED] });
+		expect(markup).not.toMatch(/data-testid="credential-auth-type"/);
+		expect(markup).toMatch(/id="credential-httpHeaderAuth"/);
+	});
+});
