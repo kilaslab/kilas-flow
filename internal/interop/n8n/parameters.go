@@ -3719,6 +3719,9 @@ func mysqlToKilas(node Node) (map[string]any, []Unsupported) {
 		// one n8n would have given it.
 		parameters["operation"] = "insert"
 	}
+	for _, note := range credentialNotes(node, "kilasflow.mysql") {
+		issues = append(issues, Unsupported{Severity: SeverityLossy, Field: "credentials", Reason: note})
+	}
 	return parameters, issues
 }
 
@@ -5688,6 +5691,9 @@ func providerModelToKilas(n8nType string) func(Node) (map[string]any, []Unsuppor
 			// n8n's ollamaApi credential holds the address alone, so there
 			// is nothing to attach here: the node runs with no credential.
 			reason += ". No credential is needed: Ollama authenticates nobody"
+		}
+		for _, note := range credentialNotes(node, "kilasflow.chatModel") {
+			reason += "; " + note
 		}
 		return parameters, append(issues, Unsupported{
 			Severity: SeverityLossy, Field: "credentials", Reason: reason,

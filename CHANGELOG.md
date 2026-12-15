@@ -34,6 +34,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   reason in red instead of a value; before the first run the field says to
   run the workflow. The suggestions list now offers the `$json` fields the
   node received (or, before it ran, the fields its parents put out).
+- **n8n imports name the local credential to attach.** A Gemini, Mistral,
+  Groq, DeepSeek or xAI chat model now says to attach an HTTP Bearer Auth
+  credential holding the same API key (each provider's OpenAI-compatible
+  endpoint takes it as a bearer token), and a MySQL node says to attach a
+  `mysql` credential. The template coverage scoreboard counts these templates
+  as ready rather than blocked on a credential type KilasFlow lacks.
 - **View and download a run's files.** Every file a node produced now has
   Download in the run's attachments, in the editor's last run and on the
   execution page, and View for images, PDF, text and JSON (a long text file
@@ -414,6 +420,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - The web editor builds on SvelteKit 3.1, TypeScript 6 and Vitest 5.
 
 ### Fixed
+- **n8n agents and chains with the output-format switch on and no parser
+  connected import ready to run.** n8n treats the parser input as optional
+  and answers with the model's text, as the imported node does, so the
+  switch is now a note instead of a blocking issue. A parser that was
+  connected and did not import still blocks. This was the agent's biggest
+  blocker in n8n's most-viewed templates (14 of them).
 
 - A claim no longer gets slower as the queue grows. The fair-claiming pick
   grouped every queued run to choose a tenant, and the candidate select read
