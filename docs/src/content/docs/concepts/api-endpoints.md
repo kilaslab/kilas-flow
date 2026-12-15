@@ -168,7 +168,13 @@ are checked before a run is queued, so a refused request costs nothing.
 ### API keys
 
 With *Authentication* set to **API key**, the endpoint accepts the
-workspace's endpoint keys. Mint one for each client that calls your API:
+workspace's endpoint keys. Make one for each client that calls your API, on
+the dashboard's **API** page under *Endpoint keys*: give it a name, an optional
+limit of requests a minute, and, with *Only some endpoints*, the endpoints it
+may call, picked from those that take a key now. The key is shown once, in the
+dialog that made it; the list after that shows its prefix, its limit and its
+endpoints (one that nothing serves any more is struck through), and *Revoke*
+deletes it. The same is one call to the API:
 
 ```bash
 curl -X POST "$KILASFLOW/api/v1/endpoint-keys" \
