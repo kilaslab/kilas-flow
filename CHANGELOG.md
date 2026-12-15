@@ -23,6 +23,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **Empty required fields are marked while you edit.** A node whose shown,
+  required field is empty (an HTTP Request with no URL, a Webhook with no
+  path) gets the error badge on the canvas at once, its accessible name says
+  which field, and the field itself is outlined with a line saying it is
+  required. Before, nothing showed until a run or activation was refused.
+  Disabled and pinned nodes are not marked, since they never run; only
+  absent, null or blank values count, so a value the server would accept is
+  never flagged.
+
 - **Follow one item through a node.** In the node view and the run inspector,
   hovering a row in the Input or Output table marks the row on the other side
   that is the same item before or after the node: one row for a node that maps

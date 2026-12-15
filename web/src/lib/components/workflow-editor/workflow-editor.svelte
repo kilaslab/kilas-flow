@@ -141,6 +141,7 @@
 	import { canConnect, connectionForPickedNode, connectionFromCanvas, describeConnections, removeNodesReconnecting, resolvedPorts, staleConnections } from '#lib/workflow-editor/ports.js';
 	import { createPortSettler } from '#lib/workflow-editor/port-settle.js';
 	import type { CanvasShortcut } from '#lib/workflow-editor/shortcuts.js';
+	import { requiredParameterIssues } from '#lib/workflow-editor/required-parameters.js';
 	import type { CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
 	import { runOverlayViews } from '#lib/workflow-editor/event-stream.svelte.js';
 	import { nodeRunsByNode, preferredNodeRun, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
@@ -471,6 +472,12 @@
 	// name, and a failed read leaves the picker pointing at Credentials.
 	const offerCredentialCreate = $derived(canCreateCredentials && !locked && (credentialTypes.data?.length ?? 0) > 0);
 	const issues = $derived([...saveIssues, ...hostIssues, ...historyIssues]);
+	// Required fields left empty, found while editing rather than when a run is
+	// refused. They go on the canvas only, as the node badge; the list above the
+	// canvas stays the server's. They come first so a server issue for the same
+	// node, which says more, is the one its badge shows.
+	const requiredIssues = $derived(requiredParameterIssues(displayed, definitions));
+	const canvasIssues = $derived([...requiredIssues, ...issues]);
 
 	const dirty = $derived(!workflowDocumentEquals(document, draft));
 	// The host owns the unsaved-changes guards and cannot see the draft.
@@ -657,7 +664,7 @@
 	$effect(() => {
 		const source = displayed;
 		const catalogue = definitions;
-		const validation = issues;
+		const validation = canvasIssues;
 		// Reconciled against what Svelte Flow holds, not rebuilt: a keystroke
 		// replaces one node in the draft, and handing Flow 300 fresh objects
 		// made it re-adopt and re-measure every tile (BUG-pzkpfr). The held

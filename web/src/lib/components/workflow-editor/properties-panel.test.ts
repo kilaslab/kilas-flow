@@ -342,3 +342,31 @@ describe('making a credential from the picker', () => {
 		expect(markup).toContain('add one under Credentials');
 	});
 });
+
+describe('a required field left empty', () => {
+	it('is outlined and says it is required, on the Parameters tab', () => {
+		const empty = webhookNode('');
+		const markup = html({ client: seededClient(), node: empty, savedNode: empty });
+
+		expect(markup).toContain('data-testid="property-required-empty"');
+		expect(markup).toContain('Required. The node can’t run until this is filled in.');
+		expect(markup).toMatch(/<input[^>]*aria-invalid="true"/);
+	});
+
+	it('counts a path of spaces as empty', () => {
+		const blank = webhookNode('   ');
+		expect(html({ client: seededClient(), node: blank, savedNode: blank })).toContain('data-testid="property-required-empty"');
+	});
+
+	it('says nothing once it holds a value', () => {
+		const markup = html({ client: seededClient(BOUND) });
+
+		expect(markup).not.toContain('property-required-empty');
+		expect(markup).not.toContain('aria-invalid="');
+	});
+
+	it('says nothing on a disabled node, which never runs', () => {
+		const disabled = { ...webhookNode(''), disabled: true };
+		expect(html({ client: seededClient(), node: disabled, savedNode: disabled })).not.toContain('property-required-empty');
+	});
+});
