@@ -488,12 +488,30 @@ func MissingRequiredFields(form Form, body any) []string {
 		if !field.Required || field.Kind == formFieldHTML || field.Kind == formFieldHidden {
 			continue
 		}
-		value, present := fields[field.Label]
-		if !present || strings.TrimSpace(fmt.Sprint(value)) == "" {
+		if value, present := fields[field.Label]; !present || blankSubmission(value) {
 			missing = append(missing, field.Label)
 		}
 	}
 	return missing
+}
+
+// blankSubmission reports whether a submitted value answers nothing: absent
+// text, a JSON null (which fmt prints as "<nil>"), or a list — a checkbox
+// group, a multi-select — whose every entry is blank.
+func blankSubmission(value any) bool {
+	switch typed := value.(type) {
+	case nil:
+		return true
+	case []any:
+		for _, entry := range typed {
+			if !blankSubmission(entry) {
+				return false
+			}
+		}
+		return true
+	default:
+		return strings.TrimSpace(fmt.Sprint(typed)) == ""
+	}
 }
 
 // formStyles is inline because the page has to work on a server that serves no

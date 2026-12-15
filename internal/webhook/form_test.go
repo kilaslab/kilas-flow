@@ -136,6 +136,16 @@ func TestMissingRequiredFieldsRefusesAnIncompleteSubmission(t *testing.T) {
 	if missing := webhook.MissingRequiredFields(form, map[string]any{"Name": "   "}); len(missing) != 1 {
 		t.Errorf("missing = %v, want a whitespace-only value treated as omitted", missing)
 	}
+	// A JSON body can name the field and still answer nothing: a null, or a
+	// list (a checkbox group, a multi-select) of blank entries.
+	for name, value := range map[string]any{"null": nil, "empty list": []any{}, "blank entries": []any{"", " "}} {
+		if missing := webhook.MissingRequiredFields(form, map[string]any{"Name": value}); len(missing) != 1 {
+			t.Errorf("%s: missing = %v, want the field treated as omitted", name, missing)
+		}
+	}
+	if missing := webhook.MissingRequiredFields(form, map[string]any{"Name": []any{"", "Ada"}}); len(missing) != 0 {
+		t.Errorf("missing = %v, want a list with one answer accepted", missing)
+	}
 	// A submission that is not an object at all cannot satisfy a required
 	// field, and must not panic on the way to saying so.
 	if missing := webhook.MissingRequiredFields(form, "not an object"); len(missing) != 1 {
