@@ -18,6 +18,11 @@ export type RunItem = {
 	json: unknown;
 	/** Binary property names on this item; the payloads stay on the server. */
 	binary: string[];
+	/**
+	 * The item's origins, nearest first, as keys (see lineageOf). Absent when
+	 * the item carries no readable lineage.
+	 */
+	lineage?: string[];
 };
 
 /** The items one port carried. */
@@ -35,11 +40,76 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+/** How far up an item's lineage is read; the engine keeps at most 16 levels. */
+const MAX_LINEAGE = 16;
+
+/** Joins the parts of a lineage key; no node id or port holds it. */
+const KEY_SEP = '\u001f';
+/** The port part of a lost level's key: the engine leaves a lost stamp's port out. */
+const LOST_PORT = '\u0000';
+
+/**
+ * An item's lineage as keys, nearest origin first: the origin it carries,
+ * then the origins of the fan-outs it came through (`parent`). A lost level is
+ * kept, since it still names the item that node made, but it ends the chain:
+ * the engine could not say what that item came from. Undefined when there is
+ * nothing to pair by.
+ *
+ * The engine stamps every item with where it came from, and a node that maps
+ * items one to one passes that stamp on unchanged; a node that makes several
+ * items of one gives each a stamp of its own whose parent is the one it came
+ * from. So an output item and an input item belong together when either's
+ * nearest origin appears in the other's lineage (see pairedWith).
+ */
+export function lineageOf(pairedItem: unknown): string[] | undefined {
+	const keys: string[] = [];
+	let level: unknown = pairedItem;
+	while (isRecord(level) && keys.length < MAX_LINEAGE) {
+		const { sourceNodeId, sourcePort, runIndex, itemIndex } = level;
+		if (typeof sourceNodeId !== 'string' || typeof runIndex !== 'number' || typeof itemIndex !== 'number') break;
+		const lost = level.lost === true;
+		const port = lost ? LOST_PORT : typeof sourcePort === 'string' ? sourcePort : '';
+		keys.push([sourceNodeId, port, runIndex, itemIndex].join(KEY_SEP));
+		if (lost) break;
+		level = level.parent;
+	}
+	return keys.length > 0 ? keys : undefined;
+}
+
+/** A key with its port left out, for comparing against a lost level. */
+function withoutPort(key: string): string {
+	const [node, , ...rest] = key.split(KEY_SEP);
+	return [node, ...rest].join(KEY_SEP);
+}
+
+/**
+ * Whether two keys name the same item. A lost stamp carries no port, and the
+ * engine turns one into a pointer with the delivering port when the next node
+ * maps items one to one, so a lost level matches the same item on any port.
+ */
+function sameItem(a: string, b: string): boolean {
+	if (a === b) return true;
+	const lost = a.split(KEY_SEP)[1] === LOST_PORT || b.split(KEY_SEP)[1] === LOST_PORT;
+	return lost && withoutPort(a) === withoutPort(b);
+}
+
+/**
+ * Whether two items, one from each side of a node, are the same item before
+ * and after it: either's nearest origin is in the other's lineage. Comparing
+ * nearest origins only, not shared ancestors, keeps two siblings of one
+ * fan-out from pairing with each other's output.
+ */
+export function pairedWith(a: string[] | undefined | null, b: string[] | undefined | null): boolean {
+	if (!a?.length || !b?.length) return false;
+	return b.some((key) => sameItem(a[0], key)) || a.some((key) => sameItem(b[0], key));
+}
+
 /** An engine item (`{json, binary?, pairedItem?}`), or anything else as plain JSON. */
 function toRunItem(value: unknown): RunItem {
 	if (isRecord(value) && 'json' in value) {
 		const binary = isRecord(value.binary) ? Object.keys(value.binary) : [];
-		return { json: value.json, binary };
+		const lineage = lineageOf(value.pairedItem);
+		return lineage ? { json: value.json, binary, lineage } : { json: value.json, binary };
 	}
 	return { json: value, binary: [] };
 }

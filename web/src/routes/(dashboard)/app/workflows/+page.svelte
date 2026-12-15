@@ -22,6 +22,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Dropdown from '#lib/components/ui/dropdown-menu/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
 	import { activationFailure, activationNotices, dismissNotice, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
@@ -580,19 +581,16 @@
 							{#if rowError?.id === workflow.id}
 								<p role="alert" class="hidden max-w-64 truncate text-[0.6875rem] text-destructive xl:block" title={rowError.text}>{rowError.text}</p>
 							{/if}
-							<button
-								type="button"
-								class="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-md border border-border px-2 text-[0.6875rem] font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40"
-								disabled={togglingID !== null}
-								onclick={() => void toggleActivation(workflow)}
-							>
-								{#if togglingID === workflow.id}
-									{workflow.active ? m.workflows_deactivating() : m.workflows_activating()}
-								{:else}
-									{workflow.active ? m.workflows_deactivate() : m.workflows_activate()}
-								{/if}
-								<span class="sr-only"> {workflow.name}</span>
-							</button>
+							<!-- On and off is one switch, as a list of workflows reads at a
+							     glance; the label beside the name says which state it is in. -->
+							<span class="inline-flex shrink-0 items-center" title={togglingID === workflow.id ? (workflow.active ? m.workflows_deactivating() : m.workflows_activating()) : workflow.active ? m.workflows_deactivate() : m.workflows_activate()}>
+								<Switch
+									bind:checked={() => workflow.active, () => void toggleActivation(workflow)}
+									disabled={togglingID !== null}
+									aria-label={m.workflows_active_switch({ name: workflow.name })}
+									data-testid="workflow-active-switch"
+								/>
+							</span>
 							<Dropdown.Root>
 								<Dropdown.Trigger class="mr-2 inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring" aria-label={m.workflows_actions_for({ name: workflow.name })}>
 									<Ellipsis aria-hidden="true" class="size-3.5" />

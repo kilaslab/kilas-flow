@@ -1,7 +1,7 @@
 ---
 id: FEAT-274c4p
 title: 'Import-fidelity scoreboard over the top-N n8n templates (baseline: 2/45 runnable as imported)'
-status: todo
+status: in-progress
 priority: medium
 labels:
     - importer
