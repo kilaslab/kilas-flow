@@ -148,6 +148,8 @@
 	"properties_condition_operator_aria": "Operator {label} {index}",
 	"properties_condition_left_aria": "Nilai kiri {label} {index}",
 	"properties_condition_right_aria": "Nilai kanan {label} {index}",
+	"properties_condition_left_mode_aria": "Nilai kiri {label} {index}: mode ekspresi",
+	"properties_condition_right_mode_aria": "Nilai kanan {label} {index}: mode ekspresi",
 	"properties_move_condition_up": "Naikkan kondisi {index}",
 	"properties_move_condition_down": "Turunkan kondisi {index}",
 	"properties_remove_condition": "Hapus kondisi {index}",

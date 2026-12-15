@@ -1352,7 +1352,7 @@ type toolVariant struct {
 // here beside its entry in nodes.toolForms.
 var toolVariants = map[string]toolVariant{
 	"kilasflow.httpRequest": {kilasType: "kilasflow.httpTool", toKilas: httpToolToKilas},
-	GmailNodeType:           {kilasType: GmailToolNodeType},
+	GmailNodeType:           {kilasType: GmailToolNodeType, toKilas: gmailToolToKilas},
 	"kilasflow.postgres": {
 		kilasType: PostgresToolNodeType, toKilas: postgresToolToKilas,
 		// The version-2 implementation is the one usable as a tool.

@@ -43,6 +43,29 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   in n8n's shape; channel update, banner upload and any member a collection
   does not apply import as the blocking placeholder, and a video update with no
   category imports with a blocking issue on `categoryId`.
+- **Gmail sends a question and waits for the answer.** The Gmail node's
+  Send and Wait for Response (n8n's `sendAndWait`) mails one recipient the
+  message with links to the run's own hosted page and parks the run until they
+  answer: an approval (approve only, or approve and disapprove) resumes it
+  with `{data: {approved, respondedAt}}`, free text with
+  `{data: {text, respondedAt}}`, n8n's shapes. The links are the wait's own
+  single-use `/form-waiting/{token}` page; opening one records nothing, and
+  only the page's button does, so a mail scanner fetching the links cannot
+  answer for the recipient. A second answer is refused, a page accepts only
+  the choices it offers, and a form trigger's submitter is never sent on to
+  it. `options.limitWaitTime` holds the wait as a timer that passes the input
+  items on at the limit. With no limit, where n8n waits for ever, the wait
+  lasts the longest one may here, seven days, and a mail still unanswered
+  then fails the run by name. The node refuses before sending anything when
+  the server has no public URL (the links would name no server) and inside a
+  called sub-workflow (which cannot wait), so no mail goes out with links
+  nobody can answer. n8n's node imports and exports with its own names;
+  a custom form, and a send and wait on the Gmail tool, import as blocking.
+- **The Gmail Trigger starts runs with the whole message.** Each new message
+  is fetched and emitted as the Gmail node's Get emits it: simplified by
+  default, Gmail's own message with every part when Simplify is off, rather
+  than only its id and threadId. `options.downloadAttachments` stores each
+  attachment as a binary property when the run starts.
 - **Respond to Webhook answers with a file.** A new Binary file choice sends
   the first item's file, picked automatically or by binary property name, with
   its type and file name as `Content-Type` and `Content-Disposition` unless the
@@ -914,6 +937,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **A credential's name is capped at 120 characters.** Creating a
+  credential, or renaming one, through the API, the dashboard or an embedded
+  editor is now refused with a 422 on `name` ("Name must be at most 120
+  characters; this one has N.") when the name, trimmed of surrounding
+  whitespace, is longer than 120 characters. Characters are counted, not
+  bytes, so a name in a non-Latin script gets the same 120. A credential
+  saved earlier with a longer name keeps it: it still lists, runs and
+  refreshes, and an update that sends the same name back is accepted. In a
+  node's credential picker a long name stays inside the panel, cut off with
+  an ellipsis, with the full name in the select's tooltip.
+- **The Gmail Trigger emits the whole message, not only its id and
+  threadId.** With Simplify on (the default) each item is the simplified
+  message the Gmail node's Get emits, which still carries `id` and
+  `threadId`, so expressions that read them keep working. With
+  `simple: false` the item is Gmail's own full message resource (`payload`,
+  `headers`, every part), not n8n's parsed-mail shape (`text`, `html`,
+  `from.value`…), so expressions written for n8n's unsimplified trigger
+  output need rewriting.
 - **Save is the editor toolbar's one filled button while there is something
   to save.** It now carries its label and fills with the accent colour as
   soon as the workflow has unsaved changes; once saved it drops back to an
@@ -1021,6 +1062,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **A condition row's values can be expressions.** In the If and Filter
+  editors (and a trigger's "Only run when"), typing `{{ $json.total }}` into a
+  condition's left or right value saved it as plain text, so the run compared
+  the literal `{{ $json.total }}` with the other side and "is greater than
+  100" never matched. Typing `{{` (or a lone `=`, or pasting n8n's `={{ … }}`) into a
+  condition value now turns it into an expression, as in every other field,
+  and each value has its own Fixed/Expression switch; a stored expression
+  shows as its template rather than `[object Object]`. It is saved in the same
+  shape the n8n importer writes, so an editor-made If and an imported one run
+  and export alike. A value already saved as text stays text: switch it to
+  Expression to have it evaluated.
 - **A Wait set to resume "On webhook call" resumes on any body.** Posting an
   ordinary JSON body such as `{"ok":1}` to `$execution.resumeUrl` answered
   `500 wait.failed "approval resume failed"`; only an empty body or the
