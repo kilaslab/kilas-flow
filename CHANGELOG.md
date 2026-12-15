@@ -156,6 +156,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- The editor canvas has one filled button: Execute workflow, now at the
+  bottom centre on every screen size (it was phone-only). The toolbar's Add
+  step and Execute became outlined, with their shortcuts in the tooltip, and
+  toasts sit above the canvas button. The canvas grid dots use the
+  `--kf-grid-dot` token at 1.5 px, so the grid reads in both themes.
 - Fair claiming across tenants. A free worker takes the oldest queued run of
   the tenant with the fewest runs in progress, so one tenant's burst no longer
   holds every worker while others wait.

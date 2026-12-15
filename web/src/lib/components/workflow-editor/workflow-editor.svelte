@@ -2046,7 +2046,8 @@
 	{/if}
 {/snippet}
 
-<Toaster position="bottom-center" />
+<!-- Lifted clear of the canvas's Execute button at the bottom centre. -->
+<Toaster position="bottom-center" offset={{ bottom: 64 }} />
 
 <section bind:this={editorSection} data-workflow-editor onpaste={onPaste} class="relative flex h-full min-h-0 flex-col bg-background" aria-label={m.editor_aria_label()}>
 	{#snippet workflowTitle()}
@@ -2058,7 +2059,7 @@
 			<span aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-border"></span>
 		{/if}
 		{#if !locked}
-			<button type="button" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-primary px-2 text-xs font-medium text-primary-foreground transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2" onclick={openPickerForSelection}>
+			<button type="button" data-testid="toolbar-add-step" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={`${m.editor_add_step()} (Tab)`} onclick={openPickerForSelection}>
 				<Plus aria-hidden="true" class="size-3.5" />{m.editor_add_step()}
 			</button>
 		{/if}
@@ -2089,8 +2090,10 @@
 			<!-- Running is refused while a past revision is on screen: the run
 			     would execute the saved draft, not the graph being looked at,
 			     which is the one thing a preview must never be mistaken for.
-			     Primary brand CTA — n8n-style prominence without orange. -->
-			<button type="button" data-testid="toolbar-run" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-primary px-2 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary" disabled={running || previewing} aria-describedby={dirty ? 'run-unsaved-hint' : undefined} onclick={execute}>
+			     The filled Execute is the one at the bottom of the canvas; this
+			     one stays for the keyboard and for hosts that hide the canvas
+			     button's space, so the toolbar has no filled button. -->
+			<button type="button" data-testid="toolbar-run" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40" title={`${m.editor_execute()} (${macKeys ? '⌘' : 'Ctrl'}+Enter)`} disabled={running || previewing} aria-describedby={dirty ? 'run-unsaved-hint' : undefined} onclick={execute}>
 				<Play aria-hidden="true" class="size-3.5" />{running ? m.editor_running() : m.editor_execute()}
 			</button>
 		{/if}
@@ -2251,7 +2254,8 @@
 				ariaLabelConfig={ariaLabels}
 				onpaneclick={() => onSelectionChange({ nodes: [], edges: [] })}
 			>
-				<Background variant={BackgroundVariant.Dots} gap={16} size={1} patternColor="var(--border)" />
+				<!-- The dot colour comes from --kf-grid-dot (app.css), tuned per theme to read without competing with edges. -->
+				<Background variant={BackgroundVariant.Dots} gap={16} size={1.5} />
 				<EditorControls locked={locked} onTidy={tidyUp} />
 				<!-- Svelte Flow owns the viewport and only a component inside it can
 				     read that context; this hands the editor the handful of calls it
@@ -2356,9 +2360,9 @@
 			{/if}
 
 			{#if !hideRun && (displayed.nodes?.length ?? 0) > 0}
-				<!-- n8n-style bottom-center execute affordance; same guards as toolbar Run.
-				     Mobile-only: on md+ the compact toolbar Execute covers it. -->
-				<div class="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center px-3 md:hidden">
+				<!-- The canvas's one filled button, bottom centre where a workflow
+				     is run from; same guards as the toolbar's Execute. -->
+				<div class="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center px-3">
 					<button
 						type="button"
 						data-testid="canvas-execute"
