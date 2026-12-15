@@ -463,21 +463,42 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	// pending request, so the line shows only the latest template's answer.
 	let previewIndex = $state(0);
 	let previewAnswer = $state<PreviewAnswer | null>(null);
+	// The answer on screen is for an older template while a new one is being
+	// worked out: it stays, dimmed, instead of flickering to "…" per keystroke.
+	let previewPending = $state(false);
+	// Not reactive: the run and item the answer on screen belongs to. An
+	// answer for another node or item must not stand under the new position.
+	let previewShownFor: { source: ExpressionPreviewSource; item: number } | null = null;
 	const previewTotal = $derived(expressionMode && typeof preview === 'object' ? preview.items : 0);
 	const previewAt = $derived(Math.min(previewIndex, Math.max(0, previewTotal - 1)));
+	// Another node, another run: start again at its first item.
+	$effect(() => {
+		void preview;
+		previewIndex = 0;
+	});
 	$effect(() => {
 		const source = expressionMode ? preview : undefined;
 		const text = template;
 		const item = previewAt;
 		if (typeof source !== 'object' || source.items === 0) {
 			previewAnswer = null;
+			previewPending = false;
+			previewShownFor = null;
 			return;
 		}
 		if (!needsEvaluation(text)) {
 			previewAnswer = { state: 'value', text };
+			previewPending = false;
+			previewShownFor = { source, item };
 			return;
 		}
-		const scheduler = previewScheduler(source.evaluate, (answer) => (previewAnswer = answer));
+		if (previewShownFor?.source !== source || previewShownFor.item !== item) previewAnswer = null;
+		previewPending = true;
+		const scheduler = previewScheduler(source.evaluate, (answer) => {
+			previewAnswer = answer;
+			previewPending = false;
+			previewShownFor = { source, item };
+		});
 		scheduler.request(text, item);
 		return () => scheduler.cancel();
 	});
@@ -785,7 +806,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		{#if previewTotal > 0}
 			<div class="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-2 py-1" data-testid="expression-result">
 				<span class="shrink-0 text-[0.6875rem] leading-4 text-muted-foreground">{previewTotal > 1 ? m.properties_result_position({ position: `${previewAt + 1}/${previewTotal}` }) : m.properties_result()}</span>
-				<output for={`property-${fieldID}`} aria-live="polite" class="min-w-0 flex-1 font-mono text-[0.6875rem] leading-4 break-words whitespace-pre-wrap {previewAnswer?.state === 'error' ? 'text-destructive' : ''}" title={previewAnswer?.text}>{previewAnswer ? (previewAnswer.state === 'error' ? m.properties_result_error({ reason: previewAnswer.text }) : previewAnswer.text === '' ? m.properties_result_empty() : previewAnswer.text) : '…'}</output>
+				<output for={`property-${fieldID}`} aria-live="polite" aria-busy={previewPending} data-pending={previewPending || undefined} class="min-w-0 flex-1 font-mono text-[0.6875rem] leading-4 break-words whitespace-pre-wrap {previewAnswer?.state === 'error' ? 'text-destructive' : ''} {previewPending && previewAnswer ? 'opacity-60' : ''}" title={previewAnswer?.text}>{previewAnswer ? (previewAnswer.state === 'error' ? m.properties_result_error({ reason: previewAnswer.text }) : previewAnswer.text === '' ? m.properties_result_empty() : previewAnswer.text) : '…'}</output>
 				{#if previewTotal > 1}
 					<button type="button" class="shrink-0 rounded border border-border px-1 text-[0.6875rem]" disabled={previewAt <= 0} onclick={() => (previewIndex = previewAt - 1)} aria-label={m.properties_previous_item()}>‹</button>
 					<button type="button" class="shrink-0 rounded border border-border px-1 text-[0.6875rem]" disabled={previewAt >= previewTotal - 1} onclick={() => (previewIndex = previewAt + 1)} aria-label={m.properties_next_item()}>›</button>

@@ -12,7 +12,7 @@ vi.mock('#lib/api/generated/executions/executions.js', () => ({
 
 import { ApiError } from '#lib/api/http.js';
 
-import { needsEvaluation, previewFieldPaths, previewItemCount, previewScheduler, previewText, runEvaluator, type PreviewAnswer } from './expression-preview';
+import { evaluationRunNumber, needsEvaluation, previewFieldPaths, previewItemCount, previewScheduler, previewText, runEvaluator, type PreviewAnswer } from './expression-preview';
 
 const item = (json: unknown) => ({ json, pairedItem: { item: 0 } });
 
@@ -72,9 +72,10 @@ describe('evaluating against a stored run', () => {
 
 	it('asks for the node, run and item, and shows the value', async () => {
 		evalExpression = async () => ({ status: 200, data: { value: { total: 3 }, type: 'object' } });
-		const answer = await runEvaluator('exec-1', 'set', 2)('{{ $json }}', 1);
+		const signal = new AbortController().signal;
+		const answer = await runEvaluator('exec-1', 'set', 2)('{{ $json }}', 1, signal);
 
-		expect(calls).toEqual([['exec-1', { expression: '{{ $json }}', nodeId: 'set', run: 2, item: 1 }]]);
+		expect(calls).toEqual([['exec-1', { expression: '{{ $json }}', nodeId: 'set', run: 2, item: 1 }, { signal }]]);
 		expect(answer).toEqual({ state: 'value', text: '{"total":3}' });
 	});
 
@@ -101,14 +102,14 @@ describe('the debounce between keystrokes', () => {
 		await vi.advanceTimersByTimeAsync(200);
 
 		expect(evaluate).toHaveBeenCalledTimes(1);
-		expect(evaluate).toHaveBeenCalledWith('{{ $json.a }}', 0);
+		expect(evaluate).toHaveBeenCalledWith('{{ $json.a }}', 0, expect.any(AbortSignal));
 		expect(answers).toEqual([{ state: 'value', text: '{{ $json.a }}' }]);
 	});
 
 	it('drops an answer that a later request made stale', async () => {
 		let release!: (answer: PreviewAnswer) => void;
 		const evaluate = vi
-			.fn<(template: string, item: number) => Promise<PreviewAnswer>>()
+			.fn<(template: string, item: number, signal?: AbortSignal) => Promise<PreviewAnswer>>()
 			.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)))
 			.mockResolvedValueOnce({ state: 'value', text: 'new' });
 		const answers: PreviewAnswer[] = [];
@@ -136,5 +137,47 @@ describe('the debounce between keystrokes', () => {
 		cancelled.cancel();
 		await vi.runAllTimersAsync();
 		expect(answers).toHaveLength(1);
+	});
+
+	it('aborts the request a later keystroke or a cancel made stale', async () => {
+		const signals: AbortSignal[] = [];
+		const evaluate = (_template: string, _item: number, signal?: AbortSignal) => {
+			signals.push(signal!);
+			return new Promise<PreviewAnswer>(() => {});
+		};
+		const scheduler = previewScheduler(evaluate, () => {}, 10);
+
+		scheduler.request('{{ 1 }}', 0);
+		await vi.advanceTimersByTimeAsync(10);
+		expect(signals[0].aborted).toBe(false);
+
+		scheduler.request('{{ 2 }}', 0);
+		expect(signals[0].aborted).toBe(true);
+		await vi.advanceTimersByTimeAsync(10);
+		scheduler.cancel();
+		expect(signals[1].aborted).toBe(true);
+	});
+});
+
+describe('which run the server evaluates', () => {
+	const row = (status: string, attempt = 1) => ({ status, attempt });
+
+	it('counts each run of a node in order', () => {
+		const group = [row('succeeded'), row('succeeded'), row('succeeded')];
+		expect(group.map((entry) => evaluationRunNumber(group, entry))).toEqual([0, 1, 2]);
+	});
+
+	it('does not count a pruned row, so a later run keeps the server’s number', () => {
+		const group = [row('succeeded'), row('skipped'), row('succeeded')];
+		expect(group.map((entry) => evaluationRunNumber(group, entry))).toEqual([0, undefined, 1]);
+	});
+
+	it('reads a retried attempt as the run its retry decided', () => {
+		const group = [row('failed', 1), row('succeeded', 2), row('succeeded', 1)];
+		expect(group.map((entry) => evaluationRunNumber(group, entry))).toEqual([0, 0, 1]);
+	});
+
+	it('has no number for a row outside the group', () => {
+		expect(evaluationRunNumber([row('succeeded')], row('succeeded'))).toBeUndefined();
 	});
 });

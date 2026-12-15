@@ -19,7 +19,7 @@ import { runBranches } from './run-data.js';
 export type PreviewAnswer = { state: 'value'; text: string } | { state: 'error'; text: string };
 
 /** Evaluates a template for one item of the node's last run. */
-export type PreviewEvaluator = (template: string, item: number) => Promise<PreviewAnswer>;
+export type PreviewEvaluator = (template: string, item: number, signal?: AbortSignal) => Promise<PreviewAnswer>;
 
 /**
  * What an expression field can preview against.
@@ -92,24 +92,58 @@ export function needsEvaluation(template: string): boolean {
  */
 export function previewScheduler(evaluate: PreviewEvaluator, onAnswer: (answer: PreviewAnswer) => void, delay = 250) {
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	let inFlight: AbortController | undefined;
 	let latest = 0;
+	// A request a later keystroke made stale is aborted, not just ignored:
+	// each one makes the server load the execution and compile the template.
+	const stop = () => {
+		clearTimeout(timer);
+		inFlight?.abort();
+		inFlight = undefined;
+		latest++;
+	};
 	return {
 		request(template: string, item: number) {
-			clearTimeout(timer);
-			const ticket = ++latest;
+			stop();
+			const ticket = latest;
 			timer = setTimeout(() => {
-				evaluate(template, item)
+				const controller = new AbortController();
+				inFlight = controller;
+				evaluate(template, item, controller.signal)
 					.catch((error: unknown): PreviewAnswer => ({ state: 'error', text: error instanceof Error ? error.message : String(error) }))
 					.then((answer) => {
-						if (ticket === latest) onAnswer(answer);
+						if (ticket === latest && !controller.signal.aborted) onAnswer(answer);
 					});
 			}, delay);
 		},
-		cancel() {
-			clearTimeout(timer);
-			latest++;
-		}
+		cancel: stop
 	};
+}
+
+/**
+ * Which run of a node the server's `run` counts, for one row of the node's
+ * trace. The server numbers runs as `pickRun` does: a runner-pruned `skipped`
+ * row is not a run, and a later attempt replaces the run it retried. So a
+ * row's own `runIndex` can point past the server's count in a loop with a
+ * pruned iteration. An earlier attempt reads as the run its retry decided;
+ * a skipped row has no run, and gives undefined. `group` is the node's rows
+ * in trace order, as `nodeRunsByNode` returns them.
+ */
+export function evaluationRunNumber(
+	group: readonly { status: string; attempt?: number }[],
+	row: { status: string; attempt?: number }
+): number | undefined {
+	const attempt = (entry: { attempt?: number }) => (entry.attempt && entry.attempt > 1 ? entry.attempt : 1);
+	const runs: number[] = [];
+	const runOf: (number | undefined)[] = [];
+	group.forEach((entry, position) => {
+		const previous = position - 1;
+		if (previous >= 0 && runs.length > 0 && runs[runs.length - 1] === previous && attempt(entry) > attempt(group[previous])) runs.pop();
+		if (entry.status !== 'skipped') runs.push(position);
+		runOf.push(entry.status !== 'skipped' ? runs.length - 1 : undefined);
+	});
+	const position = group.indexOf(row);
+	return position < 0 ? undefined : runOf[position];
 }
 
 /**
@@ -118,9 +152,9 @@ export function previewScheduler(evaluate: PreviewEvaluator, onAnswer: (answer: 
  * server's own reason, which is what the Result line shows.
  */
 export function runEvaluator(executionId: string, nodeId: string, run: number): PreviewEvaluator {
-	return async (template, item) => {
+	return async (template, item, signal) => {
 		try {
-			const answer = await evalExpression(executionId, { expression: template, nodeId, run, item });
+			const answer = await evalExpression(executionId, { expression: template, nodeId, run, item }, { signal });
 			if (answer.status !== 200) return { state: 'error', text: answer.data.detail || answer.data.title || '' };
 			return { state: 'value', text: previewText(answer.data.value) };
 		} catch (error) {

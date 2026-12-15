@@ -122,7 +122,7 @@
 	import { convertN8n, copySelection, pasteInto, readClipboard, type PastePayload } from '#lib/workflow-editor/clipboard.js';
 	import { diagnosticSummaryLabel } from '#lib/workflow-editor/import-diagnostics.js';
 	import { message as apiMessage } from '#lib/api/http.js';
-	import { previewFieldPaths, previewItemCount, runEvaluator, type ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
+	import { evaluationRunNumber, previewFieldPaths, previewItemCount, runEvaluator, type ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import PasteReportSheet from './paste-report-sheet.svelte';
 	import RailGrip from './rail-grip.svelte';
 	import { emptyHistory, record as recordHistory, redo as redoHistory, undo as undoHistory, type History as DocumentHistory } from '#lib/workflow-editor/history.js';
@@ -1989,16 +1989,19 @@
 		if (!selectedNodeID) return [];
 		const parents = (displayed.connections ?? [])
 			.filter((connection) => connection.kind === 'main' && connection.target.nodeId === selectedNodeID)
-			.map((connection) => (lastRunGroups.get(connection.source.nodeId) ?? []).at(-1)?.output);
+			.map((connection) => preferredNodeRun(lastRunGroups.get(connection.source.nodeId) ?? [])?.output);
 		return previewFieldPaths(selectedLastRun?.input, parents);
 	});
 	const selectedExpressionPreview = $derived.by((): ExpressionPreviewSource | undefined => {
 		if (!selectedNodeID) return undefined;
-		if (!lastRun || !selectedLastRun) return 'not-run';
+		if (!lastRun || !selectedLastRun || selectedLastRun.status === 'skipped') return 'not-run';
 		const items = previewItemCount(selectedLastRun.input);
 		// A trigger receives nothing: there is no item for $json to be.
 		if (items === 0) return undefined;
-		return { items, evaluate: runEvaluator(lastRun.id, selectedNodeID, selectedLastRun.runIndex) };
+		// The server counts runs its own way (no pruned rows, retries merged).
+		const run = evaluationRunNumber(lastRunGroups.get(selectedNodeID) ?? [], selectedLastRun);
+		if (run === undefined) return 'not-run';
+		return { items, evaluate: runEvaluator(lastRun.id, selectedNodeID, run) };
 	});
 	let lastRunOpen = $state(true);
 	const showAiLogs = $derived(!previewing && (aiLog.calls.size > 0 || hasAiNodes(displayed.connections)));

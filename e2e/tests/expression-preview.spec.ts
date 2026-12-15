@@ -63,6 +63,10 @@ test('an expression previews its result for each item of the last run', async ({
 	await result.getByRole('button', { name: 'Next item' }).click();
 	await expect(result).toContainText('Result 2/3:');
 	await expect(result.locator('output')).toHaveText('# row 2');
+	await result.getByRole('button', { name: 'Previous item' }).click();
+	await expect(result.locator('output')).toHaveText('# row 1');
+	await result.getByRole('button', { name: 'Next item' }).click();
+	await expect(result.locator('output')).toHaveText('# row 2');
 
 	// Typing changes the result once the typing pauses.
 	const markdown = panel.getByRole('combobox', { name: 'Markdown', exact: true });
