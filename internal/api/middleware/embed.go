@@ -26,9 +26,9 @@ type EmbedVerifier interface {
 // EmbedAuth enforces an embed token when one is present.
 //
 // A request without a token passes through untouched: the internal dashboard
-// is unaffected. A request *with* one is confined to that session's workflow
+// is unaffected. A request *with* one is confined to that session's subject
 // and scopes, so a token that leaked out of an iframe is useless for anything
-// but the one workflow it was minted for.
+// but the one workflow, datastore or workspace folder it was minted for.
 //
 // publicURL is server.public_url. It says where browsers load the editor
 // iframe from, which is the origin the iframe's own requests carry.

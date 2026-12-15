@@ -9,7 +9,7 @@ labels:
     - visual-revamp
 parent: EPIC-3en6xr
 created: "2026-09-23T03:05:16Z"
-updated: "2026-09-23T03:05:16Z"
+updated: "2026-12-15T07:20:00Z"
 ---
 
 # Description
@@ -27,6 +27,8 @@ The icons all come from lucide (80 icons), which is good, but they appear at 12,
 Wrap lucide in an <Icon size='sm|md|lg'> that sets the size and absoluteStrokeWidth, then codemod.
 
 # Notes
+
+2026-12-15 (UI parity thread, #151): the editor toolbar's Add step and Execute are outlined now, with their shortcuts in the tooltip (Tab, ⌘/Ctrl+Enter); the one accent-filled run button is the canvas Execute at the bottom centre, shown on every screen size. AC3 still needs the tooltip and aria-label check across every icon-only toolbar button.
 
 Source: the 2026-09-23 frontend visual audit. The owner chose direction A, "Kunyit", after rejecting "Nila" for resembling qonflo.ai. The full audit and draft tokens are attached to the parent epic.
 

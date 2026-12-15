@@ -83,10 +83,60 @@ func TestCallLogRecordsFailuresAndTheCallsAToolMakes(t *testing.T) {
 	if second := byName["outer-model/failed"]; second.Error == "" || second.Response != nil || second.Iteration != 2 {
 		t.Errorf("second model call = %+v, want it failed with the model's error", second)
 	}
+	// Two calls to the same model are two turns of the loop, and say so.
+	if first.Purpose != ai.CallStep || first.Iteration != 1 || byName["outer-model/failed"].Purpose != ai.CallStep {
+		t.Errorf("the loop's model calls = %+v and %+v, want each a step numbered by its turn", first, byName["outer-model/failed"])
+	}
+	// A tool's own model call takes its reason from the tool call it is under.
+	if nested.Purpose != "" {
+		t.Errorf("nested model call purpose = %q, want none", nested.Purpose)
+	}
 	for _, entry := range log.Entries {
 		if entry.Status == ai.CallRunning {
 			t.Errorf("entry %+v is still running after the run ended", entry)
 		}
+	}
+}
+
+// TestCallLogSaysWhyAModelCallWasMade: a chain's answer and the repair that
+// follows it are two calls to the same model for the same item, and only the
+// purpose each half carries tells them apart; a reader that joins late sees
+// it on the half that ends the call as well as on the half that starts it.
+func TestCallLogSaysWhyAModelCallWasMade(t *testing.T) {
+	t.Parallel()
+
+	recorder := ai.NewCallRecorder(nil)
+	recorder.BeginItem(0)
+	asked := []ai.Message{{Role: ai.RoleSystem, Content: "Answer in JSON."}, {Role: ai.RoleUser, Content: "Budi, 34"}}
+	answer := recorder.StartModelFor(ai.CallAnswer, 1, "m", asked)
+	answered := recorder.FinishModel(answer, ai.ModelResponse{Message: ai.Message{Content: "Budi"}}, nil)
+	repairing := append(asked, ai.Message{Role: ai.RoleAssistant, Content: "Budi"}, ai.Message{Role: ai.RoleUser, Content: "Fix it."})
+	repair := recorder.StartModelFor(ai.CallRepair, 2, "m", repairing)
+	repaired := recorder.FinishModel(repair, ai.ModelResponse{Message: ai.Message{Content: `{"name":"Budi"}`}}, nil)
+
+	for _, half := range []*ai.CallEntry{answer, answered} {
+		if half.Purpose != ai.CallAnswer || half.Iteration != 1 {
+			t.Errorf("answer half = %+v, want purpose answer on attempt 1", half)
+		}
+	}
+	for _, half := range []*ai.CallEntry{repair, repaired} {
+		if half.Purpose != ai.CallRepair || half.Iteration != 2 {
+			t.Errorf("repair half = %+v, want purpose repair on attempt 2", half)
+		}
+	}
+	if answer.ID == repair.ID {
+		t.Fatalf("the answer and the repair share id %q", answer.ID)
+	}
+	// The repair lists what it added, not the conversation the answer showed.
+	if repair.PreviousMessages != 3 || len(repair.Messages) != 1 || repair.Messages[0].Content != "Fix it." {
+		t.Errorf("repair = %+v, want the ask to fix it after three earlier messages", repair)
+	}
+	if encoded := string(mustJSON(t, repaired)); !strings.Contains(encoded, `"purpose":"repair"`) {
+		t.Errorf("encoded repair = %s, want its purpose under the purpose key", encoded)
+	}
+	// A tool call has no purpose to state.
+	if tool := recorder.StartTool(answer.ID, 1, "fetch", nil); tool.Purpose != "" || strings.Contains(string(mustJSON(t, tool)), "purpose") {
+		t.Errorf("tool call = %s, want no purpose", mustJSON(t, tool))
 	}
 }
 

@@ -23,6 +23,36 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Editor | Executions tabs. The workflow editor's toolbar switches to the
+  workflow's own executions in one click, and the executions page, while
+  filtered to one workflow, switches back to its editor. Dashboard only; an
+  embedding host keeps its own navigation.
+- Node view. A double click, Enter, or Open in a node's menu opens the node
+  over the canvas in three columns: Input on the left, its parameters in the
+  middle and Output on the right, all from the last run in this editor, with
+  an Execute step button and the run picker when the node ran more than once.
+  Drag a field from the Input schema onto a text parameter and it becomes a
+  `{{ $json.field }}` expression. A single click still opens the side rail,
+  and on narrow screens the properties dialog stays as it was.
+- Run data reads as a table, as JSON or as a schema. The Input and Output of
+  a node run, in the editor's Last run and the execution inspector, now open
+  on a switcher: Table (one row per item, one column per field, paged at
+  10/25/50/100), JSON (the payload, with the engine's `pairedItem` lineage
+  hidden unless asked) and Schema (the fields across all items, with a type
+  icon and a sample value). A search box filters items and highlights matches,
+  the header counts items, a node with several outputs gets one tab per
+  branch, and a schema field on the Input side can be dragged into a
+  parameter as `{{ $json.field }}`. The view you pick sticks for the next node.
+- SerpAPI Tool (`kilasflow.serpApiTool`) and a `serpApi` credential type: an
+  AI Agent searches Google through serpapi.com and gets back the answer
+  LangChain's SerpAPI tool would pick (answer box, then the specialised result
+  blocks, then knowledge-graph and top organic snippets), capped at 4000
+  bytes. The key rides in the query string as SerpAPI asks, is held to
+  `serpapi.com` by the credential's default domain scope, and is scrubbed from
+  any error. Country, language, Google domain, device and no-cache options
+  carry n8n's keys. n8n's `toolSerpApi` (the tool in n8n's most-viewed
+  template, 1954) now imports onto it, with an unknown option named instead of
+  dropped in silence. The credential test calls SerpAPI's free Account API.
 - Wikipedia Tool (`kilasflow.wikipediaTool`): an AI Agent searches Wikipedia
   and reads the lead section of the top three matches, answered in
   LangChain's "Page: / Summary:" layout and capped at 4000 bytes. No
@@ -85,6 +115,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   (`POST /workflows`, `PUT /workflows/{id}/metadata`).
   `GET /workflows?metadata=key=value&metadata=key` filters on it, and `/events`
   fan-out returns it. Migration `000040` adds the table.
+- Workspace embed sessions. `POST /embed-sessions` takes `workspace: {key,
+  value}` in place of `workflowId` or `datastoreId`, and the session may list,
+  read, create and duplicate the workflows whose host metadata holds that
+  pair, with `workflow:read` and `workflow:write` only. Workflows outside the
+  folder answer `404`; creates are filed in the folder by the server and held
+  to the session's `allow`; everything else, the editor included, is refused.
+  The SDK's `createEmbedSession` accepts `workspace`. Tokens minted before
+  still verify.
 - Per-tenant limits. The operator sets `limits.maxActiveWorkflows`,
   `limits.maxConcurrentExecutions`, `limits.maxDatastores` and
   `limits.maxRowsPerDatastore` through `PATCH /tenants/{id}`. Activation past
@@ -138,6 +176,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- The editor canvas has one filled button: Execute workflow, now at the
+  bottom centre on every screen size (it was phone-only). The toolbar's Add
+  step and Execute became outlined, with their shortcuts in the tooltip, and
+  toasts sit above the canvas button. The canvas grid dots use the
+  `--kf-grid-dot` token at 1.5 px, so the grid reads in both themes.
+- The node picker opens as a full-height panel on the right edge of the
+  editor, with a visible title, instead of a centred box over a blurred
+  canvas, so the canvas stays in view while you choose the next step.
 - Fair claiming across tenants. A free worker takes the oldest queued run of
   the tenant with the fewest runs in progress, so one tenant's burst no longer
   holds every worker while others wait.
@@ -179,6 +225,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   lineage was lost on the way. Executions suspended before this change have
   no recorded addresses and pair as before: exactly, or with a refusal, never
   by guessing.
+- The five specialised chains (Information Extractor, Text Classifier,
+  Summarization, Question and Answer, Sentiment Analysis) and the OpenAI and
+  Google Gemini app nodes keep an AI call log, as the AI Agent and Basic LLM
+  Chain do. Usage metering counts tokens from that log, so these nodes' model
+  calls and tokens were missing from `GET /usage`; they are counted now. The
+  calls also show in the AI logs panel.
+- A model call in the AI call log says why it was made (`purpose`: `step`,
+  `answer` or `repair`), and the AI logs panel tags an agent's turns and a
+  chain's repairs, so two calls to the same model for the same item no longer
+  read as the same row. A node that tolerates failures, and so runs once per
+  item, logged every item's calls as item 0; they now name their own item,
+  live and stored, across a wait as well.
 
 ### Security
 

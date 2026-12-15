@@ -55,6 +55,19 @@ func (handler *Workflows) Duplicate(ctx context.Context, input *duplicateWorkflo
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
+	// A workspace session duplicates within its folder: a source outside it
+	// answers as unknown, so the session cannot copy — or learn of — a
+	// workflow the host filed elsewhere.
+	//
+	// Unlike its create, its copy is not held to the session's confinement.
+	// The copy references what the source's latest revision references — a
+	// revision the owner wrote, or one a session confined to the source's own
+	// grants saved — so it brings nothing into the folder that a session for
+	// the source could not already use, and a session the host mints for the
+	// copy derives its grants from that same document.
+	if err := handler.workspaceMember(ctx, source); err != nil {
+		return nil, err
+	}
 
 	document := source.LatestVersion.Document
 	document.ID = ""
@@ -68,7 +81,17 @@ func (handler *Workflows) Duplicate(ctx context.Context, input *duplicateWorkflo
 	// land outside the place the host keeps it. Copying is not setting — the
 	// values are ones the host already chose — so a caller that may not set
 	// metadata may still duplicate (scope.go decides who may duplicate at all).
-	saved, err := handler.saveNew(audited(ctx, input.SkillsUsed), tenant, document, source.Metadata)
+	//
+	// A workspace session's copy keeps the folder and nothing else. Its holder
+	// is the host's customer, and the rest of the map is how the host routes
+	// and references its workflows — an external reference, "this workflow
+	// takes over the reply". A copy carrying those would be a second workflow
+	// the host treats as the first, brought into existence by the customer.
+	metadata := source.Metadata
+	if folder, confined := sessionWorkspace(ctx); confined {
+		metadata = folderMetadata(folder)
+	}
+	saved, err := handler.saveNew(audited(ctx, input.SkillsUsed), tenant, document, metadata)
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}

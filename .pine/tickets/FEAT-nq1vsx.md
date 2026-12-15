@@ -9,7 +9,7 @@ labels:
     - ai
 parent: EPIC-8rbys7
 created: "2026-09-23T01:17:54Z"
-updated: "2026-09-23T01:17:54Z"
+updated: "2026-12-15T05:30:00Z"
 ---
 
 # Description
@@ -34,7 +34,7 @@ Every one is a blocking placeholder. SerpAPI is the sole blocker in 2 of the mos
 
 # Acceptance Criteria
 - [x] Think Tool (a no-op scratchpad)
-- [ ] Wikipedia and SerpAPI tools, with a `serpApi` credential
+- [x] Wikipedia and SerpAPI tools, with a `serpApi` credential
 - [ ] Code Tool, once the JS runtime exists
 - [ ] An MCP Server Trigger that publishes a workflow's attached tools at a per-workflow MCP route
 
@@ -56,3 +56,7 @@ Related (from the audit): none
 `results-ai.json` (Think Tool, Code Tool, Wikipedia Tool, SerpAPI Tool, Wolfram Alpha Tool), `results-extra.json` (MCP Server Trigger)
 
 # Attachments
+
+## Progress (2026-12-15)
+
+SerpAPI done: `kilasflow.serpApiTool` and the `serpApi` credential type (field `apiKey`, n8n's), import and export mapping for `@n8n/n8n-nodes-langchain.toolSerpApi`. Answer selection ports LangChain's `SerpAPI` processResponse. Left: Code Tool (the JS runtime `internal/jsrun` exists now, so it is no longer waiting) and the MCP Server Trigger.
