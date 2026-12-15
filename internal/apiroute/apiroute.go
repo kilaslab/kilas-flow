@@ -220,9 +220,11 @@ func SplitPath(escaped string) ([]string, bool) {
 			return nil, false
 		}
 		decoded, err := url.PathUnescape(part)
-		if err != nil || decoded == "" || strings.Contains(decoded, "/") {
+		if err != nil || decoded == "" || decoded == "." || decoded == ".." || strings.Contains(decoded, "/") {
 			// An encoded slash inside a value would let one segment stand for
-			// two; refusing it keeps segment boundaries those of the URL.
+			// two, and an encoded dot segment (%2e%2e) would hand a workflow a
+			// ".." to build a downstream path from; refusing both keeps segment
+			// boundaries those of the URL.
 			return nil, false
 		}
 		parts[index] = decoded

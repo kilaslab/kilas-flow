@@ -117,7 +117,10 @@ func (store *GORMWorkflowStore) Endpoints(ctx context.Context, tenant TenantScop
 	for _, model := range models {
 		binding, err := bindingFromModel(model)
 		if err != nil {
-			return nil, err
+			// One row that no longer decodes must not take every endpoint of
+			// the workspace down with it: it is left out, so it answers 404,
+			// and reactivating its workflow rewrites it.
+			continue
 		}
 		bindings = append(bindings, binding)
 	}

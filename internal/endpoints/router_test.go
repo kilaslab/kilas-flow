@@ -151,6 +151,7 @@ func TestRouterRefusesWhatNoEndpointAnswers(t *testing.T) {
 		"/endpoints/acme000001/v1/users/a%2Fb",    // an encoded slash is not a value
 		"/endpoints/acme000001/v1/users//1",       // empty segment
 		"/endpoints/acme000001/v1/users/../users", // dot segment
+		"/endpoints/acme000001/v1/users/%2e%2e",   // an encoded one, which would reach :id
 		"/endpoints/",
 		"/endpoints",
 	} {

@@ -111,6 +111,9 @@ func TestSplitPathDecodesOnceAndRefusesAmbiguity(t *testing.T) {
 		"/v1/./users",  // dot segment
 		"/v1/../users", // traversal
 		"/v1/a%2Fb",    // encoded slash would split one segment in two
+		"/v1/%2e%2e",   // an encoded dot segment is still a dot segment
+		"/v1/%2E",      // in either case
+		"/v1/.%2e",     // or half encoded
 		"/v1/%zz",      // undecodable
 		"/v1/%00x/%",   // trailing bad escape
 		strings.Repeat("/a", MaxSegments+1),

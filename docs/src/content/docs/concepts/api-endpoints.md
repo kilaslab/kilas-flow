@@ -46,7 +46,9 @@ base URL they share.
    `GET /v1/users/:id` can both exist, and `/v1/users/me` reaches the first.
 5. When a path matches but not with this method, the answer is
    `405 Method Not Allowed` with an `Allow` header listing what does answer.
-   `HEAD` is answered by a `GET` endpoint, and `OPTIONS` is the CORS preflight.
+   `HEAD` is answered by a `GET` endpoint, which runs its workflow like a
+   `GET` does, so keep `GET` workflows free of side effects. `OPTIONS` is the
+   CORS preflight and never starts a run.
 
 Every miss is a `application/problem+json` body, and none of them names a
 workflow, a node or another workspace.

@@ -1498,7 +1498,10 @@ func declaredMethods(parameters map[string]any, declaration *node.WebhookDeclara
 		}
 		return nil
 	}
-	if multiple, _ := parameters["multipleMethods"].(bool); multiple {
+	// An API endpoint answers exactly the one method its node names. Honouring
+	// n8n's multipleMethods here would let a stray httpMethods list bind
+	// OPTIONS or HEAD, which the endpoint router answers itself.
+	if multiple, _ := parameters["multipleMethods"].(bool); multiple && declaration.Endpoint == nil {
 		if methods := collect(parameters["httpMethods"]); len(methods) > 0 {
 			return methods
 		}

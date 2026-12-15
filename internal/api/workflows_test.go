@@ -1526,3 +1526,32 @@ func TestEndpointAddressesAreReportedUnderTheTenantHandle(t *testing.T) {
 		t.Errorf("url = %q (base %q), want the address the workflow reported, %q", item.URL, all.BaseURL, listed[0].URL)
 	}
 }
+
+// Two workflows answering the same route is a 409 naming the one already
+// serving it, not a 500: /v1/users/:id and /v1/users/:userId are one route.
+func TestEndpointConflictIsAConflictAtTheAPI(t *testing.T) {
+	handler, _, _ := newWorkflowAPI(t)
+	endpoint := func(name, path string) workflow.Document {
+		return workflow.Document{
+			SchemaVersion: workflow.CurrentSchemaVersion, Name: name,
+			Nodes: []workflow.Node{{
+				ID: "get", Name: "Get user", Type: nodes.APIEndpointNodeType, TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"method": http.MethodGet, "version": "v1", "path": path, "responseMode": "immediate"},
+			}},
+			Connections: []workflow.Connection{}, Settings: map[string]any{},
+		}
+	}
+	owner := createWorkflow(t, handler, endpoint("Owner", "/users/:id"))
+	requestJSON[workflowResource](t, handler, http.MethodPost, "/api/v1/workflows/"+owner.ID+"/activate", nil, http.StatusOK)
+
+	claimant := createWorkflow(t, handler, endpoint("Claimant", "/users/:userId"))
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/workflows/"+claimant.ID+"/activate", nil)
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusConflict {
+		t.Fatalf("activate the same route twice = %d (%s), want 409", recorder.Code, recorder.Body)
+	}
+	if body := recorder.Body.String(); !strings.Contains(body, owner.ID) || !strings.Contains(body, "GET /v1/users/:userId") {
+		t.Errorf("409 body = %s, want it to name %s and the route", body, owner.ID)
+	}
+}

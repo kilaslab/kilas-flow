@@ -219,3 +219,21 @@ func TestAPIEndpointStaysInsideItsTenant(t *testing.T) {
 		t.Errorf("the other tenant's deactivation took this endpoint down: %d", recorder.Code)
 	}
 }
+
+// An API endpoint binds exactly the method its node names. An n8n-style
+// multipleMethods list on the same node is ignored, so it cannot bind OPTIONS
+// (which would turn every CORS preflight into a run) or anything else.
+func TestAPIEndpointBindsOnlyItsOwnMethod(t *testing.T) {
+	h := newHarness(t)
+	active := h.activate(t, endpointDocument("One method", map[string]any{
+		"method": http.MethodGet, "version": "v1", "path": "/things",
+		"multipleMethods": true, "httpMethods": []any{http.MethodOptions, http.MethodPost},
+	}, respondNode(`{}`, 200)))
+	routes, err := h.workflows.WebhookRoutes(context.Background(), h.tenant, active.ID)
+	if err != nil {
+		t.Fatalf("WebhookRoutes() error = %v", err)
+	}
+	if len(routes) != 1 || routes[0].Method != http.MethodGet {
+		t.Fatalf("bindings = %#v, want only GET", routes)
+	}
+}

@@ -1289,6 +1289,16 @@ func (handler *Workflows) problem(ctx context.Context, err error) error {
 		}
 		return &huma.ErrorModel{Status: http.StatusConflict, Title: "Conflict", Detail: detail}
 	}
+	// The same mistake for an API endpoint: another workflow of the workspace
+	// already answers this method on a pattern matching the same requests.
+	var endpointConflict *repository.EndpointConflictError
+	if errors.As(err, &endpointConflict) {
+		detail := "another workflow already serves " + endpointConflict.Method + " " + endpointConflict.Pattern + ": change the path or method on one of them"
+		if endpointConflict.WorkflowID != "" {
+			detail = "workflow " + endpointConflict.WorkflowID + " already serves " + endpointConflict.Method + " " + endpointConflict.Pattern + ": change the path or method on one of them"
+		}
+		return &huma.ErrorModel{Status: http.StatusConflict, Title: "Conflict", Detail: detail}
+	}
 	var validation *workflow.ValidationErrors
 	if errors.As(err, &validation) {
 		return compileProblem(validation)
