@@ -58,6 +58,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Maximum messages and Maximum age, swept every 15 minutes once expired, and
   deleted with its workflow and its tenant (`chat_memory_messages`, migration
   000046). An `api` or `worker` process started with `memory` logs a warning.
+- **A new Webhook, Form or chat-app trigger gets a path of its own.** A trigger
+  placed from the picker starts with a random path (a UUID), the way n8n does
+  it, so it lands without the empty-path warning and gets its public URL on
+  the first save with nothing typed. A duplicate copies the path as it is,
+  since each node's route is minted for that node. An API Endpoint keeps its
+  default `/`.
 - **Empty required fields are marked while you edit.** A node whose shown,
   required field is empty (an HTTP Request with no URL, a Webhook with no
   path) gets the error badge on the canvas at once, its accessible name says
@@ -127,6 +133,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   from. Items whose lineage the engine could not keep (a node that dropped or
   merged items) are left unmarked rather than guessed. Hover marking works in
   the Table view.
+- Fuzz tests for the parsers that read tenant input: `{{ }}` expressions, n8n
+  workflow import, data table filters (with SQLite as the oracle for the SQL
+  they compile to and for the `like` translation), and the SQL statement
+  guard. Each checks an invariant beyond not panicking, such as the filter
+  SQL holding no byte of a supplied value or an imported workflow
+  re-importing after export, and is seeded from the fixtures and test cases
+  already in the repository; `make test` runs every seed. CONTRIBUTING.md
+  says how to fuzz one.
 - n8n template coverage scoreboard. `make templates` fetches the most-viewed
   public templates from n8n.io (never committed, pinned by digest) and
   `make templates-check` reports how many import ready to run once you attach
@@ -372,6 +386,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- A claim no longer gets slower as the queue grows. The fair-claiming pick
+  grouped every queued run to choose a tenant, and the candidate select read
+  every execution the tenant had ever run, finished ones included, so on
+  PostgreSQL a claim cost more the deeper the backlog and the longer the
+  history: about 8 to 13 ms at 3,000 queued runs over 20,000 finished ones,
+  and the load test's throughput fell from 188 to 54 runs a second as its
+  backlog grew. Migration 000051 adds a partial index over queued runs
+  (`idx_executions_queued_tenant`), the pick walks it one tenant at a time,
+  and the queued and expired-lease halves of the candidate select are two
+  indexed queries; the same claim now takes under 1 ms. Claim order and
+  fairness are unchanged. SQLite keeps the grouped pick.
 - `nodepackgen validate` refused every module pack ("declares neither
   resources, a trigger nor a module") although the server loads them; it now
   accepts what the loader accepts, and refuses what the loader's registration
@@ -418,11 +443,49 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- `outbound.allowed_hosts` now bounds the Send Email and Email Trigger (IMAP)
+  nodes as well. Their SMTP and IMAP dials applied the private-address guard
+  but not the host list, so a tenant could point a mail credential at any
+  public host on a deployment that restricts outbound hosts.
+- `outbound.allowed_hosts` now bounds every outbound request, the first one
+  included. It was applied to redirect hops and to callers that checked the
+  URL themselves, so a credential's **Test** button and a trigger's webhook
+  registration at the tenant's own service could reach hosts outside the list
+  (the private-address guard still held). A credential test refused this way
+  now says the URL is outside the deployment's outbound policy. A deployment
+  that sets an allowlist has to list every host its integrations call,
+  including token endpoints such as `oauth2.googleapis.com` (a
+  `*.googleapis.com` entry covers it).
+- The private-address guard now also refuses `0.0.0.0/8` and the IPv6 ranges that carry an IPv4 address (6to4, Teredo,
+  IPv4-compatible and IPv4-translated), so an internal address cannot be
+  reached through them. `outbound.allow_private_networks` still opens them.
+- An expression stops after 10 million evaluation steps and fails its node
+  with an error that says so. Closures nested over large lists could keep the
+  evaluating goroutine busy long after the execution's own timeout had ended
+  the run. List methods such as `indexOf` count one step per element, so the
+  budget also holds when a closure calls one on every comparison. A map over
+  100,000 items or a sort over 10,000 fits easily.
 - An embed session's confinement now covers the workflow's error workflow
   (`settings.errorWorkflow`). A session could save or run a document that named
   any workflow of the tenant there, and a failed run would start it. The error
   workflow its published revision names is granted at mint, so documents that
   already used one keep working; naming the workflow itself is not refused.
+- An expression can no longer take down the process that evaluates it by
+  asking for a huge string. `'ab'.repeat(4611686018427387904)`,
+  `'x'.padStart(…)` with a count that large, and `JSON.stringify(v, null, n)`
+  with a large `n` panicked, and nothing above the evaluator recovers a
+  panic; a merely large count (`'a'.repeat(1e11)`) asked for an allocation
+  the runtime cannot refuse. `repeat`, `padStart` and `padEnd` now refuse to
+  build more than 16 MiB, and `JSON.stringify` clamps its indent to ten, as
+  JavaScript does. A count past 2^53 now reads as huge on every CPU; beyond
+  int's range it used to convert differently on amd64 and arm64.
+- Parsing an expression is linear in its nesting. Deciding whether a `(`
+  opened an arrow function read to its matching `)`, so nested parentheses
+  were quadratic: a 200 KB parameter held the worker evaluating it for most
+  of a minute, once per item.
+- Template literals nest at most 32 deep inside one another's `${ }`. Each
+  level was lexed again by the level inside it, so deep nesting was
+  quadratic too: an 80 KB parameter took forty seconds to parse.
 - A scoped key bound to one workflow, or an embed session, can no longer
   retry or cancel a sub-workflow run its own workflow started. It can still
   read that run, but a retry started the other workflow as a top-level run

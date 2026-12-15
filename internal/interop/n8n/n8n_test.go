@@ -27,7 +27,7 @@ import (
 
 // registry is the real node catalogue, so an import is validated by exactly
 // the compiler a hand-built workflow goes through.
-func registry(t *testing.T) *node.Registry {
+func registry(t testing.TB) *node.Registry {
 	t.Helper()
 	catalogue := node.NewRegistry()
 	if err := nodes.RegisterAll(catalogue); err != nil {

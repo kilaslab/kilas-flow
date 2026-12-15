@@ -176,7 +176,12 @@ test('hovering an item marks the same item on the other side of the node', async
 	await rows('out').nth(0).hover();
 	await expect.poll(() => paired('in')).toEqual([0]);
 	await view.locator('[data-node-view-column="out"]').getByRole('textbox', { name: 'Search Output' }).fill('6');
-	await expect.poll(() => paired('in')).toEqual([]);
+	// Item 0 no longer shows, so nothing marks it. The row left (item 2) may
+	// now sit under the pointer, and Chromium can send it a hover after the
+	// layout change, so it may be marked or not; both are right.
+	await expect(rows('out')).toHaveCount(1);
+	await expect.poll(async () => (await paired('in')).includes(0)).toBe(false);
+	expect([[], [2]]).toContainEqual(await paired('in'));
 	await close();
 
 	// A fan-out: the one input item marks all three it became, and each of
