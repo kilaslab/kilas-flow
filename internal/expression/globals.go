@@ -163,12 +163,19 @@ func registerNamespaces() {
 		namespaceFuncs[owner][name] = builtinFunc{bounds: bounds, call: call}
 	}
 	namespace("JSON", "stringify", arity{min: 1, max: 3}, func(_ *evaluator, args []any) (any, error) {
+		// JavaScript clamps the indent to ten: a number to at most ten
+		// spaces, a string to its first ten characters. Repeating an
+		// unclamped count panicked the worker on a large one.
+		const maxIndent = 10
 		indent := ""
 		if len(args) > 2 && !isNullish(args[2]) {
 			if text, ok := args[2].(string); ok {
+				if runes := []rune(text); len(runes) > maxIndent {
+					text = string(runes[:maxIndent])
+				}
 				indent = text
 			} else if count, ok := indexOf(args[2]); ok && count > 0 {
-				indent = strings.Repeat(" ", count)
+				indent = strings.Repeat(" ", min(count, maxIndent))
 			}
 		}
 		if indent == "" {

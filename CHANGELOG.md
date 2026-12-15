@@ -395,6 +395,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   any workflow of the tenant there, and a failed run would start it. The error
   workflow its published revision names is granted at mint, so documents that
   already used one keep working; naming the workflow itself is not refused.
+- An expression can no longer take down the process that evaluates it by
+  asking for a huge string. `'ab'.repeat(4611686018427387904)`,
+  `'x'.padStart(…)` with a count that large, and `JSON.stringify(v, null, n)`
+  with a large `n` panicked, and nothing above the evaluator recovers a
+  panic; a merely large count (`'a'.repeat(1e11)`) asked for an allocation
+  the runtime cannot refuse. `repeat`, `padStart` and `padEnd` now refuse to
+  build more than 16 MiB, and `JSON.stringify` clamps its indent to ten, as
+  JavaScript does.
 - A scoped key bound to one workflow, or an embed session, can no longer
   retry or cancel a sub-workflow run its own workflow started. It can still
   read that run, but a retry started the other workflow as a top-level run

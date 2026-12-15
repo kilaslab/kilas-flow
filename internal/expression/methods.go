@@ -234,8 +234,11 @@ func registerStrings() {
 	register("padEnd", oneOrTwo, padMethod(false))
 	register("repeat", fixed(1), stringMethod("repeat", func(text string, args []any) (any, error) {
 		count, _ := indexOf(args[0])
-		if count <= 0 {
+		if count <= 0 || text == "" {
 			return "", nil
+		}
+		if count > maxBuiltString/len(text) {
+			return nil, fmt.Errorf("repeat() would build a string longer than %d bytes", maxBuiltString)
 		}
 		return strings.Repeat(text, count), nil
 	}))
@@ -274,9 +277,25 @@ func registerStrings() {
 	}))
 }
 
+// maxBuiltString is the longest string, in bytes, that repeat, padStart and
+// padEnd build from a count.
+//
+// The count is tenant data, and without a ceiling it is an allocation request
+// the worker honours: `'ab'.repeat(4611686018427387904)` panicked inside
+// strings.Repeat, `'x'.padStart(4611686018427387904)` panicked in makeslice,
+// and a merely large count such as `'a'.repeat(1e11)` asks the runtime for
+// 100 GB, which it cannot refuse with an error. JavaScript has a ceiling too —
+// V8 throws a RangeError past about 2^29 characters — so a workflow written
+// for n8n already treats a huge count as an error. 16 MiB is far beyond any
+// padding or separator a parameter is built from.
+const maxBuiltString = 16 << 20
+
 func padMethod(start bool) func(any, []any) (any, error) {
 	return stringMethod("pad", func(text string, args []any) (any, error) {
 		length, _ := indexOf(args[0])
+		if length > maxBuiltString {
+			return nil, fmt.Errorf("padStart() and padEnd() build at most %d characters", maxBuiltString)
+		}
 		padding := " "
 		if len(args) > 1 && !isNullish(args[1]) {
 			padding = jsString(args[1])

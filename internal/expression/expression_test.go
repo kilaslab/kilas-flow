@@ -637,3 +637,48 @@ func TestABracketKeyMayBeSingleQuoted(t *testing.T) {
 		}
 	}
 }
+
+// A count is tenant data, so repeat, padStart/padEnd and the JSON indent must
+// not turn one into an allocation the worker cannot survive. Each of these
+// panicked the evaluating worker (strings.Repeat's overflow check, makeslice),
+// and nothing above the evaluator recovers a panic.
+func TestStringBuildersRefuseACountTheyCannotBuild(t *testing.T) {
+	t.Parallel()
+
+	for _, template := range []string{
+		"{{ 'ab'.repeat(4611686018427387904) }}",
+		"{{ 'a'.repeat(100000000000) }}",
+		"{{ 'x'.padStart(4611686018427387904) }}",
+		"{{ 'x'.padEnd(100000000000, 'ab') }}",
+	} {
+		if value, err := expression.Evaluate(template, testContext()); err == nil {
+			t.Errorf("Evaluate(%q) = %d bytes, want a refusal", template, len(fmt.Sprint(value)))
+		}
+	}
+
+	// Within the ceiling nothing changes.
+	for template, want := range map[string]any{
+		"{{ 'ab'.repeat(3) }}":             "ababab",
+		"{{ ''.repeat(1e300) }}":           "",
+		"{{ 'x'.padStart(4, 'ab') }}":      "abax",
+		"{{ 'a'.repeat(1048576).length }}": float64(1 << 20),
+	} {
+		got, err := expression.Evaluate(template, testContext())
+		if err != nil || got != want {
+			t.Errorf("Evaluate(%q) = %#v, %v; want %#v", template, got, err, want)
+		}
+	}
+
+	// JSON.stringify clamps its indent to ten, as JavaScript does, rather than
+	// repeating whatever count it was given.
+	for template, want := range map[string]any{
+		"{{ JSON.stringify({a:1}, null, 4611686018427387904) }}": "{\n          \"a\": 1\n}",
+		"{{ JSON.stringify({a:1}, null, 'abcdefghijklmn') }}":    "{\nabcdefghij\"a\": 1\n}",
+		"{{ JSON.stringify({a:1}, null, 2) }}":                   "{\n  \"a\": 1\n}",
+	} {
+		got, err := expression.Evaluate(template, testContext())
+		if err != nil || got != want {
+			t.Errorf("Evaluate(%q) = %#v, %v; want %#v", template, got, err, want)
+		}
+	}
+}
