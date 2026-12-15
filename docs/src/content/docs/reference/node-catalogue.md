@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **103 distinct node types** across **110 type-and-version pairs**: 99 types (104 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **105 distinct node types** across **112 type-and-version pairs**: 101 types (106 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -28,6 +28,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.chatModel`](#kilasflowchatmodel) | OpenAI-Compatible Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOllama`, `@n8n/n8n-nodes-langchain.lmOllama`, `@n8n/n8n-nodes-langchain.lmChatGoogleGemini`, `@n8n/n8n-nodes-langchain.lmChatDeepSeek`, `@n8n/n8n-nodes-langchain.lmChatGroq`, `@n8n/n8n-nodes-langchain.lmChatMistralCloud`, `@n8n/n8n-nodes-langchain.lmChatXAiGrok` |
 | [`kilasflow.chatTrigger`](#kilasflowchattrigger) | When chat message received | 1 | Triggers | builtin | — |
 | [`kilasflow.code`](#kilasflowcode) | Code | 1 | Core | builtin | — |
+| [`kilasflow.codeTool`](#kilasflowcodetool) | Code Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolCode` |
 | [`kilasflow.compareDatasets`](#kilasflowcomparedatasets) | Compare Datasets | 1 | Transform | builtin | — |
 | [`kilasflow.compression`](#kilasflowcompression) | Compression | 1 | Transform | builtin | — |
 | [`kilasflow.convertToFile`](#kilasflowconverttofile) | Convert to File | 1 | Transform | builtin | — |
@@ -73,6 +74,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.manual`](#kilasflowmanual) | Manual Trigger | 1 | Triggers | builtin | `n8n-nodes-base.manualTrigger` |
 | [`kilasflow.markdown`](#kilasflowmarkdown) | Markdown | 1 | Transform | builtin | — |
 | [`kilasflow.mcpClientTool`](#kilasflowmcpclienttool) | MCP Client Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.mcpClientTool` |
+| [`kilasflow.mcpTrigger`](#kilasflowmcptrigger) | MCP Server Trigger | 1 | Triggers | builtin | `@n8n/n8n-nodes-langchain.mcpTrigger` |
 | [`kilasflow.memoryBuffer`](#kilasflowmemorybuffer) | Simple Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryBufferWindow` |
 | [`kilasflow.merge`](#kilasflowmerge) | Merge | 1 | Core | builtin | `n8n-nodes-base.merge` |
 | [`kilasflow.mysql`](#kilasflowmysql) | MySQL | 1, 2 | Database | builtin | `n8n-nodes-base.mySql` |
@@ -386,6 +388,45 @@ Parameters:
 | `mode` | options | no | `runOnceForAllItems` | Running once for each item calls the same compiled artifact per item, so it costs one build either way — only the number of sandbox calls changes. Options: `runOnceForAllItems`, `runOnceForEachItem`. |
 | `scriptTimeoutSeconds` | number | no | `10` |  |
 | `memoryMB` | number | no | `16` |  |
+
+## kilasflow.codeTool
+
+Lets an AI Agent call JavaScript you write. The code reads the model's input as `query` and returns the answer as a string.
+
+| | |
+| --- | --- |
+| Display name | Code Tool |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `tool` (ai_tool) |
+| Credentials | — |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.toolCode` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | — | What the tool does, written for the model. |
+| `language` | options | no | `javaScript` | JavaScript runs. Python is kept as it was imported so it can be ported; a tool written in it cannot run. Options: `javaScript`, `python`. |
+| `jsCode` | string | yes | `// Example: convert the incoming query to uppercase and return it
+return query.toUpperCase()` | The body of an async function. The model's input is in `query`: a string, or an object when an input schema is set. Return a string; a number is turned into one, anything else is an error. require() and this.helpers.httpRequest work as in the Code (JavaScript) node. |
+| `pythonCode` | string | no | — | The original Python, kept exactly as it arrived. It is not run. |
+| `specifyInputSchema` | boolean | no | `false` | Ask the model for structured input. Its arguments are checked against the schema, and `query` is then the object it sent. |
+| `schemaType` | options | no | `fromJson` |  Options: `fromJson`, `manual`. |
+| `jsonSchemaExample` | string | no | `{
+	"some_input": "some_value"
+}` | One example of the input; the schema is inferred from it. |
+| `inputSchema` | string | no | `{
+"type": "object",
+"properties": {
+	"some_input": {
+		"type": "string",
+		"description": "Some input to the function"
+		}
+	}
+}` | The input as a JSON Schema object. |
 
 ## kilasflow.compareDatasets
 
@@ -1649,6 +1690,27 @@ Parameters:
 | `serverUrl` | string | yes | — | The MCP server's streamable HTTP endpoint. Supports expressions. |
 | `tools` | string | no | — | Comma-separated server tool names to expose. Leave empty to expose every tool the server lists. |
 | `requestTimeoutSeconds` | number | no | `30` | Time budget for listing the server's tools and for each tool call. It can only tighten the deployment's ceiling, never raise it. |
+
+## kilasflow.mcpTrigger
+
+Publishes the tools connected to it as an MCP server, for MCP clients to list and call.
+
+| | |
+| --- | --- |
+| Display name | MCP Server Trigger |
+| Category | Triggers (trigger) |
+| Versions | `1` |
+| Inputs | `tools` (ai_tool, Tools) |
+| Outputs | — |
+| Credentials | `httpBearerAuth`, `httpHeaderAuth` |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.mcpTrigger` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `path` | string | yes | — | A label for this endpoint. The public URL uses an opaque route minted on activation. |
+| `authentication` | options | yes | `none` | How MCP clients prove who they are. An authenticated endpoint needs a credential of the matching type attached before the workflow can be activated. Options: `none`, `bearerAuth`, `headerAuth`. |
 
 ## kilasflow.memoryBuffer
 
