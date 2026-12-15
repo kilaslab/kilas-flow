@@ -127,6 +127,38 @@ func TestHMACSignatureRefusesEverythingElse(t *testing.T) {
 	}
 }
 
+// A signature over the body alone is the same for every empty body, so a
+// body-only endpoint refuses an empty body even when its signature is right.
+// With a timestamp the signature changes with the time, so an empty body is
+// fine there.
+func TestHMACSignatureOverTheBodyAloneNeedsABody(t *testing.T) {
+	bodyOnly := hmacFields(map[string]string{"timestampHeader": ""})
+	empty := hmacHex(sha256.New, "shared-secret-7f", "")
+	for name, method := range map[string]string{"GET": http.MethodGet, "POST": http.MethodPost, "DELETE": http.MethodDelete} {
+		request := httptest.NewRequest(method, "https://api.test/endpoints/h/v1/orders/7?all=1", nil)
+		request.Header.Set("X-Signature", "sha256="+empty)
+		status, err := signatureHandler(1<<20).verifyHMACSignature(request, bodyOnly, signedAt)
+		if err == nil || status != http.StatusUnauthorized {
+			t.Errorf("%s with an empty body and the empty body's signature: (%d, %v), want 401", name, status, err)
+		}
+		if verifiedHeader(request) != "" {
+			t.Errorf("%s: a refused request was marked verified", name)
+		}
+	}
+
+	stamp := strconv.FormatInt(signedAt.Unix(), 10)
+	timed := signedRequest("", map[string]string{"X-Signature": hmacHex(sha256.New, "shared-secret-7f", stamp+"."), "X-Signature-Timestamp": stamp})
+	if status, err := signatureHandler(1<<20).verifyHMACSignature(timed, hmacFields(nil), signedAt); err != nil {
+		t.Errorf("an empty body signed with a timestamp: refused (%d %v), want accepted", status, err)
+	}
+
+	const body = "{}"
+	withBody := signedRequest(body, map[string]string{"X-Signature": hmacHex(sha256.New, "shared-secret-7f", body)})
+	if status, err := signatureHandler(1<<20).verifyHMACSignature(withBody, bodyOnly, signedAt); err != nil {
+		t.Errorf("a non-empty body signed alone: refused (%d %v), want accepted", status, err)
+	}
+}
+
 // A credential this server cannot verify with is the endpoint's
 // misconfiguration: it is answered 500, never treated as open.
 func TestHMACSignatureRefusesACredentialItCannotUse(t *testing.T) {

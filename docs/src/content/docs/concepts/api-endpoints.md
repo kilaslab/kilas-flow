@@ -241,6 +241,7 @@ Header*).
 | --- | --- |
 | No signature, or no timestamp when one is required | 401 |
 | A timestamp outside the tolerance | 401, as a possible replay |
+| An empty body when the signature covers the body alone | 401: every empty body would carry the same signature |
 | A signature that does not match the body, or a `sha256=` prefix on a SHA-512 endpoint | 401 |
 | A body over the size limit | 413, before it is hashed |
 | A credential missing, of another type, or with a tolerance out of range | 500: the endpoint is closed, never open |
@@ -259,6 +260,8 @@ so know what it does not cover:
 - **A request can be sent again within the tolerance.** Keep the tolerance
   short and make writes idempotent if that matters. With the timestamp header
   empty there is no window at all, so a signed body stays valid for good.
+  For the same reason such an endpoint refuses an empty body: its signature
+  would be the same on every request.
 - **A signature is valid on every endpoint that uses the same credential**, so
   give each sender its own.
 
