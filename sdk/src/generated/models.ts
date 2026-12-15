@@ -914,6 +914,42 @@ export interface DatastoreColumnResource {
   unique?: boolean;
 }
 
+/**
+ * Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them
+ */
+export type WorkflowDocumentInputPinData = {[key: string]: Item[] | null};
+
+export type WorkflowDocumentInputSettings = {[key: string]: unknown};
+
+export interface WorkflowDocumentInput {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Latest version ID the editor saved from; a save from a stale revision is refused with 409 */
+  baseVersionId?: string;
+  /** @nullable */
+  connections: Connection[] | null;
+  name: string;
+  /** @nullable */
+  nodes: Node[] | null;
+  /** Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them */
+  pinData?: WorkflowDocumentInputPinData;
+  schemaVersion: number;
+  settings: WorkflowDocumentInputSettings;
+  /**
+     * Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag=
+     * @maxItems 20
+     * @nullable
+     */
+  tags?: string[] | null;
+}
+
+export interface DatastoreEndpointWorkflowOutputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** A workflow draft that serves the table as a REST resource. Nothing is saved: create it with POST /workflows, then activate it */
+  document: WorkflowDocumentInput;
+}
+
 export interface DatastoreResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -1042,6 +1078,8 @@ export interface TypeOptions {
   multipleValueButtonText?: string;
   multipleValues?: boolean;
   numberPrecision?: number;
+  /** @nullable */
+  operations?: string[] | null;
   password?: boolean;
   rows?: number;
 }
@@ -1272,7 +1310,7 @@ export interface EndpointKeyResource {
 }
 
 export interface EndpointResource {
-  /** How callers authenticate: none, basicAuth, headerAuth, jwtAuth or apiKey */
+  /** How callers authenticate: none, basicAuth, headerAuth, jwtAuth, hmacAuth or apiKey */
   authentication: string;
   /** HTTP method the endpoint answers */
   method: string;
@@ -1303,6 +1341,85 @@ export interface EndpointListResource {
      * @nullable
      */
   items: EndpointResource[] | null;
+}
+
+export interface EndpointRequestResource {
+  /** When the request arrived */
+  at: string;
+  /** Time to answer, in milliseconds */
+  durationMs: number;
+  /** The run the request started, empty when it was answered before one was queued */
+  executionId: string;
+  id: number;
+  /** Public prefix of the endpoint key the caller used, empty when none was checked */
+  keyPrefix: string;
+  method: string;
+  nodeId: string;
+  /** The route it matched, not the path the caller sent */
+  pattern: string;
+  /** The status the caller got; 499 means the caller went away before the answer */
+  status: number;
+  workflowId: string;
+  /** The published version that served the request */
+  workflowVersionId: string;
+}
+
+export interface EndpointRequestListResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** @nullable */
+  items: EndpointRequestResource[] | null;
+  /**
+     * Pass as before for the next, older page; null on the last page
+     * @nullable
+     */
+  next: number | null;
+}
+
+export type EndpointStatsListResourceWindow = typeof EndpointStatsListResourceWindow[keyof typeof EndpointStatsListResourceWindow];
+
+
+export const EndpointStatsListResourceWindow = {
+  '1h': '1h',
+  '24h': '24h',
+  '7d': '7d',
+} as const;
+
+export interface EndpointStatsResource {
+  /** Requests answered with a 4xx status */
+  clientErrors: number;
+  /** When the route last answered */
+  lastAt: string;
+  /** The request method, as the caller sent it (HEAD is its own row) */
+  method: string;
+  nodeId: string;
+  /** Median time to answer, in milliseconds */
+  p50Ms: number;
+  /** 95th percentile time to answer, in milliseconds */
+  p95Ms: number;
+  /** The route's path pattern with the version, as in /v1/users/:id */
+  pattern: string;
+  /** Requests answered in the window, refused ones included */
+  requests: number;
+  /** Requests answered with a 5xx status */
+  serverErrors: number;
+  /** The workflow that answered the route's latest request */
+  workflowId: string;
+}
+
+export interface EndpointStatsListResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /**
+     * One row for each route called in the window, ordered by pattern then method
+     * @nullable
+     */
+  items: EndpointStatsResource[] | null;
+  /** True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are always exact */
+  sampled: boolean;
+  /** Start of the window */
+  since: string;
+  window: EndpointStatsListResourceWindow;
 }
 
 export interface ErrorDetail {
@@ -2296,35 +2413,6 @@ export const RunWorkflowDraftInputBodyDestinationMode = {
   exclusive: 'exclusive',
 } as const;
 
-/**
- * Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them
- */
-export type WorkflowDocumentInputPinData = {[key: string]: Item[] | null};
-
-export type WorkflowDocumentInputSettings = {[key: string]: unknown};
-
-export interface WorkflowDocumentInput {
-  /** A URL to the JSON Schema for this object. */
-  readonly $schema?: string;
-  /** Latest version ID the editor saved from; a save from a stale revision is refused with 409 */
-  baseVersionId?: string;
-  /** @nullable */
-  connections: Connection[] | null;
-  name: string;
-  /** @nullable */
-  nodes: Node[] | null;
-  /** Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them */
-  pinData?: WorkflowDocumentInputPinData;
-  schemaVersion: number;
-  settings: WorkflowDocumentInputSettings;
-  /**
-     * Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag=
-     * @maxItems 20
-     * @nullable
-     */
-  tags?: string[] | null;
-}
-
 export interface RunWorkflowDraftInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -2832,6 +2920,11 @@ export interface WorkflowPublishEventResource {
   actorKind?: WorkflowPublishEventResourceActorKind;
   /** The actor's email address, API key name, or the display name a host gave its embed session's user, where one is known */
   actorLabel?: string;
+  /**
+     * What the caller reported using to make the write, from the X-KilasFlow-Skills-Used header
+     * @nullable
+     */
+  actorMeta?: string[] | null;
   createdAt: string;
   reason?: string;
   /** For a restore, the revision that was restored from */
@@ -2961,6 +3054,35 @@ export type ListDatastoresParams = {
   cursor?: string;
 };
 
+export type GetDatastoreEndpointWorkflowParams = {
+  /**
+   * Path segment the API is served under, such as products: 1 to 40 lower-case letters, digits or hyphens, starting with a letter. Empty derives it from the table's name
+   * @maxLength 40
+   */
+  resource?: string;
+  /**
+   * Endpoint version, v1 when empty
+   * @maxLength 16
+   */
+  version?: string;
+  /** apiKey (the default) answers callers holding one of the workspace's endpoint keys; none answers anyone. Other modes need a credential and are chosen in the editor */
+  authentication?: GetDatastoreEndpointWorkflowAuthentication;
+  /**
+   * Comma-separated subset of list, get, create, update and delete. Empty means all five
+   * @maxLength 64
+   */
+  operations?: string;
+};
+
+export type GetDatastoreEndpointWorkflowAuthentication = typeof GetDatastoreEndpointWorkflowAuthentication[keyof typeof GetDatastoreEndpointWorkflowAuthentication];
+
+
+export const GetDatastoreEndpointWorkflowAuthentication = {
+  apiKey: 'apiKey',
+  none: 'none',
+  '': '',
+} as const;
+
 export type ListDatastoreRowsParams = {
   /** Page size; clamped to the store maximum */
   limit?: number;
@@ -3033,6 +3155,57 @@ export type ImportDatastoreRowsParams = {
 
 export type GetDatastoreRow200 = {[key: string]: unknown};
 
+export type GetEndpointsOpenapi200 = {[key: string]: unknown};
+
+export type ListEndpointRequestsParams = {
+  /**
+   * Only this request method
+   * @maxLength 16
+   */
+  method?: string;
+  /**
+   * Only this route, as its pattern: /v1/users/:id
+   * @maxLength 255
+   */
+  pattern?: string;
+  /** Only requests answered below 400, with a 4xx, or with a 5xx */
+  outcome?: ListEndpointRequestsOutcome;
+  /**
+   * Only requests older than this id
+   * @minimum 0
+   */
+  before?: number;
+  /**
+   * Requests to return
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type ListEndpointRequestsOutcome = typeof ListEndpointRequestsOutcome[keyof typeof ListEndpointRequestsOutcome];
+
+
+export const ListEndpointRequestsOutcome = {
+  success: 'success',
+  clientError: 'clientError',
+  serverError: 'serverError',
+} as const;
+
+export type GetEndpointStatsParams = {
+  /** How far back to count */
+  window?: GetEndpointStatsWindow;
+};
+
+export type GetEndpointStatsWindow = typeof GetEndpointStatsWindow[keyof typeof GetEndpointStatsWindow];
+
+
+export const GetEndpointStatsWindow = {
+  '1h': '1h',
+  '24h': '24h',
+  '7d': '7d',
+} as const;
+
 export type ListExecutionsParams = {
   /** Only list executions of this workflow */
   workflowId?: string;
@@ -3055,6 +3228,11 @@ export type ListExecutionsParams = {
   limit?: number;
   /** Opaque cursor from a previous listing's nextCursor */
   cursor?: string;
+};
+
+export type GetExecutionBinaryParams = {
+  /** Answer as an attachment to save, whatever the file's type */
+  download?: boolean;
 };
 
 export type StreamExecutionEventsParams = {
@@ -5108,6 +5286,66 @@ export const setDatastoreColumnUnique = async (id: string,
 
 
 
+export type getDatastoreEndpointWorkflowResponse200 = {
+  data: DatastoreEndpointWorkflowOutputBody
+  status: 200
+}
+
+export type getDatastoreEndpointWorkflowResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getDatastoreEndpointWorkflowResponseSuccess = (getDatastoreEndpointWorkflowResponse200) & {
+  headers: Headers;
+};
+export type getDatastoreEndpointWorkflowResponseError = (getDatastoreEndpointWorkflowResponseDefault) & {
+  headers: Headers;
+};
+
+export type getDatastoreEndpointWorkflowResponse = (getDatastoreEndpointWorkflowResponseSuccess | getDatastoreEndpointWorkflowResponseError)
+
+export const getGetDatastoreEndpointWorkflowUrl = (id: string,
+    params?: GetDatastoreEndpointWorkflowParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/datastores/${id}/endpoint-workflow?${stringifiedParams}` : `/api/v1/datastores/${id}/endpoint-workflow`
+}
+
+/**
+ * Returns a workflow draft that serves the data table as a REST resource: list (keyset pages), get, create, update and delete, each an API Endpoint with a request schema built from the table's columns. Nothing is saved; create the draft with POST /workflows and activate it.
+ * @summary Draft a REST API for a datastore
+ */
+export const getDatastoreEndpointWorkflow = async (id: string,
+    params?: GetDatastoreEndpointWorkflowParams, options?: RequestInit): Promise<getDatastoreEndpointWorkflowResponse> => {
+
+  const res = await fetch(getGetDatastoreEndpointWorkflowUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getDatastoreEndpointWorkflowResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getDatastoreEndpointWorkflowResponse
+}
+
+
+
 export type deleteDatastoreRowsResponse200 = {
   data: DeleteRowsOutputBody
   status: 200
@@ -5902,6 +6140,173 @@ export const listEndpoints = async ( options?: RequestInit): Promise<listEndpoin
 
 
 
+export type getEndpointsOpenapiResponse200 = {
+  data: GetEndpointsOpenapi200
+  status: 200
+}
+
+export type getEndpointsOpenapiResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getEndpointsOpenapiResponseSuccess = (getEndpointsOpenapiResponse200) & {
+  headers: Headers;
+};
+export type getEndpointsOpenapiResponseError = (getEndpointsOpenapiResponseDefault) & {
+  headers: Headers;
+};
+
+export type getEndpointsOpenapiResponse = (getEndpointsOpenapiResponseSuccess | getEndpointsOpenapiResponseError)
+
+export const getGetEndpointsOpenapiUrl = () => {
+
+
+
+
+  return `/api/v1/endpoints/openapi.json`
+}
+
+/**
+ * Returns an OpenAPI 3.1 document describing every endpoint an active workflow answers: paths, path and query parameters, the request schemas each endpoint enforces, how callers authenticate, and the answers given before a run (400, 401, 403, 429). Each operation carries x-kilasflow-workflow naming the workflow and node that serve it. A workspace whose operator turned on the endpoints.publicDocs setting also publishes the document, without that extension, at /endpoints/<handle>/openapi.json and a reference page at /endpoints/<handle>/docs.
+ * @summary Get the workspace's API as an OpenAPI document
+ */
+export const getEndpointsOpenapi = async ( options?: RequestInit): Promise<getEndpointsOpenapiResponse> => {
+
+  const res = await fetch(getGetEndpointsOpenapiUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getEndpointsOpenapiResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getEndpointsOpenapiResponse
+}
+
+
+
+export type listEndpointRequestsResponse200 = {
+  data: EndpointRequestListResource
+  status: 200
+}
+
+export type listEndpointRequestsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listEndpointRequestsResponseSuccess = (listEndpointRequestsResponse200) & {
+  headers: Headers;
+};
+export type listEndpointRequestsResponseError = (listEndpointRequestsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listEndpointRequestsResponse = (listEndpointRequestsResponseSuccess | listEndpointRequestsResponseError)
+
+export const getListEndpointRequestsUrl = (params?: ListEndpointRequestsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/endpoints/requests?${stringifiedParams}` : `/api/v1/endpoints/requests`
+}
+
+/**
+ * Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days.
+ * @summary List requests API endpoints answered
+ */
+export const listEndpointRequests = async (params?: ListEndpointRequestsParams, options?: RequestInit): Promise<listEndpointRequestsResponse> => {
+
+  const res = await fetch(getListEndpointRequestsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listEndpointRequestsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listEndpointRequestsResponse
+}
+
+
+
+export type getEndpointStatsResponse200 = {
+  data: EndpointStatsListResource
+  status: 200
+}
+
+export type getEndpointStatsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getEndpointStatsResponseSuccess = (getEndpointStatsResponse200) & {
+  headers: Headers;
+};
+export type getEndpointStatsResponseError = (getEndpointStatsResponseDefault) & {
+  headers: Headers;
+};
+
+export type getEndpointStatsResponse = (getEndpointStatsResponseSuccess | getEndpointStatsResponseError)
+
+export const getGetEndpointStatsUrl = (params?: GetEndpointStatsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/endpoints/stats?${stringifiedParams}` : `/api/v1/endpoints/stats`
+}
+
+/**
+ * Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted.
+ * @summary Get each API endpoint's request stats
+ */
+export const getEndpointStats = async (params?: GetEndpointStatsParams, options?: RequestInit): Promise<getEndpointStatsResponse> => {
+
+  const res = await fetch(getGetEndpointStatsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getEndpointStatsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getEndpointStatsResponse
+}
+
+
+
 export type publishEventResponse202 = {
   data: PublishEventResult
   status: 202
@@ -6107,6 +6512,67 @@ export const getExecution = async (id: string, options?: RequestInit): Promise<g
 
   const data: getExecutionResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getExecutionResponse
+}
+
+
+
+export type getExecutionBinaryResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type getExecutionBinaryResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getExecutionBinaryResponseSuccess = (getExecutionBinaryResponse200) & {
+  headers: Headers;
+};
+export type getExecutionBinaryResponseError = (getExecutionBinaryResponseDefault) & {
+  headers: Headers;
+};
+
+export type getExecutionBinaryResponse = (getExecutionBinaryResponseSuccess | getExecutionBinaryResponseError)
+
+export const getGetExecutionBinaryUrl = (id: string,
+    binaryId: string,
+    params?: GetExecutionBinaryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/executions/${id}/binary/${binaryId}?${stringifiedParams}` : `/api/v1/executions/${id}/binary/${binaryId}`
+}
+
+/**
+ * Streams the contents of one binary reference found on an item of the execution's node runs, held to the same tenant and workflow ownership as reading the execution. Raster images, PDF, plain text, CSV and JSON answer inline with their own type; every other type answers as application/octet-stream with an attachment disposition, and download=true asks for the attachment whatever the type. A reference the execution's items do not carry answers 404, and so does one whose contents the server no longer holds (or never held for this run: pinned data, a sub-workflow's file).
+ * @summary Read a file an execution stored
+ */
+export const getExecutionBinary = async (id: string,
+    binaryId: string,
+    params?: GetExecutionBinaryParams, options?: RequestInit): Promise<getExecutionBinaryResponse> => {
+
+  const res = await fetch(getGetExecutionBinaryUrl(id,binaryId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: getExecutionBinaryResponse['data'] = body as getExecutionBinaryResponse['data']
+  return { data, status: res.status, headers: res.headers } as getExecutionBinaryResponse
 }
 
 
@@ -7462,7 +7928,7 @@ export const getUpdateTenantUrl = (id: string,) => {
 }
 
 /**
- * Changes a tenant's settings. The body's settings object is merged into the stored one section by section, as a JSON merge patch (RFC 7396): a section set to null is removed, so the tenant falls back to the deployment configuration for it; an object is merged field by field, and a field set to null is removed. A section or field this server does not accept is refused with tenant_settings_unknown_key, a value its section rejects with tenant_settings_invalid, both as 422 with one error per problem located at body.settings.<section>.<field>; a patch with any problem writes nothing. A write that changes the document bumps settingsVersion by one, and an unchanged one keeps it. A change applies at once on the process that served it and within 5 s on every other process. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused. Sections this server accepts: limits, nodes, notifications, rateLimit.
+ * Changes a tenant's settings. The body's settings object is merged into the stored one section by section, as a JSON merge patch (RFC 7396): a section set to null is removed, so the tenant falls back to the deployment configuration for it; an object is merged field by field, and a field set to null is removed. A section or field this server does not accept is refused with tenant_settings_unknown_key, a value its section rejects with tenant_settings_invalid, both as 422 with one error per problem located at body.settings.<section>.<field>; a patch with any problem writes nothing. A write that changes the document bumps settingsVersion by one, and an unchanged one keeps it. A change applies at once on the process that served it and within 5 s on every other process. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused. Sections this server accepts: endpoints, limits, nodes, notifications, rateLimit.
  * @summary Update a tenant's settings
  */
 export const updateTenant = async (id: string,

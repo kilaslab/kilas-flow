@@ -21,7 +21,9 @@ import Code from '@lucide/svelte/icons/code';
 import CodeXml from '@lucide/svelte/icons/code-xml';
 import CopyMinus from '@lucide/svelte/icons/copy-minus';
 import CornerDownLeft from '@lucide/svelte/icons/corner-down-left';
+import Cylinder from '@lucide/svelte/icons/cylinder';
 import Database from '@lucide/svelte/icons/database';
+import DatabaseBackup from '@lucide/svelte/icons/database-backup';
 import DatabaseSearch from '@lucide/svelte/icons/database-search';
 import DatabaseZap from '@lucide/svelte/icons/database-zap';
 import FileArchive from '@lucide/svelte/icons/file-archive';
@@ -37,6 +39,7 @@ import Group from '@lucide/svelte/icons/group';
 import HardDrive from '@lucide/svelte/icons/hard-drive';
 import Hash from '@lucide/svelte/icons/hash';
 import Headset from '@lucide/svelte/icons/headset';
+import History from '@lucide/svelte/icons/history';
 import ImageIcon from '@lucide/svelte/icons/image';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import Layers from '@lucide/svelte/icons/layers';
@@ -102,8 +105,80 @@ export type NodeVisual = {
 	iconURL: string | null;
 	/** A colour or CSS custom property reference, applied as `--node-accent`. */
 	accent: string;
+	/** Which of the six glyph families the node is drawn in. */
+	category: NodeCategory;
 	shape: NodeShape;
 };
+
+/**
+ * The glyph families of the canvas, one `--kf-cat-*` token each.
+ *
+ * The building blocks every workflow is made of (triggers, AI, flow control,
+ * data shaping, utilities) are drawn in their family's colour so a canvas reads
+ * by role at a glance, with six colours at most. An integration (an app, a
+ * database, a file service, anything a pack adds) keeps its brand hue, so Slack
+ * still reads as Slack, but through the harmoniser in `glyphAccent`.
+ */
+export type NodeCategory = 'trigger' | 'ai' | 'flow' | 'data' | 'app' | 'utility';
+
+/** Server categories whose nodes are building blocks, by the family they draw in. */
+const BUILDING_BLOCKS: Record<string, Exclude<NodeCategory, 'app'>> = {
+	triggers: 'trigger',
+	ai: 'ai',
+	flow: 'flow',
+	transform: 'data',
+	datastore: 'data',
+	core: 'utility',
+	annotation: 'utility',
+	imported: 'utility',
+	test: 'utility'
+};
+
+/**
+ * The few core nodes whose server category ("Core") says where they live in
+ * the picker but not what they do. IF and Merge route items like Switch and
+ * Filter; Set and Extract From File shape them like Aggregate and Sort.
+ */
+const FAMILY_BY_TYPE: Record<string, Exclude<NodeCategory, 'app'>> = {
+	'kilasflow.if': 'flow',
+	'kilasflow.merge': 'flow',
+	'kilasflow.stopAndError': 'flow',
+	'kilasflow.set': 'data',
+	'kilasflow.extractFromFile': 'data'
+};
+
+/** Categories a stand-in is filed under: never a trigger, whatever its wiring. */
+const STAND_INS = new Set(['imported', 'unavailable']);
+
+/**
+ * The family a node is drawn in. A node with no inputs that starts a workflow
+ * is a trigger wherever the server filed it; otherwise its type or category
+ * decides, and any category this list does not name is an integration.
+ */
+export function nodeCategory(definition: Definition, ports?: ResolvedPorts): NodeCategory {
+	const category = (definition.category ?? '').trim().toLowerCase();
+	if (STAND_INS.has(category)) return 'utility';
+	if (nodeShape(definition, ports) === 'trigger' && !isAnnotation(definition)) return 'trigger';
+	return FAMILY_BY_TYPE[definition.type] ?? BUILDING_BLOCKS[category] ?? 'app';
+}
+
+/** A colour the server sent, accepted only as a plain hex so it can be harmonised. */
+const HEX_COLOUR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+/**
+ * The colour a node's glyph is drawn in.
+ *
+ * A building block takes its family token. An integration with a brand colour
+ * keeps that colour's hue at the theme's glyph lightness and a capped chroma
+ * (`--kf-glyph-l`), so a black or neon brand colour still reads on both
+ * themes; one without a usable colour falls back to the app token.
+ */
+export function glyphAccent(definition: Definition, category: NodeCategory): string {
+	if (category !== 'app') return `var(--kf-cat-${category})`;
+	const brand = (definition.iconColor ?? '').trim();
+	if (!HEX_COLOUR.test(brand)) return 'var(--kf-cat-app)';
+	return `oklch(from ${brand} var(--kf-glyph-l) min(c, 0.12) h)`;
+}
 
 /**
  * Glyphs this editor ships, keyed by the name a definition asks for.
@@ -147,7 +222,9 @@ const GLYPHS: Record<string, Component> = {
 	'copy-minus': CopyMinus,
 	'circle-help': CircleHelp,
 	'clipboard-list': ClipboardList,
+	cylinder: Cylinder,
 	database: Database,
+	'database-backup': DatabaseBackup,
 	'database-search': DatabaseSearch,
 	'database-zap': DatabaseZap,
 	'file-output': FileOutput,
@@ -162,6 +239,7 @@ const GLYPHS: Record<string, Component> = {
 	'hard-drive': HardDrive,
 	hash: Hash,
 	headset: Headset,
+	history: History,
 	image: ImageIcon,
 	'key-round': KeyRound,
 	layers: Layers,
@@ -255,8 +333,9 @@ function restingBorder(state: NodeChromeState): string {
 	// One selection colour on every tile, whatever its category or brand colour
 	// (BUG-ywbvfa); it follows an embed host's accent through --kf-accent-src.
 	if (state.selected) return 'var(--kf-selection)';
-	// Muted accent hue — readable at low zoom without competing with selection.
-	return 'oklch(from var(--node-accent) 0.42 0.045 h)';
+	// One neutral outline for every tile: the glyph carries the node's colour,
+	// the chrome never does (FEAT-xj5tv6).
+	return 'var(--kf-border-strong)';
 }
 
 /** Elevation and focus ring for the tile. */
@@ -344,10 +423,12 @@ export function friendlyOriginalType(originalType: string | null | undefined): s
  * embedding, document or vectorStore attachments.
  */
 export function nodeVisual(definition: Definition, ports?: ResolvedPorts): NodeVisual {
+	const category = nodeCategory(definition, ports);
 	return {
 		icon: builtinGlyph(definition),
 		iconURL: servedIconURL(definition),
-		accent: definition.iconColor || 'var(--muted-foreground)',
+		accent: glyphAccent(definition, category),
+		category,
 		shape: nodeShape(definition, ports)
 	};
 }

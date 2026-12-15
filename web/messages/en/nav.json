@@ -28,5 +28,6 @@
 	"nav_theme_current": "Theme: {theme}",
 	"nav_theme_system": "System",
 	"nav_theme_light": "Light",
-	"nav_theme_dark": "Dark"
+	"nav_theme_dark": "Dark",
+	"nav_endpoints": "API"
 }

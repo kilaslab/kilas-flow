@@ -32,6 +32,7 @@ var batchShapedNodes = map[string]string{
 	nodes.HTMLNodeType:               "the table operation folds every item into one table",
 	nodes.ConvertToFileNodeType:      "csv, xlsx and json write one file from every item",
 	nodes.FormNodeType:               "shows one page for the whole batch, filled in once",
+	nodes.MemoryManagerNodeType:      "reads or edits one conversation once per batch",
 }
 
 // perItemNodes are the native nodes an item is the unit of work for: one item

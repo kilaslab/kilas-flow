@@ -18,7 +18,7 @@
 // - Node filter paths are filters.conditions[i].keyName/condition/keyValue
 //   (shot 31), mapped by the importer to the service names
 //   columnName/condition/value.
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
@@ -27,6 +27,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { gate } from './gates';
 
 export interface DatastoreColumn {
@@ -435,7 +436,37 @@ export interface PgServer {
 	// The server process's own id, so a check can judge its subtree directly.
 	pid: number;
 	logPath: string;
+	// The database this instance alone runs against (see startPostgresServer).
+	database: string;
 	close: () => Promise<void>;
+}
+
+const execFileAsync = promisify(execFile);
+
+// Creates or drops one instance's database through pg-database-driver.go, so
+// the suite needs no PostgreSQL client of its own: the Go toolchain that
+// builds the binary is already a requirement of the run.
+async function pgDatabase(repoDir: string, dsn: string, action: 'create' | 'drop', name: string): Promise<void> {
+	// The DSN travels in the environment, not argv, so a failure's message
+	// (which quotes the command) does not print the password.
+	const driver = join(repoDir, 'e2e', 'fixtures', 'pg-database-driver.go');
+	await execFileAsync('go', ['run', driver, `-${action}`, name], {
+		cwd: repoDir,
+		env: { ...process.env, KILASFLOW_E2E_PG_ADMIN_DSN: dsn },
+		timeout: 120_000
+	});
+}
+
+// The instance's DSN: the operator's, naming the instance's own database.
+function pgInstanceDsn(dsn: string, database: string): string {
+	let url: URL;
+	try {
+		url = new URL(dsn);
+	} catch {
+		throw new Error('the postgres e2e DSN must be a postgres:// URL so each server can be given its own database');
+	}
+	url.pathname = `/${database}`;
+	return url.toString();
 }
 
 async function pgFreePort(): Promise<number> {
@@ -482,10 +513,18 @@ async function pgStop(child: ChildProcess): Promise<void> {
 // Boots the same binary the harness builds (global-setup runs `make
 // build-all` first) against the named Postgres server. Mirrors
 // e2e/helpers/server.ts: fresh port, random embed + encryption keys, guarded
-// outbound (allow_private_networks is never set). Auth stays off, so the
-// instance is its own default tenant in the shared Postgres database; tests
-// isolate by unique datastore/workflow names and ID-scoped assertions, never
-// by assuming an empty catalogue.
+// outbound (allow_private_networks is never set).
+//
+// Each instance runs against a database of its own, created here and dropped
+// on close, as each SQLite instance has its own file. Instances that shared
+// the DSN's database were one install: auth is off, so all of them wrote
+// tenant "default"; the execution queue is shared across processes by design;
+// and on PostgreSQL every enqueue is a NOTIFY that wakes every instance's
+// workers. Parallel tests (CI runs two workers) then executed each other's
+// runs, and an instance stopped at the end of its own test settles the run it
+// holds as cancelled — a trivial manual run in one test ended "cancelled"
+// because another test's server went away. The role in the DSN needs
+// CREATEDB; the database the DSN names is only connected to, never written.
 export async function startPostgresServer(
 	dsn: string,
 	options: { stubEndpoint?: string; allowedOrigin?: string } = {}
@@ -496,6 +535,18 @@ export async function startPostgresServer(
 	const port = await pgFreePort();
 	const baseURL = `http://127.0.0.1:${port}`;
 	const logPath = join(dataDir, `kilasflow-pg-${port}.log`);
+	const database = `kf_e2e_${randomBytes(6).toString('hex')}`;
+	const instanceDsn = pgInstanceDsn(dsn, database);
+	await pgDatabase(repoDir, dsn, 'create', database);
+	// Best effort: a database left behind on the throwaway server is not the
+	// test's failure, but it is said rather than swallowed.
+	const dropDatabase = async () => {
+		try {
+			await pgDatabase(repoDir, dsn, 'drop', database);
+		} catch (error) {
+			process.stderr.write(`startPostgresServer: could not drop ${database}: ${String(error)}\n`);
+		}
+	};
 
 	const logStream = createWriteStream(logPath, { flags: 'a' });
 	const chunks: string[] = [];
@@ -506,7 +557,7 @@ export async function startPostgresServer(
 			KILASFLOW_SERVER_HOST: '127.0.0.1',
 			KILASFLOW_SERVER_PORT: String(port),
 			KILASFLOW_DATABASE_DRIVER: 'postgres',
-			KILASFLOW_DATABASE_DSN: dsn,
+			KILASFLOW_DATABASE_DSN: instanceDsn,
 			KILASFLOW_OUTBOUND_ALLOWED_HOSTS: '127.0.0.1',
 			...(options.stubEndpoint
 				? { KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS: options.stubEndpoint }
@@ -531,6 +582,7 @@ export async function startPostgresServer(
 	} catch (error) {
 		logStream.end();
 		await pgStop(child);
+		await dropDatabase();
 		throw error;
 	}
 
@@ -540,11 +592,13 @@ export async function startPostgresServer(
 		port,
 		pid: child.pid ?? 0,
 		logPath,
+		database,
 		close: async () => {
 			if (closed) return;
 			closed = true;
 			logStream.end();
 			await pgStop(child);
+			await dropDatabase();
 		}
 	};
 }

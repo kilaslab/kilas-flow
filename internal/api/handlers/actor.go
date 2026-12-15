@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
@@ -42,6 +43,25 @@ func requestActor(ctx context.Context) repository.Actor {
 		actor.Kind = repository.ActorKindKey
 	case auth.KindSession:
 		actor.Kind = repository.ActorKindUser
+	}
+	return actor
+}
+
+// reportedActor is requestActor plus what the caller reported using to make
+// the write: the skills an agent named in X-KilasFlow-Skills-Used, split on
+// commas with the empty entries a hand-composed header leaves dropped.
+//
+// Every audit trail records the report through this one function — a
+// revision, a publish event, a credential's audit row — so a header sent on
+// any write lands wherever that write leaves a trace. Before it, only a saved
+// revision kept the report, and an activation or a credential write dropped it
+// without a word.
+func reportedActor(ctx context.Context, skillsUsed string) repository.Actor {
+	actor := requestActor(ctx)
+	for _, name := range strings.Split(skillsUsed, ",") {
+		if trimmed := strings.TrimSpace(name); trimmed != "" {
+			actor.Meta = append(actor.Meta, trimmed)
+		}
 	}
 	return actor
 }

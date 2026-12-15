@@ -418,6 +418,14 @@ func permits(subject subject, r *http.Request) (int, string) {
 				return refused(subject, subject.Allows(embed.ScopeDatastoreRead), "cannot read")
 			}
 			return http.StatusForbidden, subject.Denial("cannot manage datastores")
+		case action == "endpoint-workflow":
+			// The REST API draft is written from the table's definition and
+			// saves nothing, so it reads like the definition itself. Creating
+			// the workflow it describes is a workflow write, gated there.
+			if r.Method == http.MethodGet {
+				return refused(subject, subject.Allows(embed.ScopeDatastoreRead), "cannot read")
+			}
+			return http.StatusForbidden, subject.Denial("cannot use this endpoint")
 		case action == "clear" || action == "columns":
 			// Clearing every row and editing columns reshape the table
 			// itself, not its contents.
@@ -504,9 +512,11 @@ func permits(subject subject, r *http.Request) (int, string) {
 		}
 		return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
 
-	case path == "/endpoints":
-		// The endpoint list names every workflow of the tenant that serves an
-		// API endpoint: a tenant-level read like the overview. An embedded
+	case path == "/endpoints" || path == "/endpoints/openapi.json" ||
+		path == "/endpoints/stats" || path == "/endpoints/requests":
+		// The endpoint list, the OpenAPI document built from it, and the
+		// request log's stats and listing name every workflow of the tenant
+		// that serves an API endpoint: a tenant-level read like the overview. An embedded
 		// editor learns its own workflow's address from that workflow's
 		// webhooks listing, which its session already reaches.
 		if subject.Kind() != kindKey || bound != "" {

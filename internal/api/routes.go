@@ -54,7 +54,8 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 		WithTriggers(deps.TriggerCoordinator).WithSessionMemory(deps.SessionMemory).WithIdempotency(deps.Idempotency).
 		WithCredentials(deps.Credentials).WithCodeChecker(deps.CodeChecker).WithRateLimiter(deps.RateLimiter).Register(v1)
 	handlers.NewExecutions(deps.ExecutionController, deps.Executions, deps.Events, deps.Tenants, deps.NodeRegistry).
-		WithWorkflowVersions(deps.Workflows).WithCredentials(deps.Credentials).WithRateLimiter(deps.RateLimiter).Register(v1)
+		WithWorkflowVersions(deps.Workflows).WithCredentials(deps.Credentials).WithRateLimiter(deps.RateLimiter).
+		WithBinaries(deps.Binaries).Register(v1)
 	credentials := handlers.NewCredentials(deps.Credentials, deps.Tenants).
 		WithHTTPPolicy(credentialTestPolicy(deps)).
 		WithDatabaseGuard(deps.DatabaseGuard).
@@ -92,7 +93,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	if store, ok := deps.Workflows.(repository.EndpointRepository); ok {
 		endpointStore = store
 	}
-	handlers.NewEndpoints(endpointStore, deps.Tenants).Register(v1)
+	handlers.NewEndpoints(endpointStore, deps.Tenants).WithRequests(deps.EndpointRequests).Register(v1)
 	handlers.NewEndpointKeys(deps.EndpointKeys, deps.Tenants).Register(v1)
 	// The host → workflow path. Registered beside the interop surface because
 	// it answers the same question from the other side: how work that starts

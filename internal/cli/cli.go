@@ -55,6 +55,9 @@ type Context struct {
 	// resolves its operation at run time (the api escape hatch) sets it, so
 	// meta.operation names the API call rather than the verb that made it.
 	Operation string
+	// Warnings are reported beside the outcome, on stderr and in
+	// meta.warnings, without changing it.
+	Warnings []string
 	// Streamed marks an invocation whose verb already wrote its payload to
 	// stdout. The bytes are the output, so Run writes no envelope over them and
 	// reports a failure on stderr instead.
@@ -139,11 +142,7 @@ func run(verbs []Verb, env Env) (code int, handled bool) {
 		fs.PrintDefaults()
 	}
 
-	flags := registerGlobalFlags(fs)
-	var verbFlags any
-	if verb.Flags != nil {
-		verbFlags = verb.Flags(fs)
-	}
+	flags, verbFlags := registerVerbFlags(fs, verb)
 
 	positional, err := parseFlags(fs, flags, rest)
 	if err != nil {
@@ -169,6 +168,8 @@ func run(verbs []Verb, env Env) (code int, handled bool) {
 		VerbFlags: verbFlags,
 		Ctx:       context.Background(),
 	}
+
+	warnUnknownSkills(ctx)
 
 	// The guard runs before the configuration chain and before any request: a
 	// refusal is about the intent the verb would carry out, so it must not
@@ -323,17 +324,10 @@ func requireAuthority(ctx *Context, verb Verb) error {
 // newClient builds a client whose requests are bounded by --timeout.
 func newClient(flags *GlobalFlags, base, token string) *Client {
 	timeout := defaultTimeout
-	skills := []string(nil)
 	if flags != nil && flags.Timeout > 0 {
 		timeout = flags.Timeout
 	}
-	if flags != nil {
-		for _, name := range strings.Split(flags.SkillsUsed, ",") {
-			if trimmed := strings.TrimSpace(name); trimmed != "" {
-				skills = append(skills, trimmed)
-			}
-		}
-	}
+	skills := skillsUsedNames(flags)
 
 	return &Client{
 		BaseURL:    strings.TrimRight(base, "/"),
@@ -352,7 +346,7 @@ func renderResult(env Env, ctx *Context, err error) int {
 // renderResultWithDuration prints the envelope, the human text or the quiet
 // identifier, and returns the exit code.
 func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time.Duration) int {
-	meta := Meta{Operation: operationOf(ctx), DurationMs: duration.Milliseconds()}
+	meta := Meta{Operation: operationOf(ctx), DurationMs: duration.Milliseconds(), Warnings: ctx.Warnings}
 	mode := resolveMode(ctx.Flags, env.TTY)
 
 	if runErr == nil {

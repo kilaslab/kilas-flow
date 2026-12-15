@@ -80,6 +80,9 @@ type Handler struct {
 	// across processes; callerLimits holds each tenant's in-process stores.
 	sharedKeyLimits ratelimit.Store
 	callerLimits    tenantLimitStores
+	// endpointRequests receives one row per request an API endpoint
+	// answered. Nil keeps no log.
+	endpointRequests EndpointRequestRecorder
 }
 
 // RateLimiter decides whether one more request from a tenant may proceed,
@@ -272,6 +275,20 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // behaves exactly as a webhook does once it is found. The router owns only
 // what differs: how the URL is matched.
 func (handler *Handler) ServeEndpoint(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, params map[string]any) {
+	if handler.endpointRequests != nil {
+		started := time.Now()
+		status := &statusWriter{ResponseWriter: w}
+		trace := &endpointTrace{}
+		*r = *r.WithContext(context.WithValue(r.Context(), endpointTraceContext{}, trace))
+		w = status
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				handler.recordEndpointRequest(r, binding, status, trace, started, true)
+				panic(recovered)
+			}
+			handler.recordEndpointRequest(r, binding, status, trace, started, false)
+		}()
+	}
 	w = &sandboxedWriter{ResponseWriter: w}
 	if handler.bindings == nil || handler.runner == nil {
 		handler.count("", metrics.WebhookRefused)
@@ -307,6 +324,9 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	if err != nil {
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		problem(w, http.StatusRequestEntityTooLarge, err.Error())
+		return
+	}
+	if !handler.checkEndpointRequest(w, binding, &delivery) {
 		return
 	}
 
@@ -413,6 +433,9 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	}
 
 	record, err := handler.runner.QueueWebhook(r.Context(), binding, payload)
+	if err == nil {
+		noteEndpointExecution(r, record.ID)
+	}
 	if err == nil && deliveryID != "" {
 		// The claim was taken before the execution existed, so that two
 		// concurrent retries could not both pass it. Now that there is an
@@ -821,6 +844,7 @@ var credentialTypesForAuth = map[string]string{
 	"basicAuth":  "httpBasicAuth",
 	"headerAuth": "httpHeaderAuth",
 	"jwtAuth":    "jwtAuth",
+	AuthHMAC:     "hmacAuth",
 }
 
 // authenticate applies the binding's configured V1 auth mode.
@@ -831,7 +855,7 @@ func (handler *Handler) authenticate(r *http.Request, binding repository.Webhook
 		return 0, nil
 	case AuthAPIKey:
 		return handler.authenticateEndpointKey(r, binding)
-	case "basicAuth", "headerAuth", "jwtAuth":
+	case "basicAuth", "headerAuth", "jwtAuth", AuthHMAC:
 	default:
 		return http.StatusInternalServerError, errors.New("The webhook authentication mode is not supported.")
 	}
@@ -875,6 +899,11 @@ func (handler *Handler) authenticate(r *http.Request, binding repository.Webhook
 			return status, err
 		}
 		withJWTClaims(r, claims)
+	case AuthHMAC:
+		if record.Type != credentialType {
+			return http.StatusInternalServerError, errors.New("This webhook is bound to a credential of the wrong type.")
+		}
+		return handler.verifyHMACSignature(r, fields, time.Now())
 	}
 	return 0, nil
 }

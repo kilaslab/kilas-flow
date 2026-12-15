@@ -10,18 +10,26 @@
 	 * Everything an embedded surface shares: the host handshake, the host's
 	 * accent, theme, font and radius, the waiting state and the error card.
 	 *
-	 * The editor at /embed/{id} and the run list at /embed/{id}/executions are
-	 * two routes, each its own frame load and its own handshake, and both sit
-	 * inside this one shell so a host's branding reaches them identically. The
+	 * The editor at /embed/{id}, the run list at /embed/{id}/executions and
+	 * the data table grid at /embed/datastores/{id} are three routes, each its
+	 * own frame load and its own handshake, and all sit inside this one shell
+	 * so a host's branding reaches them identically. The
 	 * surface itself is the `children` snippet, rendered with the session only
 	 * once that session exists.
 	 */
 	let {
-		workflowId,
+		workflowId = '',
+		datastoreId,
 		title,
 		children
 	}: {
-		workflowId: string;
+		/** The workflow a workflow surface is open on. */
+		workflowId?: string;
+		/**
+		 * The table the data table grid is open on. Given, the frame accepts
+		 * only a datastore session for exactly this table (FEAT-9ep5pw).
+		 */
+		datastoreId?: string;
 		/** The document title for a session's brand name, which is absent when the host sent none. */
 		title?: (brand: string | undefined) => string;
 		children: Snippet<[EmbedSession]>;
@@ -33,7 +41,9 @@
 	// its children's, and the surface's first queries go out from those. The
 	// locale arrives the same way — the module applies it before publishing
 	// the session — so the copy below is already in the host's language.
-	const embed = embedSession(() => workflowId);
+	const embed = embedSession(() =>
+		datastoreId !== undefined ? { kind: 'datastore', id: datastoreId } : { kind: 'workflow', id: workflowId }
+	);
 	const branding = $derived(embed.session?.branding ?? {});
 	// Overlays portalled to <body> sit outside the shell below, so the accent
 	// also goes on <html> while this route is mounted (removed on destroy).

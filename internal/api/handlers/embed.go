@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -33,11 +34,11 @@ type EmbedSessionResource struct {
 	Origin   string         `json:"origin"`
 	Branding embed.Branding `json:"branding,omitempty"`
 	// DatastoreID names the one datastore a datastore-scoped session may
-	// touch. Empty on every workflow session. A datastore session carries no
-	// workflow, so its EmbedURL is empty rather than pointing at /embed/.
+	// touch. Empty on every workflow session. A datastore session opens the
+	// embedded data table grid, so its EmbedURL is /embed/datastores/{id}.
 	DatastoreID string `json:"datastoreId,omitempty"`
-	// Workspace echoes the folder a workspace session is confined to. Like a
-	// datastore session it opens no editor, so its EmbedURL is empty too.
+	// Workspace echoes the folder a workspace session is confined to. It
+	// opens no frame, so its EmbedURL is empty.
 	Workspace *EmbedWorkspace `json:"workspace,omitempty"`
 }
 
@@ -276,12 +277,16 @@ func (handler *EmbedSessions) Create(ctx context.Context, input *createEmbedSess
 	for _, scope := range session.Scopes {
 		granted = append(granted, string(scope))
 	}
-	// A datastore or workspace session names no workflow, so it carries no
-	// editor URL: a fabricated /embed/ would send the host's iframe at a
-	// workflow route this very token is refused on.
+	// Each subject opens its own frame: a workflow the editor, a datastore
+	// the data table grid (FEAT-9ep5pw). A workspace session opens no frame
+	// and carries no URL: a fabricated /embed/ would send the host's iframe
+	// at a route this very token is refused on.
 	embedURL := ""
-	if session.WorkflowID != "" {
+	switch {
+	case session.WorkflowID != "":
 		embedURL = "/embed/" + session.WorkflowID
+	case session.DatastoreID != "":
+		embedURL = "/embed/datastores/" + url.PathEscape(session.DatastoreID)
 	}
 	var echoed *EmbedWorkspace
 	if session.Workspace != nil {

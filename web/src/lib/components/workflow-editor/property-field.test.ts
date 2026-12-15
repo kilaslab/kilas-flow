@@ -204,15 +204,29 @@ describe('a resource mapper that lets the model fill a column', () => {
 		expect(markup).not.toContain('&quot;mode&quot;');
 	});
 
-	it('renders the model switch as the editor’s pill, with no colour of its own', () => {
-		const markup = html(mapperProperty(true), stored);
-		const pill = switchOf(markup, 'tempC');
+	/** A column's whole model switch, its two segments included. */
+	function toggleOf(markup: string, column: string): string {
+		return markup.match(new RegExp(`<button[^>]*aria-label="${column}: defined by the model"[^>]*>[\\s\\S]*?</button>`))?.[0] ?? '';
+	}
+	const segment = (toggle: string, side: 'on' | 'off') => toggle.match(new RegExp(`<span[^>]*data-segment="${side}"[^>]*>([^<]*)</span>`));
 
-		expect(pill).toContain('border-border');
-		expect(pill).toContain('aria-checked:text-(--kf-accent-text)');
-		expect(pill).toContain('aria-checked:border-(--kf-selection)');
-		expect(pill).not.toMatch(/outline-none|outline-hidden|focus-visible:/);
-		expect(pill).not.toMatch(/#[0-9a-f]{3,6}|rgb\(|(?:red|green|blue|amber|emerald|sky)-\d/);
+	it('draws the model switch as Fixed | Model, the side in force filled with the selection tokens', () => {
+		const markup = html(mapperProperty(true), stored);
+		const model = toggleOf(markup, 'tempC');
+		const fixed = toggleOf(markup, 'unit');
+
+		expect(segment(model, 'off')?.[1]).toBe('Fixed');
+		expect(segment(model, 'on')?.[1]).toBe('Model');
+		expect(segment(model, 'on')?.[0]).toContain('bg-(--kf-selection-row) text-(--kf-accent-text)');
+		expect(segment(model, 'off')?.[0]).toContain('text-muted-foreground');
+		expect(segment(fixed, 'off')?.[0]).toContain('bg-background text-foreground');
+		expect(segment(fixed, 'on')?.[0]).not.toContain('--kf-selection-row');
+		// The segments are drawing only: the switch's own name and state are what is heard.
+		expect(segment(model, 'on')?.[0]).toContain('aria-hidden="true"');
+		expect(switchOf(markup, 'tempC')).toContain('border-border');
+		// The global focus ring applies; no colour of its own.
+		expect(model).not.toMatch(/outline-none|outline-hidden|focus-visible:/);
+		expect(model).not.toMatch(/#[0-9a-f]{3,6}|rgb\(|(?:red|green|blue|amber|emerald|sky)-\d/);
 	});
 
 	it('does not wrap the switch and the control in one label, so a click on the name cannot flip the switch', () => {
@@ -329,5 +343,259 @@ describe('a multi-select property', () => {
 		const markup = html(watched(true), []);
 
 		expect(markup).not.toContain('type="checkbox"');
+	});
+});
+
+describe('a conditions property', () => {
+	const CONDITIONS: PropertyDefinition = { key: 'conditions', label: 'Conditions', kind: 'conditions', required: false };
+	const rowWith = (type: string, operation: string) => ({ combinator: 'and', conditions: [{ leftValue: '={{ $json.n }}', operator: { type, operation }, rightValue: '1' }], options: { caseSensitive: true } });
+	const operatorOptions = (markup: string) => {
+		const select = markup.match(/<select aria-label="Conditions operator 1"[^>]*>([\s\S]*?)<\/select>/)?.[1] ?? '';
+		return [...select.matchAll(/<option value="([^"]+)"/g)].map((match) => match[1]);
+	};
+
+	it('lists only the chosen type’s operators', () => {
+		const number = operatorOptions(html(CONDITIONS, rowWith('number', 'gt')));
+		expect(number).toEqual(['equals', 'notEquals', 'gt', 'lt', 'gte', 'lte', 'empty', 'notEmpty', 'exists', 'notExists']);
+
+		const boolean = operatorOptions(html(CONDITIONS, rowWith('boolean', 'true')));
+		expect(boolean).toContain('false');
+		expect(boolean).not.toContain('startsWith');
+		expect(boolean).not.toContain('after');
+	});
+
+	it('shows a stored operation its type does not run, selected, rather than a blank', () => {
+		const markup = html(CONDITIONS, rowWith('string', 'gt'));
+		expect(operatorOptions(markup)[0]).toBe('gt');
+		expect(markup).toMatch(/<option value="gt" selected="">larger than<\/option>/);
+	});
+
+	it('names the list-length and on-or-after operators', () => {
+		expect(html(CONDITIONS, rowWith('array', 'lengthGte'))).toMatch(/<option value="lengthGte" selected="">length larger or equal<\/option>/);
+		expect(html(CONDITIONS, rowWith('dateTime', 'beforeOrEquals'))).toMatch(/<option value="beforeOrEquals" selected="">before or equal<\/option>/);
+	});
+
+	it('lists only what a field declares it runs, with no type to pick', () => {
+		const WHERE: PropertyDefinition = { ...CONDITIONS, key: 'where', label: 'Where', typeOptions: { operations: ['equals', 'gt', 'like', 'ilike', 'exists'] } };
+		const markup = html(WHERE, { conditions: [{ leftValue: 'name', operator: { type: 'string', operation: 'ilike' }, rightValue: 'a%' }] });
+		const select = markup.match(/<select aria-label="Where operator 1"[^>]*>([\s\S]*?)<\/select>/)?.[1] ?? '';
+		expect([...select.matchAll(/<option value="([^"]+)"/g)].map((match) => match[1])).toEqual(['equals', 'gt', 'like', 'ilike', 'exists']);
+		expect(select).toMatch(/<option value="ilike" selected="">is like, any case \(SQL ILIKE\)<\/option>/);
+		expect(markup).not.toContain('aria-label="Where type 1"');
+		// Without a declaration the type is picked as usual.
+		expect(html(CONDITIONS, rowWith('number', 'gt'))).toContain('aria-label="Conditions type 1"');
+	});
+});
+
+describe('a field marked missing', () => {
+	const URL_FIELD: PropertyDefinition = { key: 'url', label: 'URL', kind: 'string', required: true };
+
+	function markup(property: PropertyDefinition, value: unknown, missing: boolean): string {
+		return render(PropertyField, { props: { property, value, missing, onChange() {} } }).body.replace(/<!--.*?-->/g, '');
+	}
+
+	it('outlines the input and points it at the line saying it is required', () => {
+		const body = markup(URL_FIELD, '', true);
+		const line = body.match(/<p id="(property-[^"]+-required)"[^>]*>([^<]*)<\/p>/);
+
+		expect(line?.[2]).toBe('Required. The node can’t run until this is filled in.');
+		expect(body).toMatch(new RegExp(`<input[^>]*aria-invalid="true"[^>]*aria-describedby="${line?.[1]}"`));
+	});
+
+	it('does the same for a multi-line text field', () => {
+		const body = markup({ ...URL_FIELD, typeOptions: { rows: 4 } }, '', true);
+
+		expect(body).toMatch(/<textarea[^>]*aria-invalid="true"/);
+		expect(body).toContain('data-testid="property-required-empty"');
+	});
+
+	it('shows neither when the field is not missing', () => {
+		const body = markup(URL_FIELD, 'https://example.com', false);
+
+		expect(body).not.toContain('aria-invalid="');
+		expect(body).not.toContain('property-required-empty');
+	});
+});
+
+describe('an expression’s Result line', () => {
+	const URL_FIELD: PropertyDefinition = { key: 'url', label: 'URL', kind: 'string', required: false };
+	const expression = { mode: 'expression', value: '{{ $json.id }}' };
+
+	function markup(value: unknown, preview: unknown): string {
+		return render(PropertyField, { props: { property: URL_FIELD, value, preview: preview as never, onChange() {} } }).body.replace(/<!--.*?-->/g, '');
+	}
+
+	it('steps through the items of the node’s last run', () => {
+		const body = markup(expression, { items: 3, evaluate: async () => ({ state: 'value', text: '7' }) });
+
+		expect(body).toContain('data-testid="expression-result"');
+		expect(body).toContain('Result 1/3:');
+		expect(body).toContain('aria-label="Previous item"');
+		expect(body).toContain('aria-label="Next item"');
+	});
+
+	it('shows no stepper for a run of one item', () => {
+		const body = markup(expression, { items: 1, evaluate: async () => ({ state: 'value', text: '7' }) });
+
+		expect(body).toContain('Result:');
+		expect(body).not.toContain('aria-label="Next item"');
+	});
+
+	it('says to run the workflow when the last run never reached the node', () => {
+		const body = markup(expression, 'not-run');
+
+		expect(body).toContain('data-testid="expression-result-unavailable"');
+		expect(body).not.toContain('data-testid="expression-result"');
+	});
+
+	it('shows nothing for a fixed value or a node with nothing to preview', () => {
+		expect(markup('https://example.com', { items: 2, evaluate: async () => ({ state: 'value', text: '' }) })).not.toContain('expression-result');
+		expect(markup(expression, undefined)).not.toContain('expression-result');
+	});
+});
+
+describe('a Set field row', () => {
+	const FIELDS: PropertyDefinition = { key: 'fields', label: 'Fields', kind: 'assignmentCollection', required: false };
+
+	it('names each type in full, so the select never reads as a cut-off "stri"', () => {
+		const body = html(FIELDS, { assignments: [{ id: 'a', name: 'total', type: 'number', value: 3 }] });
+		const options = [...body.matchAll(/<option value="(string|number|boolean|array|object)"[^>]*>([^<]*)<\/option>/g)].map((match) => [match[1], match[2]]);
+
+		expect(options).toEqual([
+			['string', 'String'],
+			['number', 'Number'],
+			['boolean', 'Boolean'],
+			['array', 'Array'],
+			['object', 'Object']
+		]);
+	});
+
+	it('puts the name beside the type, and the Fixed switch beside the value it changes', () => {
+		const body = html(FIELDS, { assignments: [{ id: 'a', name: 'total', type: 'string', value: 'x' }] });
+		const nameLine = body.indexOf('aria-label="Fields field type"');
+		const value = body.indexOf('aria-label="Fields field value"');
+		const toggle = body.indexOf('aria-label="Fields total: expression mode"');
+
+		expect(nameLine).toBeGreaterThan(-1);
+		const name = body.indexOf('aria-label="Fields field name"');
+		expect(name).toBeGreaterThan(-1);
+		expect(name).toBeLessThan(nameLine);
+		expect(value).toBeGreaterThan(nameLine);
+		// The switch now follows the value rather than the name.
+		expect(toggle).toBeGreaterThan(value);
+	});
+	it('keeps a multi-line expression in a textarea, so its line breaks are not flattened', () => {
+		const body = html(FIELDS, { assignments: [{ id: 'a', name: 'note', type: 'string', value: { mode: 'expression', value: '{{ $json.a }}\nsecond line' } }] });
+
+		expect(body).toMatch(/<textarea aria-label="Fields field value"[^>]*>/);
+		expect(body).not.toMatch(/<input aria-label="Fields field value"/);
+	});
+});
+
+describe('a boolean property', () => {
+	const FLAG: PropertyDefinition = { key: 'flag', label: 'Send headers', kind: 'boolean', required: false };
+
+	it('reads On or Off, the state of the switch rather than a node being disabled', () => {
+		expect(html(FLAG, true)).toContain('<span>On</span>');
+		expect(html(FLAG, false)).toContain('<span>Off</span>');
+		expect(html(FLAG, false)).not.toContain('Disabled');
+	});
+
+	it('is a switch named by the property’s label, with no box around it', () => {
+		const on = html(FLAG, true);
+		const control = on.match(/<button[^>]*role="switch"[^>]*>/)?.[0] ?? '';
+		const id = control.match(/id="([^"]+)"/)?.[1];
+
+		expect(control).toContain('aria-checked="true"');
+		expect(id).toBeTruthy();
+		expect(on).toContain(`for="${id}"`);
+		expect(on).not.toContain('type="checkbox"');
+		expect(on).not.toMatch(/<(?:label|div)[^>]*rounded-md border border-input[^>]*>\s*<button[^>]*role="switch"/);
+		expect(html(FLAG, false).match(/<button[^>]*role="switch"[^>]*>/)?.[0]).toContain('aria-checked="false"');
+	});
+});
+
+describe('the Fixed | Expression switch above a field', () => {
+	const URL_FIELD: PropertyDefinition = { key: 'url', label: 'URL', kind: 'string', required: false };
+	const toggle = (markup: string) => markup.match(/<button[^>]*aria-label="URL: expression mode"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
+	const filled = (markup: string) => [...toggle(markup).matchAll(/<span[^>]*data-segment="(on|off)"[^>]*class="([^"]*)"[^>]*>([^<]*)<\/span>/g)].filter((match) => /bg-/.test(match[2])).map((match) => match[3]);
+
+	it('names both modes and fills the one in force', () => {
+		expect(toggle(html(URL_FIELD, 'https://example.com'))).toContain('aria-checked="false"');
+		expect(filled(html(URL_FIELD, 'https://example.com'))).toEqual(['Fixed']);
+		expect(toggle(html(URL_FIELD, { mode: 'expression', value: '{{ $json.url }}' }))).toContain('aria-checked="true"');
+		expect(filled(html(URL_FIELD, { mode: 'expression', value: '{{ $json.url }}' }))).toEqual(['Expression']);
+	});
+
+	it('is 24 px tall, one of the editor’s control heights', () => {
+		expect(toggle(html(URL_FIELD, ''))).toMatch(/class="[^"]*\bh-6\b/);
+	});
+});
+
+
+describe('a $(…) reference to a node the workflow does not have', () => {
+	const URL_FIELD: PropertyDefinition = { key: 'url', label: 'URL', kind: 'string', required: false };
+	const FIELDS: PropertyDefinition = { key: 'fields', label: 'Fields', kind: 'assignmentCollection', required: false };
+	const workflowNodeNames = ['Manual', 'Fetch orders'];
+
+	function markup(property: PropertyDefinition, value: unknown, names: string[] = workflowNodeNames): string {
+		return render(PropertyField, { props: { property, value, workflowNodeNames: names, onChange() {} } }).body.replace(/<!--.*?-->/g, '');
+	}
+
+	function hint(body: string): string {
+		return body.match(/<p id="[^"]*-hint"[^>]*>([\s\S]*?)<\/p>/)?.[0] ?? '';
+	}
+
+	it('is named under the field, in the error colour', () => {
+		const body = markup(URL_FIELD, { mode: 'expression', value: `{{ $('Fetch order').item.json.url }}` });
+
+		expect(hint(body)).toContain('No node named "Fetch order" in this workflow');
+		expect(hint(body)).toContain('text-destructive');
+	});
+
+	it('is not flagged when the node exists', () => {
+		const body = markup(URL_FIELD, { mode: 'expression', value: `{{ $('Fetch orders').item.json.url }}` });
+
+		expect(hint(body)).not.toContain('No node named');
+		expect(hint(body)).toContain('text-muted-foreground');
+	});
+
+	it('gives way to a shape problem, which has to be fixed first', () => {
+		// A complete part that names a missing node, then a stray {{: the name
+		// is readable, but the template does not parse, and that is said first.
+		const body = markup(URL_FIELD, { mode: 'expression', value: `{{ $('Nope').item.json.url }} {{` });
+
+		expect(hint(body)).toContain('Unbalanced');
+		expect(hint(body)).not.toContain('No node named');
+	});
+
+	it('is not checked when the host passes no node names', () => {
+		const body = markup(URL_FIELD, { mode: 'expression', value: `{{ $('Nope').item.json.url }}` }, []);
+
+		expect(hint(body)).not.toContain('No node named');
+	});
+
+	it('is named on the Set row that holds it, and only that row', () => {
+		const body = markup(FIELDS, {
+			assignments: [
+				{ id: 'a', name: 'good', type: 'string', value: { mode: 'expression', value: `{{ $('Manual').item.json.a }}` } },
+				{ id: 'b', name: 'bad', type: 'string', value: { mode: 'expression', value: `{{ $node["Gone"].json.b }}` } }
+			]
+		});
+		const problems = [...body.matchAll(/<p id="([^"]+)"[^>]*data-assignment-problem[^>]*>([^<]*)<\/p>/g)];
+
+		expect(problems).toHaveLength(1);
+		expect(problems[0][2]).toContain('No node named "Gone"');
+		const inputs = [...body.matchAll(/<input aria-label="Fields field value"[^>]*>/g)].map((match) => match[0]);
+		expect(inputs[0]).not.toContain('aria-invalid=');
+		expect(inputs[0]).not.toContain('aria-describedby=');
+		expect(inputs[1]).toContain('aria-invalid="true"');
+		expect(inputs[1]).toContain(`aria-describedby="${problems[0][1]}"`);
+	});
+
+	it('leaves a fixed Set row alone, since its text is sent as written', () => {
+		const body = markup(FIELDS, { assignments: [{ id: 'a', name: 'note', type: 'string', value: "{{ $('Gone').item.json }}" }] });
+
+		expect(body).not.toContain('data-assignment-problem');
 	});
 });
