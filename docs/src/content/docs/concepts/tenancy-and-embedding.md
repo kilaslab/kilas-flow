@@ -127,9 +127,12 @@ rejected without its contents ever being interpreted. Only after a constant-time
 signature comparison passes does the payload get base64-decoded and unmarshalled,
 and only then is expiry checked.
 
-The payload names one tenant, exactly one subject (one workflow or one
-datastore, never both), a set of scopes, one exact origin, the confinement of a
-workflow session, and its issue and expiry times.
+The payload names one tenant, exactly one subject (one workflow, one datastore
+or one [host metadata folder](/guides/embed-sessions/#workspace-sessions), never
+two), a set of scopes, one exact origin, the confinement of a workflow or
+workspace session, and its issue and expiry times. A workspace session is
+checked against its own short list of operations before the table every other
+session shares, because "no single workflow" must not read as "any workflow".
 
 ### Scopes and the implication rule
 

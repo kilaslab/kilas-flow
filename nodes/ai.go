@@ -1908,7 +1908,13 @@ func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflo
 	for attempt := 1; attempt <= attempts; attempt++ {
 		modelRequest.Messages = messages
 		runCtx, cancel := context.WithTimeout(ctx, executor.models.runTimeout())
-		call := calls.StartModel(attempt, model.name, messages)
+		// The first attempt asks for the answer and every later one repairs
+		// it, so the log tells the two apart without counting rows.
+		purpose := ai.CallAnswer
+		if attempt > 1 {
+			purpose = ai.CallRepair
+		}
+		call := calls.StartModelFor(purpose, attempt, model.name, messages)
 		request.Events.Emit(engine.NodeEvent{
 			NodeID: ir.ID, Name: string(ai.EventModelStarted),
 			Detail: eventDetail(ai.Event{Kind: ai.EventModelStarted, Iteration: attempt, Model: model.name, Call: call}),

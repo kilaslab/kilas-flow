@@ -1,14 +1,14 @@
 ---
 id: FEAT-ayb99h
 title: 'React and Vue wrappers for the embed SDK'
-status: in-progress
+status: done
 priority: medium
 labels:
     - embedding
     - sdk
 parent: EPIC-7c3ry9
 created: "2026-12-14T18:07:21Z"
-updated: "2026-12-14T18:07:21Z"
+updated: "2026-12-15T07:00:00Z"
 ---
 # Description
 
@@ -28,3 +28,7 @@ Session swap in place, pre-handshake session handover, deduplicated
 `refreshSession`, StrictMode-safe unmount; 13 React and 8 Vue tests, CI job
 "React and Vue wrappers". Left for the owner: publishing (release workflow and
 npm names), which is why the ticket stays in progress rather than done.
+
+# Notes
+
+Closed 2026-12-15: all four criteria are met (#125). Publishing the two packages to npm belongs to the release, FEAT-s9hn2f, which is the owner's call.

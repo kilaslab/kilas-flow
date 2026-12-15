@@ -373,8 +373,15 @@ test('Execute draws the run on the editor canvas, and a node opens with its data
 	await node(page, 'prepare').click();
 	const lastRun = page.getByRole('region', { name: 'Last run of Prepare' });
 	await expect(lastRun).toBeVisible();
+	// Output opens as a table and Input as a schema; JSON is one click away,
+	// and the choice carries to the next node's panes.
+	const outPane = lastRun.locator('[data-run-pane="out"]');
+	await expect(outPane.getByTestId('run-pane-count')).toHaveText('3 items');
+	await expect(outPane.getByRole('columnheader', { name: 'n', exact: true })).toBeVisible();
+	await expect(lastRun.locator('[data-run-pane="in"] [data-run-body="schema"]')).toBeVisible();
+	await outPane.getByRole('radio', { name: 'JSON' }).click();
 	await expect(lastRun.locator('[data-run-payload="out"]')).toContainText('"n": 3');
-	await expect(lastRun.locator('[data-run-payload="in"]')).toBeVisible();
+	await expect(lastRun.locator('[data-run-payload="out"]')).not.toContainText('pairedItem');
 	// Below 1024 px the inspector is a dialog over the canvas, and the run's
 	// data is there too, under the properties (FEAT-p1k6ve). Checked while
 	// Prepare is still selected, then back to the wide layout: at 900 px the
@@ -472,7 +479,9 @@ test('a step runs alone on the last run’s data, P pins that data, and the edit
 	await node(page, 'shape').click();
 	await page.getByRole('button', { name: 'Execute step Shape' }).click();
 	await expect(runState(canvas(page), 'shape')).toHaveAttribute('data-run-status', 'succeeded');
-	await expect(page.getByRole('region', { name: 'Last run of Shape' }).locator('[data-run-payload="out"]')).toContainText('"doubled": 42');
+	const shapeRun = page.getByRole('region', { name: 'Last run of Shape' });
+	await shapeRun.locator('[data-run-pane="out"]').getByRole('radio', { name: 'JSON' }).click();
+	await expect(shapeRun.locator('[data-run-payload="out"]')).toContainText('"doubled": 42');
 
 	// Nothing was saved for it: the workflow's latest revision is the one it
 	// had, and the execution says it ran a draft.
