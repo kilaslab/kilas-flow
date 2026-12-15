@@ -104,6 +104,8 @@ var catalogueAliases = map[string][]string{
 	"pack.wahaTrigger":         {"whatsapp", "wa", "chat", "message received", "messenger"},
 	"kilasflow.wordpress":      {"wp", "blog", "post", "page", "cms", "publish", "article"},
 
+	"kilasflow.openWeatherMap": {"weather", "forecast", "temperature", "rain", "climate", "owm"},
+
 	// AI
 	"kilasflow.agent":                {"tools agent", "assistant", "llm", "chatbot", "gpt", "tools"},
 	"kilasflow.chainLlm":             {"llm", "prompt", "completion", "gpt", "chain"},

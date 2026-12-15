@@ -1252,6 +1252,10 @@ func startWebhookHandler(
 		MaxBodyBytes:    cfg.Webhook.MaxBodyBytes,
 		ResponseTimeout: cfg.Webhook.ResponseTimeout,
 		DeliveryWindow:  repository.DefaultDeliveryWindow,
+		// A streaming endpoint stays open while its run goes on, so its
+		// ceiling is the run's own: the longest a run may last. Zero there
+		// means no ceiling, and the handler's default of an hour applies.
+		StreamTimeout: cfg.Execution.MaxTimeout,
 	}).WithTriggers(triggers).WithLogger(log).
 		// The deployment posture towards unauthenticated deliveries. Off means
 		// every trigger keeps the answer it gave before this setting existed.
