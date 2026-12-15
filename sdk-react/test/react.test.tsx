@@ -265,3 +265,16 @@ describe('<KilasFlowExecutions>', () => {
 		expect(frame().iframe.src).toBe(`${ORIGIN}/embed/wf-1/executions?status=succeeded`);
 	});
 });
+
+describe('frameWorkflow', () => {
+	it('reads the workflow from an editor or run-list URL, never from the data table grid URL', async () => {
+		// core.ts is shared byte for byte with sdk-vue (make wrappers-core-check),
+		// so this covers both wrappers' frame identity.
+		const { frameWorkflow } = await import('../src/core.js');
+		expect(frameWorkflow(undefined, session('t', 'wf-1'))).toBe('wf-1');
+		expect(frameWorkflow(undefined, session('t', 'wf-1', { embedUrl: '/embed/wf%201/executions' }))).toBe('wf 1');
+		expect(frameWorkflow('wf-9', session('t', 'wf-1'))).toBe('wf-9');
+		expect(frameWorkflow(undefined, session('t', 'x', { embedUrl: '/embed/datastores/ds-1', datastoreId: 'ds-1' }))).toBe('');
+		expect(frameWorkflow(undefined, undefined)).toBe('');
+	});
+});

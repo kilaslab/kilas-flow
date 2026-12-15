@@ -75,6 +75,62 @@ node gives:
 | `body` | The decoded body: JSON, form fields, or text |
 | `headers` | The request headers. Credential headers are redacted when the run is read back |
 
+## Request validation
+
+The node's options take a JSON Schema for each part of the request: **Body
+Schema**, **Query Schema** and **Path Parameter Schema**. A request that does
+not match is answered `400` before a run is queued, with every failing field:
+
+```json
+{
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "The request does not match this endpoint's schema.",
+  "code": "invalid_request",
+  "errors": [
+    { "location": "params.storeId", "message": "must be an integer, not a string" },
+    { "location": "body.quantity", "message": "must be at least 1" },
+    { "location": "body.sku", "message": "is required" }
+  ]
+}
+```
+
+Messages never repeat the value that was sent. At most 20 errors are listed.
+
+Query strings and path parameters arrive as text, so a property declared
+`integer`, `number` or `boolean` is converted before it is checked, and the
+workflow reads the converted value: with `{"storeId": {"type": "integer"}}`,
+`{{ $json.params.storeId + 1 }}` is `8` for `/stores/7`. Only plain decimal
+text converts (`42`, `-3`, and for a number also `0.5` or `1e3`); `0x10`,
+`1_000`, `+5` or ` 42 ` stay text and fail, so the workflow never reads a value
+the caller did not send. A query key declared `array` that appears once is
+read as a one-item list, and a repeated key is converted item by item. Form
+bodies are converted the same way; a JSON body is checked as sent.
+
+An `integer` is one a 64-bit float holds exactly, up to ±9007199254740991; a
+larger one may already have been rounded and fails. A list over `maxItems` or a
+string outside its length bounds reports only that, without checking each item
+or the pattern, and a string longer than 10,000 bytes is not matched against a
+`pattern` or `format` at all, so a large request costs no more than its size
+to check.
+
+The schemas are a strict part of JSON Schema 2020-12:
+
+| Keywords | |
+| --- | --- |
+| Shape | `type` (one or a list), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const` |
+| Text | `minLength`, `maxLength`, `pattern` (RE2), `format`: `email`, `uuid`, `date`, `date-time`, `uri` |
+| Numbers | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` |
+| Lists and objects | `minItems`, `maxItems`, `uniqueItems`, `minProperties`, `maxProperties` |
+| Ignored notes | `$schema`, `$id`, `$comment`, `title`, `description`, `default`, `examples`, `deprecated`, `readOnly`, `writeOnly` |
+
+Anything else (`$ref`, `oneOf`, `if`, an unknown `format`, a misspelt `type`)
+is refused when the workflow is saved, so a schema never goes live with a rule
+that is silently skipped. So is a pattern whose compiled form is too large to
+run on every request, such as `[a-z]{1000}`. A body schema needs a method with a body; query and
+parameter schemas are `"type": "object"`, and a parameter schema may only
+describe parameters the path declares.
+
 ## The answer
 
 *Respond* defaults to **Using a Respond to Webhook node**: the request waits for
