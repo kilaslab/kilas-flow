@@ -73,6 +73,19 @@ func Validate(pack *Pack, filename string) []Issue {
 		if len(issues) > 0 {
 			return issues
 		}
+		// What checkModule does not cover — parameter definitions, the
+		// subtitle template, the icon — is the server's to refuse at
+		// registration (registerModule: load, then RegisterFrom). Run the
+		// same two steps against a throwaway registry, so the tool does not
+		// call valid a pack the boot would refuse. registerThrowaway cannot
+		// stand in: Register refuses every module pack outside a directory.
+		definition, _, err := Load(pack)
+		if err != nil {
+			return append(issues, Issue{File: filename, Path: "$", Message: err.Error()})
+		}
+		if err := node.NewRegistry().RegisterFrom(node.SourcePack, definition); err != nil {
+			issues = append(issues, Issue{File: filename, Path: "$", Message: err.Error()})
+		}
 		return issues
 	}
 	definition, description, err := Load(pack)

@@ -208,7 +208,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - `nodepackgen validate` refused every module pack ("declares neither
   resources, a trigger nor a module") although the server loads them; it now
-  accepts what the loader accepts.
+  accepts what the loader accepts, and refuses what the loader's registration
+  refuses (a module pack with a broken subtitle template no longer validates
+  and then fails the boot). A pack with neither resources, a trigger nor a
+  module is still refused.
 - A run data pane whose items carry no fields (a manual trigger's `{}`) says
   so, instead of showing an empty schema or a table with only its # column.
 - A CSV import is one transaction. Rows used to be written one by one after
