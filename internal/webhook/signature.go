@@ -129,12 +129,18 @@ func (handler *Handler) verifyHMACSignature(r *http.Request, fields map[string]s
 	// able to send it again.
 	withVerifiedHeader(r, header)
 	if timestampHeader != "" {
-		// A timestamped signature is one request: the same timestamp and body
-		// signed again is the same request sent twice. It becomes the
-		// delivery's identifier, so a replay inside the window is answered as
-		// a duplicate rather than run again. The window is twice the tolerance
-		// because a timestamp is accepted that far either side of now.
-		withSignedDelivery(r, signedDeliveryID(expected), 2*tolerance)
+		// A timestamped signature names one request: the same signature on
+		// the same method, path and query is the same request sent twice, so
+		// it becomes the delivery's identifier and a replay inside the window
+		// is answered as a duplicate rather than run again. The method, path
+		// and query are part of the identifier because they are not signed:
+		// two genuine calls with an empty body in the same second, such as
+		// GET /users/1 and GET /users/2, share a signature and must both run.
+		//
+		// The window is twice the largest tolerance a credential may set, not
+		// this one's: a timestamp is accepted that far either side of now, and
+		// a tolerance raised after the claim must not reopen the request.
+		withSignedDelivery(r, signedDeliveryID(expected, r), 2*hmacMaxTolerance)
 	}
 	return 0, nil
 }
@@ -157,13 +163,18 @@ func signedDeliveryFrom(r *http.Request) (signedDelivery, bool) {
 	return delivery, ok
 }
 
-// signedDeliveryID hashes the expected digest rather than storing it: the
-// claim table is readable by operators, and a stored signature is a request
-// someone could send again once its claim expires. A SHA-256 of it is 64 hex
-// characters whatever the algorithm, inside the column's 128.
-func signedDeliveryID(expected string) string {
-	sum := sha256.Sum256([]byte(expected))
-	return "hmac:" + hex.EncodeToString(sum[:])
+// signedDeliveryID hashes the expected digest with the request's method, path
+// and query rather than storing the digest: the claim table is readable by
+// operators, and a stored signature is a request someone could send again once
+// its claim expires. A SHA-256 is 64 hex characters whatever the algorithm,
+// inside the column's 128.
+func signedDeliveryID(expected string, r *http.Request) string {
+	sum := sha256.New()
+	for _, part := range []string{expected, r.Method, r.URL.EscapedPath(), r.URL.RawQuery} {
+		sum.Write([]byte(part))
+		sum.Write([]byte{0})
+	}
+	return "hmac:" + hex.EncodeToString(sum.Sum(nil))
 }
 
 // hmacTolerance reads the credential's tolerance in whole seconds, the

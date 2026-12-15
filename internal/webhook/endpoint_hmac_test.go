@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -255,5 +256,99 @@ func TestAPIEndpointRunsEachBodyOnlySignature(t *testing.T) {
 	}
 	if h.queuedCount() != runs+2 {
 		t.Errorf("queued %d runs, want %d", h.queuedCount(), runs+2)
+	}
+}
+
+// signedSender sends one request to the signed endpoint, signed over the
+// timestamp and body, with the header text given by sign.
+type signedSender func(target, stamp, body string, sign func(string) string) *httptest.ResponseRecorder
+
+func (h harness) signedSender(router http.Handler, base, secret string) signedSender {
+	return func(target, stamp, body string, sign func(string) string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodPost, base+target, strings.NewReader(body))
+		request.Header.Set("X-Signature", sign(signBody(secret, stamp, body)))
+		request.Header.Set("X-Signature-Timestamp", stamp)
+		return h.serveWhileDraining(router, request)
+	}
+}
+
+func asSigned(header string) string { return header }
+
+// The method, path and query are not signed, so two genuine requests can carry
+// the same signature: both must run. The same request again, however its
+// header is spelled, is still a replay.
+func TestAPIEndpointTellsSignedRequestsApartByTheirAddress(t *testing.T) {
+	h := newHarness(t)
+	const secret = "address-guard-secret-08"
+	router, base := h.signedEndpoint(t, h.hmacCredential(t, h.tenant, secret))
+	send := h.signedSender(router, base, secret)
+	stamp := strconv.FormatInt(time.Now().Unix(), 10)
+	const body = `{"event":"order.synced"}`
+
+	runs := h.queuedCount()
+	for _, target := range []string{"/v1/hooks?shop=1", "/v1/hooks?shop=2", "/v1/hooks"} {
+		if recorder := send(target, stamp, body, asSigned); recorder.Code != http.StatusAccepted {
+			t.Fatalf("%s = %d %s, want 202: a different address is a different request", target, recorder.Code, recorder.Body)
+		}
+	}
+	if h.queuedCount() != runs+3 {
+		t.Fatalf("queued %d runs, want %d", h.queuedCount(), runs+3)
+	}
+
+	shouting := func(header string) string { return strings.ToUpper(header) }
+	if replay := send("/v1/hooks?shop=1", stamp, body, shouting); replay.Code != http.StatusOK && replay.Code != http.StatusAccepted ||
+		!strings.Contains(replay.Body.String(), `"duplicate":true`) {
+		t.Errorf("the same request with an upper-case header = %d %s, want a duplicate answer", replay.Code, replay.Body)
+	}
+	if h.queuedCount() != runs+3 {
+		t.Errorf("a respelled replay queued a run (%d queued, want %d)", h.queuedCount(), runs+3)
+	}
+}
+
+// A request whose run could not be queued has not run, so the sender's retry
+// of exactly that request must run rather than be called a duplicate.
+func TestAPIEndpointRunsASignedRetryAfterQueueingFailed(t *testing.T) {
+	h := newHarness(t)
+	const secret = "queue-failure-secret-62"
+	router, base := h.signedEndpoint(t, h.hmacCredential(t, h.tenant, secret))
+	send := h.signedSender(router, base, secret)
+	stamp := strconv.FormatInt(time.Now().Unix(), 10)
+	const body = `{"event":"invoice.paid"}`
+
+	h.runner.fails = errors.New("the queue is unavailable")
+	if first := send("/v1/hooks", stamp, body, asSigned); first.Code < 500 {
+		t.Fatalf("a request whose run could not be queued = %d %s, want a server error", first.Code, first.Body)
+	}
+	runs := h.queuedCount()
+	retry := send("/v1/hooks", stamp, body, asSigned)
+	if retry.Code != http.StatusAccepted || !strings.Contains(retry.Body.String(), "invoice.paid") {
+		t.Fatalf("the retry = %d %s, want 202 with the workflow's answer", retry.Code, retry.Body)
+	}
+	if h.queuedCount() != runs+1 {
+		t.Errorf("queued %d runs, want %d", h.queuedCount(), runs+1)
+	}
+	if again := send("/v1/hooks", stamp, body, asSigned); !strings.Contains(again.Body.String(), `"duplicate":true`) {
+		t.Errorf("a replay of the request that ran = %d %s, want a duplicate answer", again.Code, again.Body)
+	}
+}
+
+// When the replay guard cannot be checked the request is refused, not run:
+// failing open would let a captured request run twice.
+func TestAPIEndpointRefusesASignedRequestItCannotCheckForReplay(t *testing.T) {
+	h := newHarness(t)
+	const secret = "claim-outage-secret-44"
+	router, base := h.signedEndpoint(t, h.hmacCredential(t, h.tenant, secret))
+	send := h.signedSender(router, base, secret)
+	if err := h.db.Exec(`DROP TABLE webhook_deliveries`).Error; err != nil {
+		t.Fatalf("drop the claim table: %v", err)
+	}
+
+	runs := h.queuedCount()
+	recorder := send("/v1/hooks", strconv.FormatInt(time.Now().Unix(), 10), `{"event":"invoice.paid"}`, asSigned)
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Errorf("a signed request with no replay check = %d %s, want 503", recorder.Code, recorder.Body)
+	}
+	if h.queuedCount() != runs {
+		t.Errorf("a request that could not be checked queued a run (%d queued, want %d)", h.queuedCount(), runs)
 	}
 }

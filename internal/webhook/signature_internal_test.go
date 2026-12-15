@@ -95,10 +95,16 @@ func TestHMACSignatureAcceptsWhatTheSenderSigned(t *testing.T) {
 			t.Errorf("%s: a body-only signature named its request %q", name, signed.id)
 		case test.stamp != "" && !named:
 			t.Errorf("%s: a timestamped signature did not name its request", name)
-		case named && (!strings.HasPrefix(signed.id, "hmac:") || len(signed.id) > 128 || strings.Contains(signed.id, strings.ToLower(test.signature))):
-			t.Errorf("%s: the request is named %q, want a hash of the signature that fits the claim column", name, signed.id)
-		case named && signed.window != 2*mustTolerance(t, test.fields["tolerance"]):
-			t.Errorf("%s: remembered for %s, want twice the tolerance", name, signed.window)
+		case named && signed.id != wantSignedID(test.signature, http.MethodPost, "/endpoints/h/v1/hooks", ""):
+			// The prefix and case of the header must not matter: the same
+			// signature sent as "SHA256=ABC" and "abc" is one request.
+			t.Errorf("%s: the request is named %q, want the hash of the lower-case digest, method, path and query", name, signed.id)
+		case named && (len(signed.id) > 128 || strings.Contains(signed.id, strings.ToLower(test.signature))):
+			t.Errorf("%s: the request is named %q, want a hash that fits the claim column", name, signed.id)
+		case named && signed.window != 2*hmacMaxTolerance:
+			// Twice the largest tolerance a credential may set, so that
+			// raising this one's later cannot reopen a remembered request.
+			t.Errorf("%s: remembered for %s, want %s", name, signed.window, 2*hmacMaxTolerance)
 		}
 		// The body was read to be hashed and must reach the run unchanged.
 		if rest, _ := io.ReadAll(request.Body); string(rest) != body {
@@ -193,11 +199,40 @@ func TestHMACSignatureHonoursTheBodyLimit(t *testing.T) {
 	}
 }
 
-func mustTolerance(t *testing.T, value string) time.Duration {
-	t.Helper()
-	tolerance, err := hmacTolerance(value)
-	if err != nil {
-		t.Fatalf("hmacTolerance(%q) error = %v", value, err)
+// wantSignedID is the replay guard's name for a request, worked out here from
+// the header's own text rather than from the code under test.
+func wantSignedID(signature, method, path, query string) string {
+	digest := strings.ToLower(signature)
+	if _, after, found := strings.Cut(digest, "="); found {
+		digest = after
 	}
-	return tolerance
+	sum := sha256.Sum256([]byte(digest + "\x00" + method + "\x00" + path + "\x00" + query + "\x00"))
+	return "hmac:" + hex.EncodeToString(sum[:])
+}
+
+func TestASignedRequestIsNamedByItsMethodPathAndQuery(t *testing.T) {
+	const digest = "9f2c"
+	name := func(method, target string) string {
+		return signedDeliveryID(digest, httptest.NewRequest(method, target, nil))
+	}
+	base := name(http.MethodGet, "https://api.test/endpoints/h/v1/users/1?expand=team")
+	for label, other := range map[string]string{
+		"another path parameter": name(http.MethodGet, "https://api.test/endpoints/h/v1/users/2?expand=team"),
+		"another query":          name(http.MethodGet, "https://api.test/endpoints/h/v1/users/1?expand=org"),
+		"no query":               name(http.MethodGet, "https://api.test/endpoints/h/v1/users/1"),
+		"another method":         name(http.MethodDelete, "https://api.test/endpoints/h/v1/users/1?expand=team"),
+		// Separators keep the parts apart: a path that ends where the query
+		// begins must not collide with one split elsewhere.
+		"the same text split differently": name(http.MethodGet, "https://api.test/endpoints/h/v1/users/1expand=team"),
+	} {
+		if other == base {
+			t.Errorf("%s: named %q, the same as the original request", label, other)
+		}
+	}
+	if again := name(http.MethodGet, "https://api.test/endpoints/h/v1/users/1?expand=team"); again != base {
+		t.Errorf("the same request was named %q then %q, want one name", base, again)
+	}
+	if host := name(http.MethodGet, "https://other.test/endpoints/h/v1/users/1?expand=team"); host != base {
+		t.Errorf("a request through another host was named %q, want %q: the route already scopes the claim", host, base)
+	}
 }

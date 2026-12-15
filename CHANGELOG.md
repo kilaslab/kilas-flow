@@ -642,10 +642,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 - **A timestamped HMAC-signed request to an API endpoint runs once.** The
-  same timestamp and signature sent again while the timestamp is still
-  accepted is answered as a duplicate, with the first run's execution id, and
-  starts no run. The record is kept in the database, so the guard holds
-  across server processes. Body-only signatures are unchanged.
+  same request (signature, method, path and query) sent again while its
+  timestamp is still accepted is answered as a duplicate, with the first
+  run's execution id once known, and starts no run. If the check cannot be
+  made the request is refused with 503 rather than run; if the run could not
+  be queued, the retry runs. The record is kept in the database, so the
+  guard holds across server processes. Body-only signatures are unchanged.
+- Expired webhook delivery claims are now swept every hour. They were only
+  cleared when the same delivery id arrived again, so the table kept every
+  retried webhook it had seen.
 
 - A workspace endpoint key (`kfk1_…`) sent to an endpoint or webhook that
   does not use API key authentication is now withheld from the workflow and

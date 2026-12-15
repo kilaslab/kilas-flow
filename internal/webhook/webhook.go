@@ -423,11 +423,22 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	// header the sender sets, and is the one identifier a replay cannot
 	// change without the secret.
 	deliveryID, window := deliveryIdentifier(r, binding), handler.limits.DeliveryWindow
-	if signed, ok := signedDeliveryFrom(r); ok {
+	signed, replayGuarded := signedDeliveryFrom(r)
+	if replayGuarded {
 		deliveryID, window = signed.id, max(window, signed.window)
 	}
 	if deliveryID != "" {
 		owner, claimed, err := handler.bindings.ClaimDelivery(r.Context(), binding.TenantID, binding.Route, deliveryID, "", window)
+		if err != nil && replayGuarded {
+			// A retry dedupe may fail open; the replay guard may not, or a
+			// database hiccup would let a captured request run twice. The
+			// sender is told to try again, which a genuine sender can.
+			handler.logger.Warn("a signed delivery could not be checked for replay",
+				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+			handler.count(binding.TenantID, metrics.WebhookRefused)
+			problem(w, http.StatusServiceUnavailable, "The request could not be checked for replay. Try again.")
+			return
+		}
 		if err == nil && !claimed {
 			// Consumed without a second run, which is what the sender wanted:
 			// counted as accepted rather than filtered, because a filter is a
@@ -455,6 +466,14 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		// compile, a version that was archived — is invisible to the operator.
 		handler.logger.Error("a webhook delivery could not be queued",
 			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+		if deliveryID != "" {
+			// Nothing ran, so the claim must not stand: the sender's retry of
+			// the same delivery would be answered as a duplicate of nothing.
+			if releaseErr := handler.bindings.ReleaseDelivery(context.WithoutCancel(r.Context()), binding.TenantID, binding.Route, deliveryID); releaseErr != nil {
+				handler.logger.Warn("a delivery claim could not be released after queueing failed",
+					"route", binding.Route, "error", releaseErr)
+			}
+		}
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
 		return

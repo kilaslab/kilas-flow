@@ -51,6 +51,8 @@ type recordingRunner struct {
 	queued []string
 	// panics, when set, makes the next delivery panic with it.
 	panics any
+	// fails, when set, makes the next delivery fail to queue with it.
+	fails error
 }
 
 func (runner *recordingRunner) QueueWebhook(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
@@ -58,6 +60,11 @@ func (runner *recordingRunner) QueueWebhook(ctx context.Context, binding reposit
 		value := runner.panics
 		runner.panics = nil
 		panic(value)
+	}
+	if runner.fails != nil {
+		err := runner.fails
+		runner.fails = nil
+		return execution.Record{}, err
 	}
 	record, err := runner.Service.QueueWebhook(ctx, binding, payload)
 	if err == nil {
