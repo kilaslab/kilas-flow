@@ -33,9 +33,34 @@ export type EmbedBranding = {
 /** The largest radius a session may ask for, matching the server's bound. */
 export const EMBED_RADIUS_MAX = 16;
 
+/**
+ * What a frame is open on. The editor, the trace and the run list are open on
+ * a workflow; the data table grid (FEAT-9ep5pw) is open on one datastore. A
+ * bare string is a workflow id, which is how every workflow surface names it.
+ */
+export type EmbedSubject = { kind: 'workflow'; id: string } | { kind: 'datastore'; id: string };
+
+/** Reads a frame's subject, where a bare string is a workflow id. */
+export function embedSubject(subject: string | EmbedSubject): EmbedSubject {
+	return typeof subject === 'string' ? { kind: 'workflow', id: subject } : subject;
+}
+
+/** The subject as the protocol messages carry it: `{ workflowId }` or `{ datastoreId }`. */
+export function subjectFields(subject: string | EmbedSubject): { workflowId: string } | { datastoreId: string } {
+	const resolved = embedSubject(subject);
+	return resolved.kind === 'workflow' ? { workflowId: resolved.id } : { datastoreId: resolved.id };
+}
+
+/** The scopes a datastore session is minted with, mirroring internal/embed. */
+export const SCOPE_DATASTORE_READ = 'datastore:read';
+export const SCOPE_DATASTORE_WRITE = 'datastore:write';
+
 export type EmbedSession = {
 	token: string;
+	/** The workflow the frame is open on; empty on a datastore session. */
 	workflowId: string;
+	/** The table the data table grid is open on; absent on a workflow session. */
+	datastoreId?: string;
 	scopes: string[];
 	branding: EmbedBranding;
 	/**
@@ -156,6 +181,8 @@ export function scopeAllows(session: EmbedSession | null, scope: string): boolea
 	if (scope === 'workflow:read') {
 		return IMPLIES_READ.some((held) => session.scopes.includes(held));
 	}
+	// datastore:write implies datastore:read and nothing else, as on the server.
+	if (scope === SCOPE_DATASTORE_READ) return session.scopes.includes(SCOPE_DATASTORE_WRITE);
 	return false;
 }
 
@@ -214,7 +241,7 @@ export type EmbedSessionRefusal = { error: string; notSessionMessage?: true };
  */
 export function acceptEmbedSession(
 	data: Record<string, unknown> | null,
-	expectedWorkflow: string,
+	expected: string | EmbedSubject,
 	origin: string,
 	attachToken: (token: string | null, parent: string | null) => void = setEmbedToken
 ): { session: EmbedSession } | EmbedSessionRefusal {
@@ -223,11 +250,33 @@ export function acceptEmbedSession(
 	const token = typeof data.token === 'string' ? data.token : '';
 	const scopes = Array.isArray(data.scopes) ? data.scopes.filter((scope): scope is string => typeof scope === 'string') : [];
 	if (!token || scopes.length === 0) return { error: m.embed_session_incomplete() };
-	// The frame is loaded at /embed/:workflowID, so a token for another workflow
-	// is a host mistake worth naming rather than silently letting the server
-	// reject every call.
-	const tokenWorkflow = typeof data.workflowId === 'string' ? data.workflowId : expectedWorkflow;
-	if (tokenWorkflow !== expectedWorkflow) return { error: m.embed_session_other_workflow() };
+
+	const subject = embedSubject(expected);
+	const namedWorkflow = typeof data.workflowId === 'string' && data.workflowId !== '' ? data.workflowId : null;
+	const namedDatastore = typeof data.datastoreId === 'string' && data.datastoreId !== '' ? data.datastoreId : null;
+	const datastoreScoped = scopes.some((scope) => scope === SCOPE_DATASTORE_READ || scope === SCOPE_DATASTORE_WRITE);
+	if (subject.kind === 'workflow') {
+		// The frame is loaded at /embed/:workflowID, so a token for another
+		// workflow is a host mistake worth naming rather than silently letting
+		// the server reject every call. A datastore session has no business on
+		// a workflow surface at all, whatever workflow the message names: the
+		// host SDK puts the frame's own workflowId on every session message,
+		// a setSession swap included, and the server never mints datastore
+		// scopes onto a workflow session, so a datastore scope is enough to
+		// tell.
+		if (namedDatastore !== null || datastoreScoped) return { error: m.embed_session_other_subject() };
+		const tokenWorkflow = namedWorkflow ?? subject.id;
+		if (tokenWorkflow !== subject.id) return { error: m.embed_session_other_workflow() };
+	} else {
+		// The grid at /embed/datastores/:id opens exactly the table its URL
+		// names, for a session that says it is for that table and carries a
+		// datastore scope. A workflow session, a session for another table, or
+		// one that names no table is refused here rather than left to fail on
+		// every request: the server's confinement is the authority, this is
+		// the frame naming the mistake (FEAT-9ep5pw).
+		if (namedWorkflow !== null || !datastoreScoped) return { error: m.embed_session_other_subject() };
+		if (namedDatastore !== subject.id) return { error: m.embed_session_other_datastore() };
+	}
 
 	const locale = isLocale(typeof data.locale === 'string' ? data.locale : '') ? (data.locale as Locale) : baseLocale;
 
@@ -237,7 +286,8 @@ export function acceptEmbedSession(
 	return {
 		session: {
 			token,
-			workflowId: expectedWorkflow,
+			workflowId: subject.kind === 'workflow' ? subject.id : '',
+			...(subject.kind === 'datastore' ? { datastoreId: subject.id } : {}),
 			scopes,
 			branding: sanitizeBranding(data.branding),
 			locale,
@@ -260,13 +310,13 @@ export function acceptEmbedSession(
  * selection and viewport. Only the host can mint a replacement, which is why
  * the frame warns it with `kilasflow:session-expiring` instead of reloading.
  */
-export function embedSession(workflowID: () => string) {
+export function embedSession(subjectOf: () => string | EmbedSubject) {
 	let session = $state<EmbedSession | null>(null);
 	let error = $state<string | null>(null);
 	let waiting = $state(true);
 
 	$effect(() => {
-		const expectedWorkflow = workflowID();
+		const expected = embedSubject(subjectOf());
 		const expectedOrigin = parentOrigin();
 
 		if (!isFramed()) {
@@ -286,7 +336,7 @@ export function embedSession(workflowID: () => string) {
 			// parsing below.
 			if (event.origin !== expectedOrigin) return;
 
-			const accepted = acceptEmbedSession(event.data as Record<string, unknown> | null, expectedWorkflow, expectedOrigin);
+			const accepted = acceptEmbedSession(event.data as Record<string, unknown> | null, expected, expectedOrigin);
 			if ('error' in accepted) {
 				// A message that is not ours leaves the handshake still waiting
 				// for the real one.
@@ -310,7 +360,7 @@ export function embedSession(workflowID: () => string) {
 		// The target origin is explicit. '*' would announce readiness to
 		// whatever page framed this one. The protocol version rides along so
 		// the host knows which half of the vocabulary it may use.
-		window.parent.postMessage({ type: READY_TYPE, workflowId: expectedWorkflow, protocol: EMBED_PROTOCOL_VERSION }, expectedOrigin);
+		window.parent.postMessage({ type: READY_TYPE, ...subjectFields(expected), protocol: EMBED_PROTOCOL_VERSION }, expectedOrigin);
 
 		const timeout = setTimeout(() => {
 			if (!session) {
@@ -339,10 +389,10 @@ export function embedSession(workflowID: () => string) {
 		const plan = expiryNoticePlan(expiresAt, Date.now());
 		if (!plan) return;
 		const origin = current.origin;
-		const workflowId = current.workflowId;
+		const subject = sessionSubject(current);
 		const timer = setTimeout(() => {
 			window.parent.postMessage(
-				{ type: EXPIRING_TYPE, protocol: EMBED_PROTOCOL_VERSION, workflowId, expiresAt: new Date(expiresAt).toISOString() },
+				{ type: EXPIRING_TYPE, protocol: EMBED_PROTOCOL_VERSION, ...subjectFields(subject), expiresAt: new Date(expiresAt).toISOString() },
 				origin
 			);
 		}, plan.delayMs);
@@ -360,6 +410,11 @@ export function embedSession(workflowID: () => string) {
 			return waiting;
 		}
 	};
+}
+
+/** The subject an accepted session is open on. */
+export function sessionSubject(session: EmbedSession): EmbedSubject {
+	return session.datastoreId ? { kind: 'datastore', id: session.datastoreId } : { kind: 'workflow', id: session.workflowId };
 }
 
 /**

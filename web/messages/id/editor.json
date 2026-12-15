@@ -251,5 +251,7 @@
 	"editor_pinned_error_size": "Ukurannya {size}. Data sematan satu node maksimal {limit}.",
 	"editor_pinned_skipped": "{count} node terpilih belum punya keluaran eksekusi untuk disematkan. Jalankan alur kerja dulu, atau sematkan satu node saja untuk memasukkan datanya.",
 	"editor_run_unsaved_hint": "Menjalankan kanvas apa adanya, termasuk perubahan yang belum disimpan, tanpa menyimpannya.",
-	"editor_active_switch": "Alur kerja aktif"
+	"editor_active_switch": "Alur kerja aktif",
+	"editor_required_parameter": "“{label}” wajib diisi dan masih kosong",
+	"editor_required_parameters": "{count} kolom wajib masih kosong: {labels}"
 }

@@ -177,14 +177,14 @@ export interface ApiDownloadResult {
 	headers: Headers;
 }
 
-export async function apiDownload(url: string, headers?: HeadersInit): Promise<ApiDownloadResult> {
+export async function apiDownload(url: string, headers?: HeadersInit, signal?: AbortSignal): Promise<ApiDownloadResult> {
 	assertSameOriginPath(url);
 
 	const requestHeaders = new Headers(headers);
 	requestHeaders.set('Accept', requestHeaders.get('Accept') ?? 'text/csv');
 	attachEmbedHeaders(requestHeaders);
 
-	const response = await fetch(url, { headers: requestHeaders });
+	const response = await fetch(url, { headers: requestHeaders, signal });
 
 	if (response.status === 401 && currentEmbedToken()) embedUnauthorizedListener?.();
 	if (!response.ok) {
