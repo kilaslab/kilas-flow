@@ -27,6 +27,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Documentation: [Build a WASM module pack](docs/src/content/docs/guides/wasm-module-pack.md),
+  a tutorial that takes `pkg/sdk/example/fetch` from `sdk.MainCall` through
+  its capabilities, credential and manifest to a sealed, installed pack and a
+  `SetHost` test, making an HTTP call through an attached credential. The
+  example now ships its `pack.json` template and tests, and a loader test
+  builds, seals and loads it. The Community nodes guide no longer says module
+  packs are unbuilt and shows `MainCall` rather than the legacy `sdk.Main`.
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
@@ -199,6 +206,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- `nodepackgen validate` refused every module pack ("declares neither
+  resources, a trigger nor a module") although the server loads them; it now
+  accepts what the loader accepts.
 - A run data pane whose items carry no fields (a manual trigger's `{}`) says
   so, instead of showing an empty schema or a table with only its # column.
 - A CSV import is one transaction. Rows used to be written one by one after
