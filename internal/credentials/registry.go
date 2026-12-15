@@ -45,6 +45,12 @@ const (
 	// credential can legitimately inject several headers and query parameters
 	// that the single-Name placements cannot express.
 	PlacementCustom Placement = "custom"
+	// PlacementGoogleServiceAccount is a Google service account: the bearer
+	// token is minted from the account's key for the scopes the calling node
+	// needs (see ServiceAccountTokens), so it cannot be placed from the fields
+	// alone. A generic request — an HTTP Request node, a pack — is refused
+	// with a reason rather than sent unsigned.
+	PlacementGoogleServiceAccount Placement = "googleServiceAccount"
 )
 
 // credentialPathMarker is what a node writes where a credential field goes.
@@ -249,6 +255,9 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 		return fmt.Errorf("credential type %q cannot authenticate an HTTP request", credentialType.ID)
 	}
 	switch descriptor.Placement {
+	case PlacementGoogleServiceAccount:
+		return fmt.Errorf("credential type %q signs in with a token minted for one node's scopes, "+
+			"so only a node that supports Google service accounts can use it", credentialType.ID)
 	case PlacementPath:
 		substituted := credentialPathMarker.ReplaceAllStringFunc(request.URL.Path, func(match string) string {
 			return fields[credentialPathMarker.FindStringSubmatch(match)[1]]
@@ -528,6 +537,9 @@ func Default() *Registry { return defaultRegistry }
 func RunTest(ctx context.Context, credentialType Type, record Record, fields map[string]string, policy safehttp.Policy) (string, error) {
 	if credentialType.Test == nil {
 		return "", fmt.Errorf("this credential type has no test defined")
+	}
+	if credentialType.Authenticate != nil && credentialType.Authenticate.Placement == PlacementGoogleServiceAccount {
+		return runServiceAccountTest(ctx, credentialType, record, fields, policy)
 	}
 	// An optional field left empty probes the address its type declares, the
 	// one a node using the credential falls back to.

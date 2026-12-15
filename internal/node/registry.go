@@ -583,9 +583,15 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		RequiredFor: func(parameters map[string]any, typeVersion workflow.TypeVersion) []string {
 			return visibleRequiredParameters(definition.Parameters, parameters, typeVersion.String())
 		},
-		PortsFor:             definition.PortsFor,
-		RequiredInputsFor:    definition.RequiredInputsFor,
-		RequiredCredentials:  requiredCredentials(definition),
+		PortsFor:            definition.PortsFor,
+		RequiredInputsFor:   definition.RequiredInputsFor,
+		RequiredCredentials: requiredCredentials(definition),
+		// A requirement shown only for some parameter values — the credential
+		// of one Authentication choice — is asked of a node only when its
+		// configuration shows it.
+		RequiredCredentialsFor: func(parameters map[string]any, typeVersion workflow.TypeVersion) []string {
+			return visibleRequiredCredentials(definition, parameters, typeVersion.String())
+		},
 		CredentialTypes:      declaredCredentials(definition),
 		ExecutorID:           definition.ExecutorID,
 		Validate:             definition.Validate,
@@ -600,6 +606,27 @@ func requiredCredentials(definition Definition) []string {
 		if declared.Required {
 			required = append(required, declared.Type)
 		}
+	}
+	if len(required) == 0 {
+		return nil
+	}
+	return required
+}
+
+// visibleRequiredCredentials lists the required credential types whose
+// visibility rule a node's parameters satisfy, read with the parameters'
+// declared defaults filled in, as a parameter's rule is.
+func visibleRequiredCredentials(definition Definition, parameters map[string]any, typeVersion string) []string {
+	parameters = propertypkg.WithDefaults(definition.Parameters, parameters)
+	required := make([]string, 0, len(definition.Credentials))
+	for _, declared := range definition.Credentials {
+		if !declared.Required {
+			continue
+		}
+		if !propertypkg.VisibleProperty(propertypkg.PropertyDefinition{VisibleWhen: declared.VisibleWhen}, parameters, typeVersion) {
+			continue
+		}
+		required = append(required, declared.Type)
 	}
 	if len(required) == 0 {
 		return nil

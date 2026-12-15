@@ -26,6 +26,25 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **Google Sheets signs in with a service account.** The Google Sheets node
+  and trigger have a second Authentication choice, Service Account, backed by
+  a new `googleApi` credential type (Google Service Account): the account's
+  email, its private key (PEM, with `\n`-escaped line breaks, or the whole JSON
+  key file) and an optional Workspace user to impersonate through domain-wide
+  delegation. The server mints the access token itself with Google's JWT bearer
+  grant, posts it only to `https://oauth2.googleapis.com/token` through the
+  instance's outbound policy, asks for the least scope each call needs
+  (`spreadsheets` for the node, `spreadsheets.readonly` for the trigger,
+  `drive.metadata.readonly` for the spreadsheet picker) and keeps the token in
+  memory, keyed by a hash of the private key, until shortly before it expires.
+  The pickers work with it too, and its test mints a token and asks the Sheets
+  API. An n8n Google Sheets node or trigger set to a service account now
+  imports with only the usual unbound-credential issue and exports back as
+  `authentication: serviceAccount`. OAuth2 nodes are unchanged. A node is now
+  asked at compile time only for the credential its Authentication shows,
+  which also lets a Discord node set to a webhook compile without a bot
+  credential.
+
 - **View and download a run's files.** Every file a node produced now has
   Download in the run's attachments, in the editor's last run and on the
   execution page, and View for images, PDF, text and JSON (a long text file

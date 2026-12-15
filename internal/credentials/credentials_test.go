@@ -551,6 +551,8 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	// The native model providers (FEAT-ppnetz), under n8n's IDs and fields.
 	want["anthropicApi"] = []string{"apiKey", "url"}
 	want["azureOpenAiApi"] = []string{"apiKey", "resourceName", "apiVersion", "endpoint"}
+	// The Google service account, under n8n's ID and field keys.
+	want["googleApi"] = []string{"email", "privateKey", "delegatedEmail"}
 
 	registry := credentials.NewRegistry()
 	if err := credentials.RegisterAll(registry); err != nil {

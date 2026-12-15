@@ -1093,7 +1093,7 @@ Parameters:
 
 ## kilasflow.googleSheets
 
-Reads, appends, updates, deletes and clears rows of a Google Sheets tab. Spreadsheets are addressed by ID or link; service-account sign-in and creating spreadsheets are not supported.
+Reads, appends, updates, deletes and clears rows of a Google Sheets tab, signed in with OAuth2 or a Google service account. Creating spreadsheets is not supported.
 
 | | |
 | --- | --- |
@@ -1102,14 +1102,14 @@ Reads, appends, updates, deletes and clears rows of a Google Sheets tab. Spreads
 | Versions | `1` |
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
-| Credentials | `googleSheetsOAuth2Api` (required) |
+| Credentials | `googleSheetsOAuth2Api` (required), `googleApi` (required) |
 | n8n equivalent | — |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `authentication` | options | no | `oAuth2` |  Options: `oAuth2`. |
+| `authentication` | options | no | `oAuth2` | OAuth2 acts as the Google account you connect. A service account acts as itself, on the spreadsheets shared with its address, or as a Workspace user through domain-wide delegation. Options: `serviceAccount`, `oAuth2`. |
 | `resource` | options | no | `sheet` |  Options: `sheet`. |
 | `operation` | options | no | `read` |  Options: `append`, `appendOrUpdate`, `clear`, `delete`, `read`, `update`. |
 | `documentId` | resourceLocator | yes | — | Which spreadsheet this acts on. Modes: `list`, `url`, `id`. |
@@ -1145,7 +1145,7 @@ Lets an AI Agent look rows up, add them, change them and delete them in a Google
 | Versions | `1` |
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
-| Credentials | `googleSheetsOAuth2Api` (required) |
+| Credentials | `googleSheetsOAuth2Api` (required), `googleApi` (required) |
 | n8n equivalent | — |
 
 Parameters:
@@ -1154,7 +1154,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
-| `authentication` | options | no | `oAuth2` |  Options: `oAuth2`. |
+| `authentication` | options | no | `oAuth2` | OAuth2 acts as the Google account you connect. A service account acts as itself, on the spreadsheets shared with its address, or as a Workspace user through domain-wide delegation. Options: `serviceAccount`, `oAuth2`. |
 | `resource` | options | no | `sheet` |  Options: `sheet`. |
 | `operation` | options | no | `read` |  Options: `append`, `appendOrUpdate`, `clear`, `delete`, `read`, `update`. |
 | `documentId` | resourceLocator | yes | — | Which spreadsheet this acts on. Modes: `list`, `url`, `id`. |
@@ -1190,14 +1190,14 @@ Starts a workflow when a row is added or changed in a Google Sheets tab. Rows al
 | Versions | `1` |
 | Inputs | — |
 | Outputs | `main` (main) |
-| Credentials | `googleSheetsTriggerOAuth2Api` (required) |
+| Credentials | `googleSheetsTriggerOAuth2Api` (required), `googleApi` (required) |
 | n8n equivalent | — |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `authentication` | options | no | `triggerOAuth2` |  Options: `triggerOAuth2`. |
+| `authentication` | options | no | `triggerOAuth2` | OAuth2 acts as the Google account you connect. A service account acts as itself, on the spreadsheets shared with its address, or as a Workspace user through domain-wide delegation. Options: `serviceAccount`, `triggerOAuth2`. |
 | `documentId` | resourceLocator | yes | — | Which spreadsheet this acts on. Modes: `list`, `url`, `id`. |
 | `sheetName` | resourceLocator | yes | — | Which tab of the spreadsheet this acts on. Modes: `list`, `url`, `id`, `name`. |
 | `event` | options | no | `anyUpdate` |  Options: `rowAdded`, `rowUpdate`, `anyUpdate`. |

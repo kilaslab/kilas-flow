@@ -503,6 +503,10 @@ func RegisterAll(registry *Registry) error {
 		googleSheetsOAuthType(GoogleSheetsTriggerOAuthType, "Google Sheets Trigger OAuth2",
 			"Connects the Google Sheets Trigger. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly"),
+		// n8n's service-account type, which its Google nodes share. Here the
+		// Google Sheets node and its trigger accept it; the scopes are each
+		// call's own, not the credential's.
+		googleServiceAccountType(),
 		// The chat-ops types (FEAT-wzfz3d), under n8n's own IDs and field keys so
 		// an imported workflow asks for a credential of exactly the name it was
 		// authored against. Each is confined to its vendor's API host by

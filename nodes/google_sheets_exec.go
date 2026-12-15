@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -73,8 +74,9 @@ func (executor *GoogleSheetsExecutor) execute(ctx context.Context, ir workflow.I
 	default:
 		return nil, fmt.Errorf("node %q: unsupported google sheets operation %q", ir.Name, operation)
 	}
-	if authentication := textValue(first["authentication"], "oAuth2"); authentication != "oAuth2" {
-		return nil, fmt.Errorf("node %q: authentication %q is not supported, only OAuth2", ir.Name, authentication)
+	auth, err := sheetsAuth(textValue(first["authentication"], "oAuth2"), false)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	if request.FromAIArguments != nil {
 		// Run as an agent's tool form: refused before anything is sent to Google.
@@ -83,7 +85,7 @@ func (executor *GoogleSheetsExecutor) execute(ctx context.Context, ir workflow.I
 		}
 	}
 
-	run := &sheetsRun{executor: executor, ctx: ctx, request: request, ir: ir, cache: map[string][][]any{}}
+	run := &sheetsRun{executor: executor, ctx: ctx, request: request, ir: ir, cache: map[string][][]any{}, auth: auth}
 	docID, err := sheetsDocumentID(first["documentId"])
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -126,10 +128,10 @@ type sheetsRun struct {
 	request  engine.Request
 	ir       workflow.IRNode
 	docID    string
-	// credentialType is the credential the calls are signed with: the node's,
-	// or the trigger's own.
-	credentialType string
-	tabs           []sheetsTab
+	// auth is how the calls are signed: the node's OAuth credential, the
+	// trigger's own, or a service account with the scope the node needs.
+	auth googleAuth
+	tabs []sheetsTab
 	// cache holds values already read in this call, keyed by range and render
 	// options. Every write empties it, so a read after a write is never stale.
 	cache map[string][][]any
@@ -272,11 +274,29 @@ func (run *sheetsRun) valuesURL(rangeA1 string) string {
 
 // call sends one request as the node's Sheets credential.
 func (run *sheetsRun) call(method, rawURL string, query url.Values, body any, dest any) error {
-	credentialType := run.credentialType
-	if credentialType == "" {
-		credentialType = GoogleSheetsCredentialType
+	auth := run.auth
+	if auth.credentialType == "" {
+		auth.credentialType = GoogleSheetsCredentialType
 	}
-	return run.executor.google.json(run.ctx, run.request, run.ir, credentialType, method, rawURL, query, body, dest)
+	return run.executor.google.jsonAs(run.ctx, run.request, run.ir, auth, method, rawURL, query, body, dest)
+}
+
+// sheetsAuth reads the node's Authentication setting: n8n's values, oAuth2
+// for the action node, triggerOAuth2 for the trigger, and serviceAccount for
+// both. A service account's token is minted for the least each node needs:
+// reading and writing cells, or, for the trigger, reading them.
+func sheetsAuth(authentication string, trigger bool) (googleAuth, error) {
+	switch {
+	case authentication == SheetsAuthServiceAccount && trigger:
+		return googleAuth{credentialType: credentials.GoogleServiceAccountType, scope: credentials.GoogleSheetsReadonlyScope}, nil
+	case authentication == SheetsAuthServiceAccount:
+		return googleAuth{credentialType: credentials.GoogleServiceAccountType, scope: credentials.GoogleSheetsScope}, nil
+	case trigger && authentication == SheetsAuthTriggerOAuth2:
+		return googleAuth{credentialType: GoogleSheetsTriggerCredentialType}, nil
+	case !trigger && authentication == SheetsAuthOAuth2:
+		return googleAuth{credentialType: GoogleSheetsCredentialType}, nil
+	}
+	return googleAuth{}, fmt.Errorf("authentication %q is not supported: use OAuth2 or a service account", authentication)
 }
 
 // findTab loads the spreadsheet's tabs once and finds the one a locator names.

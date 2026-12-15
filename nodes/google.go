@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -24,18 +25,39 @@ const (
 var (
 	driveAPIRoot = googleDriveAPIBase
 	gmailAPIRoot = gmailAPIBase
+	// googleServiceAccountTokenURL is empty in production, which is Google's
+	// fixed token endpoint; it is a variable only so a test can aim the
+	// service-account exchange at a stub.
+	googleServiceAccountTokenURL = ""
 )
 
 // GoogleClient calls Google APIs through the instance egress policy and the
-// node's OAuth credential.
+// node's credential: an OAuth credential's stored token, or a token minted
+// from a service account's key.
 type GoogleClient struct {
 	policy safehttp.Policy
 	client *http.Client
+	// serviceAccounts mints and caches service-account tokens. It is shared
+	// by every run of the node this client serves; see ServiceAccountTokens
+	// for why a cached token cannot reach another tenant.
+	serviceAccounts *credentials.ServiceAccountTokens
 }
 
 // NewGoogleClient builds the shared Drive/Gmail HTTP client.
 func NewGoogleClient(policy safehttp.Policy) *GoogleClient {
-	return &GoogleClient{policy: policy, client: safehttp.NewClient(policy)}
+	client := safehttp.NewClient(policy)
+	return &GoogleClient{
+		policy: policy, client: client,
+		serviceAccounts: credentials.NewServiceAccountTokens(client, googleServiceAccountTokenURL),
+	}
+}
+
+// googleAuth names how one Google call is signed: the credential type the
+// node attached, and, for a service account, the scopes its token is minted
+// for. An OAuth credential carries its scopes from Connect and ignores scope.
+type googleAuth struct {
+	credentialType string
+	scope          string
 }
 
 func irFromNode(node workflow.Node) workflow.IRNode {
@@ -120,6 +142,11 @@ func escapeDriveQueryValue(value string) string {
 }
 
 func (google *GoogleClient) do(ctx context.Context, request engine.Request, ir workflow.IRNode, credentialType, method, rawURL string, query url.Values, body any) ([]byte, *http.Response, error) {
+	return google.doAs(ctx, request, ir, googleAuth{credentialType: credentialType}, method, rawURL, query, body)
+}
+
+// doAs sends one call signed as auth says.
+func (google *GoogleClient) doAs(ctx context.Context, request engine.Request, ir workflow.IRNode, auth googleAuth, method, rawURL string, query url.Values, body any) ([]byte, *http.Response, error) {
 	if google == nil || google.client == nil {
 		return nil, nil, fmt.Errorf("node %q: google http client is not configured", ir.Name)
 	}
@@ -161,7 +188,11 @@ func (google *GoogleClient) do(ctx context.Context, request engine.Request, ir w
 	if contentType != "" {
 		httpRequest.Header.Set("Content-Type", contentType)
 	}
-	if err := request.AuthenticateAs(ctx, ir, credentialType, httpRequest); err != nil {
+	if auth.credentialType == credentials.GoogleServiceAccountType {
+		if err := google.authenticateServiceAccount(ctx, request, ir, auth.scope, httpRequest); err != nil {
+			return nil, nil, err
+		}
+	} else if err := request.AuthenticateAs(ctx, ir, auth.credentialType, httpRequest); err != nil {
 		return nil, nil, err
 	}
 	response, err := google.client.Do(httpRequest)
@@ -182,8 +213,39 @@ func (google *GoogleClient) do(ctx context.Context, request engine.Request, ir w
 	return contents, response, nil
 }
 
+// authenticateServiceAccount signs a request with a token minted from the
+// node's googleApi credential for scope. The credential is resolved and its
+// host scope checked exactly as AuthenticateAs does for any other type, before
+// a token is minted or placed: a workflow cannot aim the token at a host the
+// credential's allowed domains do not name.
+func (google *GoogleClient) authenticateServiceAccount(ctx context.Context, request engine.Request, ir workflow.IRNode, scope string, httpRequest *http.Request) error {
+	if google.serviceAccounts == nil {
+		return fmt.Errorf("node %q: the Google service-account client is not configured", ir.Name)
+	}
+	resolved, found, err := request.ResolveAttachedCredential(ctx, ir, credentials.GoogleServiceAccountType)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return fmt.Errorf("node %q: no %s credential is attached to it", ir.Name, credentials.GoogleServiceAccountType)
+	}
+	if err := resolved.ScopeRequest(httpRequest); err != nil {
+		return fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	token, err := google.serviceAccounts.Token(ctx, resolved.Fields, scope)
+	if err != nil {
+		return fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	httpRequest.Header.Set("Authorization", "Bearer "+token)
+	return nil
+}
+
 func (google *GoogleClient) json(ctx context.Context, request engine.Request, ir workflow.IRNode, credentialType, method, rawURL string, query url.Values, body any, dest any) error {
-	contents, _, err := google.do(ctx, request, ir, credentialType, method, rawURL, query, body)
+	return google.jsonAs(ctx, request, ir, googleAuth{credentialType: credentialType}, method, rawURL, query, body, dest)
+}
+
+func (google *GoogleClient) jsonAs(ctx context.Context, request engine.Request, ir workflow.IRNode, auth googleAuth, method, rawURL string, query url.Values, body any, dest any) error {
+	contents, _, err := google.doAs(ctx, request, ir, auth, method, rawURL, query, body)
 	if err != nil {
 		return err
 	}

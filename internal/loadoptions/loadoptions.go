@@ -79,6 +79,11 @@ type Scope struct {
 type ResolvedCredential struct {
 	Record credentials.Record
 	Fields map[string]string
+	// For is the credential type the loader names. It differs from the
+	// record's own type when the loader accepts an alternate, as the Sheets
+	// pickers accept a service account for their OAuth2 type, and says which
+	// node the read is for.
+	For string
 }
 
 // Resolver runs loaders.
@@ -135,12 +140,27 @@ func withCredential(ctx context.Context, scope Scope, loader property.OptionsLoa
 		// confirm that it exists somewhere.
 		return Scope{}, fmt.Errorf("that credential was not found")
 	}
-	if record.Type != loader.CredentialType {
+	if !acceptsCredential(loader.CredentialType, record.Type) {
 		return Scope{}, fmt.Errorf("this field needs a %s credential, and %q is a %s credential",
 			loader.CredentialType, record.Name, record.Type)
 	}
-	scope.Credential = &ResolvedCredential{Record: record, Fields: fields}
+	scope.Credential = &ResolvedCredential{Record: record, Fields: fields, For: loader.CredentialType}
 	return scope, nil
+}
+
+// acceptsCredential reports whether an internal loader that names wanted may
+// read with a credential of type got: its own type, or an alternate the
+// loader's node also signs in with.
+func acceptsCredential(wanted, got string) bool {
+	if got == wanted {
+		return true
+	}
+	for _, alternate := range googleSheetsCredentialAlternates[wanted] {
+		if got == alternate {
+			return true
+		}
+	}
+	return false
 }
 
 // Load resolves one property's options.
@@ -376,8 +396,12 @@ func renderTemplate(template string, fields map[string]any) string {
 	return result
 }
 
+// cacheKey names one cached answer. The loader's credential type is part of
+// it: the Sheets action and trigger pickers share loader names but not the
+// type they accept, and a cached answer is returned before a credential's
+// type is checked.
 func cacheKey(loader property.OptionsLoader, scope Scope, credentialID string) string {
-	parts := []string{scope.TenantID, scope.WorkflowID, string(loader.Source), loader.Name, loader.Endpoint, credentialID}
+	parts := []string{scope.TenantID, scope.WorkflowID, string(loader.Source), loader.Name, loader.Endpoint, loader.CredentialType, credentialID}
 	for _, key := range loader.DependsOn {
 		parts = append(parts, key+"="+scope.Dependencies[key])
 	}

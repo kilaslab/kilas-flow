@@ -108,15 +108,9 @@ func googleSheetsToKilas(node Node) (map[string]any, []Unsupported) {
 				"are a shape this server does not implement. It was imported with what it carried: rebuild its columns on "+
 				"version 4 or later in n8n, or set them again here, before activating.", formatN8NVersion(version)), SeverityBlocking))
 	}
-	if authentication := stringParameter(node.Parameters, "authentication"); authentication == "serviceAccount" {
-		issues = append(issues, googleSheetsIssue("authentication", "this node signed in with a Google service account, "+
-			"which this server does not support: Google Sheets here signs in with an OAuth2 credential. "+
-			"It was imported with that setting: switch it to OAuth2 and connect a credential before activating.", SeverityBlocking))
-	}
-	if _, usesServiceAccount := node.Credentials["googleApi"]; usesServiceAccount {
-		issues = append(issues, googleSheetsIssue("credentials", "this node used a Google service account credential (googleApi), "+
-			"which this server does not support. Connect a Google Sheets OAuth2 credential before activating.", SeverityBlocking))
-	}
+	// Authentication carries over as it is: oAuth2 and serviceAccount are this
+	// node's values too, and the credential either one used is left behind by
+	// the importer's credentials issue like any other.
 
 	resource := stringParameter(node.Parameters, "resource")
 	if resource != "" && resource != "sheet" {
@@ -215,15 +209,8 @@ func googleSheetsTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	for key, value := range node.Parameters {
 		parameters[key] = fromN8NTree(value)
 	}
-	if authentication := stringParameter(node.Parameters, "authentication"); authentication == "serviceAccount" {
-		issues = append(issues, googleSheetsIssue("authentication", "this trigger signed in with a Google service account, "+
-			"which this server does not support: it signs in with an OAuth2 credential. "+
-			"It was imported with that setting: switch it to OAuth2 and connect a credential before activating.", SeverityBlocking))
-	}
-	if _, usesServiceAccount := node.Credentials["googleApi"]; usesServiceAccount {
-		issues = append(issues, googleSheetsIssue("credentials", "this trigger used a Google service account credential (googleApi), "+
-			"which this server does not support. Connect a Google Sheets Trigger OAuth2 credential before activating.", SeverityBlocking))
-	}
+	// Authentication carries over as it is, triggerOAuth2 or serviceAccount,
+	// as on the action node.
 	switch include := stringParameter(node.Parameters, "includeInOutput"); include {
 	case "old", "both":
 		parameters["includeInOutput"] = "new"

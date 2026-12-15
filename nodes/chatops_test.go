@@ -589,3 +589,36 @@ func TestTheChatTriggersEmitTheEventAsTheItem(t *testing.T) {
 		t.Errorf("first WhatsApp item = %#v, want the change's value with its field", first)
 	}
 }
+
+// A Discord node is asked at compile time for the credential of the
+// connection it is set to: a webhook node compiles with its webhook alone,
+// and a bot node, Discord's default, still needs its bot token.
+func TestDiscordCompilesWithTheCredentialOfItsConnection(t *testing.T) {
+	t.Parallel()
+
+	registry := sheetsRegistry(t)
+	document := func(parameters map[string]any, credentials map[string]string) workflow.Document {
+		return workflow.Document{
+			SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_discord", Name: "Discord",
+			Nodes: []workflow.Node{
+				{ID: "manual", Name: "Manual", Type: "kilasflow.manual", TypeVersion: workflow.V(1)},
+				{ID: "discord", Name: "Discord", Type: nodes.DiscordNodeType, TypeVersion: workflow.V(2),
+					Parameters: parameters, Credentials: credentials},
+			},
+			Connections: []workflow.Connection{{
+				ID: "c1", Kind: workflow.ConnectionMain,
+				Source: workflow.Endpoint{NodeID: "manual", Port: "main"},
+				Target: workflow.Endpoint{NodeID: "discord", Port: "main"},
+			}},
+			Settings: map[string]any{},
+		}
+	}
+	webhook := map[string]any{"authentication": "webhook", "operation": "sendLegacy", "content": "hi"}
+	if _, err := workflow.Compile(document(webhook, map[string]string{nodes.DiscordWebhookCredentialType: "hook"}), registry); err != nil {
+		t.Errorf("Compile(webhook node, webhook credential) = %v, want accepted", err)
+	}
+	_, err := workflow.Compile(document(map[string]any{"content": "hi"}, map[string]string{nodes.DiscordWebhookCredentialType: "hook"}), registry)
+	if err == nil || !strings.Contains(err.Error(), "requires a "+nodes.DiscordBotCredentialType+" credential") {
+		t.Errorf("Compile(bot node, webhook credential) = %v, want the bot credential asked for", err)
+	}
+}
