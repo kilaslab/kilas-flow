@@ -24,6 +24,10 @@ const (
 	StageCatalogue = "catalogue"
 	StageDDL       = "ddl"
 	StageName      = "name"
+	// StageFile runs inside the transaction that writes a file cell, after
+	// the cell is written: a test fails it to prove the new file goes with
+	// the rollback and the old one stays.
+	StageFile = "file"
 )
 
 // Datastore is the definition the engine created: the public id, the owner,
@@ -67,6 +71,14 @@ type Engine struct {
 	// one version.
 	schemaVersion int
 	fleetSteps    map[int]FleetStep
+
+	// files keeps file columns' bytes; nil when the server has no binary
+	// storage (see SetFileStorage in files.go). maxFileBytes bounds one
+	// file, and fileCleanupError hears a file that outlived its cell
+	// because its removal failed after the commit.
+	files            FileStorage
+	maxFileBytes     int64
+	fileCleanupError func(error)
 }
 
 // NewEngine binds the engine to a handle Open built — which carries the
@@ -137,6 +149,11 @@ func (e *Engine) Create(ctx context.Context, tenantID, name string, in []ColumnI
 	}
 	cols, err := normalizeColumns(in)
 	if err != nil {
+		return nil, err
+	}
+	if err := e.refuseFileColumnsWithoutStorage(cols, func(index int) string {
+		return fmt.Sprintf("columns[%d].type", index)
+	}); err != nil {
 		return nil, err
 	}
 	if err := e.checkColumnLimit(name, len(cols)); err != nil {
@@ -248,7 +265,7 @@ func (e *Engine) Drop(ctx context.Context, tenantID, id string) error {
 		return nil
 	}
 	table := PhysicalTableName(e.prefix, row.Surrogate)
-	return e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Another table's reference column would point at nothing once this
 		// table is gone, and the database's foreign key would refuse the
 		// DROP anyway (PostgreSQL) or leave dangling ids (SQLite drops
@@ -277,6 +294,14 @@ func (e *Engine) Drop(ctx context.Context, tenantID, id string) error {
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	// After the commit: a drop that rolled back keeps its files. The whole
+	// directory goes, so a file an interrupted upload never committed goes
+	// with it.
+	e.removeTableFiles(tenantID, id)
+	return nil
 }
 
 // AddColumn appends one user column to the definition and the table. The
@@ -296,6 +321,11 @@ func (e *Engine) AddColumn(ctx context.Context, tenantID, id string, in ColumnIn
 	}
 	added := cols[len(cols)-1]
 	added.Position = len(existing)
+	// Only the added column: a table whose file columns predate the storage
+	// being switched off can still take other columns.
+	if err := e.refuseFileColumnsWithoutStorage([]ColumnDef{added}, func(int) string { return "type" }); err != nil {
+		return err
+	}
 	// Refused before the catalogue write and the ALTER TABLE, so a breach
 	// leaves both untouched.
 	if err := e.checkColumnLimit(id, len(cols)); err != nil {
@@ -427,7 +457,15 @@ func (e *Engine) DropColumn(ctx context.Context, tenantID, id, name string) erro
 		return fmt.Errorf("datastore: unknown column %q in %s", name, id)
 	}
 	table := PhysicalTableName(e.prefix, row.Surrogate)
-	return e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	var released []string
+	err = e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if target.Type == ColumnFile {
+			ids, err := e.columnFileIDs(tx, table, *target)
+			if err != nil {
+				return err
+			}
+			released = ids
+		}
 		if err := tx.Where("tenant_id = ? AND datastore_id = ? AND name = ?", tenantID, id, target.Name).Delete(&datastoreColumnModel{}).Error; err != nil {
 			return err
 		}
@@ -448,6 +486,11 @@ func (e *Engine) DropColumn(ctx context.Context, tenantID, id, name string) erro
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	e.removeFiles(tenantID, id, released)
+	return nil
 }
 
 // TableExists reports whether the datastore's physical table is present. A
@@ -502,7 +545,7 @@ func columnInputs(cols []ColumnDef) []ColumnInput {
 func columnInput(col ColumnDef) ColumnInput {
 	in := ColumnInput{
 		Name: col.Name, Type: string(col.Type), Unique: col.Unique, Required: col.Required,
-		Options: col.Options, References: col.References,
+		Options: col.Options, References: col.References, Accept: col.Accept,
 	}
 	if col.Default != nil {
 		in.Default = OutputValue(col, col.Default)

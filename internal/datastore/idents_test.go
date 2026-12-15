@@ -69,8 +69,8 @@ func TestInvalidColumnNamesAreRefusedBeforeAnySQL(t *testing.T) {
 		// An exact repeat is not a clash of case, and used to be reported as one.
 		{"repeated exactly", []ColumnInput{{Name: "email", Type: "string"}, {Name: "email", Type: "string"}}, "columns[1].name", "already used in this table"},
 		{"reserved id", []ColumnInput{{Name: "id", Type: "string"}}, "columns[0].name", "is reserved"},
-		{"unknown type", []ColumnInput{{Name: "ok", Type: "object"}}, "columns[0].type", "dateOnly, options, json or reference"},
-		{"empty type", []ColumnInput{{Name: "ok", Type: ""}}, "columns[0].type", "dateOnly, options, json or reference"},
+		{"unknown type", []ColumnInput{{Name: "ok", Type: "object"}}, "columns[0].type", "options, json, reference or file"},
+		{"empty type", []ColumnInput{{Name: "ok", Type: ""}}, "columns[0].type", "options, json, reference or file"},
 	}
 	for _, c := range cases {
 		_, err := normalizeColumns(c.cols)

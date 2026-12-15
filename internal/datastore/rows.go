@@ -146,6 +146,12 @@ func CoerceValue(col ColumnDef, value any) (any, error) {
 // for the column. Nil stays nil (NULL). Anything else must fit the wire
 // type; a mismatch is an error, never a silent format.
 func coerceColumnValue(col ColumnDef, value any) (any, error) {
+	// A file cell is written only by an upload or a clear (files.go), so a
+	// value for one — null too, which would orphan its file — is refused
+	// on every row write rather than bound.
+	if col.Type == ColumnFile {
+		return nil, &FileValueError{Column: col.Name}
+	}
 	if value == nil {
 		return nil, nil
 	}
@@ -903,12 +909,12 @@ func (e *Engine) Delete(ctx context.Context, tenantID, dsID string, filter *Filt
 		return nil, err
 	}
 	statement := "DELETE FROM " + quoteIdent(dialect, table) + clause
-	e.emit(statement)
-	res := e.db.WithContext(ctx).Exec(statement, args...)
-	if res.Error != nil {
-		return nil, e.deleteViolation(ctx, fmt.Errorf("datastore: delete rows: %w", res.Error), tenantID, dsID)
+	deleted, released, err := e.deleteReleasingFiles(e.db.WithContext(ctx), statement, cols, args...)
+	if err != nil {
+		return nil, e.deleteViolation(ctx, fmt.Errorf("datastore: delete rows: %w", err), tenantID, dsID)
 	}
-	return &DeleteResult{Deleted: res.RowsAffected, Rows: before}, nil
+	e.removeFiles(tenantID, dsID, released)
+	return &DeleteResult{Deleted: deleted, Rows: before}, nil
 }
 
 // Upsert updates every row matching the filter, or inserts one row when the
@@ -986,17 +992,17 @@ func (e *Engine) Upsert(ctx context.Context, tenantID, dsID string, filter *Filt
 // auto-increment sequence is not reset, so a row inserted after a clear
 // never reuses an id the table held before.
 func (e *Engine) Clear(ctx context.Context, tenantID, dsID string) (int64, error) {
-	_, _, table, err := e.gatedLookup(ctx, tenantID, dsID)
+	_, cols, table, err := e.gatedLookup(ctx, tenantID, dsID)
 	if err != nil {
 		return 0, err
 	}
 	statement := "DELETE FROM " + quoteIdent(e.dialect(), table)
-	e.emit(statement)
-	res := e.db.WithContext(ctx).Exec(statement)
-	if res.Error != nil {
-		return 0, e.deleteViolation(ctx, fmt.Errorf("datastore: clear table: %w", res.Error), tenantID, dsID)
+	deleted, released, err := e.deleteReleasingFiles(e.db.WithContext(ctx), statement, cols)
+	if err != nil {
+		return 0, e.deleteViolation(ctx, fmt.Errorf("datastore: clear table: %w", err), tenantID, dsID)
 	}
-	return res.RowsAffected, nil
+	e.removeFiles(tenantID, dsID, released)
+	return deleted, nil
 }
 
 // rowsByIDs reads the given ids back in id order for committed
