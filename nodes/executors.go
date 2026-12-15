@@ -737,6 +737,22 @@ func mergeItems(items []workflow.Item) workflow.Item {
 	}
 	// The correspondence between a combined item and any one of its sources is
 	// genuinely unknown, and saying so is better than pointing at the first.
+	// What is known is each item it was made from, which is n8n's pairedItem
+	// for a combined item: every source. Their hops are kept, so `$('X').item`
+	// follows whichever of them leads to X and refuses when several lead to
+	// different items of it. A source whose hop was not recorded leaves the
+	// whole list off, because a walk that could not see one of them could not
+	// tell that it led to X as well.
+	from := make([]workflow.ItemRef, 0, len(items))
+	for _, item := range items {
+		if item.Paired == nil || len(item.Paired.From) == 0 {
+			return merged
+		}
+		from = append(from, item.Paired.From...)
+	}
+	if len(from) > 0 {
+		merged.Paired = &workflow.PairedItem{Lost: true, From: from}
+	}
 	return merged
 }
 
