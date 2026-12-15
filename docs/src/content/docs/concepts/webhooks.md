@@ -242,6 +242,41 @@ inline stylesheet; and the one thing the sandbox grants is the form submission
 the page exists for, which arrives with `Origin: null` like any other post from
 a sandboxed page.
 
+## Multi-page forms
+
+A form trigger can be followed by Form nodes (`kilasflow.form`, n8n's "Next Form
+Page" and "Form Ending"). Each page suspends the run as a durable wait, and the
+page it rendered is stored with the wait, so the HTTP side serves exactly what
+the run resolved and evaluates nothing itself.
+
+- **One address per page.** A page is served at `/form-waiting/{token}`, where
+  the token is that wait's own single-use resume token: 128 random bits, stored
+  only as its SHA-256, scoped to the one execution and spent by the submission.
+  The run can read it as `$execution.resumeFormUrl`. A token that names any
+  other kind of wait — an approval, a webhook, a timer — answers 404, so the
+  address is not a way to probe for them.
+- **One browser, one run.** When the workflow has Form pages, submitting the
+  trigger's page waits for the run to reach its first page (up to
+  `webhook.response_timeout`) and answers with a `303` to it; each page's
+  submission does the same for the next. A run still working when the bound
+  passes answers with a page that reloads from the spent token, which follows
+  to wherever the run stopped. A run that ends without an ending answers with a
+  confirmation, or with "Problem submitting response" if it failed.
+- **Spent pages stay spent.** A second submission of a page (a double click,
+  the back button) resumes nothing; it is sent on to where the run is now.
+- **The ending.** An ending is shown once and the run then goes on with the
+  items that reached it. If nobody arrives to see it, it passes through after
+  five minutes, so an abandoned browser never fails a finished form. A redirect
+  ending follows only an absolute `http` or `https` address.
+- **The same page model.** Every page is KilasFlow's own markup under the
+  policy above, with every value escaped. A Custom HTML field is shown as its
+  text only: its tags are removed and the contents of `script` and `style` are
+  dropped. A page is refused to an embed session, as `/resume` is.
+
+A Wait node set to resume on a form uses the same pages: with fields of its own
+it is served at `$execution.resumeFormUrl` and the submission becomes its
+output.
+
 ## Authentication on the way in
 
 A trigger may require basic auth, a fixed header, or a JSON Web Token, checked

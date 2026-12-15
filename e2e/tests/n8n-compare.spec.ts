@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
-import { exerciseErrorWorkflow, exerciseFormTrigger } from '../fixtures/error-form-nodes';
+import { exerciseErrorWorkflow, exerciseFormTrigger, exerciseMultiPageForm } from '../fixtures/error-form-nodes';
 import { readExecutionEvents, waitForExecution } from '../helpers/seed';
 import {
 	comparisonCaseNames,
@@ -642,6 +642,7 @@ test('trigger nodes fire on a manual run', async ({ server, stub }) => {
 test('the error workflow pair and the hosted form run against the binary', async ({ server }) => {
 	await exerciseErrorWorkflow(server.baseURL, 'Compare');
 	await exerciseFormTrigger(server.baseURL, 'Compare');
+	await exerciseMultiPageForm(server.baseURL, 'Compare');
 });
 
 test('a loop iterates, notes stay inert, sub-workflows call out, datastores round-trip, and packs reach the stub', async ({

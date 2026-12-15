@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"strings"
@@ -9,9 +10,11 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
+	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/web"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 )
 
 // registerRoutes mounts every route kilasflow serves.
@@ -108,6 +111,20 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	resumeHandler := handlers.NewResume(deps.ResumeService, deps.Tenants).Handler()
 	router.Handle(handlers.ResumePrefix, resumeHandler)
 	router.Handle(handlers.ResumePrefix+"/*", resumeHandler)
+
+	// The hosted form pages of waiting executions, keyed by the same opaque
+	// single-use token as the resume URL. Served beside /resume rather than
+	// under /webhook: a page belongs to one waiting execution, not to a
+	// binding, and the bindings index is unique per route.
+	formWaiting := webhook.NewFormWaiting(deps.FormWaits, webhook.Limits{
+		MaxBodyBytes:    deps.Config.Webhook.MaxBodyBytes,
+		ResponseTimeout: deps.Config.Webhook.ResponseTimeout,
+	}).WithLogger(deps.Logger).WithEmbedCheck(func(ctx context.Context) bool {
+		_, embedded := middleware.EmbedSessionFrom(ctx)
+		return embedded
+	})
+	router.Handle(FormWaitingPrefix, formWaiting)
+	router.Handle(FormWaitingPrefix+"/*", formWaiting)
 
 	router.Handle(handlers.OAuthCallbackPath, credentials.OAuthCallback())
 

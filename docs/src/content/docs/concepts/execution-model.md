@@ -303,7 +303,8 @@ database dump or a replica discloses no resume capability.
 
 The run is told its own links before it can suspend, so a workflow can compose and
 send them itself: `$execution.resumeUrl` for a machine call and
-`$execution.approvalUrl` for the human page. **The Wait node sends nothing** — the
+`$execution.approvalUrl` for the human page, plus `$execution.resumeFormUrl` for a
+wait that serves a form. **The Wait node sends nothing** — the
 workflow has to reference the link (an HTTP node, a Set node, a Webhook node's URL
 field) for anyone to receive it. A waiting execution answers
 `GET /api/v1/executions/{id}` with both links, and with neither once it is no
@@ -320,9 +321,12 @@ a wait whose process died before its deadline (`execution.wait_sweep_interval`,
 ten seconds by default, and not switchable off).
 
 **A call to the resume URL.** `resume: webhook` parks the execution until
-something posts to `/resume/{token}`; `resume: form` parks it until a human
+something posts to `/resume/{token}`. `resume: form` with fields of its own parks
+it until someone submits that form at `/form-waiting/{token}`, and the submitted
+fields become the node's output, one item; with no fields it parks until a human
 decides at `/approve/{token}`, the dashboard page that records the decision and
-calls the same URL on the decider's behalf. An approval resumes the run with one
+calls the same URL on the decider's behalf. A [multi-page form](/concepts/webhooks/#multi-page-forms)
+parks on its Form pages the same way. An approval resumes the run with one
 item carrying `{approved, respondedAt, decidedBy, note}`, the shape n8n's own
 approval nodes emit, so an imported workflow branches on it unchanged. Both modes
 accept n8n's own limit (`limitWaitTime` with `limitType`, `limitAmount`,

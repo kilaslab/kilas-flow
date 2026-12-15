@@ -125,6 +125,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		EditImageExecutorID:              engine.ExecutorFunc(executeEditImage),
 		DateTimeExecutorID:               engine.ExecutorFunc(executeDateTime),
 		WaitExecutorID:                   engine.ExecutorFunc(executeWait),
+		FormExecutorID:                   engine.ExecutorFunc(executeForm),
 		ExecuteWorkflowExecutorID:        engine.ExecutorFunc(executeExecuteWorkflow),
 		ExecuteWorkflowTriggerExecutorID: engine.ExecutorFunc(executeExecuteWorkflowTrigger),
 		JSCodeExecutorID:                 javaScript,

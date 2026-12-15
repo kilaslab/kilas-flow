@@ -19,6 +19,7 @@ $execution.approvalUrl string
 $execution.customData get
 $execution.id string
 $execution.mode string
+$execution.resumeFormUrl string
 $execution.resumeUrl string
 $getWorkflowStaticData function
 $items function

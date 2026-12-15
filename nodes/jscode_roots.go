@@ -19,6 +19,7 @@ func jsRootsOf(ir workflow.IRNode, input workflow.NodeInput, request engine.Requ
 		Execution: jsrun.ExecutionInfo{
 			ID: request.Execution.ID, Mode: request.Execution.Mode,
 			ResumeURL: request.Execution.ResumeURL, ApprovalURL: request.Execution.ApprovalURL,
+			ResumeFormURL: request.Execution.ResumeFormURL,
 		},
 		Env:         request.Env,
 		Vars:        request.Vars,

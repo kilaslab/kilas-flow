@@ -218,6 +218,20 @@ func TestWebhookPrefixIsReservedNotSPA(t *testing.T) {
 	}
 }
 
+// A hosted form page of a waiting run is served by the server, never handed to
+// the SPA: the SPA document would answer 200 for a token that names nothing.
+func TestFormWaitingPrefixIsReservedNotSPA(t *testing.T) {
+	h := newTestServer(t, api.Deps{DB: stubPinger{}})
+
+	rec := get(t, h, api.FormWaitingPrefix+"/abc123")
+	if rec.Code == http.StatusOK {
+		t.Fatalf("GET %s = %d, want the form page handler rather than the SPA", api.FormWaitingPrefix, rec.Code)
+	}
+	if policy := rec.Header().Get("Content-Security-Policy"); !strings.Contains(policy, "default-src 'none'") {
+		t.Errorf("Content-Security-Policy = %q, want the hosted-page policy", policy)
+	}
+}
+
 // Deep links must reach the SPA, otherwise refreshing /app/workflows/:id 404s.
 func TestSPAFallback(t *testing.T) {
 	h := newTestServer(t, api.Deps{DB: stubPinger{}})

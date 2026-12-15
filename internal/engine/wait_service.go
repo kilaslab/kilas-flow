@@ -43,6 +43,14 @@ const ResumePrefix = "/resume"
 // surface the page calls.
 const ApprovalPrefix = "/approve"
 
+// FormWaitingPrefix is where a waiting execution's hosted form page is served:
+// the next page of a multi-page form, or the form a Wait set to resume on a
+// form declares. The segment after it is the wait's own resume token, so a
+// page is as unguessable, as single-use and as execution-scoped as the resume
+// URL beside it. n8n serves the same pages under the same prefix, keyed by
+// execution id; a token is used here because an execution id is not a secret.
+const FormWaitingPrefix = "/form-waiting"
+
 // NewResumeToken mints one opaque single-use resume token: 16 bytes of
 // entropy, base64url-encoded, like the webhook route segments elsewhere in
 // this codebase. Unguessable in practice, short enough for a URL tapped on a
@@ -65,6 +73,11 @@ func ApprovalPath(token string) string {
 	return ApprovalPrefix + "/" + token
 }
 
+// FormWaitingPath renders the hosted form page path for one token.
+func FormWaitingPath(token string) string {
+	return FormWaitingPrefix + "/" + token
+}
+
 // ResumeURL prefixes the resume path with the instance's public base URL.
 // Empty base renders a path-only link, which is all a same-origin dashboard
 // and approval page need.
@@ -77,6 +90,11 @@ func (service *Service) ApprovalURL(token string) string {
 	return service.publicBaseURL + ApprovalPath(token)
 }
 
+// FormWaitingURL prefixes the hosted form page path the same way.
+func (service *Service) FormWaitingURL(token string) string {
+	return service.publicBaseURL + FormWaitingPath(token)
+}
+
 // resumeURLs are the links one runOnce claim hands to its run. The token is
 // minted before the graph runs so a workflow can compose its own resume link
 // — $execution.resumeUrl — and send it before suspending. A run that never
@@ -86,6 +104,7 @@ type resumeURLs struct {
 	token       string
 	resumeURL   string
 	approvalURL string
+	formURL     string
 }
 
 // mintResumeURLs mints the token one claim will suspend with, if it suspends.
@@ -94,7 +113,10 @@ func (service *Service) mintResumeURLs() (resumeURLs, error) {
 	if err != nil {
 		return resumeURLs{}, err
 	}
-	return resumeURLs{token: token, resumeURL: service.ResumeURL(token), approvalURL: service.ApprovalURL(token)}, nil
+	return resumeURLs{
+		token: token, resumeURL: service.ResumeURL(token), approvalURL: service.ApprovalURL(token),
+		formURL: service.FormWaitingURL(token),
+	}, nil
 }
 
 // WatchQueue LISTENs for queued executions and wakes an idle worker for each
@@ -459,6 +481,7 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 			TenantID: record.TenantID, WorkflowID: record.WorkflowID,
 			ParentID: record.ParentExecutionID, Stack: stack,
 			ResumeURL: resume.resumeURL, ApprovalURL: resume.approvalURL,
+			ResumeFormURL: resume.formURL,
 		},
 		Workflow:    service.workflowContext(document),
 		Workflows:   service,
@@ -528,7 +551,7 @@ func validateSuspend(suspended *SuspendError, now time.Time) (time.Time, error) 
 		mode = suspended.Ticket.Mode
 	}
 	switch mode {
-	case WaitModeApproval, WaitModeInterval, WaitModeUntil, WaitModeWebhook:
+	case WaitModeApproval, WaitModeInterval, WaitModeUntil, WaitModeWebhook, WaitModeForm:
 	default:
 		return time.Time{}, fmt.Errorf("node %q asked to wait without a wait mode", suspended.NodeID)
 	}
@@ -768,6 +791,49 @@ func (service *Service) resumeWithOutput(ctx context.Context, callerTenant, toke
 	}
 	service.Wake()
 	return wait, record, nil
+}
+
+// ActiveWait returns the unconsumed wait holding one execution, or
+// repository.ErrNotFound when nothing holds it. The hosted form surface uses
+// it to follow a submitted form to the page the run stopped at next: the
+// token a person submitted is spent, and the next page has a token of its own
+// that nobody has been told yet.
+func (service *Service) ActiveWait(ctx context.Context, tenant repository.TenantScope, executionID string) (repository.Wait, error) {
+	return service.executions.FindActiveWait(ctx, tenant, executionID)
+}
+
+// ResumePassthrough resumes a wait with the items its node was given, as an
+// expired timer does. A Form node's ending page uses it: the page is shown
+// and the run goes on with what reached the node, which is what n8n's form
+// ending hands downstream.
+func (service *Service) ResumePassthrough(ctx context.Context, callerTenant, token string, viaEmbed bool) (repository.Wait, execution.Record, error) {
+	if viaEmbed {
+		return repository.Wait{}, execution.Record{}, ErrWaitEmbedDenied
+	}
+	wait, err := service.WaitInfo(ctx, callerTenant, token)
+	if err != nil {
+		return repository.Wait{}, execution.Record{}, err
+	}
+	output, err := timerResumeOutput(wait.Checkpoint)
+	if err != nil {
+		return repository.Wait{}, execution.Record{}, err
+	}
+	return service.resumeWithOutput(ctx, callerTenant, token, output)
+}
+
+// FormPageOf returns the hosted form page a wait serves, if it serves one.
+// The page lives in the checkpoint (see Checkpoint.Page); nothing else of the
+// checkpoint leaves this function, because the rest of it is run data and the
+// page is answered to whoever holds the link.
+func FormPageOf(wait repository.Wait) (json.RawMessage, bool) {
+	if len(wait.Checkpoint) == 0 {
+		return nil, false
+	}
+	checkpoint, err := unmarshalCheckpoint(wait.Checkpoint)
+	if err != nil || len(checkpoint.Page) == 0 {
+		return nil, false
+	}
+	return checkpoint.Page, true
 }
 
 // refuseSuspendInChild turns a wait inside a called sub-workflow into a clear

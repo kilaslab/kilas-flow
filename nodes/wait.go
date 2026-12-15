@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -97,9 +99,28 @@ func waitNode() node.Definition {
 					{Label: "On form submitted", Value: waitResumeForm},
 				},
 				Description: "How the wait ends. A webhook call resumes when something posts to the run's " +
-					"$execution.resumeUrl; a form submission resumes from this installation's approval page, " +
-					"where a human approves or rejects. Both park the execution in storage, so nothing holds " +
-					"a worker while they wait.",
+					"$execution.resumeUrl. A form submission resumes when someone submits the form at " +
+					"$execution.resumeFormUrl, and its fields become the items; a form with no fields resumes " +
+					"from this installation's approval page instead, where a human approves or rejects. All of " +
+					"them park the execution in storage, so nothing holds a worker while they wait.",
+			},
+			{
+				Key: "formTitle", Label: "Form Title", Kind: node.PropertyString, Default: "Form",
+				VisibleWhen: shownFor(waitResumeForm),
+			},
+			{
+				Key: "formDescription", Label: "Form Description", Kind: node.PropertyString,
+				Description: "Shown under the title on the page. Supports expressions.",
+				VisibleWhen: shownFor(waitResumeForm),
+			},
+			formFieldsProperty(shownFor(waitResumeForm)),
+			{
+				Key: "buttonLabel", Label: "Button Label", Kind: node.PropertyString, Default: "Submit",
+				VisibleWhen: shownFor(waitResumeForm),
+			},
+			{
+				Key: "appendAttribution", Label: "Append Attribution", Kind: node.PropertyBoolean, Default: true,
+				VisibleWhen: shownFor(waitResumeForm),
 			},
 			{
 				Key: "amount", Label: "Wait amount", Kind: node.PropertyNumber, Default: 1,
@@ -272,10 +293,22 @@ func waitSuspension(parameters map[string]any, now time.Time) (*engine.SuspendEr
 
 	case waitResumeWebhook, waitResumeForm:
 		waitMode := engine.WaitModeWebhook
+		var page json.RawMessage
 		if resume == waitResumeForm {
-			// This installation's form surface is the approval page: a human
-			// approves or rejects, and the run continues with that decision.
+			// A form that declares fields is served as that form, at
+			// $execution.resumeFormUrl, and its submission is the output. One
+			// that declares none keeps the approval page, where a human
+			// approves or rejects: that is what this mode meant before forms
+			// had fields here, and a workflow built on it must keep working.
 			waitMode = engine.WaitModeApproval
+			form := webhook.FormFromParameters(parameters)
+			if len(form.Fields) > 0 {
+				encoded, err := json.Marshal(webhook.FormPage{Form: form})
+				if err != nil {
+					return nil, fmt.Errorf("encode the form page: %w", err)
+				}
+				waitMode, page = engine.WaitModeForm, encoded
+			}
 		}
 		limit, limitMode, err := waitLimit(parameters, now)
 		if err != nil {
@@ -285,7 +318,7 @@ func waitSuspension(parameters map[string]any, now time.Time) (*engine.SuspendEr
 			// No deadline of its own: the service applies the execution's wait
 			// lifetime, and the sweeper fails the run by name when it passes
 			// rather than leaving it suspended forever.
-			return &engine.SuspendError{Mode: waitMode}, nil
+			return &engine.SuspendError{Mode: waitMode, Page: page}, nil
 		}
 		if !limit.After(now) {
 			return nil, nil
@@ -294,7 +327,10 @@ func waitSuspension(parameters map[string]any, now time.Time) (*engine.SuspendEr
 			return nil, fmt.Errorf("a wait of %s is longer than this server's limit of %s",
 				limit.Sub(now).Truncate(time.Second), MaxWaitDuration)
 		}
-		return &engine.SuspendError{Mode: limitMode, ExpiresAt: limit}, nil
+		// Held as a timer like any limited wait; the page goes with it, so the
+		// form is still served until the limit, and a submission ends the wait
+		// early with the fields as its output.
+		return &engine.SuspendError{Mode: limitMode, ExpiresAt: limit, Page: page}, nil
 
 	default:
 		return nil, fmt.Errorf("resume mode %q is not supported", resume)

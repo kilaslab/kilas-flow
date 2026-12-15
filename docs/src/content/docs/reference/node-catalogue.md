@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **100 distinct node types** across **107 type-and-version pairs**: 96 types (101 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **101 distinct node types** across **108 type-and-version pairs**: 97 types (102 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -46,6 +46,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.extractFromFile`](#kilasflowextractfromfile) | Extract From File | 1 | Core | builtin | — |
 | [`kilasflow.filter`](#kilasflowfilter) | Filter | 1 | Flow | builtin | — |
 | [`kilasflow.foreignCode`](#kilasflowforeigncode) | Code (JavaScript or Python) | 1 | Core | builtin | — |
+| [`kilasflow.form`](#kilasflowform) | Form Page | 1 | Flow | builtin | — |
 | [`kilasflow.formTrigger`](#kilasflowformtrigger) | Form | 1 | Triggers | builtin | — |
 | [`kilasflow.gmail`](#kilasflowgmail) | Gmail | 1 | Communication | builtin | — |
 | [`kilasflow.gmailTool`](#kilasflowgmailtool) | Gmail Tool | 1 | AI | builtin | — |
@@ -858,6 +859,39 @@ Parameters:
 | `pythonCode` | string | no | — | The original Python, kept exactly as it arrived. It is not run. |
 | `functionCode` | string | no | — | The original n8n Function or Function Item node body, kept exactly as it arrived. It is not run. |
 | `replacement` | notice | no | — | What this server suggests instead of the Python, worked out from the source when it recognised a common shape. |
+
+## kilasflow.form
+
+Adds a further page, or the ending, to a form that starts at a Form trigger. The run waits for the page to be submitted.
+
+| | |
+| --- | --- |
+| Display name | Form Page |
+| Category | Flow (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | — |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `operation` | options | yes | `page` | A page waits for the person to fill it in; the ending is the last screen they see. Options: `page`, `completion`. |
+| `defineForm` | options | no | `fields` |  Options: `fields`, `json`. |
+| `jsonOutput` | json | no | — | An array of fields in the same shape as the rows below, such as [{"fieldLabel": "Name", "requiredField": true}]. Supports expressions. |
+| `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
+| `respondWith` | options | no | `text` |  Options: `text`, `redirect`, `showText`. |
+| `redirectUrl` | string | no | — | Where the browser is sent. Only an absolute http or https address is followed. |
+| `completionTitle` | string | no | — |  |
+| `completionMessage` | string | no | — |  |
+| `responseText` | string | no | — | Shown as text: markup is not rendered. |
+| `options` | collection | no | — |  |
+| `options.formTitle` | string | no | — | The page's heading and its browser title. |
+| `options.formDescription` | string | no | — | Shown under the title on a page. |
+| `options.buttonLabel` | string | no | `Submit` |  |
+| `options.appendAttribution` | boolean | no | `true` |  |
 
 ## kilasflow.formTrigger
 
@@ -2543,7 +2577,12 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `resume` | options | yes | `timeInterval` | How the wait ends. A webhook call resumes when something posts to the run's $execution.resumeUrl; a form submission resumes from this installation's approval page, where a human approves or rejects. Both park the execution in storage, so nothing holds a worker while they wait. Options: `timeInterval`, `specificTime`, `webhook`, `form`. |
+| `resume` | options | yes | `timeInterval` | How the wait ends. A webhook call resumes when something posts to the run's $execution.resumeUrl. A form submission resumes when someone submits the form at $execution.resumeFormUrl, and its fields become the items; a form with no fields resumes from this installation's approval page instead, where a human approves or rejects. All of them park the execution in storage, so nothing holds a worker while they wait. Options: `timeInterval`, `specificTime`, `webhook`, `form`. |
+| `formTitle` | string | no | `Form` |  |
+| `formDescription` | string | no | — | Shown under the title on the page. Supports expressions. |
+| `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
+| `buttonLabel` | string | no | `Submit` |  |
+| `appendAttribution` | boolean | no | `true` |  |
 | `amount` | number | no | `1` |  |
 | `unit` | options | no | `hours` |  Options: `seconds`, `minutes`, `hours`, `days`. |
 | `dateTime` | string | no | — | When to resume. A time already past resumes immediately. Supports expressions. |

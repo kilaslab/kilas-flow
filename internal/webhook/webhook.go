@@ -386,6 +386,24 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	handler.count(binding.TenantID, metrics.WebhookAccepted)
 
+	// A form whose workflow goes on to further pages is answered with the
+	// next page rather than an acknowledgement: the person stays in one
+	// browser session from the first page to the ending, as on n8n. This
+	// takes precedence over the response mode, because a run that stops at a
+	// page never reaches a terminal state a held response could answer from.
+	if kind.Page != nil && continuesIntoFormPages(binding) {
+		if follower, ok := handler.runner.(FormFollower); ok {
+			title, message := "Form submitted", "Your response has been recorded."
+			if kind.Page.Message != nil {
+				title, message = kind.Page.Message(deliveryOf(r, binding, kind))
+			}
+			attribution := kind.Page.Form(deliveryOf(r, binding, kind)).Attribution
+			step := awaitFormStep(r.Context(), follower, repository.TenantScope{ID: binding.TenantID}, record.ID, handler.limits.ResponseTimeout)
+			answerFormStep(w, r, step, "", title, message, attribution)
+			return
+		}
+	}
+
 	if responseMode(binding) == modeImmediate {
 		handler.respondImmediate(w, r, binding, kind)
 		return
@@ -1339,6 +1357,7 @@ func problem(w http.ResponseWriter, status int, detail string) {
 func Extract(catalog Catalog, normalizePath func(string) string) repository.WebhookExtractor {
 	return func(document workflow.Document) []repository.WebhookTrigger {
 		triggers := make([]repository.WebhookTrigger, 0, 1)
+		formPages := hasFormPages(catalog, document)
 		for _, node := range document.Nodes {
 			if node.Disabled {
 				// A trigger its author switched off must not open an endpoint:
@@ -1371,9 +1390,15 @@ func Extract(catalog Catalog, normalizePath func(string) string) repository.Webh
 				methods = []string{http.MethodGet}
 			}
 
-			parameters := make(map[string]any, len(node.Parameters)+1)
+			parameters := make(map[string]any, len(node.Parameters)+2)
 			for key, value := range node.Parameters {
 				parameters[key] = value
+			}
+			if formPages {
+				// Carried under a reserved key, like the credentials below, so
+				// the boundary knows the submission leads on to further pages
+				// without re-reading the document on every request.
+				parameters[formPagesParameter] = true
 			}
 			if len(node.Credentials) > 0 {
 				// Carried under a reserved key so the HTTP boundary can
@@ -1396,6 +1421,32 @@ func Extract(catalog Catalog, normalizePath func(string) string) repository.Webh
 		}
 		return triggers
 	}
+}
+
+// formPagesParameter is the reserved binding key that marks a workflow whose
+// form goes on to further hosted pages.
+const formPagesParameter = "$formPages"
+
+// hasFormPages reports whether a document holds a node that serves a page of
+// a hosted multi-page form. Read from the definitions, so no node type name
+// appears here either.
+func hasFormPages(catalog Catalog, document workflow.Document) bool {
+	for _, node := range document.Nodes {
+		if node.Disabled {
+			continue
+		}
+		if definition, found := catalog.Resolve(node.Type, node.TypeVersion); found && definition.FormPage {
+			return true
+		}
+	}
+	return false
+}
+
+// continuesIntoFormPages reports whether a binding's workflow goes on to
+// further form pages after its trigger's own.
+func continuesIntoFormPages(binding repository.WebhookBinding) bool {
+	marked, _ := binding.Parameters[formPagesParameter].(bool)
+	return marked
 }
 
 // declaredMethods reads the HTTP methods a webhook node answers on.

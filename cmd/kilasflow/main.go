@@ -1107,6 +1107,7 @@ func run(args []string) error {
 		AuthIssuer:          authIssuer,
 		ExecutionController: runtime,
 		ResumeService:       runtime,
+		FormWaits:           runtime,
 		NodeAvailability:    availability,
 		// Its own executor over the run's compiler and caches, so a dry run's
 		// build is the next run's cache hit.

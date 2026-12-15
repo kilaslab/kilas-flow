@@ -167,3 +167,77 @@ func TestSubmissionFieldsStampsTheTimeAndMode(t *testing.T) {
 		t.Errorf("body = %#v, want the unreadable body kept", raw["body"])
 	}
 }
+
+// The field kinds a later page uses render as controls a browser submits with
+// no script, and every value from the document is escaped. A block of custom
+// HTML is shown as its text only: no tag, attribute or script content from it
+// reaches the page.
+func TestRenderedFormShowsTheFurtherFieldKindsSafely(t *testing.T) {
+	t.Parallel()
+
+	form := webhook.Form{
+		Title: "Page", ButtonLabel: `Next "><b>`,
+		Fields: webhook.FormFieldsFromRows([]any{
+			map[string]any{"fieldType": "hiddenField", "fieldName": "Who", "fieldValue": `"><script>alert(1)</script>`},
+			map[string]any{"fieldType": "html", "html": `<p onclick="x()">Read <a href="javascript:alert(2)">this</a></p><script>alert(3)</script><style>body{}</style>`},
+			map[string]any{"fieldLabel": "Topics", "fieldType": "checkbox", "fieldOptions": map[string]any{"values": []any{"A", `B"><i>`}}},
+			map[string]any{"fieldLabel": "Size", "fieldType": "radio", "requiredField": true, "fieldOptions": map[string]any{"values": []any{"S", "M"}}},
+			map[string]any{"fieldLabel": "Many", "fieldType": "dropdown", "multiselect": true, "fieldOptions": map[string]any{"values": []any{"x", "y"}}},
+			map[string]any{"fieldLabel": "Secret", "fieldType": "password"},
+		}),
+	}
+	page := string(webhook.RenderForm(form, ""))
+	for _, live := range []string{"<script", "<style>body", "<a ", "onclick", "javascript:", "<i>", "<b>"} {
+		if strings.Contains(page, live) {
+			t.Errorf("page carries %q as live markup:\n%s", live, page)
+		}
+	}
+	for _, expected := range []string{
+		`<input type="hidden" name="Who" value="&#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt;">`,
+		"Read this",
+		`type="checkbox" id="Topics-0" name="Topics" value="A"`,
+		`value="B&#34;&gt;&lt;i&gt;"`,
+		`type="radio" id="Size-0" name="Size" value="S" required`,
+		`<select id="Many" name="Many" multiple`,
+		`type="password"`,
+		`Next &#34;&gt;&lt;b&gt;</button>`,
+	} {
+		if !strings.Contains(page, expected) {
+			t.Errorf("page is missing %q:\n%s", expected, page)
+		}
+	}
+	if strings.Contains(page, "alert(3)") {
+		t.Errorf("the contents of a script element were shown as text:\n%s", page)
+	}
+	// Content is not a control: neither a block of text nor a hidden value is
+	// something the person can be asked for.
+	if missing := webhook.MissingRequiredFields(form, map[string]any{"Size": "S"}); len(missing) != 0 {
+		t.Errorf("missing = %v, want nothing required beyond the radio group", missing)
+	}
+}
+
+// An ending redirects only to an absolute http or https address. Anything
+// else — a script URL, a relative path, a protocol-relative one — would let a
+// value that reached the run choose what the browser does next.
+func TestAFormEndingRedirectsOnlyToAnAbsoluteWebAddress(t *testing.T) {
+	t.Parallel()
+
+	for address, want := range map[string]string{
+		"https://example.com/thanks?x=1": "https://example.com/thanks?x=1",
+		" http://example.com ":           "http://example.com",
+		"javascript:alert(1)":            "",
+		"/webhook/elsewhere":             "",
+		"//evil.example/":                "",
+		"data:text/html,hi":              "",
+		"https://":                       "",
+		"":                               "",
+	} {
+		if got := (webhook.FormEnding{RespondWith: webhook.FormEndingRedirect, RedirectURL: address}).RedirectTarget(); got != want {
+			t.Errorf("RedirectTarget(%q) = %q, want %q", address, got, want)
+		}
+	}
+	page := string(webhook.RenderFormEnding(webhook.FormEnding{RespondWith: webhook.FormEndingShowText, Text: "<b>done</b>"}))
+	if strings.Contains(page, "<b>") || !strings.Contains(page, "&lt;b&gt;done") {
+		t.Errorf("show-text ending is not escaped:\n%s", page)
+	}
+}

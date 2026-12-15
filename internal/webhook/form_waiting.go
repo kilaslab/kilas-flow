@@ -1,0 +1,361 @@
+package webhook
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
+
+// Multi-page hosted forms: the pages a waiting execution serves after its form
+// trigger, n8n's "Next Form Page" and "Form Ending", and the form a Wait set to
+// resume on a form declares.
+//
+// The flow is n8n's, done with this server's durable waits. A Form node
+// suspends its execution with the page it rendered (engine.SuspendError.Page),
+// and the page is served at /form-waiting/<token>, where the token is that
+// wait's own resume token: unguessable, scoped to the one execution and spent
+// by the submission. A submission resumes the wait with the submitted fields
+// as the node's output, then the same request follows the run until it stops
+// again — at the next page, which the browser is redirected to, at an ending,
+// or at the end of the run — so one browser session walks the whole form
+// without ever being told an execution id.
+//
+// Every page is KilasFlow's own markup under the hosted-page policy, with the
+// author's text escaped, exactly as the trigger's own page is.
+
+// FormFollower is the slice of the engine that finds where a run stopped
+// after a form was submitted. The engine's Service implements it; the trigger
+// boundary uses it only when its runner does.
+type FormFollower interface {
+	ExecutionState(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Status, bool, error)
+	ActiveWait(ctx context.Context, tenant repository.TenantScope, executionID string) (repository.Wait, error)
+}
+
+// FormWaits is everything the hosted form pages need from the engine: finding
+// a wait by its token, resuming it, and following the run afterwards.
+type FormWaits interface {
+	FormFollower
+	WaitInfo(ctx context.Context, callerTenant, token string) (repository.Wait, error)
+	ResumeCall(ctx context.Context, callerTenant, token string, output json.RawMessage, viaEmbed bool) (repository.Wait, execution.Record, error)
+	ResumePassthrough(ctx context.Context, callerTenant, token string, viaEmbed bool) (repository.Wait, execution.Record, error)
+}
+
+// FormWaiting serves the hosted pages of waiting executions under
+// engine.FormWaitingPrefix.
+type FormWaiting struct {
+	waits  FormWaits
+	limits Limits
+	logger *slog.Logger
+	// embedded reports whether a request arrived on an embed session. A page
+	// is refused to one, as the resume URL is: resuming someone else's wait
+	// from inside a host page is the confused-deputy shape the embed
+	// restriction exists to stop. Nil reads every request as not embedded.
+	embedded func(context.Context) bool
+	// now is the clock expiry is read against; nil is the wall clock.
+	now func() time.Time
+}
+
+// NewFormWaiting builds the hosted form page handler. A nil waits answers
+// every page as unavailable rather than half-working.
+func NewFormWaiting(waits FormWaits, limits Limits) *FormWaiting {
+	if limits.MaxBodyBytes <= 0 {
+		limits.MaxBodyBytes = DefaultLimits().MaxBodyBytes
+	}
+	if limits.ResponseTimeout <= 0 {
+		limits.ResponseTimeout = DefaultLimits().ResponseTimeout
+	}
+	return &FormWaiting{waits: waits, limits: limits, logger: slog.Default()}
+}
+
+// WithEmbedCheck names how to recognise a request made on an embed session.
+func (handler *FormWaiting) WithEmbedCheck(embedded func(context.Context) bool) *FormWaiting {
+	handler.embedded = embedded
+	return handler
+}
+
+// WithLogger sets where faults are reported.
+func (handler *FormWaiting) WithLogger(logger *slog.Logger) *FormWaiting {
+	if logger != nil {
+		handler.logger = logger
+	}
+	return handler
+}
+
+func (handler *FormWaiting) clock() time.Time {
+	if handler.now != nil {
+		return handler.now()
+	}
+	return time.Now()
+}
+
+// ServeHTTP answers GET (the page) and POST (its submission) for one token.
+func (handler *FormWaiting) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w = &sandboxedWriter{ResponseWriter: w}
+	if handler.waits == nil {
+		writePage(w, http.StatusServiceUnavailable, RenderFormMessage("Form unavailable", "Hosted forms are not available on this instance.", false))
+		return
+	}
+	token := strings.Trim(strings.TrimPrefix(r.URL.Path, engine.FormWaitingPrefix), "/")
+	if token == "" || strings.Contains(token, "/") {
+		writeFormGone(w, http.StatusNotFound)
+		return
+	}
+	if handler.embedded != nil && handler.embedded(r.Context()) {
+		writePage(w, http.StatusForbidden, RenderFormMessage("Form unavailable", "This form cannot be answered from an embedded session.", false))
+		return
+	}
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		handler.servePage(w, r, token)
+	case http.MethodPost:
+		handler.submit(w, r, token)
+	default:
+		w.Header().Set("Allow", "GET, HEAD, POST")
+		writePage(w, http.StatusMethodNotAllowed, RenderFormMessage("Form unavailable", "A form page answers GET and POST.", false))
+	}
+}
+
+// lookup reads the wait a token names and the page it serves. A token that
+// names no wait, or a wait that serves no page — an approval, a webhook or a
+// plain timer — is answered as not found: this surface only ever shows forms,
+// and confirming that some other kind of wait exists would be an oracle.
+func (handler *FormWaiting) lookup(ctx context.Context, token string) (repository.Wait, FormPage, bool) {
+	wait, err := handler.waits.WaitInfo(ctx, "", token)
+	if err != nil {
+		if !errors.Is(err, repository.ErrWaitNotFound) && !errors.Is(err, repository.ErrNotFound) {
+			handler.logger.Error("a hosted form page could not be read", "error", err)
+		}
+		return repository.Wait{}, FormPage{}, false
+	}
+	raw, ok := engine.FormPageOf(wait)
+	if !ok {
+		return repository.Wait{}, FormPage{}, false
+	}
+	var page FormPage
+	if err := json.Unmarshal(raw, &page); err != nil {
+		handler.logger.Error("a hosted form page could not be decoded", "execution", wait.ExecutionID, "node", wait.NodeID, "error", err)
+		return repository.Wait{}, FormPage{}, false
+	}
+	return wait, page, true
+}
+
+func (handler *FormWaiting) servePage(w http.ResponseWriter, r *http.Request, token string) {
+	wait, page, found := handler.lookup(r.Context(), token)
+	if !found {
+		writeFormGone(w, http.StatusNotFound)
+		return
+	}
+	if wait.ConsumedAt != nil {
+		// A spent page is how the browser that submitted it finds the next
+		// one: the submission's own answer may have timed out before the run
+		// stopped, and the page it showed reloads from here. Only a spent
+		// *form* page follows — lookup refused every other wait — and only
+		// within its own execution.
+		handler.follow(w, r, wait.TenantID, wait.ExecutionID, token, 2*time.Second, page.Form.Attribution)
+		return
+	}
+	if !handler.clock().Before(wait.ExpiresAt) {
+		writeFormGone(w, http.StatusGone)
+		return
+	}
+	if page.Ending != nil {
+		if r.Method == http.MethodHead {
+			// A HEAD is a probe, not a visit: it must not end the wait.
+			writePage(w, http.StatusOK, nil)
+			return
+		}
+		// Shown once, and then the run goes on with what reached the ending,
+		// which is what n8n's form ending does. A resume that loses a race
+		// with another visit, or with the ending's own hold running out, has
+		// still been shown: the page is answered either way.
+		if _, _, err := handler.waits.ResumePassthrough(r.Context(), "", token, false); err != nil &&
+			!errors.Is(err, repository.ErrWaitConsumed) && !errors.Is(err, repository.ErrWaitExpired) {
+			handler.logger.Error("a form ending could not resume its run", "execution", wait.ExecutionID, "node", wait.NodeID, "error", err)
+		}
+		writeEnding(w, *page.Ending)
+		return
+	}
+	// Posts back to its own address: the page needs nothing but its token.
+	writePage(w, http.StatusOK, RenderForm(page.Form, ""))
+}
+
+func (handler *FormWaiting) submit(w http.ResponseWriter, r *http.Request, token string) {
+	ctx := r.Context()
+	wait, page, found := handler.lookup(ctx, token)
+	if !found {
+		writeFormGone(w, http.StatusNotFound)
+		return
+	}
+	if wait.ConsumedAt != nil || page.Ending != nil {
+		// Submitted already (a double click, a back button) or an ending
+		// with nothing to submit: show whatever the page now is.
+		http.Redirect(w, r, engine.FormWaitingPath(token), http.StatusSeeOther)
+		return
+	}
+	if !handler.clock().Before(wait.ExpiresAt) {
+		writeFormGone(w, http.StatusGone)
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, handler.limits.MaxBodyBytes+1))
+	if err != nil || int64(len(raw)) > handler.limits.MaxBodyBytes {
+		writePage(w, http.StatusRequestEntityTooLarge, RenderFormMessage("Submission rejected", "The submission is larger than this form accepts.", page.Form.Attribution))
+		return
+	}
+	fields := SubmissionFields(decodeBody(raw, r.Header.Get("Content-Type")), handler.clock())
+	if missing := MissingRequiredFields(page.Form, fields); len(missing) > 0 {
+		writePage(w, http.StatusBadRequest, RenderFormMessage("Submission rejected",
+			"these fields are required: "+strings.Join(missing, ", "), page.Form.Attribution))
+		return
+	}
+	output, err := json.Marshal(workflow.NodeOutput{{workflow.Item{JSON: fields}}})
+	if err != nil {
+		writePage(w, http.StatusBadRequest, RenderFormMessage("Submission rejected", "The submission could not be read.", page.Form.Attribution))
+		return
+	}
+	if _, _, err := handler.waits.ResumeCall(ctx, "", token, output, false); err != nil {
+		switch {
+		case errors.Is(err, repository.ErrWaitConsumed), errors.Is(err, engine.ErrWaitConsumed):
+			http.Redirect(w, r, engine.FormWaitingPath(token), http.StatusSeeOther)
+		case errors.Is(err, repository.ErrWaitExpired), errors.Is(err, engine.ErrWaitExpired):
+			writeFormGone(w, http.StatusGone)
+		case errors.Is(err, repository.ErrWaitNotFound), errors.Is(err, engine.ErrWaitNotFound):
+			writeFormGone(w, http.StatusNotFound)
+		default:
+			handler.logger.Error("a hosted form submission could not resume its run", "execution", wait.ExecutionID, "node", wait.NodeID, "error", err)
+			writePage(w, http.StatusInternalServerError, RenderFormMessage("Submission failed", "Your answers could not be recorded. Please try again.", page.Form.Attribution))
+		}
+		return
+	}
+	handler.follow(w, r, wait.TenantID, wait.ExecutionID, token, handler.limits.ResponseTimeout, page.Form.Attribution)
+}
+
+// follow answers a browser whose submission resumed a run, once the run stops
+// again or the bound runs out.
+func (handler *FormWaiting) follow(w http.ResponseWriter, r *http.Request, tenant, executionID, token string, bound time.Duration, attribution bool) {
+	step := awaitFormStep(r.Context(), handler.waits, repository.TenantScope{ID: tenant}, executionID, bound)
+	answerFormStep(w, r, step, token, "Form submitted", "Your response has been recorded.", attribution)
+}
+
+// formStepKind is where a run stood when the boundary stopped watching it.
+type formStepKind int
+
+const (
+	// formStepPage: the run waits on a hosted form page (or an ending).
+	formStepPage formStepKind = iota
+	// formStepElsewhere: the run waits, but not on a form — a timer, an
+	// approval, a webhook — so there is no next page to show.
+	formStepElsewhere
+	// formStepFinished: the run ended.
+	formStepFinished
+	// formStepWorking: the bound ran out with the run still going, or the
+	// browser went away.
+	formStepWorking
+)
+
+type formStep struct {
+	kind   formStepKind
+	token  string
+	status execution.Status
+}
+
+// awaitFormStep watches one execution until it stops at a form page, stops
+// elsewhere, ends, or the bound runs out.
+//
+// The status read is the cheap one (no node runs, no payloads), and the wait
+// row is read only once the status says the run is waiting, which is set in
+// the same transaction that writes the row. A run that was just resumed reads
+// queued in that same transaction, so the spent wait it was holding is never
+// mistaken for the next one.
+func awaitFormStep(ctx context.Context, follower FormFollower, tenant repository.TenantScope, executionID string, bound time.Duration) formStep {
+	deadline := time.Now().Add(bound)
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		status, _, err := follower.ExecutionState(ctx, tenant, executionID)
+		if err == nil {
+			switch status {
+			case execution.StatusWaiting:
+				wait, err := follower.ActiveWait(ctx, tenant, executionID)
+				if err == nil && strings.TrimSpace(wait.ResumeToken) != "" {
+					if _, ok := engine.FormPageOf(wait); ok {
+						return formStep{kind: formStepPage, token: wait.ResumeToken}
+					}
+					return formStep{kind: formStepElsewhere, status: status}
+				}
+			case execution.StatusSucceeded, execution.StatusFailed, execution.StatusCancelled:
+				return formStep{kind: formStepFinished, status: status}
+			}
+		}
+		if !time.Now().Before(deadline) {
+			return formStep{kind: formStepWorking}
+		}
+		select {
+		case <-ctx.Done():
+			return formStep{kind: formStepWorking}
+		case <-ticker.C:
+		}
+	}
+}
+
+// answerFormStep writes the answer for where the run stood. A next page is a
+// 303 to its own address, so a reload never re-posts the page just submitted.
+// follow is the spent token the browser can reload from while the run is still
+// working; empty (a trigger's first submission has no token yet) answers with
+// the acknowledgement instead.
+func answerFormStep(w http.ResponseWriter, r *http.Request, step formStep, follow, title, message string, attribution bool) {
+	switch step.kind {
+	case formStepPage:
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, engine.FormWaitingPath(step.token), http.StatusSeeOther)
+	case formStepFinished:
+		if step.status != execution.StatusSucceeded {
+			writePage(w, http.StatusInternalServerError, RenderFormMessage("Problem submitting response",
+				"Your answers were received, but the workflow behind this form did not finish.", attribution))
+			return
+		}
+		writePage(w, http.StatusOK, RenderFormMessage(title, message, attribution))
+	case formStepWorking:
+		if follow != "" {
+			writePage(w, http.StatusAccepted, RenderFormWorking(engine.FormWaitingPath(follow)))
+			return
+		}
+		writePage(w, http.StatusOK, RenderFormMessage(title, message, attribution))
+	default:
+		writePage(w, http.StatusOK, RenderFormMessage(title, message, attribution))
+	}
+}
+
+// writeEnding answers with a form's ending: a redirect to the author's address
+// when it is one a page may send a person to, the ending page otherwise.
+func writeEnding(w http.ResponseWriter, ending FormEnding) {
+	if ending.RespondWith == FormEndingRedirect {
+		if target := ending.RedirectTarget(); target != "" {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Location", target)
+			w.WriteHeader(http.StatusSeeOther)
+			return
+		}
+	}
+	writePage(w, http.StatusOK, RenderFormEnding(ending))
+}
+
+// writeFormGone answers a page that cannot be shown. Unknown, not-a-form and
+// spent-beyond-following all read the same, so a link reveals nothing about
+// the execution it once belonged to.
+func writeFormGone(w http.ResponseWriter, status int) {
+	message := "This form is not available. The link may be wrong, or the form was already answered."
+	if status == http.StatusGone {
+		message = "This form has expired and can no longer be submitted."
+	}
+	writePage(w, status, RenderFormMessage("Form unavailable", message, false))
+}

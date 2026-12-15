@@ -217,3 +217,76 @@ export async function exerciseFormTrigger(baseURL: string, label: string): Promi
 	expect(Object.keys(item).sort()).toEqual(['Name', 'formMode', 'submittedAt']);
 	expect(outputItem(submitted, 'out')).toMatchObject({ Name: 'Ada', v: 'form-ok' });
 }
+
+// One step of a browser walking a hosted form: the answer to a request made
+// without following redirects, so the page a submission sends the browser on
+// to can be read from its Location.
+async function formStep(
+	baseURL: string,
+	url: string,
+	form?: Record<string, string>
+): Promise<{ status: number; location: string; text: string }> {
+	const response = await fetch(`${baseURL}${url}`, {
+		method: form ? 'POST' : 'GET',
+		redirect: 'manual',
+		headers: form ? { 'content-type': 'application/x-www-form-urlencoded' } : {},
+		body: form ? new URLSearchParams(form).toString() : undefined
+	});
+	return { status: response.status, location: response.headers.get('location') ?? '', text: await response.text() };
+}
+
+// A multi-page form (kilasflow.form): the trigger's page, a further page and
+// the ending, walked over HTTP in one execution. Each submission is answered
+// with a redirect to the next page of the same run, at an unguessable
+// /form-waiting/ address, and the ending is shown once before the run
+// finishes with every page's answers.
+export async function exerciseMultiPageForm(baseURL: string, label: string): Promise<void> {
+	const form = await createWorkflow(
+		baseURL,
+		`${label} Multi-page form`,
+		[
+			docNode('start', 'Start', 'kilasflow.formTrigger', {
+				path: 'steps',
+				formTitle: `${label} step one`,
+				formFields: { values: [{ fieldLabel: 'Name', requiredField: true }] }
+			}),
+			docNode('page', 'Page', 'kilasflow.form', {
+				operation: 'page',
+				formFields: { values: [{ fieldLabel: 'Colour', fieldType: 'dropdown', fieldOptions: { values: ['Red', 'Blue'] } }] },
+				options: { formTitle: `${label} step two` }
+			}),
+			docNode('end', 'End', 'kilasflow.form', {
+				operation: 'completion',
+				completionTitle: `${label} done`,
+				completionMessage: 'Thanks.'
+			})
+		],
+		[main('c1', 'start', 'page'), main('c2', 'page', 'end')]
+	);
+	const routes = await liveApi<Array<{ url: string }>>(baseURL, 'GET', `/workflows/${form.id}/webhooks`);
+	await liveApi(baseURL, 'POST', `/workflows/${form.id}/activate`, {});
+	const before = (await liveApi<ExecutionPage>(baseURL, 'GET', `/executions?workflowId=${form.id}&limit=100`)).items.map((item) => item.id);
+
+	const first = await formStep(baseURL, routes[0].url, { Name: 'Ada' });
+	expect(first.status).toBe(303);
+	expect(first.location).toMatch(/^\/form-waiting\/[A-Za-z0-9_-]{20,}$/);
+
+	const second = await formStep(baseURL, first.location);
+	expect(second.status).toBe(200);
+	expect(second.text).toContain(`${label} step two`);
+	expect(second.text).toContain('<option value="Blue">Blue</option>');
+
+	const submitted = await formStep(baseURL, first.location, { Colour: 'Blue' });
+	expect(submitted.status).toBe(303);
+	expect(submitted.location).toMatch(/^\/form-waiting\//);
+	expect(submitted.location).not.toBe(first.location);
+
+	const ending = await formStep(baseURL, submitted.location);
+	expect(ending.status).toBe(200);
+	expect(ending.text).toContain(`${label} done`);
+
+	const finished = await waitForTriggerExecution(baseURL, form.id, 'webhook', before);
+	expect(finished.status).toBe('succeeded');
+	expect(outputItem(finished, 'page')).toMatchObject({ Colour: 'Blue' });
+	expect(outputItem(finished, 'end')).toMatchObject({ Colour: 'Blue' });
+}

@@ -24,6 +24,9 @@ func RegisterAll(registry *node.Registry) error {
 		httpRequestNode(),
 		webhookTrigger(),
 		formTrigger(),
+		// The pages after a form trigger's own: n8n's Next Form Page and Form
+		// Ending.
+		formNode(),
 		errorTriggerNode(),
 		stopAndErrorNode(),
 		respondToWebhookNode(),

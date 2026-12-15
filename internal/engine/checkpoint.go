@@ -85,6 +85,11 @@ type Checkpoint struct {
 	// wait as a pending invocation of their own and kept nothing of the items
 	// before it; they still resume that way.
 	Partial *PartialOutput `json:"partial,omitempty"`
+	// Page is the hosted form page the suspension serves (SuspendError.Page),
+	// kept here because the checkpoint is the wait's one durable body. Not a
+	// resume input — the resumed run never reads it — so it needs no version
+	// bump: a binary that predates it ignores the field and resumes the same.
+	Page json.RawMessage `json:"page,omitempty"`
 }
 
 // PartialOutput is a per-item run caught at the item that suspended.
