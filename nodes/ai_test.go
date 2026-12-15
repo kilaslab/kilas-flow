@@ -2693,6 +2693,82 @@ func TestStreamedTokensReachTheFeedCoalesced(t *testing.T) {
 	}
 }
 
+// TestTheChainStreamsItsTokensCoalescedToo: the Basic LLM Chain published
+// one event per token, so an answer of a few hundred words filled the run's
+// bounded event history, and a streaming API endpoint's queue, with tokens.
+// It batches them as the Agent does, and the text still arrives whole.
+func TestTheChainStreamsItsTokensCoalescedToo(t *testing.T) {
+	t.Parallel()
+
+	tokens := make([]string, 0, 40)
+	for index := range 40 {
+		tokens = append(tokens, fmt.Sprintf("word%d ", index))
+	}
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, token := range tokens {
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", `{"choices":[{"delta":{"content":`+strconv.Quote(token)+`}}]}`)
+		}
+		_, _ = w.Write([]byte("data: " + `{"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":40,"total_tokens":43}}` + "\n\n"))
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	}))
+	defer provider.Close()
+
+	input := chainModelInput(provider.URL, workflow.Item{JSON: map[string]any{"chatInput": "hi"}})
+	input["model"][0].JSON["$ai"].(map[string]any)["stream"] = true
+
+	executor := nodes.NewChainExecutor(localPolicy(), 0)
+	definition, _ := aiRegistry(t).Lookup(nodes.ChainNodeType, workflow.V(1))
+	ir := workflow.IRNode{
+		ID: "chain", Name: "Basic LLM Chain", Type: nodes.ChainNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"promptType": "auto"}, Definition: definition,
+	}
+	var names []string
+	var deltas []string
+	output, err := executor.Execute(context.Background(), ir, input, engine.Request{
+		Credentials: bearerResolver(),
+		Events: func(event engine.NodeEvent) {
+			names = append(names, event.Name)
+			if event.Name != string(ai.EventModelDelta) {
+				return
+			}
+			if event.NodeID != "chain" {
+				t.Errorf("delta from node %q, want the chain's own ID", event.NodeID)
+			}
+			var decoded ai.Event
+			if json.Unmarshal(event.Detail, &decoded) == nil {
+				deltas = append(deltas, decoded.Delta)
+			}
+		},
+	})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if assembled := strings.Join(deltas, ""); assembled != strings.Join(tokens, "") {
+		t.Fatalf("streamed = %q, want every token delivered", assembled)
+	}
+	if len(deltas) >= len(tokens) {
+		t.Fatalf("published %d delta events for %d tokens, want them coalesced", len(deltas), len(tokens))
+	}
+	// The tail is flushed before the model's completion is reported, so a
+	// consumer never sees the call finish ahead of its last words.
+	lastDelta, completed := -1, -1
+	for index, name := range names {
+		switch name {
+		case string(ai.EventModelDelta):
+			lastDelta = index
+		case string(ai.EventModelCompleted):
+			completed = index
+		}
+	}
+	if completed < 0 || lastDelta > completed {
+		t.Fatalf("events = %v, want every delta before the model completed", names)
+	}
+	if output[0][0].JSON["text"] != strings.Join(tokens, "") {
+		t.Fatalf("output = %#v, want the assembled answer", output[0][0].JSON)
+	}
+}
+
 // TestAStreamCutOffFailsTheNodeRatherThanAnsweringWithItsFirstHalf: a
 // provider whose stream stops before its finish_reason and [DONE] has not
 // answered. The AI Agent and the Basic LLM Chain both stream through the
