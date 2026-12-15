@@ -37,9 +37,9 @@ function failures(rows: Measured[]): string {
 }
 
 describe('token contrast (FEAT-p75n7j criterion 2)', () => {
-	it('keeps the rebuilt pair list at 44 pairs per theme (add pairs, never drop them)', () => {
-		expect(TOKEN_PAIRS).toHaveLength(44);
-		expect(TOKEN_PAIRS.filter((p) => p.kind === 'text')).toHaveLength(25);
+	it('keeps the rebuilt pair list at 49 pairs per theme (add pairs, never drop them)', () => {
+		expect(TOKEN_PAIRS).toHaveLength(49);
+		expect(TOKEN_PAIRS.filter((p) => p.kind === 'text')).toHaveLength(27);
 	});
 
 	it.each(THEMES)('every token pair clears its minimum in %s', (theme) => {

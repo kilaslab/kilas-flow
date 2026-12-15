@@ -84,6 +84,7 @@ const sidebar = [
 			{ label: 'Choose a path', slug: 'guides/build-nodes-for-your-api' },
 			{ label: 'Author a node pack', slug: 'guides/node-authoring' },
 			{ label: 'Generate a pack from OpenAPI', slug: 'guides/openapi-pack' },
+			{ label: 'Build a WASM module pack', slug: 'guides/wasm-module-pack' },
 			{ label: 'App events as triggers', slug: 'guides/app-events' },
 			{ label: 'Tenant-scoped nodes', slug: 'guides/tenant-scoped-nodes' },
 			{ label: 'Test runs and the dry-run contract', slug: 'guides/test-runs' },
@@ -121,6 +122,7 @@ const sidebar = [
 			{ label: 'Key rotation', slug: 'operate/key-rotation' },
 			{ label: 'Tenant deletion', slug: 'operate/tenant-deletion' },
 			{ label: 'Runtime benchmark vs n8n', slug: 'operate/benchmark' },
+			{ label: 'Queue limits (load test)', slug: 'operate/limits' },
 		],
 	},
 	// Starlight 0.39 removed the `{ label, autogenerate }` shorthand; a group now

@@ -21,6 +21,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -42,7 +43,18 @@ const (
 // its answer between the two checks cannot slip a forbidden address through.
 // It is the same discipline safehttp's dialer applies to an HTTP request and
 // internal/sqlnode applies to a database host.
+//
+// The host allowlist comes first, as it does for every HTTP request and for a
+// Redis or SQL host: a mail credential's host is tenant-editable, so without
+// it outbound.allowed_hosts would bound HTTP and not SMTP. The URL built for
+// the check is only a carrier for the host; its scheme is never dialled.
 func guardedDial(ctx context.Context, network, host, port string, policy safehttp.Policy) (net.Conn, error) {
+	if len(policy.AllowedHosts) > 0 {
+		probe := &url.URL{Scheme: "https", Host: net.JoinHostPort(host, port)}
+		if err := policy.CheckURL(probe); err != nil {
+			return nil, fmt.Errorf("mail host %q is not allowed: %w", host, err)
+		}
+	}
 	resolveCtx, cancel := context.WithTimeout(ctx, dialTimeout)
 	addresses, err := net.DefaultResolver.LookupIPAddr(resolveCtx, host)
 	cancel()

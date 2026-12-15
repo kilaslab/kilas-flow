@@ -637,3 +637,112 @@ func TestABracketKeyMayBeSingleQuoted(t *testing.T) {
 		}
 	}
 }
+
+// A count is tenant data, so repeat, padStart/padEnd and the JSON indent must
+// not turn one into an allocation the worker cannot survive. Each of these
+// panicked the evaluating worker (strings.Repeat's overflow check, makeslice),
+// and nothing above the evaluator recovers a panic.
+func TestStringBuildersRefuseACountTheyCannotBuild(t *testing.T) {
+	t.Parallel()
+
+	for _, template := range []string{
+		"{{ 'ab'.repeat(4611686018427387904) }}",
+		"{{ 'a'.repeat(100000000000) }}",
+		"{{ 'x'.padStart(4611686018427387904) }}",
+		"{{ 'x'.padEnd(100000000000, 'ab') }}",
+		// Beyond int's range a float used to convert per CPU: on amd64 these
+		// quietly built nothing, on arm64 they were refused.
+		"{{ 'a'.repeat(1e300) }}",
+		"{{ 'x'.padStart(1e300) }}",
+	} {
+		if value, err := expression.Evaluate(template, testContext()); err == nil {
+			t.Errorf("Evaluate(%q) = %d bytes, want a refusal", template, len(fmt.Sprint(value)))
+		}
+	}
+
+	// Within the ceiling nothing changes.
+	for template, want := range map[string]any{
+		"{{ 'ab'.repeat(3) }}":             "ababab",
+		"{{ ''.repeat(1e300) }}":           "",
+		"{{ 'x'.padStart(4, 'ab') }}":      "abax",
+		"{{ 'a'.repeat(1048576).length }}": float64(1 << 20),
+	} {
+		got, err := expression.Evaluate(template, testContext())
+		if err != nil || got != want {
+			t.Errorf("Evaluate(%q) = %#v, %v; want %#v", template, got, err, want)
+		}
+	}
+
+	// JSON.stringify clamps its indent to ten, as JavaScript does, rather than
+	// repeating whatever count it was given.
+	for template, want := range map[string]any{
+		"{{ JSON.stringify({a:1}, null, 4611686018427387904) }}": "{\n          \"a\": 1\n}",
+		"{{ JSON.stringify({a:1}, null, 'abcdefghijklmn') }}":    "{\nabcdefghij\"a\": 1\n}",
+		"{{ JSON.stringify({a:1}, null, 2) }}":                   "{\n  \"a\": 1\n}",
+		"{{ JSON.stringify({a:1}, null, 1e300) }}":               "{\n          \"a\": 1\n}",
+	} {
+		got, err := expression.Evaluate(template, testContext())
+		if err != nil || got != want {
+			t.Errorf("Evaluate(%q) = %#v, %v; want %#v", template, got, err, want)
+		}
+	}
+}
+
+// Deciding whether `(` opens an arrow function used to read to its matching
+// `)`, so every parenthesis in a nested group re-read the rest of the group:
+// 100,000 nested parentheses took most of a minute to parse. The look-ahead now
+// stops at the first token a parameter list cannot hold.
+func TestNestedParenthesesParseInLinearTime(t *testing.T) {
+	t.Parallel()
+
+	for template, want := range map[string]any{
+		"{{ ((x, y) => x + y)(1, 2) }}":            float64(3),
+		"{{ $json.tags.map((t) => t).join() }}":    "alpha,beta",
+		"{{ $json.tags.map((t, i) => t + i)[1] }}": "beta1",
+		"{{ ((((1 + 2)))) * (3) }}":                float64(9),
+		"{{ (() => 1) ? 'fn' : 'none' }}":          "fn",
+		"{{ [($json.count), ($json.count)][0] }}":  float64(3),
+	} {
+		got, err := expression.Evaluate(template, testContext())
+		if err != nil || got != want {
+			t.Errorf("Evaluate(%q) = %#v, %v; want %#v", template, got, err, want)
+		}
+	}
+
+	const depth = 100_000
+	template := "{{ " + strings.Repeat("(", depth) + "1" + strings.Repeat(")", depth) + " }}"
+	start := time.Now()
+	got, err := expression.Evaluate(template, testContext())
+	if err != nil || got != float64(1) {
+		t.Fatalf("Evaluate(%d nested parentheses) = %#v, %v; want 1", depth, got, err)
+	}
+	// Linear is well under a second; the quadratic look-ahead took ~45s.
+	if elapsed := time.Since(start); elapsed > 15*time.Second {
+		t.Fatalf("%d nested parentheses took %s to evaluate", depth, elapsed)
+	}
+}
+
+// Each `${ … }` is lexed again when it is parsed, so nesting templates was
+// quadratic in the parameter's length. Nesting is bounded instead, far past
+// what a workflow writes.
+func TestTemplateLiteralsNestToABoundedDepth(t *testing.T) {
+	t.Parallel()
+
+	nested := func(depth int) string {
+		return "{{ " + strings.Repeat("`<${", depth) + "1" + strings.Repeat("}>`", depth) + " }}"
+	}
+	got, err := expression.Evaluate(nested(32), testContext())
+	if want := strings.Repeat("<", 32) + "1" + strings.Repeat(">", 32); err != nil || got != want {
+		t.Fatalf("32 nested templates = %#v, %v; want %q", got, err, want)
+	}
+	if _, err := expression.Evaluate(nested(33), testContext()); err == nil || !strings.Contains(err.Error(), "nests template literals more than 32 deep") {
+		t.Fatalf("33 nested templates: err = %v, want the nesting refused", err)
+	}
+	start := time.Now()
+	if _, err := expression.Evaluate(nested(16_000), testContext()); err == nil {
+		t.Fatal("16,000 nested templates evaluated, want the nesting refused")
+	}
+	if elapsed := time.Since(start); elapsed > 15*time.Second {
+		t.Fatalf("refusing 16,000 nested templates took %s", elapsed)
+	}
+}

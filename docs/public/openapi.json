@@ -1663,40 +1663,18 @@
             "readOnly": true,
             "type": "string"
           },
-          "default": {
-            "description": "Value an inserted row takes when it gives none; it must fit the column type. Not for reference columns"
-          },
           "name": {
             "description": "Column name",
             "minLength": 1,
             "type": "string"
           },
-          "options": {
-            "description": "Allowed values of an options column, 1 to 100, each at most 255 bytes. Only for options columns",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 100,
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "references": {
-            "description": "Id of the data table in the same workspace a reference column points into; the column holds that table's row ids. Only for reference columns",
-            "type": "string"
-          },
-          "required": {
-            "description": "Every row must hold a value. Adding a required column to a table that has rows needs a default",
-            "type": "boolean"
-          },
           "type": {
-            "description": "Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json or reference",
+            "description": "Column type: string, number, boolean or date",
             "minLength": 1,
             "type": "string"
           },
           "unique": {
-            "description": "Refuse a second row with the same non-empty value. Not for boolean or json columns",
+            "description": "Refuse a second row with the same non-empty value. Not for boolean columns",
             "type": "boolean"
           }
         },
@@ -1718,29 +1696,8 @@
             "readOnly": true,
             "type": "string"
           },
-          "default": {
-            "description": "Value an inserted row takes when it gives none"
-          },
           "name": {
             "type": "string"
-          },
-          "options": {
-            "description": "Allowed values of an options column, in display order",
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "references": {
-            "description": "Id of the data table a reference column points into",
-            "type": "string"
-          },
-          "required": {
-            "description": "Every row must hold a value: an insert needs one (or the default) and no write may set it to null",
-            "type": "boolean"
           },
           "type": {
             "type": "string"
@@ -1756,103 +1713,25 @@
         ],
         "type": "object"
       },
-      "DatastoreImportJobResource": {
+      "DatastoreEndpointWorkflowOutputBody": {
         "additionalProperties": false,
         "properties": {
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "https://example.com/api/schemas/DatastoreImportJobResource.json"
+              "https://example.com/api/schemas/DatastoreEndpointWorkflowOutputBody.json"
             ],
             "format": "uri",
             "readOnly": true,
             "type": "string"
           },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "datastoreId": {
-            "type": "string"
-          },
-          "error": {
-            "description": "Why a failed job wrote nothing",
-            "type": "string"
-          },
-          "failed": {
-            "description": "The rows that kept the file out, each with its line, column and reason; empty while pending and on success",
-            "items": {
-              "$ref": "#/components/schemas/CSVImportIssue"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "finishedAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "format": {
-            "enum": [
-              "csv",
-              "json",
-              "ndjson"
-            ],
-            "type": "string"
-          },
-          "id": {
-            "description": "The job's identifier, for get-datastore-import",
-            "type": "string"
-          },
-          "inserted": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "records": {
-            "description": "Rows the file holds, refused ones included and blank lines not",
-            "format": "int64",
-            "type": "integer"
-          },
-          "skipped": {
-            "description": "Blank lines passed over",
-            "format": "int64",
-            "type": "integer"
-          },
-          "startedAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "state": {
-            "description": "queued and running are pending; a succeeded job wrote every row, a failed one wrote none",
-            "enum": [
-              "queued",
-              "running",
-              "succeeded",
-              "failed"
-            ],
-            "type": "string"
-          },
-          "updated": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "upsertOn": {
-            "description": "The unique column each row upserts on, when the import named one",
-            "type": "string"
+          "document": {
+            "$ref": "#/components/schemas/WorkflowDocumentInput",
+            "description": "A workflow draft that serves the table as a REST resource. Nothing is saved: create it with POST /workflows, then activate it"
           }
         },
         "required": [
-          "id",
-          "datastoreId",
-          "state",
-          "format",
-          "records",
-          "inserted",
-          "updated",
-          "skipped",
-          "failed",
-          "createdAt"
+          "document"
         ],
         "type": "object"
       },
@@ -2549,11 +2428,110 @@
         ],
         "type": "object"
       },
+      "EndpointRequestListResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/EndpointRequestListResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EndpointRequestResource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next": {
+            "description": "Pass as before for the next, older page; null on the last page",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "type": "object"
+      },
+      "EndpointRequestResource": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When the request arrived",
+            "format": "date-time",
+            "type": "string"
+          },
+          "durationMs": {
+            "description": "Time to answer, in milliseconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "executionId": {
+            "description": "The run the request started, empty when it was answered before one was queued",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "keyPrefix": {
+            "description": "Public prefix of the endpoint key the caller used, empty when none was checked",
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "pattern": {
+            "description": "The route it matched, not the path the caller sent",
+            "type": "string"
+          },
+          "status": {
+            "description": "The status the caller got; 499 means the caller went away before the answer",
+            "format": "int64",
+            "type": "integer"
+          },
+          "workflowId": {
+            "type": "string"
+          },
+          "workflowVersionId": {
+            "description": "The published version that served the request",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "method",
+          "pattern",
+          "status",
+          "durationMs",
+          "keyPrefix",
+          "executionId",
+          "workflowId",
+          "workflowVersionId",
+          "nodeId"
+        ],
+        "type": "object"
+      },
       "EndpointResource": {
         "additionalProperties": false,
         "properties": {
           "authentication": {
-            "description": "How callers authenticate: none, basicAuth, headerAuth, jwtAuth or apiKey",
+            "description": "How callers authenticate: none, basicAuth, headerAuth, jwtAuth, hmacAuth or apiKey",
             "type": "string"
           },
           "method": {
@@ -2603,6 +2581,117 @@
           "workflowId",
           "nodeId",
           "url"
+        ],
+        "type": "object"
+      },
+      "EndpointStatsListResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/EndpointStatsListResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "description": "One row for each route called in the window, ordered by pattern then method",
+            "items": {
+              "$ref": "#/components/schemas/EndpointStatsResource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "sampled": {
+            "description": "True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are always exact",
+            "type": "boolean"
+          },
+          "since": {
+            "description": "Start of the window",
+            "format": "date-time",
+            "type": "string"
+          },
+          "window": {
+            "enum": [
+              "1h",
+              "24h",
+              "7d"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "window",
+          "since",
+          "sampled",
+          "items"
+        ],
+        "type": "object"
+      },
+      "EndpointStatsResource": {
+        "additionalProperties": false,
+        "properties": {
+          "clientErrors": {
+            "description": "Requests answered with a 4xx status",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastAt": {
+            "description": "When the route last answered",
+            "format": "date-time",
+            "type": "string"
+          },
+          "method": {
+            "description": "The request method, as the caller sent it (HEAD is its own row)",
+            "type": "string"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "p50Ms": {
+            "description": "Median time to answer, in milliseconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "p95Ms": {
+            "description": "95th percentile time to answer, in milliseconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pattern": {
+            "description": "The route's path pattern with the version, as in /v1/users/:id",
+            "type": "string"
+          },
+          "requests": {
+            "description": "Requests answered in the window, refused ones included",
+            "format": "int64",
+            "type": "integer"
+          },
+          "serverErrors": {
+            "description": "Requests answered with a 5xx status",
+            "format": "int64",
+            "type": "integer"
+          },
+          "workflowId": {
+            "description": "The workflow that answered the route's latest request",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "pattern",
+          "workflowId",
+          "nodeId",
+          "requests",
+          "clientErrors",
+          "serverErrors",
+          "p50Ms",
+          "p95Ms",
+          "lastAt"
         ],
         "type": "object"
       },
@@ -3803,7 +3892,7 @@
             "type": "number"
           },
           "column": {
-            "description": "The number or integer column to add to",
+            "description": "The number column to add to",
             "minLength": 1,
             "type": "string"
           },
@@ -6117,6 +6206,15 @@
             "format": "int64",
             "type": "integer"
           },
+          "operations": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "password": {
             "type": "boolean"
           },
@@ -7124,6 +7222,16 @@
             "description": "The actor's email address, API key name, or the display name a host gave its embed session's user, where one is known",
             "type": "string"
           },
+          "actorMeta": {
+            "description": "What the caller reported using to make the write, from the X-KilasFlow-Skills-Used header",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -7893,6 +8001,17 @@
       "post": {
         "description": "Stores an encrypted credential payload.",
         "operationId": "create-credential",
+        "parameters": [
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -7962,6 +8081,15 @@
             "schema": {
               "description": "Delete the credential even though workflows attach it. Without it, deleting a credential in use is refused with 409 and the workflows named.",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail",
+              "type": "string"
             }
           }
         ],
@@ -8040,6 +8168,15 @@
             "schema": {
               "description": "Credential identifier",
               "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail",
               "type": "string"
             }
           }
@@ -8158,6 +8295,15 @@
             "name": "id",
             "required": true,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail",
               "type": "string"
             }
           }
@@ -8715,6 +8861,99 @@
         ]
       }
     },
+    "/api/v1/datastores/{id}/endpoint-workflow": {
+      "get": {
+        "description": "Returns a workflow draft that serves the data table as a REST resource: list (keyset pages), get, create, update and delete, each an API Endpoint with a request schema built from the table's columns. Nothing is saved; create the draft with POST /workflows and activate it.",
+        "operationId": "get-datastore-endpoint-workflow",
+        "parameters": [
+          {
+            "description": "Datastore identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Datastore identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Path segment the API is served under, such as products: 1 to 40 lower-case letters, digits or hyphens, starting with a letter. Empty derives it from the table's name",
+            "explode": false,
+            "in": "query",
+            "name": "resource",
+            "schema": {
+              "description": "Path segment the API is served under, such as products: 1 to 40 lower-case letters, digits or hyphens, starting with a letter. Empty derives it from the table's name",
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Endpoint version, v1 when empty",
+            "explode": false,
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "description": "Endpoint version, v1 when empty",
+              "maxLength": 16,
+              "type": "string"
+            }
+          },
+          {
+            "description": "apiKey (the default) answers callers holding one of the workspace's endpoint keys; none answers anyone. Other modes need a credential and are chosen in the editor",
+            "explode": false,
+            "in": "query",
+            "name": "authentication",
+            "schema": {
+              "description": "apiKey (the default) answers callers holding one of the workspace's endpoint keys; none answers anyone. Other modes need a credential and are chosen in the editor",
+              "enum": [
+                "apiKey",
+                "none",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated subset of list, get, create, update and delete. Empty means all five",
+            "explode": false,
+            "in": "query",
+            "name": "operations",
+            "schema": {
+              "description": "Comma-separated subset of list, get, create, update and delete. Empty means all five",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatastoreEndpointWorkflowOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Draft a REST API for a datastore",
+        "tags": [
+          "Datastores"
+        ]
+      }
+    },
     "/api/v1/datastores/{id}/rows": {
       "delete": {
         "description": "Removes every row matching the filter. An empty filter is refused and removes nothing. One statement, atomic per row on both drivers: the last writer wins and no row lock is taken. Pass ifUpdatedAt — a row's updatedAt exactly as a previous read returned it — to make the delete conditional: the filter must then match exactly one row and the delete lands only if the row is unchanged. A stale stamp answers 409 with the row's current updatedAt in errors[0].value, so the caller retries against the new stamp without a second read.",
@@ -9238,7 +9477,7 @@
     },
     "/api/v1/datastores/{id}/rows/import": {
       "post": {
-        "description": "Validates every record before writing any row, then writes them in one transaction: a file with a failed row imports nothing and reports each failure with its line number. The body is CSV (text/csv, a header row naming user columns), a JSON array of row objects (application/json) or one row object per line (application/x-ndjson). With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does: keep an old system's own id in a unique column to import it and re-run the import safely. With async=true the shape is checked in the request, which answers 202 with an import job, and the rows are validated and written in the background; get-datastore-import reads the job's state, counts and per-row report. A synchronous body may be 5 MiB, an asynchronous one 16 MiB.",
+        "description": "Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number. With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does.",
         "operationId": "import-datastore-rows",
         "parameters": [
           {
@@ -9261,34 +9500,10 @@
               "description": "A unique column the file carries: each row updates the row holding the same value there, or is inserted when none does. Every row needs a value in it, and the file may name each value once",
               "type": "string"
             }
-          },
-          {
-            "description": "Validate the file's shape, answer 202 with an import job, and import in the background; poll get-datastore-import for its state and per-row report. Required for a body over 5 MiB",
-            "explode": false,
-            "in": "query",
-            "name": "async",
-            "schema": {
-              "description": "Validate the file's shape, answer 202 with an import job, and import in the background; poll get-datastore-import for its state and per-row report. Required for a body over 5 MiB",
-              "type": "boolean"
-            }
           }
         ],
         "requestBody": {
           "content": {
-            "application/json": {
-              "schema": {
-                "contentMediaType": "application/octet-stream",
-                "format": "binary",
-                "type": "string"
-              }
-            },
-            "application/x-ndjson": {
-              "schema": {
-                "contentMediaType": "application/octet-stream",
-                "format": "binary",
-                "type": "string"
-              }
-            },
             "text/csv": {
               "schema": {
                 "contentMediaType": "application/octet-stream",
@@ -9308,72 +9523,6 @@
                 }
               }
             },
-            "description": "The import ran in the request: its per-row report."
-          },
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DatastoreImportJobResource"
-                }
-              }
-            },
-            "description": "async=true: the import job, queued. Poll get-datastore-import for its outcome."
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Import rows from CSV, JSON or NDJSON",
-        "tags": [
-          "Datastore rows"
-        ]
-      }
-    },
-    "/api/v1/datastores/{id}/rows/import/{jobId}": {
-      "get": {
-        "description": "Reads an asynchronous import's job: its state (queued, running, succeeded or failed), its counts, and the per-row report a synchronous import would have answered with. A job that succeeded wrote all its rows; any other job wrote none. A job whose server stopped before it finished reads failed, with a reason saying so. Finished jobs are kept for 7 days.",
-        "operationId": "get-datastore-import",
-        "parameters": [
-          {
-            "description": "Datastore identifier",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "description": "Datastore identifier",
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "description": "Import job identifier, from import-datastore-rows with async=true",
-            "in": "path",
-            "name": "jobId",
-            "required": true,
-            "schema": {
-              "description": "Import job identifier, from import-datastore-rows with async=true",
-              "minLength": 1,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DatastoreImportJobResource"
-                }
-              }
-            },
             "description": "OK"
           },
           "default": {
@@ -9387,7 +9536,7 @@
             "description": "Error"
           }
         },
-        "summary": "Get an import job",
+        "summary": "Import rows from CSV",
         "tags": [
           "Datastore rows"
         ]
@@ -9777,6 +9926,186 @@
         ]
       }
     },
+    "/api/v1/endpoints/openapi.json": {
+      "get": {
+        "description": "Returns an OpenAPI 3.1 document describing every endpoint an active workflow answers: paths, path and query parameters, the request schemas each endpoint enforces, how callers authenticate, and the answers given before a run (400, 401, 403, 429). Each operation carries x-kilasflow-workflow naming the workflow and node that serve it. A workspace whose operator turned on the endpoints.publicDocs setting also publishes the document, without that extension, at /endpoints/<handle>/openapi.json and a reference page at /endpoints/<handle>/docs.",
+        "operationId": "get-endpoints-openapi",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get the workspace's API as an OpenAPI document",
+        "tags": [
+          "Endpoints"
+        ]
+      }
+    },
+    "/api/v1/endpoints/requests": {
+      "get": {
+        "description": "Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days.",
+        "operationId": "list-endpoint-requests",
+        "parameters": [
+          {
+            "description": "Only this request method",
+            "explode": false,
+            "in": "query",
+            "name": "method",
+            "schema": {
+              "description": "Only this request method",
+              "maxLength": 16,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this route, as its pattern: /v1/users/:id",
+            "explode": false,
+            "in": "query",
+            "name": "pattern",
+            "schema": {
+              "description": "Only this route, as its pattern: /v1/users/:id",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only requests answered below 400, with a 4xx, or with a 5xx",
+            "explode": false,
+            "in": "query",
+            "name": "outcome",
+            "schema": {
+              "description": "Only requests answered below 400, with a 4xx, or with a 5xx",
+              "enum": [
+                "success",
+                "clientError",
+                "serverError"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only requests older than this id",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "Only requests older than this id",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Requests to return",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Requests to return",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointRequestListResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List requests API endpoints answered",
+        "tags": [
+          "Endpoints"
+        ]
+      }
+    },
+    "/api/v1/endpoints/stats": {
+      "get": {
+        "description": "Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted.",
+        "operationId": "get-endpoint-stats",
+        "parameters": [
+          {
+            "description": "How far back to count",
+            "explode": false,
+            "in": "query",
+            "name": "window",
+            "schema": {
+              "default": "24h",
+              "description": "How far back to count",
+              "enum": [
+                "1h",
+                "24h",
+                "7d"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointStatsListResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get each API endpoint's request stats",
+        "tags": [
+          "Endpoints"
+        ]
+      }
+    },
     "/api/v1/events": {
       "post": {
         "description": "Publishes one event and queues an execution for every active workflow whose event trigger lists the event's type, running each workflow's active revision. This is the recommended host → workflow path: one request reaches every listening workflow, where a webhook route is per workflow and POST /workflows/{id}/run runs the latest revision and ignores activation. The response names what ran. An event nobody listens for is accepted and matches nothing. Send Idempotency-Key to make a retry safe; without one, an eventId in the body is the idempotency key, and deduplicates per workflow either way. 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.",
@@ -10032,6 +10361,69 @@
           }
         },
         "summary": "Get a workflow execution",
+        "tags": [
+          "Executions"
+        ]
+      }
+    },
+    "/api/v1/executions/{id}/binary/{binaryId}": {
+      "get": {
+        "description": "Streams the contents of one binary reference found on an item of the execution's node runs, held to the same tenant and workflow ownership as reading the execution. Raster images, PDF, plain text, CSV and JSON answer inline with their own type; every other type answers as application/octet-stream with an attachment disposition, and download=true asks for the attachment whatever the type. A reference the execution's items do not carry answers 404, and so does one whose contents the server no longer holds (or never held for this run: pinned data, a sub-workflow's file).",
+        "operationId": "get-execution-binary",
+        "parameters": [
+          {
+            "description": "Execution identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Execution identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of a binary reference on one of the execution's items",
+            "in": "path",
+            "name": "binaryId",
+            "required": true,
+            "schema": {
+              "description": "The id of a binary reference on one of the execution's items",
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Answer as an attachment to save, whatever the file's type",
+            "explode": false,
+            "in": "query",
+            "name": "download",
+            "schema": {
+              "description": "Answer as an attachment to save, whatever the file's type",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "The file's bytes"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read a file an execution stored",
         "tags": [
           "Executions"
         ]
@@ -11986,7 +12378,7 @@
         ]
       },
       "patch": {
-        "description": "Changes a tenant's settings. The body's settings object is merged into the stored one section by section, as a JSON merge patch (RFC 7396): a section set to null is removed, so the tenant falls back to the deployment configuration for it; an object is merged field by field, and a field set to null is removed. A section or field this server does not accept is refused with tenant_settings_unknown_key, a value its section rejects with tenant_settings_invalid, both as 422 with one error per problem located at body.settings.<section>.<field>; a patch with any problem writes nothing. A write that changes the document bumps settingsVersion by one, and an unchanged one keeps it. A change applies at once on the process that served it and within 5 s on every other process. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused. Sections this server accepts: limits, nodes, notifications, rateLimit.",
+        "description": "Changes a tenant's settings. The body's settings object is merged into the stored one section by section, as a JSON merge patch (RFC 7396): a section set to null is removed, so the tenant falls back to the deployment configuration for it; an object is merged field by field, and a field set to null is removed. A section or field this server does not accept is refused with tenant_settings_unknown_key, a value its section rejects with tenant_settings_invalid, both as 422 with one error per problem located at body.settings.<section>.<field>; a patch with any problem writes nothing. A write that changes the document bumps settingsVersion by one, and an unchanged one keeps it. A change applies at once on the process that served it and within 5 s on every other process. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused. Sections this server accepts: endpoints, limits, nodes, notifications, rateLimit.",
         "operationId": "update-tenant",
         "parameters": [
           {
@@ -13164,6 +13556,15 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -13252,6 +13653,15 @@
             "schema": {
               "description": "Workflow identifier",
               "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends",
               "type": "string"
             }
           }
@@ -13859,11 +14269,11 @@
             }
           },
           {
-            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the revision it creates",
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends and on the revision a restore creates",
             "in": "header",
             "name": "X-KilasFlow-Skills-Used",
             "schema": {
-              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the revision it creates",
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends and on the revision a restore creates",
               "type": "string"
             }
           }
@@ -13933,11 +14343,11 @@
             }
           },
           {
-            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the revision it creates",
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends and on the revision a restore creates",
             "in": "header",
             "name": "X-KilasFlow-Skills-Used",
             "schema": {
-              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the revision it creates",
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends and on the revision a restore creates",
               "type": "string"
             }
           }

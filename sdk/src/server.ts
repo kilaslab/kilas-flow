@@ -13,8 +13,10 @@ import type {
 	ClearedDatastoreOutputBody,
 	ConvertedFragmentResource,
 	ConvertFragmentInputBody,
+	CountDatastoreRowsParams,
 	CreatedAPIKeyResource,
 	CreateDatastoreInputBody,
+	CreatedEndpointKeyResource,
 	CreateTenantAPIKeyInputBody,
 	CreateTenantInputBody,
 	CreateTenantUserInputBody,
@@ -25,20 +27,33 @@ import type {
 	DatastoreColumnInput,
 	DatastoreColumnResource,
 	DatastoreImportJobResource,
+	DatastoreEndpointWorkflowOutputBody,
 	DatastoreListOutputBody,
 	DatastoreResource,
 	Definition,
 	DeleteRowsOutputBody,
 	EmbedSessionResource,
+	EndpointKeyBody,
+	EndpointKeyResource,
+	EndpointListResource,
+	EndpointRequestListResource,
+	EndpointStatsListResource,
+	EvalExpressionResource,
+	ExecutionDocumentResource,
 	ExecutionListResource,
+	ExecutionRequestResource,
 	ExecutionResource,
 	ExecutionSummary,
 	ExportedWorkflowResource,
 	ExpressionGrammar,
 	Filter,
 	FilterCondition,
+	GetDatastoreEndpointWorkflowParams,
 	GetDatastoreRow200,
+	GetEndpointStatsParams,
 	GetNodeIconTheme,
+	GetTenantUsageParams,
+	GetUsageParams,
 	HealthOutputBody,
 	ImportedWorkflowResource,
 	ImportWorkflowInputBody,
@@ -48,8 +63,7 @@ import type {
 	InsertRowInputBody,
 	ListAPIKeysOutputBody,
 	ListDatastoreRowsParams,
-	CountDatastoreRowsParams,
-	RowCountOutputBody,
+	ListEndpointRequestsParams,
 	ListNotificationDeliveriesParams,
 	ListTenantsOutputBody,
 	ListTenantUsersOutputBody,
@@ -58,19 +72,13 @@ import type {
 	LoadSchemaResource,
 	LoginInputBody,
 	NotificationDeliveryResource,
+	OverviewResource,
+	PreviewScheduleParams,
 	PrincipalResource,
 	PublishEventResult,
 	ReadyOutputBody,
+	RowCountOutputBody,
 	RowListOutputBody,
-	OverviewResource,
-	GetTenantUsageParams,
-	GetUsageParams,
-	UsageResource,
-	CreatedEndpointKeyResource,
-	EndpointKeyBody,
-	EndpointKeyResource,
-	EndpointListResource,
-	PreviewScheduleParams,
 	ScheduleBody,
 	SchedulePreviewResource,
 	ScheduleResource,
@@ -86,7 +94,9 @@ import type {
 	UpdateTenantInputBody,
 	UpsertRowInputBody,
 	UpsertRowOutputBody,
+	UsageResource,
 	UserResource,
+	ValidateWorkflowResource,
 	VariableBody,
 	VariableResource,
 	WebhookRouteResource,
@@ -99,10 +109,6 @@ import type {
 	WorkflowSummary,
 	WorkflowVersionListResource,
 	WorkflowVersionResource,
-	ValidateWorkflowResource,
-	EvalExpressionResource,
-	ExecutionDocumentResource,
-	ExecutionRequestResource
 } from './generated/models.js';
 
 export type { TransportOptions } from './http.js';
@@ -1008,6 +1014,28 @@ export class KilasFlowClient {
 		});
 	}
 
+	/**
+	 * Downloads a file a node produced or received during an execution, by
+	 * the id on the item's `binary` reference. Resolves the bytes as a Blob
+	 * whose `type` is the media type the server answered with: a type that
+	 * is not safe to show inline (HTML, SVG, scripts) arrives as
+	 * `application/octet-stream`. `download: true` asks for an attachment
+	 * disposition; the bytes are the same. A file the execution never held,
+	 * or whose contents were already removed, answers 404.
+	 */
+	getExecutionBinary(
+		executionId: string,
+		binaryId: string,
+		options: { download?: boolean } = {},
+		signal?: AbortSignal
+	): Promise<Blob> {
+		return this.#transport.request(
+			'GET',
+			`/executions/${encodeURIComponent(executionId)}/binary/${encodeURIComponent(binaryId)}`,
+			{ query: { download: options.download }, accept: '*/*', blob: true, signal }
+		);
+	}
+
 	/** Absolute URL of an execution's live event stream. */
 	executionEventsUrl(executionId: string): string {
 		return this.#transport.url(`/executions/${encodeURIComponent(executionId)}/events`);
@@ -1320,6 +1348,36 @@ export class KilasFlowClient {
 		return this.#transport.request('GET', '/endpoints', { signal });
 	}
 
+	/**
+	 * Returns the tenant's API as an OpenAPI 3.1 document: every endpoint, its
+	 * parameters and request schemas, how callers authenticate, and the answers
+	 * given before a run. Feed it to a client generator or an API reference.
+	 * Refused to embed sessions and to keys bound to one workflow.
+	 */
+	getEndpointsOpenAPI(signal?: AbortSignal): Promise<Record<string, unknown>> {
+		return this.#transport.request('GET', '/endpoints/openapi.json', { signal });
+	}
+
+	/**
+	 * Counts each route's requests over a window (`1h`, `24h` or `7d`, default
+	 * `24h`): how many, how many got a 4xx or a 5xx, and the median and 95th
+	 * percentile time to answer. Refused to embed sessions and to keys bound to
+	 * one workflow.
+	 */
+	getEndpointStats(params: GetEndpointStatsParams = {}, signal?: AbortSignal): Promise<EndpointStatsListResource> {
+		return this.#transport.request('GET', '/endpoints/stats', { query: { ...params }, signal });
+	}
+
+	/**
+	 * Lists requests the tenant's endpoints answered, newest first: route,
+	 * status, time to answer, key prefix and run. No body, header, query or path
+	 * value is kept. Pass the answer's `next` as `before` for the next page.
+	 * Refused to embed sessions and to keys bound to one workflow.
+	 */
+	listEndpointRequests(params: ListEndpointRequestsParams = {}, signal?: AbortSignal): Promise<EndpointRequestListResource> {
+		return this.#transport.request('GET', '/endpoints/requests', { query: { ...params }, signal });
+	}
+
 	/** Lists the keys the tenant's endpoints accept, newest first, without their secrets. */
 	listEndpointKeys(signal?: AbortSignal): Promise<EndpointKeyResource[]> {
 		return this.#transport.request('GET', '/endpoint-keys', { signal });
@@ -1486,6 +1544,24 @@ export class KilasFlowClient {
 	/** Reads one datastore with its live columns in definition order. */
 	getDatastore(datastoreId: string, signal?: AbortSignal): Promise<DatastoreResource> {
 		return this.#transport.request('GET', `/datastores/${encodeURIComponent(datastoreId)}`, { signal });
+	}
+
+	/**
+	 * Drafts a workflow that serves the datastore as a REST resource: list
+	 * (keyset pages), get, create, update and delete, each an API Endpoint with
+	 * a request schema built from the columns. Nothing is saved; pass
+	 * `document` to `createWorkflow` and activate it. `operations` is a
+	 * comma-separated subset of `list,get,create,update,delete`.
+	 */
+	getDatastoreEndpointWorkflow(
+		datastoreId: string,
+		params: GetDatastoreEndpointWorkflowParams = {},
+		signal?: AbortSignal,
+	): Promise<DatastoreEndpointWorkflowOutputBody> {
+		return this.#transport.request('GET', `/datastores/${encodeURIComponent(datastoreId)}/endpoint-workflow`, {
+			query: { ...params },
+			signal,
+		});
 	}
 
 	/**

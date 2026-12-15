@@ -5,6 +5,7 @@ import type { Definition, Document } from '#lib/api/generated/models/index.js';
 import {
 	upstreamNodeNames,
 	createWorkflowNode,
+	mintedPathKey,
 	nextNodePosition,
 	positionAfter,
 	positionBelow,
@@ -549,5 +550,71 @@ describe('setPinnedData', () => {
 		const canvas = documentFromCanvas(start, []);
 		expect(canvas.nodes[0].data.pinned).toBe(true);
 		expect(canvas.nodes[1].data.pinned).toBeUndefined();
+	});
+});
+
+describe('a new trigger’s minted path', () => {
+	const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+	const trigger = (path: Partial<NonNullable<Definition['parameters']>[number]>, webhook: Definition['webhook'] | null = { name: 'default', pathParameter: 'path' }): Definition => ({
+		type: 'test.hook',
+		version: 1,
+		displayName: 'Hook',
+		category: 'Triggers',
+		group: ['trigger'],
+		source: 'builtin',
+		inputs: [],
+		outputs: [{ name: 'main', kind: 'main' }],
+		parameters: [
+			{ key: 'path', label: 'Path', kind: 'string', required: true, ...path },
+			{ key: 'httpMethod', label: 'Method', kind: 'options', required: true, default: 'GET' }
+		],
+		sharedSettings: [],
+		...(webhook ? { webhook } : {})
+	});
+
+	it('gives a webhook-style trigger a random path of its own', () => {
+		const first = createWorkflowNode(trigger({}), { x: 0, y: 0 }, () => 'a');
+		const second = createWorkflowNode(trigger({}), { x: 0, y: 0 }, () => 'b');
+		expect(first.parameters?.path).toMatch(uuid);
+		expect(second.parameters?.path).toMatch(uuid);
+		expect(first.parameters?.path).not.toBe(second.parameters?.path);
+		expect(first.parameters?.httpMethod).toBe('GET');
+		expect(mintedPathKey(trigger({}))).toBe('path');
+	});
+
+	it('follows the parameter the webhook declaration names', () => {
+		const chat: Definition = { ...trigger({}, { name: 'default', pathParameter: 'chatPath' }), parameters: [{ key: 'chatPath', label: 'Chat path', kind: 'string', required: true }] };
+		expect(createWorkflowNode(chat, { x: 0, y: 0 }).parameters?.chatPath).toMatch(uuid);
+	});
+
+	it('keeps a declared default, and leaves alone a node that binds no path', () => {
+		expect(createWorkflowNode(trigger({ default: '/' }), { x: 0, y: 0 }).parameters?.path).toBe('/');
+		expect(createWorkflowNode(trigger({}, null), { x: 0, y: 0 }).parameters).not.toHaveProperty('path');
+		expect(createWorkflowNode(trigger({ kind: 'options' }), { x: 0, y: 0 }).parameters).not.toHaveProperty('path');
+		expect(mintedPathKey(trigger({ default: '/' }))).toBeNull();
+	});
+
+	it('treats an empty default as no path yet', () => {
+		expect(createWorkflowNode(trigger({ default: '' }), { x: 0, y: 0 }).parameters?.path).toMatch(uuid);
+	});
+
+	it('copies a path as it is on duplicate, since the route is minted per node', () => {
+		const minted = '0f8fad5b-d9cb-469f-a165-70867728950e';
+		const document: Document = {
+			id: 'w',
+			schemaVersion: 1,
+			name: 'W',
+			settings: {},
+			connections: [],
+			nodes: [
+				{ id: 'h1', name: 'Hook', type: 'test.hook', typeVersion: 1, position: { x: 0, y: 0 }, parameters: { path: minted } },
+				{ id: 'h2', name: 'Orders', type: 'test.hook', typeVersion: 1, position: { x: 0, y: 200 }, parameters: { path: 'orders' } }
+			]
+		};
+		let next = 0;
+		const { document: copied, nodeIDs } = duplicateNodes(document, ['h1', 'h2'], undefined, () => `copy-${next++}`);
+		const copies = (copied.nodes ?? []).filter((node) => nodeIDs.includes(node.id));
+		expect(copies.map((node) => node.parameters?.path)).toEqual([minted, 'orders']);
+		expect(copies.map((node) => node.id)).toEqual(['copy-0', 'copy-1']);
 	});
 });

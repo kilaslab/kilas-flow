@@ -36,6 +36,7 @@ What this table cannot show is what a handler adds after the gate lets a request
 | [`GET /api/v1/executions`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`GET /api/v1/executions/{id}`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`GET /api/v1/executions/{id}/document`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
+| [`GET /api/v1/executions/{id}/binary/{binaryId}`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`POST /api/v1/executions/{id}/cancel`](/reference/api/executions/) | — | — | Allow | — | — | — | — |
 | [`POST /api/v1/executions/{id}/retry`](/reference/api/executions/) | — | — | Allow | — | — | — | — |
 | [`POST /api/v1/executions/{id}/eval`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
@@ -47,6 +48,7 @@ What this table cannot show is what a handler adds after the gate lets a request
 | [`POST /api/v1/node-types/{type}/load-options`](/reference/api/nodes/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`POST /api/v1/node-types/{type}/load-schema`](/reference/api/nodes/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`GET /api/v1/datastores/{id}`](/reference/api/datastores/) | — | — | — | — | — | Allow | Allow |
+| [`GET /api/v1/datastores/{id}/endpoint-workflow`](/reference/api/datastores/) | — | — | — | — | — | Allow | Allow |
 | [`POST /api/v1/datastores/{id}/rows`](/reference/api/datastores/) | — | — | — | — | — | — | Allow |
 | [`GET /api/v1/datastores/{id}/rows/{rowId}`](/reference/api/datastores/) | — | — | — | — | — | Allow | Allow |
 | [`GET /api/v1/datastores/{id}/rows`](/reference/api/datastores/) | — | — | — | — | — | Allow | Allow |
@@ -97,6 +99,9 @@ Every other operation is refused to every embed scope, with the sentence below. 
 | [`GET /api/v1/overview`](/reference/api/overview/) | 403 “This embed session cannot read the workspace overview.” |
 | [`GET /api/v1/usage`](/reference/api/usage/) | 403 “This embed session cannot read usage.” |
 | [`GET /api/v1/endpoints`](/reference/api/endpoints/) | 403 “This embed session cannot list the workspace's endpoints.” |
+| [`GET /api/v1/endpoints/openapi.json`](/reference/api/endpoints/) | 403 “This embed session cannot list the workspace's endpoints.” |
+| [`GET /api/v1/endpoints/stats`](/reference/api/endpoints/) | 403 “This embed session cannot list the workspace's endpoints.” |
+| [`GET /api/v1/endpoints/requests`](/reference/api/endpoints/) | 403 “This embed session cannot list the workspace's endpoints.” |
 | [`GET /api/v1/endpoint-keys`](/reference/api/endpoints/) | 403 “This embed session cannot manage endpoint keys.” |
 | [`POST /api/v1/endpoint-keys`](/reference/api/endpoints/) | 403 “This embed session cannot manage endpoint keys.” |
 | [`DELETE /api/v1/endpoint-keys/{id}`](/reference/api/endpoints/) | 403 “This embed session cannot manage endpoint keys.” |

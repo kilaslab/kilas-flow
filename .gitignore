@@ -5,6 +5,9 @@ bin/
 
 # Runtime data
 data/
+# The packs directory the "Build a WASM module pack" guide builds and seals
+# into from the repository root: a built module, never committed.
+/packs-local/
 *.db
 *.db-shm
 *.db-wal
@@ -88,3 +91,6 @@ internal/jsrun/corpus/fixtures/
 # (FEAT-274c4p), fetched by scripts/template-corpus-sync.sh. Other people's
 # work: only their ids and digests are committed.
 internal/interop/n8n/templates/fixtures/
+
+# Paraglide/inlang local cache
+web/project.inlang/cache/

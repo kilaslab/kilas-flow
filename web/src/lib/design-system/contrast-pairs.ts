@@ -3,7 +3,7 @@
 //
 // This list was rebuilt from the wording of FEAT-p75n7j's second acceptance
 // criterion because the audit's contrast-report-v2.txt (92 pairs) is not
-// available in this repository. It holds 44 pairs per theme (88 in all). If
+// available in this repository. It holds 49 pairs per theme (98 in all). If
 // the report is recovered, reconcile against it by ADDING pairs, never by
 // dropping one: the count test below the list fails on a removal.
 
@@ -41,7 +41,17 @@ export const TOKEN_PAIRS: ContrastPair[] = [
 	...ALL_SURFACES.map((bg) => line('--kf-focus', bg)),
 	...ALL_SURFACES.map((bg) => line('--kf-selection', bg)),
 	...['--kf-edge', '--kf-edge-hover', '--kf-edge-attachment'].map((fg) => line(fg, '--kf-canvas')),
-	...CATEGORIES.map((cat) => line(`--kf-cat-${cat}`, '--kf-raised'))
+	...CATEGORIES.map((cat) => line(`--kf-cat-${cat}`, '--kf-raised')),
+	// FEAT-xj5tv6: ports are neutral chrome on the canvas, and the picker's
+	// keyboard row is marked by a selection rule on the hover surface.
+	line('--kf-port', '--kf-canvas'),
+	line('--kf-port', '--kf-raised'),
+	line('--kf-selection', '--kf-hover'),
+	// FEAT-kpn0m3: the Fixed | Expression switch is a hover-surface track whose
+	// idle segment is muted text and whose expression segment is accent text
+	// on the selection row, which is translucent over that track.
+	text('--kf-fg-muted', '--kf-hover', '--kf-panel'),
+	text('--kf-accent-text', '--kf-selection-row', '--kf-hover')
 ];
 
 /**

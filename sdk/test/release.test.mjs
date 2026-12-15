@@ -18,15 +18,23 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+
 import {
+	RELEASE_PACKAGES,
+	caretSatisfies,
 	changelogProblems,
 	distTagFor,
 	manifestProblems,
 	npmSupportsTrustedPublishing,
 	packProblems,
+	parseReleaseTag,
 	parseSdkTag,
 	publishContextProblems,
-	readCanonicalSource
+	readCanonicalSource,
+	releasePackageForTag,
+	wrapperSdkProblems
 } from '../scripts/lib/release.mjs';
 
 const sdkDir = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -386,5 +394,342 @@ describe('release CLI', () => {
 
 	it('the prepublishOnly hook is the guard', () => {
 		expect(manifest.scripts.prepublishOnly).toBe('node scripts/release.mjs guard');
+	});
+});
+
+/**
+ * The component wrappers, `@kilaslab/flow-react` and `@kilaslab/flow-vue`:
+ * the same rules as the SDK, read through the same functions with the
+ * package's own entry in RELEASE_PACKAGES, plus the rules that tie a wrapper
+ * to the SDK it was built against.
+ */
+const wrappers = ['flow-react', 'flow-vue'].map((key) => RELEASE_PACKAGES[key]);
+const wrapperManifests = Object.fromEntries(
+	await Promise.all(wrappers.map(async (pkg) => [pkg.key, await readJson(join(repoDir, pkg.dir, 'package.json'))]))
+);
+
+describe('release packages and tag namespaces', () => {
+	it('names the three npm packages, each with its own directory and tag prefix', () => {
+		expect(Object.values(RELEASE_PACKAGES).map(({ name, dir, tagPrefix }) => [name, dir, tagPrefix])).toEqual([
+			['@kilaslab/flow-sdk', 'sdk', 'sdk-v'],
+			['@kilaslab/flow-react', 'sdk-react', 'flow-react-v'],
+			['@kilaslab/flow-vue', 'sdk-vue', 'flow-vue-v']
+		]);
+	});
+
+	it('finds the package from the tag prefix, and nothing for an image tag', () => {
+		expect(releasePackageForTag('sdk-v0.2.0')?.key).toBe('flow-sdk');
+		expect(releasePackageForTag('flow-react-v0.2.0')?.key).toBe('flow-react');
+		expect(releasePackageForTag('flow-vue-v0.2.0-rc.1')?.key).toBe('flow-vue');
+		expect(releasePackageForTag('v0.2.0')).toBeNull();
+		expect(releasePackageForTag(undefined)).toBeNull();
+	});
+
+	it('parses a wrapper tag with its own prefix and refuses the other namespaces', () => {
+		expect(parseReleaseTag('flow-react-v0.2.0', 'flow-react-v')).toEqual({ version: '0.2.0', prerelease: null });
+		expect(parseReleaseTag('flow-vue-v0.2.0-rc.1', 'flow-vue-v')).toEqual({ version: '0.2.0-rc.1', prerelease: 'rc.1' });
+		for (const ref of ['sdk-v0.2.0', 'flow-react-v0.2', 'flow-react-v0.2.0; true', 'flow-vue-v0.2.0']) {
+			expect(() => parseReleaseTag(ref, 'flow-react-v')).toThrow(`cannot parse release tag "${ref}"`);
+		}
+	});
+});
+
+describe('caretSatisfies', () => {
+	it.each([
+		['^0.1.0', '0.1.0', true],
+		['^0.1.0', '0.1.7', true],
+		['^0.1.0', '0.2.0', false],
+		['^0.2.1', '0.2.0', false],
+		['^1.2.0', '1.9.3', true],
+		['^1.2.0', '2.0.0', false],
+		['^0.0.3', '0.0.4', false],
+		['^0.2.0', '0.2.0-rc.1', false],
+		['^0.2.0-rc.1', '0.2.0-rc.1', true]
+	])('%s admits %s: %s', (range, version, expected) => {
+		expect(caretSatisfies(range, version)).toBe(expected);
+	});
+
+	it.each(['>=0.1.0', '0.1.0', '~0.1.0', '^0.1', '*'])('returns null for the range form %s', (range) => {
+		expect(caretSatisfies(range, '0.1.0')).toBeNull();
+	});
+});
+
+describe.each(wrappers)('$name manifest', (pkg) => {
+	const wrapper = wrapperManifests[pkg.key];
+
+	it('passes the same manifest rules as the SDK, with its own directory and one subpath', () => {
+		expect(manifestProblems(wrapper, canonicalSource, pkg)).toEqual([]);
+		expect(wrapper.repository.directory).toBe(pkg.dir);
+		expect(Object.keys(wrapper.exports)).toEqual(['.']);
+		expect(manifestProblems({ ...wrapper, private: true }, canonicalSource, pkg).join('\n')).toContain('private');
+		expect(manifestProblems({ ...wrapper, name: '@kilaslab/other' }, canonicalSource, pkg).join('\n')).toContain('name');
+		expect(
+			manifestProblems({ ...wrapper, repository: { ...wrapper.repository, directory: 'sdk' } }, canonicalSource, pkg).join('\n')
+		).toContain('directory');
+	});
+
+	it('matches the SDK\'s coordinates, licence and publishConfig', () => {
+		for (const field of ['license', 'homepage', 'bugs']) expect(wrapper[field]).toBe(manifest[field]);
+		expect(wrapper.repository.url).toBe(manifest.repository.url);
+		expect(wrapper.publishConfig).toEqual(manifest.publishConfig);
+		expect(wrapper.keywords).toContain(pkg.framework);
+	});
+
+	it('ships the same root files as the SDK', () => {
+		expect([...wrapper.files].sort()).toEqual([...manifest.files].sort());
+	});
+
+	it('the prepublishOnly hook is the release guard for this package, and prepack builds', () => {
+		expect(wrapper.scripts.prepublishOnly).toBe(`node ../sdk/scripts/release.mjs guard ${pkg.key}`);
+		expect(wrapper.scripts.prepack).toBe('npm run build');
+	});
+
+	it('peers on the SDK of this tree and the framework, with no local protocol a consumer would read', () => {
+		expect(wrapperSdkProblems(wrapper, pkg, manifest.version, '')).toEqual([]);
+		expect(wrapper.devDependencies['@kilaslab/flow-sdk']).toBe('link:../sdk');
+	});
+
+	it('ships a LICENSE byte-identical to the repository LICENSE', async () => {
+		const [shipped, root] = await Promise.all([
+			readFile(join(repoDir, pkg.dir, 'LICENSE'), 'utf8'),
+			readFile(join(repoDir, 'LICENSE'), 'utf8')
+		]);
+		expect(shipped).toBe(root);
+	});
+
+	it('labels every bullet of its CHANGELOG', async () => {
+		const text = await readFile(join(repoDir, pkg.dir, 'CHANGELOG.md'), 'utf8');
+		// Only the missing-heading reason may remain until the owner names the version.
+		const problems = changelogProblems(text, wrapper.version).filter((problem) => !problem.startsWith('expected exactly one'));
+		expect(problems).toEqual([]);
+		const unlabelled = text.split('\n').filter((line) => line.startsWith('- ') && !/^- \*\*(Additive|Fix|Breaking)\*\*: /.test(line));
+		expect(unlabelled).toEqual([]);
+	});
+
+	it.each(['README.md', 'CHANGELOG.md'])('%s makes no claim about publication state and no relative link', async (file) => {
+		const prose = await readFile(join(repoDir, pkg.dir, file), 'utf8');
+		expect(prose).not.toMatch(/not on npm|not (yet )?published|isn.t on npm|answers 404|no release has been cut/i);
+		// A relative link resolves on GitHub and 404s on npmjs.com, where this file is shown too.
+		expect(prose).not.toMatch(/\]\(\.\.?\//);
+	});
+
+	it('the packed file list follows the SDK allowlist', () => {
+		const intended = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'dist/index.js', 'dist/index.d.ts', 'dist/core.js', 'dist/core.d.ts'].map(
+			(path) => `package/${path}`
+		);
+		expect(packProblems(intended, wrapper)).toEqual([]);
+		expect(packProblems([...intended, 'package/src/core.ts'], wrapper)).toContain('unexpected file in tarball: src/core.ts');
+		expect(packProblems(intended.filter((path) => path !== 'package/dist/index.d.ts'), wrapper)).toContain(
+			'missing from tarball: dist/index.d.ts'
+		);
+	});
+});
+
+describe('wrapperSdkProblems', () => {
+	const pkg = RELEASE_PACKAGES['flow-react'];
+	const base = {
+		name: pkg.name,
+		peerDependencies: { '@kilaslab/flow-sdk': '^0.2.0', react: '>=18' },
+		devDependencies: { '@kilaslab/flow-sdk': 'link:../sdk' }
+	};
+	const released = ['## Unreleased', '', '## 0.2.0', '', '- **Additive**: x', ''].join('\n');
+
+	it('accepts a peer range that admits the SDK in this tree, released', () => {
+		expect(wrapperSdkProblems(base, pkg, '0.2.0', released)).toEqual([]);
+		expect(wrapperSdkProblems(base, pkg, '0.2.3', released)).toEqual([]);
+	});
+
+	it('refuses a range that excludes the SDK in this tree and names the fix', () => {
+		expect(wrapperSdkProblems(base, pkg, '0.3.0', released).join('\n')).toContain('set the range to ^0.3.0');
+	});
+
+	it('refuses an SDK with unreleased changelog entries', () => {
+		const unreleased = ['## Unreleased', '', '- **Additive**: new method', '', '## 0.2.0', '', '- **Additive**: x'].join('\n');
+		expect(wrapperSdkProblems(base, pkg, '0.2.0', unreleased).join('\n')).toContain('1 bullet(s) under ## Unreleased');
+		// The real SDK changelog has unreleased work on main today, which is why
+		// the CLI test below expects facts to refuse a wrapper tag.
+		expect(wrapperSdkProblems(base, pkg, '0.2.0', realChangelog).join('\n')).toContain('under ## Unreleased');
+	});
+
+	it.each([
+		['the SDK as a dependency', { dependencies: { '@kilaslab/flow-sdk': '^0.2.0' } }, 'must be a peer dependency'],
+		['the framework as a dependency', { dependencies: { react: '^19.0.0' } }, 'must be a peer dependency'],
+		['a link: peer', { peerDependencies: { '@kilaslab/flow-sdk': 'link:../sdk', react: '>=18' } }, 'resolves only inside'],
+		['a workspace: dependency', { dependencies: { other: 'workspace:*' } }, 'resolves only inside'],
+		['no framework peer', { peerDependencies: { '@kilaslab/flow-sdk': '^0.2.0' } }, 'must name react'],
+		['no SDK peer', { peerDependencies: { react: '>=18' } }, 'must name @kilaslab/flow-sdk'],
+		['a non-caret SDK range', { peerDependencies: { '@kilaslab/flow-sdk': '>=0.2.0', react: '>=18' } }, 'caret range']
+	])('refuses %s', (name, patch, reason) => {
+		expect(wrapperSdkProblems({ ...base, ...patch }, pkg, '0.2.0', released).join('\n')).toContain(reason);
+	});
+});
+
+describe('release CLI for the wrappers', () => {
+	const cli = join(sdkDir, 'scripts', 'release.mjs');
+
+	function runCli(args, env) {
+		return new Promise((resolve) => {
+			execFile(process.execPath, [cli, ...args], { cwd: sdkDir, env }, (error, stdout, stderr) => {
+				resolve({ code: error ? (error.code ?? 1) : 0, stdout, stderr });
+			});
+		});
+	}
+
+	it.each(wrappers)('guard $key passes only for a push of its own tag', async (pkg) => {
+		const version = wrapperManifests[pkg.key].version;
+		const env = { GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: 'push', GITHUB_REF_TYPE: 'tag', GITHUB_REF_NAME: `${pkg.tagPrefix}${version}` };
+		expect((await runCli(['guard', pkg.key], env)).code).toBe(0);
+		const sdkTag = await runCli(['guard', pkg.key], { ...env, GITHUB_REF_NAME: `sdk-v${version}` });
+		expect(sdkTag.code).toBe(1);
+		expect(sdkTag.stderr).toContain(`${pkg.tagPrefix}${version}`);
+	});
+
+	it('guard refuses an unknown package', async () => {
+		const result = await runCli(['guard', 'flow-angular'], {});
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain('unknown package');
+	});
+
+	it('facts refuses a tag of another package than the one the job names', async () => {
+		const result = await runCli(['facts', `flow-react-v${wrapperManifests['flow-react'].version}`, 'flow-vue'], {});
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain('releases @kilaslab/flow-react, not @kilaslab/flow-vue');
+	});
+
+	it('facts for a wrapper tag runs the wrapper rules (and refuses while the SDK has unreleased entries)', async () => {
+		const result = await runCli(['facts', `flow-vue-v${wrapperManifests['flow-vue'].version}`, 'flow-vue'], {});
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain('sdk-vue/CHANGELOG.md');
+		expect(result.stderr).toContain('under ## Unreleased');
+	});
+
+	/** A stand-in `npm` on PATH that answers `npm view` with the given stdout and exit code. */
+	async function withFakeNpm(stdout, code, body) {
+		const bin = await mkdtemp(join(tmpdir(), 'kilasflow-fake-npm-'));
+		try {
+			await writeFile(join(bin, 'npm'), `#!/bin/sh\nprintf '%s' '${stdout}'\nexit ${code}\n`);
+			await chmod(join(bin, 'npm'), 0o755);
+			return await body({ PATH: `${bin}:/usr/bin:/bin` });
+		} finally {
+			await rm(bin, { recursive: true, force: true });
+		}
+	}
+
+	it('sdk-published passes when npm view returns the SDK version of this tree', async () => {
+		await withFakeNpm(JSON.stringify(manifest.version), 0, async (env) => {
+			const result = await runCli(['sdk-published'], env);
+			expect(result.code).toBe(0);
+			expect(result.stdout).toContain(`@kilaslab/flow-sdk@${manifest.version} is on npm`);
+		});
+	});
+
+	it('sdk-published refuses when that version is not on npm, and says to release the SDK first', async () => {
+		await withFakeNpm('', 0, async (env) => {
+			const result = await runCli(['sdk-published'], env);
+			expect(result.code).toBe(1);
+			expect(result.stderr).toContain(`push and finish the sdk-v${manifest.version} release first`);
+		});
+		await withFakeNpm('', 1, async (env) => {
+			expect((await runCli(['sdk-published'], env)).code).toBe(1);
+		});
+	});
+});
+
+/**
+ * `facts` for a wrapper tag on release day. In this tree it can only refuse
+ * (the SDK has unreleased entries, the wrappers have no version heading), so
+ * the path the wrapper jobs take when everything is in order is exercised on a
+ * copy: the release CLI and the files it reads, staged the way the release
+ * commit leaves them. Without this, the first time the success path ran would
+ * be the first wrapper publish.
+ */
+describe('release CLI facts for a wrapper, on a release-ready tree', () => {
+	const sdkVersion = manifest.version;
+
+	/** A scratch tree with only what `facts` reads, and a wrapper at `version`. */
+	async function stage(key, version, { sdkChangelog, wrapperChangelog, peer } = {}) {
+		const pkg = RELEASE_PACKAGES[key];
+		const root = await mkdtemp(join(tmpdir(), `kilasflow-facts-${key}-`));
+		const write = async (path, text) => {
+			await mkdir(dirname(join(root, path)), { recursive: true });
+			await writeFile(join(root, path), text);
+		};
+		const copy = async (path) => write(path, await readFile(join(repoDir, path), 'utf8'));
+		await Promise.all(
+			[
+				'LICENSE',
+				'scripts/check-coordinates.sh',
+				'sdk/scripts/release.mjs',
+				'sdk/scripts/lib/release.mjs',
+				'sdk/package.json',
+				'sdk/src/version.ts',
+				`${pkg.dir}/LICENSE`
+			].map(copy)
+		);
+		await write('sdk/CHANGELOG.md', sdkChangelog ?? `# Changelog\n\n## Unreleased\n\n## ${sdkVersion}\n\n- **Additive**: the SDK.\n`);
+		await write(
+			`${pkg.dir}/CHANGELOG.md`,
+			wrapperChangelog ?? `# Changelog\n\n## Unreleased\n\n## ${version}\n\n- **Additive**: the components.\n`
+		);
+		const wrapper = { ...wrapperManifests[key], version };
+		wrapper.peerDependencies = { ...wrapper.peerDependencies, '@kilaslab/flow-sdk': peer ?? `^${sdkVersion}` };
+		await write(`${pkg.dir}/package.json`, `${JSON.stringify(wrapper, null, 2)}\n`);
+		return root;
+	}
+
+	async function facts(root, args) {
+		return new Promise((resolve) => {
+			execFile(process.execPath, [join(root, 'sdk', 'scripts', 'release.mjs'), 'facts', ...args], { cwd: root, env: {} }, (error, stdout, stderr) => {
+				resolve({ code: error ? (error.code ?? 1) : 0, stdout, stderr });
+			});
+		});
+	}
+
+	it.each(wrappers)('$key: prints exactly version= and dist_tag=latest for a release', async (pkg) => {
+		const root = await stage(pkg.key, '0.1.0');
+		try {
+			const result = await facts(root, [`${pkg.tagPrefix}0.1.0`, pkg.key]);
+			expect(result.stderr).toBe('');
+			expect(result.code).toBe(0);
+			expect(result.stdout).toBe('version=0.1.0\ndist_tag=latest\n');
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+
+	it.each(wrappers)('$key: a prerelease publishes under next', async (pkg) => {
+		const root = await stage(pkg.key, '0.3.0-rc.1');
+		try {
+			const result = await facts(root, [`${pkg.tagPrefix}0.3.0-rc.1`, pkg.key]);
+			expect(result.stderr).toBe('');
+			expect(result.stdout).toBe('version=0.3.0-rc.1\ndist_tag=next\n');
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+
+	it.each(wrappers)('$key: the same ready tree is refused for a tag of another namespace or version', async (pkg) => {
+		const root = await stage(pkg.key, '0.1.0');
+		try {
+			for (const tag of [`sdk-v0.1.0`, `v0.1.0`, `${pkg.tagPrefix}0.1.1`, `${pkg.tagPrefix}0.1.0;id`]) {
+				const result = await facts(root, [tag, pkg.key]);
+				expect(result.code, tag).toBe(1);
+				expect(result.stdout, tag).toBe('');
+			}
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+
+	it('flow-react: a peer range that excludes the SDK of the tree is refused on release day', async () => {
+		const root = await stage('flow-react', '0.1.0', { peer: '^0.0.1' });
+		try {
+			const result = await facts(root, ['flow-react-v0.1.0', 'flow-react']);
+			expect(result.code).toBe(1);
+			expect(result.stdout).toBe('');
+			expect(result.stderr).toContain(`set the range to ^${sdkVersion}`);
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
 	});
 });

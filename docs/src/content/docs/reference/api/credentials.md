@@ -145,6 +145,12 @@ Embed: Allow with `workflow:read` (every other workflow scope carries it). Names
 
 Stores an encrypted credential payload.
 
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `X-KilasFlow-Skills-Used` | header | no | string | Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail |
+
 Request body: `application/json` — `CredentialBody` (required)
 
 Request fields:
@@ -321,6 +327,7 @@ Parameters:
 | Name | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `id` | path | yes | string | Credential identifier |
+| `X-KilasFlow-Skills-Used` | header | no | string | Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail |
 
 Request body: `application/json` — `CredentialBody` (required)
 
@@ -413,6 +420,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `id` | path | yes | string | Credential identifier |
 | `force` | query | no | boolean | Delete the credential even though workflows attach it. Without it, deleting a credential in use is refused with 409 and the workflows named. |
+| `X-KilasFlow-Skills-Used` | header | no | string | Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail |
 
 Responses:
 
@@ -439,6 +447,7 @@ Parameters:
 | Name | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `id` | path | yes | string |  |
+| `X-KilasFlow-Skills-Used` | header | no | string | Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail |
 
 Responses:
 

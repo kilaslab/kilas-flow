@@ -93,7 +93,7 @@ func TestDeploymentBrandingSurvivesTheTokenRoundTrip(t *testing.T) {
 	}
 }
 
-func TestDeploymentBrandingIsNotAddedToADatastoreSession(t *testing.T) {
+func TestDeploymentBrandingFillsADatastoreSessionButNotAWorkspaceSession(t *testing.T) {
 	t.Parallel()
 
 	issuer := lifetimeIssuer(t, embed.WithDefaultBranding(deploymentBranding()))
@@ -105,11 +105,25 @@ func TestDeploymentBrandingIsNotAddedToADatastoreSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Issue() error = %v", err)
 	}
-	// The defaults exist for the embedded editor's header, and a datastore
-	// session has no editor: overlaying them would put a sheet's values on a
-	// token that renders nothing.
-	if session.Branding != (embed.Branding{}) {
-		t.Errorf("datastore session branding = %#v, want the zero value", session.Branding)
+	// A datastore session opens the embedded data table grid (FEAT-9ep5pw),
+	// which draws the same brand bar, theme and accent as the editor, so the
+	// deployment's defaults reach it exactly as they reach a workflow session.
+	if session.Branding != deploymentBranding() {
+		t.Errorf("datastore session branding = %#v, want the deployment defaults", session.Branding)
+	}
+
+	// A workspace session opens no frame at all: overlaying the defaults
+	// would put a sheet's values on a token that renders nothing.
+	workspace, _, err := issuer.Issue(embed.Request{
+		TenantID: "tenant-a", Workspace: &embed.Workspace{Key: "team", Value: "sales"},
+		Scopes: []embed.Scope{embed.ScopeRead},
+		Origin: "https://host.example",
+	})
+	if err != nil {
+		t.Fatalf("Issue(workspace) error = %v", err)
+	}
+	if workspace.Branding != (embed.Branding{}) {
+		t.Errorf("workspace session branding = %#v, want the zero value", workspace.Branding)
 	}
 }
 

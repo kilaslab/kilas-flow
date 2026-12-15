@@ -872,6 +872,10 @@ func (store *GORMWorkflowStore) Delete(ctx context.Context, tenant TenantScope, 
 		if err := deleteWorkflowMetadata(tx, tenant.ID, workflowID); err != nil {
 			return err
 		}
+		// Its agents' conversations, which only it could ever read again.
+		if err := deleteChatMemory(tx, tenant.ID, workflowID); err != nil {
+			return err
+		}
 		// It must stop answering immediately, and stop hearing events just
 		// as immediately.
 		if err := removeWebhookBindings(tx, tenant.ID, workflowID); err != nil {

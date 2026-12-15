@@ -233,9 +233,10 @@ test('Settings edits the disabled flag, the note and whether it shows in the flo
 
 	await node(page, 'off').click();
 	await page.getByRole('tab', { name: 'Settings' }).click();
-	const disabled = page.getByRole('checkbox', { name: 'Disabled', exact: true });
-	await expect(disabled).toBeChecked();
-	await disabled.uncheck();
+	const disabled = page.getByRole('switch', { name: 'Disabled', exact: true });
+	await expect(disabled).toHaveAttribute('aria-checked', 'true');
+	await disabled.click();
+	await expect(disabled).toHaveAttribute('aria-checked', 'false');
 	await expect(node(page, 'off').locator('[data-disabled]')).toHaveCount(0);
 
 	// Typing a note and turning the flag on draws it under the node.
@@ -243,7 +244,9 @@ test('Settings edits the disabled flag, the note and whether it shows in the flo
 	await expect(notes).toHaveValue('Kept in the document, not shown');
 	await notes.fill('Check the date format first');
 	await expect(canvas(page).getByText('Check the date format first')).toHaveCount(0);
-	await page.getByRole('checkbox', { name: 'Display note in flow' }).check();
+	const inFlow = page.getByRole('switch', { name: 'Display note in flow' });
+	await inFlow.click();
+	await expect(inFlow).toHaveAttribute('aria-checked', 'true');
 	await expect(node(page, 'off').getByText('Check the date format first')).toBeVisible();
 
 	await save(page);
@@ -254,7 +257,8 @@ test('Settings edits the disabled flag, the note and whether it shows in the flo
 
 	// Clearing the note takes the keys out rather than saving empty ones.
 	await notes.fill('');
-	await page.getByRole('checkbox', { name: 'Display note in flow' }).uncheck();
+	await inFlow.click();
+	await expect(inFlow).toHaveAttribute('aria-checked', 'false');
 	await save(page);
 	const cleared = (await stored(server.baseURL, workflow.id)).nodes.find((candidate: any) => candidate.id === 'off');
 	expect(cleared.settings).toBeUndefined();
@@ -336,9 +340,9 @@ test('a failed replay draws success, error and not-reached three ways, none of t
 			if (hue !== null) expect(hue < 85 || hue > 105, `${id} paints ${color}`).toBe(true);
 		}
 	}
-	// A status no longer repaints a port: reached or not, the three Code
-	// nodes keep the one colour their type has.
-	const ports = await replay.locator('.svelte-flow__node:not([data-id="manual"]) .kf-port').evaluateAll((elements) => [...new Set(elements.map((element) => getComputedStyle(element).borderTopColor))]);
+	// A status no longer repaints a port: reached or not, every port, the
+	// trigger's included, keeps the one neutral port colour.
+	const ports = await replay.locator('.svelte-flow__node .kf-port').evaluateAll((elements) => [...new Set(elements.map((element) => getComputedStyle(element).borderTopColor))]);
 	expect(ports).toHaveLength(1);
 });
 

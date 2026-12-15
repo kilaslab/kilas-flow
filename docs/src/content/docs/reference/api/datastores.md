@@ -212,6 +212,88 @@ curl -X GET "$KILASFLOW_HOST/api/v1/datastores/{id}" \
 
 Embed: Allow with `datastore:read` (every other datastore scope carries it). On the session’s own datastore only: the handler answers another datastore’s id with `404`, not `403`, so a session cannot probe ids.
 
+## Draft a REST API for a datastore (`get-datastore-endpoint-workflow`)
+
+`GET /api/v1/datastores/{id}/endpoint-workflow`
+
+Returns a workflow draft that serves the data table as a REST resource: list (keyset pages), get, create, update and delete, each an API Endpoint with a request schema built from the table's columns. Nothing is saved; create the draft with POST /workflows and activate it.
+
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string | Datastore identifier |
+| `resource` | query | no | string | Path segment the API is served under, such as products: 1 to 40 lower-case letters, digits or hyphens, starting with a letter. Empty derives it from the table's name |
+| `version` | query | no | string | Endpoint version, v1 when empty |
+| `authentication` | query | no | string | apiKey (the default) answers callers holding one of the workspace's endpoint keys; none answers anyone. Other modes need a credential and are chosen in the editor |
+| `operations` | query | no | string | Comma-separated subset of list, get, create, update and delete. Empty means all five |
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | OK | `application/json` — `DatastoreEndpointWorkflowOutputBody` |
+| `default` | Error | `application/problem+json` |
+
+Fields of the `DatastoreEndpointWorkflowOutputBody` body:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `document` | yes | `WorkflowDocumentInput` | A workflow draft that serves the table as a REST resource. Nothing is saved: create it with POST /workflows, then activate it |
+| `document.baseVersionId` | no | `string` | Latest version ID the editor saved from; a save from a stale revision is refused with 409 |
+| `document.connections` | yes | `array or null` | — |
+| `document.name` | yes | `string` | — |
+| `document.nodes` | yes | `array or null` | — |
+| `document.pinData` | no | `object` | Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them |
+| `document.schemaVersion` | yes | `integer` | — |
+| `document.settings` | yes | `object` | — |
+| `document.tags` | no | `array or null` | Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag= |
+
+Response (skeleton — every field, placeholder values):
+
+```json
+{
+  "document": {
+    "baseVersionId": "string",
+    "connections": [
+      {
+        "id": "string",
+        "kind": "string",
+        "source": {},
+        "target": {}
+      }
+    ],
+    "name": "string",
+    "nodes": [
+      {
+        "credentials": {},
+        "disabled": false,
+        "id": "string",
+        "name": "string",
+        "parameters": {},
+        "position": {},
+        "settings": {},
+        "type": "string",
+        "typeVersion": 1
+      }
+    ],
+    "pinData": {},
+    "schemaVersion": 0,
+    "settings": {},
+    "tags": [
+      "string"
+    ]
+  }
+}
+```
+
+```sh
+curl -X GET "$KILASFLOW_HOST/api/v1/datastores/{id}/endpoint-workflow" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+Embed: Allow with `datastore:read` (every other datastore scope carries it). On the session’s own datastore only: the handler answers another datastore’s id with `404`, not `403`, so a session cannot probe ids.
+
 ## Rename a datastore (`rename-datastore`)
 
 `PUT /api/v1/datastores/{id}`

@@ -2,11 +2,15 @@
 
 Vue 3 components for embedding the KilasFlow workflow editor and run history
 in a host application. They wrap `mountWorkflowEditor` and `mountExecutions`
-from [`@kilaslab/flow-sdk/browser`](../sdk/README.md).
+from [`@kilaslab/flow-sdk/browser`](https://github.com/kilaslab/kilas-flow/tree/main/sdk#readme).
 
-> Not published to npm yet. Build it from this repository until the first
-> release: `cd sdk && pnpm install && pnpm build`, then
-> `cd sdk-vue && pnpm install && pnpm build`.
+```sh
+npm install @kilaslab/flow-vue @kilaslab/flow-sdk vue
+```
+
+`@kilaslab/flow-sdk` and `vue` are peer dependencies, so the host keeps one
+copy of each. The SDK range in `peerDependencies` is the one this package was
+built and tested against.
 
 ```vue
 <script setup lang="ts">

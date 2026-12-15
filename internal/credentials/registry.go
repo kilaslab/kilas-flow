@@ -543,6 +543,14 @@ func RunTest(ctx context.Context, credentialType Type, record Record, fields map
 	if !record.AllowsHost(parsed.Hostname()) {
 		return "", fmt.Errorf("this credential is not allowed to reach %s", parsed.Hostname())
 	}
+	// The deployment's own bound comes first and is named, as it is for a
+	// node: the tenant typed this URL, and "could not be reached" would send
+	// them looking for a network fault that is a policy. The client below
+	// checks every request again, so this is the readable copy of the rule,
+	// not the only one.
+	if err := policy.CheckURL(parsed); err != nil {
+		return "", fmt.Errorf("the test URL is not allowed by this deployment's outbound policy: %w", err)
+	}
 
 	method := strings.ToUpper(credentialType.Test.Method)
 	if method == "" {

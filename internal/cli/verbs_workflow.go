@@ -43,6 +43,7 @@ func workflowVerbs() []Verb {
 			Operation: "list-workflows",
 			Summary:   "list workflows, newest first (`--limit`, `--cursor`, `--tag`, `--name`, `--active`)",
 			Flags:     registerWorkflowListFlags,
+			Choices:   map[string]Choice{"active": choice("true", "false")},
 			Run:       runWorkflowList,
 			Human:     humanResourceList("id", "name", "active", "updatedAt"),
 		},
@@ -131,8 +132,10 @@ func workflowVerbs() []Verb {
 				"`--all --out-dir <dir>` writes every workflow to one)",
 			Args:  []Arg{optionalArg("workflow id")},
 			Flags: registerExportFlags,
-			Run:   runWorkflowExport,
-			Human: humanWorkflowExport,
+			// n8n is the only export format the server supports.
+			Choices: map[string]Choice{"format": choice("n8n")},
+			Run:     runWorkflowExport,
+			Human:   humanWorkflowExport,
 		},
 		{
 			Path:      "workflow diagnostics",

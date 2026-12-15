@@ -140,6 +140,7 @@ func newAuthenticatedAPIWith(t *testing.T, adjust func(*api.Deps), tenantIDs ...
 		Schedules:           repository.NewScheduleStore(db.DB),
 		Variables:           repository.NewVariableStore(db.DB),
 		EndpointKeys:        repository.NewEndpointKeyStore(db.DB),
+		EndpointRequests:    repository.NewEndpointRequestStore(db.DB),
 		Overview:            repository.NewOverviewStore(db.DB),
 		ExecutionController: runtime,
 		Events:              broker,
