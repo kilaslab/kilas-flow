@@ -32,11 +32,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Items. The compiler now accepts any cycle that runs through a Wait, with the
   back edge drawn onto the Wait or onto the node before it, and the n8n import
   no longer reports such a loop as blocking. A cycle that skips the Wait is
-  still refused. Each pass runs the Wait again; a timed pause suspends the run
-  to storage, so a slow poll holds no worker. Nothing counts batches here, so
-  one execution may run the Wait at most 1,000 times and the next pass fails
-  the run with a message pointing at a Schedule Trigger. The Wait's deadline
-  is now read from the run's clock rather than the wall clock.
+  still refused, and so is a poll with a Merge on it, which would stop at the
+  Merge on its second pass. Each pass runs the Wait again; a timed pause
+  suspends the run to storage, so a slow poll holds no worker. Nothing counts
+  batches here, so a poll may go round at most 100 times in one execution
+  (afresh for each batch of a Loop Over Items around it, and with a disabled
+  Wait counted too) and the next pass fails the run with a message pointing at
+  a Schedule Trigger. A Wait that only throttles a Loop Over Items is not
+  counted. The Wait's deadline is now read from the run's clock rather than
+  the wall clock.
 - **A workflow's Executions tab lists its runs beside the run picked.**
   The tab used to open the workspace-wide executions page filtered to the
   workflow, and reading another run meant a trip to its page and back. It

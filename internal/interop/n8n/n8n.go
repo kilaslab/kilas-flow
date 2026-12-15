@@ -1766,8 +1766,9 @@ func cycleIssues(document workflow.Document, catalog workflow.Catalog, sourceByI
 			NodeName: nameByID[cycle[0]], NodeID: cycle[0], Field: "connections",
 			Type: start.Type, TypeVersion: sourceTypeVersion(start.TypeVersion),
 			Reason: fmt.Sprintf("these nodes connect in a loop: %s. KilasFlow runs a loop only when it closes back "+
-				"onto a Loop Over Items (Split In Batches) node or passes through a Wait, so run and activate refuse "+
-				"this workflow until the loop is removed, rebuilt around Loop Over Items, or given a Wait.", strings.Join(named, " → ")),
+				"onto a Loop Over Items (Split In Batches) node or passes through a Wait with no Merge on it, so run "+
+				"and activate refuse this workflow until the loop is removed, rebuilt around Loop Over Items, or "+
+				"given a Wait.", strings.Join(named, " → ")),
 		})
 	}
 	return issues

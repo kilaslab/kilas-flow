@@ -37,6 +37,14 @@ func cycleCatalog() catalog {
 			Inputs:  []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}},
 			Outputs: []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}},
 		},
+		"kilasflow.join": {
+			Type: "kilasflow.join", Version: workflow.V(1),
+			Inputs: []workflow.Port{
+				{Name: "in1", Kind: workflow.ConnectionMain},
+				{Name: "in2", Kind: workflow.ConnectionMain},
+			},
+			Outputs: []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}},
+		},
 		"kilasflow.configured": {
 			Type: "kilasflow.configured", Version: workflow.V(1),
 			Inputs:             []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}},
@@ -62,6 +70,18 @@ func chain(nodes []workflow.Node, pairs ...[2]string) workflow.Document {
 		SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_cycle", Name: "Cycle",
 		Nodes: nodes, Connections: connections, Settings: map[string]any{},
 	}
+}
+
+// joined adds connections into named target ports to a chain.
+func joined(document workflow.Document, links ...[3]string) workflow.Document {
+	for index, link := range links {
+		document.Connections = append(document.Connections, workflow.Connection{
+			ID: "join-" + string(rune('a'+index)), Kind: workflow.ConnectionMain,
+			Source: workflow.Endpoint{NodeID: link[0], Port: "main"},
+			Target: workflow.Endpoint{NodeID: link[1], Port: link[2]},
+		})
+	}
+	return document
 }
 
 func step(id string) workflow.Node {
@@ -169,6 +189,18 @@ func TestIllegalCyclesNameTheCyclesCompileRefuses(t *testing.T) {
 				[2]string{"manual", "loop"}, [2]string{"loop", "pause"},
 				[2]string{"pause", "body"}, [2]string{"body", "loop"}),
 			want: nil,
+		},
+		{
+			// A Merge on a poll is started once every branch it joins has
+			// run, which inside a loop happens once: the poll would stop at
+			// it on its second pass and report success. So it stays refused.
+			name: "a poll with a node that joins two inputs",
+			document: joined(chain([]workflow.Node{manual, pause, step("check"), step("ready"),
+				{ID: "join", Name: "join", Type: "kilasflow.join", TypeVersion: workflow.V(1)}},
+				[2]string{"manual", "pause"}, [2]string{"pause", "check"},
+				[2]string{"ready", "pause"}), [3]string{"check", "join", "in1"}, [3]string{"manual", "join", "in2"},
+				[3]string{"join", "ready", "main"}),
+			want: [][]string{{"pause", "check", "join", "ready"}},
 		},
 		{
 			name: "no cycle",

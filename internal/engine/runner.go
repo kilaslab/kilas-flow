@@ -669,6 +669,9 @@ type preparedGraph struct {
 	// it, so a cosmetic reordering of the saved JSON cannot reorder an agent's
 	// tools; the `$('X')` walk does, because n8n's does (connectedOutputs).
 	listed map[workflow.IREdge]int
+	// polls maps each Wait a loop passes through to the nodes of that loop
+	// (workflow.PollGroups): the Waits whose passes the runner counts.
+	polls map[string]map[string]bool
 }
 
 // prepareGraph builds the scheduling shape Run and Resume share from a
@@ -760,7 +763,7 @@ func prepareGraph(ir workflow.IR, triggerNodeID string, partial *Partial) (prepa
 			return a.Target.NodeID < b.Target.NodeID
 		})
 	}
-	return preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, listed: listed}, nil
+	return preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, listed: listed, polls: workflow.PollGroups(ir)}, nil
 }
 
 // Run executes every node of one compiled graph exactly once.
@@ -810,7 +813,10 @@ type runState struct {
 	// what `$runIndex` reads. runs cannot say: it also records the
 	// deliveries a branch skipped.
 	executions map[string]int
-	result     *Result
+	// passes counts how often each poll's Wait has been reached since its poll
+	// was last entered afresh (see countPass).
+	passes map[string]int
+	result *Result
 	// pending is the execution stack, newest first. The branch the run is
 	// already on sits on top, which is what makes the order depth-first.
 	pending []pendingInvocation
@@ -836,6 +842,7 @@ func emptyRunState(graph preparedGraph) *runState {
 		completed:  make(map[string]workflow.NodeOutput, len(graph.nodes)),
 		runs:       make(map[string][]workflow.NodeOutput, len(graph.nodes)),
 		executions: make(map[string]int, len(graph.nodes)),
+		passes:     make(map[string]int),
 		result:     &Result{NodeRuns: make([]NodeRun, 0, len(graph.nodes)), Output: make(map[string]workflow.NodeOutput)},
 	}
 }
@@ -1265,6 +1272,12 @@ func snapshotCheckpoint(nodeID, mode string, input workflow.NodeInput, attempt i
 	for id, count := range state.executions {
 		checkpoint.Executions[id] = count
 	}
+	if len(state.passes) > 0 {
+		checkpoint.Passes = make(map[string]int, len(state.passes))
+		for id, count := range state.passes {
+			checkpoint.Passes[id] = count
+		}
+	}
 	for id, outputs := range state.runs {
 		restored := make([]workflow.NodeOutput, 0, len(outputs))
 		for _, output := range outputs {
@@ -1355,6 +1368,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 		completed:  make(map[string]workflow.NodeOutput, len(graph.nodes)),
 		runs:       make(map[string][]workflow.NodeOutput, len(graph.nodes)),
 		executions: make(map[string]int, len(graph.nodes)),
+		passes:     make(map[string]int),
 		result:     &Result{NodeRuns: make([]NodeRun, 0, len(graph.nodes)), Output: make(map[string]workflow.NodeOutput)},
 	}
 	ensureRequestMaps(&request, graph)
@@ -1373,6 +1387,9 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	}
 	for id, count := range checkpoint.Executions {
 		state.executions[id] = count
+	}
+	for id, count := range checkpoint.Passes {
+		state.passes[id] = count
 	}
 	for name, fields := range checkpoint.NodeOutputs {
 		request.NodeOutputs[name] = fields
@@ -1553,6 +1570,12 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 		state.skip(graph, invocation, request)
 		return nil, nil
 	}
+	// Counted before the disabled, pinned and reused shortcuts below: a poll
+	// whose Wait is switched off goes round with no pause at all, which is
+	// exactly the loop the cap is for.
+	if err := state.countPass(graph, node, invocation, request); err != nil {
+		return nil, err
+	}
 	// A disabled node is never invoked. It passes its first main input through,
 	// which is what n8n does: switching a node off in the middle of a chain
 	// leaves the chain working, with that node's own edit missing.
@@ -1583,18 +1606,6 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	}
 	if _, found := runner.executors.Lookup(node.Definition.ExecutorID); !found {
 		return nil, fmt.Errorf("node %q executor %q is not registered", node.ID, node.Definition.ExecutorID)
-	}
-	// A loop that closes onto a Wait has no batch count to end it: it ends when
-	// the condition inside it says so. A Wait that pauses keeps such a loop
-	// slow, but a pause of zero, or a condition that is never met, would spin
-	// for as long as the run is allowed to. The cap ends it with a message that
-	// says what happened instead of a timeout that does not.
-	if node.Definition.ReentryPoint && len(state.runs[node.ID]) >= maxReentryRuns {
-		cause := fmt.Errorf("ran %d times in one execution, the most a loop through a Wait may go round; "+
-			"for a longer poll, start the workflow on a Schedule Trigger and check once per run", maxReentryRuns)
-		state.record(NodeRun{NodeID: node.ID, Input: cloneInput(invocation.input), Error: cause, ErrorCode: "node.failed",
-			StartedAt: request.clock()}, request)
-		return nil, nodeFailure(node, cause)
 	}
 	// The node starts here, and every row this invocation writes keeps the
 	// moment: a retried success reads the time its retries took with it, as
@@ -2164,10 +2175,49 @@ type itemMessage interface {
 // UUID on an imported workflow — and reads as nothing to the person looking at
 // the canvas. Most executors already open their error with the node's name, so
 // that is not said twice.
-// maxReentryRuns is how often one execution may run a node a loop closes onto
-// without a batch count, a Wait. A poll every minute reaches it after about
-// sixteen hours, past which a Schedule Trigger is the better shape.
-var maxReentryRuns = 1000
+// maxPollPasses is how often one execution may go round a poll: a loop
+// through a Wait, which has no batch count to end it. A poll every five
+// minutes reaches it after about eight hours, past which a Schedule Trigger
+// that checks once per run is the better shape. It is kept low because a
+// suspended run stores every pass it has made, and rewrites them all on each
+// pause.
+var maxPollPasses = 100
+
+// countPass counts one arrival at a poll's Wait and fails the run once the
+// poll has gone round maxPollPasses times.
+//
+// A poll has no batch count to end it: it ends when the condition inside it
+// says so. A Wait that pauses keeps such a loop slow, but a pause of zero, a
+// Wait switched off, or a condition that is never met would go round for as
+// long as the run is allowed to. The cap ends it with a message that says
+// what happened, instead of a timeout that does not.
+//
+// The count is per poll, not per execution: a Loop Over Items outside the
+// poll starts it afresh, so a poll inside a loop's body gets its full count
+// for every batch. A Wait that only throttles a Loop Over Items is no poll
+// and is never counted; its batches end it.
+func (state *runState) countPass(graph preparedGraph, node workflow.IRNode, invocation pendingInvocation, request *Request) error {
+	if node.Definition.LoopEntry {
+		for wait, group := range graph.polls {
+			if !group[node.ID] {
+				delete(state.passes, wait)
+			}
+		}
+		return nil
+	}
+	if _, polls := graph.polls[node.ID]; !polls {
+		return nil
+	}
+	if state.passes[node.ID] >= maxPollPasses {
+		cause := fmt.Errorf("went round its loop %d times in one execution, the most a loop through a Wait may; "+
+			"for a longer poll, start the workflow on a Schedule Trigger and check once per run", maxPollPasses)
+		state.record(NodeRun{NodeID: node.ID, Input: cloneInput(invocation.input), Error: cause, ErrorCode: "node.failed",
+			RunIndex: len(state.runs[node.ID]), StartedAt: request.clock()}, request)
+		return nodeFailure(node, cause)
+	}
+	state.passes[node.ID]++
+	return nil
+}
 
 func nodeFailure(node workflow.IRNode, cause error) error {
 	if strings.HasPrefix(cause.Error(), fmt.Sprintf("node %q: ", node.Name)) {

@@ -740,8 +740,9 @@ branch that returns to the If that decided it. KilasFlow runs two kinds of loop:
 - one whose back edge closes onto a Loop Over Items (`splitInBatches`, imported
   as `kilasflow.loop`) node, which bounds how many times it goes round;
 - one that passes through a Wait, so every pass pauses. The poll above imports
-  and runs as it did in n8n. One execution may go round such a loop at most
-  1,000 times, and the run fails with a message on the next pass.
+  and runs as it did in n8n, unless a Merge sits on the loop. One execution may
+  go round such a loop at most 100 times, and the run fails with a message on
+  the next pass ([why](/concepts/execution-model/)).
 
 Any other loop is refused by run and activate with `workflow.invalid_topology`.
 
@@ -830,7 +831,7 @@ and moved on".
 
 | Severity | Meaning | What to do |
 | --- | --- | --- |
-| `blocking` | The workflow cannot run as imported. | Fix it. The workflow will not activate until you do. This is an unsupported node type, a Python Code node or JavaScript that uses something the runtime refuses, a credential that must be re-bound, an unavailable `typeVersion`, a loop that neither closes onto Loop Over Items nor passes through a Wait, or a parameter the mapped node genuinely cannot express. |
+| `blocking` | The workflow cannot run as imported. | Fix it. The workflow will not activate until you do. This is an unsupported node type, a Python Code node or JavaScript that uses something the runtime refuses, a credential that must be re-bound, an unavailable `typeVersion`, a loop that neither closes onto Loop Over Items nor passes through a Wait (or has a Merge on it), or a parameter the mapped node genuinely cannot express. |
 | `lossy` | The element was carried, but differently. | Read it and decide. The workflow will activate. Whether the difference matters is a judgement only you can make — a query replacement split into three bound values is fine if the values had no commas in them and wrong if they did. |
 | `dropped` | The element was not carried at all. | Decide whether you need it. Nothing about it survived, and calling it lossy would imply a setting was applied in some reduced form when it was ignored entirely. A dropped `webhookId` means this installation minted its own binding for the node. |
 

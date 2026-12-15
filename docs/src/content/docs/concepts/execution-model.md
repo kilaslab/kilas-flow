@@ -238,12 +238,19 @@ work by emitting on its `loop` port.
 while the answer is not ready, wait and ask again. The Wait is marked as a
 reentry point, so the compiler accepts any cycle that runs through it, whether
 the back edge is drawn onto the Wait or onto the node before it. A cycle that
-skips the Wait is still refused. Each arrival runs the Wait again as an ordinary
-node: a timed pause suspends the run and resumes it from storage, so a poll that
-waits an hour between tries holds no worker. Nothing counts batches here, so one
-execution may run the Wait at most 1,000 times; the next arrival fails the run
-with a message that says so. A poll that has to go on longer belongs on a
-Schedule Trigger that checks once per run.
+skips the Wait is still refused, and so is a poll with a Merge on it: a node
+that joins several inputs runs once every branch it joins has run, which in a
+loop happens once, so the poll would stop there on its second pass. Each arrival
+runs the Wait again as an ordinary node: a timed pause suspends the run and
+resumes it from storage, so a poll that waits an hour between tries holds no
+worker.
+
+Nothing counts batches here, so one poll may go round at most 100 times in an
+execution, a disabled Wait included; the next pass fails the run with a message
+that says so. A Loop Over Items outside the poll starts the count again for each
+batch, and a Wait that only slows down a Loop Over Items is not counted at all.
+A poll that has to go on longer belongs on a Schedule Trigger that checks once
+per run. The cap is low because a suspended run keeps every pass it has made.
 
 ### Failure, retries and tolerance
 
