@@ -152,7 +152,7 @@ test('21 how a published API answered, on the API page', async ({ page, server }
 		if (message.type() === 'error') browserErrors.push(message.text());
 	});
 	page.on('pageerror', (error) => browserErrors.push(error.message));
-	await page.goto(`${server.baseURL}/app/apis`);
+	await page.goto(`${server.baseURL}/apis`);
 	try {
 		await expect(page.getByText('/v1/stores/:storeId/orders').first()).toBeVisible();
 		await expect(page.getByText('401').first()).toBeVisible();
