@@ -1,0 +1,13 @@
+{
+	"restapi_create": "Create REST API",
+	"restapi_dialog_title": "Serve this table as a REST API",
+	"restapi_dialog_description": "Makes a workflow with list, get, create, update and delete endpoints for this table, each checking its request against the table's columns. Nothing is live until you activate it in the editor.",
+	"restapi_resource_label": "Path",
+	"restapi_resource_hint": "Lower-case letters, digits and hyphens. The endpoints are served at /v1/<path> and /v1/<path>/:id.",
+	"restapi_resource_invalid": "Use 1 to 40 lower-case letters, digits or hyphens, starting with a letter.",
+	"restapi_require_key": "Require an endpoint key",
+	"restapi_require_key_note": "Callers send one of this workspace's endpoint keys. Without it, anyone with the URL can read and change the table.",
+	"restapi_cancel": "Cancel",
+	"restapi_creating": "Creating…",
+	"restapi_unexpected_response": "The server did not return a workflow."
+}

@@ -200,6 +200,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   30 seconds.
   The SDK gains `getEndpointsOpenAPI()`. See
   [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#openapi-and-docs).
+- REST API from a data table. **Create REST API** on a data table's page makes
+  a workflow that serves the table at `/endpoints/<handle>/v1/<path>`: list in
+  id order with `limit`/`after` paging, get, create, a `PATCH` that changes
+  only the columns it names, and delete, answering `404` for a missing row and
+  `409` when the table refuses a write, such as a value a unique column
+  already holds. Each route checks its request against a schema built from the
+  table's columns, so a caller cannot write `id` or the timestamps, and starts
+  with API key authentication. Nothing goes live until the workflow is
+  activated. The draft is also `GET /api/v1/datastores/{id}/endpoint-workflow`
+  (SDK `getDatastoreEndpointWorkflow()`), which saves nothing. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#a-rest-api-from-a-data-table).
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an

@@ -109,6 +109,7 @@ const OPERATION_COVERAGE = {
 	// writes, transfer — is covered below (FEAT-nc6z9r), completing what the
 	// subset starts.
 	'get-datastore': 'getDatastore',
+	'get-datastore-endpoint-workflow': 'getDatastoreEndpointWorkflow',
 	'list-datastore-rows': 'listDatastoreRows',
 	'count-datastore-rows': 'countDatastoreRows',
 	'get-datastore-row': 'getDatastoreRow',

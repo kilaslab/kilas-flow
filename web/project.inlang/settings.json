@@ -13,6 +13,7 @@
 			"./messages/{locale}/schedules.json",
 			"./messages/{locale}/credentials.json",
 			"./messages/{locale}/datastores.json",
+			"./messages/{locale}/restapi.json",
 			"./messages/{locale}/settings.json",
 			"./messages/{locale}/auth.json",
 			"./messages/{locale}/editor.json",

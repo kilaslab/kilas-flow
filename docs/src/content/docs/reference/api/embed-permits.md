@@ -48,6 +48,7 @@ What this table cannot show is what a handler adds after the gate lets a request
 | [`POST /api/v1/node-types/{type}/load-options`](/reference/api/nodes/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`POST /api/v1/node-types/{type}/load-schema`](/reference/api/nodes/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`GET /api/v1/datastores/{id}`](/reference/api/datastores/) | — | — | — | — | — | Allow | Allow |
+| [`GET /api/v1/datastores/{id}/endpoint-workflow`](/reference/api/datastores/) | — | — | — | — | — | Allow | Allow |
 | [`POST /api/v1/datastores/{id}/rows`](/reference/api/datastores/) | — | — | — | — | — | — | Allow |
 | [`GET /api/v1/datastores/{id}/rows/{rowId}`](/reference/api/datastores/) | — | — | — | — | — | Allow | Allow |
 | [`GET /api/v1/datastores/{id}/rows`](/reference/api/datastores/) | — | — | — | — | — | Allow | Allow |
