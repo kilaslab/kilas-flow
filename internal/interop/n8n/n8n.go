@@ -463,6 +463,14 @@ var mappings = []mapping{
 		exportTypeVersion: 1.1, toKilas: convertToFileToKilas, toN8N: convertToFileToN8N,
 		refuseKilas: refuseUnsupportedConvertToFile,
 	},
+	// Files on the server's disk, confined to the tenant's folder under
+	// files.root. Both published versions share one parameter shape.
+	{
+		n8nType: "n8n-nodes-base.readWriteFile", kilasType: ReadWriteFileNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1},
+		toKilas: readWriteFileToKilas, toN8N: readWriteFileToN8N,
+		refuseKilas: refuseUnsupportedReadWriteFile,
+	},
 	{
 		n8nType: "n8n-nodes-base.editImage", kilasType: EditImageNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: editImageToKilas, toN8N: editImageToN8N,
@@ -1571,10 +1579,6 @@ var deliberatelyUnavailable = map[string]deliberateRefusal{
 	"n8n-nodes-base.executeCommand": {
 		does:    "runs shell commands on the machine that hosts the engine",
 		exposes: "shell",
-	},
-	"n8n-nodes-base.readWriteFile": {
-		does:    "reads and writes files on the host's disk",
-		exposes: "filesystem",
 	},
 	"n8n-nodes-base.writeBinaryFile": {
 		does:    "writes workflow binary data to a file on the host's disk",

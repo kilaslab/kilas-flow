@@ -161,6 +161,9 @@ func RegisterAll(registry *node.Registry) error {
 		compressionNode(),
 		htmlNode(),
 		convertToFileNode(),
+		// Files on the server's disk, one folder per tenant under files.root,
+		// off unless the operator sets it. n8n's parameter names.
+		readWriteFileNode(),
 		editImageNode(),
 		dateTimeNode(),
 		datastoreNode(),

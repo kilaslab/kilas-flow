@@ -53,10 +53,6 @@ var replacements = map[string]Replacement{
 		Type: "kilasflow.httpRequest",
 		Hint: "To run the work somewhere, call a service that does it with the HTTP Request node (kilasflow.httpRequest); for pure data shaping, the Code node (kilasflow.jsCode) runs JavaScript without leaving the engine.",
 	},
-	"n8n-nodes-base.readWriteFile": {
-		Type: "kilasflow.googleDrive",
-		Hint: "Keep a file as workflow binary data and store it with the Google Drive node (kilasflow.googleDrive), send it with the HTTP Request node (kilasflow.httpRequest), or keep structured records in a Data table (kilasflow.datastore); Extract From File (kilasflow.extractFromFile) parses the bytes once they are in the workflow.",
-	},
 	"n8n-nodes-base.writeBinaryFile": {
 		Type: "kilasflow.googleDrive",
 		Hint: "Store the file with the Google Drive node (kilasflow.googleDrive) or send it on with the HTTP Request node (kilasflow.httpRequest); rows that only need to persist belong in a Data table (kilasflow.datastore).",

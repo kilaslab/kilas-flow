@@ -286,16 +286,86 @@ imports as that default.
 Extract From File's **Replace item data** is off unless you turn it on, so a
 workflow saved before it existed runs as it did.
 
+### Read/Write Files from Disk
+
+| n8n node type | KilasFlow node type |
+| --- | --- |
+| `n8n-nodes-base.readWriteFile` (1, 1.1) | `kilasflow.readWriteFile` |
+
+The node reads files into binary data and writes an item's binary data to a
+file, under n8n's parameter names: `operation`, `fileSelector`, `fileName`,
+`dataPropertyName`, and the options `fileName`, `fileExtension`, `mimeType`,
+`dataPropertyName` and `literalBrackets` (read) and `append` (write).
+
+It is off unless the server's operator sets
+[`files.root`](/operate/configuration-reference/#filesroot)
+(`KILASFLOW_FILES_ROOT`); a run that reaches it on a server without one fails
+with a message naming that setting. The import never blocks on it, since it is
+the server's setting rather than the workflow's, but every imported node
+carries a note saying so.
+
+Where it is on, each tenant has its own folder, `<files.root>/<tenant id>/`,
+and every path is read inside it:
+
+- **A leading `/` means the tenant's folder**, not the machine's root. A
+  template's `/data/report.csv` is
+  `<files.root>/<tenant>/data/report.csv`, so files a workflow expects
+  to find have to be placed there. A backslash reads as a separator; a drive
+  letter (`C:\...`) is refused.
+- A `..` that climbs out of the folder, and a symbolic link that leads out of
+  it (into another tenant's folder included), are refused; the check is done
+  by the operating system's walk (Go's `os.Root`, opened on the tenant's
+  folder), not by inspecting the text. A tenant folder that is itself a link
+  is refused.
+- The selector takes a path or a pattern: `*` and `?` within one folder, and
+  `**` for any number of folders. As in n8n, `[ ]` and `( )` are the
+  characters themselves unless the option **Treat Brackets and Parentheses as
+  Literal** (`literalBrackets`) is off, when `[abc]` and `[!abc]` are
+  character classes. `{a,b}` alternatives, and `(a|b)` groups with that option
+  off, are not expanded: an import with one in a fixed selector is blocked on
+  `fileSelector`. A selector has at most 32 folder levels and a walk goes at
+  most 32 folders deep. Matches come back sorted by path, one item each.
+- A selector that matches nothing fails the item with **No file(s) found**, as
+  n8n's version 1.1 does. Version 1 returned no items instead; an import of a
+  version 1 node turns on the option **Allow No Match** (`allowNoMatch`),
+  which does that, and an export of a node with it on says that n8n's 1.1
+  fails instead.
+- A read returns at most 1,000 files and 256 MiB per input item, and each
+  file, read or written (appends included), is at most `binary.max_bytes`.
+  Larger is refused rather than cut short. Appends to one file are serialised,
+  so two at once cannot pass the bound together. The node needs binary storage
+  (`binary.root`).
+- A read item's JSON is `fileName`, `directory` (from the tenant's folder, with
+  a leading `/`), `fileExtension`, `mimeType`, `fileType` (`text`, `json`,
+  `image`, `audio`, `video`, `pdf` or `html`, absent for other types, as in
+  n8n) and `fileSize`. `fileSize` is a number of bytes, where n8n writes a
+  rounded human-readable size such as `1.2 kB`: an expression that reads it as
+  text needs changing. A write returns its input item with `fileName` set to
+  the path written. Missing folders are created; files are written with mode
+  0600.
+- There is no disk quota: an operator who turns the node on should set one on
+  the volume. Deleting a tenant removes its folder under `files.root`.
+  `files.root` may not be, contain or sit inside another data folder of the
+  server (`binary.root`, `sql.sqlite_root`, the database's folder,
+  `code.cache_dir`, the sidecar's folders, `packs.dir`); the server refuses to
+  start with one that does.
+
+An option of the other operation, which n8n's shared options collection can
+hold without reading it, is dropped and reported. An option the node does not
+have, or an operation other than read or write, imports as the placeholder.
+
 ### Nodes that are absent on purpose
 
-Some n8n nodes are not gaps. Execute Command, Read/Write Files from Disk, Write
-Binary File, Local File Trigger, SSH and FTP all work on the machine that hosts
-the engine, and KilasFlow runs workflows from many tenants in one engine, so
-none of them is offered. Each imports as a placeholder whose reason says that
-the absence is deliberate and names what to use instead: the Google Drive node
-for files, the HTTP Request node for a service or an API on another machine, a
-Webhook or Google Drive Trigger in place of watching a folder, and a Data table
-for records that need to persist.
+Some n8n nodes are not gaps. Execute Command, Write Binary File, Local File
+Trigger, SSH and FTP all work on the machine that hosts the engine, and
+KilasFlow runs workflows from many tenants in one engine, so none of them is
+offered. Each imports as a placeholder whose reason says that the absence is
+deliberate and names what to use instead: the Google Drive node for files, the
+HTTP Request node for a service or an API on another machine, a Webhook or
+Google Drive Trigger in place of watching a folder, and a Data table for
+records that need to persist. (Read/Write Files from Disk is the exception,
+above: confined to a folder per tenant, and off unless the operator turns it
+on.)
 
 ### Integrations
 
