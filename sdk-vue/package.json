@@ -17,12 +17,17 @@
     "workflow",
     "automation",
     "embed",
-    "react"
+    "vue"
   ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "sideEffects": false,
   "files": [
     "dist",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "exports": {
@@ -36,7 +41,8 @@
     "build": "npm run clean && tsc -p tsconfig.build.json",
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "prepublishOnly": "node -e \"console.error('@kilaslab/flow-vue is not released yet: publishing waits for the owner.');process.exit(1)\""
+    "prepublishOnly": "node ../sdk/scripts/release.mjs guard flow-vue",
+    "prepack": "npm run build"
   },
   "peerDependencies": {
     "@kilaslab/flow-sdk": "^0.1.0",
