@@ -26,6 +26,7 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
 	import { credentialOptionLabels } from '#lib/workflow-editor/credential-labels.js';
+	import { panelTabClass, panelTabListClass } from '#lib/components/ui/tabs/panel-tab.js';
 
 	let {
 		node,
@@ -336,11 +337,11 @@
 		{/if}
 	</div>
 
-	<div class="flex shrink-0 gap-3 border-b border-border px-2" role="tablist" tabindex="-1" aria-label={m.properties_node_configuration()} onkeydown={(event) => {
+	<div class="{panelTabListClass} px-2" role="tablist" tabindex="-1" aria-label={m.properties_node_configuration()} onkeydown={(event) => {
 		if (event.key === 'ArrowRight' || event.key === 'ArrowLeft' || event.key === 'ArrowUp' || event.key === 'ArrowDown') moveTab(event, tab);
 	}}>
-		<button bind:this={tabButtons.parameters} type="button" role="tab" id="node-tab-parameters" aria-controls="node-tabpanel" aria-selected={activeTab === 'parameters'} tabindex={activeTab === 'parameters' ? 0 : -1} class="h-7 border-b-2 border-transparent py-0 text-xs text-muted-foreground transition-colors aria-selected:border-(--kf-selection) aria-selected:font-medium aria-selected:text-foreground" onclick={() => (tab = 'parameters')}>{m.properties_tab_parameters()}</button>
-		<button bind:this={tabButtons.settings} type="button" role="tab" id="node-tab-settings" aria-controls="node-tabpanel" aria-selected={activeTab === 'settings'} tabindex={activeTab === 'settings' ? 0 : -1} class="h-7 border-b-2 border-transparent py-0 text-xs text-muted-foreground transition-colors aria-selected:border-(--kf-selection) aria-selected:font-medium aria-selected:text-foreground" onclick={() => (tab = 'settings')}>{m.nav_settings()}</button>
+		<button bind:this={tabButtons.parameters} type="button" role="tab" id="node-tab-parameters" aria-controls="node-tabpanel" aria-selected={activeTab === 'parameters'} tabindex={activeTab === 'parameters' ? 0 : -1} class={panelTabClass} onclick={() => (tab = 'parameters')}>{m.properties_tab_parameters()}</button>
+		<button bind:this={tabButtons.settings} type="button" role="tab" id="node-tab-settings" aria-controls="node-tabpanel" aria-selected={activeTab === 'settings'} tabindex={activeTab === 'settings' ? 0 : -1} class={panelTabClass} onclick={() => (tab = 'settings')}>{m.nav_settings()}</button>
 	</div>
 
 	<!-- `inert` rather than a pointer-events class: a keyboard user could tab
