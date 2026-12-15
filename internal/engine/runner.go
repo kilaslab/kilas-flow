@@ -193,6 +193,11 @@ type responseCapture struct {
 	printed  bool
 	calls    ai.CallLog
 	called   bool
+	// item is the position of the item a per-item run is resolving. The
+	// executor is handed that item alone, so the calls it logs name item 0;
+	// the capture moves them to the item's place in the run, or every item's
+	// calls would read as the first item's.
+	item int
 	// secrets are the credentials each attempt of the node resolved, so a
 	// logged call can be scrubbed of their values. Key-based redaction cannot
 	// see a key pasted into a prompt.
@@ -235,6 +240,9 @@ func (capture *responseCapture) sink(next NodeEventSink) NodeEventSink {
 				Nested []ai.CallEntry `json:"nested"`
 			}
 			if json.Unmarshal(event.Detail, &detail) == nil {
+				if capture.item > 0 && (detail.Call != nil || len(detail.Nested) > 0) {
+					event.Detail = rebaseCallItems(event.Detail, detail.Call, detail.Nested, capture.item)
+				}
 				if detail.Call != nil {
 					capture.calls.Apply(*detail.Call)
 					capture.called = true
@@ -246,6 +254,43 @@ func (capture *responseCapture) sink(next NodeEventSink) NodeEventSink {
 		}
 		next.Emit(event)
 	}
+}
+
+// rebaseCallItems moves the calls an event carries to the item a per-item run
+// is resolving, in the entries the capture keeps and in the event it
+// forwards, so the live feed and the stored log name the same item. An event
+// whose detail cannot be rewritten is forwarded as it came: the stored log is
+// still right, and a live row on the wrong item beats a lost event.
+func rebaseCallItems(raw json.RawMessage, call *ai.CallEntry, nested []ai.CallEntry, item int) json.RawMessage {
+	if call != nil {
+		call.Item += item
+	}
+	for index := range nested {
+		nested[index].Item += item
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return raw
+	}
+	if call != nil {
+		encoded, err := json.Marshal(call)
+		if err != nil {
+			return raw
+		}
+		fields["call"] = encoded
+	}
+	if len(nested) > 0 {
+		encoded, err := json.Marshal(nested)
+		if err != nil {
+			return raw
+		}
+		fields["nested"] = encoded
+	}
+	rewritten, err := json.Marshal(fields)
+	if err != nil {
+		return raw
+	}
+	return rewritten
 }
 
 // aiLogOutput is the call log for the node's trace row, or nil when the node
@@ -1779,6 +1824,7 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 		}
 
 		itemInput := singleItemInput(input, item)
+		capture.item = position
 		output, cause, _, attempt, suspended, err := runner.invoke(ctx, graph, node, itemInput, request, state, policy, capture)
 		if err != nil {
 			return nil, err

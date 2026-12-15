@@ -8,7 +8,7 @@
 	import X from '@lucide/svelte/icons/x';
 
 	import * as m from '#lib/paraglide/messages.js';
-	import { totalTokens, type AiLog } from '#lib/workflow-editor/ai-log.svelte.js';
+	import { callTag, totalTokens, type AiLog } from '#lib/workflow-editor/ai-log.svelte.js';
 	import { formatDuration } from '#lib/workflow-editor/execution.js';
 
 	/**
@@ -132,6 +132,7 @@
 		{@const kids = childrenOf(id)}
 		{@const open = !collapsed.has(id)}
 		{@const tokens = totalTokens(call)}
+		{@const tag = callTag(call)}
 		<!-- The tree handles the keys for every row (onKeydown), so a row needs
 		     no key handler of its own beside its click. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -169,6 +170,9 @@
 			<span class="min-w-0 truncate font-medium" title={call.name}>{call.name}</span>
 			{#if manyItems && level === 1}
 				<span class="shrink-0 text-muted-foreground">{m.executions_ai_item({ n: call.item + 1 })}</span>
+			{/if}
+			{#if tag}
+				<span data-testid="ai-call-tag" class="shrink-0 text-muted-foreground">{tag.kind === 'step' ? m.executions_ai_step({ n: tag.n }) : m.executions_ai_repair({ n: tag.n })}</span>
 			{/if}
 			<span class="ml-auto flex shrink-0 items-center gap-2 pl-2 text-muted-foreground tabular-nums">
 				{#if tokens !== null}<span>{m.executions_ai_tokens({ count: tokens.toLocaleString() })}</span>{/if}
