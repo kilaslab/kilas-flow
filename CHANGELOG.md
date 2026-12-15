@@ -95,6 +95,39 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- Gmail threads, drafts, labels, replies and attachments. The Gmail node
+  (`kilasflow.gmail`, and its agent tool) now replies to a message in its
+  thread, adds and removes labels, marks mail read or unread and deletes it;
+  gets, lists, replies to, labels, trashes, untrashes and deletes threads;
+  creates, reads, lists and deletes drafts and labels. A send, reply or draft
+  attaches the item's binary properties (`options.attachmentsUi`, up to
+  10 MiB each and 25 MiB in all) and takes Cc, Bcc, Reply-To and a sender
+  name; a read with
+  `options.downloadAttachments` stores each attachment as binary. Get Many
+  pages up to its limit (500 at most) and applies n8n's received-after,
+  received-before and spam/trash filters. n8n's Gmail nodes on these
+  resources and operations now import and export instead of blocking.
+- Google Shared Drives. The Google Drive node and trigger name
+  `supportsAllDrives` on every call and include shared drives' items in every
+  listing; a search, create, upload, copy or move takes a shared drive
+  (`driveId`, or a search's `filter.driveId`) and `corpora`, and a search
+  reads n8n's `searchMethod` and `filter` (folder, files or folders,
+  trashed). The new Shared Drive resource creates, gets, lists, updates and
+  deletes shared drives. The Drive Trigger runs n8n's other events: folder
+  created and updated, a specific file updated, the watched folder itself
+  updated, and changes anywhere in a drive, with an optional file type.
+  n8n's version-3 Delete File and Delete Folder (`folderNoRootId`) run too,
+  and, as in n8n, move the file or folder to the trash unless
+  `options.deletePermanently` is set; the node's own Delete still deletes
+  for good.
+- Character Text Splitter (`kilasflow.characterTextSplitter`) and Token
+  Splitter (`kilasflow.tokenTextSplitter`), sub-nodes of the Default Data
+  Loader. n8n's `textSplitterCharacterTextSplitter` and
+  `textSplitterTokenSplitter` import onto them and export back. The token
+  splitter estimates tokens (a word, up to three digits, a run of punctuation
+  or whitespace is one; a longer piece is one per four characters) rather than
+  counting them with `cl100k_base`, so chunk boundaries differ from n8n's; the
+  import reports that as lossy.
 - MCP Server Trigger (`kilasflow.mcpTrigger`): the tools attached to it are
   published as an MCP server at the trigger's webhook route, over the
   Streamable HTTP transport, for MCP clients to list and call. The endpoint is
@@ -558,6 +591,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `meta.warnings` and on stderr. The server keeps the first 32 names, each cut to 128
   bytes, on every trail.
 
+- The Google Drive Trigger's File Created and File Updated events no longer
+  fire for folders, as in n8n; Folder Created and Folder Updated do. File
+  Created now pages on the file's creation time.
 - `kilasflow mcp serve --http <port|host:port>` serves the same MCP tools
   over the streamable HTTP transport at `/mcp`, so a client that cannot start
   a process — including KilasFlow's own MCP Client Tool — can use them. It
