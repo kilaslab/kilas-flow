@@ -12,8 +12,8 @@ import WebhookAddressView from './webhook-address.svelte';
  * what each one says, including the ones the panel test cannot seed a cache
  * for. SSR needs no DOM, as in `property-field.test.ts`.
  */
-function html(address: WebhookAddress, onRetry?: () => void): string {
-	const rendered = render(WebhookAddressView, { props: { address, onRetry } });
+function html(address: WebhookAddress, onRetry?: () => void, endpoint?: boolean): string {
+	const rendered = render(WebhookAddressView, { props: { address, onRetry, endpoint } });
 	return rendered.body.replace(/<!--.*?-->/g, '');
 }
 
@@ -29,6 +29,15 @@ describe('a ready address', () => {
 		expect(markup).toContain('>https://flow.example.com/webhook/abc123<');
 		expect(markup).toContain('select-all');
 		expect(markup).toContain('Copy URL');
+	});
+
+	it('names the address of an API endpoint the endpoint URL, and of a webhook the webhook URL', () => {
+		expect(html(ready)).toContain('Webhook URL');
+		expect(html(ready)).not.toContain('Endpoint URL');
+		const endpoint = html(ready, undefined, true);
+		expect(endpoint).toContain('Endpoint URL');
+		expect(endpoint).not.toContain('Webhook URL');
+		expect(html({ kind: 'needs-save' }, undefined, true)).toContain('Endpoint URL');
 	});
 
 	it('says whether it answers yet', () => {
