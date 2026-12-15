@@ -472,6 +472,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **One tab style across the editor's side panels.** The node inspector's
+  Parameters | Settings, the run panel's Node data | Console and the version
+  history's Versions | Publish timeline now draw their tabs the same way:
+  28px tall, 13px at weight 500 in every state, and a 2px `--kf-selection`
+  underline under the selected tab. The version history used the generic line
+  tabs (14px with a foreground underline), and the other two changed weight
+  when selected, which nudged their neighbours. The version history keeps the
+  library's keyboard handling.
 - **On/off settings are switches, and Fixed | Expression shows both modes.**
   A boolean node parameter (Send headers, Follow redirects…) and the node's
   Disabled and Display note in flow settings are now switches instead of
