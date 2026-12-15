@@ -227,3 +227,22 @@ func TestDollarItemInCodeWalksBackThroughFilterAndSort(t *testing.T) {
 		t.Errorf("id/fan/filter = %s, want %s", got, want)
 	}
 }
+
+// FEAT-9yr3tt: Split Out after a node whose items lost their own lineage
+// cannot hand that lineage on, but each item it splits off was made from the
+// one item that carried the list, and records that hop. `$('Fan').item` walks
+// back through it to Fan's item, where it used to be refused.
+func TestDollarItemWalksBackThroughASplitOutAfterLostLineage(t *testing.T) {
+	fan := jsChainNode("fan", "Fan", nodes.CodeModeAllItems,
+		"return items.filter((item) => item.json.status === 'paid').map((item) => ({ json: { id: item.json.id, parts: [item.json.id + 'x', item.json.id + 'y'] } }))")
+	split := workflow.Node{ID: "split2", Name: "Split Parts", Type: nodes.SplitOutNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"fieldToSplitOut": "parts", "destinationFieldName": "part"}}
+	read := jsChainNode("read", "Read", nodes.CodeModeEachItem,
+		"return { json: { part: $json.part, fan: $('Fan').item.json.id } }")
+
+	rows := runLineageChain(t, []workflow.Node{fan, split, read}, "part", "fan")
+	want := "o1x/o1, o1y/o1, o2x/o2, o2y/o2, o4x/o4, o4y/o4"
+	if got := strings.Join(rows, ", "); got != want {
+		t.Errorf("part/fan = %s, want %s", got, want)
+	}
+}

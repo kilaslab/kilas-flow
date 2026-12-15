@@ -612,3 +612,59 @@ func TestDollarItemPairsEachOutputOfASwitchSendingToAllMatching(t *testing.T) {
 		"Switch": "x3,x2,x2,x1,x0,x0 refused 0", "Set A": "x2,x0 refused 4",
 	})
 }
+
+// TestDollarItemWalksBackThroughCompareDatasetsAfterLostLineage covers Compare
+// Datasets' Different output after a fan-out. Fan A's items lost their own
+// lineage, so the difference item built from each A item cannot inherit it,
+// but it records the hop to that A item, and `$('Fan A').item` pairs with it
+// where it used to be refused.
+func TestDollarItemWalksBackThroughCompareDatasetsAfterLostLineage(t *testing.T) {
+	catalog := testCatalog(t, stepType("test.fanA", "Fan A"), stepType("test.fanB", "Fan B"), stepType("test.probe", "Probe"))
+	into := func(id, source, sourcePort, target, port string) workflow.Connection {
+		return workflow.Connection{ID: id, Kind: workflow.ConnectionMain,
+			Source: workflow.Endpoint{NodeID: source, Port: sourcePort},
+			Target: workflow.Endpoint{NodeID: target, Port: port}}
+	}
+	ir := compileDoc(t, catalog, workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion,
+		ID:            "wf_walk_compare", Name: "Compare Datasets after a fan-out",
+		Nodes: []workflow.Node{
+			{ID: "manual", Name: "Manual", Type: "kilasflow.manual", TypeVersion: workflow.V(1)},
+			{ID: "fanA", Name: "Fan A", Type: "test.fanA", TypeVersion: workflow.V(1)},
+			{ID: "fanB", Name: "Fan B", Type: "test.fanB", TypeVersion: workflow.V(1)},
+			{ID: "compare", Name: "Compare", Type: nodes.CompareDatasetsNodeType, TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"mergeByFields": map[string]any{"values": []any{
+					map[string]any{"field1": "u", "field2": "u"},
+				}}}},
+			{ID: "probe", Name: "Probe", Type: "test.probe", TypeVersion: workflow.V(1)},
+		},
+		Connections: []workflow.Connection{
+			into("c1", "manual", "main", "fanA", "main"),
+			into("c2", "manual", "main", "fanB", "main"),
+			into("c3", "fanA", "main", "compare", nodes.CompareInputA),
+			into("c4", "fanB", "main", "compare", nodes.CompareInputB),
+			into("c5", "compare", nodes.CompareDiffers, "probe", "main"),
+		},
+		Settings: map[string]any{},
+	})
+	tallies := map[string]*pairingTally{}
+	executors := withExecutors(t, map[string]engine.ExecutorFunc{
+		"test.fanA": fanOut("x0", "x1", "x2", "x3"),
+		// The same keys in the other order, with every item differing in keep.
+		"test.fanB": func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+			items := []workflow.Item{}
+			for _, label := range []string{"x3", "x2", "x1", "x0"} {
+				items = append(items, workflow.Item{JSON: map[string]any{"u": label, "keep": "changed"}})
+			}
+			return workflow.NodeOutput{items}, nil
+		},
+		"test.probe": readsProbe(map[string]string{"Fan A": "{{ $('Fan A').item.json.u }}"}, func(_ string, item workflow.Item) string {
+			keys, _ := item.JSON["keys"].(map[string]any)
+			return fmt.Sprint(keys["u"])
+		}, tallies),
+	})
+	if _, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{Input: workflow.Item{JSON: map[string]any{}}}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	checkTallies(t, tallies, map[string]string{"Fan A": "x0,x1,x2,x3 refused 0"})
+}
