@@ -52,7 +52,9 @@ func (e *Engine) PurgeTenant(ctx context.Context, tenantID string) (PurgeResult,
 		return PurgeResult{}, errors.New("datastore: tenant id is required")
 	}
 	var result PurgeResult
+	var purged []string
 	err := e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		purged = nil
 		// The catalogue read is inside the transaction, on tx, and everything
 		// this call deletes is keyed on what that read returned. The pairing
 		// is the invariant: the rows a purge deletes are the rows it read, so
@@ -118,6 +120,7 @@ func (e *Engine) PurgeTenant(ctx context.Context, tenantID string) (PurgeResult,
 		if jobs.Error != nil {
 			return fmt.Errorf("datastore: purge import jobs: %w", jobs.Error)
 		}
+		purged = ids
 		result = PurgeResult{
 			Datastores: len(rows),
 			Tables:     tables,
@@ -128,6 +131,13 @@ func (e *Engine) PurgeTenant(ctx context.Context, tenantID string) (PurgeResult,
 	})
 	if err != nil {
 		return PurgeResult{}, err
+	}
+	// After the commit, the file directories of exactly the tables this call
+	// dropped: a table created while the purge ran keeps its files with its
+	// row. The binary purge removes the tenant's whole directory too; this
+	// covers an engine whose purge runs without it.
+	for _, row := range purged {
+		e.removeTableFiles(tenantID, row)
 	}
 	return result, nil
 }

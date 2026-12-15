@@ -43,7 +43,7 @@ const session = await kilasflow.createEmbedSession({
 
 ## Operation surface
 
-One thin, typed method per API operation — all 110 under `/api/v1` that a
+One thin, typed method per API operation — all 113 under `/api/v1` that a
 backend can drive (the one exception is below), grouped here the way the
 [API contract](https://github.com/kilaslab/kilas-flow/blob/main/docs/src/content/docs/reference/api-contract.md)
 groups them. Every method takes an `AbortSignal` last, resolves `Promise<void>`
@@ -66,7 +66,7 @@ the three writes that can be retried safely, which take an
 | Host events | `publishEvent` |
 | Node catalogue | `listNodeTypes`, `nodeIconUrl`, `loadNodePropertyOptions`, `loadNodePropertySchema`, `getExpressionGrammar` |
 | Interop | `importWorkflow`, `convertWorkflowFragment`, `exportWorkflow` |
-| Datastores | `listDatastores`, `createDatastore`, `getDatastore`, `getDatastoreEndpointWorkflow`, `renameDatastore`, `deleteDatastore`, `clearDatastore`, `addDatastoreColumn`, `renameDatastoreColumn`, `setDatastoreColumnUnique`, `deleteDatastoreColumn`, `listDatastoreRows`, `countDatastoreRows`, `getDatastoreRow`, `insertDatastoreRow`, `updateDatastoreRows`, `deleteDatastoreRows`, `upsertDatastoreRow`, `incrementDatastoreRows`, `iterateDatastoreRows`, `exportDatastoreRows`, `importDatastoreRows`, `getDatastoreImport`, `datastoreFilter`, `paginateCursor` |
+| Datastores | `listDatastores`, `createDatastore`, `getDatastore`, `getDatastoreEndpointWorkflow`, `renameDatastore`, `deleteDatastore`, `clearDatastore`, `addDatastoreColumn`, `renameDatastoreColumn`, `setDatastoreColumnUnique`, `deleteDatastoreColumn`, `listDatastoreRows`, `countDatastoreRows`, `getDatastoreRow`, `insertDatastoreRow`, `updateDatastoreRows`, `deleteDatastoreRows`, `upsertDatastoreRow`, `incrementDatastoreRows`, `iterateDatastoreRows`, `exportDatastoreRows`, `importDatastoreRows`, `getDatastoreImport`, `uploadDatastoreFile`, `downloadDatastoreFile`, `clearDatastoreFile`, `datastoreFilter`, `paginateCursor` |
 | Tenants and accounts | `listTenants`, `createTenant`, `getTenant`, `updateTenant`, `deleteTenant`, `listTenantUsers`, `createTenantUser`, `disableTenantUser`, `enableTenantUser`, `setTenantUserPassword`, `createTenantApiKey`, `getTenantUsage` |
 | Embed | `createEmbedSession` |
 | System | `getHealth`, `getReady` |
@@ -143,10 +143,11 @@ correct. The whole contract is in
 
 Two halves, one API. A datastore-scoped session may reach the rows of one
 datastore and nothing else. With `datastore:read` that is `getDatastore`,
-`listDatastoreRows`, `countDatastoreRows`, `iterateDatastoreRows`, `getDatastoreRow` and
-`exportDatastoreRows`. With `datastore:write` it adds `insertDatastoreRow`,
+`listDatastoreRows`, `countDatastoreRows`, `iterateDatastoreRows`, `getDatastoreRow`,
+`exportDatastoreRows` and `downloadDatastoreFile`. With `datastore:write` it adds `insertDatastoreRow`,
 `upsertDatastoreRow`, `incrementDatastoreRows`, `updateDatastoreRows`,
-`deleteDatastoreRows`, `importDatastoreRows` and `getDatastoreImport`. Schema work — `listDatastores`,
+`deleteDatastoreRows`, `importDatastoreRows`, `getDatastoreImport`, `uploadDatastoreFile` and
+`clearDatastoreFile`. Schema work — `listDatastores`,
 `createDatastore`, `renameDatastore`, `deleteDatastore`, `clearDatastore` and the
 four column methods — is the backend half: it sends the host's own tenant API
 key, and an embed token cannot reach it. The exact permissions are
@@ -230,6 +231,22 @@ while (done.state === 'queued' || done.state === 'running') {
   await new Promise((resolve) => setTimeout(resolve, 1000));
   done = await kilasflow.getDatastoreImport(store.id, job.id);
 }
+```
+
+### File cells
+
+A `file` column holds one uploaded file per row; rows carry its metadata
+(`{ id, name, size, mimeType, sha256 }`), never its bytes, and a row write
+cannot set it. `uploadDatastoreFile` puts the bytes (a `Blob`, `ArrayBuffer`
+or typed array) into one row's cell, replacing any file it held;
+`downloadDatastoreFile` resolves them as a `Blob`; `clearDatastoreFile`
+empties the cell and deletes the file. The server decides the type from the
+bytes, so `contentType` is only a hint for types the bytes cannot show.
+
+```ts
+const pdf = new Blob([bytes], { type: 'application/pdf' });
+await kilasflow.uploadDatastoreFile(store.id, row.id, 'invoice', pdf, { name: 'invoice-0042.pdf' });
+const saved = await kilasflow.downloadDatastoreFile(store.id, row.id, 'invoice');
 ```
 
 A workflow SQL node can never read a datastore: the Datastore node and this

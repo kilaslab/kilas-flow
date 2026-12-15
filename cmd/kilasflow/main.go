@@ -719,7 +719,12 @@ func run(args []string) error {
 			}
 			columns := make([]loadoptions.DatastoreColumn, 0, len(definition.Columns))
 			for _, column := range definition.Columns {
-				columns = append(columns, loadoptions.DatastoreColumn{Name: column.Name, Type: string(column.Type), Options: column.Options})
+				columns = append(columns, loadoptions.DatastoreColumn{
+					Name: column.Name, Type: string(column.Type), Options: column.Options,
+					// Uploaded, never mapped: the engine refuses a row
+					// write that names a file column.
+					ReadOnly: column.Type == datastore.ColumnFile,
+				})
 			}
 			return columns, nil
 		})); err != nil {
@@ -738,6 +743,13 @@ func run(args []string) error {
 			return fmt.Errorf("configure binary storage: %w", err)
 		}
 		binaries = fileStore
+		// Data table file columns keep their bytes in the same store, under
+		// a directory no execution can name. A file is bounded by both
+		// datastore.max_file_bytes and binary.max_bytes.
+		fileLimit := min(cfg.Datastore.MaxFileBytes, cfg.Binary.MaxBytes)
+		datastoreEngine.SetFileStorage(fileStore, fileLimit, func(err error) {
+			log.Warn("a data table file outlived its cell; it is removed with its table or tenant", "error", err)
+		})
 	}
 	// Cross-process fan-out rides the same PostgreSQL the queue does: every
 	// worker publishes its events' identifiers, every API process

@@ -136,6 +136,9 @@ func TestDatastoreDefaultsBoundGrowth(t *testing.T) {
 	if cfg.MaxValueBytes != 1<<20 {
 		t.Errorf("Datastore.MaxValueBytes = %d, want %d", cfg.MaxValueBytes, 1<<20)
 	}
+	if cfg.MaxFileBytes != 10<<20 {
+		t.Errorf("Datastore.MaxFileBytes = %d, want %d", cfg.MaxFileBytes, 10<<20)
+	}
 }
 
 func TestValidateRejectsBadDatastoreBounds(t *testing.T) {
@@ -148,6 +151,8 @@ func TestValidateRejectsBadDatastoreBounds(t *testing.T) {
 		"datastore row ceiling negative":        func(c *Config) { c.Datastore.MaxRowsPerDatastore = -1 },
 		"datastore value byte ceiling zero":     func(c *Config) { c.Datastore.MaxValueBytes = 0 },
 		"datastore value byte ceiling negative": func(c *Config) { c.Datastore.MaxValueBytes = -1 },
+		"datastore file byte ceiling zero":      func(c *Config) { c.Datastore.MaxFileBytes = 0 },
+		"datastore file byte ceiling negative":  func(c *Config) { c.Datastore.MaxFileBytes = -1 },
 	}
 
 	for name, mutate := range cases {
@@ -167,6 +172,7 @@ func TestDatastoreBoundsAreReachableFromYAMLAndTheEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("KILASFLOW_DATASTORE_MAX_VALUE_BYTES", "4096")
+	t.Setenv("KILASFLOW_DATASTORE_MAX_FILE_BYTES", "2048")
 
 	cfg, err := Load(path)
 	if err != nil {
@@ -177,6 +183,9 @@ func TestDatastoreBoundsAreReachableFromYAMLAndTheEnvironment(t *testing.T) {
 	}
 	if got, want := cfg.Datastore.MaxValueBytes, 4096; got != want {
 		t.Errorf("Datastore.MaxValueBytes = %d, want the environment's %d", got, want)
+	}
+	if got, want := cfg.Datastore.MaxFileBytes, int64(2048); got != want {
+		t.Errorf("Datastore.MaxFileBytes = %d, want the environment's %d", got, want)
 	}
 	// Untouched bounds keep their defaults.
 	if got, want := cfg.Datastore.MaxColumnsPerDatastore, 100; got != want {
