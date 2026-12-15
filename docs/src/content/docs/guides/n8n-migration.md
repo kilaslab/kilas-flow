@@ -932,25 +932,30 @@ lists every such construct.
 
 n8n runs a workflow whose nodes route back to an earlier node. A common case is
 a poll that waits, asks a service again and checks the answer. Another is a
-branch that returns to the If that decided it. KilasFlow runs a loop only when
-its back edge closes onto a Loop Over Items (`splitInBatches`, imported as
-`kilasflow.loop`) node, because that node has a bound on how many times it
-goes round. Any other loop is refused by run and activate with
-`workflow.invalid_topology`.
+branch that returns to the If that decided it. KilasFlow runs two kinds of loop:
+
+- one whose back edge closes onto a Loop Over Items (`splitInBatches`, imported
+  as `kilasflow.loop`) node, which bounds how many times it goes round;
+- one that passes through a Wait, so every pass pauses. The poll above imports
+  and runs as it did in n8n, unless a Merge sits on the loop. One execution may
+  go round such a loop at most 100 times, and the run fails with a message on
+  the next pass ([why](/concepts/execution-model/)).
+
+Any other loop is refused by run and activate with `workflow.invalid_topology`.
 
 The import reports each such loop as `blocking`, with `field` set to
 `connections`. The issue is attached to the node where the flow enters the
 loop, and the reason names the whole loop in order:
 
-> these nodes connect in a loop: "Get Task" → "Is Ready" → "Wait a Minute" →
+> these nodes connect in a loop: "Get Task" → "Is Ready" → "Retry" →
 > "Get Task". …
 
 The check is the compiler's own rule, run on the document the import saves. The
 report cannot name a loop that run would accept, or miss one that run would
 refuse. The compiler reports only one loop, and only once nothing else in the
 workflow is wrong. The import reports one entry for each separate loop, beside
-whatever else it found. To fix one, remove the edge that closes it or rebuild
-the loop around Loop Over Items.
+whatever else it found. To fix one, remove the edge that closes it, rebuild
+the loop around Loop Over Items, or put a Wait on it.
 
 ### Document-level elements
 
@@ -1023,7 +1028,7 @@ and moved on".
 
 | Severity | Meaning | What to do |
 | --- | --- | --- |
-| `blocking` | The workflow cannot run as imported. | Fix it. The workflow will not activate until you do. This is an unsupported node type, a Python Code node or JavaScript that uses something the runtime refuses, a credential that must be re-bound, an unavailable `typeVersion`, a loop that does not close onto Loop Over Items, or a parameter the mapped node genuinely cannot express. |
+| `blocking` | The workflow cannot run as imported. | Fix it. The workflow will not activate until you do. This is an unsupported node type, a Python Code node or JavaScript that uses something the runtime refuses, a credential that must be re-bound, an unavailable `typeVersion`, a loop that neither closes onto Loop Over Items nor passes through a Wait (or has a Merge on it), or a parameter the mapped node genuinely cannot express. |
 | `lossy` | The element was carried, but differently. | Read it and decide. The workflow will activate. Whether the difference matters is a judgement only you can make — a query replacement split into three bound values is fine if the values had no commas in them and wrong if they did. |
 | `dropped` | The element was not carried at all. | Decide whether you need it. Nothing about it survived, and calling it lossy would imply a setting was applied in some reduced form when it was ignored entirely. A dropped `webhookId` means this installation minted its own binding for the node. |
 

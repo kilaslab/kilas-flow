@@ -26,6 +26,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **A loop may pass through a Wait, so a poll runs.** Ask a service, and while
+  the answer is not ready, wait and ask again: the most common loop in n8n
+  templates was refused as a cycle because it does not close onto Loop Over
+  Items. The compiler now accepts any cycle that runs through a Wait, with the
+  back edge drawn onto the Wait or onto the node before it, and the n8n import
+  no longer reports such a loop as blocking. A cycle that skips the Wait is
+  still refused, and so is a poll with a Merge on it, which would stop at the
+  Merge on its second pass. Each pass runs the Wait again; a timed pause
+  suspends the run to storage, so a slow poll holds no worker. Nothing counts
+  batches here, so a poll may go round at most 100 times in one execution
+  (afresh for each batch of a Loop Over Items around it, and with a disabled
+  Wait counted too) and the next pass fails the run with a message pointing at
+  a Schedule Trigger. A Wait that only throttles a Loop Over Items is not
+  counted. The Wait's deadline is now read from the run's clock rather than
+  the wall clock.
 - **WordPress node.** `kilasflow.wordpress` creates, gets, lists, updates and
   deletes a site's posts and pages through its REST API (`/wp-json/wp/v2`,
   under a subdirectory install too), signing in with a new `wordpressApi`
