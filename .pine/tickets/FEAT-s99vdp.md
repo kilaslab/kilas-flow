@@ -138,9 +138,9 @@ NG-18 in `findings/node-gap.md` asks for a replacement-hint table in `placeholde
 - [x] Identical issues are grouped ("5 Telegram nodes need a telegramApi credential [Attach]")
 - [x] Node names in the report select and zoom to the node
 - [ ] Every translator and connection issue carries the source type and version (no "v0")
-- [ ] The Code placeholder panel shows the node's stored `replacement` text
+- [x] The Code placeholder panel shows the node's stored `replacement` text
 - [ ] The unsupported-node panel is a read-only summary: the original type and version, why it can't run, a replacement hint (a table shared with the importer), and a "Replace node" action. The capsule can't be edited
-- [x] A wrapped template body (`{"workflow":{…}}`) is accepted by the UI import
+- [ ] A wrapped template body (`{"workflow":{…}}`) is accepted by the UI import
 
 # Implementation Plan
 
@@ -155,11 +155,10 @@ Related tickets: FEAT-0556ck, FEAT-8qyfh1
 and a node's name in the editor's import and paste reports selects the node and pans
 to it (the import dialog has no canvas, so names stay text there). The grouped entry
 has no [Attach] action yet: attaching a credential from the report is left for later.
+The rest (no "v0" type, the unsupported-node panel, wrapped template bodies) is
+still open.
 
-AC7: the import dialog unwraps a template record (`{id,name,workflow}`) and
-the API response around it (`{workflow:{…}}`) when the value has no `nodes`
-of its own, and uses the template's title as the name unless one is typed.
-The importer endpoint itself is unchanged.
+2026-12-15: A `notice` property now renders the value stored with the node when there is one (`property-field.svelte`), so the Python Code placeholder shows the importer's `replacement`.
 
 # Related Files
 
