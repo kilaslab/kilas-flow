@@ -286,3 +286,59 @@ func TestAFormPageAfterAManualTriggerImportsWithNoBlockingIssue(t *testing.T) {
 	  "connections": {"Manual": {"main": [[{"node":"Form","type":"main","index":0}]]}}
 	}`), 1)
 }
+
+// A field row's settings this server does not carry are named, not lost
+// quietly: a file field's accepted types and its several-files switch above
+// all, because a workflow written to receive only a PDF receives any file
+// here. A row with only carried settings names nothing.
+func TestAFormFieldsUncarriedSettingsAreNamed(t *testing.T) {
+	t.Parallel()
+
+	result, err := n8n.Import([]byte(`{
+	  "name": "Form field settings",
+	  "nodes": [
+	    {"id":"a","name":"Trigger","type":"n8n-nodes-base.formTrigger","typeVersion":2.2,"position":[0,0],
+	     "parameters":{"formTitle":"T","formFields":{"values":[
+	       {"fieldLabel":"CV","fieldType":"file","acceptFileTypes":".pdf","multipleFiles":false,"requiredField":true},
+	       {"fieldLabel":"Name","placeholder":"","requiredField":false}]}}},
+	    {"id":"b","name":"Page","type":"n8n-nodes-base.form","typeVersion":1,"position":[200,0],
+	     "parameters":{"formFields":{"values":[
+	       {"fieldLabel":"Topics","fieldType":"checkbox","limitSelection":"range","fieldOptions":{"values":[{"option":"A"}]}}]}}}
+	  ],
+	  "connections": {"Trigger": {"main": [[{"node":"Page","type":"main","index":0}]]}}
+	}`), registry(t))
+	if err != nil {
+		t.Fatalf("Import() error = %v", err)
+	}
+	seen := map[string]n8n.Unsupported{}
+	for _, issue := range result.Unsupported {
+		seen[issue.NodeName+"/"+issue.Field] = issue
+	}
+	for _, key := range []string{
+		"Trigger/formFields.values[0].acceptFileTypes",
+		"Trigger/formFields.values[0].multipleFiles",
+		"Page/formFields.values[0].limitSelection",
+	} {
+		issue, found := seen[key]
+		if !found || issue.Severity != n8n.SeverityDropped {
+			t.Errorf("issue %s = %+v, want it named as dropped (all: %v)", key, issue, seen)
+		}
+	}
+	if issue := seen["Trigger/formFields.values[0].acceptFileTypes"]; !strings.Contains(issue.Reason, ".pdf") {
+		t.Errorf("accepted types reason = %q, want it to name what n8n accepted", issue.Reason)
+	}
+	fieldIssues := 0
+	for key := range seen {
+		if strings.Contains(key, "/formFields.") {
+			fieldIssues++
+		}
+	}
+	if fieldIssues != 3 {
+		t.Errorf("field issues = %d (%v), want only the three uncarried settings", fieldIssues, seen)
+	}
+	trigger := nodeByName(result.Document, "Trigger")
+	fields := trigger.Parameters["formFields"].(map[string]any)["values"].([]any)
+	if file := fields[0].(map[string]any); file["fieldType"] != "file" || file["requiredField"] != true {
+		t.Errorf("file field = %#v, want it carried with what is carried", file)
+	}
+}

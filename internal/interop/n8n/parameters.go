@@ -2300,6 +2300,7 @@ func formFieldsToKilas(raw any, at string) ([]any, []Unsupported) {
 				}
 			}
 		}
+		issues = append(issues, droppedFormFieldSettings(row, fmt.Sprintf("%s.values[%d]", at, index))...)
 		switch field["fieldType"] {
 		case "file", "fileUpload":
 			// The node accepts an upload, but the field's own options are
@@ -2322,6 +2323,42 @@ func formFieldsToKilas(raw any, at string) ([]any, []Unsupported) {
 		fields = append(fields, field)
 	}
 	return fields, issues
+}
+
+// carriedFormFieldKeys are the n8n field-row settings formFieldsToKilas
+// reads; anything else on a row is named as dropped rather than lost quietly.
+var carriedFormFieldKeys = map[string]bool{
+	"fieldLabel": true, "fieldType": true, "placeholder": true, "fieldValue": true, "html": true,
+	"fieldName": true, "elementName": true, "requiredField": true, "multiselect": true, "fieldOptions": true,
+}
+
+// droppedFormFieldSettings names the settings on one n8n field row that this
+// server does not carry. A file field's accepted types and its several-files
+// switch matter most: a workflow written to receive only a PDF, or a list of
+// files, receives any one file here, and its author has to know that.
+func droppedFormFieldSettings(row map[string]any, at string) []Unsupported {
+	keys := make([]string, 0, len(row))
+	for key, value := range row {
+		if text, isText := value.(string); carriedFormFieldKeys[key] || value == nil || (isText && text == "") {
+			continue
+		}
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	issues := make([]Unsupported, 0, len(keys))
+	for _, key := range keys {
+		reason := fmt.Sprintf("the n8n form field setting %q has no KilasFlow equivalent and was not carried", key)
+		switch key {
+		case "acceptFileTypes":
+			reason = fmt.Sprintf("this file field accepts only %v on n8n; a hosted form here accepts any file type, "+
+				"so check the upload's type in the workflow", row[key])
+		case "multipleFiles":
+			reason = "this file field's choice between one file and several is not carried; a hosted form here " +
+				"takes one file per field"
+		}
+		issues = append(issues, Unsupported{Severity: SeverityDropped, Field: at + "." + key, Reason: reason})
+	}
+	return issues
 }
 
 // formFieldsToN8N writes field rows back in n8n's shape, the reverse of

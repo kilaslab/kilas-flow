@@ -101,6 +101,10 @@ typeVersion 1. What differs:
   and plain text is not. The import names this as lossy on the field.
 - **Custom CSS is dropped.** Hosted pages are styled by the server alone, under
   a policy that loads nothing but their own stylesheet. The import names it.
+- **A file field takes one file of any type.** n8n's `acceptFileTypes` and
+  `multipleFiles` are not carried, and the import names each one it drops, as
+  it does any other field setting it does not read; check an upload's type in
+  the workflow. The whole submission is bounded by `webhook.max_body_bytes`.
 - **An ending that returns a file is refused.** `respondWith: returnBinary`
   is blocking on import; show a completion screen instead.
 - **A redirect ending follows only an absolute http or https address.**
