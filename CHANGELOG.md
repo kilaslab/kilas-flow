@@ -590,6 +590,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **The import report no longer labels an issue "v0".** Issues the
+  importer raises about an expression or a connection carry no node type,
+  and the report showed their empty version as "v0". An entry with no type
+  now shows no version.
 - **The API Endpoint and Webhook panels ask only for the credential the
   chosen Authentication mode uses.** They used to offer every credential type
   at once, so an endpoint set to API key or None still showed a credential

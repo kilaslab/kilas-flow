@@ -158,6 +158,10 @@ has no [Attach] action yet: attaching a credential from the report is left for l
 The rest (no "v0" type, the Code placeholder's `replacement`, the unsupported-node
 panel, wrapped template bodies) is still open.
 
+AC4 (frontend part): the report shows no version for an issue with no type,
+so "v0" is gone. Still open: the importer stamping the source type and version
+on translator and connection issues (`withDefaultSeverity`, Go side).
+
 # Related Files
 
 # Attachments
