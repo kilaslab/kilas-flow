@@ -180,3 +180,80 @@ func TestAPIEndpointHMACNeedsItsCredentialToActivate(t *testing.T) {
 		t.Errorf("Activate() error = %v, want one naming the missing hmacAuth credential", err)
 	}
 }
+
+// A timestamped signature is one request. Sent again inside the window it is
+// answered as a duplicate and runs nothing; a new timestamp or a new body is
+// a new request and runs as usual.
+func TestAPIEndpointRunsATimestampedSignatureOnce(t *testing.T) {
+	h := newHarness(t)
+	const secret = "replay-guard-secret-51"
+	router, base := h.signedEndpoint(t, h.hmacCredential(t, h.tenant, secret))
+	send := func(stamp, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodPost, base+"/v1/hooks", strings.NewReader(body))
+		request.Header.Set("X-Signature", signBody(secret, stamp, body))
+		request.Header.Set("X-Signature-Timestamp", stamp)
+		return h.serveWhileDraining(router, request)
+	}
+
+	now := time.Now()
+	stamp := strconv.FormatInt(now.Unix(), 10)
+	body := `{"event":"invoice.paid"}`
+	if first := send(stamp, body); first.Code != http.StatusAccepted || strings.TrimSpace(first.Body.String()) != `{"got":"invoice.paid"}` {
+		t.Fatalf("first signed request = %d %s, want 202 {\"got\":\"invoice.paid\"}", first.Code, first.Body)
+	}
+	runs := h.queuedCount()
+
+	replay := send(stamp, body)
+	if replay.Code == http.StatusUnauthorized || replay.Code >= 500 {
+		t.Fatalf("replayed request = %d %s, want a duplicate answer", replay.Code, replay.Body)
+	}
+	if !strings.Contains(replay.Body.String(), `"duplicate":true`) || strings.Contains(replay.Body.String(), "invoice.paid") {
+		t.Errorf("replayed request answered %s, want a duplicate marker and not the workflow's answer", replay.Body)
+	}
+	if h.queuedCount() != runs {
+		t.Fatalf("the replay queued a run (%d queued, want %d)", h.queuedCount(), runs)
+	}
+
+	next := strconv.FormatInt(now.Add(time.Second).Unix(), 10)
+	if fresh := send(next, body); fresh.Code != http.StatusAccepted {
+		t.Errorf("the same body under a new timestamp = %d %s, want 202", fresh.Code, fresh.Body)
+	}
+	if other := send(stamp, `{"event":"invoice.voided"}`); other.Code != http.StatusAccepted || !strings.Contains(other.Body.String(), "invoice.voided") {
+		t.Errorf("a new body under the same timestamp = %d %s, want 202 with its own answer", other.Code, other.Body)
+	}
+	if h.queuedCount() != runs+2 {
+		t.Errorf("queued %d runs, want %d: each new request runs once", h.queuedCount(), runs+2)
+	}
+}
+
+// A body-only signature carries nothing that tells two identical messages
+// apart, so both run: collapsing them would drop a genuine second event.
+func TestAPIEndpointRunsEachBodyOnlySignature(t *testing.T) {
+	h := newHarness(t)
+	const secret = "body-only-secret-17"
+	credential, err := h.credentials.Create(context.Background(), h.tenant, credentials.Record{
+		Name: "GitHub-style signer", Type: "hmacAuth", Fields: map[string]string{
+			"secret": secret, "signatureHeader": "X-Hub-Signature-256", "algorithm": "sha256",
+		},
+	})
+	if err != nil {
+		t.Fatalf("Create() credential error = %v", err)
+	}
+	router, base := h.signedEndpoint(t, credential.ID)
+	body := `{"event":"push"}`
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(body))
+	signature := "sha256=" + hex.EncodeToString(mac.Sum(nil))
+
+	runs := h.queuedCount()
+	for attempt := 1; attempt <= 2; attempt++ {
+		request := httptest.NewRequest(http.MethodPost, base+"/v1/hooks", strings.NewReader(body))
+		request.Header.Set("X-Hub-Signature-256", signature)
+		if recorder := h.serveWhileDraining(router, request); recorder.Code != http.StatusAccepted {
+			t.Fatalf("attempt %d = %d %s, want 202", attempt, recorder.Code, recorder.Body)
+		}
+	}
+	if h.queuedCount() != runs+2 {
+		t.Errorf("queued %d runs, want %d", h.queuedCount(), runs+2)
+	}
+}

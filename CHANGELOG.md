@@ -641,6 +641,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   live and stored, across a wait as well.
 
 ### Security
+- **A timestamped HMAC-signed request to an API endpoint runs once.** The
+  same timestamp and signature sent again while the timestamp is still
+  accepted is answered as a duplicate, with the first run's execution id, and
+  starts no run. The record is kept in the database, so the guard holds
+  across server processes. Body-only signatures are unchanged.
 
 - A workspace endpoint key (`kfk1_…`) sent to an endpoint or webhook that
   does not use API key authentication is now withheld from the workflow and

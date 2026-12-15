@@ -2,6 +2,7 @@ package webhook
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/sha512"
@@ -127,7 +128,42 @@ func (handler *Handler) verifyHMACSignature(r *http.Request, fields map[string]s
 	// valid for as long as the body is, so whoever reads the run must not be
 	// able to send it again.
 	withVerifiedHeader(r, header)
+	if timestampHeader != "" {
+		// A timestamped signature is one request: the same timestamp and body
+		// signed again is the same request sent twice. It becomes the
+		// delivery's identifier, so a replay inside the window is answered as
+		// a duplicate rather than run again. The window is twice the tolerance
+		// because a timestamp is accepted that far either side of now.
+		withSignedDelivery(r, signedDeliveryID(expected), 2*tolerance)
+	}
 	return 0, nil
+}
+
+// signedDelivery is the identifier a verified timestamped signature gives its
+// request, and how long that identifier must be remembered.
+type signedDelivery struct {
+	id     string
+	window time.Duration
+}
+
+type signedDeliveryKey struct{}
+
+func withSignedDelivery(r *http.Request, id string, window time.Duration) {
+	*r = *r.WithContext(context.WithValue(r.Context(), signedDeliveryKey{}, signedDelivery{id: id, window: window}))
+}
+
+func signedDeliveryFrom(r *http.Request) (signedDelivery, bool) {
+	delivery, ok := r.Context().Value(signedDeliveryKey{}).(signedDelivery)
+	return delivery, ok
+}
+
+// signedDeliveryID hashes the expected digest rather than storing it: the
+// claim table is readable by operators, and a stored signature is a request
+// someone could send again once its claim expires. A SHA-256 of it is 64 hex
+// characters whatever the algorithm, inside the column's 128.
+func signedDeliveryID(expected string) string {
+	sum := sha256.Sum256([]byte(expected))
+	return "hmac:" + hex.EncodeToString(sum[:])
 }
 
 // hmacTolerance reads the credential's tolerance in whole seconds, the

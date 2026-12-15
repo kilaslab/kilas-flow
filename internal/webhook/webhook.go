@@ -419,9 +419,15 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	// A retried delivery must not run the workflow twice. WAHA retries fifteen
 	// times at two-second intervals, so a slow workflow that eventually
 	// succeeds could otherwise send fifteen WhatsApp replies.
-	deliveryID := deliveryIdentifier(r, binding)
+	// A verified timestamped signature identifies its request better than any
+	// header the sender sets, and is the one identifier a replay cannot
+	// change without the secret.
+	deliveryID, window := deliveryIdentifier(r, binding), handler.limits.DeliveryWindow
+	if signed, ok := signedDeliveryFrom(r); ok {
+		deliveryID, window = signed.id, max(window, signed.window)
+	}
 	if deliveryID != "" {
-		owner, claimed, err := handler.bindings.ClaimDelivery(r.Context(), binding.TenantID, binding.Route, deliveryID, "", handler.limits.DeliveryWindow)
+		owner, claimed, err := handler.bindings.ClaimDelivery(r.Context(), binding.TenantID, binding.Route, deliveryID, "", window)
 		if err == nil && !claimed {
 			// Consumed without a second run, which is what the sender wanted:
 			// counted as accepted rather than filtered, because a filter is a

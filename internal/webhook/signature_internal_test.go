@@ -85,6 +85,21 @@ func TestHMACSignatureAcceptsWhatTheSenderSigned(t *testing.T) {
 		if verifiedHeader(request) != header {
 			t.Errorf("%s: the verified signature header is %q, want %q withheld", name, verifiedHeader(request), header)
 		}
+		// A timestamped signature names its request for the replay guard,
+		// remembered for as long as the timestamp could still be accepted; a
+		// body-only one names nothing, since two identical bodies may be two
+		// genuine events.
+		signed, named := signedDeliveryFrom(request)
+		switch {
+		case test.stamp == "" && named:
+			t.Errorf("%s: a body-only signature named its request %q", name, signed.id)
+		case test.stamp != "" && !named:
+			t.Errorf("%s: a timestamped signature did not name its request", name)
+		case named && (!strings.HasPrefix(signed.id, "hmac:") || len(signed.id) > 128 || strings.Contains(signed.id, strings.ToLower(test.signature))):
+			t.Errorf("%s: the request is named %q, want a hash of the signature that fits the claim column", name, signed.id)
+		case named && signed.window != 2*mustTolerance(t, test.fields["tolerance"]):
+			t.Errorf("%s: remembered for %s, want twice the tolerance", name, signed.window)
+		}
 		// The body was read to be hashed and must reach the run unchanged.
 		if rest, _ := io.ReadAll(request.Body); string(rest) != body {
 			t.Errorf("%s: the body left for the run is %q, want %q", name, rest, body)
@@ -176,4 +191,13 @@ func TestHMACSignatureHonoursTheBodyLimit(t *testing.T) {
 	if status, err := signatureHandler(16).verifyHMACSignature(empty, hmacFields(nil), signedAt); err != nil {
 		t.Errorf("an empty body = (%d, %v), want accepted", status, err)
 	}
+}
+
+func mustTolerance(t *testing.T, value string) time.Duration {
+	t.Helper()
+	tolerance, err := hmacTolerance(value)
+	if err != nil {
+		t.Fatalf("hmacTolerance(%q) error = %v", value, err)
+	}
+	return tolerance
 }
