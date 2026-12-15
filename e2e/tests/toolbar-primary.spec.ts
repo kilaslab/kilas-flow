@@ -33,7 +33,8 @@ test('Save is the toolbar’s one filled button, only while there is something t
 			{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
 			{ id: 'set', name: 'Shape', type: 'kilasflow.set', typeVersion: 1, position: { x: 240, y: 0 }, parameters: {} }
 		],
-		connections: [{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'set', port: 'main' } }]
+		connections: [{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'set', port: 'main' } }],
+		settings: {}
 	});
 	// Transitions would let a read land mid-fade; the end colours are under test.
 	await page.addInitScript(() => {
@@ -94,7 +95,8 @@ test('on a narrow screen Save keeps its name with the label hidden', async ({ pa
 		schemaVersion: 1,
 		name: 'E2E Toolbar Primary Narrow',
 		nodes: [{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } }],
-		connections: []
+		connections: [],
+		settings: {}
 	});
 	await page.setViewportSize({ width: 390, height: 800 });
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
