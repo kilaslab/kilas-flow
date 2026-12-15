@@ -631,6 +631,9 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		RequiredFor: func(parameters map[string]any, typeVersion workflow.TypeVersion) []string {
 			return visibleRequiredParameters(definition.Parameters, parameters, typeVersion.String())
 		},
+		// What counts as left empty is one rule, shared with the editor's
+		// live check (property.RequiredValueMissing).
+		ParameterMissing:    parameterMissing(definition.Parameters),
 		PortsFor:            definition.PortsFor,
 		RequiredInputsFor:   definition.RequiredInputsFor,
 		RequiredCredentials: requiredCredentials(definition),
@@ -988,6 +991,38 @@ func visibleRequiredParameters(properties []PropertyDefinition, parameters map[s
 		}
 	}
 	return required
+}
+
+// parameterMissing answers, for one of a definition's parameters, whether a
+// stored value leaves it unfilled. A key the definition does not declare is
+// missing only when absent, which is all the compiler could say before.
+func parameterMissing(properties []PropertyDefinition) func(key string, value any) bool {
+	byKey := make(map[string]PropertyDefinition, len(properties))
+	for _, declared := range properties {
+		byKey[declared.Key] = declared
+	}
+	return func(key string, value any) bool {
+		declared, found := byKey[key]
+		if !found {
+			return value == nil
+		}
+		return propertypkg.RequiredValueMissing(declared, value)
+	}
+}
+
+// missingRequiredParameters lists the parameters a node's configuration asks
+// for and leaves unfilled: what the compiler refuses it for. It is the
+// composition Lookup hands the compiler (RequiredFor, then ParameterMissing),
+// spelled out so the shared fixture can pin it whole.
+func missingRequiredParameters(properties []PropertyDefinition, parameters map[string]any, typeVersion string) []string {
+	missing := parameterMissing(properties)
+	var unfilled []string
+	for _, key := range visibleRequiredParameters(properties, parameters, typeVersion) {
+		if missing(key, parameters[key]) {
+			unfilled = append(unfilled, key)
+		}
+	}
+	return unfilled
 }
 
 // cloneDefinition deep-copies everything a caller could mutate.

@@ -2,8 +2,49 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition, Document, Node as WorkflowNode, PropertyDefinition } from '#lib/api/generated/models/index.js';
 
+import fixture from '../../../../internal/property/testdata/required.json';
 import { createWorkflowNode } from './document';
-import { REQUIRED_PARAMETER_CODE, isEmpty, missingRequiredParameters, requiredMessage, requiredParameterIssues } from './required-parameters';
+import {
+	REQUIRED_PARAMETER_CODE,
+	SERVER_REQUIRED_CODE,
+	mergeRequiredIssues,
+	missingRequiredParameters,
+	missingRequiredProperties,
+	requiredParameterIssues,
+	requiredValueMissing
+} from './required-parameters';
+import type { CanvasValidationIssue } from './validation';
+
+type ValueCase = { name: string; property: Pick<PropertyDefinition, 'kind' | 'typeOptions'>; value?: unknown; missing: boolean };
+type NodeCase = { name: string; properties: PropertyDefinition[]; parameters: Record<string, unknown>; typeVersion?: string; missing: string[] };
+
+/**
+ * The other half of the anti-drift mechanism: internal/property/required.go
+ * and the node registry read this same file, so the badge here and the
+ * compiler's refusal name the same fields.
+ */
+describe('the required-field rule, against the shared fixture', () => {
+	const { values, nodes } = fixture as unknown as { values: ValueCase[]; nodes: NodeCase[] };
+
+	it('has cases to run', () => {
+		expect(values.length).toBeGreaterThan(0);
+		expect(nodes.length).toBeGreaterThan(0);
+	});
+
+	for (const testCase of values) {
+		it(`value: ${testCase.name}`, () => {
+			// No `value` key is the parameter left out of the node.
+			expect(requiredValueMissing(testCase.property, 'value' in testCase ? testCase.value : undefined)).toBe(testCase.missing);
+		});
+	}
+
+	for (const testCase of nodes) {
+		it(`node: ${testCase.name}`, () => {
+			const missing = missingRequiredProperties(testCase.properties, testCase.parameters, testCase.typeVersion ?? '');
+			expect(missing.map((property) => property.key)).toEqual(testCase.missing);
+		});
+	}
+});
 
 const property = (key: string, extra: Partial<PropertyDefinition> = {}): PropertyDefinition => ({ key, label: key.toUpperCase(), kind: 'string', required: false, ...extra });
 
@@ -18,13 +59,14 @@ const http: Definition = {
 	outputs: [{ name: 'main', kind: 'main' }],
 	parameters: [
 		property('method', { kind: 'options', required: true, default: 'GET', options: [{ label: 'GET', value: 'GET' }, { label: 'POST', value: 'POST' }] }),
-		property('url', { required: true }),
+		property('url', { label: 'URL', required: true }),
 		// Shown only for POST, so a GET never asks for it.
-		property('body', { required: true, displayOptions: { show: [{ key: 'method', values: ['POST'] }] } }),
+		property('body', { label: 'Body', required: true, displayOptions: { show: [{ key: 'method', values: ['POST'] }] } }),
 		property('note', { kind: 'notice', required: true }),
 		property('headers', { kind: 'fixedCollection', required: true, default: {} }),
 		property('retries', { kind: 'number', required: true, default: 0 }),
 		property('follow', { kind: 'boolean', required: true, default: false }),
+		property('documentId', { label: 'Document', kind: 'resourceLocator', required: true, displayOptions: { show: [{ key: 'method', values: ['POST'] }] } }),
 		property('optional')
 	],
 	sharedSettings: []
@@ -46,16 +88,6 @@ const node = (parameters: Record<string, unknown> | undefined, extra: Partial<Wo
 
 const keys = (properties: PropertyDefinition[]) => properties.map((entry) => entry.key);
 
-describe('isEmpty', () => {
-	it('counts absent, null and blank text as empty', () => {
-		for (const value of [undefined, null, '', '   ', '\n\t']) expect(isEmpty(value)).toBe(true);
-	});
-
-	it('leaves every other value to the server', () => {
-		for (const value of ['x', 0, false, [], {}, { mode: 'expression', value: '' }]) expect(isEmpty(value)).toBe(false);
-	});
-});
-
 describe('missingRequiredParameters', () => {
 	it('flags a new node’s required field that has no default', () => {
 		const created = createWorkflowNode(http, { x: 0, y: 0 }, () => 'n1');
@@ -66,13 +98,21 @@ describe('missingRequiredParameters', () => {
 		expect(keys(missingRequiredParameters(node({ method: 'GET', url: '  ' }), http))).toEqual(['url']);
 		expect(missingRequiredParameters(node({ method: 'GET', url: 'https://example.com' }), http)).toEqual([]);
 		expect(missingRequiredParameters(node({ method: 'GET', url: { mode: 'expression', value: '{{ $json.url }}' } }), http)).toEqual([]);
+		// An expression field with nothing typed yet is still empty.
+		expect(keys(missingRequiredParameters(node({ method: 'GET', url: { mode: 'expression', value: '' } }), http))).toEqual(['url']);
 	});
 
 	it('asks only for the fields the node’s configuration shows', () => {
-		expect(keys(missingRequiredParameters(node({ method: 'GET', url: 'https://example.com' }), http))).toEqual([]);
-		expect(keys(missingRequiredParameters(node({ method: 'POST', url: 'https://example.com' }), http))).toEqual(['body']);
-		// An expression in the controlling field shows the dependent one.
-		expect(keys(missingRequiredParameters(node({ method: { mode: 'expression', value: '{{ "POST" }}' }, url: 'x' }), http))).toEqual(['body']);
+		expect(keys(missingRequiredParameters(node({ method: 'GET', url: 'x' }), http))).toEqual([]);
+		expect(keys(missingRequiredParameters(node({ method: 'POST', url: 'x' }), http))).toEqual(['body', 'documentId']);
+		// An expression in the controlling field shows the dependent ones.
+		expect(keys(missingRequiredParameters(node({ method: { mode: 'expression', value: '{{ "POST" }}' }, url: 'x' }), http))).toEqual(['body', 'documentId']);
+	});
+
+	it('asks for a locator until something is chosen in it', () => {
+		const locator = (value: unknown) => ({ __rl: true, mode: 'list', value });
+		expect(keys(missingRequiredParameters(node({ method: 'POST', url: 'x', body: 'b', documentId: locator('') }), http))).toEqual(['documentId']);
+		expect(keys(missingRequiredParameters(node({ method: 'POST', url: 'x', body: 'b', documentId: locator('doc_1') }), http))).toEqual([]);
 	});
 
 	it('leaves a field with a default alone, since the node runs on that default', () => {
@@ -82,15 +122,33 @@ describe('missingRequiredParameters', () => {
 		expect(keys(missingRequiredParameters(node(undefined), http))).toEqual(['url']);
 	});
 
-	it('still asks for a list of values even when it defaults to an empty one', () => {
-		const list: Definition = { ...http, type: 'test.list', parameters: [property('fields', { kind: 'fixedCollection', required: true, default: [], typeOptions: { multipleValues: true } })] };
-		expect(keys(missingRequiredParameters(node(undefined, { type: 'test.list' }), list))).toEqual(['fields']);
-		expect(keys(missingRequiredParameters(node(undefined, { type: 'test.list', parameters: { fields: [] } }), list))).toEqual([]);
+	it('asks for a list of values until it has an entry, even with an element default', () => {
+		const list: Definition = { ...http, type: 'test.list', parameters: [property('fields', { kind: 'fixedCollection', required: true, default: {}, typeOptions: { multipleValues: true } })] };
+		const listNode = (parameters?: Record<string, unknown>) => ({ ...node(undefined, { type: 'test.list' }), ...(parameters ? { parameters } : {}) });
+		expect(keys(missingRequiredParameters(listNode(), list))).toEqual(['fields']);
+		expect(keys(missingRequiredParameters(listNode({ fields: { values: [] } }), list))).toEqual(['fields']);
+		expect(missingRequiredParameters(listNode({ fields: { values: [{ name: 'a' }] } }), list)).toEqual([]);
 	});
 
-	it('never flags notices, collections, numbers or booleans that hold a value', () => {
-		const flagged = keys(missingRequiredParameters(node({ method: 'GET', url: 'x', headers: {}, retries: 0, follow: false }), http));
-		expect(flagged).toEqual([]);
+	it('never flags notices, collections, zero or false', () => {
+		expect(keys(missingRequiredParameters(node({ method: 'GET', url: 'x', headers: {}, retries: 0, follow: false }), http))).toEqual([]);
+	});
+
+	it('does not look inside a collection’s entries, as the compiler does not', () => {
+		const nested: Definition = {
+			...http,
+			type: 'test.nested',
+			parameters: [
+				property('rules', {
+					kind: 'fixedCollection',
+					required: true,
+					typeOptions: { multipleValues: true },
+					groups: [{ key: 'rule', label: 'Rule', fields: [property('field', { required: true })] }]
+				})
+			]
+		};
+		const entryWithBlankField = { ...node(undefined, { type: 'test.nested' }), parameters: { rules: { rule: [{ field: '' }] } } };
+		expect(missingRequiredParameters(entryWithBlankField, nested)).toEqual([]);
 	});
 
 	it('asks nothing of a disabled node or one with no definition', () => {
@@ -100,17 +158,16 @@ describe('missingRequiredParameters', () => {
 	});
 });
 
+const document = (nodes: WorkflowNode[], pinData?: Document['pinData']): Document => ({ id: 'w', schemaVersion: 1, name: 'W', nodes, connections: [], settings: {}, ...(pinData ? { pinData } : {}) });
+
 describe('requiredParameterIssues', () => {
-	const document = (nodes: WorkflowNode[], pinData?: Document['pinData']): Document => ({ id: 'w', schemaVersion: 1, name: 'W', nodes, connections: [], settings: {}, ...(pinData ? { pinData } : {}) });
-
-	it('gives one issue per node, named by the field', () => {
-		const issues = requiredParameterIssues(document([node({ method: 'GET' }), node({ method: 'GET', url: 'x' }, { id: 'n2', name: 'Fine' })]), [http]);
-		expect(issues).toEqual([{ code: REQUIRED_PARAMETER_CODE, nodeID: 'n1', message: '“URL” is required and empty' }]);
-	});
-
-	it('lists every empty field when there are several', () => {
-		const [issue] = requiredParameterIssues(document([node({ method: 'POST' })]), [http]);
-		expect(issue.message).toBe('2 required fields are empty: URL, BODY');
+	it('gives one issue per empty field, named by its label', () => {
+		const issues = requiredParameterIssues(document([node({ method: 'POST' }), node({ method: 'GET', url: 'x' }, { id: 'n2', name: 'Fine' })]), [http]);
+		expect(issues).toEqual([
+			{ code: REQUIRED_PARAMETER_CODE, nodeID: 'n1', parameter: 'url', message: 'URL is required' },
+			{ code: REQUIRED_PARAMETER_CODE, nodeID: 'n1', parameter: 'body', message: 'Body is required' },
+			{ code: REQUIRED_PARAMETER_CODE, nodeID: 'n1', parameter: 'documentId', message: 'Document is required' }
+		]);
 	});
 
 	it('skips a pinned node, which never runs', () => {
@@ -132,9 +189,57 @@ describe('requiredParameterIssues', () => {
 	});
 });
 
-describe('requiredMessage', () => {
-	it('names one field, or counts and names several', () => {
-		expect(requiredMessage([property('url', { label: 'URL' })])).toBe('“URL” is required and empty');
-		expect(requiredMessage([property('a', { label: 'A' }), property('b', { label: 'B' }), property('c', { label: 'C' })])).toBe('3 required fields are empty: A, B, C');
+describe('mergeRequiredIssues', () => {
+	const serverRequired = (parameter: string, nodeID = 'n1'): CanvasValidationIssue => ({
+		code: SERVER_REQUIRED_CODE,
+		nodeID,
+		parameter,
+		message: `node "Call API": ${parameter} is required`
+	});
+
+	it('reports a field the server and the live check both found once, readably, on the list and on the node', () => {
+		const doc = document([node({ method: 'GET' })]);
+		const live = requiredParameterIssues(doc, [http]);
+		const { list, canvas } = mergeRequiredIssues([serverRequired('url')], live, doc, [http]);
+		expect(list).toEqual([{ code: SERVER_REQUIRED_CODE, nodeID: 'n1', parameter: 'url', message: 'Call API: URL is required' }]);
+		expect(canvas).toEqual(live);
+	});
+
+	it('drops a server line for a field filled since, without waiting for the next save', () => {
+		const doc = document([node({ method: 'GET', url: 'https://example.com' })]);
+		const { list, canvas } = mergeRequiredIssues([serverRequired('url')], requiredParameterIssues(doc, [http]), doc, [http]);
+		expect(list).toEqual([]);
+		expect(canvas).toEqual([]);
+	});
+
+	it('lists a field the server reported twice once', () => {
+		const doc = document([node({ method: 'GET' })]);
+		const { list } = mergeRequiredIssues([serverRequired('url'), serverRequired('url')], requiredParameterIssues(doc, [http]), doc, [http]);
+		expect(list).toHaveLength(1);
+	});
+
+	it('does not list a field only the live check found, which the server has not been asked about', () => {
+		const doc = document([node({ method: 'GET' })]);
+		const { list, canvas } = mergeRequiredIssues([], requiredParameterIssues(doc, [http]), doc, [http]);
+		expect(list).toEqual([]);
+		expect(canvas).toHaveLength(1);
+	});
+
+	it('keeps every other server issue as the server wrote it, on the list and on the node', () => {
+		const doc = document([node({ method: 'GET' })]);
+		const live = requiredParameterIssues(doc, [http]);
+		const other: CanvasValidationIssue[] = [
+			{ code: 'config.invalid', nodeID: 'n1', message: 'node "Call API" configuration is invalid: url must use http or https' },
+			{ code: 'config.required', nodeID: 'n1', message: 'node "Call API" requires a httpBasicAuth credential' },
+			{ code: 'topology.invalid', connectionID: 'c1', message: 'connection must reference declared ports' },
+			// A node the canvas no longer has, and a type the catalogue does not.
+			serverRequired('url', 'gone'),
+			{ ...serverRequired('url', 'n2') }
+		];
+		const unknownType = node({}, { id: 'n2', name: 'Unknown', type: 'test.gone' });
+		const withUnknown = document([node({ method: 'GET' }), unknownType]);
+		const { list, canvas } = mergeRequiredIssues(other, live, withUnknown, [http]);
+		expect(list).toEqual(other);
+		expect(canvas).toEqual([...live, ...other]);
 	});
 });

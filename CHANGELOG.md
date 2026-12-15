@@ -945,6 +945,27 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **A required field is reported once, by its label, and the badge and the
+  run agree on what "empty" means.** The compiler now counts a required
+  parameter as missing when it is absent, blank text, an expression with
+  nothing in it, a resource locator with nothing chosen, an empty list, or a
+  list-valued fixedCollection with no entry (`config.required`; before, only
+  an absent or null value was, so `url: ""` passed the compiler and failed in
+  the node's validator or the run). The editor's live check is a port of the
+  same rule, and both read one shared fixture
+  (`internal/property/testdata/required.json`), so a node badged while you
+  edit is exactly a node a run refuses. The issue reads `node "http": url is
+  required` instead of `node "http" requires parameter "url"`, and when the
+  node's own validator only says the same thing (`url is required`, or
+  `toolDescription is required so the model knows when to call it`) it is
+  folded into that one issue, keeping the validator's wording, instead of a
+  second `configuration is invalid` line. In the editor each empty field is
+  its own issue named by its label ("Tool description is required"); a node
+  with several lists them all on its badge and accessible name; a field the
+  server refused is listed once ("Call API: URL is required") and leaves the
+  list the moment it is filled, without a save or a run. The Data table
+  node's table picker is hidden, and no longer required, for Table: Create
+  and Table: List, which act on no one table.
 - **A credential's name is capped at 120 characters.** Creating a
   credential, or renaming one, through the API, the dashboard or an embedded
   editor is now refused with a 422 on `name` ("Name must be at most 120

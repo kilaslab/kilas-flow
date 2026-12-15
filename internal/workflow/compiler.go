@@ -38,6 +38,10 @@ type NodeDefinition struct {
 	// otherwise be unactivatable in every other configuration. The shape
 	// follows Validate, which is a callback for the same reason.
 	RequiredFor func(parameters map[string]any, typeVersion TypeVersion) []string
+	// ParameterMissing reports whether a stored value leaves one of the
+	// required parameters unfilled: blank text, a locator with nothing chosen,
+	// an empty list. Nil means only an absent or null value is missing.
+	ParameterMissing func(key string, value any) bool
 	// PortsFor computes a node's ports from its own configuration.
 	//
 	// Some nodes' ports are not a property of the type. A Switch has one output
@@ -371,13 +375,31 @@ func Compile(document Document, catalog Catalog) (IR, error) {
 			// Only the parameters this node's configuration actually shows.
 			required = definition.RequiredFor(node.Parameters, node.TypeVersion)
 		}
-		for _, required := range required {
-			if node.Parameters == nil || node.Parameters[required] == nil {
-				issues.add(ValidationError{
-					Code: ErrorRequiredConfig, Path: fmt.Sprintf("/nodes/%d/parameters/%s", index, required), NodeID: node.ID,
-					Message: fmt.Sprintf("node %q requires parameter %q", node.ID, required),
-				})
+		var missing []string
+		for _, key := range required {
+			if parameterMissing(definition, key, node.Parameters[key]) {
+				missing = append(missing, key)
 			}
+		}
+		// The node's own validator often checks the same field again ("url is
+		// required"). Reported beside this one, the same fact read twice; so
+		// a validator sentence that only restates a missing field becomes
+		// that field's issue, which keeps the validator's wording (often a
+		// reason) and the field's path, and the validator issue is dropped.
+		var invalid error
+		if definition.Validate != nil {
+			invalid = definition.Validate(node)
+		}
+		restated := restatedRequirement(invalid, missing)
+		for _, key := range missing {
+			message := fmt.Sprintf("node %q: %s is required", node.ID, key)
+			if key == restated {
+				message = fmt.Sprintf("node %q: %v", node.ID, invalid)
+			}
+			issues.add(ValidationError{
+				Code: ErrorRequiredConfig, Path: fmt.Sprintf("/nodes/%d/parameters/%s", index, key), NodeID: node.ID,
+				Message: message,
+			})
 		}
 		requiredCredentials := definition.RequiredCredentials
 		if definition.RequiredCredentialsFor != nil {
@@ -395,13 +417,11 @@ func Compile(document Document, catalog Catalog) (IR, error) {
 		for _, issue := range undeclaredCredentials(index, node, definition) {
 			issues.add(issue)
 		}
-		if definition.Validate != nil {
-			if err := definition.Validate(node); err != nil {
-				issues.add(ValidationError{
-					Code: ErrorInvalidConfig, Path: fmt.Sprintf("/nodes/%d/parameters", index), NodeID: node.ID,
-					Message: fmt.Sprintf("node %q configuration is invalid: %v", node.ID, err),
-				})
-			}
+		if invalid != nil && restated == "" {
+			issues.add(ValidationError{
+				Code: ErrorInvalidConfig, Path: fmt.Sprintf("/nodes/%d/parameters", index), NodeID: node.ID,
+				Message: fmt.Sprintf("node %q configuration is invalid: %v", node.ID, invalid),
+			})
 		}
 		// Shared settings are static, so checking them here gives the editor an
 		// error before activation rather than a failure part-way through a run.
@@ -849,6 +869,43 @@ func reaches(forward map[string][]string, from, to string) bool {
 	return false
 }
 
+// parameterMissing reports whether a node's stored value leaves a required
+// parameter unfilled, by the definition's rule when it has one.
+func parameterMissing(definition NodeDefinition, key string, value any) bool {
+	if definition.ParameterMissing != nil {
+		return definition.ParameterMissing(key, value)
+	}
+	return value == nil
+}
+
+// restatedRequirement names the missing parameter a validator's error does
+// nothing but report as required, or "" when it says anything else.
+//
+// The error must be one sentence about one field: "url is required", or the
+// same with a reason after it ("toolDescription is required so the model
+// knows when to call it"). A joined error, or one that goes on to another
+// field, is left whole, because folding it into one field's issue would hide
+// the rest of what it says.
+func restatedRequirement(invalid error, missing []string) string {
+	if invalid == nil || len(missing) == 0 {
+		return ""
+	}
+	text := invalid.Error()
+	if strings.Contains(text, "\n") {
+		return ""
+	}
+	for _, key := range missing {
+		rest, found := strings.CutPrefix(text, key+" is required")
+		if !found {
+			continue
+		}
+		if rest == "" || rest[0] == ' ' || rest[0] == ':' {
+			return key
+		}
+	}
+	return ""
+}
+
 func cloneNodeDefinition(definition NodeDefinition) NodeDefinition {
 	return NodeDefinition{
 		Type:                   definition.Type,
@@ -862,6 +919,7 @@ func cloneNodeDefinition(definition NodeDefinition) NodeDefinition {
 		Outputs:                append([]Port(nil), definition.Outputs...),
 		RequiredParameters:     append([]string(nil), definition.RequiredParameters...),
 		RequiredFor:            definition.RequiredFor,
+		ParameterMissing:       definition.ParameterMissing,
 		PortsFor:               definition.PortsFor,
 		RequiredInputsFor:      definition.RequiredInputsFor,
 		RequiredCredentials:    append([]string(nil), definition.RequiredCredentials...),
