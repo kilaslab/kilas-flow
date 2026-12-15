@@ -44,6 +44,44 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   default, Gmail's own message with every part when Simplify is off, rather
   than only its id and threadId. `options.downloadAttachments` stores each
   attachment as a binary property when the run starts.
+- **A loop may pass through a Wait, so a poll runs.** Ask a service, and while
+  the answer is not ready, wait and ask again: the most common loop in n8n
+  templates was refused as a cycle because it does not close onto Loop Over
+  Items. The compiler now accepts any cycle that runs through a Wait, with the
+  back edge drawn onto the Wait or onto the node before it, and the n8n import
+  no longer reports such a loop as blocking. A cycle that skips the Wait is
+  still refused, and so is a poll with a Merge on it, which would stop at the
+  Merge on its second pass. Each pass runs the Wait again; a timed pause
+  suspends the run to storage, so a slow poll holds no worker. Nothing counts
+  batches here, so a poll may go round at most 100 times in one execution
+  (afresh for each batch of a Loop Over Items around it, and with a disabled
+  Wait counted too) and the next pass fails the run with a message pointing at
+  a Schedule Trigger. A Wait that only throttles a Loop Over Items is not
+  counted. The Wait's deadline is now read from the run's clock rather than
+  the wall clock.
+- **WordPress node.** `kilasflow.wordpress` creates, gets, lists, updates and
+  deletes a site's posts and pages through its REST API (`/wp-json/wp/v2`,
+  under a subdirectory install too), signing in with a new `wordpressApi`
+  credential: the site URL, a username and an application password, sent as
+  basic auth and held to the site URL's host. Get Many pages through
+  `X-WP-TotalPages` for Return All and asks for no more than a limit needs;
+  an ID that is not a whole number of at least 1 fails before any request
+  (a menu order may be zero or below), and a refusal names WordPress's code
+  and message with the password scrubbed from it. A create, update or delete
+  that the site answers with a redirect is not sent on, since following it
+  would turn the write into a read and report a change that never happened:
+  the item fails naming where the site pointed and the site URL to set. The
+  site URL must be `https://` unless the site is on this machine. Category,
+  tag and author IDs are text fields that take comma-separated IDs or an
+  expression, and a Template collection that is there is always sent, an
+  empty one putting back the theme's default, as n8n does. n8n's WordPress
+  node (version 1) imports with its defaults written down and exports back as
+  it came, its picked ID lists becoming comma-separated text and lists again;
+  OAuth2, the User resource, a field the node does not send, a switch that
+  skips or may skip certificate checks (true, "true" or an expression) and
+  the agent-tool form import as blocking, a create with no title blocks
+  until one is set, and a post delete exports with a note that n8n's editor
+  lists Delete for pages only.
 - **Facebook Graph API node.** `kilasflow.facebookGraphApi` sends a GET,
   POST or DELETE to a Graph API node and edge, or to the API's root for a
   batch, on `graph.facebook.com` or `graph-video.facebook.com`, with the fields
@@ -880,6 +918,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **`docker compose down` lets runs finish.** The server drains for
+  `server.shutdown_timeout` (15 s) on SIGTERM, but Docker's stop grace is 10 s,
+  so stopping or upgrading the Compose stack killed it mid-drain and its runs
+  waited for their leases to expire. `compose.yaml` now sets
+  `stop_grace_period: 20s`, and a test keeps it above the default timeout.
 - **A webhook waiting for its workflow's answer no longer gets an empty
   `200` when the server shuts down.** A trigger in `lastNode` or
   `responseNode` mode (and an API endpoint that answers from the graph) used
@@ -1085,6 +1128,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- A tenant's webhook deliveries can no longer grow the shared execution
+  queue without bound. Once a tenant has `execution.max_queued_per_tenant`
+  runs waiting (default 10,000), its next delivery answers `429` with
+  `Retry-After: 30` and nothing is queued. An MCP Server Trigger answers a
+  tool list or tool call the same way. Schedules, polls (Telegram's
+  included) and runs started from the editor or the API are not refused. Against a 600/s flood with the
+  bound at 1,000, the queue stayed near 1,000, the quiet tenant beside it
+  was never refused, and the backlog finished 3 s after the flood instead of
+  31 s. The load test gains a `queue-bound` scenario.
 - MCP Server Trigger: a tool that fails tells the MCP client only `The tool
   failed. Reference: <execution id>`. Its own failure text, which can name
   credentials, internal hosts and addresses an outbound refusal blocked, and

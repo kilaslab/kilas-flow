@@ -16,8 +16,8 @@ import (
 
 // callbackLoopFixture is the shape of template 2536, written out by hand: a
 // branch waits for a callback, acknowledges it, and routes back to the If that
-// decides whether everything has finished. n8n runs that; KilasFlow refuses
-// any cycle that does not close onto a Loop Over Items node.
+// decides whether everything has finished. The loop passes through a Wait, so
+// KilasFlow runs it too.
 const callbackLoopFixture = `{
   "name": "Wait for all callbacks",
   "nodes": [
@@ -61,10 +61,24 @@ func cycleIssues(issues []n8n.ImportIssue) []n8n.ImportIssue {
 	return cycles
 }
 
+// withoutTheWait is the same loop with its Wait swapped for a node that does
+// not pause: a loop that returns to the If at once, which KilasFlow refuses
+// because nothing would slow it down or end it but the condition.
+func withoutTheWait(fixture string) string {
+	return strings.Replace(fixture,
+		`"type": "n8n-nodes-base.wait", "typeVersion": 1.1,
+     "parameters": {"amount": 1, "unit": "seconds"}}`,
+		`"type": "n8n-nodes-base.noOp", "typeVersion": 1}`, 1)
+}
+
 func TestImportReportsACycleThatRunAndActivateRefuse(t *testing.T) {
 	t.Parallel()
 
-	result := importFixture(t, callbackLoopFixture)
+	fixture := withoutTheWait(callbackLoopFixture)
+	if fixture == callbackLoopFixture {
+		t.Fatal("the fixture has no Wait to remove; the test would prove nothing")
+	}
+	result := importFixture(t, fixture)
 	cycles := cycleIssues(result.Unsupported)
 	if len(cycles) != 1 {
 		t.Fatalf("unsupported = %#v, want one blocking issue naming the cycle", result.Unsupported)
@@ -75,7 +89,7 @@ func TestImportReportsACycleThatRunAndActivateRefuse(t *testing.T) {
 	if !strings.Contains(issue.Reason, path) {
 		t.Errorf("reason = %q, want it to name the cycle %s", issue.Reason, path)
 	}
-	if !strings.Contains(issue.Reason, "Loop Over Items") {
+	if !strings.Contains(issue.Reason, "Loop Over Items") || !strings.Contains(issue.Reason, "Wait") {
 		t.Errorf("reason = %q, want it to say which loops do run", issue.Reason)
 	}
 	if issue.NodeName != "If All Finished" || issue.NodeID != "if" || issue.Type != "n8n-nodes-base.if" {
@@ -99,6 +113,32 @@ func TestImportReportsACycleThatRunAndActivateRefuse(t *testing.T) {
 	}
 	if !refused {
 		t.Errorf("Compile() issues = %#v, want workflow.invalid_topology for the cycle", validationErrors.Issues)
+	}
+}
+
+// The same loop with its Wait in place is a poll, and the engine runs a loop
+// that passes through a Wait: the report must not block it, and the compiler
+// run and activate go through must not refuse it for its shape.
+func TestImportDoesNotReportALoopThroughAWait(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, callbackLoopFixture)
+	if cycles := cycleIssues(result.Unsupported); len(cycles) != 0 {
+		t.Fatalf("cycle issues = %#v, want none for a loop that passes through a Wait", cycles)
+	}
+	document := result.Document
+	document.ID = "wf_callbacks"
+	if refused := workflow.IllegalCycles(document, registry(t)); len(refused) != 0 {
+		t.Fatalf("IllegalCycles() = %v, want the loop through the Wait accepted", refused)
+	}
+	_, err := workflow.Compile(document, registry(t))
+	var validationErrors *workflow.ValidationErrors
+	if errors.As(err, &validationErrors) {
+		for _, validation := range validationErrors.Issues {
+			if validation.Code == workflow.ErrorInvalidTopology && strings.Contains(validation.Message, "cycle") {
+				t.Errorf("Compile() refused the loop through the Wait: %#v", validation)
+			}
+		}
 	}
 }
 
@@ -143,6 +183,27 @@ func TestImportDoesNotReportALoopOverItemsBackEdge(t *testing.T) {
 func TestImportReportsACycleBesideOtherBlockingIssues(t *testing.T) {
 	t.Parallel()
 
+	for _, tc := range []struct {
+		name     string
+		backOff  string
+		reported bool
+	}{
+		// A poll that waits a minute between tries runs, so only the
+		// credential blocks it.
+		{name: "a poll through a Wait", backOff: `"type": "n8n-nodes-base.wait", "typeVersion": 1.1, "parameters": {"amount": 1, "unit": "minutes"}`},
+		// The same loop with nothing that pauses is refused, and named beside
+		// the credential.
+		{name: "a loop with no Wait", backOff: `"type": "n8n-nodes-base.noOp", "typeVersion": 1`, reported: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			pollingWithBackOff(t, tc.backOff, tc.reported)
+		})
+	}
+}
+
+func pollingWithBackOff(t *testing.T, backOff string, reported bool) {
+	t.Helper()
 	result := importFixture(t, `{
 	  "name": "Polling",
 	  "nodes": [
@@ -155,7 +216,7 @@ func TestImportReportsACycleBesideOtherBlockingIssues(t *testing.T) {
 	       {"id": "1", "leftValue": "={{ $json.status }}", "rightValue": "done",
 	        "operator": {"type": "string", "operation": "equals"}}
 	     ]}}},
-	    {"id": "d", "name": "Wait a Minute", "type": "n8n-nodes-base.wait", "typeVersion": 1.1, "parameters": {"amount": 1, "unit": "minutes"}},
+	    {"id": "d", "name": "Wait a Minute", `+backOff+`},
 	    {"id": "e", "name": "Use Result", "type": "n8n-nodes-base.noOp", "typeVersion": 1}
 	  ],
 	  "connections": {
@@ -172,6 +233,12 @@ func TestImportReportsACycleBesideOtherBlockingIssues(t *testing.T) {
 		t.Fatalf("unsupported = %#v, want the credential reported as well", result.Unsupported)
 	}
 	cycles := cycleIssues(result.Unsupported)
+	if !reported {
+		if len(cycles) != 0 {
+			t.Fatalf("cycle issues = %#v, want none for a poll that waits", cycles)
+		}
+		return
+	}
 	if len(cycles) != 1 || !strings.Contains(cycles[0].Reason, `"Get Task" → "Is Ready" → "Wait a Minute" → "Get Task"`) {
 		t.Fatalf("cycle issues = %#v, want the polling loop named", cycles)
 	}

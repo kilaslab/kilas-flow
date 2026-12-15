@@ -87,11 +87,20 @@ found" rather than being detected and then deliberately disguised.
 | Request body | 1 MiB | `webhook.max_body_bytes` |
 | Response wait | 30 s | `webhook.response_timeout` |
 | Duplicate-delivery window | 5 minutes | not configurable |
+| Runs waiting per tenant | 10,000 | `execution.max_queued_per_tenant` |
 
 An oversized body is `413`, not a truncated read — though so is any other failure
 to read the delivery, since the handler maps every error from that step to the
 same status. A workflow that does not finish inside the response timeout gets
 `504`; the execution keeps running, only the synchronous answer is abandoned.
+
+When the tenant already has as many runs waiting for a worker as
+`execution.max_queued_per_tenant` allows, a delivery is `429` with
+`Retry-After: 30` and nothing is queued. The check comes before the delivery
+identifier is claimed, so the sender's retry of the same delivery runs once
+the backlog drains instead of being answered as a duplicate. An MCP Server
+Trigger refuses a tool list or tool call the same way and still answers the
+handshake. Polling triggers, Telegram's included, are never refused.
 
 A caller held for the workflow's answer is not cut off when the server shuts
 down. Event streams and other requests are released at the signal, but a held

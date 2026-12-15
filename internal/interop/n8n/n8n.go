@@ -871,6 +871,14 @@ var mappings = []mapping{
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: whatsAppTriggerToKilas, toN8N: packToN8N,
 	},
+	// WordPress posts and pages, under n8n's own parameter names. The user
+	// resource, OAuth2 and switching certificate checks off are refused by
+	// name; see wordpress.go.
+	{
+		n8nType: "n8n-nodes-base.wordpress", kilasType: WordPressNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: wordPressToKilas, toN8N: wordPressToN8N, refuseKilas: refuseUnsupportedWordPress,
+	},
 	// The Facebook Graph API node. The native node reads n8n's names, so the
 	// parameters cross as written, with the defaults an export leaves out
 	// written down on import and left out again on export. A node the native
@@ -1781,7 +1789,8 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 //
 // n8n runs a workflow whose nodes loop back on one another — a poll that
 // waits and asks again, a branch that returns to the If that decided it — and
-// KilasFlow refuses any loop that does not close onto a Loop Over Items node.
+// KilasFlow refuses any loop that neither closes onto a Loop Over Items node
+// nor passes through a Wait. A poll that waits runs as it did in n8n.
 // Without this the import said nothing blocking and the first run failed with
 // workflow.invalid_topology, while the migration guide promises that no
 // blocking entries means the workflow activates (BUG-gk7mf5).
@@ -1814,8 +1823,9 @@ func cycleIssues(document workflow.Document, catalog workflow.Catalog, sourceByI
 			NodeName: nameByID[cycle[0]], NodeID: cycle[0], Field: "connections",
 			Type: start.Type, TypeVersion: sourceTypeVersion(start.TypeVersion),
 			Reason: fmt.Sprintf("these nodes connect in a loop: %s. KilasFlow runs a loop only when it closes back "+
-				"onto a Loop Over Items (Split In Batches) node, so run and activate refuse this workflow until the "+
-				"loop is removed or rebuilt around Loop Over Items.", strings.Join(named, " → ")),
+				"onto a Loop Over Items (Split In Batches) node or passes through a Wait with no Merge on it, so run "+
+				"and activate refuse this workflow until the loop is removed, rebuilt around Loop Over Items, or "+
+				"given a Wait.", strings.Join(named, " → ")),
 		})
 	}
 	return issues

@@ -89,6 +89,9 @@ func waitNode() node.Definition {
 		Subtitle:  "{{ $parameter.resume }}",
 		Inputs:    mainInput(),
 		Outputs:   mainOutput(),
+		// A loop may close onto a Wait, or pass through one, so a poll —
+		// wait, check, and go round again until the answer is ready — runs.
+		ReentryPoint: true,
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "resume", Label: "Resume", Kind: node.PropertyOptions, Required: true, Default: waitResumeInterval,
@@ -252,7 +255,13 @@ func executeWait(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 
-	suspended, err := waitSuspension(parameters, time.Now())
+	// The deadline is read from the run's clock, which the service validates,
+	// sweeps and arms it against too; nil is the wall clock.
+	now := time.Now()
+	if request.Now != nil {
+		now = request.Now()
+	}
+	suspended, err := waitSuspension(parameters, now)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
