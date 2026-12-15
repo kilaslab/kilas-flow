@@ -272,6 +272,33 @@ func MoreSpecific(a, b Pattern) bool {
 	return false
 }
 
+// Overlaps reports whether some request path matches both a and b: they have
+// the same number of segments and, at every position, either one of them is a
+// parameter or both are the same literal.
+//
+// Two patterns that overlap without being the same shape are both served, and
+// the router picks between them by MoreSpecific. That is fine within one
+// author's API, and it is why activation does not refuse it in general. It is
+// what a caller that may not open the other workflow must not be able to do:
+// a literal over somebody else's parameter takes that path's requests from
+// them, and a parameter under somebody else's literals answers the paths they
+// left unserved.
+func Overlaps(a, b Pattern) bool {
+	if len(a.segments) != len(b.segments) {
+		return false
+	}
+	for index := range a.segments {
+		left, right := a.segments[index], b.segments[index]
+		if left.isParam() || right.isParam() {
+			continue
+		}
+		if left.literal != right.literal {
+			return false
+		}
+	}
+	return true
+}
+
 func isLiteral(value string) bool {
 	if value == "" {
 		return false

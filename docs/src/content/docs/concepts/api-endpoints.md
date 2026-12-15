@@ -59,6 +59,15 @@ Activating the second is refused with `409 Conflict`, naming the workflow that
 already answers. The same pattern in two workspaces is not a conflict, because
 their handles differ.
 
+An embed session is held to more. Its holder is your customer, and the
+workspace's other workflows may be other customers', so a workflow it activates
+or publishes may not serve any endpoint that matches some of the same requests
+as another workflow's on the same method: `GET /v1/users/me` is refused beside
+someone else's `GET /v1/users/:id`, and so is the reverse. The `409` names no
+workflow. An endpoint the workflow already served when the session acted may
+stay, so a session publishing a workflow you activated beside your own
+overlapping routes keeps what you set up.
+
 An endpoint answers only at its `/endpoints` address. Its binding also has a
 minted webhook route internally, and `/webhook/<route>` refuses it with the same
 404 as any unknown route.
