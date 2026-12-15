@@ -814,6 +814,14 @@ var mappings = []mapping{
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: whatsAppTriggerToKilas, toN8N: packToN8N,
 	},
+	// WordPress posts and pages, under n8n's own parameter names. The user
+	// resource, OAuth2 and switching certificate checks off are refused by
+	// name; see wordpress.go.
+	{
+		n8nType: "n8n-nodes-base.wordpress", kilasType: WordPressNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: wordPressToKilas, toN8N: wordPressToN8N, refuseKilas: refuseUnsupportedWordPress,
+	},
 	// The RSS pair. Both nodes carry n8n's own keys, so the translators are
 	// thin; the read node's agent-tool form arrives through toolVariants,
 	// one line beside its entry in nodes.toolForms.

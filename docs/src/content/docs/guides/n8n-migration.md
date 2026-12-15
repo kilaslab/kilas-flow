@@ -242,6 +242,7 @@ for records that need to persist.
 | `n8n-nodes-base.slack` | `kilasflow.slack` |
 | `n8n-nodes-base.discord` | `kilasflow.discord` |
 | `n8n-nodes-base.whatsApp` | `kilasflow.whatsApp` |
+| `n8n-nodes-base.wordpress` | `kilasflow.wordpress` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
 
@@ -367,6 +368,37 @@ yourself, which the import says. Each selected change in a delivery becomes one
 item: the change's value with its `field` beside it. The message status option
 is not applied, so status updates arrive with the `messages` field; filter them
 with an If node.
+
+**WordPress** (version 1) imports with n8n's own parameter names, so a post or
+page node runs as written: the title, the Additional Fields and Update Fields,
+the options and the expressions inside them cross unchanged, and the defaults
+n8n leaves out of an export (a post, Create, and a limit of 5 when Return All
+is off) are written down. It calls the site's REST API at
+`<Site URL>/wp-json/wp/v2/`, so a site installed in a subdirectory works, and
+signs in with a `wordpressApi` credential: the site URL, a username and an
+application password (made under Users, Profile, Application Passwords in the
+site's admin), sent as HTTP basic auth and held to the site URL's host.
+
+| Runs | Imports as a placeholder |
+| --- | --- |
+| Post and Page: Create, Get, Get Many (Return All, or a limit, with n8n's filters), Update and Delete (to the trash, or for good with Force). One item out per post or page. | OAuth2 sign-in. The User resource. A field or option the node does not send. A node that switches certificate checks off (`allowUnauthorizedCerts`). |
+
+- **A create with no title blocks.** WordPress needs one and n8n would not run
+  it either, so the node imports with a blocking diagnostic on `title` and no
+  title is made up.
+- **Only fields that hold something are sent**, as n8n's node does: an empty
+  content, a `false` Sticky or an empty category list is left out rather than
+  sent as a change.
+- **Get Many asks for no more than it needs.** A limit above 100 (WordPress's
+  most per request) pages through, and Return All reads 100 at a time until the
+  site's `X-WP-TotalPages`. n8n's node asks for the limit in one request, which
+  WordPress refuses above 100.
+- **IDs are numbers.** A post, page, author, parent, media, category or tag ID
+  that is not a positive whole number fails that item with its name.
+- **Certificates are always checked.** n8n's credential can skip the site's
+  certificate check; this server's has no such field, so give the site a valid
+  certificate. Categories, tags and authors are typed as IDs; there are no
+  pickers that list the site's.
 
 ### AI
 

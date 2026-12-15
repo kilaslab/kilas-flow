@@ -109,6 +109,9 @@ func RegisterAll(registry *node.Registry) error {
 		discordNode(),
 		whatsAppNode(),
 		whatsAppTrigger(),
+		// WordPress posts and pages, under n8n's parameter names so an import
+		// runs unchanged.
+		wordPressNode(),
 		codeNode(),
 		stickyNoteNode(),
 		loopNode(),

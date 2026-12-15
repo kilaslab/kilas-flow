@@ -833,6 +833,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.webhook ↔ kilasflow.webhook",
 		"n8n-nodes-base.whatsApp ↔ kilasflow.whatsApp",
 		"n8n-nodes-base.whatsAppTrigger ↔ kilasflow.whatsAppTrigger",
+		"n8n-nodes-base.wordpress ↔ kilasflow.wordpress",
 		"n8n-nodes-base.xml ↔ kilasflow.xml",
 		"n8n-nodes-gowa.gowa ↔ kilasflow.httpRequest",
 		"n8n-nodes-waha.WAHA ↔ pack.waha",

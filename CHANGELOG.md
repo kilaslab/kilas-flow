@@ -26,6 +26,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **WordPress node.** `kilasflow.wordpress` creates, gets, lists, updates and
+  deletes a site's posts and pages through its REST API (`/wp-json/wp/v2`,
+  under a subdirectory install too), signing in with a new `wordpressApi`
+  credential: the site URL, a username and an application password, sent as
+  basic auth and held to the site URL's host. Get Many pages through
+  `X-WP-TotalPages` for Return All and asks for no more than a limit needs;
+  an ID that is not a positive number fails before any request, and a
+  refusal names WordPress's code and message with the password scrubbed from
+  it. n8n's WordPress node (version 1) imports with its defaults written down
+  and exports back as it came; OAuth2, the User resource, a field the node
+  does not send and a switch to skip certificate checks import as blocking,
+  and a create with no title blocks until one is set.
 - **An unsupported node from an import can be replaced in place.** Its
   panel used to list the importer's capsule (original type, version and the
   whole original node) as fields that could be edited, which changed what an

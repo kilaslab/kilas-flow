@@ -97,6 +97,7 @@ var catalogueAliases = map[string][]string{
 	"pack.telegram":          {"bot", "chat", "message", "messenger", "send message", "notify"},
 	"pack.waha":              {"whatsapp", "wa", "chat", "message", "messenger", "send message"},
 	"pack.wahaTrigger":       {"whatsapp", "wa", "chat", "message received", "messenger"},
+	"kilasflow.wordpress":    {"wp", "blog", "post", "page", "cms", "publish", "article"},
 
 	// AI
 	"kilasflow.agent":                {"tools agent", "assistant", "llm", "chatbot", "gpt", "tools"},
