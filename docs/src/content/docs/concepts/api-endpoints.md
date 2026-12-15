@@ -231,6 +231,7 @@ Header*).
 | --- | --- |
 | No signature, or no timestamp when one is required | 401 |
 | A timestamp outside the tolerance | 401, as a possible replay |
+| An empty body when the signature covers the body alone | 401: every empty body would carry the same signature |
 | A signature that does not match the body, or a `sha256=` prefix on a SHA-512 endpoint | 401 |
 | A body over the size limit | 413, before it is hashed |
 | A credential missing, of another type, or with a tolerance out of range | 500: the endpoint is closed, never open |
@@ -249,6 +250,8 @@ so know what it does not cover:
 - **A request can be sent again within the tolerance.** Keep the tolerance
   short and make writes idempotent if that matters. With the timestamp header
   empty there is no window at all, so a signed body stays valid for good.
+  For the same reason such an endpoint refuses an empty body: its signature
+  would be the same on every request.
 - **A signature is valid on every endpoint that uses the same credential**, so
   give each sender its own.
 
@@ -257,7 +260,9 @@ so know what it does not cover:
 The node's *Rate Limit (per caller, per minute)* option caps how often one
 caller may call this endpoint: per key when the endpoint uses API keys,
 otherwise per client address (the connection's own address; `X-Forwarded-For`
-is not trusted). A caller over the limit gets 429 with `Retry-After`.
+is not trusted). An IPv6 client is counted by its `/64`, the block one
+subscriber is usually given, so changing address inside it does not reset the
+count. A caller over the limit gets 429 with `Retry-After`.
 
 - It is counted after authentication. A request with no key, or a bad one, is
   refused with 401 before it is counted, and is held back only by the
