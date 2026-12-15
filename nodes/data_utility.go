@@ -549,6 +549,9 @@ func differenceItem(ir workflow.IRNode, indexA int, itemA, itemB workflow.Item, 
 		if itemA.Paired != nil && !itemA.Paired.Lost {
 			inherited := *itemA.Paired
 			built.Paired = &inherited
+		} else if itemA.Paired != nil {
+			// The origin was lost upstream; the hop to the A item is not.
+			built.Paired.From = itemA.Paired.From
 		}
 	}
 	return built

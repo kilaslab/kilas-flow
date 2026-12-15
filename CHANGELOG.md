@@ -26,6 +26,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **n8n Google Sheets steps from versions 1 and 2 import.** Older templates
+  name the spreadsheet by its ID and the tab and cells with one A1 range;
+  the importer now rewrites that shape onto the native node: the tab from
+  the range (the first tab, gid 0, when the range names none, said as
+  lossy), Read with the range and header row where version 1 found them
+  and dates as serial numbers, Lookup as a filtered read, Append and
+  Update or Upsert matching the item's fields to the column names with
+  extra fields left out and the key column as the match, and Clear of the
+  range. What the native node does differently (it reads once per item,
+  returns empty cells and row numbers, and sees every column of the header
+  row, and compares update keys as the sheet shows them) is named as lossy;
+  a step with no spreadsheet, raw row lists, dotted field paths, a computed
+  range or header row, the old Delete and sheet creation stay blocked.
+  Version 1's default service-account sign-in is still refused.
 - **The OpenAI node draws pictures, speaks text and translates recordings.**
   The image resource's Generate operation sends a prompt to
   `/images/generations` and stores each picture as a file (with its revised
@@ -488,6 +502,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **The import report reads each cause once, and a node's name shows the
+  node.** The report was a five-column table that put the reason past the
+  right edge of the drawer, and a workflow with five nodes of one unsupported
+  type repeated the same sentence five times. It is now a list: the reason
+  first and wrapping, then the nodes it hit ("3 nodes: …", six names and a
+  count of the rest), the source type with its versions, and the field. In
+  the editor's import report and paste report, a node's name selects it and
+  moves the view to it; a node deleted since stays plain text. The
+  post-import dialog no longer scrolls sideways.
 - **Editor controls name their keyboard shortcut.** Hovering Undo, Redo,
   Tidy up, Save, Add step, Execute, Keyboard shortcuts and the canvas zoom and
   fit buttons shows the key that does the same thing, printed for the
@@ -668,6 +691,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   disk-reading `require` refuses to start.
 - `?trigger=hostEvent` on the execution list was refused with 422; it filters
   now.
+- `$('X').item` pairs exactly after IF, Switch, Set, Filter, Sort, Merge and
+  Loop / Split in Batches nodes, in expressions and in the Code node. It used
+  to refuse there whenever two ports, two runs or two items shared one
+  origin. Each delivered item now records the address it was handed from
+  (node, port, run and position, the `from` field of `pairedItem`), and
+  `.item` follows those addresses back to X. A Merge item made from two items
+  pairs with the one on the path from X. It still refuses when both paths
+  reach X, when the item came from an earlier run of X in a loop, or when its
+  lineage was lost on the way, and it now refuses an item that came round X —
+  down IF's other arm or Merge's other input — where it used to answer with
+  the item of X at the same position or sharing a trigger item. Executions suspended before this change have
+  no recorded addresses and pair as before: exactly, or with a refusal, never
+  by guessing.
 - The MCP Client Tool pointed at an SSE endpoint now fails saying it looks
   like an SSE endpoint and naming the streamable HTTP endpoint to use, instead
   of quoting the server's HTML 404 page.
@@ -691,6 +727,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   live and stored, across a wait as well.
 
 ### Security
+
+- **A timestamped HMAC-signed request to an API endpoint runs once.** The
+  same signature sent again while its timestamp is still accepted is
+  answered as a duplicate, with the first run's execution id once known, and
+  starts no run, whatever method, path or query it carries (with an empty
+  body, the address tells calls apart). If the check cannot be made the
+  request is refused with 503 rather than run; if the run could not be
+  queued, the retry runs. The record is kept in the database, so the guard
+  holds across server processes. A body-only signature names no single
+  request, so this guard does not apply to it.
+- Expired webhook delivery claims are now swept every hour. They were only
+  cleared when the same delivery id arrived again, so the table kept every
+  retried webhook it had seen.
 
 - A workspace can no longer hold more than 100 endpoint keys when several
   are created at the same moment. Creates now count the keys and insert one

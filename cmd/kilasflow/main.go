@@ -1032,6 +1032,7 @@ func run(args []string) error {
 	startUnsavedExecutionSweeper(ctx, executions, runtime.DiscardBinaries, log)
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)
 	go endpointlog.Sweep(ctx, endpointRequests, time.Hour, log, nil)
+	go webhook.SweepDeliveries(ctx, workflows, time.Hour, log, nil)
 	// Expired keys cost disk, not correctness: the claim enforces expiry too.
 	// Stop waits for the sweep in flight and runs before the database close
 	// registered above, because defers unwind in reverse.
@@ -1888,8 +1889,11 @@ func inProcessMemoryWarning(role processRole) string {
 // sweep costs disk until the next one, and stopping the server over it would
 // cost the customer their automation.
 func startChatMemoryPruner(ctx context.Context, store *repository.GORMChatMemoryStore, log *slog.Logger) {
+	// Read before the goroutine starts, not inside it: a pruner left running
+	// by one test must not read the variable while a later test sets it.
+	interval := chatMemorySweepInterval
 	go func() {
-		ticker := time.NewTicker(chatMemorySweepInterval)
+		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
 			select {

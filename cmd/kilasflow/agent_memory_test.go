@@ -58,7 +58,11 @@ func TestAgentMemoryDefaultsToTheDatabaseAndSurvivesARestart(t *testing.T) {
 
 	second := openAgentMemoryDB(t, path)
 	t.Cleanup(func() { _ = second.Close() })
-	restarted, err := buildAgentMemory(context.Background(), config.AI{MemoryStore: "database"}, processRoleBoth, second, quiet)
+	// Its own context, ended with the test, so the pruner it starts does not
+	// outlive the test and the database it sweeps.
+	restartCtx, stopRestarted := context.WithCancel(context.Background())
+	t.Cleanup(stopRestarted)
+	restarted, err := buildAgentMemory(restartCtx, config.AI{MemoryStore: "database"}, processRoleBoth, second, quiet)
 	if err != nil {
 		t.Fatalf("buildAgentMemory(restarted) error = %v", err)
 	}
