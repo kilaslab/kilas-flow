@@ -290,3 +290,156 @@ test('15 run history embedded in a host page', async ({ page, server, stub }) =>
 	});
 	await shoot(page, '15-embedded-run-history');
 });
+
+// The node view after a run: what came in, the parameters and what went out,
+// with the item under the pointer marked on the other side.
+const LINEAGE_SHOWCASE = {
+	schemaVersion: 1,
+	name: 'Order lines',
+	nodes: [
+		{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+		{
+			id: 'orders',
+			name: 'Load orders',
+			type: 'kilasflow.jsCode',
+			typeVersion: 1,
+			position: { x: 240, y: 0 },
+			parameters: {
+				mode: 'runOnceForAllItems',
+				jsCode: "return [['Warung Sari', 3], ['Toko Makmur', 1], ['Kopi Senja', 5]].map(([customer, cups]) => ({ json: { customer, cups } }))"
+			}
+		},
+		{
+			id: 'price',
+			name: 'Price order',
+			type: 'kilasflow.jsCode',
+			typeVersion: 1,
+			position: { x: 480, y: 0 },
+			parameters: { mode: 'runOnceForAllItems', jsCode: 'return items.map((item) => ({ json: { customer: item.json.customer, total: item.json.cups * 18000 } }))' }
+		}
+	],
+	connections: [
+		{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'orders', port: 'main' } },
+		{ id: 'c2', kind: 'main', source: { nodeId: 'orders', port: 'main' }, target: { nodeId: 'price', port: 'main' } }
+	],
+	settings: {}
+};
+
+test('16 the node view with an item marked across the node', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, LINEAGE_SHOWCASE);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(graphNode(page, 'price')).toBeVisible();
+	await page.getByTestId('toolbar-run').click();
+	await expect(graphNode(page, 'price').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
+	await graphNode(page, 'price').dblclick();
+	const view = page.getByTestId('node-view');
+	await expect(view).toBeVisible();
+	await view.locator('[data-node-view-column="in"]').getByRole('radio', { name: 'Table' }).click();
+	const rows = (side: 'in' | 'out') => view.locator(`[data-node-view-column="${side}"]`).getByTestId('run-table').locator('tbody tr');
+	await expect(rows('out')).toHaveCount(3);
+	await rows('in').nth(1).hover();
+	await expect(rows('out').nth(1)).toHaveAttribute('data-paired', 'true');
+	await shoot(page, '16-node-view-paired-items');
+});
+
+test('17 a file from a run, viewed in the editor', async ({ page, server }) => {
+	const code = [
+		"const report = await this.helpers.prepareBinaryData(Buffer.from(JSON.stringify({ day: '2026-12-15', orders: 42, revenue: 756000, top: ['Kopi Senja', 'Warung Sari'] })), 'daily-report.json', 'application/json')",
+		"const receipt = await this.helpers.prepareBinaryData(Buffer.from('Thanks for your order!'), 'receipt.txt', 'text/plain')",
+		'return [{ json: { files: 2 }, binary: { report, receipt } }]'
+	].join('\n');
+	const workflow = await createWorkflow(server.baseURL, {
+		schemaVersion: 1,
+		name: 'Daily report',
+		nodes: [
+			{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+			{ id: 'files', name: 'Build report', type: 'kilasflow.jsCode', typeVersion: 1, position: { x: 240, y: 0 }, parameters: { mode: 'runOnceForAllItems', jsCode: code } }
+		],
+		connections: [{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'files', port: 'main' } }],
+		settings: {}
+	});
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(graphNode(page, 'files')).toBeVisible();
+	await page.getByTestId('toolbar-run').click();
+	await expect(graphNode(page, 'files').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
+	await graphNode(page, 'files').click();
+	const lastRun = page.getByRole('region', { name: 'Last run of Build report' });
+	await expect(lastRun).toBeVisible();
+	await lastRun.getByRole('button', { name: 'View daily-report.json' }).click();
+	await expect(page.getByTestId('binary-file-dialog').getByTestId('binary-file-text')).toContainText('revenue');
+	await shoot(page, '17-run-file-view');
+});
+
+test('18 a required field marked while editing', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, {
+		schemaVersion: 1,
+		name: 'Sync CRM',
+		nodes: [
+			{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+			{ id: 'http', name: 'Call CRM', type: 'kilasflow.httpRequest', typeVersion: 1, position: { x: 240, y: 0 }, parameters: { method: 'GET' } }
+		],
+		connections: [{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'http', port: 'main' } }],
+		settings: {}
+	});
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(graphNode(page, 'http').locator('[data-invalid="true"]')).toHaveCount(1);
+	await graphNode(page, 'http').click();
+	await expect(page.getByRole('region', { name: 'Call CRM properties' }).getByTestId('property-required-empty')).toBeVisible();
+	await shoot(page, '18-required-field');
+});
+
+test('19 condition operators that follow each row’s type', async ({ page, server }) => {
+	const operator = (type: string, operation: string) => ({ type, operation });
+	const workflow = await createWorkflow(server.baseURL, {
+		schemaVersion: 1,
+		name: 'Route big orders',
+		nodes: [
+			{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+			{
+				id: 'if',
+				name: 'Big order?',
+				type: 'kilasflow.if',
+				typeVersion: 1,
+				position: { x: 240, y: 0 },
+				parameters: {
+					conditions: {
+						combinator: 'and',
+						options: { caseSensitive: true },
+						conditions: [
+							{ leftValue: '={{ $json.customer }}', operator: operator('string', 'startsWith'), rightValue: 'Toko' },
+							{ leftValue: '={{ $json.total }}', operator: operator('number', 'gte'), rightValue: '100000' },
+							{ leftValue: '={{ $json.items }}', operator: operator('array', 'lengthGt'), rightValue: '2' },
+							{ leftValue: '={{ $json.orderedAt }}', operator: operator('dateTime', 'afterOrEquals'), rightValue: '2026-12-01' }
+						]
+					}
+				}
+			}
+		],
+		connections: [{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'if', port: 'main' } }],
+		settings: {}
+	});
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(graphNode(page, 'if')).toBeVisible();
+	await graphNode(page, 'if').click();
+	const panel = page.getByRole('region', { name: 'Big order? properties' });
+	await expect(panel.getByLabel('Conditions operator 3', { exact: true })).toHaveValue('lengthGt');
+	await shoot(page, '19-condition-operators');
+});
+
+test('20 a new webhook with a path of its own', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, { schemaVersion: 1, name: 'New lead webhook', nodes: [], connections: [], settings: {} });
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await page.getByRole('button', { name: 'Add first workflow step' }).click();
+	await expect(page.locator('#node-picker-search')).toBeFocused();
+	await page.keyboard.type('Webhook');
+	await expect(page.getByRole('dialog').getByRole('option').first()).toContainText('Webhook');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('dialog')).toBeHidden();
+	const hook = canvas(page).locator('.svelte-flow__node[aria-label^="Webhook"]');
+	await hook.click();
+	const panel = page.getByRole('region', { name: 'Webhook properties' });
+	await expect(panel.getByRole('textbox', { name: 'Path', exact: true })).toHaveValue(/^[0-9a-f-]{36}$/);
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(panel.getByTestId('webhook-url')).toContainText('http');
+	await shoot(page, '20-webhook-path');
+});
