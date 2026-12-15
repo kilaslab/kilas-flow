@@ -21,6 +21,17 @@ const (
 	facebookGraphDefaultVersion = ""
 )
 
+// facebookGraphLiteralPercent mirrors nodes.FacebookGraphLiteralPercentParameter:
+// whether the native node sends a % in the node and the edge literally, as
+// n8n's version 1.1 does, or decodes %XX first, as version 1 does. The editor
+// never shows it; the import writes it from the version and the export turns
+// it back into one.
+const facebookGraphLiteralPercent = "literalPercent"
+
+// facebookGraphLiteralPercentFrom is the first n8n version that sends a % as
+// it is.
+const facebookGraphLiteralPercentFrom = 1.1
+
 var (
 	facebookGraphHosts   = map[string]bool{"graph.facebook.com": true, "graph-video.facebook.com": true}
 	facebookGraphMethods = map[string]bool{"GET": true, "POST": true, "DELETE": true}
@@ -43,11 +54,27 @@ func facebookGraphToKilas(node Node) (map[string]any, []Unsupported) {
 	parameters := make(map[string]any, len(node.Parameters)+3)
 	for key, value := range node.Parameters {
 		switch key {
-		case "authType", "allowUnauthorizedCerts", "options":
-			// Read below.
+		case "authType", "allowUnauthorizedCerts", "options", facebookGraphLiteralPercent:
+			// Read below; and the native node's own path setting is not one
+			// n8n writes, so a parameter of that name is not taken from it.
 		default:
 			parameters[key] = fromN8NTree(value)
 		}
+	}
+	// Version 1 reads %XX in the path as an escape and 1.1 sends % as it is.
+	// A file with no version is read as n8n reads one, as version 1.
+	parameters[facebookGraphLiteralPercent] = node.TypeVersion >= facebookGraphLiteralPercentFrom
+
+	// n8n's node puts a refused call's statusCode and Graph's error fields at
+	// the top of the item it continues with; this server's runner puts every
+	// node's details under the error item's error object, beside the message.
+	if continues := strings.TrimSpace(node.OnError); node.ContinueOnFail || continues == "continueRegularOutput" || continues == "continueErrorOutput" {
+		issues = append(issues, facebookGraphIssue("onError",
+			"this node continues on fail. n8n puts a refused call's statusCode and Graph's error fields (message, type, code, "+
+				"error_subcode, fbtrace_id) at the top of the item it continues with; here they are under the item's error "+
+				"object, with the status as httpCode written as text, so an expression reading $json.code or $json.statusCode "+
+				"after this node reads nothing. Read $json.error.code and $json.error.httpCode instead.",
+			SeverityLossy))
 	}
 
 	switch authentication := strings.TrimSpace(stringParameter(node.Parameters, "authType")); authentication {
@@ -101,12 +128,6 @@ func facebookGraphToKilas(node Node) (map[string]any, []Unsupported) {
 			SeverityBlocking))
 	}
 
-	if facebookGraphNamesNoNode(node.Parameters["node"]) {
-		issues = append(issues, facebookGraphIssue("node",
-			"this step names no Graph API node, which n8n requires: set Node to the ID or path to call, such as me, before activating.",
-			SeverityBlocking))
-	}
-
 	if sends, _ := node.Parameters["sendBinaryData"].(bool); sends && methodLiteral {
 		if sent := defaultString(method, facebookGraphDefaultMethod); sent != "POST" {
 			issues = append(issues, facebookGraphIssue("sendBinaryData", fmt.Sprintf(
@@ -115,17 +136,11 @@ func facebookGraphToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 
-	if node.TypeVersion >= 1.1 {
-		for _, key := range []string{"node", "edge"} {
-			if text, literal := facebookGraphLiteral(node.Parameters[key]); literal && strings.Contains(text, "%") {
-				issues = append(issues, facebookGraphIssue(key, fmt.Sprintf(
-					"version 1.1 of n8n's node sends a percent sign in the %s as it is; this server's node reads %%XX as an escape, "+
-						"as version 1 does. Check %q addresses what you meant.", key, text), SeverityLossy))
-			}
-		}
-	}
-
-	options, optionIssues := facebookGraphOptionsToKilas(node.Parameters["options"])
+	// n8n shows Fields for GET alone and sends none otherwise; neither does
+	// the native node. A method set by an expression keeps them for the run
+	// to decide.
+	fieldsApply := !methodLiteral || defaultString(method, facebookGraphDefaultMethod) == facebookGraphDefaultMethod
+	options, optionIssues := facebookGraphOptionsToKilas(node.Parameters["options"], fieldsApply, defaultString(method, facebookGraphDefaultMethod))
 	issues = append(issues, optionIssues...)
 	if options != nil {
 		parameters["options"] = options
@@ -134,8 +149,9 @@ func facebookGraphToKilas(node Node) (map[string]any, []Unsupported) {
 }
 
 // facebookGraphOptionsToKilas carries the options the native node reads and
-// reports the others as dropped.
-func facebookGraphOptionsToKilas(raw any) (any, []Unsupported) {
+// reports the others as dropped, the fields among them when the method is not
+// GET.
+func facebookGraphOptionsToKilas(raw any, fieldsApply bool, method string) (any, []Unsupported) {
 	if raw == nil {
 		return nil, nil
 	}
@@ -157,6 +173,13 @@ func facebookGraphOptionsToKilas(raw any) (any, []Unsupported) {
 				SeverityDropped))
 			continue
 		}
+		if key == "fields" && !fieldsApply {
+			issues = append(issues, facebookGraphIssue("options.fields", fmt.Sprintf(
+				"the Fields option is n8n's for GET only, and this node sends %s: n8n does not send it, and this server's node "+
+					"does not either, so it was not carried.", method),
+				SeverityDropped))
+			continue
+		}
 		kept[key] = fromN8NTree(options[key])
 	}
 	if text, isText := options["queryParametersJson"].(string); isText && !strings.HasPrefix(text, "=") && strings.TrimSpace(text) != "" {
@@ -167,7 +190,8 @@ func facebookGraphOptionsToKilas(raw any) (any, []Unsupported) {
 					"guessing, so correct or remove it before activating.", SeverityBlocking))
 		} else if _, isObject := decoded.(map[string]any); !isObject {
 			issues = append(issues, facebookGraphIssue("options.queryParametersJson",
-				"Query Parameters JSON is not a JSON object of names and values; make it one, or remove it, before activating.", SeverityBlocking))
+				"Query Parameters JSON is not a JSON object of names and values. n8n spreads a list into parameters named 0, 1 and so on; "+
+					"this server fails the item instead, so make it an object of names and values, or remove it, before activating.", SeverityBlocking))
 		}
 	}
 	return kept, issues
@@ -195,13 +219,6 @@ func facebookGraphLiteral(raw any) (string, bool) {
 	}
 }
 
-// facebookGraphNamesNoNode reports a node parameter that is absent or empty,
-// an expression that is empty included.
-func facebookGraphNamesNoNode(raw any) bool {
-	text, literal := facebookGraphLiteral(raw)
-	return literal && strings.TrimSpace(text) == ""
-}
-
 // facebookGraphSkipsVerification reports an allowUnauthorizedCerts that is on,
 // or an expression that may turn it on.
 func facebookGraphSkipsVerification(raw any) bool {
@@ -221,6 +238,10 @@ func facebookGraphSkipsVerification(raw any) bool {
 func facebookGraphToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	parameters := make(map[string]any, len(node.Parameters))
 	for key, value := range node.Parameters {
+		if key == facebookGraphLiteralPercent {
+			// Carried by the version instead (facebookGraphVersionFor).
+			continue
+		}
 		parameters[key] = toN8NTree(value)
 	}
 	for key, fallback := range map[string]string{
@@ -238,4 +259,17 @@ func facebookGraphToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		}
 	}
 	return parameters, nil
+}
+
+// facebookGraphVersionFor is the n8n version whose path reading the node has:
+// 1.1, n8n's current version, for a node that sends a % as it is, which a
+// node made here does; 1 for one that decodes %XX, as a node imported from
+// version 1 does.
+func facebookGraphVersionFor(node workflow.Node) float64 {
+	if value, present := node.Parameters[facebookGraphLiteralPercent]; present {
+		if literal, isBool := value.(bool); isBool && !literal {
+			return 1
+		}
+	}
+	return facebookGraphLiteralPercentFrom
 }

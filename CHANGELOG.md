@@ -27,15 +27,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 - **Facebook Graph API node.** `kilasflow.facebookGraphApi` sends a GET,
-  POST or DELETE to a Graph API node and edge, on `graph.facebook.com` or
-  `graph-video.facebook.com`, with the fields to return, query parameters as a
-  list or as JSON, and for POST an item's binary file as a multipart upload. It
-  signs in with an access token credential (`facebookGraphApi`, held to those
-  two hosts) sent as `access_token`, runs once per item, refuses `.` and `..`
-  path segments, and fails an item with Graph's error, never its token. n8n's
-  Facebook Graph API node imports from versions 1 and 1.1 and exports back as
-  written; a missing node, OAuth2 and `allowUnauthorizedCerts` import as
-  blocking.
+  POST or DELETE to a Graph API node and edge, or to the API's root for a
+  batch, on `graph.facebook.com` or `graph-video.facebook.com`, with the fields
+  to return for a GET, query parameters as a list or as JSON, and for POST an
+  item's binary file as a multipart upload streamed from the binary store, up
+  to 25 MiB. It signs in with an access token credential (`facebookGraphApi`,
+  held to those two hosts) sent as `access_token`, runs once per item, refuses
+  `.` and `..` path segments, and fails an item with Graph's error (its codes
+  as numbers) on a status outside 2xx. The token never reaches the workflow:
+  it is taken out of a list's paging links and hidden anywhere else in an
+  answer or an error. n8n's Facebook Graph API node imports from versions 1
+  and 1.1, keeping each version's reading of a `%` in the path, and exports
+  back at the version whose reading the node has; OAuth2 and
+  `allowUnauthorizedCerts` import as blocking, and Continue on fail as lossy,
+  because the error fields sit under the error item's `error` object rather
+  than at the top of the item.
 - **An unsupported node from an import can be replaced in place.** Its
   panel used to list the importer's capsule (original type, version and the
   whole original node) as fields that could be edited, which changed what an

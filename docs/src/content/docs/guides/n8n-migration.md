@@ -352,34 +352,61 @@ Graph API** credential (`facebookGraphApi`, field `accessToken`), sent as the
 replaces the credential's token for that request, which is how a page token
 read earlier in the workflow is used.
 
-- **One request per item**, and the item is Graph's JSON answer. An answer that
-  is not an object, such as `true`, arrives as `{"data": ...}`.
+- **One request per item**, and the item is Graph's JSON answer, error objects
+  in a 2xx answer included (a batch answer reports each call's error that
+  way). An answer that is not an object, such as `true`, arrives as
+  `{"data": ...}`. The token never reaches the item: Graph writes it into a
+  list's `paging.next` and `paging.previous` links, and the node takes the
+  `access_token` parameter out of them, keeping the cursors, and replaces it
+  with `**hidden**` anywhere else it appears.
 - **The path is built from its parts.** The version comes first when it is set,
   then the node split at `/` with each part escaped, then the edge as one
   segment, so an edge holding `/` is sent as `%2F`. A `.` or `..` part is
-  refused rather than sent.
-- **Query parameters are applied in order**: the fields joined with commas, then
-  the Query Parameters list, then the Query Parameters JSON, each replacing a
-  name set before it. JSON that is not an object fails the item; n8n sends the
-  request without it.
+  refused rather than sent. An empty Node calls the API's root
+  (`https://graph.facebook.com/`, or `/v22.0/` with a version), which is what a
+  batch request posts to. With no version, Meta answers with the app's default
+  API version.
+- **A `%` in the node or edge is read as the source version read it.** Version
+  1.1 of n8n's node sends it as it is (`100%` goes as `100%25`), and so does a
+  node made here; version 1 reads `%XX` as an escape first (`a%2Fb` stays one
+  segment). The importer records which on the node, and the export writes the
+  version whose reading the node has, so a node goes back to n8n behaving as it
+  does here.
+- **Query parameters are applied in order**: the fields joined with commas (for
+  GET only, as n8n shows them only for GET), then the Query Parameters list,
+  then the Query Parameters JSON, each replacing a name set before it. Query
+  Parameters JSON that does not parse, or that is a list, a text or a number
+  rather than an object, fails the item. n8n sends the request without JSON
+  that does not parse, and spreads a list or a text into parameters named by
+  position, `0=…&1=…`.
 - **A file goes up as multipart form data** with POST, under the field `file`, or
   the one named before a colon (`source:data`), with the binary's file name and
-  content type.
+  content type. It is streamed from the binary store, and one request carries at
+  most 25 MiB, which the default 30-second outbound timeout can carry; a larger
+  video belongs in Meta's resumable upload, which n8n's node does not send
+  either.
 - **A Graph error fails the item** with Graph's message, type, code, subcode and
-  trace ID, which Continue on fail puts in the error item beside `httpCode`.
-  The token is never in the error.
+  trace ID. The token is never in the error.
+- **Continue on fail puts them in a different place.** n8n's node continues
+  with an item holding `statusCode` and Graph's error fields (`message`,
+  `type`, `code`, `error_subcode`, `fbtrace_id`) at the top of its JSON. Here
+  they are under the item's `error` object, beside the message and the node,
+  with the status as `httpCode` written as text (`"400"`) and `code` and
+  `error_subcode` as Graph's numbers. A flow that branches on `{{ $json.code }}`
+  or `{{ $json.statusCode }}` after this node reads `{{ $json.error.code }}`
+  and `{{ $json.error.httpCode }}` instead; the importer flags every such node.
 
 What imports as an issue to resolve, rather than silently:
 
 | From n8n | Import |
 | --- | --- |
-| No Node set | Blocking: n8n requires one. |
 | OAuth2 (`facebookGraphApiOAuth2Api`) | Blocking: attach an access token credential instead. |
 | `allowUnauthorizedCerts` on, or set by an expression | Blocking: certificates are always verified. |
 | A host other than the two Graph hosts, a method other than GET, POST or DELETE, or a version that is not like `v22.0` | Blocking. |
 | Query Parameters JSON that does not parse or is not an object | Blocking. |
+| Continue on fail, or On Error set to continue | Lossy: the error fields are under `error`, the status as text. |
 | Send Binary File with GET or DELETE | Lossy: the request goes without the file. |
-| A literal `%` in the node or edge at version 1.1 | Lossy: the node reads `%XX` as an escape, as version 1 does. |
+| The Fields option with POST or DELETE | Dropped: n8n sends it for GET only. |
 | An option n8n's node does not read | Dropped. |
 
 **The Slack Trigger** receives Slack's Events API. Activate the workflow, paste

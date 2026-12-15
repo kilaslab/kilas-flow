@@ -45,7 +45,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.executeWorkflow`](#kilasflowexecuteworkflow) | Execute Sub-workflow | 1 | Flow | builtin | — |
 | [`kilasflow.executeWorkflowTrigger`](#kilasflowexecuteworkflowtrigger) | When Executed by Another Workflow | 1 | Triggers | builtin | — |
 | [`kilasflow.extractFromFile`](#kilasflowextractfromfile) | Extract From File | 1 | Core | builtin | — |
-| [`kilasflow.facebookGraphApi`](#kilasflowfacebookgraphapi) | Facebook Graph API | 1 | Communication | builtin | — |
+| [`kilasflow.facebookGraphApi`](#kilasflowfacebookgraphapi) | Facebook Graph API | 1 | Communication | builtin | `n8n-nodes-base.facebookGraphApi` |
 | [`kilasflow.filter`](#kilasflowfilter) | Filter | 1 | Flow | builtin | — |
 | [`kilasflow.foreignCode`](#kilasflowforeigncode) | Code (JavaScript or Python) | 1 | Core | builtin | — |
 | [`kilasflow.formTrigger`](#kilasflowformtrigger) | Form | 1 | Triggers | builtin | — |
@@ -870,7 +870,7 @@ Calls Meta's Graph API for each item: reads or deletes a node or one of its edge
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `facebookGraphApi` (required) |
-| n8n equivalent | — |
+| n8n equivalent | `n8n-nodes-base.facebookGraphApi` |
 
 Parameters:
 
@@ -878,13 +878,13 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `hostUrl` | options | yes | `graph.facebook.com` | Every request goes to graph.facebook.com except a video upload, which goes to graph-video.facebook.com. Options: `graph.facebook.com`, `graph-video.facebook.com`. |
 | `httpRequestMethod` | options | yes | `GET` |  Options: `GET`, `POST`, `DELETE`. |
-| `graphApiVersion` | string | no | — | A version such as v22.0. Empty sends no version, and Meta answers with the oldest version the app may still call. |
-| `node` | string | yes | — | What to call, by ID or by path: me, a page or post ID, or 1234/comments. Each part between slashes is sent as one escaped path segment. |
+| `graphApiVersion` | string | no | — | A version such as v22.0. Empty sends no version, and Meta answers with the app's default API version, the one set in its App Dashboard. |
+| `node` | string | no | — | What to call, by ID or by path: me, a page or post ID, or 1234/comments. Each part between slashes is sent as one escaped path segment, a % included. Empty calls the API's root, as a batch request does. |
 | `edge` | string | no | — | One collection of the node, such as photos, comments or feed. Sent as a single path segment after the node. |
 | `sendBinaryData` | boolean | no | `false` | Upload a file from the item's binary data as multipart form data. A page's photos and videos edges take uploads; Instagram's media edge takes image_url or video_url as a query parameter instead. |
 | `binaryPropertyName` | string | no | `data` | The item's binary field holding the file. It is sent as the form field file; write source:data to send the data field under the form field source. |
 | `options` | collection | no | — |  |
-| `options.fields` | fixedCollection | no | — | The fields to return, sent as the comma-separated fields query parameter. |
+| `options.fields` | fixedCollection | no | — | The fields to return, sent as the comma-separated fields query parameter. GET only; a POST or DELETE sends none. |
 | `options.queryParameters` | fixedCollection | no | — | Sent in the query string, after the fields; a parameter of the same name replaces one set before it. |
 | `options.queryParametersJson` | json | no | `{}` | More query parameters as one JSON object, applied last. A value that is an object or a list is sent as its JSON text. |
 

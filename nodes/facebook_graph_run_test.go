@@ -121,7 +121,7 @@ func TestAnImportedFacebookGraphReadContinuesPastARefusedItem(t *testing.T) {
 		t.Errorf("first and last items = %#v, %#v, want the two answers in order", items[0].JSON, items[2].JSON)
 	}
 	failure, _ := items[1].JSON[engine.ErrorItemKey].(map[string]any)
-	if failure["httpCode"] != "404" || failure["code"] != "100" || failure["type"] != "GraphMethodException" ||
+	if failure["httpCode"] != "404" || failure["code"] != float64(100) || failure["error_subcode"] != float64(33) || failure["type"] != "GraphMethodException" ||
 		!strings.Contains(graphText(failure["message"]), "does not exist") {
 		t.Errorf("middle item = %#v, want an error item with Graph's status, code, type and message", items[1].JSON)
 	}

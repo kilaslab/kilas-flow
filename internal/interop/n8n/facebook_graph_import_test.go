@@ -41,8 +41,9 @@ func graphExpression(template string) map[string]any {
 }
 
 // Each parameter shape seen in n8n's published workflows imports as the
-// native node, runnable, with n8n's defaults written down and every `=`
-// value, nested ones included, an expression.
+// native node, runnable, with n8n's defaults written down, every `=` value,
+// nested ones included, an expression, and version 1's reading of a % in the
+// path recorded as literalPercent false.
 func TestFacebookGraphImportsEachObservedShape(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
@@ -52,7 +53,7 @@ func TestFacebookGraphImportsEachObservedShape(t *testing.T) {
 		"a read with fields": {
 			`{"graphApiVersion":"v20.0","node":"={{ $json.id }}","options":{"fields":{"field":[{"name":"id"},{"name":"caption"}]}}}`,
 			map[string]any{
-				"hostUrl": "graph.facebook.com", "httpRequestMethod": "GET", "graphApiVersion": "v20.0",
+				"literalPercent": false, "hostUrl": "graph.facebook.com", "httpRequestMethod": "GET", "graphApiVersion": "v20.0",
 				"node":    graphExpression("{{ $json.id }}"),
 				"options": map[string]any{"fields": map[string]any{"field": []any{map[string]any{"name": "id"}, map[string]any{"name": "caption"}}}},
 			},
@@ -60,7 +61,7 @@ func TestFacebookGraphImportsEachObservedShape(t *testing.T) {
 		"a read of me": {
 			`{"graphApiVersion":"v20.0","node":"=me","options":{"fields":{"field":[{"name":"name"}]}}}`,
 			map[string]any{
-				"hostUrl": "graph.facebook.com", "httpRequestMethod": "GET", "graphApiVersion": "v20.0",
+				"literalPercent": false, "hostUrl": "graph.facebook.com", "httpRequestMethod": "GET", "graphApiVersion": "v20.0",
 				"node":    graphExpression("me"),
 				"options": map[string]any{"fields": map[string]any{"field": []any{map[string]any{"name": "name"}}}},
 			},
@@ -68,7 +69,7 @@ func TestFacebookGraphImportsEachObservedShape(t *testing.T) {
 		"comments with query parameters": {
 			`{"edge":"comments","graphApiVersion":"v20.0","node":"={{ $json.media_id }}","options":{"fields":{"field":[{"name":"text"}]},"queryParameters":{"parameter":[{"name":"limit","value":"=50"},{"name":"since","value":"={{ $json.since }}"}]}}}`,
 			map[string]any{
-				"hostUrl": "graph.facebook.com", "httpRequestMethod": "GET", "graphApiVersion": "v20.0",
+				"literalPercent": false, "hostUrl": "graph.facebook.com", "httpRequestMethod": "GET", "graphApiVersion": "v20.0",
 				"edge": "comments", "node": graphExpression("{{ $json.media_id }}"),
 				"options": map[string]any{
 					"fields": map[string]any{"field": []any{map[string]any{"name": "text"}}},
@@ -82,7 +83,7 @@ func TestFacebookGraphImportsEachObservedShape(t *testing.T) {
 		"an Instagram container": {
 			`{"edge":"media","graphApiVersion":"v22.0","httpRequestMethod":"POST","node":"17841400000000","options":{"queryParameters":{"parameter":[{"name":"image_url","value":"={{ $json.url }}"},{"name":"caption","value":"={{ $json.caption }}"}]}}}`,
 			map[string]any{
-				"hostUrl": "graph.facebook.com", "httpRequestMethod": "POST", "graphApiVersion": "v22.0",
+				"literalPercent": false, "hostUrl": "graph.facebook.com", "httpRequestMethod": "POST", "graphApiVersion": "v22.0",
 				"edge": "media", "node": "17841400000000",
 				"options": map[string]any{"queryParameters": map[string]any{"parameter": []any{
 					map[string]any{"name": "image_url", "value": graphExpression("{{ $json.url }}")},
@@ -93,7 +94,7 @@ func TestFacebookGraphImportsEachObservedShape(t *testing.T) {
 		"an Instagram publish": {
 			`{"edge":"media_publish","graphApiVersion":"v20.0","httpRequestMethod":"POST","node":"={{ $json.account }}","options":{"queryParameters":{"parameter":[{"name":"creation_id","value":"={{ $json.id }}"}]}}}`,
 			map[string]any{
-				"hostUrl": "graph.facebook.com", "httpRequestMethod": "POST", "graphApiVersion": "v20.0",
+				"literalPercent": false, "hostUrl": "graph.facebook.com", "httpRequestMethod": "POST", "graphApiVersion": "v20.0",
 				"edge": "media_publish", "node": graphExpression("{{ $json.account }}"),
 				"options": map[string]any{"queryParameters": map[string]any{"parameter": []any{
 					map[string]any{"name": "creation_id", "value": graphExpression("{{ $json.id }}")},
@@ -103,7 +104,7 @@ func TestFacebookGraphImportsEachObservedShape(t *testing.T) {
 		"a page photo upload": {
 			`{"binaryPropertyName":"data","edge":"photos","graphApiVersion":"v21.0","httpRequestMethod":"POST","node":"me","options":{"queryParameters":{"parameter":[{"name":"message","value":"={{ $json.text }}"}]}},"sendBinaryData":true}`,
 			map[string]any{
-				"hostUrl": "graph.facebook.com", "httpRequestMethod": "POST", "graphApiVersion": "v21.0",
+				"literalPercent": false, "hostUrl": "graph.facebook.com", "httpRequestMethod": "POST", "graphApiVersion": "v21.0",
 				"edge": "photos", "node": "me", "sendBinaryData": true, "binaryPropertyName": "data",
 				"options": map[string]any{"queryParameters": map[string]any{"parameter": []any{
 					map[string]any{"name": "message", "value": graphExpression("{{ $json.text }}")},
@@ -113,7 +114,7 @@ func TestFacebookGraphImportsEachObservedShape(t *testing.T) {
 		"a post with empty options": {
 			`{"httpRequestMethod":"POST","node":"1029","options":{}}`,
 			map[string]any{
-				"hostUrl": "graph.facebook.com", "httpRequestMethod": "POST", "graphApiVersion": "", "node": "1029",
+				"literalPercent": false, "hostUrl": "graph.facebook.com", "httpRequestMethod": "POST", "graphApiVersion": "", "node": "1029",
 				"options": map[string]any{},
 			},
 		},
@@ -139,23 +140,37 @@ func TestFacebookGraphImportsEachObservedShape(t *testing.T) {
 }
 
 // n8n leaves its defaults out of the file. An empty node is n8n's every
-// default, which names no node to call: that is a blocking issue, and the
-// defaults are still written down.
-func TestFacebookGraphImportsNothingSetAsDefaultsAndBlocksTheMissingNode(t *testing.T) {
+// default, which calls the Graph API's root, as a batch request does: it
+// imports runnable, with the defaults written down, and compiles.
+func TestFacebookGraphImportsNothingSetAsDefaultsAndRunnable(t *testing.T) {
 	t.Parallel()
+	catalogue := registry(t)
 	for _, parameters := range []string{`{}`, `{"node":""}`, `{"node":"="}`, `{"node":"  "}`} {
 		imported, result := importNode(t, facebookGraphType, 1, parameters)
 		if imported.Type != nodes.FacebookGraphAPINodeType {
-			t.Fatalf("%s imported as %s, want the native node with an issue", parameters, imported.Type)
+			t.Fatalf("%s imported as %s, want the native node", parameters, imported.Type)
 		}
-		for key, want := range map[string]any{"hostUrl": "graph.facebook.com", "httpRequestMethod": "GET", "graphApiVersion": ""} {
+		for key, want := range map[string]any{
+			"hostUrl": "graph.facebook.com", "httpRequestMethod": "GET", "graphApiVersion": "", "literalPercent": false,
+		} {
 			if imported.Parameters[key] != want {
-				t.Errorf("%s: %s = %#v, want n8n's default %#v", parameters, key, imported.Parameters[key], want)
+				t.Errorf("%s: %s = %#v, want %#v", parameters, key, imported.Parameters[key], want)
 			}
 		}
-		blocking := blockingFor(result, "Legacy")
-		if len(blocking) != 1 || blocking[0].Field != "node" || !strings.Contains(blocking[0].Reason, "names no Graph API node") {
-			t.Errorf("%s: blocking issues = %#v, want one saying the step names no node", parameters, blocking)
+		for _, issue := range result.Unsupported {
+			if issue.NodeName == "Legacy" {
+				t.Errorf("%s: issue %s (%s): %s", parameters, issue.Severity, issue.Field, issue.Reason)
+			}
+		}
+		document := result.Document
+		document.ID = "wf_graph_root"
+		for index := range document.Nodes {
+			if document.Nodes[index].Name == "Legacy" {
+				document.Nodes[index].Credentials = map[string]string{nodes.FacebookGraphAPICredentialType: "meta"}
+			}
+		}
+		if _, err := workflow.Compile(document, catalogue); err != nil {
+			t.Errorf("%s: Compile() error = %v, want the empty node runnable", parameters, err)
 		}
 	}
 }
@@ -174,17 +189,18 @@ func TestFacebookGraphImportReportsWhatTheNodeCannotRunAsWritten(t *testing.T) {
 		field      string
 		names      string
 	}{
-		"oauth2":                        {1, `{"node":"me","authType":"oAuth2"}`, n8n.SeverityBlocking, "authType", "OAuth2"},
-		"unauthorized certificates":     {1, `{"node":"me","allowUnauthorizedCerts":true}`, n8n.SeverityBlocking, "allowUnauthorizedCerts", "unauthorized TLS certificates"},
-		"certificates by expression":    {1, `{"node":"me","allowUnauthorizedCerts":"={{ $json.insecure }}"}`, n8n.SeverityBlocking, "allowUnauthorizedCerts", "unauthorized TLS certificates"},
-		"another host":                  {1, `{"node":"me","hostUrl":"graph.instagram.com"}`, n8n.SeverityBlocking, "hostUrl", "graph.instagram.com"},
-		"put":                           {1, `{"node":"me","httpRequestMethod":"PUT"}`, n8n.SeverityBlocking, "httpRequestMethod", "PUT"},
-		"not a version":                 {1, `{"node":"me","graphApiVersion":"latest"}`, n8n.SeverityBlocking, "graphApiVersion", "latest"},
-		"broken query JSON":             {1, `{"node":"me","options":{"queryParametersJson":"{\"limit\":"}}`, n8n.SeverityBlocking, "options.queryParametersJson", "does not parse"},
-		"query JSON that is a list":     {1, `{"node":"me","options":{"queryParametersJson":"[1,2]"}}`, n8n.SeverityBlocking, "options.queryParametersJson", "not a JSON object"},
-		"an option n8n does not read":   {1, `{"node":"me","options":{"pagination":true}}`, n8n.SeverityDropped, "options.pagination", "pagination"},
-		"a file with GET":               {1, `{"node":"me","sendBinaryData":true}`, n8n.SeverityLossy, "sendBinaryData", "GET"},
-		"a percent sign at version 1.1": {1.1, `{"node":"a%2Fb"}`, n8n.SeverityLossy, "node", "percent sign"},
+		"oauth2":                      {1, `{"node":"me","authType":"oAuth2"}`, n8n.SeverityBlocking, "authType", "OAuth2"},
+		"unauthorized certificates":   {1, `{"node":"me","allowUnauthorizedCerts":true}`, n8n.SeverityBlocking, "allowUnauthorizedCerts", "unauthorized TLS certificates"},
+		"certificates by expression":  {1, `{"node":"me","allowUnauthorizedCerts":"={{ $json.insecure }}"}`, n8n.SeverityBlocking, "allowUnauthorizedCerts", "unauthorized TLS certificates"},
+		"another host":                {1, `{"node":"me","hostUrl":"graph.instagram.com"}`, n8n.SeverityBlocking, "hostUrl", "graph.instagram.com"},
+		"put":                         {1, `{"node":"me","httpRequestMethod":"PUT"}`, n8n.SeverityBlocking, "httpRequestMethod", "PUT"},
+		"not a version":               {1, `{"node":"me","graphApiVersion":"latest"}`, n8n.SeverityBlocking, "graphApiVersion", "latest"},
+		"broken query JSON":           {1, `{"node":"me","options":{"queryParametersJson":"{\"limit\":"}}`, n8n.SeverityBlocking, "options.queryParametersJson", "does not parse"},
+		"query JSON that is a list":   {1, `{"node":"me","options":{"queryParametersJson":"[1,2]"}}`, n8n.SeverityBlocking, "options.queryParametersJson", "not a JSON object"},
+		"an option n8n does not read": {1, `{"node":"me","options":{"pagination":true}}`, n8n.SeverityDropped, "options.pagination", "pagination"},
+		"a file with GET":             {1, `{"node":"me","sendBinaryData":true}`, n8n.SeverityLossy, "sendBinaryData", "GET"},
+		"fields with POST":            {1, `{"node":"me","httpRequestMethod":"POST","options":{"fields":{"field":[{"name":"id"}]}}}`, n8n.SeverityDropped, "options.fields", "GET only"},
+		"fields with DELETE at 1.1":   {1.1, `{"node":"me","httpRequestMethod":"=DELETE","options":{"fields":{"field":[{"name":"id"}]}}}`, n8n.SeverityDropped, "options.fields", "DELETE"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -213,24 +229,74 @@ func TestFacebookGraphImportReportsWhatTheNodeCannotRunAsWritten(t *testing.T) {
 				}
 			}
 			if options, _ := imported.Parameters["options"].(map[string]any); options != nil {
-				if _, present := options["pagination"]; present {
-					t.Error("the dropped option was carried")
+				for _, dropped := range []string{"pagination", "fields"} {
+					if _, present := options[dropped]; present && test.field == "options."+dropped {
+						t.Errorf("the dropped option %s was carried", dropped)
+					}
 				}
 			}
 		})
 	}
 
-	// Off, and the default access token, are nothing to report.
+	// Off, the default access token, a literal % at either version, and
+	// fields with GET or a method set by an expression are nothing to report.
 	for _, parameters := range []string{
 		`{"node":"me","allowUnauthorizedCerts":false}`, `{"node":"me","authType":"accessToken"}`,
-		`{"node":"me","options":{"queryParametersJson":"{\"limit\":5}"}}`, `{"node":"={{ $json.id }}%"}`,
+		`{"node":"me","options":{"queryParametersJson":"{\"limit\":5}"}}`, `{"node":"={{ $json.id }}%"}`, `{"node":"a%2Fb","edge":"100%"}`,
+		`{"node":"me","options":{"fields":{"field":[{"name":"id"}]}}}`,
+		`{"node":"me","httpRequestMethod":"={{ $json.method }}","options":{"fields":{"field":[{"name":"id"}]}}}`,
 	} {
-		if _, result := importNode(t, facebookGraphType, 1.1, parameters); len(result.Unsupported) > 0 {
+		for _, version := range []float64{1, 1.1} {
+			_, result := importNode(t, facebookGraphType, version, parameters)
 			for _, issue := range result.Unsupported {
 				if issue.NodeName == "Legacy" {
-					t.Errorf("%s: issue %s (%s): %s", parameters, issue.Severity, issue.Field, issue.Reason)
+					t.Errorf("%s at %v: issue %s (%s): %s", parameters, version, issue.Severity, issue.Field, issue.Reason)
 				}
 			}
+		}
+	}
+}
+
+// n8n's node puts a refused call's statusCode and Graph's error fields at the
+// top of the item it continues with, and this server's puts them under the
+// error item's error object. A node that continues on fail, by the legacy
+// boolean or either continue mode, imports with a lossy issue naming that, so
+// a flow that branches on $json.code is checked; one that stops does not.
+func TestFacebookGraphImportFlagsTheErrorItemShapeUnderContinueOnFail(t *testing.T) {
+	t.Parallel()
+	for setting, flagged := range map[string]bool{
+		`"continueOnFail":true,`:               true,
+		`"onError":"continueRegularOutput",`:   true,
+		`"onError":"continueErrorOutput",`:     true,
+		`"onError":"stopWorkflow",`:            false,
+		``:                                     false,
+		`"continueOnFail":false,"onError":"",`: false,
+	} {
+		fixture := strings.Replace(legacyNodeFixture(facebookGraphType, 1.1, `{"node":"me"}`),
+			`"position":[220,0],`, `"position":[220,0],`+setting, 1)
+		result := importFixture(t, fixture)
+		var found *n8n.ImportIssue
+		for index, issue := range result.Unsupported {
+			if issue.NodeName == "Legacy" && issue.Field == "onError" {
+				found = &result.Unsupported[index]
+			}
+		}
+		if !flagged {
+			if found != nil {
+				t.Errorf("%s: issue %s: %s, want none", setting, found.Severity, found.Reason)
+			}
+			continue
+		}
+		if found == nil {
+			t.Fatalf("%s: issues = %#v, want one on onError", setting, result.Unsupported)
+		}
+		for _, names := range []string{"$json.code", "statusCode", "error object", "as text"} {
+			if !strings.Contains(found.Reason, names) {
+				t.Errorf("%s: reason %q does not name %q", setting, found.Reason, names)
+			}
+		}
+		if found.Severity != n8n.SeverityLossy || len(blockingFor(result, "Legacy")) > 0 {
+			t.Errorf("%s: issue is %s with blocking %#v, want lossy and nothing blocking", setting, found.Severity, blockingFor(result, "Legacy"))
 		}
 	}
 }
@@ -251,6 +317,9 @@ func TestFacebookGraphRoundTripsToTheParametersN8nWrote(t *testing.T) {
 		{1, `{"binaryPropertyName":"data","edge":"photos","graphApiVersion":"v22.0","httpRequestMethod":"POST","node":"me","options":{"queryParameters":{"parameter":[{"name":"message","value":"={{ $json.text }}"}]}},"sendBinaryData":true}`},
 		{1, `{"httpRequestMethod":"POST","node":"1029","options":{}}`},
 		{1.1, `{"hostUrl":"graph-video.facebook.com","httpRequestMethod":"DELETE","node":"1029","options":{"queryParametersJson":"={{ JSON.stringify($json.query) }}"}}`},
+		{1, `{"edge":"100%41","node":"a%2Fb"}`},
+		{1.1, `{"edge":"100%41","node":"a%2Fb"}`},
+		{1.1, `{}`},
 	} {
 		_, result := importNode(t, facebookGraphType, test.version, test.parameters)
 		exported := exportedLegacyNode(t, result)
@@ -264,6 +333,73 @@ func TestFacebookGraphRoundTripsToTheParametersN8nWrote(t *testing.T) {
 		if !reflect.DeepEqual(exported.Parameters, want) {
 			got, _ := json.Marshal(exported.Parameters)
 			t.Errorf("exported parameters =\n%s\nwant\n%s", got, test.parameters)
+		}
+		for _, issue := range result.Unsupported {
+			if issue.NodeName == "Legacy" {
+				t.Errorf("%s at %v: import issue %s (%s): %s", test.parameters, test.version, issue.Severity, issue.Field, issue.Reason)
+			}
+		}
+	}
+}
+
+// Version 1 of n8n's node decodes a %XX in the node and the edge, and 1.1
+// sends a % as it is. The import records which in literalPercent, and the
+// export writes the version whose reading the node has: a node made here,
+// with the parameter left out, reads % literally as n8n's current node does
+// and goes out at 1.1; one holding false goes out at 1, however it was
+// authored, with no warning that the version changed.
+func TestFacebookGraphCarriesTheVersionsPathReadingAcross(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		version float64
+		literal bool
+	}{{1, false}, {1.1, true}} {
+		imported, _ := importNode(t, facebookGraphType, test.version, `{"node":"a%2Fb"}`)
+		if imported.Parameters["literalPercent"] != test.literal {
+			t.Errorf("version %v: literalPercent = %#v, want %v", test.version, imported.Parameters["literalPercent"], test.literal)
+		}
+		if n8n.FacebookGraphAPINodeType != nodes.FacebookGraphAPINodeType || nodes.FacebookGraphLiteralPercentParameter != "literalPercent" {
+			t.Fatal("the importer and the node name the path setting differently")
+		}
+	}
+
+	for name, test := range map[string]struct {
+		authored string
+		literal  any
+		want     float64
+	}{
+		"made here":                      {"", nil, 1.1},
+		"made here, at the node's own 1": {"1", nil, 1.1},
+		"made here and decoding":         {"1", false, 1},
+		"literal, set explicitly":        {"1", true, 1.1},
+		"from 1.1, then set to decode":   {"1.1", false, 1},
+		"from 1, then set to literal":    {"1", true, 1.1},
+	} {
+		parameters := map[string]any{"node": "me"}
+		if test.literal != nil {
+			parameters["literalPercent"] = test.literal
+		}
+		document := workflow.Document{Name: "Graph", Nodes: []workflow.Node{{
+			ID: "g", Name: "Graph", Type: nodes.FacebookGraphAPINodeType, Parameters: parameters,
+		}}}
+		if test.authored != "" {
+			document.Nodes[0].TypeVersion = workflow.MustTypeVersion(test.authored)
+		}
+		exported, err := n8n.Export(document, registry(t))
+		if err != nil {
+			t.Fatalf("%s: Export() error = %v", name, err)
+		}
+		node := exported.Document.Nodes[0]
+		if node.TypeVersion != test.want {
+			t.Errorf("%s: exported at %v, want %v", name, node.TypeVersion, test.want)
+		}
+		if _, present := node.Parameters["literalPercent"]; present {
+			t.Errorf("%s: literalPercent went out to n8n, which has no such parameter", name)
+		}
+		for _, lossy := range exported.Lossy {
+			if lossy.Field == "typeVersion" {
+				t.Errorf("%s: lossy typeVersion: %s", name, lossy.Reason)
+			}
 		}
 	}
 }

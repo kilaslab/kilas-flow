@@ -8,6 +8,7 @@ package nodes_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"mime"
@@ -17,7 +18,9 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -36,6 +39,7 @@ type graphCall struct {
 	Authorization string
 	Accept        string
 	ContentType   string
+	ContentLength int64
 	Body          []byte
 }
 
@@ -53,7 +57,7 @@ func newGraphStub(t *testing.T, answer func(call graphCall) (int, string)) *grap
 		call := graphCall{
 			Method: r.Method, RawPath: r.URL.EscapedPath(), Query: r.URL.Query(),
 			Authorization: r.Header.Get("Authorization"), Accept: r.Header.Get("Accept"),
-			ContentType: r.Header.Get("Content-Type"), Body: body,
+			ContentType: r.Header.Get("Content-Type"), ContentLength: r.ContentLength, Body: body,
 		}
 		stub.mu.Lock()
 		stub.calls = append(stub.calls, call)
@@ -197,6 +201,25 @@ func TestFacebookGraphDefaultsToAGetOnTheGraphHostWithNoVersion(t *testing.T) {
 	if fields, present := calls[0].Query["fields"]; present {
 		t.Errorf("fields = %v, want none sent when none are listed", fields)
 	}
+
+	// Fields are n8n's for GET alone: a POST or DELETE holding a list sends
+	// none, and the listed parameters still go.
+	for _, method := range []string{http.MethodPost, http.MethodDelete} {
+		if _, err := setup.run(t, map[string]any{
+			"httpRequestMethod": method, "node": "1029",
+			"options": map[string]any{
+				"fields":          map[string]any{"field": []any{map[string]any{"name": "id"}}},
+				"queryParameters": map[string]any{"parameter": []any{map[string]any{"name": "message", "value": "hi"}}},
+			},
+		}, nil); err != nil {
+			t.Fatalf("%s: Execute() error = %v", method, err)
+		}
+		calls := setup.graph.received()
+		last := calls[len(calls)-1]
+		if _, present := last.Query["fields"]; present || last.Method != method || last.Query.Get("message") != "hi" {
+			t.Errorf("%s sent %s ?%s, want the message and no fields", method, last.Method, last.Query.Encode())
+		}
+	}
 }
 
 // The host chooses the stand-in: a video upload goes to graph-video and
@@ -236,44 +259,72 @@ func TestFacebookGraphCallsTheChosenHostAndNoOther(t *testing.T) {
 	}
 }
 
-// The node splits at slashes and each part is one escaped segment, a part
-// already percent-escaped is read as written, and the edge is one segment.
-// A dot-segment, however it is spelled, is refused without a request, as is
-// a step that names no node.
+// The node splits at slashes and each part is one escaped segment, and the
+// edge is one segment. A % is a literal percent sign, as n8n's version 1.1
+// sends it, unless the step carries literalPercent false, as a node imported
+// from version 1 does: a part already percent-escaped is then read as
+// written. A dot-segment, however it is spelled, is refused without a
+// request. A step that names no node calls the API's root, as n8n does.
 func TestFacebookGraphEscapesThePathAndRefusesDotSegments(t *testing.T) {
 	t.Parallel()
 	setup := newGraphSetup(t, graphOK)
 	for _, test := range []struct {
-		node, edge, path string
+		literal    any
+		node, edge string
+		path       string
 	}{
-		{"me/accounts", "photos", "/me/accounts/photos"},
-		{"a b/c%2Fd", "", "/a%20b/c%2Fd"},
-		{"me", "insights/page_fans", "/me/insights%2Fpage_fans"},
-		{"me", "feed?debug=all", "/me/feed%3Fdebug=all"},
-		{"page:123", "", "/page:123"},
-		{"100%", "", "/100%25"},
+		{nil, "me/accounts", "photos", "/me/accounts/photos"},
+		{nil, "a b/c%2Fd", "", "/a%20b/c%252Fd"},
+		{nil, "%2E%2E/me", "", "/%252E%252E/me"},
+		{true, "a b/c%2Fd", "", "/a%20b/c%252Fd"},
+		{false, "a b/c%2Fd", "", "/a%20b/c%2Fd"},
+		{false, "100%", "100%41", "/100%25/100A"},
+		{nil, "me", "100%41", "/me/100%2541"},
+		{nil, "me", "insights/page_fans", "/me/insights%2Fpage_fans"},
+		{nil, "me", "feed?debug=all", "/me/feed%3Fdebug=all"},
+		{nil, "page:123", "", "/page:123"},
+		{nil, "100%", "", "/100%25"},
+		{nil, "", "", "/"},
+		{nil, "   ", "", "/"},
+		{false, "", "", "/"},
 	} {
-		if _, err := setup.run(t, map[string]any{"node": test.node, "edge": test.edge}, nil); err != nil {
-			t.Fatalf("node %q edge %q: Execute() error = %v", test.node, test.edge, err)
+		parameters := map[string]any{"node": test.node, "edge": test.edge}
+		if test.literal != nil {
+			parameters[nodes.FacebookGraphLiteralPercentParameter] = test.literal
+		}
+		if _, err := setup.run(t, parameters, nil); err != nil {
+			t.Fatalf("node %q edge %q literal %v: Execute() error = %v", test.node, test.edge, test.literal, err)
 		}
 		calls := setup.graph.received()
 		if got := calls[len(calls)-1]; got.RawPath != test.path || len(got.Query) != 1 {
-			t.Errorf("node %q edge %q sent %s?%s, want %s with only the token", test.node, test.edge, got.RawPath, got.Query.Encode(), test.path)
+			t.Errorf("node %q edge %q literal %v sent %s?%s, want %s with only the token",
+				test.node, test.edge, test.literal, got.RawPath, got.Query.Encode(), test.path)
 		}
 	}
+	for _, parameters := range []map[string]any{{}, {"graphApiVersion": "v22.0"}} {
+		if _, err := setup.run(t, parameters, nil); err != nil {
+			t.Fatalf("%v: Execute() error = %v", parameters, err)
+		}
+		calls := setup.graph.received()
+		want := "/"
+		if parameters["graphApiVersion"] != nil {
+			want = "/v22.0/"
+		}
+		if got := calls[len(calls)-1].RawPath; got != want {
+			t.Errorf("%v: no node sent %s, want the root %s", parameters, got, want)
+		}
+	}
+
 	before := len(setup.graph.received())
 	for _, parameters := range []map[string]any{
-		{"node": ".."}, {"node": "me/.."}, {"node": "123/../me"}, {"node": "%2E%2E/me"}, {"node": "./me"},
-		{"node": "me", "edge": ".."}, {"node": "me", "edge": "%2e%2e"},
-		{"node": ""}, {"node": "   "}, {},
+		{"node": ".."}, {"node": "me/.."}, {"node": "123/../me"}, {"node": "./me"}, {"node": "me", "edge": ".."},
+		{"node": "..", nodes.FacebookGraphLiteralPercentParameter: false},
+		{"node": "%2E%2E/me", nodes.FacebookGraphLiteralPercentParameter: false},
+		{"node": "me", "edge": "%2e%2e", nodes.FacebookGraphLiteralPercentParameter: false},
+		{"node": "%2e/me", nodes.FacebookGraphLiteralPercentParameter: false},
 	} {
-		_, err := setup.run(t, parameters, nil)
-		if err == nil {
+		if _, err := setup.run(t, parameters, nil); err == nil {
 			t.Errorf("%v: Execute() succeeded, want it refused", parameters)
-			continue
-		}
-		if node, _ := parameters["node"].(string); strings.TrimSpace(node) == "" && !strings.Contains(err.Error(), "names no Graph API node") {
-			t.Errorf("%v: error = %v, want it to say the step names no node", parameters, err)
 		}
 	}
 	if after := len(setup.graph.received()); after != before {
@@ -342,9 +393,76 @@ func TestFacebookGraphSendsAnAccessTokenTheWorkflowSets(t *testing.T) {
 	}
 }
 
+// Graph writes the token a list was read with into its paging links. A
+// successful answer reaches the workflow without it: the access_token
+// parameter is taken out of each next and previous link, the cursors and the
+// other parameters kept in their order, nested paging included, and a token
+// anywhere else in the answer is replaced. That holds for the credential's
+// token and for a page token the step sets itself.
+func TestFacebookGraphKeepsTheTokenOutOfASuccessfulAnswer(t *testing.T) {
+	t.Parallel()
+	setup := newGraphSetup(t, func(call graphCall) (int, string) {
+		token := url.QueryEscape(call.Query.Get("access_token"))
+		page := "https://graph.facebook.com/v20.0/1029/feed?limit=2&access_token=" + token + "&after=QVFIUmFh"
+		return http.StatusOK, `{
+			"data": [{"id": "1029_1", "comments": {"data": [], "paging": {
+				"cursors": {"before": "MTA", "after": "MjA"},
+				"next": "https://graph.facebook.com/v20.0/1029_1/comments?access_token=` + token + `&pretty=0&limit=25&after=MjA"}}}],
+			"paging": {"cursors": {"before": "QVFIUmJi", "after": "QVFIUmFh"}, "next": "` + page + `",
+				"previous": "https://graph.facebook.com/v20.0/1029/feed?access_token=` + token + `&limit=2&before=QVFIUmJi"},
+			"debug": "read with ` + call.Query.Get("access_token") + `",
+			"escaped": "token=` + token + `"
+		}`
+	})
+	pageToken := "EAAB-page|token/77"
+	for name, parameters := range map[string]map[string]any{
+		"the credential's token": {"graphApiVersion": "v20.0", "node": "1029", "edge": "feed"},
+		"a page token": {"graphApiVersion": "v20.0", "node": "1029", "edge": "feed", "options": map[string]any{
+			"queryParameters": map[string]any{"parameter": []any{map[string]any{"name": "access_token", "value": pageToken}}},
+		}},
+	} {
+		output, err := setup.run(t, parameters, nil)
+		if err != nil {
+			t.Fatalf("%s: Execute() error = %v", name, err)
+		}
+		answer := output[0][0].JSON
+		encoded, _ := json.Marshal(answer)
+		for _, token := range []string{graphToken, pageToken, url.QueryEscape(pageToken)} {
+			if strings.Contains(string(encoded), token) {
+				t.Errorf("%s: the answer carries a token: %s", name, encoded)
+			}
+		}
+		if strings.Contains(string(encoded), "access_token") {
+			t.Errorf("%s: the answer still names access_token: %s", name, encoded)
+		}
+		paging, _ := answer["paging"].(map[string]any)
+		if got := paging["next"]; got != "https://graph.facebook.com/v20.0/1029/feed?limit=2&after=QVFIUmFh" {
+			t.Errorf("%s: paging.next = %v, want the link with its limit and cursor and no token", name, got)
+		}
+		if got := paging["previous"]; got != "https://graph.facebook.com/v20.0/1029/feed?limit=2&before=QVFIUmJi" {
+			t.Errorf("%s: paging.previous = %v, want the link with its limit and cursor and no token", name, got)
+		}
+		cursors, _ := paging["cursors"].(map[string]any)
+		if cursors["after"] != "QVFIUmFh" {
+			t.Errorf("%s: paging.cursors = %v, want them as Graph wrote them", name, cursors)
+		}
+		data, _ := answer["data"].([]any)
+		first, _ := data[0].(map[string]any)
+		comments, _ := first["comments"].(map[string]any)
+		nested, _ := comments["paging"].(map[string]any)
+		if got := nested["next"]; got != "https://graph.facebook.com/v20.0/1029_1/comments?pretty=0&limit=25&after=MjA" {
+			t.Errorf("%s: nested paging.next = %v, want it without the token", name, got)
+		}
+		if answer["debug"] != "read with **hidden**" || answer["escaped"] != "token=**hidden**" {
+			t.Errorf("%s: debug = %v and escaped = %v, want the token hidden", name, answer["debug"], answer["escaped"])
+		}
+	}
+}
+
 // A file from the item's binary data goes as multipart form data under its
 // own file name and media type, in the form field file or the one the binary
-// property names, with the query parameters still in the URL.
+// property names, with the query parameters still in the URL and the body's
+// length sent ahead of it rather than chunked.
 func TestFacebookGraphUploadsTheItemsFileAsMultipart(t *testing.T) {
 	t.Parallel()
 	setup := newGraphSetup(t, func(graphCall) (int, string) { return http.StatusOK, `{"id":"photo-1","post_id":"1029_5"}` })
@@ -358,15 +476,21 @@ func TestFacebookGraphUploadsTheItemsFileAsMultipart(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Put() error = %v", err)
 	}
+	portrait := []byte("\x89PNG\r\n\x1a\n a different file")
+	other, err := scoped.Put("portrait.png", "image/png", bytes.NewReader(portrait))
+	if err != nil {
+		t.Fatalf("Put() error = %v", err)
+	}
 	setup.request.Binaries = scoped
-	input := workflow.NodeInput{"main": {{JSON: map[string]any{"caption": "Sunset"}, Binary: map[string]workflow.BinaryRef{"data": reference, "image": reference}}}}
+	input := workflow.NodeInput{"main": {{JSON: map[string]any{"caption": "Sunset"}, Binary: map[string]workflow.BinaryRef{"data": reference, "image": other}}}}
 
 	for _, test := range []struct {
-		property, field string
+		property, field, fileName, mediaType string
+		contents                             []byte
 	}{
-		{"data", "file"},
-		{"", "file"},
-		{"source:image", "source"},
+		{"data", "file", "sunset.jpg", "image/jpeg", photo},
+		{"", "file", "sunset.jpg", "image/jpeg", photo},
+		{"source:image", "source", "portrait.png", "image/png", portrait},
 	} {
 		parameters := map[string]any{
 			"httpRequestMethod": "POST", "graphApiVersion": "v21.0", "node": "me", "edge": "photos", "sendBinaryData": true,
@@ -399,9 +523,13 @@ func TestFacebookGraphUploadsTheItemsFileAsMultipart(t *testing.T) {
 			t.Fatalf("%q: read the first part: %v", test.property, err)
 		}
 		contents, _ := io.ReadAll(part)
-		if part.FormName() != test.field || part.FileName() != "sunset.jpg" || part.Header.Get("Content-Type") != "image/jpeg" || !bytes.Equal(contents, photo) {
-			t.Errorf("%q: part %q file %q type %q (%d bytes), want %s, sunset.jpg, image/jpeg and the file's bytes",
-				test.property, part.FormName(), part.FileName(), part.Header.Get("Content-Type"), len(contents), test.field)
+		if part.FormName() != test.field || part.FileName() != test.fileName || part.Header.Get("Content-Type") != test.mediaType || !bytes.Equal(contents, test.contents) {
+			t.Errorf("%q: part %q file %q type %q (%d bytes), want %s, %s, %s and the file's %d bytes",
+				test.property, part.FormName(), part.FileName(), part.Header.Get("Content-Type"), len(contents),
+				test.field, test.fileName, test.mediaType, len(test.contents))
+		}
+		if call.ContentLength != int64(len(call.Body)) {
+			t.Errorf("%q: Content-Length = %d for a body of %d bytes, want the length sent ahead of it", test.property, call.ContentLength, len(call.Body))
 		}
 		if _, err := reader.NextPart(); !errors.Is(err, io.EOF) {
 			t.Errorf("%q: a second part follows (%v), want the file alone", test.property, err)
@@ -416,6 +544,129 @@ func TestFacebookGraphUploadsTheItemsFileAsMultipart(t *testing.T) {
 	if last := calls[len(calls)-1]; last.Method != http.MethodGet || len(last.Body) != 0 {
 		t.Errorf("GET with sendBinaryData sent %s with %d body bytes, want a GET with none", last.Method, len(last.Body))
 	}
+}
+
+// A file larger than the node uploads in one request is refused from the size
+// the store knows, before a byte of it is read, and nothing is sent. The store
+// here takes files four times that size, as an operator's raised limit would.
+// A store that knows no size has the file read up to the limit and no
+// further.
+func TestFacebookGraphRefusesAFileLargerThanOneUploadCarries(t *testing.T) {
+	t.Parallel()
+	setup := newGraphSetup(t, graphOK)
+	store, err := binary.NewFileStore(t.TempDir(), 100<<20)
+	if err != nil {
+		t.Fatalf("NewFileStore() error = %v", err)
+	}
+	scoped := binary.For(store, "tenant-a", "exec-1")
+	counted := &countingBinaries{BinaryStore: scoped}
+	setup.request.Binaries = counted
+	const limit = 25 << 20
+	parameters := map[string]any{"httpRequestMethod": "POST", "graphApiVersion": "v22.0", "node": "1029", "edge": "videos",
+		"hostUrl": "graph-video.facebook.com", "sendBinaryData": true}
+	for _, test := range []struct {
+		size   int64
+		passes bool
+	}{
+		{limit, true},
+		{limit + 1, false},
+		{limit + 1<<20, false},
+	} {
+		reference, err := scoped.Put("clip.mp4", "video/mp4", io.LimitReader(zeroes{}, test.size))
+		if err != nil {
+			t.Fatalf("Put(%d bytes) error = %v", test.size, err)
+		}
+		before := len(setup.video.received())
+		input := workflow.NodeInput{"main": {{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": reference}}}}
+		_, err = setup.run(t, parameters, input)
+		sent := len(setup.video.received()) - before
+		if test.passes {
+			calls := setup.video.received()
+			if err != nil || sent != 1 || calls[len(calls)-1].ContentLength <= test.size {
+				t.Errorf("%d bytes: error = %v, %d requests sent, want the file uploaded", test.size, err, sent)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), "25 MiB") || !strings.Contains(err.Error(), `binary field "data"`) {
+			t.Errorf("%d bytes: error = %v, want the file refused naming the field and the 25 MiB limit", test.size, err)
+		}
+		if sent != 0 {
+			t.Errorf("%d bytes: %d requests sent, want none", test.size, sent)
+		}
+		// A reference that says nothing of its size is refused from the size
+		// the store reports, still without reading the file.
+		unsized := reference
+		unsized.Size = 0
+		counted.read.Store(0)
+		input = workflow.NodeInput{"main": {{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": unsized}}}}
+		if _, err := setup.run(t, parameters, input); err == nil || !strings.Contains(err.Error(), "25 MiB") {
+			t.Errorf("a reference with no size over a %d-byte file: error = %v, want it refused by the store's size", test.size, err)
+		}
+		if read := counted.read.Load(); read != 0 {
+			t.Errorf("%d bytes: %d bytes were read before the refusal, want none", test.size, read)
+		}
+		// With neither knowing the size, the file is read up to one byte
+		// past the limit, which is how it is found too large.
+		counted.hideSize = true
+		counted.read.Store(0)
+		if _, err := setup.run(t, parameters, input); err == nil || !strings.Contains(err.Error(), "25 MiB") {
+			t.Errorf("no size known for a %d-byte file: error = %v, want it refused once read", test.size, err)
+		}
+		if read := counted.read.Load(); read > limit+1 {
+			t.Errorf("no size known: %d bytes were read, want no more than the limit and one", read)
+		}
+		counted.hideSize = false
+		if sent := len(setup.video.received()) - before; sent != 0 {
+			t.Errorf("%d bytes: %d requests sent, want none", test.size, sent)
+		}
+		// A reference that says it is too large is refused before the store
+		// is asked for it.
+		claimed := reference
+		claimed.ID = "never-stored"
+		claimed.Size = test.size
+		input = workflow.NodeInput{"main": {{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": claimed}}}}
+		if _, err := setup.run(t, parameters, input); err == nil || !strings.Contains(err.Error(), "25 MiB") {
+			t.Errorf("a reference claiming %d bytes: error = %v, want it refused by its size", test.size, err)
+		}
+	}
+}
+
+// countingBinaries counts the bytes read from the files it serves, and can
+// leave their size out, as a store that does not know it would.
+type countingBinaries struct {
+	engine.BinaryStore
+	hideSize bool
+	read     atomic.Int64
+}
+
+func (store *countingBinaries) Get(id string) (io.ReadCloser, workflow.BinaryRef, error) {
+	body, resolved, err := store.BinaryStore.Get(id)
+	if err != nil {
+		return nil, resolved, err
+	}
+	if store.hideSize {
+		resolved.Size = 0
+	}
+	return countedBody{ReadCloser: body, read: &store.read}, resolved, nil
+}
+
+type countedBody struct {
+	io.ReadCloser
+	read *atomic.Int64
+}
+
+func (body countedBody) Read(buffer []byte) (int, error) {
+	count, err := body.ReadCloser.Read(buffer)
+	body.read.Add(int64(count))
+	return count, err
+}
+
+// zeroes reads as an endless run of zero bytes.
+type zeroes struct{}
+
+func (zeroes) Read(buffer []byte) (int, error) {
+	clear(buffer)
+	return len(buffer), nil
 }
 
 // A binary field the item does not carry fails the item by name and sends
@@ -442,8 +693,10 @@ func TestFacebookGraphRefusesAMissingBinaryField(t *testing.T) {
 
 // A refusal from the Graph API fails the item with Graph's own message,
 // type, code and trace ID, with the status as httpCode for a flow to branch
-// on, and never with the token, even when Graph echoes it. An error object
-// in a 200 is a refusal too, and a body that is not JSON is named.
+// on and the codes as the numbers Graph wrote, and never with the token, even
+// when Graph echoes it. An error object in a 200 is data, as n8n returns it,
+// a body that is not JSON is named, and a long body is cut without splitting
+// a character.
 func TestFacebookGraphFailsTheItemWithGraphsError(t *testing.T) {
 	t.Parallel()
 	answers := map[string]struct {
@@ -457,6 +710,7 @@ func TestFacebookGraphFailsTheItemWithGraphsError(t *testing.T) {
 		"/v20.0/truthy":    {http.StatusOK, "true"},
 		"/v20.0/nothing":   {http.StatusOK, ""},
 		"/v20.0/forbidden": {http.StatusForbidden, `{"error":"just a string"}`},
+		"/v20.0/long":      {http.StatusBadGateway, strings.Repeat("a", 299) + strings.Repeat("é", 200)},
 	}
 	setup := newGraphSetup(t, func(call graphCall) (int, string) {
 		answer := answers[call.RawPath]
@@ -480,8 +734,9 @@ func TestFacebookGraphFailsTheItemWithGraphsError(t *testing.T) {
 		t.Errorf("error %q carries the token", err)
 	}
 	fields := graphErr.ItemErrorFields()
-	if fields["httpCode"] != "400" || fields["type"] != "OAuthException" || fields["code"] != "190" || fields["fbtrace_id"] != "AbC123" {
-		t.Errorf("item error fields = %#v, want httpCode, type, code and fbtrace_id", fields)
+	if fields["httpCode"] != "400" || fields["type"] != "OAuthException" || fields["code"] != float64(190) ||
+		fields["error_subcode"] != float64(463) || fields["fbtrace_id"] != "AbC123" {
+		t.Errorf("item error fields = %#v, want httpCode, type, the numeric code and subcode, and fbtrace_id", fields)
 	}
 	for key, value := range fields {
 		if text, _ := value.(string); strings.Contains(text, graphToken) {
@@ -489,8 +744,15 @@ func TestFacebookGraphFailsTheItemWithGraphsError(t *testing.T) {
 		}
 	}
 
-	if _, err := run("soft"); err == nil || !strings.Contains(err.Error(), "does not have permission") {
-		t.Errorf("200 with an error object: error = %v, want Graph's message", err)
+	soft, err := run("soft")
+	if err != nil {
+		t.Errorf("200 with an error object: error = %v, want it returned as data", err)
+	} else if graphError, _ := soft[0][0].JSON["error"].(map[string]any); graphError["code"] != float64(10) ||
+		!strings.Contains(graphText(graphError["message"]), "does not have permission") {
+		t.Errorf("200 with an error object: item = %#v, want Graph's error object as it was written", soft[0][0].JSON)
+	}
+	if _, err := run("long"); err == nil || !utf8.ValidString(err.Error()) || !strings.HasSuffix(err.Error(), "…") {
+		t.Errorf("a long body: error = %q, want it cut short on a character boundary", err)
 	}
 	if _, err := run("gateway"); err == nil || !strings.Contains(err.Error(), "502") || !strings.Contains(err.Error(), "Bad gateway") {
 		t.Errorf("502: error = %v, want the status and the body", err)

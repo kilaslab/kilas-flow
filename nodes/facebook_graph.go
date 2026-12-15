@@ -43,13 +43,25 @@ const (
 	// facebookGraphTokenParameter is the query parameter the Graph API reads a
 	// token from, and the one the credential is placed in.
 	facebookGraphTokenParameter = "access_token"
-	// facebookGraphMaxUpload bounds a file sent from an item's binary data.
-	// The upload is built in memory, and a non-resumable Graph upload larger
-	// than this would not finish inside the egress policy's timeout anyway.
-	facebookGraphMaxUpload = 100 << 20
+	// facebookGraphMaxUpload bounds a file sent from an item's binary data in
+	// one request. The file is streamed from the binary store, not held in
+	// memory, so the bound is about time: the whole request has to finish
+	// inside the egress policy's timeout, 30 seconds by default, and 25 MiB
+	// in 30 seconds already asks for an uplink of about 7 Mbit/s. It is well
+	// above what Graph takes as a photo, and a video larger than this is what
+	// Meta's resumable upload is for, which n8n's node does not send either.
+	facebookGraphMaxUpload = 25 << 20
 	// facebookGraphDefaultFormField is the multipart field a file goes in when
 	// the binary property names no field of its own, as n8n sends it.
 	facebookGraphDefaultFormField = "file"
+	// FacebookGraphLiteralPercentParameter is a parameter the editor never
+	// shows: whether a % in the node or the edge is a literal percent sign,
+	// sent as %25, as version 1.1 of n8n's node sends it, or the start of a
+	// %XX escape that is decoded first, as version 1 does. Absent means
+	// literal, n8n's current behaviour, which is what a node made here gets;
+	// the importer writes false for a node from n8n's version 1, so a
+	// migrated path keeps addressing what it did there.
+	FacebookGraphLiteralPercentParameter = "literalPercent"
 )
 
 // FacebookGraphHosts are the hosts the node calls: the Graph API, and the host
@@ -97,11 +109,11 @@ func facebookGraphAPINode() node.Definition {
 			},
 			{
 				Key: "graphApiVersion", Label: "Graph API Version", Kind: node.PropertyString, Default: "",
-				Description: "A version such as v22.0. Empty sends no version, and Meta answers with the oldest version the app may still call.",
+				Description: "A version such as v22.0. Empty sends no version, and Meta answers with the app's default API version, the one set in its App Dashboard.",
 			},
 			{
-				Key: "node", Label: "Node", Kind: node.PropertyString, Required: true,
-				Description: "What to call, by ID or by path: me, a page or post ID, or 1234/comments. Each part between slashes is sent as one escaped path segment.",
+				Key: "node", Label: "Node", Kind: node.PropertyString, Default: "",
+				Description: "What to call, by ID or by path: me, a page or post ID, or 1234/comments. Each part between slashes is sent as one escaped path segment, a % included. Empty calls the API's root, as a batch request does.",
 			},
 			{
 				Key: "edge", Label: "Edge", Kind: node.PropertyString,
@@ -122,7 +134,8 @@ func facebookGraphAPINode() node.Definition {
 					{
 						Key: "fields", Label: "Fields", Kind: node.PropertyFixedCollection,
 						TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add field"},
-						Description: "The fields to return, sent as the comma-separated fields query parameter.",
+						VisibleWhen: []node.VisibilityCondition{{Key: "httpRequestMethod", Equals: http.MethodGet}},
+						Description: "The fields to return, sent as the comma-separated fields query parameter. GET only; a POST or DELETE sends none.",
 						Groups: []node.PropertyGroup{{
 							Key: "field", Label: "Field",
 							Fields: []node.PropertyDefinition{{Key: "name", Label: "Name", Kind: node.PropertyString}},
@@ -271,22 +284,25 @@ func (executor *FacebookGraphAPIExecutor) call(ctx context.Context, ir workflow.
 		return nil, fmt.Errorf("node %q: %w", ir.Name, safehttp.RedactError(err))
 	}
 
-	var body io.Reader
-	contentType := ""
+	var upload facebookGraphUploadBody
 	if call.upload != nil {
-		payload, formType, err := facebookGraphMultipart(ir, item, request, *call.upload)
+		upload, err = facebookGraphMultipart(ir, item, request, *call.upload)
 		if err != nil {
 			return nil, err
 		}
-		body, contentType = bytes.NewReader(payload), formType
+		defer func() { _ = upload.source.Close() }()
 	}
-	httpRequest, err := http.NewRequestWithContext(ctx, call.method, target.String(), body)
+	httpRequest, err := http.NewRequestWithContext(ctx, call.method, target.String(), upload.body)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: the Graph API request could not be built", ir.Name)
 	}
 	httpRequest.Header.Set("Accept", "application/json")
-	if contentType != "" {
-		httpRequest.Header.Set("Content-Type", contentType)
+	if upload.body != nil {
+		// The length is known before anything is read, so the upload goes with
+		// a Content-Length rather than chunked, which is what Graph expects of
+		// a form post.
+		httpRequest.ContentLength = upload.length
+		httpRequest.Header.Set("Content-Type", upload.contentType)
 	}
 	if err := request.AuthenticateAs(ctx, ir, FacebookGraphAPICredentialType, httpRequest); err != nil {
 		return nil, err
@@ -337,7 +353,7 @@ func readFacebookGraphCall(ir workflow.IRNode) (facebookGraphCall, error) {
 		return call, err
 	}
 	call.path = path
-	if call.query, err = facebookGraphQuery(ir, mapValue(parameters["options"])); err != nil {
+	if call.query, err = facebookGraphQuery(ir, mapValue(parameters["options"]), call.method == http.MethodGet); err != nil {
 		return call, err
 	}
 	if call.method == http.MethodPost && boolValue(parameters["sendBinaryData"]) {
@@ -359,9 +375,14 @@ func readFacebookGraphCall(ir workflow.IRNode) (facebookGraphCall, error) {
 // facebookGraphPath builds /<version>/<node...>/<edge>.
 //
 // The node is split at its slashes, so 1234/comments is two segments, and
-// each part is sent escaped. A part already written with percent escapes is
-// read as written first, as version 1 of n8n's node does, so it is not
-// escaped twice. The edge is one segment.
+// each part is sent escaped. A % is a literal percent sign, sent as %25, as
+// version 1.1 of n8n's node sends it; a node imported from version 1 carries
+// literalPercent false, and a part written with %XX escapes is then read as
+// written first, as that version does, so it is not escaped twice. The edge
+// is one segment.
+//
+// An empty node is the API's root, / or /v22.0/, as n8n builds it: what a
+// batch request posts to.
 func facebookGraphPath(ir workflow.IRNode, parameters map[string]any) (string, error) {
 	var builder strings.Builder
 	version := strings.TrimSpace(textValue(parameters["graphApiVersion"], ""))
@@ -371,19 +392,22 @@ func facebookGraphPath(ir workflow.IRNode, parameters map[string]any) (string, e
 		}
 		builder.WriteString("/" + version)
 	}
-	graphNode := strings.TrimSpace(textValue(parameters["node"], ""))
-	if graphNode == "" {
-		return "", fmt.Errorf("node %q: the step names no Graph API node; set Node to an ID or to me", ir.Name)
+	// Only a stored false decodes, as only a stored false exports as
+	// version 1.
+	literal := true
+	if value, isBool := parameters[FacebookGraphLiteralPercentParameter].(bool); isBool {
+		literal = value
 	}
+	graphNode := strings.TrimSpace(textValue(parameters["node"], ""))
 	for _, part := range strings.Split(graphNode, "/") {
-		segment, err := facebookGraphSegment(ir, "node", part)
+		segment, err := facebookGraphSegment(ir, "node", part, literal)
 		if err != nil {
 			return "", err
 		}
 		builder.WriteString("/" + segment)
 	}
 	if edge := strings.TrimSpace(textValue(parameters["edge"], "")); edge != "" {
-		segment, err := facebookGraphSegment(ir, "edge", edge)
+		segment, err := facebookGraphSegment(ir, "edge", edge, literal)
 		if err != nil {
 			return "", err
 		}
@@ -393,11 +417,14 @@ func facebookGraphPath(ir workflow.IRNode, parameters map[string]any) (string, e
 }
 
 // facebookGraphSegment escapes one path segment, refusing a dot-segment.
-func facebookGraphSegment(ir workflow.IRNode, what, part string) (string, error) {
-	decoded, err := url.PathUnescape(part)
-	if err != nil {
-		// Not an escape sequence after all: a literal percent sign.
-		decoded = part
+// With literal false a %XX escape in it is decoded first.
+func facebookGraphSegment(ir workflow.IRNode, what, part string, literal bool) (string, error) {
+	decoded := part
+	if !literal {
+		if unescaped, err := url.PathUnescape(part); err == nil {
+			decoded = unescaped
+		}
+		// Otherwise not an escape sequence after all: a literal percent sign.
 	}
 	if decoded == "." || decoded == ".." {
 		return "", fmt.Errorf("node %q: the %s %q holds a %q path segment, which would address another path than the one written", ir.Name, what, part, decoded)
@@ -405,15 +432,21 @@ func facebookGraphSegment(ir workflow.IRNode, what, part string) (string, error)
 	return url.PathEscape(decoded), nil
 }
 
-// facebookGraphQuery gathers the query parameters: the fields, then each
-// listed parameter, then the JSON object, a later one replacing an earlier one
-// of the same name.
-func facebookGraphQuery(ir workflow.IRNode, options map[string]any) (url.Values, error) {
+// facebookGraphQuery gathers the query parameters: the fields, for a GET,
+// then each listed parameter, then the JSON object, a later one replacing an
+// earlier one of the same name.
+//
+// The fields option is n8n's for GET alone, where its editor shows it; a
+// POST or DELETE that still holds one sends none, so a node whose method was
+// changed does not carry a stale list along.
+func facebookGraphQuery(ir workflow.IRNode, options map[string]any, get bool) (url.Values, error) {
 	query := url.Values{}
 	fields := make([]string, 0)
-	for _, entry := range collectionEntries(options["fields"], "field") {
-		if name := strings.TrimSpace(textValue(entry["name"], "")); name != "" {
-			fields = append(fields, name)
+	if get {
+		for _, entry := range collectionEntries(options["fields"], "field") {
+			if name := strings.TrimSpace(textValue(entry["name"], "")); name != "" {
+				fields = append(fields, name)
+			}
 		}
 	}
 	if len(fields) > 0 {
@@ -477,48 +510,93 @@ func facebookGraphQueryValue(value any) string {
 	}
 }
 
+// facebookGraphUploadBody is a multipart form streamed from the binary store:
+// the part's header, the file and the closing boundary, read in turn.
+type facebookGraphUploadBody struct {
+	body        io.Reader
+	length      int64
+	contentType string
+	source      io.Closer
+}
+
 // facebookGraphMultipart encodes the item's file as multipart form data, under
 // its own file name and media type.
-func facebookGraphMultipart(ir workflow.IRNode, item workflow.Item, request engine.Request, upload facebookGraphUpload) ([]byte, string, error) {
+//
+// Its size is checked before a byte is read, and the file is streamed rather
+// than held in memory: the form's head and tail are built here, and the file
+// is read from the store between them as the request is sent. Only a store
+// that knows no size for it has the file read first, and then only up to the
+// limit.
+func facebookGraphMultipart(ir workflow.IRNode, item workflow.Item, request engine.Request, upload facebookGraphUpload) (facebookGraphUploadBody, error) {
 	reference, found := item.Binary[upload.property]
 	if !found {
-		return nil, "", fmt.Errorf("node %q: the item has no binary field %q to send; name the field that holds the file in Input Binary Field", ir.Name, upload.property)
+		return facebookGraphUploadBody{}, fmt.Errorf("node %q: the item has no binary field %q to send; name the field that holds the file in Input Binary Field", ir.Name, upload.property)
 	}
 	if request.Binaries == nil {
-		return nil, "", fmt.Errorf("node %q: sends binary field %q, but this run has no binary store", ir.Name, upload.property)
+		return facebookGraphUploadBody{}, fmt.Errorf("node %q: sends binary field %q, but this run has no binary store", ir.Name, upload.property)
+	}
+	tooLarge := func(size int64) error {
+		return fmt.Errorf("node %q: binary field %q is %d bytes, more than the %d MiB this node uploads in one request; "+
+			"a larger video needs Meta's resumable upload", ir.Name, upload.property, size, facebookGraphMaxUpload>>20)
+	}
+	if reference.Size > facebookGraphMaxUpload {
+		return facebookGraphUploadBody{}, tooLarge(reference.Size)
 	}
 	stored, resolved, err := request.Binaries.Get(reference.ID)
 	if err != nil {
-		return nil, "", fmt.Errorf("node %q: read binary field %q: %w", ir.Name, upload.property, err)
+		return facebookGraphUploadBody{}, fmt.Errorf("node %q: read binary field %q: %w", ir.Name, upload.property, err)
 	}
-	contents, err := io.ReadAll(io.LimitReader(stored, facebookGraphMaxUpload+1))
-	_ = stored.Close()
-	if err != nil {
-		return nil, "", fmt.Errorf("node %q: read binary field %q: %w", ir.Name, upload.property, err)
+	// The store's own size is the file's; the reference's is what an earlier
+	// step said about it.
+	size := resolved.Size
+	if size <= 0 {
+		size = reference.Size
 	}
-	if len(contents) > facebookGraphMaxUpload {
-		return nil, "", fmt.Errorf("node %q: binary field %q is larger than the %d MiB this node uploads", ir.Name, upload.property, facebookGraphMaxUpload>>20)
+	if size > facebookGraphMaxUpload {
+		_ = stored.Close()
+		return facebookGraphUploadBody{}, tooLarge(size)
+	}
+	var file io.Reader
+	if size > 0 {
+		file = io.LimitReader(stored, size)
+	} else {
+		contents, err := io.ReadAll(io.LimitReader(stored, facebookGraphMaxUpload+1))
+		if err != nil {
+			_ = stored.Close()
+			return facebookGraphUploadBody{}, fmt.Errorf("node %q: read binary field %q: %w", ir.Name, upload.property, err)
+		}
+		if len(contents) > facebookGraphMaxUpload {
+			_ = stored.Close()
+			return facebookGraphUploadBody{}, tooLarge(int64(len(contents)))
+		}
+		size, file = int64(len(contents)), bytes.NewReader(contents)
 	}
 	fileName := firstNonEmpty(reference.FileName, resolved.FileName, upload.property)
 	mediaType := firstNonEmpty(reference.MediaType, resolved.MediaType, "application/octet-stream")
 
-	var payload bytes.Buffer
-	writer := multipart.NewWriter(&payload)
+	var frame bytes.Buffer
+	writer := multipart.NewWriter(&frame)
 	header := textproto.MIMEHeader{}
 	header.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"; filename="%s"`,
 		facebookGraphQuoted(upload.field), facebookGraphQuoted(fileName)))
 	header.Set("Content-Type", mediaType)
-	part, err := writer.CreatePart(header)
-	if err == nil {
-		_, err = part.Write(contents)
+	if _, err := writer.CreatePart(header); err != nil {
+		_ = stored.Close()
+		return facebookGraphUploadBody{}, fmt.Errorf("node %q: build the upload of binary field %q: %w", ir.Name, upload.property, err)
 	}
-	if err == nil {
-		err = writer.Close()
+	head := append([]byte(nil), frame.Bytes()...)
+	frame.Reset()
+	if err := writer.Close(); err != nil {
+		_ = stored.Close()
+		return facebookGraphUploadBody{}, fmt.Errorf("node %q: build the upload of binary field %q: %w", ir.Name, upload.property, err)
 	}
-	if err != nil {
-		return nil, "", fmt.Errorf("node %q: build the upload of binary field %q: %w", ir.Name, upload.property, err)
-	}
-	return payload.Bytes(), writer.FormDataContentType(), nil
+	tail := append([]byte(nil), frame.Bytes()...)
+	return facebookGraphUploadBody{
+		body:        io.MultiReader(bytes.NewReader(head), file, bytes.NewReader(tail)),
+		length:      int64(len(head)) + size + int64(len(tail)),
+		contentType: writer.FormDataContentType(),
+		source:      stored,
+	}, nil
 }
 
 // facebookGraphQuoted escapes a value for a quoted Content-Disposition
@@ -526,7 +604,7 @@ func facebookGraphMultipart(ir workflow.IRNode, item workflow.Item, request engi
 var facebookGraphQuoted = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\r", "", "\n", "").Replace
 
 // facebookGraphFailure turns a Graph answer into the item's JSON or its
-// failure, keeping every token the request carried out of the text.
+// failure, keeping every token the request carried out of both.
 type facebookGraphFailure struct {
 	ir           workflow.IRNode
 	request      engine.Request
@@ -534,15 +612,84 @@ type facebookGraphFailure struct {
 	tokens       []string
 }
 
-// clean scrubs a text of the node's secrets and of the tokens sent.
+// clean scrubs a text of the node's secrets and of the tokens sent, as
+// written and as a query string escapes them.
 func (failure facebookGraphFailure) clean(text string) string {
 	text = failure.request.Scrub(text)
 	for _, token := range failure.tokens {
-		if token != "" {
-			text = strings.ReplaceAll(text, token, "**hidden**")
+		if token == "" {
+			continue
+		}
+		text = strings.ReplaceAll(text, token, "**hidden**")
+		if escaped := url.QueryEscape(token); escaped != token {
+			text = strings.ReplaceAll(text, escaped, "**hidden**")
 		}
 	}
 	return text
+}
+
+// cleanAnswer keeps the tokens out of a successful answer, which a workflow
+// reads. A list's paging links are Graph's own URLs for the next and the
+// previous page, and Graph writes the access_token the request carried into
+// them: that parameter is taken out and the cursors are kept. Any token left
+// anywhere else in a text is replaced, as in an error.
+func (failure facebookGraphFailure) cleanAnswer(value any) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		cleaned := make(map[string]any, len(typed))
+		for key, member := range typed {
+			if paging, isObject := member.(map[string]any); isObject && key == "paging" {
+				member = facebookGraphUntokenedPaging(paging)
+			}
+			cleaned[key] = failure.cleanAnswer(member)
+		}
+		return cleaned
+	case []any:
+		cleaned := make([]any, len(typed))
+		for index, member := range typed {
+			cleaned[index] = failure.cleanAnswer(member)
+		}
+		return cleaned
+	case string:
+		return failure.clean(typed)
+	default:
+		return value
+	}
+}
+
+// facebookGraphUntokenedPaging is a paging object with the access_token taken
+// out of its next and previous links.
+func facebookGraphUntokenedPaging(paging map[string]any) map[string]any {
+	cleaned := make(map[string]any, len(paging))
+	for key, value := range paging {
+		if link, isText := value.(string); isText && (key == "next" || key == "previous") {
+			value = facebookGraphWithoutToken(link)
+		}
+		cleaned[key] = value
+	}
+	return cleaned
+}
+
+// facebookGraphWithoutToken removes the access_token parameter from a link,
+// keeping every other parameter as written and in its order.
+func facebookGraphWithoutToken(link string) string {
+	parsed, err := url.Parse(link)
+	if err != nil || parsed.RawQuery == "" {
+		return link
+	}
+	kept := make([]string, 0, strings.Count(parsed.RawQuery, "&")+1)
+	for _, pair := range strings.Split(parsed.RawQuery, "&") {
+		name, _, _ := strings.Cut(pair, "=")
+		if unescaped, err := url.QueryUnescape(name); err == nil {
+			name = unescaped
+		}
+		if name == facebookGraphTokenParameter {
+			continue
+		}
+		kept = append(kept, pair)
+	}
+	parsed.RawQuery = strings.Join(kept, "&")
+	return parsed.String()
 }
 
 // wrap keeps a transport failure's cause, for errors.Is, with its text
@@ -559,13 +706,18 @@ type facebookGraphScrubbed struct {
 func (err *facebookGraphScrubbed) Error() string { return err.text }
 func (err *facebookGraphScrubbed) Unwrap() error { return err.cause }
 
+// answer is the item a Graph answer makes, or the failure it is.
+//
+// A status outside 2xx fails the item. A 2xx is data whatever it holds, an
+// error object included, as n8n returns it: a batch answer reports each
+// call's own error inside a 200, and a flow reads it there.
 func (failure facebookGraphFailure) answer(status int, contents []byte) (map[string]any, error) {
 	trimmed := bytes.TrimSpace(contents)
 	var decoded any
 	parsed := len(trimmed) > 0 && json.Unmarshal(trimmed, &decoded) == nil
 	object, isObject := decoded.(map[string]any)
-	graphError, hasError := object["error"].(map[string]any)
-	if status < 200 || status >= 300 || hasError {
+	if status < 200 || status >= 300 {
+		graphError, _ := object["error"].(map[string]any)
 		return nil, failure.graphError(status, graphError, trimmed, parsed)
 	}
 	switch {
@@ -574,11 +726,12 @@ func (failure facebookGraphFailure) answer(status int, contents []byte) (map[str
 	case !parsed:
 		return nil, fmt.Errorf("node %q: the Graph API answered %d with a body that is not JSON", failure.ir.Name, status)
 	case isObject:
-		return object, nil
+		cleaned, _ := failure.cleanAnswer(object).(map[string]any)
+		return cleaned, nil
 	default:
 		// An answer that is not an object, such as a bare true, is kept
 		// under data so the item is still an object.
-		return map[string]any{"data": decoded}, nil
+		return map[string]any{"data": failure.cleanAnswer(decoded)}, nil
 	}
 }
 
@@ -599,7 +752,13 @@ func (failure facebookGraphFailure) graphError(status int, graphError map[string
 			}
 			cleaned := failure.clean(textValue(value, ""))
 			details = append(details, key+" "+cleaned)
-			fields[key] = cleaned
+			// A number stays a number, as Graph writes code and
+			// error_subcode, so a flow compares it with a number.
+			if number, isNumber := value.(float64); isNumber {
+				fields[key] = number
+			} else {
+				fields[key] = cleaned
+			}
 		}
 		for _, key := range []string{"error_user_title", "error_user_msg"} {
 			if value := strings.TrimSpace(failure.clean(textValue(graphError[key], ""))); value != "" {
@@ -611,8 +770,8 @@ func (failure facebookGraphFailure) graphError(status int, graphError map[string
 		}
 	} else if len(raw) > 0 {
 		detail := failure.clean(string(raw))
-		if len(detail) > 300 {
-			detail = detail[:300] + "…"
+		if cut := truncateUTF8(detail, 300); cut != detail {
+			detail = cut + "…"
 		}
 		if !parsed {
 			detail = strings.Join(strings.Fields(detail), " ")
@@ -625,7 +784,12 @@ func (failure facebookGraphFailure) graphError(status int, graphError map[string
 // FacebookGraphError is a call the Graph API refused. Its item fields carry
 // the status as httpCode, as the HTTP Request node's do, and Graph's error
 // type, code, subcode and trace ID, so a flow under Continue on fail can
-// branch on them.
+// branch on them: code and error_subcode as the numbers Graph wrote.
+//
+// They sit under the error item's error object beside the message, where the
+// runner puts every node's details. n8n's node puts statusCode and Graph's
+// fields at the top of the item's JSON instead; the importer says so for a
+// node that continues on fail.
 type FacebookGraphError struct {
 	text   string
 	fields map[string]any
