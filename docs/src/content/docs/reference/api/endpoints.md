@@ -61,6 +61,26 @@ curl -X GET "$KILASFLOW_HOST/api/v1/endpoints" \
 
 Embed: Deny — `403` “This embed session cannot list the workspace's endpoints.”
 
+## Get the workspace's API as an OpenAPI document (`get-endpoints-openapi`)
+
+`GET /api/v1/endpoints/openapi.json`
+
+Returns an OpenAPI 3.1 document describing every endpoint an active workflow answers: paths, path and query parameters, the request schemas each endpoint enforces, how callers authenticate, and the answers given before a run (400, 401, 403, 429). Each operation carries x-kilasflow-workflow naming the workflow and node that serve it. A workspace whose operator turned on the endpoints.publicDocs setting also publishes the document, without that extension, at /endpoints/<handle>/openapi.json and a reference page at /endpoints/<handle>/docs.
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | OK | `application/json` — `object` |
+| `default` | Error | `application/problem+json` |
+
+```sh
+curl -X GET "$KILASFLOW_HOST/api/v1/endpoints/openapi.json" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+Embed: Deny — `403` “This embed session cannot list the workspace's endpoints.”
+
 ## List endpoint keys (`list-endpoint-keys`)
 
 `GET /api/v1/endpoint-keys`

@@ -43,7 +43,7 @@ const session = await kilasflow.createEmbedSession({
 
 ## Operation surface
 
-One thin, typed method per API operation — all 105 under `/api/v1` that a
+One thin, typed method per API operation — all 106 under `/api/v1` that a
 backend can drive (the one exception is below), grouped here the way the
 [API contract](https://github.com/kilaslab/kilas-flow/blob/main/docs/src/content/docs/reference/api-contract.md)
 groups them. Every method takes an `AbortSignal` last, resolves `Promise<void>`
@@ -60,7 +60,7 @@ the three writes that can be retried safely, which take an
 | Schedules | `listSchedules`, `createSchedule`, `updateSchedule`, `deleteSchedule`, `previewSchedule`, `listScheduleTimezones` |
 | Overview | `getOverview` |
 | Usage | `getUsage` |
-| Endpoints | `listEndpoints`, `listEndpointKeys`, `createEndpointKey`, `deleteEndpointKey` |
+| Endpoints | `listEndpoints`, `getEndpointsOpenAPI`, `listEndpointKeys`, `createEndpointKey`, `deleteEndpointKey` |
 | Variables | `listVariables`, `createVariable`, `updateVariable`, `deleteVariable` |
 | Notifications | `listNotificationDeliveries` |
 | Host events | `publishEvent` |

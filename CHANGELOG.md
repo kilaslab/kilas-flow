@@ -50,6 +50,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   writes, LIKE and ILIKE included, with no value type to pick, since the
   database compares in the column's own type. A node pack can do the same
   with the new `typeOptions.operations` on a `conditions` property.
+- **A new Webhook, Form or chat-app trigger gets a path of its own.** A trigger
+  placed from the picker starts with a random path (a UUID), the way n8n does
+  it, so it lands without the empty-path warning and gets its public URL on
+  the first save with nothing typed. A duplicate copies the path as it is,
+  since each node's route is minted for that node. An API Endpoint keeps its
+  default `/`.
 - **Empty required fields are marked while you edit.** A node whose shown,
   required field is empty (an HTTP Request with no URL, a Webhook with no
   path) gets the error badge on the canvas at once, its accessible name says
@@ -119,6 +125,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   from. Items whose lineage the engine could not keep (a node that dropped or
   merged items) are left unmarked rather than guessed. Hover marking works in
   the Table view.
+- Fuzz tests for the parsers that read tenant input: `{{ }}` expressions, n8n
+  workflow import, data table filters (with SQLite as the oracle for the SQL
+  they compile to and for the `like` translation), and the SQL statement
+  guard. Each checks an invariant beyond not panicking, such as the filter
+  SQL holding no byte of a supplied value or an imported workflow
+  re-importing after export, and is seeded from the fixtures and test cases
+  already in the repository; `make test` runs every seed. CONTRIBUTING.md
+  says how to fuzz one.
 - n8n template coverage scoreboard. `make templates` fetches the most-viewed
   public templates from n8n.io (never committed, pinned by digest) and
   `make templates-check` reports how many import ready to run once you attach
@@ -175,6 +189,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `oneOf`, a misspelt type) is refused when the workflow is saved rather than
   skipped. See
   [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#request-validation).
+- OpenAPI for API endpoints. `GET /api/v1/endpoints/openapi.json` returns an
+  OpenAPI 3.1 document of the workspace's active endpoints: paths and
+  parameters, the request schemas, the security each one needs, and the
+  `400`, `401`, `403` and `429` answers it can give. An operator can publish
+  it per workspace with the tenant setting `endpoints.publicDocs`, which adds
+  `/endpoints/<handle>/openapi.json` and a sandboxed reference page at
+  `/endpoints/<handle>/docs`; a workspace's own endpoint at either path wins.
+  The public copy leaves out endpoints with an IP allow-list and is cached for
+  30 seconds.
+  The SDK gains `getEndpointsOpenAPI()`. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#openapi-and-docs).
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
@@ -416,6 +441,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- `outbound.allowed_hosts` now bounds the Send Email and Email Trigger (IMAP)
+  nodes as well. Their SMTP and IMAP dials applied the private-address guard
+  but not the host list, so a tenant could point a mail credential at any
+  public host on a deployment that restricts outbound hosts.
 - `outbound.allowed_hosts` now bounds every outbound request, the first one
   included. It was applied to redirect hops and to callers that checked the
   URL themselves, so a credential's **Test** button and a trigger's webhook
@@ -428,11 +457,33 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - The private-address guard now also refuses `0.0.0.0/8` and the IPv6 ranges that carry an IPv4 address (6to4, Teredo,
   IPv4-compatible and IPv4-translated), so an internal address cannot be
   reached through them. `outbound.allow_private_networks` still opens them.
+- An expression stops after 10 million evaluation steps and fails its node
+  with an error that says so. Closures nested over large lists could keep the
+  evaluating goroutine busy long after the execution's own timeout had ended
+  the run. List methods such as `indexOf` count one step per element, so the
+  budget also holds when a closure calls one on every comparison. A map over
+  100,000 items or a sort over 10,000 fits easily.
 - An embed session's confinement now covers the workflow's error workflow
   (`settings.errorWorkflow`). A session could save or run a document that named
   any workflow of the tenant there, and a failed run would start it. The error
   workflow its published revision names is granted at mint, so documents that
   already used one keep working; naming the workflow itself is not refused.
+- An expression can no longer take down the process that evaluates it by
+  asking for a huge string. `'ab'.repeat(4611686018427387904)`,
+  `'x'.padStart(…)` with a count that large, and `JSON.stringify(v, null, n)`
+  with a large `n` panicked, and nothing above the evaluator recovers a
+  panic; a merely large count (`'a'.repeat(1e11)`) asked for an allocation
+  the runtime cannot refuse. `repeat`, `padStart` and `padEnd` now refuse to
+  build more than 16 MiB, and `JSON.stringify` clamps its indent to ten, as
+  JavaScript does. A count past 2^53 now reads as huge on every CPU; beyond
+  int's range it used to convert differently on amd64 and arm64.
+- Parsing an expression is linear in its nesting. Deciding whether a `(`
+  opened an arrow function read to its matching `)`, so nested parentheses
+  were quadratic: a 200 KB parameter held the worker evaluating it for most
+  of a minute, once per item.
+- Template literals nest at most 32 deep inside one another's `${ }`. Each
+  level was lexed again by the level inside it, so deep nesting was
+  quadratic too: an 80 KB parameter took forty seconds to parse.
 - A scoped key bound to one workflow, or an embed session, can no longer
   retry or cancel a sub-workflow run its own workflow started. It can still
   read that run, but a retry started the other workflow as a top-level run
