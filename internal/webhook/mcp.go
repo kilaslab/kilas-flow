@@ -189,7 +189,7 @@ func (handler *Handler) runMCP(ctx context.Context, binding repository.WebhookBi
 	// Arguments nested near encoding/json's own limit encode, but the run
 	// could never read them back; refuse them before a run is queued.
 	if jsonDepth(payload) > maxBodyDepth {
-		return MCPAnswer{}, errMCPTooDeep
+		return mcpRun{}, errMCPTooDeep
 	}
 	record, err := handler.runner.QueueWebhook(ctx, binding, payload)
 	if err != nil {
