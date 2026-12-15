@@ -491,7 +491,7 @@ func TestKeyedImportRefusedPartWayWritesNothing(t *testing.T) {
 	if err := engine.SetLimits(datastore.Limits{
 		MaxDatastoresPerTenant: 10,
 		MaxColumnsPerDatastore: 10,
-		MaxRowsPerDatastore:    2,
+		MaxRowsPerDatastore:    3,
 		MaxValueBytes:          1 << 20,
 	}); err != nil {
 		t.Fatalf("SetLimits: %v", err)
@@ -501,8 +501,10 @@ func TestKeyedImportRefusedPartWayWritesNothing(t *testing.T) {
 		map[string]any{"name": "externalId", "type": "string", "unique": true}, http.StatusOK)
 	requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/columns",
 		map[string]any{"name": "name", "type": "string"}, http.StatusOK)
-	if status, report, body := importCSVKeyed(t, handler, created.ID, "externalId", "externalId,name\nc-1,Ada\n"); status != http.StatusOK || report.Inserted != 1 {
-		t.Fatalf("seed = %d %+v %s, want 1 inserted", status, report, body)
+	// The file itself fits the ceiling (a file past it is refused while it
+	// is read); the rows the table already holds take it past.
+	if status, report, body := importCSVKeyed(t, handler, created.ID, "externalId", "externalId,name\nc-1,Ada\nc-0,Zed\n"); status != http.StatusOK || report.Inserted != 2 {
+		t.Fatalf("seed = %d %+v %s, want 2 inserted", status, report, body)
 	}
 
 	status, _, body := importCSVKeyed(t, handler, created.ID, "externalId", "externalId,name\nc-1,Ada Changed\nc-2,Bo\nc-3,Cy\n")
@@ -512,7 +514,7 @@ func TestKeyedImportRefusedPartWayWritesNothing(t *testing.T) {
 	listed := requestJSON[struct {
 		Items []map[string]any `json:"items"`
 	}](t, handler, http.MethodGet, "/api/v1/datastores/"+created.ID+"/rows?limit=100", nil, http.StatusOK)
-	if len(listed.Items) != 1 || listed.Items[0]["name"] != "Ada" {
-		t.Fatalf("rows after the refused import = %+v, want only c-1 still named Ada", listed.Items)
+	if len(listed.Items) != 2 || listed.Items[0]["name"] != "Ada" {
+		t.Fatalf("rows after the refused import = %+v, want only the seed, c-1 still named Ada", listed.Items)
 	}
 }

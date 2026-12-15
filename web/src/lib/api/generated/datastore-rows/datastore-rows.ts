@@ -24,6 +24,7 @@ import type {
 import type {
   CSVImportReport,
   CountDatastoreRowsParams,
+  DatastoreImportJobResource,
   DeleteRowsInputBody,
   DeleteRowsOutputBody,
   ErrorModel,
@@ -757,12 +758,17 @@ export type importDatastoreRowsResponse200 = {
   status: 200
 }
 
-export type importDatastoreRowsResponseDefault = {
-  data: ErrorModel
-  status: Exclude<HTTPStatusCodes, 200>
+export type importDatastoreRowsResponse202 = {
+  data: DatastoreImportJobResource
+  status: 202
 }
 
-export type importDatastoreRowsResponseSuccess = (importDatastoreRowsResponse200) & {
+export type importDatastoreRowsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200 | 202>
+}
+
+export type importDatastoreRowsResponseSuccess = (importDatastoreRowsResponse200 | importDatastoreRowsResponse202) & {
   headers: Headers;
 };
 export type importDatastoreRowsResponseError = (importDatastoreRowsResponseDefault) & {
@@ -788,8 +794,8 @@ export const getImportDatastoreRowsUrl = (id: string,
 }
 
 /**
- * Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number. With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does.
- * @summary Import rows from CSV
+ * Validates every record before writing any row, then writes them in one transaction: a file with a failed row imports nothing and reports each failure with its line number. The body is CSV (text/csv, a header row naming user columns), a JSON array of row objects (application/json) or one row object per line (application/x-ndjson). With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does: keep an old system's own id in a unique column to import it and re-run the import safely. With async=true the shape is checked in the request, which answers 202 with an import job, and the rows are validated and written in the background; get-datastore-import reads the job's state, counts and per-row report. A synchronous body may be 5 MiB, an asynchronous one 16 MiB.
+ * @summary Import rows from CSV, JSON or NDJSON
  */
 export const importDatastoreRows = async (id: string,
     importDatastoreRowsBody: Blob,
@@ -799,7 +805,7 @@ export const importDatastoreRows = async (id: string,
   {
     ...options,
     method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'text/csv' }, options?.headers),
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: importDatastoreRowsBody
   }
 );}
@@ -843,8 +849,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ImportDatastoreRowsMutationVariables = {id: string;data: Blob;params?: ImportDatastoreRowsParams}
 
     /**
- * Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number. With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does.
- * @summary Import rows from CSV
+ * Validates every record before writing any row, then writes them in one transaction: a file with a failed row imports nothing and reports each failure with its line number. The body is CSV (text/csv, a header row naming user columns), a JSON array of row objects (application/json) or one row object per line (application/x-ndjson). With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does: keep an old system's own id in a unique column to import it and re-run the import safely. With async=true the shape is checked in the request, which answers 202 with an import job, and the rows are validated and written in the background; get-datastore-import reads the job's state, counts and per-row report. A synchronous body may be 5 MiB, an asynchronous one 16 MiB.
+ * @summary Import rows from CSV, JSON or NDJSON
  */
 export const createImportDatastoreRows = <TError = ErrorType<ErrorModel>,
     TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof importDatastoreRows>>, TError,ImportDatastoreRowsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
@@ -856,7 +862,110 @@ export const createImportDatastoreRows = <TError = ErrorType<ErrorModel>,
       > => {
       return createMutation(() => ({ ...getImportDatastoreRowsMutationOptions(options?.()) }), queryClient);
     }
-    export type incrementDatastoreRowsResponse200 = {
+    export type getDatastoreImportResponse200 = {
+  data: DatastoreImportJobResource
+  status: 200
+}
+
+export type getDatastoreImportResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getDatastoreImportResponseSuccess = (getDatastoreImportResponse200) & {
+  headers: Headers;
+};
+export type getDatastoreImportResponseError = (getDatastoreImportResponseDefault) & {
+  headers: Headers;
+};
+
+export type getDatastoreImportResponse = (getDatastoreImportResponseSuccess | getDatastoreImportResponseError)
+
+export const getGetDatastoreImportUrl = (id: string,
+    jobId: string,) => {
+
+
+
+
+  return `/api/v1/datastores/${id}/rows/import/${jobId}`
+}
+
+/**
+ * Reads an asynchronous import's job: its state (queued, running, succeeded or failed), its counts, and the per-row report a synchronous import would have answered with. A job that succeeded wrote all its rows; any other job wrote none. A job whose server stopped before it finished reads failed, with a reason saying so. Finished jobs are kept for 7 days.
+ * @summary Get an import job
+ */
+export const getDatastoreImport = async (id: string,
+    jobId: string, options?: Parameters<typeof apiFetch>[1]): Promise<getDatastoreImportResponse> => {
+
+  return apiFetch<getDatastoreImportResponse>(getGetDatastoreImportUrl(id,jobId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDatastoreImportQueryKey = (id: string,
+    jobId: string,) => {
+    const queryKey = [
+    `/api/v1/datastores/${id}/rows/import/${jobId}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getDatastoreImport>>, ErrorType<ErrorModel>>;
+    }
+
+
+export const getGetDatastoreImportQueryOptions = <TData = Awaited<ReturnType<typeof getDatastoreImport>>, TError = ErrorType<ErrorModel>>(id: string,
+    jobId: string, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getDatastoreImport>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDatastoreImportQueryKey(id,jobId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDatastoreImport>>> = ({ signal }) => getDatastoreImport(id,jobId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && jobId !== null && jobId !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getDatastoreImport>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDatastoreImport>>, TError> }
+}
+
+export type GetDatastoreImportQueryResult = NonNullable<Awaited<ReturnType<typeof getDatastoreImport>>>
+export type GetDatastoreImportQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * Reads an asynchronous import's job: its state (queued, running, succeeded or failed), its counts, and the per-row report a synchronous import would have answered with. A job that succeeded wrote all its rows; any other job wrote none. A job whose server stopped before it finished reads failed, with a reason saying so. Finished jobs are kept for 7 days.
+ * @summary Get an import job
+ */
+export function createGetDatastoreImport<TData = Awaited<ReturnType<typeof getDatastoreImport>>, TError = ErrorType<ErrorModel>>(
+ id: () =>  string,
+    jobId: () =>  string, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getDatastoreImport>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDatastoreImport>>, TError> } {
+
+
+
+  const query = createQuery(() => getGetDatastoreImportQueryOptions(id(),
+    jobId(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDatastoreImport>>, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type incrementDatastoreRowsResponse200 = {
   data: IncrementRowsOutputBody
   status: 200
 }

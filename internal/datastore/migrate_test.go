@@ -82,7 +82,7 @@ func TestFleetRunPicksUpDatastoresCreatedMidRun(t *testing.T) {
 				return err
 			}
 			statement := createTableStatement("sqlite", "", bSurrogate,
-				[]ColumnDef{{Name: "title", Type: ColumnString, Position: 0}})
+				[]ColumnDef{{Name: "title", Type: ColumnString, Position: 0}}, nil)
 			if err := tx.Exec(statement).Error; err != nil {
 				return err
 			}

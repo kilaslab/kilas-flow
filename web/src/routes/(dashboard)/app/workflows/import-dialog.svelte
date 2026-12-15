@@ -10,6 +10,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { fetchImportText, ImportUrlError } from '#lib/dashboard/import-url.js';
+	import { unwrapTemplate } from '#lib/dashboard/template-envelope.js';
 	import * as m from '#lib/paraglide/messages.js';
 
 	import ImportReport from '#lib/components/workflow-editor/import-report.svelte';
@@ -22,7 +23,10 @@
 	 * the text only to build the request value — it never judges the document,
 	 * because the importer is the authority on what is valid n8n JSON and it
 	 * produces good diagnostics, while a browser-side pre-check would produce
-	 * a second, worse set of error messages for the same input.
+	 * a second, worse set of error messages for the same input. The one thing
+	 * it does is take a workflow out of an n8n template download's envelope
+	 * (#lib/dashboard/template-envelope), which the importer read as a
+	 * workflow with no nodes.
 	 */
 	let { onImported }: { onImported: () => void } = $props();
 
@@ -133,11 +137,12 @@
 						: m.workflows_error_invalid_json();
 				return;
 			}
-			const trimmedName = name.trim();
+			const template = unwrapTemplate(document);
+			const chosenName = name.trim() || template.name;
 			const response = await importWorkflow({
 				format: 'n8n',
-				workflow: document,
-				...(trimmedName ? { name: trimmedName } : {})
+				workflow: template.workflow,
+				...(chosenName ? { name: chosenName } : {})
 			});
 			if (response.status !== 201) throw new Error(m.workflows_unexpected_import());
 			result = response.data;

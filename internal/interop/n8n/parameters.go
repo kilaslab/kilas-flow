@@ -7444,7 +7444,45 @@ func dataTableToN8NParams(node workflow.Node, tool bool) (map[string]any, []Loss
 				"It was not exported; map the columns again in n8n",
 		})
 	}
-	if filters, ok := node.Parameters["filters"].(map[string]any); ok {
+	// n8n's Data table node is flat: one list of conditions under one Any
+	// or All. A KilasFlow filter with condition groups leaves as that flat
+	// list when it has an exact flat equivalent — every group joining the
+	// way its parent does, or holding one condition — and otherwise keeps
+	// its top-level conditions with a blocking diagnostic, because n8n
+	// would then read or write other rows than this node does.
+	flatMatch := ""
+	exportFilters := node.Parameters["filters"]
+	if datastoreHasFilterGroups(node.Parameters["filterGroups"]) {
+		filter, err := nodes.DatastoreParametersFilter(node.Parameters)
+		flat, flattens := filter.Flatten()
+		switch {
+		case err != nil:
+			lossy = append(lossy, Lossy{
+				Severity: SeverityBlocking, Field: "filterGroups",
+				Reason: "this node carried condition groups this exporter cannot read (" + err.Error() + "). " +
+					"They were not exported: n8n would match other rows than this node does, so rebuild the conditions in n8n",
+			})
+		case flattens && flat != nil:
+			rows := make([]any, 0, len(flat.Conditions))
+			for _, condition := range flat.Conditions {
+				rows = append(rows, map[string]any{
+					"keyName": condition.Column, "condition": defaultString(string(condition.Condition), "eq"), "keyValue": condition.Value,
+				})
+			}
+			exportFilters = map[string]any{"conditions": rows}
+			flatMatch = "any"
+			if flat.Type == "and" {
+				flatMatch = "all"
+			}
+		default:
+			lossy = append(lossy, Lossy{
+				Severity: SeverityBlocking, Field: "filterGroups",
+				Reason: "this node's condition groups mix any and all, which n8n's Data table node cannot express: it takes one flat list of conditions. " +
+					"Only the top-level conditions were exported, so n8n would match other rows than this node does; rebuild the conditions in n8n before running it",
+			})
+		}
+	}
+	if filters, ok := exportFilters.(map[string]any); ok {
 		entries, _ := filters["conditions"].([]any)
 		rows := make([]any, 0, len(entries))
 		for _, entry := range entries {
@@ -7471,6 +7509,21 @@ func dataTableToN8NParams(node workflow.Node, tool bool) (map[string]any, []Loss
 			parameters[key] = value
 		}
 	}
+	if flatMatch != "" {
+		parameters["match"] = flatMatch
+	}
+	// Order By has no counterpart this exporter writes, and a dropped sort
+	// changes which rows a limited read returns, so it is named rather than
+	// lost without a word.
+	if orderBy, ok := node.Parameters["orderBy"].(map[string]any); ok {
+		if keys, _ := orderBy["values"].([]any); len(keys) > 0 {
+			lossy = append(lossy, Lossy{
+				Severity: SeverityLossy, Field: "orderBy",
+				Reason: "this node ordered the rows it reads, which this exporter does not write to n8n's Data table node. " +
+					"The order was not exported; rows come back in n8n's default order",
+			})
+		}
+	}
 	if tool {
 		parameters["toolDescription"] = toN8NValue(node.Parameters["toolDescription"])
 		// The name the model calls is the node's canvas name in n8n and a
@@ -7486,6 +7539,25 @@ func dataTableToN8NParams(node workflow.Node, tool bool) (map[string]any, []Loss
 		}
 	}
 	return parameters, lossy
+}
+
+// datastoreHasFilterGroups reports whether a datastore node's Condition
+// Groups panel holds anything, so a node with an empty panel exports as it
+// always has. Anything that is not an empty panel counts, an unreadable one
+// included: the exporter is to say what it cannot carry, not to skip it.
+func datastoreHasFilterGroups(value any) bool {
+	if value == nil {
+		return false
+	}
+	panel, ok := value.(map[string]any)
+	if !ok {
+		return true
+	}
+	if panel["groups"] == nil {
+		return false
+	}
+	groups, isList := panel["groups"].([]any)
+	return !isList || len(groups) > 0
 }
 
 // dataTableToolToN8N writes the datastore tool back as n8n's Data Table Tool.

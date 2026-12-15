@@ -1,7 +1,7 @@
 ---
 id: FEAT-5g42rz
 title: Data table querying
-status: doing
+status: done
 priority: low
 labels:
     - saas
@@ -10,7 +10,7 @@ deps:
     - FEAT-z90r5a
 parent: EPIC-7c3ry9
 created: "2026-09-23T02:07:00Z"
-updated: "2026-12-14T22:10:00Z"
+updated: "2026-12-15T07:00:00Z"
 ---
 
 # Description
@@ -19,7 +19,7 @@ Rows are returned in id order only (`docs/src/content/docs/reference/api/datasto
 
 # Acceptance Criteria
 - [x] Multi-key `sort`, nested AND/OR groups with a depth cap, `select`, and `offset` or `count`.
-- [ ] One model shared by the API, SDK, Data table node and datastore tool.
+- [x] One model shared by the API, SDK, Data table node and datastore tool.
 
 # Implementation Plan
 
@@ -55,6 +55,14 @@ Valid; ref datastores.md:237 accurate. `ORDER BY id` hard-coded at internal/data
 - SDK: `datastoreFilter(type, conditions, groups)`, `filter` on list/count/iterate.
 - A grouped filter never takes the one-statement upsert paths (id or unique key).
 - Still open: the node's conditions panel and the AI datastore tool stay flat (UI work).
+
+## Progress (2026-12-15)
+
+- Data table node: *Condition Groups* (`filterGroups.groups[i]` with its own `match`, `filters.conditions[]` and `filterGroups`), declared down to the engine's 4-level cap, compiles with the top-level panel into one `datastore.Filter` (`nodes.DatastoreParametersFilter`). A group's join, column and operator are refused as expressions at save and at run; values stay expression-capable. Empty groups and groups past the cap are refused at save. A write naming its rows only through groups counts as filtered.
+- Datastore tool: keeps one level of model-supplied `groups` (no recursive schema, which several providers refuse); the author's write structure now covers groups too, `$fromAI` allowed only in a grouped condition's `keyValue` at any depth.
+- SDK: the write guard looked only at top-level `filters` and refused a groups-only filter the server accepts; it now recurses like the server's `IsEmpty`.
+- n8n export: `Filter.Flatten` (engine) finds the exact flat equivalent (same-join groups, one-condition groups, a lone group lending its join). Flattenable filters export flat with the right Must Match; others keep the top-level conditions with a blocking `filterGroups` issue. `orderBy`, previously dropped silently on export, is now reported as lossy.
+- Docs: "Querying" section in guides/data-tables.md (one model per surface, n8n export rule); node catalogue regenerated.
 
 # Related Files
 
