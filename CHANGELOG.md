@@ -632,6 +632,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   or start the server with `KILASFLOW_TOKEN`. `auth_logout` and
   `skills_install`, which change files on the server's machine, now need
   `confirm: true`.
+- An API endpoint's per-caller rate limit now counts an IPv6 client by its
+  `/64` rather than by its exact address, so a client given a whole `/64`
+  can no longer reset its count, or fill the per-workspace caller table, by
+  changing address.
+- A workspace endpoint key (`kfk1_…`) sent to an endpoint or webhook that
+  does not use API key authentication is now withheld from the workflow and
+  the stored run, as it already was on endpoints that check keys. A host that
+  sends its key on every call no longer shows it to workflows that would
+  otherwise be able to read it.
 - `outbound.allowed_hosts` now bounds the Send Email and Email Trigger (IMAP)
   nodes as well. Their SMTP and IMAP dials applied the private-address guard
   but not the host list, so a tenant could point a mail credential at any

@@ -254,6 +254,29 @@ func TestAnEndpointsRateLimitCountsEachCaller(t *testing.T) {
 		t.Fatalf("second caller = %d, want 200: the limit is per caller", got)
 	}
 
+	// IPv6 callers count by /64: another address in the same /64 is the same
+	// caller, the next /64 is another, and an IPv4 address written as IPv6
+	// is the IPv4 caller.
+	from6 := func(address string) int {
+		request := httptest.NewRequest(http.MethodGet, base+"/v1/open", nil)
+		request.RemoteAddr = "[" + address + "]:4000"
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		return recorder.Code
+	}
+	if got := from6("2001:db8:1:2::1"); got != http.StatusOK {
+		t.Fatalf("first IPv6 caller = %d, want 200", got)
+	}
+	if got := from6("2001:db8:1:2:ffff::9"); got != http.StatusTooManyRequests {
+		t.Fatalf("another address in the same /64 = %d, want 429", got)
+	}
+	if got := from6("2001:db8:1:3::1"); got != http.StatusOK {
+		t.Fatalf("the next /64 = %d, want 200", got)
+	}
+	if got := from6("::ffff:203.0.113.2"); got != http.StatusTooManyRequests {
+		t.Fatalf("203.0.113.2 written as IPv6 = %d, want 429: it already spent its call", got)
+	}
+
 	first := h.mintKey(t, keys, h.tenant, repository.EndpointKeySpec{Name: "first"})
 	second := h.mintKey(t, keys, h.tenant, repository.EndpointKeySpec{Name: "second"})
 	if got := from("/keyed", "203.0.113.9", first); got != http.StatusOK {
