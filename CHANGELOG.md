@@ -26,6 +26,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **An unsupported node from an import can be replaced in place.** Its
+  panel used to list the importer's capsule (original type, version and the
+  whole original node) as fields that could be edited, which changed what an
+  export to n8n gave back. It now says what the node was and that the
+  workflow cannot run until it is replaced, shows the original settings as
+  read-only text, and offers **Replace node**: the node picker puts the chosen
+  node in the same place with the same name, so expressions that read it
+  still resolve, and keeps every wire the new node has a port for (an error
+  output stays an error output). The
+  status line says how many wires it could not keep, and one Undo brings the
+  placeholder back.
 - **n8n Google Sheets steps from versions 1 and 2 import.** Older templates
   name the spreadsheet by its ID and the tab and cells with one A1 range;
   the importer now rewrites that shape onto the native node: the tab from
@@ -660,6 +671,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **The import report no longer labels an issue "v0".** Issues the
+  importer raises about an expression or a connection carry no node type,
+  and the report showed their empty version as "v0". An entry with no type
+  now shows no version.
 - **Import n8n reads a template download as it is saved.** n8n's template
   site wraps a workflow in the template's own record, and the importer
   refused that file as a workflow with no nodes. The dialog takes the
@@ -811,6 +826,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   read as the same row. A node that tolerates failures, and so runs once per
   item, logged every item's calls as item 0; they now name their own item,
   live and stored, across a wait as well.
+- A streamed answer from an OpenAI-compatible chat model (OpenAI,
+  OpenRouter, Ollama, Azure OpenAI) that stops before the provider says it is
+  done (no `data: [DONE]` and no `finish_reason`) fails the call with "model
+  stream ended before the answer was complete", as the Anthropic model's does,
+  instead of reaching the next node as a finished reply or a half-written tool
+  call. An error the provider reports inside the stream, or a `finish_reason`
+  of `error`, fails it too, with the provider's message. A run cancelled
+  mid-stream is reported as cancelled, not as a cut-off stream. A
+  `finish_reason` of `length` is still a short answer, as it is unstreamed.
 
 ### Security
 
