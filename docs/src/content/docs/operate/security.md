@@ -119,6 +119,13 @@ request can narrow but never widen, and checks the named credential against the
 caller's tenant before using it. No more than four credential tests run at once
 per tenant, so the test endpoint cannot be fanned out into a scanner.
 
+**Saving an edit never moves an OAuth2 client secret to another server.** A
+generic `oAuth2Api` credential's client secret is sent to its access token URL,
+and an update keeps a secret it does not resend. An update that moves the
+access token URL or the authorization URL to another origin (scheme, host or
+port) is therefore refused unless it sends `clientSecret` again, and the move
+clears the stored tokens. See [Generic OAuth2](/concepts/credentials/#generic-oauth2).
+
 **The master key can come from a manager, and credential fields can point at
 one.** A stored credential field may hold an `ext://<binding>/<key>`
 reference instead of a sealed secret. The reference is sealed into the row

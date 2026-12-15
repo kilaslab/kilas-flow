@@ -170,6 +170,13 @@ workers, and either set `database.max_open_conns` per process or raise
 leases and logs when the default `kilasflow-<host>-<pid>-<random>` is not
 what an operator wants to read.
 
+OAuth token renewal is coordinated through the same database: a generic
+OAuth2 credential's refresh token is spent under a lease every process sees,
+so two workers never send one refresh token that a rotating provider retires
+on first use. The lease's two-minute expiry is compared with each process's
+own clock, so keep the fleet's clocks synchronised (NTP); see
+[Generic OAuth2](/concepts/credentials/#generic-oauth2).
+
 Workers are the unit of throughput, not tenants: every process runs its pool
 over the same durable queue, claims are fenced, and a tenant's work lands on
 whatever worker is free. There is no tenant-to-worker pinning.

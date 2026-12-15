@@ -729,7 +729,7 @@ export const getUpdateCredentialUrl = (id: string,) => {
 }
 
 /**
- * Replaces the name, and the scope and fields the request sends. A field or scope the request leaves out keeps its stored value.
+ * Replaces the name, and the scope and fields the request sends. A field or scope the request leaves out keeps its stored value. A generic OAuth2 credential (oAuth2Api) whose accessTokenUrl or authUrl moves to another origin (scheme, host or port) must send clientSecret again in the same request, or the update is refused with 422 on fields.clientSecret: a stored secret is not sent to a server it was not saved for. Such a move clears the stored tokens.
  * @summary Update a credential
  */
 export const updateCredential = async (id: string,
@@ -783,7 +783,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateCredentialMutationVariables = {id: string;data: NonReadonly<CredentialBody>}
 
     /**
- * Replaces the name, and the scope and fields the request sends. A field or scope the request leaves out keeps its stored value.
+ * Replaces the name, and the scope and fields the request sends. A field or scope the request leaves out keeps its stored value. A generic OAuth2 credential (oAuth2Api) whose accessTokenUrl or authUrl moves to another origin (scheme, host or port) must send clientSecret again in the same request, or the update is refused with 422 on fields.clientSecret: a stored secret is not sent to a server it was not saved for. Such a move clears the stored tokens.
  * @summary Update a credential
  */
 export const createUpdateCredential = <TError = ErrorType<ErrorModel>,

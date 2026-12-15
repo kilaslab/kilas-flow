@@ -237,7 +237,9 @@ func (handler *Credentials) Register(api huma.API) {
 	}, handler.Get)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-credential", Method: http.MethodPut, Path: "/credentials/{id}",
-		Summary: "Update a credential", Description: "Replaces the name, and the scope and fields the request sends. A field or scope the request leaves out keeps its stored value.", Tags: []string{"Credentials"},
+		Summary: "Update a credential", Description: "Replaces the name, and the scope and fields the request sends. A field or scope the request leaves out keeps its stored value. " +
+			"A generic OAuth2 credential (oAuth2Api) whose accessTokenUrl or authUrl moves to another origin (scheme, host or port) must send clientSecret again in the same request, " +
+			"or the update is refused with 422 on fields.clientSecret: a stored secret is not sent to a server it was not saved for. Such a move clears the stored tokens.", Tags: []string{"Credentials"},
 		Metadata: sensitiveBody(),
 	}, handler.Update)
 	huma.Register(api, huma.Operation{
