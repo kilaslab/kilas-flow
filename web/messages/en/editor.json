@@ -241,5 +241,6 @@
 	"editor_pinned_error_binary": "Item {index} carries binary data, which cannot be pinned. Remove its binary field.",
 	"editor_pinned_error_size": "This is {size}. Pinned data of one node can be at most {limit}.",
 	"editor_pinned_skipped": "{count} selected nodes have no run output to pin. Run the workflow first, or pin one node at a time to enter its data.",
-	"editor_run_unsaved_hint": "Runs the canvas as it is, unsaved changes included, without saving."
+	"editor_run_unsaved_hint": "Runs the canvas as it is, unsaved changes included, without saving.",
+	"editor_active_switch": "Workflow active"
 }
