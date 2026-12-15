@@ -268,6 +268,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   until it is published, and each logged request names the version that
   answered. See
   [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#monitoring).
+- Endpoint keys on the API page. The **API** page lists the workspace's
+  endpoint keys with their prefix, request limit and endpoints, and makes and
+  revokes them, so a key no longer needs a call to `/api/v1/endpoint-keys`. A
+  new key can be limited to endpoints picked from those that take a key now;
+  ticking *Only some endpoints* and none is refused in the form, since the
+  server reads an empty scope as every endpoint. The key is shown once, in the
+  dialog that made it. Hidden for callers that may not manage keys. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#api-keys).
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
