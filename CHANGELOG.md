@@ -408,6 +408,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   updatedAt.
 
 ### Changed
+- **On/off settings are switches, and Fixed | Expression shows both modes.**
+  A boolean node parameter (Send headers, Follow redirects…) and the node's
+  Disabled and Display note in flow settings are now switches instead of
+  checkboxes in a bordered box; a parameter's label still turns it on and off.
+  The control above a field that says how its value is given now reads
+  "Fixed | Expression" as one 24 px switch with the mode in force filled,
+  instead of a small mono "fixed"/"expr" chip; Set and key-value rows and the
+  tool-input columns ("Fixed | Model") use the same control. Screen readers
+  hear the same switch, name and state as before.
 - **Node colours say what a node does, and the tile around it stays neutral.**
   The building blocks are drawn in six family colours (trigger, AI, flow,
   data, utility, and integrations), so a canvas reads by role at a glance;
