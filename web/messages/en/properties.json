@@ -144,5 +144,6 @@
 	"properties_notes_in_flow": "Display note in flow",
 	"properties_notes_in_flow_hint": "Shows the note under the node on the canvas.",
 	"properties_auth_type": "Authentication",
-	"properties_auth_type_hint": "Pick how this step signs in, then which saved credential it uses."
+	"properties_auth_type_hint": "Pick how this step signs in, then which saved credential it uses.",
+	"properties_required_empty": "Required. The node can’t run until this is filled in."
 }

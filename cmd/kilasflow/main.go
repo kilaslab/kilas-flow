@@ -1099,6 +1099,7 @@ func run(args []string) error {
 		NodeRegistry:    nodeRegistry,
 		Workflows:       workflows,
 		Executions:      executions,
+		Binaries:        binaries,
 		Datastores:      datastoreEngine,
 		Schedules:       schedules,
 		Variables:       variables,

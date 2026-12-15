@@ -120,7 +120,7 @@ FEAT-56nep4 (done with "NDV has no INPUT/OUTPUT data panes … drag-and-drop map
 - [x] A shared data-pane component with Table, JSON and Schema views, search and item paging, used by both the editor NDV and the execution inspector
 - [x] `pairedItem` is hidden behind a toggle, and paired-item hover highlighting links the input and output items
 - [x] A field can be dragged from the input pane into a parameter to insert its expression
-- [ ] An authenticated, tenant-scoped `GET /executions/{id}/binary/{binaryId}` endpoint, plus View/Download and inline preview for images, PDF, text and JSON
+- [x] An authenticated, tenant-scoped `GET /executions/{id}/binary/{binaryId}` endpoint, plus View/Download and inline preview for images, PDF, text and JSON
 - [x] The NDV is the n8n three-pane layout (Input | Parameters | Output) in the editor, fed by the last run, and dragging an input field into a parameter inserts its expression
 
 # Implementation Plan
@@ -138,3 +138,5 @@ Related tickets: FEAT-0f87fn, FEAT-56nep4
 # Attachments
 
 2026-12-15 (UI parity thread): paired-item hover highlighting added. Hovering a Table row in either pane marks the same item on the other side, read from the engine's `pairedItem` lineage (one to one, fan-out both ways, and the lost-then-pointer case after a node that changed the item count). AC2 is done.
+
+2026-12-15 (UI parity thread): AC4 done. `GET /executions/{id}/binary/{binaryId}` reads the file from the execution's own binary scope after the usual tenant and workflow checks (embed sessions answer 404 for another workflow's execution). Images, PDF, plain text, CSV, Markdown and JSON may be served inline; every other type is sent as an `application/octet-stream` attachment with `nosniff` and a sandboxing CSP. The run's attachments list has Download and, for those types, View (image, PDF frame, or text cut at 256 kB). SDK: `getExecutionBinary`. All acceptance criteria are ticked; UXE-13 (the live expression Result preview) has no AC here and stays open in this ticket.
