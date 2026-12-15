@@ -543,6 +543,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **Credentials with the same name can be told apart in a node's picker.**
+  Each one carries the first detail that tells the group apart: the hosts it
+  may be sent to, the account it is connected as, or when it was added, and
+  failing all three a number in the order they were made. A long credential
+  name is cut short inside the picker, with the whole name on hover, instead
+  of pushing the inspector sideways.
 - **A node picker group heading sits flush with the top of the list.** While
   scrolling, a strip of the rows underneath used to show above the pinned
   heading.
