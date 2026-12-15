@@ -137,6 +137,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.embeddings":           {"embeddings openai", "embeddings ollama", "embeddings google gemini", "ollama", "gemini", "vector", "embed", "semantic", "rag"},
 	"kilasflow.vectorStore":          {"simple vector store", "in-memory vector store", "vector", "rag", "semantic search", "similarity", "knowledge base"},
 	"kilasflow.vectorStorePGVector":  {"pgvector", "vector", "rag", "semantic search", "similarity"},
+	"kilasflow.vectorStorePinecone":  {"pinecone", "vector", "rag", "semantic search", "similarity"},
 	"kilasflow.vectorStoreQdrant":    {"qdrant", "vector", "rag", "semantic search", "similarity"},
 	"kilasflow.vectorStoreSupabase":  {"supabase", "vector", "rag", "semantic search", "similarity", "postgrest"},
 	// Text splitters beside the recursive one

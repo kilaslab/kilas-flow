@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**46 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**47 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -46,6 +46,7 @@ sidebar:
 | [`openAiApi`](#openaiapi) | OpenAI | `apiKey`, `url` | yes |
 | [`openRouterApi`](#openrouterapi) | OpenRouter | `apiKey` | yes |
 | [`openWeatherMapApi`](#openweathermapapi) | OpenWeatherMap | `accessToken` | yes |
+| [`pineconeApi`](#pineconeapi) | Pinecone | `apiKey` | yes |
 | [`postgres`](#postgres) | PostgreSQL | `host`, `port`, `database`, `user`, `password`, `sslMode` | yes |
 | [`qdrantApi`](#qdrantapi) | Qdrant | `apiKey`, `qdrantUrl` | yes |
 | [`redis`](#redis) | Redis | `password`, `user`, `host`, `port`, `database`, `ssl`, `disableTlsVerification` | yes |
@@ -536,6 +537,18 @@ An OpenWeatherMap API key, for the OpenWeatherMap node's current weather and for
 | `accessToken` | yes | yes | — | The key listed under API keys in your openweathermap.org account. A new key can take a while to start working. |
 
 An empty allowed-domains list means **`api.openweathermap.org`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## pineconeApi
+
+A Pinecone API key, for the Pinecone Vector Store. It reaches the control plane and the project's index hosts, all under pinecone.io.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `apiKey` | yes | yes | — | A key from the Pinecone console (app.pinecone.io), under API Keys. It reaches every index in its project. |
+
+An empty allowed-domains list means **`api.pinecone.io`, `*.pinecone.io`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
