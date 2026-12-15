@@ -20,6 +20,8 @@
 	"properties_credential_none": "None",
 	"properties_no_credential_yet": "No {type} credential yet — ",
 	"properties_add_one_under_credentials": "add one under Credentials",
+	"properties_credential_new_option": "New {type} credential…",
+	"properties_create_one_here": "create one here",
 	"properties_credential_reference_note": "The workflow records only the reference. Secrets stay in credential storage.",
 	"properties_no_parameters_to_configure": "This node has no parameters to configure.",
 	"properties_no_settings_to_configure": "This node has no shared settings to configure.",
@@ -45,8 +47,13 @@
 	"properties_no_applicable_options": "No options apply to this operation.",
 	"properties_nested_fields": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "1 nested field(s)",
 				"countPlural=other": "{count} nested field(s)"
@@ -135,5 +142,7 @@
 	"properties_notes_label": "Notes",
 	"properties_notes_hint": "Documentation for this node. It is saved with the workflow.",
 	"properties_notes_in_flow": "Display note in flow",
-	"properties_notes_in_flow_hint": "Shows the note under the node on the canvas."
+	"properties_notes_in_flow_hint": "Shows the note under the node on the canvas.",
+	"properties_auth_type": "Authentication",
+	"properties_auth_type_hint": "Pick how this step signs in, then which saved credential it uses."
 }

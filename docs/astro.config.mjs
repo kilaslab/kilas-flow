@@ -102,6 +102,7 @@ const sidebar = [
 			{ label: 'The node registry', slug: 'concepts/node-registry' },
 			{ label: 'Credentials', slug: 'concepts/credentials' },
 			{ label: 'Triggers and webhooks', slug: 'concepts/webhooks' },
+			{ label: 'API endpoints', slug: 'concepts/api-endpoints' },
 			{ label: 'Safety boundaries', slug: 'concepts/safety-boundaries' },
 			{ label: 'Datastore concurrency', slug: 'concepts/datastore-concurrency' },
 			{ label: 'Code (JavaScript)', slug: 'guides/code-javascript' },

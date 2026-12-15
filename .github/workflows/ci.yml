@@ -261,6 +261,23 @@ jobs:
           esac
           make js-corpus-check
 
+      # The template coverage corpus (FEAT-274c4p) follows the same rules as
+      # the Code-node corpus above: fetched from the public template API,
+      # never committed, synced --lenient so a third party editing a template
+      # cannot turn a pull request red. The check fails only when a template
+      # that imported clean in coverage.json no longer does, and prints the
+      # score as a notice on the check.
+      - name: n8n template coverage (fetched from api.n8n.io, held to its baseline)
+        run: |
+          status=0
+          scripts/template-corpus-sync.sh --lenient || status=$?
+          case "$status" in
+            0) ;;
+            3) echo "::warning::api.n8n.io could not be reached; template coverage was not measured" ;;
+            *) exit "$status" ;;
+          esac
+          make templates-check
+
   drift:
     name: Generated client drift
     runs-on: ubuntu-latest
