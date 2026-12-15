@@ -34,7 +34,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   per-row report. A tenant has at most 3 pending imports (`429` past that),
   a job whose server stopped reads failed, and finished jobs are kept for 7
   days. Reading a job takes `datastore:write`, the scope the import takes.
-  Migration 000046 adds the `datastore_import_jobs` table.
+  Migration 000047 adds the `datastore_import_jobs` table.
 
 - Condition groups on the Data table node and its agent tool: *Condition
   Groups* nests any/all groups up to four levels, compiling into the same
@@ -56,7 +56,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the line. The API, SDK types, CSV import and export, the Data table node's
   column mapper, the data table agent tool and the dashboard's Add column
   dialog all know the new types. Existing columns keep their types; migration
-  000045 adds the constraint columns to the catalogue.
+  000046 adds the constraint columns to the catalogue.
 - SerpAPI Tool (`kilasflow.serpApiTool`) and a `serpApi` credential type: an
   AI Agent searches Google through serpapi.com and gets back the answer
   LangChain's SerpAPI tool would pick (answer box, then the specialised result
