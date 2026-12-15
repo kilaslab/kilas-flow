@@ -873,6 +873,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **A credential's name is capped at 120 characters.** Creating a
+  credential, or renaming one, through the API, the dashboard or an embedded
+  editor is now refused with a 422 on `name` ("Name must be at most 120
+  characters; this one has N.") when the name, trimmed of surrounding
+  whitespace, is longer than 120 characters. Characters are counted, not
+  bytes, so a name in a non-Latin script gets the same 120. A credential
+  saved earlier with a longer name keeps it: it still lists, runs and
+  refreshes, and an update that sends the same name back is accepted. In a
+  node's credential picker a long name stays inside the panel, cut off with
+  an ellipsis, with the full name in the select's tooltip.
 - **Save is the editor toolbar's one filled button while there is something
   to save.** It now carries its label and fills with the accent colour as
   soon as the workflow has unsaved changes; once saved it drops back to an
