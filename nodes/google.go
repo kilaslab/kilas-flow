@@ -22,8 +22,9 @@ const (
 )
 
 var (
-	driveAPIRoot = googleDriveAPIBase
-	gmailAPIRoot = gmailAPIBase
+	driveAPIRoot       = googleDriveAPIBase
+	driveUploadAPIRoot = "https://www.googleapis.com/upload/drive/v3"
+	gmailAPIRoot       = gmailAPIBase
 )
 
 // GoogleClient calls Google APIs through the instance egress policy and the
@@ -115,8 +116,11 @@ func templateStringsAsExpressions(value any) any {
 	}
 }
 
+// escapeDriveQueryValue makes a value safe inside a single-quoted Drive
+// query string: a backslash is escaped first, or a value ending in one would
+// escape the closing quote and let the rest of the value write query terms.
 func escapeDriveQueryValue(value string) string {
-	return strings.ReplaceAll(value, `'`, `\'`)
+	return strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(value)
 }
 
 func (google *GoogleClient) do(ctx context.Context, request engine.Request, ir workflow.IRNode, credentialType, method, rawURL string, query url.Values, body any) ([]byte, *http.Response, error) {
@@ -126,6 +130,14 @@ func (google *GoogleClient) do(ctx context.Context, request engine.Request, ir w
 	target, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	// An ID is escaped into one path segment, but escaping leaves "." and
+	// ".." as they are, and a server that resolves them would act on another
+	// resource than the one named (DELETE …/labels/.. is not a label).
+	for _, segment := range strings.Split(target.EscapedPath(), "/") {
+		if segment == "." || segment == ".." {
+			return nil, nil, fmt.Errorf("node %q: %q is not a valid ID", ir.Name, segment)
+		}
 	}
 	if query != nil {
 		existing := target.Query()

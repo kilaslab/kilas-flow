@@ -75,7 +75,7 @@ var toolForms = []toolForm{
 	{
 		toolType: GmailToolNodeType, baseType: GmailNodeType, baseVersion: workflow.V(1),
 		displayName: "Gmail Tool",
-		description: "Lets an AI Agent get, list and send Gmail messages through the Gmail node.",
+		description: "Lets an AI Agent read, send and reply to Gmail messages, and manage threads, drafts and labels, through the Gmail node.",
 	},
 	{
 		toolType: PostgresToolNodeType, baseType: PostgresNodeType, baseVersion: PostgresV2Version,

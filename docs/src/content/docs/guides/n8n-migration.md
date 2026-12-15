@@ -252,6 +252,40 @@ for records that need to persist.
 | `n8n-nodes-base.whatsApp` | `kilasflow.whatsApp` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
+| `n8n-nodes-base.gmail` | `kilasflow.gmail` (messages, threads, drafts, labels) |
+| `n8n-nodes-base.gmailTrigger` | `kilasflow.gmailTrigger` |
+| `n8n-nodes-base.googleDrive` | `kilasflow.googleDrive` (files, folders, shared drives) |
+| `n8n-nodes-base.googleDriveTrigger` | `kilasflow.googleDriveTrigger` |
+
+**Gmail carries every resource of n8n's version 2 but Send and Wait.** Messages
+get, list, send, reply, add and remove labels, mark read or unread and delete;
+threads get, list, reply, add and remove labels, trash, untrash and delete;
+drafts and labels create, get, list and delete. The options keep n8n's names:
+`attachmentsUi` attaches the item's binary properties, `ccList`, `bccList`,
+`senderName`, `replyTo` and `replyToSenderOnly` shape the mail, and
+`downloadAttachments` with `dataPropertyAttachmentsPrefixName` (default
+`attachment_`) stores each attachment of a read message as binary
+`attachment_0`, `attachment_1` and so on. A reply goes to the sender and, unless
+`replyToSenderOnly`, to the other recipients except your own address, in the
+original's thread. One Get Many returns at most 500 results, Return All
+included. KilasFlow appends no attribution line, so a send or reply exports with
+`appendAttribution: false`. An option the node does not read (a draft's
+`format`, for one) is reported as **dropped**.
+
+**Google Drive works in shared drives.** Every Drive call says it supports
+shared drives, and every listing includes their items. A search whose
+`filter.driveId` (or the node's `driveId`) names a shared drive searches that
+drive alone (`corpora=drive`); otherwise `corpora`, when set, is passed as
+written. A create, upload or copy into a shared drive whose folder is `root`
+lands in the drive's root. Delete File and Delete Folder (which names its
+folder in `folderNoRootId`) move it to the trash unless
+`options.deletePermanently` is on, as in n8n. n8n's Shared Drive resource runs
+create, get, list, update and deleteDrive. The Drive Trigger reads `triggerOn` and runs every n8n
+event: file and folder created or updated in a folder or anywhere in a drive
+(`driveToWatch` for a shared drive), a specific file updated, and
+`watchFolderUpdated`, the watched folder itself changing. `options.fileType`
+narrows the file events to one MIME type. A File Updated trigger no longer
+fires for folders, which have their own events.
 
 **The HTTP Request node's output is n8n's, not a KilasFlow envelope.** This is
 the one mapping where the *shape* a migrated workflow reads changed, so it is the
@@ -398,6 +432,10 @@ with an If node.
 | `@n8n/n8n-nodes-langchain.vectorStorePGVector` | `kilasflow.vectorStorePGVector` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` | `kilasflow.vectorStore` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.embeddingsOllama` | `kilasflow.embeddings` |
+| `@n8n/n8n-nodes-langchain.documentDefaultDataLoader` | `kilasflow.documentLoader` |
+| `@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter` | `kilasflow.textSplitter` |
+| `@n8n/n8n-nodes-langchain.textSplitterCharacterTextSplitter` | `kilasflow.characterTextSplitter` |
+| `@n8n/n8n-nodes-langchain.textSplitterTokenSplitter` | `kilasflow.tokenTextSplitter` (tokens estimated) |
 | `@n8n/n8n-nodes-langchain.embeddingsGoogleGemini` | `kilasflow.embeddings` (import only) |
 | `@n8n/n8n-nodes-langchain.toolVectorStore` | `kilasflow.vectorStoreTool` |
 | `@n8n/n8n-nodes-langchain.toolCode` | `kilasflow.codeTool` |
@@ -456,6 +494,20 @@ database, per tenant, so they survive a restart and every workflow of a tenant
 that names the same key shares them. A store in update mode imports as an
 unsupported placeholder, because nothing here replaces one document by id. On
 export the store goes back as a Simple Vector Store at version 1.1.
+
+The three text splitters hand the Default Data Loader their own strategy. The
+Character Text Splitter splits on its separator (empty splits between
+characters) and joins the pieces into chunks of at most Chunk Size characters,
+repeating whole trailing pieces up to Chunk Overlap; a single piece longer than
+a chunk stays whole, as in n8n. **The Token Splitter estimates tokens rather
+than counting them.** n8n counts with OpenAI's `cl100k_base` encoding, whose
+merge table KilasFlow does not ship. The estimate splits text the way such a
+tokenizer does before it merges, and counts a word with its leading space, up to
+three digits, a run of punctuation or a run of whitespace as one token, and a
+piece longer than 8 characters as one token per 4 characters. Chunks come out
+about the size n8n's do for English prose, but they break in different places,
+and text in a script written without spaces gets larger chunks. The import
+says so as a **lossy** diagnostic on every Token Splitter.
 
 Embeddings Ollama imports onto the Embeddings node, pointed at
 `http://localhost:11434/v1`, Ollama's OpenAI-compatible API on its default port.

@@ -91,6 +91,8 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		VectorStoreExecutorID:            NewVectorStoreExecutor(settings.vectorStore).WithEmbedder(NewEmbeddingsExecutor(httpPolicy, settings.vectorStore)),
 		DocumentLoaderExecutorID:         engine.ExecutorFunc(executeDocumentLoader),
 		TextSplitterExecutorID:           engine.ExecutorFunc(executeTextSplitter),
+		CharacterTextSplitterExecutorID:  engine.ExecutorFunc(executeCharacterTextSplitter),
+		TokenTextSplitterExecutorID:      engine.ExecutorFunc(executeTokenTextSplitter),
 		ExtractFromFileExecutorID:        engine.ExecutorFunc(executeExtractFromFile),
 		VectorStorePGVectorExecutorID:    NewVectorStorePGVectorExecutor(NewEmbeddingsExecutor(httpPolicy, settings.vectorStore), databaseGuard),
 		VectorStoreToolExecutorID:        engine.ExecutorFunc(executeVectorStoreTool),
