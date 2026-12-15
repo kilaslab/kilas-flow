@@ -28,8 +28,12 @@ const (
 	// other and each must land on the type it names.
 	GoogleSheetsOAuthType        = "googleSheetsOAuth2Api"
 	GoogleSheetsTriggerOAuthType = "googleSheetsTriggerOAuth2Api"
-	googleTokenURL               = "https://oauth2.googleapis.com/token"
-	googleAuthURL                = "https://accounts.google.com/o/oauth2/v2/auth"
+	// GoogleCalendarOAuthType and GoogleDocsOAuthType are n8n's own IDs too.
+	// The Google Calendar node and its trigger share one type, as in n8n.
+	GoogleCalendarOAuthType = "googleCalendarOAuth2Api"
+	GoogleDocsOAuthType     = "googleDocsOAuth2Api"
+	googleTokenURL          = "https://oauth2.googleapis.com/token"
+	googleAuthURL           = "https://accounts.google.com/o/oauth2/v2/auth"
 )
 
 // GoogleDefaultDomains is the host allowlist every Google credential gets when
@@ -88,10 +92,29 @@ func googleSheetsOAuthType(id, display, description, scope string) Type {
 	return credentialType
 }
 
+// googleCalendarOAuthType is a Google type whose Test button lists one entry of
+// the signed-in user's calendar list, a call the calendar scope answers. The
+// shared userinfo probe needs a profile scope this type does not ask for.
+func googleCalendarOAuthType(id, display, description, scope string) Type {
+	credentialType := googleOAuthType(id, display, description, scope)
+	credentialType.Test = &TestRequest{URL: "https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=1"}
+	return credentialType
+}
+
+// googleDocsOAuthType is a Google type whose Test button asks Drive who the
+// signed-in user is: the drive.file scope a Docs credential asks for, to place
+// a new document in a folder, answers Drive's "about" call.
+func googleDocsOAuthType(id, display, description, scope string) Type {
+	credentialType := googleOAuthType(id, display, description, scope)
+	credentialType.Test = &TestRequest{URL: "https://www.googleapis.com/drive/v3/about?fields=user"}
+	return credentialType
+}
+
 // IsGoogleOAuth reports whether a stored credential type talks to Google.
 func IsGoogleOAuth(typeID string) bool {
 	switch typeID {
-	case GoogleDriveOAuthType, GmailOAuthType, GoogleSheetsOAuthType, GoogleSheetsTriggerOAuthType:
+	case GoogleDriveOAuthType, GmailOAuthType, GoogleSheetsOAuthType, GoogleSheetsTriggerOAuthType,
+		GoogleCalendarOAuthType, GoogleDocsOAuthType:
 		return true
 	default:
 		return false
@@ -404,8 +427,11 @@ func googleIdentityURL(typeID string) string {
 	switch typeID {
 	case GmailOAuthType:
 		return "https://gmail.googleapis.com/gmail/v1/users/me/profile"
-	case GoogleDriveOAuthType, GoogleSheetsOAuthType, GoogleSheetsTriggerOAuthType:
+	case GoogleDriveOAuthType, GoogleSheetsOAuthType, GoogleSheetsTriggerOAuthType, GoogleDocsOAuthType:
 		return "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)"
+	case GoogleCalendarOAuthType:
+		// A user's primary calendar is named by their address.
+		return "https://www.googleapis.com/calendar/v3/calendars/primary?fields=id"
 	}
 	return ""
 }
@@ -448,8 +474,10 @@ func FetchGoogleAccount(ctx context.Context, client *http.Client, typeID, endpoi
 	if response.StatusCode >= 300 {
 		return "", fmt.Errorf("google identity request answered %d", response.StatusCode)
 	}
-	// Gmail answers {"emailAddress": …}; Drive answers {"user": {"emailAddress": …}}.
+	// Gmail answers {"emailAddress": …}; Drive answers {"user": {"emailAddress": …}};
+	// Calendar's primary calendar answers {"id": …}, the account's address.
 	var decoded struct {
+		ID           string `json:"id"`
 		EmailAddress string `json:"emailAddress"`
 		User         struct {
 			EmailAddress string `json:"emailAddress"`
@@ -461,6 +489,9 @@ func FetchGoogleAccount(ctx context.Context, client *http.Client, typeID, endpoi
 	address := strings.TrimSpace(decoded.EmailAddress)
 	if address == "" {
 		address = strings.TrimSpace(decoded.User.EmailAddress)
+	}
+	if address == "" && typeID == GoogleCalendarOAuthType {
+		address = strings.TrimSpace(decoded.ID)
 	}
 	if !plausibleAddress(address) {
 		return "", fmt.Errorf("google identity response names no account")

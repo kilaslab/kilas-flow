@@ -306,6 +306,15 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-base.formTrigger", kilasType: FormTriggerType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 2.2, toKilas: formTriggerToKilas, toN8N: formTriggerToN8N, importOnly: true,
 	},
+	// The pages after a form trigger: n8n's Form node, whose "Next Form Page"
+	// and "Form Ending" continue the same execution in the same browser.
+	// Exported at 1, the one version known to read these parameters as
+	// written; an imported node keeps no other version, for the reason
+	// publishedVersions gives.
+	{
+		n8nType: "n8n-nodes-base.form", kilasType: FormNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1}, toKilas: formToKilas, toN8N: formToN8N,
+	},
 	{
 		n8nType: "n8n-nodes-base.scheduleTrigger", kilasType: "kilasflow.schedule", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, toKilas: scheduleToKilas, toN8N: scheduleToN8N,
@@ -638,6 +647,24 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-langchain.memoryBufferWindow", kilasType: "kilasflow.memoryBuffer", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.3, toKilas: memoryToKilas, toN8N: memoryToN8N,
 	},
+	// The durable chat memories and the manager that edits them
+	// (FEAT-mj2nek). Each reads and writes the same LangChain history n8n's
+	// does, so a workflow moved either way keeps its conversations.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.memoryPostgresChat", kilasType: "kilasflow.memoryPostgresChat", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.3, publishedVersions: []float64{1, 1.1, 1.2, 1.3},
+		toKilas: memoryPostgresChatToKilas, toN8N: memoryPostgresChatToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.memoryRedisChat", kilasType: "kilasflow.memoryRedisChat", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.5, publishedVersions: []float64{1, 1.1, 1.2, 1.3, 1.4, 1.5},
+		toKilas: memoryRedisChatToKilas, toN8N: memoryRedisChatToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.memoryManager", kilasType: "kilasflow.memoryManager", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1},
+		toKilas: memoryManagerToKilas, toN8N: memoryManagerToN8N,
+	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.toolHttpRequest", kilasType: "kilasflow.httpTool", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.1, toKilas: httpToolToKilas, toN8N: httpToolToN8N,
@@ -662,6 +689,14 @@ var mappings = []mapping{
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.toolSerpApi", kilasType: "kilasflow.serpApiTool", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: toolSerpAPIToKilas, toN8N: toolSerpAPIToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.toolCode", kilasType: "kilasflow.codeTool", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, toKilas: toolCodeToKilas, toN8N: toolCodeToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.mcpTrigger", kilasType: "kilasflow.mcpTrigger", kilasVersion: workflow.V(1),
+		exportTypeVersion: 2, toKilas: mcpTriggerToKilas, toN8N: mcpTriggerToN8N,
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.mcpClientTool", kilasType: "kilasflow.mcpClientTool", kilasVersion: workflow.V(1),
@@ -703,6 +738,16 @@ var mappings = []mapping{
 		exportTypeVersion: 1, toKilas: packToKilas, toN8N: packToN8N,
 	},
 	{
+		n8nType: "@n8n/n8n-nodes-langchain.textSplitterCharacterTextSplitter", kilasType: CharacterTextSplitterNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: packToKilas, toN8N: packToN8N,
+	},
+	// n8n counts tokens with cl100k_base; this server estimates them, so the
+	// import says the chunk boundaries move.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.textSplitterTokenSplitter", kilasType: TokenTextSplitterNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: tokenSplitterToKilas, toN8N: packToN8N,
+	},
+	{
 		n8nType: "n8n-nodes-base.extractFromFile", kilasType: ExtractFromFileNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: extractFromFileToKilas, toN8N: packToN8N,
 	},
@@ -738,6 +783,27 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.googleSheetsTrigger", kilasType: GoogleSheetsTriggerNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: googleSheetsTriggerToKilas, toN8N: googleSheetsTriggerToN8N,
+	},
+	// Google Calendar, its trigger and Google Docs (FEAT-2m24nh), on the native
+	// nodes that read n8n's own parameter names; see googleworkspace.go. The
+	// calendar node's 1.x versions share one parameter shape (1.3 moved After
+	// and Before out of Options, and the node reads both places; 1.4 and the
+	// trigger's 1.1 stop URL-decoding the calendar ID, which the node never
+	// does).
+	{
+		n8nType: "n8n-nodes-base.googleCalendar", kilasType: "kilasflow.googleCalendar", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.3, publishedVersions: []float64{1, 1.1, 1.2, 1.3, 1.4},
+		toKilas: googleCalendarToKilas, toN8N: googleCalendarToN8N, refuseKilas: refuseUnsupportedGoogleCalendar,
+	},
+	{
+		n8nType: "n8n-nodes-base.googleCalendarTrigger", kilasType: "kilasflow.googleCalendarTrigger", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1, 1.1},
+		toKilas: packToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedGoogleCalendarTrigger,
+	},
+	{
+		n8nType: "n8n-nodes-base.googleDocs", kilasType: "kilasflow.googleDocs", kilasVersion: workflow.V(1),
+		exportTypeVersion: 2, publishedVersions: []float64{1, 2},
+		toKilas: googleDocsToKilas, toN8N: googleDocsToN8N, refuseKilas: refuseUnsupportedGoogleDocs,
 	},
 	// The email pair. Send Email's parameter keys are n8n's own on both sides
 	// of the version split — v1's top-level ccEmail, bccEmail and attachments
@@ -969,6 +1035,10 @@ const (
 // type here is; TestMirroredNodeTypesMatchTheNodePack keeps them in step.
 const FormTriggerType = "kilasflow.formTrigger"
 
+// FormNodeType is the Form node's canonical type, the pages after a form
+// trigger, mirrored from nodes.FormNodeType.
+const FormNodeType = "kilasflow.form"
+
 // ChatTriggerNodeType is the editor chat start, mirrored from
 // nodes.ChatTriggerNodeType. Hosted chat is not mapped; the node itself is.
 const ChatTriggerNodeType = "kilasflow.chatTrigger"
@@ -984,6 +1054,13 @@ const (
 	GoogleDriveTriggerNodeType  = "kilasflow.googleDriveTrigger"
 	GmailNodeType               = "kilasflow.gmail"
 	GmailTriggerNodeType        = "kilasflow.gmailTrigger"
+)
+
+// CharacterTextSplitterNodeType and TokenTextSplitterNodeType are n8n's
+// character and token splitters, mirrored from the node pack.
+const (
+	CharacterTextSplitterNodeType = "kilasflow.characterTextSplitter"
+	TokenTextSplitterNodeType     = "kilasflow.tokenTextSplitter"
 )
 
 // The email pair's canonical types, mirrored from nodes.EmailSendNodeType and
@@ -1640,6 +1717,7 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 	// its parser. Leaving the blocking diagnostic in place would claim a
 	// wired-up agent returns unparsed text.
 	unsupported = dropResolvedParserFlags(unsupported, connections)
+	unsupported = settleUnconnectedParserFlags(unsupported, source.Connections)
 	settings, settingIssues := importSettings(source.Settings)
 	unsupported = append(unsupported, settingIssues...)
 	tags, tagIssues := importTags(source.Tags)
@@ -2326,6 +2404,32 @@ func dropResolvedParserFlags(issues []Unsupported, connections []workflow.Connec
 		kept = append(kept, issue)
 	}
 	return kept
+}
+
+// settleUnconnectedParserFlags turns a hasOutputParser diagnostic into a note
+// when the n8n workflow connected no output parser to the flagged node at
+// all. n8n's output-parser input is optional: with the switch on and nothing
+// connected, the agent or chain answers with the model's text unparsed, which
+// is exactly what the imported node does. Only a parser that existed and did
+// not make it across changes the answer, and that one stays blocking.
+func settleUnconnectedParserFlags(issues []Unsupported, source Connections) []Unsupported {
+	fed := map[string]bool{}
+	for _, kinds := range source {
+		for _, targets := range kinds[string(workflow.ConnectionOutputParser)] {
+			for _, target := range targets {
+				fed[target.Node] = true
+			}
+		}
+	}
+	for index, issue := range issues {
+		if issue.Field != "hasOutputParser" || issue.Severity != SeverityBlocking || fed[issue.NodeName] {
+			continue
+		}
+		issues[index].Severity = SeverityDropped
+		issues[index].Reason = "the node's output-parser switch was on with no parser connected, which n8n runs as plain text; " +
+			"the switch was not carried and the node answers the same way here"
+	}
+	return issues
 }
 
 // nameByN8NType collects the n8n names of the source nodes of one type, so a

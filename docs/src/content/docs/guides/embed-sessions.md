@@ -33,7 +33,7 @@ sessions](#workspace-sessions).
 | Workflow | `workflow:publish` | Pin a named revision as the version production traffic runs. Carries `workflow:read`. |
 | Workflow | `workflow:activate` | Activate and deactivate. Carries `workflow:read`. |
 | Datastore | `datastore:read` | Read the datastore's definition and rows, including the CSV export. |
-| Datastore | `datastore:write` | Insert, upsert, increment, update and delete rows, and import CSV. Carries `datastore:read`. |
+| Datastore | `datastore:write` | Insert, upsert, increment, update and delete rows, import CSV, JSON or NDJSON, and read import jobs. Carries `datastore:read`. |
 
 Scopes combine by union. Nothing implies write, run, publish or activate, and no
 scope reaches across families. A session must carry at least one scope. What
@@ -71,8 +71,10 @@ against the API.
 - With `datastore:read` it can read the datastore's definition (`GET
   /datastores/{id}`), list and read rows, and export CSV.
 - With `datastore:write` it can also insert, upsert, increment, update and
-  delete rows, and import CSV. All of these are `POST`, `PUT` or `DELETE` under
-  `/datastores/{id}/rows`.
+  delete rows, and import CSV, JSON or NDJSON. All of these are `POST`, `PUT`
+  or `DELETE` under `/datastores/{id}/rows`. Reading an import job (`GET
+  /datastores/{id}/rows/import/{jobId}`) takes `datastore:write` too, because
+  the job reports the values the import refused.
 - It cannot list or create datastores, rename or drop one, clear it, or add,
   rename or drop a column. Those stay with the backend key.
 - It cannot reach any workflow, execution or credential route.
@@ -174,7 +176,9 @@ re-derived per request, because a document cannot be its own authority.
 1. The source revision is the workflow's **active** (published) revision. If it
    was never activated, it is the **latest draft**.
 2. The confinement is every credential, data table and sub-workflow that revision
-   references, plus the workflow itself.
+   references, plus the workflow itself. The workflow named in its
+   `settings.errorWorkflow` counts as a sub-workflow: the engine starts it when a
+   run fails.
 3. Whatever the host lists in the mint body's `allow` is added to it. See
    [host-declared `allow`](#the-alternative-allow).
 
@@ -323,6 +327,7 @@ The messages a node can add, as the server writes them (`%s` is the node's name,
 | A table operation that manages tables | `node %s performs the data table operation %q, and an embed session cannot manage data tables` |
 | A sub-workflow outside the grant | `node %s calls workflow %s, which this embed session was not granted` |
 | A sub-workflow chosen by an expression | `node %s chooses its sub-workflow with an expression, which this embed session cannot be confined to` |
+| An error workflow outside the grant | `settings.errorWorkflow names workflow %s, which this embed session was not granted` |
 
 An unscoped credential on a node that sends requests is refused too, with its own
 sentence; see [credentials in a confined caller's
@@ -338,6 +343,7 @@ The refusals you will meet from the scope check, as the server writes them:
 | `403` | `This embed session cannot publish a revision without the workflow:publish scope.` | A publish without its own scope. |
 | `403` | `This embed session cannot change activation.` | Activate or deactivate without `workflow:activate`. |
 | `403` | `This embed session is scoped to a different workflow.` | A path naming another workflow. |
+| `403` | `This embed session cannot read import jobs.` | An import job read without `datastore:write`. |
 | `403` | `This embed session must list executions of its own workflow.` | `GET /executions` without the session's `workflowId`. |
 | `403` | `This embed session cannot use this endpoint.` | Anything the table does not allow. |
 | `403` | `This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else.` | A workspace session outside its four operations. |

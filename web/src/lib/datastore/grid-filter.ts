@@ -36,17 +36,28 @@ export function columnKind(column: GridColumn): string {
 	return column.name === 'id' ? 'number' : 'date';
 }
 
+/**
+ * Whether like and ilike may filter a column of this type. PostgreSQL stores
+ * integer, decimal, dateOnly and reference columns as BIGINT, NUMERIC or DATE,
+ * which LIKE does not take, so the engine refuses a pattern on them by name
+ * (internal/datastore patternMatchable); options and json are text there and
+ * take one.
+ */
+export function patternMatchable(type: string): boolean {
+	return !['integer', 'decimal', 'dateOnly', 'reference'].includes(type);
+}
+
+/** The column kinds whose values have an order the range operators compare. */
+const ORDERED_KINDS = ['number', 'integer', 'decimal', 'reference', 'date', 'dateOnly'];
+
 /** The operators that make sense on a column of this kind. */
 export function conditionsFor(column: GridColumn): FilterConditionName[] {
-	switch (columnKind(column)) {
-		case 'boolean':
-			return ['eq', 'neq', 'isEmpty', 'isNotEmpty'];
-		case 'number':
-		case 'date':
-			return ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'isEmpty', 'isNotEmpty'];
-		default:
-			return ['eq', 'neq', 'ilike', 'like', 'isEmpty', 'isNotEmpty'];
-	}
+	const kind = columnKind(column);
+	if (kind === 'boolean') return ['eq', 'neq', 'isEmpty', 'isNotEmpty'];
+	if (ORDERED_KINDS.includes(kind)) return ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'isEmpty', 'isNotEmpty'];
+	// text, string, options and json: equality and patterns. Two json
+	// documents have no order, so the engine refuses a range on them.
+	return ['eq', 'neq', 'ilike', 'like', 'isEmpty', 'isNotEmpty'];
 }
 
 /** isEmpty and isNotEmpty compare nothing, so their row has no value input. */
@@ -89,6 +100,9 @@ export function containsPattern(raw: string): string {
 	return /[%_]/.test(raw) ? raw : `%${raw}%`;
 }
 
+/** The kinds whose typed value the API compares, so a row's text is coerced first. */
+const TYPED_KINDS = [...ORDERED_KINDS, 'boolean', 'options', 'json'];
+
 export type CompiledRows = { ok: true; conditions: ApiFilterCondition[] } | { ok: false; error: string };
 
 /**
@@ -114,8 +128,8 @@ export function compileRows(rows: readonly FilterRow[], columns: readonly GridCo
 			continue;
 		}
 		const kind = columnKind(column);
-		if (kind === 'number' || kind === 'boolean' || kind === 'date') {
-			const coerced = coerceValue(kind, column.name, row.value);
+		if (TYPED_KINDS.includes(kind)) {
+			const coerced = coerceValue(kind, column.name, row.value, column.options ?? []);
 			if (!coerced.ok) return { ok: false, error: coerced.error };
 			// The system id binds as an integer server-side; a fractional id
 			// matches nothing, and the number it was typed as says so.
@@ -130,14 +144,15 @@ export function compileRows(rows: readonly FilterRow[], columns: readonly GridCo
 /**
  * The search box as conditions: an `ilike` substring match on every text
  * column, joined by OR. A table with no text column searches every user
- * column instead, as the dashboard always has.
+ * column that takes a pattern instead (see patternMatchable), as the
+ * dashboard always has.
  */
 export function searchConditions(search: string, columns: readonly GridColumn[]): ApiFilterCondition[] {
 	const trimmed = search.trim();
 	if (!trimmed) return [];
 	const users = columns.filter((column) => !column.system);
 	const text = users.filter((column) => column.type === 'text' || column.type === 'string');
-	const targets = text.length > 0 ? text : users;
+	const targets = text.length > 0 ? text : users.filter((column) => patternMatchable(column.type));
 	return targets.map((column) => ({ columnName: column.name, condition: 'ilike', value: `%${trimmed}%` }));
 }
 

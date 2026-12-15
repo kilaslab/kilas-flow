@@ -519,6 +519,7 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 		"httpHeaderAuth":       {"name", "value"},
 		"httpBearerAuth":       {"token"},
 		"jwtAuth":              {"keyType", "secret", "publicKey", "privateKey", "algorithm"},
+		"hmacAuth":             {"secret", "signatureHeader", "algorithm", "timestampHeader", "tolerance"},
 		"httpQueryAuth":        {"name", "value"},
 		"httpCustomAuth":       {"json"},
 		"postgres":             {"host", "port", "database", "user", "password", "sslMode"},
@@ -552,6 +553,10 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	want["oAuth2Api"] = []string{
 		"grantType", "authUrl", "accessTokenUrl", "clientId", "clientSecret", "scope",
 		"authQueryParameters", "authentication", "access_token", "refresh_token", "expiry",
+	}
+	// The Google Calendar and Google Docs types (FEAT-2m24nh), under n8n's IDs.
+	for _, id := range []string{"googleCalendarOAuth2Api", "googleDocsOAuth2Api"} {
+		want[id] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"}
 	}
 	// The native model providers (FEAT-ppnetz), under n8n's IDs and fields.
 	want["anthropicApi"] = []string{"apiKey", "url"}

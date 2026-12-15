@@ -21,6 +21,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/embed"
@@ -32,6 +33,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/tenantsettings"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 )
 
 // Path prefixes for the single-origin layout. Keeping them in one place makes
@@ -47,6 +49,10 @@ const (
 	// clicking it may hold nothing but the link, and it is listed here because
 	// the Vite dev proxy mirrors this block.
 	ResumePrefix = "/resume"
+	// FormWaitingPrefix is where a waiting execution serves its hosted form
+	// page: a multi-page form's next page, or a form Wait's fields. Listed
+	// here because the Vite dev proxy mirrors this block.
+	FormWaitingPrefix = "/form-waiting"
 	// OAuthPrefix is the Google Connect popup callback. It is listed here
 	// because the Vite dev proxy mirrors this block.
 	OAuthPrefix = "/oauth"
@@ -62,6 +68,9 @@ type Deps struct {
 	Workflows    repository.WorkflowRepository
 	Executions   repository.ExecutionRepository
 	Credentials  repository.CredentialRepository
+	// Binaries holds the files executions stored, so an editor can show or
+	// download one. Nil leaves that endpoint answering 503.
+	Binaries binary.Store
 	// Events is the live execution feed. A nil broker disables streaming
 	// without affecting durable execution.
 	Events *events.Broker
@@ -73,6 +82,9 @@ type Deps struct {
 	// EndpointKeys are the keys the tenant's API endpoints accept. A nil
 	// store answers the endpoint-keys operations with 503.
 	EndpointKeys repository.EndpointKeyRepository
+	// EndpointRequests is the log of requests API endpoints answered. A nil
+	// store answers the endpoint stats and request operations with 503.
+	EndpointRequests repository.EndpointRequestRepository
 	// Overview reads the dashboard summary. A nil store answers the endpoint
 	// with 503.
 	Overview repository.OverviewRepository
@@ -102,7 +114,11 @@ type Deps struct {
 	// half-working. It is a separate field rather than part of
 	// ExecutionController so existing controller fakes keep compiling.
 	ResumeService handlers.ResumeService
-	Tenants       handlers.TenantResolver
+	// FormWaits serves the hosted form pages behind the /form-waiting prefix:
+	// the pages of a multi-page form after its trigger's own, and the form a
+	// Wait declares. Nil leaves the prefix answering "unavailable".
+	FormWaits webhook.FormWaits
+	Tenants   handlers.TenantResolver
 	// AuthStore is the identity boundary: tenants, accounts and API keys. Nil
 	// leaves the identity endpoints reporting that authentication is not
 	// configured, and — with Config.Auth.Enabled set — leaves every API key

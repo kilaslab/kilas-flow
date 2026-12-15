@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
-import { exerciseErrorWorkflow, exerciseFormTrigger } from '../fixtures/error-form-nodes';
+import { exerciseErrorWorkflow, exerciseFormTrigger, exerciseMultiPageForm } from '../fixtures/error-form-nodes';
 import { readExecutionEvents, waitForExecution } from '../helpers/seed';
 import {
 	comparisonCaseNames,
@@ -642,6 +642,7 @@ test('trigger nodes fire on a manual run', async ({ server, stub }) => {
 test('the error workflow pair and the hosted form run against the binary', async ({ server }) => {
 	await exerciseErrorWorkflow(server.baseURL, 'Compare');
 	await exerciseFormTrigger(server.baseURL, 'Compare');
+	await exerciseMultiPageForm(server.baseURL, 'Compare');
 });
 
 test('a loop iterates, notes stay inert, sub-workflows call out, datastores round-trip, and packs reach the stub', async ({
@@ -919,11 +920,15 @@ test('the editor-validated tier refuses with user-facing diagnostics', async ({ 
 
 	for (const sub of [
 		{ name: 'Memory', type: 'kilasflow.memoryBuffer', message: 'sessionId is required' },
+		{ name: 'Postgres Chat Memory', type: 'kilasflow.memoryPostgresChat', message: 'requires a postgres credential' },
+		{ name: 'Redis Chat Memory', type: 'kilasflow.memoryRedisChat', message: 'requires a redis credential' },
+		{ name: 'Chat Memory Manager', type: 'kilasflow.memoryManager', message: 'requires a connection on port "Memory"' },
 		{ name: 'HTTP Tool', type: 'kilasflow.httpTool', message: 'toolDescription is required' },
 		{ name: 'Calculator Tool', type: 'kilasflow.calculatorTool', message: 'toolDescription is required' },
 		{ name: 'Think Tool', type: 'kilasflow.thinkTool', message: 'toolDescription is required' },
 		{ name: 'Wikipedia Tool', type: 'kilasflow.wikipediaTool', message: 'toolDescription is required' },
 		{ name: 'SerpAPI Tool', type: 'kilasflow.serpApiTool', message: 'requires a serpApi credential' },
+		{ name: 'Code Tool', type: 'kilasflow.codeTool', message: 'toolDescription is required' },
 		{ name: 'Anthropic Chat Model', type: 'kilasflow.lmChatAnthropic', message: 'requires a anthropicApi credential' },
 		{ name: 'Azure OpenAI Chat Model', type: 'kilasflow.lmChatAzureOpenAi', message: 'model (the deployment name) is required' },
 		{ name: 'Workflow Tool', type: 'kilasflow.workflowTool', message: 'toolDescription is required' },
@@ -993,7 +998,10 @@ test('the editor-validated tier refuses with user-facing diagnostics', async ({ 
 		{ type: 'kilasflow.gmail', credential: 'gmailOAuth2' },
 		{ type: 'kilasflow.gmailTrigger', credential: 'gmailOAuth2' },
 		{ type: 'kilasflow.googleSheets', credential: 'googleSheetsOAuth2Api', parameters: { operation: 'read', ...sheetsLocators } },
-		{ type: 'kilasflow.googleSheetsTrigger', credential: 'googleSheetsTriggerOAuth2Api', parameters: sheetsLocators }
+		{ type: 'kilasflow.googleSheetsTrigger', credential: 'googleSheetsTriggerOAuth2Api', parameters: sheetsLocators },
+		{ type: 'kilasflow.googleCalendar', credential: 'googleCalendarOAuth2Api', parameters: { resource: 'event', operation: 'getAll' } },
+		{ type: 'kilasflow.googleCalendarTrigger', credential: 'googleCalendarOAuth2Api', parameters: { triggerOn: 'eventCreated' } },
+		{ type: 'kilasflow.googleDocs', credential: 'googleDocsOAuth2Api', parameters: { operation: 'get', documentURL: 'coverage-document' } }
 	] as Array<{ type: string; credential: string; parameters?: Record<string, unknown> }>) {
 		const isTrigger = remote.type.endsWith('Trigger');
 		const remoteId = await createWorkflow(

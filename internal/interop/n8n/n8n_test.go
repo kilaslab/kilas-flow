@@ -27,7 +27,7 @@ import (
 
 // registry is the real node catalogue, so an import is validated by exactly
 // the compiler a hand-built workflow goes through.
-func registry(t *testing.T) *node.Registry {
+func registry(t testing.TB) *node.Registry {
 	t.Helper()
 	catalogue := node.NewRegistry()
 	if err := nodes.RegisterAll(catalogue); err != nil {
@@ -741,15 +741,22 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"@n8n/n8n-nodes-langchain.lmChatXAiGrok ↔ kilasflow.chatModel",
 		"@n8n/n8n-nodes-langchain.lmOllama ↔ kilasflow.chatModel",
 		"@n8n/n8n-nodes-langchain.mcpClientTool ↔ kilasflow.mcpClientTool",
+		"@n8n/n8n-nodes-langchain.mcpTrigger ↔ kilasflow.mcpTrigger",
 		"@n8n/n8n-nodes-langchain.memoryBufferWindow ↔ kilasflow.memoryBuffer",
+		"@n8n/n8n-nodes-langchain.memoryManager ↔ kilasflow.memoryManager",
+		"@n8n/n8n-nodes-langchain.memoryPostgresChat ↔ kilasflow.memoryPostgresChat",
+		"@n8n/n8n-nodes-langchain.memoryRedisChat ↔ kilasflow.memoryRedisChat",
 		"@n8n/n8n-nodes-langchain.openAi ↔ kilasflow.openAi",
 		"@n8n/n8n-nodes-langchain.outputParserAutofixing ↔ kilasflow.outputParser",
 		"@n8n/n8n-nodes-langchain.outputParserItemList ↔ kilasflow.outputParser",
 		"@n8n/n8n-nodes-langchain.outputParserStructured ↔ kilasflow.outputParser",
 		"@n8n/n8n-nodes-langchain.sentimentAnalysis ↔ kilasflow.sentimentAnalysis",
 		"@n8n/n8n-nodes-langchain.textClassifier ↔ kilasflow.textClassifier",
+		"@n8n/n8n-nodes-langchain.textSplitterCharacterTextSplitter ↔ kilasflow.characterTextSplitter",
 		"@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter ↔ kilasflow.textSplitter",
+		"@n8n/n8n-nodes-langchain.textSplitterTokenSplitter ↔ kilasflow.tokenTextSplitter",
 		"@n8n/n8n-nodes-langchain.toolCalculator ↔ kilasflow.calculatorTool",
+		"@n8n/n8n-nodes-langchain.toolCode ↔ kilasflow.codeTool",
 		"@n8n/n8n-nodes-langchain.toolHttpRequest ↔ kilasflow.httpTool",
 		"@n8n/n8n-nodes-langchain.toolSerpApi ↔ kilasflow.serpApiTool",
 		"@n8n/n8n-nodes-langchain.toolThink ↔ kilasflow.thinkTool",
@@ -778,12 +785,16 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.executeWorkflowTrigger ↔ kilasflow.executeWorkflowTrigger",
 		"n8n-nodes-base.extractFromFile ↔ kilasflow.extractFromFile",
 		"n8n-nodes-base.filter ↔ kilasflow.filter",
+		"n8n-nodes-base.form ↔ kilasflow.form",
 		"n8n-nodes-base.formTrigger ↔ kilasflow.formTrigger",
 		"n8n-nodes-base.function ↔ kilasflow.foreignCode",
 		"n8n-nodes-base.functionItem ↔ kilasflow.foreignCode",
 		"n8n-nodes-base.gmail ↔ kilasflow.gmail",
 		"n8n-nodes-base.gmailTool ↔ kilasflow.gmailTool",
 		"n8n-nodes-base.gmailTrigger ↔ kilasflow.gmailTrigger",
+		"n8n-nodes-base.googleCalendar ↔ kilasflow.googleCalendar",
+		"n8n-nodes-base.googleCalendarTrigger ↔ kilasflow.googleCalendarTrigger",
+		"n8n-nodes-base.googleDocs ↔ kilasflow.googleDocs",
 		"n8n-nodes-base.googleDrive ↔ kilasflow.googleDrive",
 		"n8n-nodes-base.googleDriveTrigger ↔ kilasflow.googleDriveTrigger",
 		"n8n-nodes-base.googleSheets ↔ kilasflow.googleSheets",
@@ -909,11 +920,15 @@ func TestMirroredNodeTypesMatchTheNodePack(t *testing.T) {
 		"unsupported":          {n8n.UnsupportedNodeType, nodes.UnsupportedNodeType},
 		"sticky note":          {n8n.StickyNoteNodeType, nodes.StickyNoteNodeType},
 		"chat trigger":         {n8n.ChatTriggerNodeType, nodes.ChatTriggerNodeType},
+		"form page":            {n8n.FormNodeType, nodes.FormNodeType},
+		"form trigger":         {n8n.FormTriggerType, nodes.FormTriggerNodeType},
 		"embeddings":           {n8n.EmbeddingsNodeType, nodes.EmbeddingsNodeType},
 		"pgvector store":       {n8n.VectorStorePGVectorNodeType, nodes.VectorStorePGVectorNodeType},
 		"vector store":         {n8n.VectorStoreNodeType, nodes.VectorStoreNodeType},
 		"document loader":      {n8n.DocumentLoaderNodeType, nodes.DocumentLoaderNodeType},
 		"text splitter":        {n8n.TextSplitterNodeType, nodes.TextSplitterNodeType},
+		"character splitter":   {n8n.CharacterTextSplitterNodeType, nodes.CharacterTextSplitterNodeType},
+		"token splitter":       {n8n.TokenTextSplitterNodeType, nodes.TokenTextSplitterNodeType},
 		"extract from file":    {n8n.ExtractFromFileNodeType, nodes.ExtractFromFileNodeType},
 		"google drive":         {n8n.GoogleDriveNodeType, nodes.GoogleDriveNodeType},
 		"google drive trigger": {n8n.GoogleDriveTriggerNodeType, nodes.GoogleDriveTriggerNodeType},
@@ -926,6 +941,9 @@ func TestMirroredNodeTypesMatchTheNodePack(t *testing.T) {
 		"javascript code":      {n8n.JSCodeNodeType, nodes.JSCodeNodeType},
 		"foreign code":         {n8n.ForeignCodeNodeType, nodes.ForeignCodeNodeType},
 		"vector store tool":    {n8n.VectorStoreToolNodeType, nodes.VectorStoreToolNodeType},
+		"postgres chat memory": {n8n.MemoryPostgresChatNodeType, nodes.MemoryPostgresChatNodeType},
+		"redis chat memory":    {n8n.MemoryRedisChatNodeType, nodes.MemoryRedisChatNodeType},
+		"chat memory manager":  {n8n.MemoryManagerNodeType, nodes.MemoryManagerNodeType},
 	} {
 		if pair[0] != pair[1] {
 			t.Errorf("%s node type: adapter has %q, node pack has %q", name, pair[0], pair[1])
@@ -4001,7 +4019,8 @@ func TestImportCarriesTheChainNode(t *testing.T) {
 		}
 	}
 	for field, severity := range map[string]n8n.IssueSeverity{
-		"hasOutputParser": n8n.SeverityBlocking,
+		// No parser was connected, so n8n answered unparsed too.
+		"hasOutputParser": n8n.SeverityDropped,
 		"needsFallback":   n8n.SeverityBlocking,
 		"batching":        n8n.SeverityDropped,
 	} {
@@ -4040,8 +4059,9 @@ func TestImportCarriesMemoryModes(t *testing.T) {
 // langchainFullFixture is the whole cluster in one workflow: an agent and a
 // chain, each with its own chat model, a memory and two tools on the agent —
 // one HTTP, one workflow — and a structured parser wired to the agent. The
-// chain names a parser it does not wire, so one hasOutputParser flag resolves
-// through its edge and the other stays a diagnostic.
+// chain has the parser switch on with nothing wired, so one hasOutputParser
+// flag resolves through its edge and the other is a note: n8n runs that
+// chain unparsed too.
 const langchainFullFixture = `{
   "name": "Assistant and summarisers",
   "nodes": [
@@ -4149,13 +4169,14 @@ func TestImportMapsTheWholeLangChainCluster(t *testing.T) {
 			flags[issue.NodeName+"/"+issue.Field] = issue.Severity
 		}
 	}
-	// The agent's flag resolved through its parser edge; the chain's parser
-	// never arrived, so its flag stays blocking.
+	// The agent's flag resolved through its parser edge. The chain had the
+	// switch on and no parser connected, which n8n runs as plain text (its
+	// parser input is optional), so its flag is only a note.
 	if _, present := flags["AI Agent/hasOutputParser"]; present {
 		t.Errorf("AI Agent/hasOutputParser still reported: %#v", result.Unsupported)
 	}
 	for field, severity := range map[string]n8n.IssueSeverity{
-		"Summarise/hasOutputParser":          n8n.SeverityBlocking,
+		"Summarise/hasOutputParser":          n8n.SeverityDropped,
 		"Answer Parser/customizeRetryPrompt": n8n.SeverityDropped,
 		"Answer Parser/prompt":               n8n.SeverityDropped,
 	} {
@@ -5197,5 +5218,115 @@ func TestDatastoreIncrementExportsWithABlockingDiagnostic(t *testing.T) {
 	}
 	if !reported {
 		t.Fatalf("export diagnostics = %#v, want a blocking one on operation naming increment", exported.Lossy)
+	}
+}
+
+// TestDatastoreConditionGroupsExportFlatOrBlocking pins how the node's
+// condition groups leave for n8n, whose Data table node is flat: a filter
+// with an exact flat equivalent exports as that flat list with its join, and
+// one that mixes any and all keeps its top-level conditions behind a blocking
+// diagnostic, because n8n would match other rows.
+func TestDatastoreConditionGroupsExportFlatOrBlocking(t *testing.T) {
+	t.Parallel()
+	cond := func(column, value string) map[string]any {
+		return map[string]any{"keyName": column, "condition": "eq", "keyValue": value}
+	}
+	group := func(match string, rows ...any) map[string]any {
+		return map[string]any{"match": match, "filters": map[string]any{"conditions": rows}}
+	}
+	export := func(parameters map[string]any) (map[string]any, []n8n.Lossy) {
+		t.Helper()
+		parameters["resource"] = "row"
+		parameters["dataTableId"] = "datastore_1"
+		document := workflow.Document{
+			SchemaVersion: workflow.CurrentSchemaVersion,
+			ID:            "wf_groups", Name: "Groups",
+			Nodes: []workflow.Node{
+				{ID: "a", Name: "Manual", Type: "kilasflow.manual", TypeVersion: workflow.V(1)},
+				{ID: "b", Name: "Rows", Type: nodes.DatastoreNodeType, TypeVersion: workflow.V(1), Parameters: parameters},
+			},
+			Connections: []workflow.Connection{{
+				ID: "c1", Kind: workflow.ConnectionMain,
+				Source: workflow.Endpoint{NodeID: "a", Port: "main"},
+				Target: workflow.Endpoint{NodeID: "b", Port: "main"},
+			}},
+			Settings: map[string]any{},
+		}
+		exported, err := n8n.Export(document, registry(t))
+		if err != nil {
+			t.Fatalf("Export() error = %v", err)
+		}
+		for _, node := range exported.Document.Nodes {
+			if node.Name == "Rows" {
+				return node.Parameters, exported.Lossy
+			}
+		}
+		t.Fatal("the Rows node was not exported")
+		return nil, nil
+	}
+	columns := func(parameters map[string]any) string {
+		filters, _ := parameters["filters"].(map[string]any)
+		rows, _ := filters["conditions"].([]any)
+		var names []string
+		for _, row := range rows {
+			names = append(names, fmt.Sprint(row.(map[string]any)["keyName"]))
+		}
+		return strings.Join(names, ",")
+	}
+	groupIssue := func(lossy []n8n.Lossy) *n8n.Lossy {
+		for i := range lossy {
+			if lossy[i].Field == "filterGroups" {
+				return &lossy[i]
+			}
+		}
+		return nil
+	}
+
+	// a AND (b AND c) is a flat all: exported whole, nothing reported.
+	flat, lossy := export(map[string]any{
+		"operation": nodes.DatastoreOperationDelete, "match": "all",
+		"filters":      map[string]any{"conditions": []any{cond("status", "open")}},
+		"filterGroups": map[string]any{"groups": []any{group("all", cond("tier", "pro"), cond("plan", "x"))}},
+	})
+	if got := columns(flat); got != "status,tier,plan" || flat["match"] != "all" {
+		t.Errorf("flattenable filter exported as %s matching %v, want status,tier,plan matching all", got, flat["match"])
+	}
+	if issue := groupIssue(lossy); issue != nil {
+		t.Errorf("flattenable filter reported %+v, want nothing", *issue)
+	}
+
+	// A lone group lends its join: the top's "any" becomes the group's all.
+	lone, _ := export(map[string]any{
+		"operation": nodes.DatastoreOperationGet, "match": "any",
+		"filterGroups": map[string]any{"groups": []any{group("all", cond("tier", "pro"), cond("plan", "x"))}},
+	})
+	if got := columns(lone); got != "tier,plan" || lone["match"] != "all" {
+		t.Errorf("lone group exported as %s matching %v, want tier,plan matching all", got, lone["match"])
+	}
+
+	// a AND (b OR c) has no flat form: top-level conditions, and blocking.
+	mixed, lossy := export(map[string]any{
+		"operation": nodes.DatastoreOperationDelete, "match": "all",
+		"filters":      map[string]any{"conditions": []any{cond("status", "open")}},
+		"filterGroups": map[string]any{"groups": []any{group("any", cond("tier", "pro"), cond("plan", "x"))}},
+	})
+	if got := columns(mixed); got != "status" || mixed["match"] != "all" {
+		t.Errorf("mixed filter exported as %s matching %v, want status matching all", got, mixed["match"])
+	}
+	if issue := groupIssue(lossy); issue == nil || issue.Severity != n8n.SeverityBlocking || !strings.Contains(issue.Reason, "mix any and all") {
+		t.Errorf("mixed filter diagnostics = %+v, want a blocking one on filterGroups", lossy)
+	}
+
+	// An order is named rather than dropped without a word.
+	_, lossy = export(map[string]any{
+		"operation": nodes.DatastoreOperationGet,
+		"orderBy":   map[string]any{"values": []any{map[string]any{"keyName": "score", "direction": "desc"}}},
+	})
+	var ordered bool
+	for _, issue := range lossy {
+		ordered = ordered || issue.Field == "orderBy"
+	}
+	if !ordered {
+		t.Errorf("ordered read diagnostics = %+v, want one on orderBy", lossy)
 	}
 }

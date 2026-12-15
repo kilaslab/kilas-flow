@@ -44,3 +44,10 @@ func (service *Service) SetClockForTest(now func() time.Time) {
 func (service *Service) SetTimerForTest(afterFunc func(time.Duration, func()) *time.Timer) {
 	service.waitTimers.afterFunc = afterFunc
 }
+
+// DrainBegunForTest is closed once Drain has stopped the pool claiming. A test
+// that must act inside the drain window — release a run, queue another — waits
+// on it instead of guessing how long Drain takes to get going.
+func (service *Service) DrainBegunForTest() <-chan struct{} {
+	return service.lifecycle.drainBegun()
+}

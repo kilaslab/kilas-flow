@@ -39,6 +39,7 @@
 	"canvas_expression_unknown_root": "{name} is not an available root. Use {roots}.",
 	"canvas_expression_unknown_root_bare": "{name} is not an available root.",
 	"canvas_expression_unknown_function": "{name}() is not available in expressions. The server will reject this expression.",
+	"canvas_expression_unknown_node": "No node named \"{name}\" in this workflow, so this expression fails when it runs.",
 	"canvas_unavailable_node_description": "This stored node version is not available in the current registry. Its configuration will be preserved.",
 	"canvas_diff_added": "Added",
 	"canvas_diff_removed": "Removed",

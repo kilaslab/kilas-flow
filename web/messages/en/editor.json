@@ -2,9 +2,7 @@
 	"editor_aria_label": "Workflow editor",
 	"editor_add_step": "Add step",
 	"editor_undo": "Undo",
-	"editor_undo_title": "Undo (⌘Z)",
 	"editor_redo": "Redo",
-	"editor_redo_title": "Redo (⌘⇧Z)",
 	"editor_tidy_up": "Tidy up",
 	"editor_saving": "Saving…",
 	"editor_running": "Running…",
@@ -122,7 +120,7 @@
 	"editor_chat_placeholder": "Type a message",
 	"editor_chat_send": "Send",
 	"editor_chat_empty": "Send a message to run this workflow.",
-	"editor_chat_memory_notice": "This chat has memory, kept in the server process: a restart forgets the conversation.",
+	"editor_chat_memory_notice": "This chat remembers the conversation, within the limits set on its memory node.",
 	"editor_chat_reply_missing": "The last node ({node}) did not return output or text.",
 	"editor_chat_last_node": "the last node",
 	"editor_chat_send_failed": "Could not send: {error}",
@@ -251,5 +249,23 @@
 	"editor_pinned_error_size": "This is {size}. Pinned data of one node can be at most {limit}.",
 	"editor_pinned_skipped": "{count} selected nodes have no run output to pin. Run the workflow first, or pin one node at a time to enter its data.",
 	"editor_run_unsaved_hint": "Runs the canvas as it is, unsaved changes included, without saving.",
-	"editor_active_switch": "Workflow active"
+	"editor_active_switch": "Workflow active",
+	"editor_required_parameter": "“{label}” is required and empty",
+	"editor_required_parameters": "{count} required fields are empty: {labels}",
+	"editor_replaced": "Replaced with {type}. It kept the name {name}, so expressions that read it still find it. Undo brings the old node back.",
+	"editor_replaced_dropped": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Replaced with {type}. 1 connection had no matching port on it and was removed. Undo brings the old node back.",
+				"countPlural=other": "Replaced with {type}. {count} connections had no matching port on it and were removed. Undo brings the old node back."
+			}
+		}
+	]
 }

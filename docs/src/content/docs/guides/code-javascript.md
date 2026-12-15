@@ -315,6 +315,41 @@ The Sort node's **Code** comparator runs on the same runtime, in the same
 workers and under the same limits; how it differs from n8n's is in the
 [migration guide](/guides/n8n-migration/#the-sort-nodes-comparator).
 
+## The Code Tool
+
+**Code Tool** (`kilasflow.codeTool`) is JavaScript an AI Agent calls as a tool,
+as n8n's Code Tool is. Connect it to an agent's tool input, give it a name and a
+description the model reads, and write a body that reads `query` and returns
+the tool's answer:
+
+```js
+return query.toUpperCase();
+```
+
+The body runs on the same runtime as this node, through the same executor: the
+same refusals, the same limits, the same worker processes and the same outbound
+policy for `this.helpers.httpRequest`. It runs once per call, as the body of a
+"Run once for all items" run over one item whose `json.query` is the model's
+input, so `$input`, `$json` and `items` see that item. Its `console` output and
+its static data are its own node's, not the agent's.
+
+- **Input.** Without an input schema, `query` is the string the model sent.
+  With **Specify Input Schema** on, the model is asked for an object matching a
+  schema generated from an example or written by hand, `query` is that object,
+  and arguments that do not match the schema are refused before the code runs.
+  The schema must describe an object, because a tool's arguments are one.
+- **Answer.** A string is the answer as returned, and a number becomes the text
+  JavaScript gives it, as n8n's coercion does. Anything else, an object or
+  `undefined` included, is the error *wrong output type returned*. Return
+  `JSON.stringify(value)` to hand the model an object. An answer is cut at
+  64 KiB.
+- **Failures.** A throw, a refusal or a time limit goes back to the model as
+  the tool's error, and the agent's run goes on, as in n8n.
+- **Python** is refused the way a Python Code node is: the node validates with
+  one sentence saying so, and it never runs.
+- When JavaScript is switched off on the server, a Code Tool is refused with
+  the same message as a Code node.
+
 ## Limits and configuration
 
 Every bound a deployment can set is a key under `code.` (the environment

@@ -22,6 +22,11 @@ type ExecutionContext struct {
 	// ApprovalURL is the human page for the same token
 	// ($execution.approvalUrl). Empty alongside ResumeURL.
 	ApprovalURL string
+	// ResumeFormURL is the hosted form page for the same token
+	// ($execution.resumeFormUrl), the link n8n workflows send so a person
+	// can fill in the form a Wait node is waiting on. Empty alongside
+	// ResumeURL.
+	ResumeFormURL string
 }
 
 // Context supplies the approved expression roots. Anything absent here is

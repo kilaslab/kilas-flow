@@ -57,6 +57,7 @@ const OPERATION_COVERAGE = {
 	'publish-event': 'publishEvent',
 	'list-executions': 'listExecutions',
 	'get-execution': 'getExecution',
+	'get-execution-binary': 'getExecutionBinary',
 	'cancel-execution': 'cancelExecution',
 	'retry-execution': 'retryExecution',
 	'delete-execution': 'deleteExecution',
@@ -89,6 +90,9 @@ const OPERATION_COVERAGE = {
 	'get-overview': 'getOverview',
 	'get-usage': 'getUsage',
 	'list-endpoints': 'listEndpoints',
+	'get-endpoints-openapi': 'getEndpointsOpenAPI',
+	'get-endpoint-stats': 'getEndpointStats',
+	'list-endpoint-requests': 'listEndpointRequests',
 	'list-endpoint-keys': 'listEndpointKeys',
 	'create-endpoint-key': 'createEndpointKey',
 	'delete-endpoint-key': 'deleteEndpointKey',
@@ -107,6 +111,7 @@ const OPERATION_COVERAGE = {
 	// writes, transfer — is covered below (FEAT-nc6z9r), completing what the
 	// subset starts.
 	'get-datastore': 'getDatastore',
+	'get-datastore-endpoint-workflow': 'getDatastoreEndpointWorkflow',
 	'list-datastore-rows': 'listDatastoreRows',
 	'count-datastore-rows': 'countDatastoreRows',
 	'get-datastore-row': 'getDatastoreRow',
@@ -126,6 +131,7 @@ const OPERATION_COVERAGE = {
 	'increment-datastore-rows': 'incrementDatastoreRows',
 	'export-datastore-rows': 'exportDatastoreRows',
 	'import-datastore-rows': 'importDatastoreRows',
+	'get-datastore-import': 'getDatastoreImport',
 	'get-health': 'getHealth',
 	'get-ready': 'getReady',
 	// The operator surface: tenants, their accounts, and keys minted for

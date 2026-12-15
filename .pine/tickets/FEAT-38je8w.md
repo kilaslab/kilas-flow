@@ -28,6 +28,8 @@ Wrap lucide in an <Icon size='sm|md|lg'> that sets the size and absoluteStrokeWi
 
 # Notes
 
+- 2026-12-15: AC3 partly done. Every editor control with a key (Undo, Redo, Tidy up in the toolbar and on the canvas, Save, Add step, Execute, Keyboard shortcuts, Zoom in/out, Fit view) shows it in its tooltip, printed per platform from SHORTCUT_REFERENCE (`withShortcut`), and carries it in `aria-keyshortcuts` (`ariaKeyShortcuts`); icon-only controls keep their bare label as the accessible name. The canvas zoom and fit buttons are drawn by editor-controls.svelte with lucide icons. Still open in AC3: the toolbar has no filled button at all (the filled Execute sits on the canvas), and History, Settings and Executions have no key to show.
+
 2026-12-15 (UI parity thread, #151): the editor toolbar's Add step and Execute are outlined now, with their shortcuts in the tooltip (Tab, ⌘/Ctrl+Enter); the one accent-filled run button is the canvas Execute at the bottom centre, shown on every screen size. AC3 still needs the tooltip and aria-label check across every icon-only toolbar button.
 
 Source: the 2026-09-23 frontend visual audit. The owner chose direction A, "Kunyit", after rejecting "Nila" for resembling qonflo.ai. The full audit and draft tokens are attached to the parent epic.

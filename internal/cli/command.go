@@ -34,6 +34,12 @@ type Verb struct {
 	// Flags registers verb-specific flags on the FlagSet and returns whatever
 	// the verb's Run needs to read them.
 	Flags func(*flag.FlagSet) any
+	// Choices names the closed set of values a flag of Flags takes, by flag
+	// name. The flag package has no place for it, and the MCP adapter
+	// publishes it as the property's enum, so a client offers the values
+	// instead of an agent guessing a spelling. It describes the verb; it does
+	// not validate anything the verb does not already refuse.
+	Choices map[string]Choice
 	// Usage validates the invocation's own shape — positional arguments and
 	// flag combinations — without touching the network. It runs before the
 	// client is built and before requireAuthority's identity read, so a
@@ -59,6 +65,18 @@ type Arg struct {
 	// id, which `--list` replaces.
 	Optional bool
 }
+
+// Choice is the set of values one flag takes.
+type Choice struct {
+	// Values are the accepted values.
+	Values []string
+	// OpenPrefix, when set, is a prefix that introduces a value outside
+	// Values: `--target dir:<path>` takes any path after "dir:".
+	OpenPrefix string
+}
+
+// choice is a closed set.
+func choice(values ...string) Choice { return Choice{Values: values} }
 
 // arg names a positional argument the verb insists on.
 func arg(name string) Arg { return Arg{Name: name} }

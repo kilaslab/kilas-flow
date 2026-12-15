@@ -1,0 +1,58 @@
+package docspage_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/kilaslab/kilas-flow/internal/docspage"
+)
+
+func render(t *testing.T, h http.Handler) (*httptest.ResponseRecorder, string) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/docs", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	return rec, rec.Body.String()
+}
+
+func TestTheInstancesOwnReferenceIsNotSandboxed(t *testing.T) {
+	rec, body := render(t, docspage.Handler("API", "/openapi.json", "/openapi.yaml"))
+	if got := rec.Header().Get("Content-Security-Policy"); got != docspage.CSP {
+		t.Fatalf("CSP = %q, want the plain policy", got)
+	}
+	if strings.Contains(body, "Object.defineProperty(window") {
+		t.Fatal("the instance's own reference carries the storage stand-in it does not need")
+	}
+	if !strings.Contains(body, `href="/openapi.yaml"`) {
+		t.Fatal("the YAML document is not offered on the fallback page")
+	}
+}
+
+func TestATenantsReferenceIsSandboxedAndStillHasStorage(t *testing.T) {
+	rec, body := render(t, docspage.SandboxedHandler("API reference", "/endpoints/h/openapi.json"))
+	csp := rec.Header().Get("Content-Security-Policy")
+	if !strings.HasSuffix(csp, "; "+docspage.SandboxPolicy) {
+		t.Fatalf("CSP = %q, want it sandboxed", csp)
+	}
+	if strings.Contains(csp, "allow-same-origin") {
+		t.Fatalf("CSP = %q lets tenant text run as the instance", csp)
+	}
+	shim := strings.Index(body, "Object.defineProperty(window")
+	bundle := strings.Index(body, `src="`+docspage.BundlePath+`"`)
+	if shim < 0 {
+		t.Fatal("the sandboxed page has no storage stand-in, so Scalar throws on boot")
+	}
+	if bundle < 0 || shim > bundle {
+		t.Fatal("the storage stand-in must run before the bundle")
+	}
+	if !strings.Contains(body, `data-url="/endpoints/h/openapi.json"`) {
+		t.Fatal("the page does not point at the tenant's document")
+	}
+	if strings.Contains(body, ".yaml") {
+		t.Fatal("a tenant reference offers a YAML document that does not exist")
+	}
+}

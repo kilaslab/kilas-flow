@@ -290,3 +290,302 @@ test('15 run history embedded in a host page', async ({ page, server, stub }) =>
 	});
 	await shoot(page, '15-embedded-run-history');
 });
+
+// The node view after a run: what came in, the parameters and what went out,
+// with the item under the pointer marked on the other side.
+const LINEAGE_SHOWCASE = {
+	schemaVersion: 1,
+	name: 'Order lines',
+	nodes: [
+		{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+		{
+			id: 'orders',
+			name: 'Load orders',
+			type: 'kilasflow.jsCode',
+			typeVersion: 1,
+			position: { x: 240, y: 0 },
+			parameters: {
+				mode: 'runOnceForAllItems',
+				jsCode: "return [['Warung Sari', 3], ['Toko Makmur', 1], ['Kopi Senja', 5]].map(([customer, cups]) => ({ json: { customer, cups } }))"
+			}
+		},
+		{
+			id: 'price',
+			name: 'Price order',
+			type: 'kilasflow.jsCode',
+			typeVersion: 1,
+			position: { x: 480, y: 0 },
+			parameters: { mode: 'runOnceForAllItems', jsCode: 'return items.map((item) => ({ json: { customer: item.json.customer, total: item.json.cups * 18000 } }))' }
+		}
+	],
+	connections: [
+		{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'orders', port: 'main' } },
+		{ id: 'c2', kind: 'main', source: { nodeId: 'orders', port: 'main' }, target: { nodeId: 'price', port: 'main' } }
+	],
+	settings: {}
+};
+
+test('21 the node view with an item marked across the node', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, LINEAGE_SHOWCASE);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(graphNode(page, 'price')).toBeVisible();
+	await page.getByTestId('toolbar-run').click();
+	await expect(graphNode(page, 'price').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
+	await graphNode(page, 'price').dblclick();
+	const view = page.getByTestId('node-view');
+	await expect(view).toBeVisible();
+	await view.locator('[data-node-view-column="in"]').getByRole('radio', { name: 'Table' }).click();
+	const rows = (side: 'in' | 'out') => view.locator(`[data-node-view-column="${side}"]`).getByTestId('run-table').locator('tbody tr');
+	await expect(rows('out')).toHaveCount(3);
+	await rows('in').nth(1).hover();
+	await expect(rows('out').nth(1)).toHaveAttribute('data-paired', 'true');
+	await shoot(page, '21-node-view-paired-items');
+});
+
+test('22 a file from a run, viewed in the editor', async ({ page, server }) => {
+	const code = [
+		"const report = await this.helpers.prepareBinaryData(Buffer.from(JSON.stringify({ day: '2026-12-15', orders: 42, revenue: 756000, top: ['Kopi Senja', 'Warung Sari'] })), 'daily-report.json', 'application/json')",
+		"const receipt = await this.helpers.prepareBinaryData(Buffer.from('Thanks for your order!'), 'receipt.txt', 'text/plain')",
+		'return [{ json: { files: 2 }, binary: { report, receipt } }]'
+	].join('\n');
+	const workflow = await createWorkflow(server.baseURL, {
+		schemaVersion: 1,
+		name: 'Daily report',
+		nodes: [
+			{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+			{ id: 'files', name: 'Build report', type: 'kilasflow.jsCode', typeVersion: 1, position: { x: 240, y: 0 }, parameters: { mode: 'runOnceForAllItems', jsCode: code } }
+		],
+		connections: [{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'files', port: 'main' } }],
+		settings: {}
+	});
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(graphNode(page, 'files')).toBeVisible();
+	await page.getByTestId('toolbar-run').click();
+	await expect(graphNode(page, 'files').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
+	await graphNode(page, 'files').click();
+	const lastRun = page.getByRole('region', { name: 'Last run of Build report' });
+	await expect(lastRun).toBeVisible();
+	await lastRun.getByRole('button', { name: 'View daily-report.json' }).click();
+	await expect(page.getByTestId('binary-file-dialog').getByTestId('binary-file-text')).toContainText('revenue');
+	await shoot(page, '22-run-file-view');
+});
+
+test('23 a required field marked while editing', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, {
+		schemaVersion: 1,
+		name: 'Sync CRM',
+		nodes: [
+			{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+			{ id: 'http', name: 'Call CRM', type: 'kilasflow.httpRequest', typeVersion: 1, position: { x: 240, y: 0 }, parameters: { method: 'GET' } }
+		],
+		connections: [{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'http', port: 'main' } }],
+		settings: {}
+	});
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(graphNode(page, 'http').locator('[data-invalid="true"]')).toHaveCount(1);
+	await graphNode(page, 'http').click();
+	await expect(page.getByRole('region', { name: 'Call CRM properties' }).getByTestId('property-required-empty')).toBeVisible();
+	await shoot(page, '23-required-field');
+});
+
+test('24 condition operators that follow each row’s type', async ({ page, server }) => {
+	const operator = (type: string, operation: string) => ({ type, operation });
+	const workflow = await createWorkflow(server.baseURL, {
+		schemaVersion: 1,
+		name: 'Route big orders',
+		nodes: [
+			{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+			{
+				id: 'if',
+				name: 'Big order?',
+				type: 'kilasflow.if',
+				typeVersion: 1,
+				position: { x: 240, y: 0 },
+				parameters: {
+					conditions: {
+						combinator: 'and',
+						options: { caseSensitive: true },
+						conditions: [
+							{ leftValue: '={{ $json.customer }}', operator: operator('string', 'startsWith'), rightValue: 'Toko' },
+							{ leftValue: '={{ $json.total }}', operator: operator('number', 'gte'), rightValue: '100000' },
+							{ leftValue: '={{ $json.items }}', operator: operator('array', 'lengthGt'), rightValue: '2' },
+							{ leftValue: '={{ $json.orderedAt }}', operator: operator('dateTime', 'afterOrEquals'), rightValue: '2026-12-01' }
+						]
+					}
+				}
+			}
+		],
+		connections: [{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'if', port: 'main' } }],
+		settings: {}
+	});
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(graphNode(page, 'if')).toBeVisible();
+	await graphNode(page, 'if').click();
+	const panel = page.getByRole('region', { name: 'Big order? properties' });
+	await expect(panel.getByLabel('Conditions operator 3', { exact: true })).toHaveValue('lengthGt');
+	await shoot(page, '24-condition-operators');
+});
+
+test('25 a new webhook with a path of its own', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, { schemaVersion: 1, name: 'New lead webhook', nodes: [], connections: [], settings: {} });
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await page.getByRole('button', { name: 'Add first workflow step' }).click();
+	await expect(page.locator('#node-picker-search')).toBeFocused();
+	await page.keyboard.type('Webhook');
+	await expect(page.getByRole('dialog').getByRole('option').first()).toContainText('Webhook');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('dialog')).toBeHidden();
+	const hook = canvas(page).locator('.svelte-flow__node[aria-label^="Webhook"]');
+	await hook.click();
+	const panel = page.getByRole('region', { name: 'Webhook properties' });
+	await expect(panel.getByRole('textbox', { name: 'Path', exact: true })).toHaveValue(/^[0-9a-f-]{36}$/);
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(panel.getByTestId('webhook-url')).toContainText('http');
+	await shoot(page, '25-webhook-path');
+});
+
+// A field written as an expression, evaluated against the node's last run.
+function receiptWorkflow(): Record<string, unknown> {
+	const nodes = LINEAGE_SHOWCASE.nodes.slice(0, 2);
+	return {
+		schemaVersion: 1,
+		name: 'Order receipts',
+		nodes: [
+			...nodes,
+			{
+				id: 'receipt',
+				name: 'Write receipt',
+				type: 'kilasflow.markdown',
+				typeVersion: 1,
+				position: { x: 480, y: 0 },
+				parameters: {
+					mode: 'markdownToHtml',
+					markdown: { mode: 'expression', value: 'Order for {{ $json.customer }}: {{ $json.cups }} cups' },
+					destinationKey: 'html'
+				}
+			}
+		],
+		connections: [
+			LINEAGE_SHOWCASE.connections[0],
+			{ id: 'c2', kind: 'main', source: { nodeId: 'orders', port: 'main' }, target: { nodeId: 'receipt', port: 'main' } }
+		],
+		settings: {}
+	};
+}
+
+async function openRunReceipt(page: Page, baseURL: string) {
+	const workflow = await createWorkflow(baseURL, receiptWorkflow());
+	await page.goto(`${baseURL}/app/workflows/${workflow.id}`);
+	await expect(graphNode(page, 'receipt')).toBeVisible();
+	await page.getByTestId('toolbar-run').click();
+	await expect(graphNode(page, 'receipt').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
+	await graphNode(page, 'receipt').click();
+	const panel = page.getByRole('region', { name: 'Write receipt properties' });
+	await expect(panel).toBeVisible();
+	return panel;
+}
+
+test('26 an expression showing its result for an item of the last run', async ({ page, server }) => {
+	const panel = await openRunReceipt(page, server.baseURL);
+	const result = panel.getByTestId('expression-result');
+	await expect(result.locator('output')).toHaveText('Order for Warung Sari: 3 cups');
+	await result.getByRole('button', { name: 'Next item' }).click();
+	await expect(result).toContainText('Result 2/3:');
+	await expect(result.locator('output')).toHaveText('Order for Toko Makmur: 1 cups');
+	await shoot(page, '26-expression-result');
+});
+
+test('27 the fields a node received, offered while typing an expression', async ({ page, server }) => {
+	const panel = await openRunReceipt(page, server.baseURL);
+	await panel.getByRole('combobox', { name: 'Markdown', exact: true }).fill('Order for {{ $json.');
+	await expect(panel.getByRole('listbox', { name: /suggestions/i }).getByRole('option', { name: /\$json\.customer/ })).toBeVisible();
+	await shoot(page, '27-expression-suggestions');
+});
+
+test('28 the node picker over a canvas coloured by what each node does', async ({ page, server, stub }) => {
+	const workflow = await createWorkflow(server.baseURL, triageWorkflow(stub.url('/echo')));
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(graphNode(page, 'std')).toBeVisible();
+	await graphNode(page, 'std').click();
+	await page.keyboard.press('Tab');
+	const picker = page.getByRole('dialog');
+	await expect(picker.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('ArrowDown');
+	await picker.getByRole('listbox').evaluate((element) => element.scrollBy(0, 160));
+	await shoot(page, '28-node-picker');
+});
+
+// An n8n support flow the importer can only partly carry: two steps of a
+// type KilasFlow has no equivalent for, and a Python Code node.
+function partialN8nImport(): Record<string, unknown> {
+	const node = (id: string, name: string, type: string, x: number, y: number, parameters: Record<string, unknown> = {}) => ({
+		id,
+		name,
+		type,
+		typeVersion: 1,
+		position: [x, y],
+		parameters
+	});
+	return {
+		name: 'Escalate overdue tickets',
+		nodes: [
+			node('start', 'Every hour', 'n8n-nodes-base.manualTrigger', 0, 0),
+			node('look', 'Find overdue', 'n8n-nodes-base.helpdeskSearch', 260, 0, { query: 'status:open age>2d' }),
+			{ ...node('score', 'Score urgency', 'n8n-nodes-base.code', 520, 0, { language: 'python', pythonCode: 'return items' }), typeVersion: 2 },
+			node('page', 'Page on-call', 'n8n-nodes-base.helpdeskSearch', 780, 0, { query: 'assign:oncall' }),
+			node('done', 'Done', 'n8n-nodes-base.noOp', 1040, 0)
+		],
+		connections: {
+			'Every hour': { main: [[{ node: 'Find overdue', type: 'main', index: 0 }]] },
+			'Find overdue': { main: [[{ node: 'Score urgency', type: 'main', index: 0 }]] },
+			'Score urgency': { main: [[{ node: 'Page on-call', type: 'main', index: 0 }]] },
+			'Page on-call': { main: [[{ node: 'Done', type: 'main', index: 0 }]] }
+		}
+	};
+}
+
+async function importPartial(baseURL: string): Promise<string> {
+	const response = await fetch(`${baseURL}/api/v1/workflows/import`, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ format: 'n8n', workflow: partialN8nImport() })
+	});
+	expect(response.status).toBe(201);
+	return ((await response.json()) as { workflow: { id: string } }).workflow.id;
+}
+
+test('33 the import report, one entry per cause with the nodes it hit', async ({ page, server }) => {
+	const id = await importPartial(server.baseURL);
+	await page.goto(`${server.baseURL}/app/workflows/${id}`);
+	await expect(graphNode(page, 'look')).toBeVisible();
+	await page.getByRole('button', { name: /^Import report/ }).click();
+	const drawer = page.getByRole('dialog', { name: 'Import report' });
+	await expect(drawer.locator('[data-diagnostic-nodes]').filter({ hasText: '2 nodes:' })).toBeVisible();
+	await shoot(page, '33-import-report');
+});
+
+test('34 an unsupported step from an import, with Replace node', async ({ page, server }) => {
+	const id = await importPartial(server.baseURL);
+	await page.goto(`${server.baseURL}/app/workflows/${id}`);
+	await expect(graphNode(page, 'look')).toBeVisible();
+	await graphNode(page, 'look').click();
+	const summary = page.locator('[data-unsupported-summary]');
+	await expect(summary.getByTestId('replace-node')).toBeVisible();
+	await summary.locator('[data-unsupported-original] summary').click();
+	await expect(summary.locator('[data-unsupported-original] pre')).toContainText('status:open');
+	await shoot(page, '34-replace-unsupported');
+});
+
+test('35 a workflow’s Executions tab, its runs beside the one picked', async ({ page, server, stub }) => {
+	const { workflowId } = await seedRun(server.baseURL, stub.url('/echo'));
+	for (let i = 0; i < 2; i++) await waitForExecution(server.baseURL, await runWorkflow(server.baseURL, workflowId));
+	await page.goto(`${server.baseURL}/app/workflows/${workflowId}/executions`);
+	const cards = page.getByTestId('workflow-run');
+	await expect(cards).toHaveCount(3);
+	await cards.nth(1).click();
+	await expect(cards.nth(1)).toHaveAttribute('aria-current', 'true');
+	const picked = await cards.nth(1).getAttribute('data-run-id');
+	await expect(page.getByTestId('execution-detail')).toContainText(picked!);
+	await shoot(page, '35-workflow-executions');
+});

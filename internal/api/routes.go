@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"strings"
@@ -9,10 +10,12 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
+	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/web"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 )
 
 // registerRoutes mounts every route kilasflow serves.
@@ -51,7 +54,8 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 		WithTriggers(deps.TriggerCoordinator).WithSessionMemory(deps.SessionMemory).WithIdempotency(deps.Idempotency).
 		WithCredentials(deps.Credentials).WithCodeChecker(deps.CodeChecker).WithRateLimiter(deps.RateLimiter).Register(v1)
 	handlers.NewExecutions(deps.ExecutionController, deps.Executions, deps.Events, deps.Tenants, deps.NodeRegistry).
-		WithWorkflowVersions(deps.Workflows).WithCredentials(deps.Credentials).WithRateLimiter(deps.RateLimiter).Register(v1)
+		WithWorkflowVersions(deps.Workflows).WithCredentials(deps.Credentials).WithRateLimiter(deps.RateLimiter).
+		WithBinaries(deps.Binaries).Register(v1)
 	credentials := handlers.NewCredentials(deps.Credentials, deps.Tenants).
 		WithHTTPPolicy(credentialTestPolicy(deps)).
 		WithDatabaseGuard(deps.DatabaseGuard).
@@ -89,7 +93,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	if store, ok := deps.Workflows.(repository.EndpointRepository); ok {
 		endpointStore = store
 	}
-	handlers.NewEndpoints(endpointStore, deps.Tenants).Register(v1)
+	handlers.NewEndpoints(endpointStore, deps.Tenants).WithRequests(deps.EndpointRequests).Register(v1)
 	handlers.NewEndpointKeys(deps.EndpointKeys, deps.Tenants).Register(v1)
 	// The host → workflow path. Registered beside the interop surface because
 	// it answers the same question from the other side: how work that starts
@@ -124,6 +128,20 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	resumeHandler := handlers.NewResume(deps.ResumeService, deps.Tenants).Handler()
 	router.Handle(handlers.ResumePrefix, resumeHandler)
 	router.Handle(handlers.ResumePrefix+"/*", resumeHandler)
+
+	// The hosted form pages of waiting executions, keyed by the same opaque
+	// single-use token as the resume URL. Served beside /resume rather than
+	// under /webhook: a page belongs to one waiting execution, not to a
+	// binding, and the bindings index is unique per route.
+	formWaiting := webhook.NewFormWaiting(deps.FormWaits, webhook.Limits{
+		MaxBodyBytes:    deps.Config.Webhook.MaxBodyBytes,
+		ResponseTimeout: deps.Config.Webhook.ResponseTimeout,
+	}).WithLogger(deps.Logger).WithEmbedCheck(func(ctx context.Context) bool {
+		_, embedded := middleware.EmbedSessionFrom(ctx)
+		return embedded
+	})
+	router.Handle(FormWaitingPrefix, formWaiting)
+	router.Handle(FormWaitingPrefix+"/*", formWaiting)
 
 	router.Handle(handlers.OAuthCallbackPath, credentials.OAuthCallback())
 

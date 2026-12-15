@@ -10,7 +10,7 @@
 	import KeyRound from '@lucide/svelte/icons/key-round';
 
 	import { fieldErrors, message } from '#lib/api/http.js';
-	import { getDatastore } from '#lib/api/generated/datastores/datastores.js';
+	import { getDatastore, listDatastores } from '#lib/api/generated/datastores/datastores.js';
 	import {
 		addDatastoreColumn,
 		deleteDatastoreColumn,
@@ -40,7 +40,10 @@
 	import {
 		appendPage,
 		canLoadMore,
+		DRAIN_PAGE_LIMIT,
+		drainPages,
 		emptyPage,
+		headerCursor,
 		readPage,
 		type CursorPage
 	} from '#lib/dashboard/cursor-page.js';
@@ -54,10 +57,14 @@
 		cellText,
 		coerceValue,
 		columnNameProblem,
+		columnBadges,
+		columnFormFields,
+		columnSpec,
+		rowInputKind,
+		uniqueAllowed,
 		displayType,
 		gridColumns,
 		isSystemColumn,
-		wireType,
 		type GridColumn
 	} from '#lib/datastore/columns.js';
 	import {
@@ -69,6 +76,7 @@
 	} from '#lib/datastore/transfer.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
+	import CreateApiDialog from './create-api-dialog.svelte';
 	import GridFilterBar from './grid-filter-bar.svelte';
 	import { filterParam, gridFilter, liveConditions, searchConditions, type ApiFilterCondition, type FilterMatch } from './grid-filter';
 
@@ -88,6 +96,7 @@
 		datastoreId,
 		canWriteRows = true,
 		canManageColumns = true,
+		canCreateApi = true,
 		backHref,
 		onDetail,
 		onRowsChanged,
@@ -98,6 +107,8 @@
 		canWriteRows?: boolean;
 		/** Add, rename, delete and make unique a column. */
 		canManageColumns?: boolean;
+		/** "Create REST API": a workflow serving the table, opened in the editor. Dashboard only. */
+		canCreateApi?: boolean;
 		/** Where a table that does not exist offers to go back to; no way back is offered without it. */
 		backHref?: string;
 		/** The table's definition each time it is read, or null when it could not be. */
@@ -138,11 +149,20 @@
 	let columnDialogOpen = $state(false);
 	let columnName = $state('');
 	let columnType = $state<string>(COLUMN_TYPES[0]);
-	// A boolean column holds at most three distinct values, so the engine
-	// refuses to make one unique; the box is hidden for it.
+	// A boolean column holds at most three distinct values and a json column
+	// has no one spelling per document, so the engine refuses to make either
+	// unique; the box is hidden for them (uniqueAllowed).
 	let columnUnique = $state(false);
+	let columnRequired = $state(false);
+	let columnDefault = $state('');
+	let columnOptions = $state('');
+	let columnReferences = $state('');
+	// The tables a reference column may point into: this workspace's, read
+	// when the dialog opens, this one included (a row may point at a sibling).
+	let referenceTargets = $state<DatastoreResource[]>([]);
+	const columnFields = $derived(columnFormFields(columnType));
 	// The Add column dialog's fields by their path in the request body.
-	const columnErrors = new FormErrors(['name', 'type'] as const);
+	const columnErrors = new FormErrors(['name', 'type', 'default', 'options', 'references'] as const);
 	let columnForm = $state<HTMLFormElement | null>(null);
 	let savingColumn = $state(false);
 
@@ -353,7 +373,11 @@
 	function startCellEdit(rowID: string, column: GridColumn, current: unknown) {
 		if (!canWriteRows || column.system || isSystemColumn(column.name)) return;
 		editingCell = { rowID, column: column.name };
-		cellDraft = current === null || current === undefined ? '' : String(current);
+		// A json cell edits as its JSON (never "[object Object]"); every other
+		// cell edits as stored, so a datetime keeps its ISO instant rather than
+		// the localized, yearless text the grid shows, which would not parse back.
+		cellDraft =
+			current === null || current === undefined ? '' : column.type === 'json' ? cellText(current, column) : String(current);
 		cellError = null;
 	}
 
@@ -378,7 +402,7 @@
 		} else if (declaration) {
 			if (cellDraft.trim() === '') next = null;
 			else {
-				const coerced = coerceValue(declaration.type, declaration.name, cellDraft);
+				const coerced = coerceValue(declaration.type, declaration.name, cellDraft, declaration.options ?? []);
 				if (!coerced.ok) {
 					cellError = coerced.error;
 					return;
@@ -441,7 +465,7 @@
 				values[column.name] = boolDraft[column.name] ?? false;
 				continue;
 			}
-		const coerced = coerceValue(column.type, column.name, draft[column.name] ?? '');
+		const coerced = coerceValue(column.type, column.name, draft[column.name] ?? '', column.options ?? []);
 		// An empty string means "leave it Null" rather than "store a
 		// wrongly-typed zero": the grid shows Null for missing cells.
 		if ((draft[column.name] ?? '').trim() === '') continue;
@@ -476,18 +500,26 @@
 			void focusFirstInvalid(columnForm);
 			return;
 		}
+		const spec = columnSpec({
+			name: columnName,
+			type: columnType,
+			unique: columnUnique,
+			required: columnRequired,
+			defaultText: columnDefault,
+			optionsText: columnOptions,
+			references: columnReferences
+		});
+		if (!spec.ok) {
+			columnErrors.set(spec.field, spec.error);
+			void focusFirstInvalid(columnForm);
+			return;
+		}
 		savingColumn = true;
 		try {
-			const response = await addDatastoreColumn(id, {
-				name: columnName.trim(),
-				type: wireType(columnType),
-				...(columnUnique && columnType !== 'boolean' ? { unique: true } : {})
-			});
+			const response = await addDatastoreColumn(id, spec.value);
 			if (response.status !== 200) throw new Error(m.datastores_error_column_add_response());
 			columnDialogOpen = false;
-			columnName = '';
-			columnType = COLUMN_TYPES[0];
-			columnUnique = false;
+			resetColumnForm();
 			await refresh();
 		} catch (error) {
 			columnErrors.fail(error);
@@ -496,6 +528,29 @@
 		}
 		// After `savingColumn` is cleared: a disabled control cannot take focus.
 		if (columnErrors.blocked) void focusFirstInvalid(columnForm);
+	}
+
+	function resetColumnForm() {
+		columnName = '';
+		columnType = COLUMN_TYPES[0];
+		columnUnique = false;
+		columnRequired = false;
+		columnDefault = '';
+		columnOptions = '';
+		columnReferences = '';
+	}
+
+	/** Every table of the workspace, for the reference picker; a failure leaves the list empty and the server names the cause. */
+	async function loadReferenceTargets() {
+		try {
+			referenceTargets = await drainPages(async (cursor) => {
+				const response = await listDatastores({ limit: DRAIN_PAGE_LIMIT, cursor: cursor || undefined });
+				if (response.status !== 200) throw new Error(m.datastores_error_list_response());
+				return readPage({ items: response.data.items, nextCursor: headerCursor(response.headers) });
+			});
+		} catch {
+			referenceTargets = [];
+		}
 	}
 
 	function startRename(column: GridColumn) {
@@ -705,6 +760,9 @@
 			<Button variant="outline" onclick={() => openTransfer('export')}>
 				<Download aria-hidden="true" />{m.datastores_export()}
 			</Button>
+			{#if canCreateApi}
+				<CreateApiDialog datastoreId={id} tableName={detail.name} />
+			{/if}
 			{#if canWriteRows}
 				<Button onclick={openRowDialog}>
 					<Plus aria-hidden="true" />{m.datastores_add_row()}
@@ -714,11 +772,10 @@
 				<Button
 					variant="outline"
 					onclick={() => {
-						columnName = '';
-						columnType = COLUMN_TYPES[0];
-						columnUnique = false;
+						resetColumnForm();
 						columnErrors.reset();
 						columnDialogOpen = true;
+						void loadReferenceTargets();
 					}}
 				>
 					<Plus aria-hidden="true" />{m.datastores_add_column()}
@@ -830,12 +887,12 @@
 										{:else}
 											{#if !column.system}
 												<span class="font-normal text-muted-foreground">· {displayType(column.type)}</span>
-												{#if column.unique}
-													<span class="rounded border border-border px-1 text-[10px] font-normal text-muted-foreground" title={m.datastores_unique_title()}>{m.datastores_unique_badge()}</span>
-												{/if}
+												{#each columnBadges(column) as badge (badge)}
+													<span class="rounded border border-border px-1 text-[10px] font-normal text-muted-foreground" title={badge === 'required' ? m.datastores_required_title() : m.datastores_unique_title()}>{badge === 'required' ? m.datastores_required_badge() : m.datastores_unique_badge()}</span>
+												{/each}
 											{/if}
 											{#if !column.system && canManageColumns}
-												{#if column.type !== 'boolean'}
+												{#if uniqueAllowed(column.type)}
 													<Button
 														type="button"
 														variant="ghost"
@@ -961,12 +1018,13 @@
 		</Dialog.Header>
 		<form class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void saveRow(); }}>
 			{#each userColumns as column (column.name)}
+				{@const kind = rowInputKind(column.type)}
 				<div class="grid gap-2">
-					<label for={column.type === 'boolean' ? undefined : `row-field-${column.name}`} class="text-sm font-medium">
-						{column.name}
+					<label for={kind === 'boolean' ? undefined : `row-field-${column.name}`} class="text-sm font-medium">
+						{column.name}{column.required ? ' *' : ''}
 						<span class="ml-1 font-normal text-muted-foreground">· {displayType(column.type)}</span>
 					</label>
-					{#if column.type === 'boolean'}
+					{#if kind === 'boolean'}
 						<div class="flex items-center gap-2">
 							<SyncedCheckbox
 								label={column.name}
@@ -975,19 +1033,56 @@
 							/>
 							<span class="text-xs text-muted-foreground">{m.datastores_checked_means_true()}</span>
 						</div>
-					{:else if column.type === 'date' || column.type === 'datetime'}
+					{:else if kind === 'datetime'}
 						<Input
 							id={`row-field-${column.name}`}
 							type="datetime-local"
 							value={draft[column.name] ?? ''}
 							oninput={(event) => (draft = { ...draft, [column.name]: event.currentTarget.value })}
 						/>
-					{:else if column.type === 'number'}
+					{:else if kind === 'number'}
 						<Input
 							id={`row-field-${column.name}`}
 							type="number"
+							step={column.type === 'number' ? 'any' : '1'}
 							value={draft[column.name] ?? ''}
-							placeholder="0"
+							placeholder={column.type === 'reference' ? '1' : '0'}
+							oninput={(event) => (draft = { ...draft, [column.name]: event.currentTarget.value })}
+						/>
+					{:else if kind === 'dateOnly'}
+						<Input
+							id={`row-field-${column.name}`}
+							type="date"
+							value={draft[column.name] ?? ''}
+							oninput={(event) => (draft = { ...draft, [column.name]: event.currentTarget.value })}
+						/>
+					{:else if kind === 'options'}
+						<select
+							id={`row-field-${column.name}`}
+							value={draft[column.name] ?? ''}
+							onchange={(event) => (draft = { ...draft, [column.name]: event.currentTarget.value })}
+							class="h-7 rounded-md border border-input bg-background px-2 text-xs"
+						>
+							<option value="">{m.datastores_choose_option()}</option>
+							{#each column.options ?? [] as option (option)}
+								<option value={option}>{option}</option>
+							{/each}
+						</select>
+					{:else if kind === 'json'}
+						<textarea
+							id={`row-field-${column.name}`}
+							value={draft[column.name] ?? ''}
+							rows="3"
+							spellcheck={false}
+							class="rounded-md border border-input bg-background px-2 py-1 font-mono text-xs"
+							oninput={(event) => (draft = { ...draft, [column.name]: event.currentTarget.value })}
+						></textarea>
+					{:else if kind === 'decimal'}
+						<Input
+							id={`row-field-${column.name}`}
+							inputmode="decimal"
+							value={draft[column.name] ?? ''}
+							placeholder="0.00"
 							oninput={(event) => (draft = { ...draft, [column.name]: event.currentTarget.value })}
 						/>
 					{:else}
@@ -1048,7 +1143,65 @@
 				</select>
 				<FieldError id="column-type-error" text={columnErrors.of('type')} />
 			</div>
-			{#if columnType !== 'boolean'}
+			{#if columnFields.options}
+				<div class="grid gap-2">
+					<label for="column-options" class="text-sm font-medium">{m.datastores_options_label()}</label>
+					<textarea
+						id="column-options"
+						bind:value={columnOptions}
+						rows="4"
+						aria-invalid={columnErrors.of('options') ? 'true' : undefined}
+						aria-describedby={describedBy(columnErrors.of('options') && 'column-options-error', 'column-options-hint')}
+						oninput={() => columnErrors.clear('options')}
+						class="rounded-md border border-input bg-background px-2 py-1 text-sm aria-invalid:border-destructive"
+					></textarea>
+					<FieldError id="column-options-error" text={columnErrors.of('options')} />
+					<p id="column-options-hint" class="text-xs leading-5 text-muted-foreground">{m.datastores_options_hint()}</p>
+				</div>
+			{/if}
+			{#if columnFields.references}
+				<div class="grid gap-2">
+					<label for="column-references" class="text-sm font-medium">{m.datastores_references_label()}</label>
+					<select
+						id="column-references"
+						bind:value={columnReferences}
+						aria-invalid={columnErrors.of('references') ? 'true' : undefined}
+						aria-describedby={describedBy(columnErrors.of('references') && 'column-references-error', 'column-references-hint')}
+						onchange={() => columnErrors.clear('references')}
+						class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive"
+					>
+						<option value="">{m.datastores_references_choose()}</option>
+						{#each referenceTargets as target (target.id)}
+							<option value={target.id}>{target.name}</option>
+						{/each}
+					</select>
+					<FieldError id="column-references-error" text={columnErrors.of('references')} />
+					<p id="column-references-hint" class="text-xs leading-5 text-muted-foreground">{m.datastores_references_hint()}</p>
+				</div>
+			{:else}
+				<div class="grid gap-2">
+					<label for="column-default" class="text-sm font-medium">{m.datastores_default_label()}</label>
+					<Input
+						id="column-default"
+						bind:value={columnDefault}
+						autocomplete="off"
+						spellcheck={false}
+						aria-invalid={columnErrors.of('default') ? 'true' : undefined}
+						aria-describedby={describedBy(columnErrors.of('default') && 'column-default-error', 'column-default-hint')}
+						oninput={() => columnErrors.clear('default')}
+					/>
+					<FieldError id="column-default-error" text={columnErrors.of('default')} />
+					<p id="column-default-hint" class="text-xs leading-5 text-muted-foreground">{m.datastores_default_hint()}</p>
+				</div>
+			{/if}
+			<label class="flex cursor-pointer items-start gap-2 text-xs leading-5">
+				<input type="checkbox" bind:checked={columnRequired} class="mt-1" />
+				<span>
+					{m.datastores_required_label()}
+					<span class="block text-muted-foreground">{m.datastores_required_note()}</span>
+				</span>
+			</label>
+			{#if columnFields.unique}
 				<label class="flex cursor-pointer items-start gap-2 text-xs leading-5">
 					<input type="checkbox" bind:checked={columnUnique} class="mt-1" />
 					<span>

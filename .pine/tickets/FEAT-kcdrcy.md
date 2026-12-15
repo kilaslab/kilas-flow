@@ -116,7 +116,7 @@ none
 # Acceptance Criteria
 - [x] "+ Create new credential" in the NDV opens the credential form over the canvas with the type preselected, and selects the new credential on save
 - [ ] HTTP Request and HTTP Tool have `authentication` + `genericAuthType` options (n8n parity), and exactly one credential select is visible
-- [ ] Duplicate credential names are disambiguated in pickers (type or host suffix)
+- [x] Duplicate credential names are disambiguated in pickers (type or host suffix)
 - [ ] Credential selects stay inside the panel with ellipsis truncation, and names are capped at about 120 characters server-side
 
 # Implementation Plan
@@ -124,6 +124,8 @@ none
 See each finding's suggested fix above.
 
 # Notes
+
+- 2026-12-15: AC3 done in the node inspector's picker. Same-name credentials get the first suffix that tells the whole group apart: allowed hosts, connected account, created time, then an ordinal (`web/src/lib/workflow-editor/credential-labels.ts`). AC4 client half done: the credential block is a `minmax(0,1fr)` column and the selects are `w-full truncate` with the full name in `title`. Still open for AC4: the server-side name cap (an API change, so it needs a coordinated generated-client update).
 
 # Related Files
 

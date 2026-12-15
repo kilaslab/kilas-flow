@@ -134,13 +134,13 @@ NG-18 in `findings/node-gap.md` asks for a replacement-hint table in `placeholde
 
 
 # Acceptance Criteria
-- [ ] The report uses a responsive layout with the reason visible without horizontal scroll, and the post-import dialog doesn't autofocus-scroll
-- [ ] Identical issues are grouped ("5 Telegram nodes need a telegramApi credential [Attach]")
-- [ ] Node names in the report select and zoom to the node
+- [x] The report uses a responsive layout with the reason visible without horizontal scroll, and the post-import dialog doesn't autofocus-scroll
+- [x] Identical issues are grouped ("5 Telegram nodes need a telegramApi credential [Attach]")
+- [x] Node names in the report select and zoom to the node
 - [ ] Every translator and connection issue carries the source type and version (no "v0")
-- [ ] The Code placeholder panel shows the node's stored `replacement` text
+- [x] The Code placeholder panel shows the node's stored `replacement` text
 - [ ] The unsupported-node panel is a read-only summary: the original type and version, why it can't run, a replacement hint (a table shared with the importer), and a "Replace node" action. The capsule can't be edited
-- [ ] A wrapped template body (`{"workflow":{…}}`) is accepted by the UI import
+- [x] A wrapped template body (`{"workflow":{…}}`) is accepted by the UI import
 
 # Implementation Plan
 
@@ -149,6 +149,29 @@ See each finding's suggested fix above.
 # Notes
 
 Related tickets: FEAT-0556ck, FEAT-8qyfh1
+
+2026-12-15: The first three criteria are done. The diagnostics are a list grouped by
+(severity, type, field, reason) in `web/src/lib/workflow-editor/diagnostic-groups.ts`,
+and a node's name in the editor's import and paste reports selects the node and pans
+to it (the import dialog has no canvas, so names stay text there). The grouped entry
+has no [Attach] action yet: attaching a credential from the report is left for later.
+
+2026-12-15: A `notice` property now renders the value stored with the node when there is one (`property-field.svelte`), so the Python Code placeholder shows the importer's `replacement`.
+
+AC6 (partly): the unsupported-node panel is a read-only summary with the
+original type and version, why it can't run, the capsule as read-only text
+and a "Replace node" action that keeps the node's place, name and wires as
+one undoable edit. Still open: the replacement hint table shared with the
+importer (Go side), so the panel can name a likely KilasFlow node.
+
+AC7: the import dialog unwraps a template record (`{id,name,workflow}`) and the
+API response around it (`{workflow:{…}}`) when the value has no `nodes` of its
+own, and names the workflow after the template unless a name is typed
+(`web/src/lib/dashboard/template-envelope.ts`). The importer endpoint is unchanged.
+
+AC4 (frontend part): the report shows no version for an issue with no type, so
+"v0" is gone. Still open: the importer stamping the source type and version on
+translator and connection issues (`withDefaultSeverity`, Go side).
 
 # Related Files
 

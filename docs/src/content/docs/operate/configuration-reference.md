@@ -60,7 +60,13 @@ ReadHeaderTimeout bounds reading one request's headers.
 - Environment: `KILASFLOW_SERVER_SHUTDOWN_TIMEOUT`
 - Required: no
 
-ShutdownTimeout bounds graceful drain on SIGINT/SIGTERM.
+ShutdownTimeout bounds graceful drain on SIGINT/SIGTERM, counted from
+the signal. Workers stop claiming at once; runs already executing keep
+going until the window closes less a settle margin of min(2s, a quarter
+of it), and are then cancelled and written as cancelled with their
+lease released. 0 cancels in-flight runs at once without waiting for
+them to settle: one still unwritten when the process exits keeps its
+lease until it expires and is then reclaimed, as after a crash.
 
 ### server.public_url
 
@@ -1590,3 +1596,28 @@ server logs once which it got. Zero means unset.
 
 JavaScriptWorkerGID is the group every JavaScript worker process runs
 as, set together with javascript_worker_uid. Zero means unset.
+
+## ai
+
+AI holds the deployment decisions the AI nodes need.
+
+The section name is one word for the reason History's is: the first
+underscore of an environment variable separates the section from the key.
+
+### ai.memory_store
+
+- Type: `string`
+- Default: `'database'`
+- Environment: `KILASFLOW_AI_MEMORY_STORE`
+- Required: no
+
+MemoryStore is where a Simple Memory node keeps its conversations:
+"database" in this server's own database, where a conversation survives
+a restart and every worker process reads the same history, or "memory"
+in this process alone, where a restart forgets it and two processes keep
+two different histories of one session.
+
+Either way a conversation is bounded by the node's own Maximum messages
+and Maximum age, and in the database a background sweep deletes the
+turns whose age has passed even when the session never returns. A
+conversation is deleted with its workflow and with its tenant.

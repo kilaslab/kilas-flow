@@ -80,6 +80,9 @@ type Handler struct {
 	// across processes; callerLimits holds each tenant's in-process stores.
 	sharedKeyLimits ratelimit.Store
 	callerLimits    tenantLimitStores
+	// endpointRequests receives one row per request an API endpoint
+	// answered. Nil keeps no log.
+	endpointRequests EndpointRequestRecorder
 }
 
 // RateLimiter decides whether one more request from a tenant may proceed,
@@ -272,6 +275,20 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // behaves exactly as a webhook does once it is found. The router owns only
 // what differs: how the URL is matched.
 func (handler *Handler) ServeEndpoint(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, params map[string]any) {
+	if handler.endpointRequests != nil {
+		started := time.Now()
+		status := &statusWriter{ResponseWriter: w}
+		trace := &endpointTrace{}
+		*r = *r.WithContext(context.WithValue(r.Context(), endpointTraceContext{}, trace))
+		w = status
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				handler.recordEndpointRequest(r, binding, status, trace, started, true)
+				panic(recovered)
+			}
+			handler.recordEndpointRequest(r, binding, status, trace, started, false)
+		}()
+	}
 	w = &sandboxedWriter{ResponseWriter: w}
 	if handler.bindings == nil || handler.runner == nil {
 		handler.count("", metrics.WebhookRefused)
@@ -309,11 +326,21 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		problem(w, http.StatusRequestEntityTooLarge, err.Error())
 		return
 	}
+	if !handler.checkEndpointRequest(w, binding, &delivery) {
+		return
+	}
 
 	// The trigger's own type decides both the shape and whether the delivery is
 	// acceptable at all. A signature check belongs here rather than inside the
 	// workflow: a request that fails it should never become an execution.
 	kind := handler.triggers.Lookup(binding.NodeType)
+
+	// An MCP endpoint has passed every gate a delivery passes; what is left
+	// is a protocol of its own rather than a delivery.
+	if kind.MCP {
+		handler.serveMCP(w, r, binding, delivery)
+		return
+	}
 
 	// A trigger that owns a page answers GET with it and reads POST as the
 	// submission that page sent back. Neither is a workflow run of its own: the
@@ -399,9 +426,26 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	// A retried delivery must not run the workflow twice. WAHA retries fifteen
 	// times at two-second intervals, so a slow workflow that eventually
 	// succeeds could otherwise send fifteen WhatsApp replies.
-	deliveryID := deliveryIdentifier(r, binding)
+	// A verified timestamped signature identifies its request better than any
+	// header the sender sets, and is the one identifier a replay cannot
+	// change without the secret.
+	deliveryID, window := deliveryIdentifier(r, binding), handler.limits.DeliveryWindow
+	signed, replayGuarded := signedDeliveryFrom(r)
+	if replayGuarded {
+		deliveryID, window = signed.id, max(window, signed.window)
+	}
 	if deliveryID != "" {
-		owner, claimed, err := handler.bindings.ClaimDelivery(r.Context(), binding.TenantID, binding.Route, deliveryID, "", handler.limits.DeliveryWindow)
+		owner, claimed, err := handler.bindings.ClaimDelivery(r.Context(), binding.TenantID, binding.Route, deliveryID, "", window)
+		if err != nil && replayGuarded {
+			// A retry dedupe may fail open; the replay guard may not, or a
+			// database hiccup would let a captured request run twice. The
+			// sender is told to try again, which a genuine sender can.
+			handler.logger.Warn("a signed delivery could not be checked for replay",
+				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+			handler.count(binding.TenantID, metrics.WebhookRefused)
+			problem(w, http.StatusServiceUnavailable, "The request could not be checked for replay. Try again.")
+			return
+		}
 		if err == nil && !claimed {
 			// Consumed without a second run, which is what the sender wanted:
 			// counted as accepted rather than filtered, because a filter is a
@@ -413,6 +457,9 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	}
 
 	record, err := handler.runner.QueueWebhook(r.Context(), binding, payload)
+	if err == nil {
+		noteEndpointExecution(r, record.ID)
+	}
 	if err == nil && deliveryID != "" {
 		// The claim was taken before the execution existed, so that two
 		// concurrent retries could not both pass it. Now that there is an
@@ -426,11 +473,40 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		// compile, a version that was archived — is invisible to the operator.
 		handler.logger.Error("a webhook delivery could not be queued",
 			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+		if deliveryID != "" && r.Context().Err() == nil {
+			// Nothing ran, so the claim must not stand: the sender's retry of
+			// the same delivery would be answered as a duplicate of nothing.
+			// Kept when the caller went away mid-queue, because then the
+			// execution may have been stored after all, and a retry running a
+			// second time is worse than one answered as a duplicate.
+			if releaseErr := handler.bindings.ReleaseDelivery(context.WithoutCancel(r.Context()), binding.TenantID, binding.Route, deliveryID); releaseErr != nil {
+				handler.logger.Warn("a delivery claim could not be released after queueing failed",
+					"route", binding.Route, "error", releaseErr)
+			}
+		}
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
 		return
 	}
 	handler.count(binding.TenantID, metrics.WebhookAccepted)
+
+	// A form whose workflow goes on to further pages is answered with the
+	// next page rather than an acknowledgement: the person stays in one
+	// browser session from the first page to the ending, as on n8n. This
+	// takes precedence over the response mode, because a run that stops at a
+	// page never reaches a terminal state a held response could answer from.
+	if kind.Page != nil && continuesIntoFormPages(binding) {
+		if follower, ok := handler.runner.(FormFollower); ok {
+			title, message := "Form submitted", "Your response has been recorded."
+			if kind.Page.Message != nil {
+				title, message = kind.Page.Message(deliveryOf(r, binding, kind))
+			}
+			attribution := kind.Page.Form(deliveryOf(r, binding, kind)).Attribution
+			step := awaitFormStep(r.Context(), follower, repository.TenantScope{ID: binding.TenantID}, record.ID, handler.limits.ResponseTimeout)
+			answerFormStep(w, r, step, "", title, message, attribution)
+			return
+		}
+	}
 
 	if responseMode(binding) == modeImmediate {
 		handler.respondImmediate(w, r, binding, kind)
@@ -803,6 +879,10 @@ var credentialTypesForAuth = map[string]string{
 	"basicAuth":  "httpBasicAuth",
 	"headerAuth": "httpHeaderAuth",
 	"jwtAuth":    "jwtAuth",
+	// Offered by the MCP Server Trigger alone, as n8n's is: an MCP client
+	// sends a bearer token, and the Webhook node never offered this mode.
+	"bearerAuth": "httpBearerAuth",
+	AuthHMAC:     "hmacAuth",
 }
 
 // authenticate applies the binding's configured V1 auth mode.
@@ -813,7 +893,7 @@ func (handler *Handler) authenticate(r *http.Request, binding repository.Webhook
 		return 0, nil
 	case AuthAPIKey:
 		return handler.authenticateEndpointKey(r, binding)
-	case "basicAuth", "headerAuth", "jwtAuth":
+	case "basicAuth", "headerAuth", "jwtAuth", "bearerAuth", AuthHMAC:
 	default:
 		return http.StatusInternalServerError, errors.New("The webhook authentication mode is not supported.")
 	}
@@ -848,6 +928,20 @@ func (handler *Handler) authenticate(r *http.Request, binding repository.Webhook
 			return http.StatusUnauthorized, errors.New("Header authentication failed.")
 		}
 		withVerifiedHeader(r, name)
+	case "bearerAuth":
+		if record.Type != credentialType {
+			return http.StatusInternalServerError, errors.New("This webhook is bound to a credential of the wrong type.")
+		}
+		// A credential with no token would match a request with none, and
+		// "Bearer " alone; it is a misconfiguration, so it is closed.
+		token := fields["token"]
+		if strings.TrimSpace(token) == "" {
+			return http.StatusInternalServerError, errors.New("This webhook's bearer credential has no token.")
+		}
+		scheme, presented, found := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
+		if !found || !strings.EqualFold(scheme, "Bearer") || !equal(strings.TrimSpace(presented), token) {
+			return http.StatusUnauthorized, errors.New("Bearer authentication failed.")
+		}
 	case "jwtAuth":
 		if record.Type != credentialType {
 			return http.StatusInternalServerError, errors.New("This webhook is bound to a credential of the wrong type.")
@@ -857,6 +951,11 @@ func (handler *Handler) authenticate(r *http.Request, binding repository.Webhook
 			return status, err
 		}
 		withJWTClaims(r, claims)
+	case AuthHMAC:
+		if record.Type != credentialType {
+			return http.StatusInternalServerError, errors.New("This webhook is bound to a credential of the wrong type.")
+		}
+		return handler.verifyHMACSignature(r, fields, time.Now())
 	}
 	return 0, nil
 }
@@ -1405,6 +1504,7 @@ func problem(w http.ResponseWriter, status int, detail string) {
 func Extract(catalog Catalog, normalizePath func(string) string) repository.WebhookExtractor {
 	return func(document workflow.Document) []repository.WebhookTrigger {
 		triggers := make([]repository.WebhookTrigger, 0, 1)
+		formPages := hasFormPages(catalog, document)
 		for _, node := range document.Nodes {
 			if node.Disabled {
 				// A trigger its author switched off must not open an endpoint:
@@ -1455,9 +1555,15 @@ func Extract(catalog Catalog, normalizePath func(string) string) repository.Webh
 				methods = []string{http.MethodGet}
 			}
 
-			parameters := make(map[string]any, len(node.Parameters)+1)
+			parameters := make(map[string]any, len(node.Parameters)+2)
 			for key, value := range node.Parameters {
 				parameters[key] = value
+			}
+			if formPages {
+				// Carried under a reserved key, like the credentials below, so
+				// the boundary knows the submission leads on to further pages
+				// without re-reading the document on every request.
+				parameters[formPagesParameter] = true
 			}
 			if len(node.Credentials) > 0 {
 				// Carried under a reserved key so the HTTP boundary can
@@ -1481,6 +1587,36 @@ func Extract(catalog Catalog, normalizePath func(string) string) repository.Webh
 		}
 		return triggers
 	}
+}
+
+// formPagesParameter is the reserved binding key that marks a workflow whose
+// form goes on to further hosted pages.
+const formPagesParameter = "$formPages"
+
+// hasFormPages reports whether a document holds a node that serves a page of
+// a hosted multi-page form. Read from the definitions, so no node type name
+// appears here either.
+func hasFormPages(catalog Catalog, document workflow.Document) bool {
+	for _, node := range document.Nodes {
+		if node.Disabled {
+			continue
+		}
+		definition, found := catalog.Resolve(node.Type, node.TypeVersion)
+		if !found {
+			continue
+		}
+		if definition.FormPage || (definition.FormPageWhen != nil && definition.FormPageWhen(node.Parameters)) {
+			return true
+		}
+	}
+	return false
+}
+
+// continuesIntoFormPages reports whether a binding's workflow goes on to
+// further form pages after its trigger's own.
+func continuesIntoFormPages(binding repository.WebhookBinding) bool {
+	marked, _ := binding.Parameters[formPagesParameter].(bool)
+	return marked
 }
 
 // declaredMethods reads the HTTP methods a webhook node answers on.

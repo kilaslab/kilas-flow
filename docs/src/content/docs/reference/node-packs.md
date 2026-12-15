@@ -98,12 +98,16 @@ Property kinds are a closed set: `string`, `number`, `boolean`, `options`,
 `assignmentCollection`.
 
 `typeOptions` accepts `password`, `rows`, `minValue`, `maxValue`,
-`numberPrecision`, `multipleValues`, `multipleValueButtonText`, `editor` and
-`editorLanguage`; any other key is refused. `"editor": "code"` renders a
+`numberPrecision`, `multipleValues`, `multipleValueButtonText`, `editor`,
+`editorLanguage` and `operations`; any other key is refused. `"editor": "code"` renders a
 `string` parameter as a source editor with line numbers, indentation and
 highlighting, and needs `editorLanguage`: one of `javaScript`, `go`,
 `python` or `json`. A code parameter never switches to expression mode,
 because a `{{ }}` or a leading `=` in a program is part of the program.
+`operations` narrows a `conditions` parameter to the operations your node can
+run (for example `["equals", "gt", "like"]`), in the order the editor lists
+them; its rows then offer only those and no value type. Without it, each row
+lists the operations of the type it picks.
 
 ## Credential types
 
@@ -231,7 +235,9 @@ URL. Prefer `builtin:<name>` glyphs, which ship no bytes at all.
 ## Module packs
 
 A module pack is a wasip1 module the repository did not write, plus the
-manifest that says what it may do. It is the only pack kind that runs code, so
+manifest that says what it may do. The tutorial that builds one, from
+`sdk.MainCall` to installation and tests, is
+[Build a WASM module pack](/guides/wasm-module-pack/). It is the only pack kind that runs code, so
 every rule below is enforced twice: once by `nodepackgen validate` while the
 author is writing it, and once by the loader at boot. A manifest the tool
 accepts is one the server accepts.

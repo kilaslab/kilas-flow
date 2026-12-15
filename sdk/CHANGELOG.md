@@ -7,6 +7,42 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: `importDatastoreRows` takes an array of row objects, sent
+  as JSON, or as NDJSON with `format: 'ndjson'`; a string is still CSV
+  unless `format` says otherwise. With `async: true` it resolves a
+  `DatastoreImportJobResource`, and the new `getDatastoreImport(datastoreId,
+  jobId)` reads the job's state, counts and per-row report. Existing calls
+  with a CSV string, `{ upsertOn }` or a bare signal are unchanged.
+
+- **Fix**: the row writes (`updateDatastoreRows`, `deleteDatastoreRows`,
+  `upsertDatastoreRow`, `incrementDatastoreRows`) refused a filter whose
+  conditions sit only in `groups` as empty, although the server accepts it.
+  The client-side check now looks through groups, the way the server does; a
+  filter of empty groups is still refused without being sent.
+
+- **Additive**: data table column types and constraints.
+  `DatastoreColumnType` gains `integer`, `decimal`, `dateOnly`, `options`,
+  `json` and `reference`, and `DatastoreColumn` gains `required`, `default`,
+  `options` and `references`; the generated `DatastoreColumnInput` and
+  `DatastoreColumnResource` carry them, so `createDatastore`,
+  `addDatastoreColumn` and `getDatastore` send and read them. A decimal reads
+  back as a string, a `dateOnly` as `YYYY-MM-DD`, a `json` cell as the
+  document, a reference as a row id.
+
+- **Additive**: `getExecutionBinary(executionId, binaryId, { download })`
+  downloads a file a node produced or received during an execution and
+  resolves it as a `Blob`, bytes intact, typed with the media type the server
+  answered (`application/octet-stream` for any type not safe to show inline).
+- **Additive**: `getEndpointStats({ window? })` reads `GET /endpoints/stats`,
+  each API endpoint route's requests, `4xx`/`5xx` counts and p50/p95 time to
+  answer over `1h`, `24h` (default) or `7d`; `listEndpointRequests({ method?,
+  pattern?, outcome?, before?, limit? })` reads `GET /endpoints/requests`, the
+  newest requests they answered, paged by `next`.
+- **Additive**: `getDatastoreEndpointWorkflow(datastoreId, { resource?,
+  version?, authentication?, operations? })` reads `GET
+  /datastores/{id}/endpoint-workflow`, a workflow draft that serves the data
+  table as a REST resource (list, get, create, update, delete). It saves
+  nothing: pass `document` to `createWorkflow`, then `activateWorkflow`.
 - **Additive**: `mountDatastore({ container, baseUrl, session })` mounts one
   data table as a grid in an iframe at `/embed/datastores/{id}`, for a
   datastore session (`datastore:read` read-only, `datastore:write` editable).
@@ -29,6 +65,8 @@ until the server surface it targets is considered stable; see `README.md`.
   rateLimitPerMinute? })` and `deleteEndpointKey(id)` manage the keys an API
   Endpoint node with API key authentication accepts. The create answer
   (`CreatedEndpointKeyResource`) is the only place the token appears.
+- **Additive**: `getEndpointsOpenAPI()` reads `GET /endpoints/openapi.json`,
+  the workspace's API as an OpenAPI 3.1 document.
 - **Additive**: the generated `AICall` type gains `purpose` (`AICallPurpose`:
   `step`, `answer` or `repair`), why a model call in a node run's `aiLog` was
   made.

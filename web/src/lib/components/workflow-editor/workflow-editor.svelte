@@ -122,15 +122,17 @@
 	import { convertN8n, copySelection, pasteInto, readClipboard, type PastePayload } from '#lib/workflow-editor/clipboard.js';
 	import { diagnosticSummaryLabel } from '#lib/workflow-editor/import-diagnostics.js';
 	import { message as apiMessage } from '#lib/api/http.js';
+	import { evaluationRunNumber, previewFieldPaths, previewItemCount, runEvaluator, type ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import PasteReportSheet from './paste-report-sheet.svelte';
 	import RailGrip from './rail-grip.svelte';
 	import { emptyHistory, record as recordHistory, redo as redoHistory, undo as undoHistory, type History as DocumentHistory } from '#lib/workflow-editor/history.js';
-	import { SHORTCUT_REFERENCE, CANVAS_DELETE_KEYS, editorShortcut, formatKeys, isMacPlatform, isTypingTarget } from '#lib/workflow-editor/shortcuts.js';
+	import { SHORTCUT_REFERENCE, CANVAS_DELETE_KEYS, ariaKeyShortcuts, editorShortcut, formatKeys, isMacPlatform, isTypingTarget, withShortcut } from '#lib/workflow-editor/shortcuts.js';
 	import { hasLabelledOutputs } from '#lib/workflow-editor/ports.js';
 	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, type NodeMenuAction } from '#lib/workflow-editor/node-menu.js';
 	import { setNodeDisabled, setNodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
 	import { chatDockBottom, MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, showsMinimap, viewportRevealing } from '#lib/workflow-editor/canvas-chrome.js';
 	import { tidyDocument } from '#lib/workflow-editor/layout.js';
+	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
@@ -141,6 +143,7 @@
 	import { canConnect, connectionForPickedNode, connectionFromCanvas, describeConnections, removeNodesReconnecting, resolvedPorts, staleConnections } from '#lib/workflow-editor/ports.js';
 	import { createPortSettler } from '#lib/workflow-editor/port-settle.js';
 	import type { CanvasShortcut } from '#lib/workflow-editor/shortcuts.js';
+	import { requiredParameterIssues } from '#lib/workflow-editor/required-parameters.js';
 	import type { CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
 	import { runOverlayViews } from '#lib/workflow-editor/event-stream.svelte.js';
 	import { nodeRunsByNode, preferredNodeRun, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
@@ -380,6 +383,8 @@
 	let pendingSource = $state<{ nodeID: string; port: string } | null>(null);
 	/** The connection kind an attachment slot accepts, so the picker offers only what fits. */
 	let pendingKind = $state<string | null>(null);
+	/** The node a picked node is to take the place of: an import placeholder being replaced. */
+	let pendingReplace = $state<string | null>(null);
 	/** The connection a new step is being spliced into, or null. */
 	let pendingSplice = $state<string | null>(null);
 	/** Where a wire was dropped on empty canvas: the new step lands under the pointer. */
@@ -471,6 +476,12 @@
 	// name, and a failed read leaves the picker pointing at Credentials.
 	const offerCredentialCreate = $derived(canCreateCredentials && !locked && (credentialTypes.data?.length ?? 0) > 0);
 	const issues = $derived([...saveIssues, ...hostIssues, ...historyIssues]);
+	// Required fields left empty, found while editing rather than when a run is
+	// refused. They go on the canvas only, as the node badge; the list above the
+	// canvas stays the server's. They come first so a server issue for the same
+	// node, which says more, is the one its badge shows.
+	const requiredIssues = $derived(requiredParameterIssues(displayed, definitions));
+	const canvasIssues = $derived([...requiredIssues, ...issues]);
 
 	const dirty = $derived(!workflowDocumentEquals(document, draft));
 	// The host owns the unsaved-changes guards and cannot see the draft.
@@ -509,6 +520,8 @@
 	});
 	const selectedNode = $derived((displayed.nodes ?? []).find((node) => node.id === selectedNodeID) ?? null);
 	const selectedUpstreamNames = $derived(selectedNodeID ? upstreamNodeNames(displayed, selectedNodeID) : []);
+	const workflowNodeNames = $derived((displayed.nodes ?? []).map((node) => node.name));
+	const selectedPinned = $derived(selectedNode !== null && pinnedNames(displayed).has(selectedNode.name));
 	// The panel's webhook address is looked up from what the server holds, so it
 	// is given the selected node as `document` has it, not the draft being typed.
 	const selectedSavedNode = $derived(selectedNodeID ? ((document.nodes ?? []).find((node) => node.id === selectedNodeID) ?? null) : null);
@@ -657,7 +670,7 @@
 	$effect(() => {
 		const source = displayed;
 		const catalogue = definitions;
-		const validation = issues;
+		const validation = canvasIssues;
 		// Reconciled against what Svelte Flow holds, not rebuilt: a keystroke
 		// replaces one node in the draft, and handing Flow 300 fresh objects
 		// made it re-adopt and re-measure every tile (BUG-pzkpfr). The held
@@ -732,6 +745,7 @@
 		pendingSource = null;
 		pendingKind = null;
 		pendingSplice = null;
+		pendingReplace = null;
 		pendingPosition = null;
 		triggersOnly = onlyTriggers;
 		pickerOpen = true;
@@ -758,6 +772,7 @@
 		pendingSource = { nodeID, port };
 		pendingKind = kind;
 		pendingSplice = null;
+		pendingReplace = null;
 		pendingPosition = null;
 		triggersOnly = false;
 		pickerOpen = true;
@@ -769,11 +784,47 @@
 		const connection = (draft.connections ?? []).find((candidate) => candidate.id === edgeID);
 		if (!connection) return;
 		pendingSplice = edgeID;
+		pendingReplace = null;
 		pendingSource = { nodeID: connection.source.nodeId, port: connection.source.port };
 		pendingKind = null;
 		pendingPosition = null;
 		triggersOnly = false;
 		pickerOpen = true;
+	}
+
+	/** Opens the picker to choose what takes an import placeholder's place. */
+	function openPickerForReplace(nodeID: string) {
+		if (locked) return;
+		pendingSource = null;
+		pendingKind = null;
+		pendingSplice = null;
+		pendingPosition = null;
+		pendingReplace = nodeID;
+		triggersOnly = false;
+		pickerOpen = true;
+	}
+
+	/**
+	 * Puts the picked node where the placeholder stood, with its name and the
+	 * wires it has a port for, as one undoable edit, and says how many wires
+	 * it could not keep.
+	 */
+	function replaceWith(nodeID: string, definition: Definition) {
+		const result = replaceNode(draft, nodeID, definition, definitions);
+		if (!result) return;
+		const name = (result.document.nodes ?? []).find((node) => node.id === result.nodeID)?.name ?? '';
+		selectFromEditor([result.nodeID]);
+		selectedNodeIDs = [result.nodeID];
+		selectedNodeID = result.nodeID;
+		selectedEdgeIDs = [];
+		replaceDraft(result.document);
+		propertyPanelOpen = true;
+		canvasMessage =
+			result.dropped > 0
+				? m.editor_replaced_dropped({ type: definition.displayName, count: result.dropped })
+				: m.editor_replaced({ type: definition.displayName, name });
+		restoreFocus(inspectorRegion);
+		void revealNode(result.nodeID);
 	}
 
 	/**
@@ -797,6 +848,7 @@
 		pendingSource = source;
 		pendingKind = null;
 		pendingSplice = null;
+		pendingReplace = null;
 		pendingPosition = position;
 		triggersOnly = false;
 		pickerOpen = true;
@@ -804,6 +856,12 @@
 
 	function addNode(definition: Definition) {
 		if (locked) return;
+		if (pendingReplace) {
+			const target = pendingReplace;
+			pendingReplace = null;
+			replaceWith(target, definition);
+			return;
+		}
 		const existing = draft.nodes ?? [];
 		const from = pendingSource;
 		const source = from ? existing.find((candidate) => candidate.id === from.nodeID) : undefined;
@@ -862,6 +920,7 @@
 		pendingSource = null;
 		pendingKind = null;
 		pendingSplice = null;
+		pendingReplace = null;
 		pendingPosition = null;
 		// The canvas still holds the node the step was added from as selected,
 		// and reports it once more after this write. Announcing the new
@@ -1258,6 +1317,7 @@
 		pendingSource = null;
 		pendingKind = null;
 		pendingSplice = null;
+		pendingReplace = null;
 		pendingPosition = null;
 		addNode(sticky);
 		return true;
@@ -1756,12 +1816,6 @@
 	}
 
 	/**
-	 * Selects a node and opens its inspector, as a double click does — the
-	 * embed protocol's `focusNode` command. False when no such node is on the
-	 * canvas, so the host's promise can say so instead of silently panning
-	 * nowhere.
-	 */
-	/**
 	 * "Debug in editor" (FEAT-ry8scj): loads a finished execution's node
 	 * outputs onto the canvas as pinned data and shows that run on it. The pins
 	 * are a draft edit like any other: nothing is saved until the user saves,
@@ -1784,9 +1838,19 @@
 		return true;
 	}
 
+	/** Whether the canvas shows a node with this id, for reports that link to nodes. */
+	export function hasNode(nodeID: string): boolean {
+		return (displayed.nodes ?? []).some((node) => node.id === nodeID);
+	}
+
+	/**
+	 * Selects a node and opens its inspector, as a double click does — the
+	 * embed protocol's `focusNode` command. False when no such node is on the
+	 * canvas, so the host's promise can say so instead of silently panning
+	 * nowhere.
+	 */
 	export function focusNode(nodeID: string): boolean {
-		const present = (displayed.nodes ?? []).some((node) => node.id === nodeID);
-		if (!present) return false;
+		if (!hasNode(nodeID)) return false;
 		openNode(nodeID, { view: false });
 		return true;
 	}
@@ -1973,6 +2037,27 @@
 		Math.min(lastRunPick ?? Math.max(0, selectedLastRuns.indexOf(preferredNodeRun(selectedLastRuns) ?? selectedLastRuns.at(-1)!)), selectedLastRuns.length - 1)
 	);
 	const selectedLastRun = $derived(selectedLastRuns[lastRunIndex] ?? null);
+	// What the selected node's expressions complete and preview against: the
+	// items its last run received (or, before it ran, what its parents put
+	// out), and the server's evaluation of a template for one of them.
+	const selectedFieldPaths = $derived.by(() => {
+		if (!selectedNodeID) return [];
+		const parents = (displayed.connections ?? [])
+			.filter((connection) => connection.kind === 'main' && connection.target.nodeId === selectedNodeID)
+			.map((connection) => preferredNodeRun(lastRunGroups.get(connection.source.nodeId) ?? [])?.output);
+		return previewFieldPaths(selectedLastRun?.input, parents);
+	});
+	const selectedExpressionPreview = $derived.by((): ExpressionPreviewSource | undefined => {
+		if (!selectedNodeID) return undefined;
+		if (!lastRun || !selectedLastRun || selectedLastRun.status === 'skipped') return 'not-run';
+		const items = previewItemCount(selectedLastRun.input);
+		// A trigger receives nothing: there is no item for $json to be.
+		if (items === 0) return undefined;
+		// The server counts runs its own way (no pruned rows, retries merged).
+		const run = evaluationRunNumber(lastRunGroups.get(selectedNodeID) ?? [], selectedLastRun);
+		if (run === undefined) return 'not-run';
+		return { items, evaluate: runEvaluator(lastRun.id, selectedNodeID, run) };
+	});
 	let lastRunOpen = $state(true);
 	const showAiLogs = $derived(!previewing && (aiLog.calls.size > 0 || hasAiNodes(displayed.connections)));
 	// A chat model or tool attached to an agent shows the agent's calls
@@ -2105,10 +2190,10 @@
 						</section>
 						<details>
 							<summary class="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline">{m.executions_ai_node_config()}</summary>
-							<div class="mt-3 space-y-3"><NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} /></div>
+							<div class="mt-3 space-y-3"><NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} executionId={lastRun?.id ?? null} /></div>
 						</details>
 					{:else}
-						<NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} />
+						<NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} executionId={lastRun?.id ?? null} />
 					{/if}
 				</div>
 			{/if}
@@ -2129,27 +2214,27 @@
 			<span aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-border"></span>
 		{/if}
 		{#if !locked}
-			<button type="button" data-testid="toolbar-add-step" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={`${m.editor_add_step()} (Tab)`} onclick={openPickerForSelection}>
+			<button type="button" data-testid="toolbar-add-step" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={withShortcut(m.editor_add_step(), 'add-step', macKeys)} aria-keyshortcuts={ariaKeyShortcuts('add-step', macKeys)} onclick={openPickerForSelection}>
 				<Plus aria-hidden="true" class="size-3.5" />{m.editor_add_step()}
 			</button>
 		{/if}
 		{#if !locked}
 			<!-- Undo/redo sit beside Tidy because they are what makes Tidy safe to
 			     press on an imported template. -->
-			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40" disabled={!canUndo} title={m.editor_undo_title()} aria-label={m.editor_undo()} data-testid="undo-toolbar" onclick={undo}>
+			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40" disabled={!canUndo} title={withShortcut(m.editor_undo(), 'undo', macKeys)} aria-label={m.editor_undo()} aria-keyshortcuts={ariaKeyShortcuts('undo', macKeys)} data-testid="undo-toolbar" onclick={undo}>
 				<Undo2 aria-hidden="true" class="size-3.5" />
 			</button>
-			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40" disabled={!canRedo} title={m.editor_redo_title()} aria-label={m.editor_redo()} data-testid="redo-toolbar" onclick={redo}>
+			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40" disabled={!canRedo} title={withShortcut(m.editor_redo(), 'redo', macKeys)} aria-label={m.editor_redo()} aria-keyshortcuts={ariaKeyShortcuts('redo', macKeys)} data-testid="redo-toolbar" onclick={redo}>
 				<Redo2 aria-hidden="true" class="size-3.5" />
 			</button>
 		{/if}
 		{#if !locked}
-			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={m.editor_tidy_up()} aria-label={m.editor_tidy_up()} data-testid="tidy-up-toolbar" onclick={tidyUp}>
+			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={withShortcut(m.editor_tidy_up(), 'tidy', macKeys)} aria-label={m.editor_tidy_up()} aria-keyshortcuts={ariaKeyShortcuts('tidy', macKeys)} data-testid="tidy-up-toolbar" onclick={tidyUp}>
 				<WandSparkles aria-hidden="true" class="size-3.5" />
 			</button>
 		{/if}
 		{#if !locked && !hideSave}
-			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40" disabled={!dirty || saving} title={saving ? m.editor_saving() : m.common_save()} aria-label={saving ? m.editor_saving() : m.common_save()} onclick={() => void save()}>
+			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40" disabled={!dirty || saving} title={saving ? m.editor_saving() : withShortcut(m.common_save(), 'save', macKeys)} aria-label={saving ? m.editor_saving() : m.common_save()} aria-keyshortcuts={ariaKeyShortcuts('save', macKeys)} onclick={() => void save()}>
 				<Save aria-hidden="true" class="size-3.5" />
 			</button>
 		{/if}
@@ -2163,7 +2248,7 @@
 			     The filled Execute is the one at the bottom of the canvas; this
 			     one stays for the keyboard and for hosts that hide the canvas
 			     button's space, so the toolbar has no filled button. -->
-			<button type="button" data-testid="toolbar-run" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40" title={`${m.editor_execute()} (${macKeys ? '⌘' : 'Ctrl'}+Enter)`} disabled={running || previewing} aria-describedby={dirty ? 'run-unsaved-hint' : undefined} onclick={execute}>
+			<button type="button" data-testid="toolbar-run" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40" title={withShortcut(m.editor_execute(), 'execute', macKeys)} aria-keyshortcuts={ariaKeyShortcuts('execute', macKeys)} disabled={running || previewing} aria-describedby={dirty ? 'run-unsaved-hint' : undefined} onclick={execute}>
 				<Play aria-hidden="true" class="size-3.5" />{running ? m.editor_running() : m.editor_execute()}
 			</button>
 		{/if}
@@ -2187,7 +2272,7 @@
 				<History aria-hidden="true" class="size-3.5" />
 			</button>
 		{/if}
-		<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={m.editor_keyboard_shortcuts()} aria-label={m.editor_keyboard_shortcuts()} aria-haspopup="dialog" aria-expanded={shortcutsOpen} onclick={() => (shortcutsOpen = true)}>
+		<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={withShortcut(m.editor_keyboard_shortcuts(), 'help', macKeys)} aria-label={m.editor_keyboard_shortcuts()} aria-keyshortcuts={ariaKeyShortcuts('help', macKeys)} aria-haspopup="dialog" aria-expanded={shortcutsOpen} onclick={() => (shortcutsOpen = true)}>
 			<Keyboard aria-hidden="true" class="size-3.5" />
 		</button>
 
@@ -2480,7 +2565,7 @@
 				<RailGrip />
 				<div class="flex h-full min-h-0 flex-col">
 					<div class="min-h-0 flex-1">
-						<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+						<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} />
 					</div>
 					{@render lastRunSection(false)}
 					{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
@@ -2525,7 +2610,7 @@
 				onRunStep={() => selectedNode && void runStep(selectedNode.id, 'inclusive')}
 			>
 				{#snippet parameters()}
-					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} />
 				{/snippet}
 				{#snippet runPicker()}
 					{#if selectedNode && selectedLastRuns.length > 1}
@@ -2539,7 +2624,7 @@
 			<div bind:this={propertyDialog} class="focus-region absolute inset-x-2 bottom-2 z-30 flex max-h-[min(28rem,calc(100%-1rem))] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
 				<div class="flex shrink-0 justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
 				<div class="flex min-h-0 flex-1 flex-col">
-					<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+					<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} />
 				</div>
 				{@render lastRunSection(true)}
 				{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
@@ -2583,6 +2668,7 @@
 			pendingSource = null;
 			pendingKind = null;
 			pendingSplice = null;
+			pendingReplace = null;
 			pendingPosition = null;
 		}}
 	/>
@@ -2652,7 +2738,7 @@
 	{/if}
 
 	{#if pasteReport}
-		<PasteReportSheet bind:open={pasteReportOpen} workflowName={draft.name} issues={pasteReport.issues} />
+		<PasteReportSheet bind:open={pasteReportOpen} workflowName={draft.name} issues={pasteReport.issues} onSelectNode={focusNode} canSelectNode={hasNode} />
 	{/if}
 
 	{#if canCreateCredentials}

@@ -150,7 +150,9 @@ export function columnControl(type: string | undefined): 'string' | 'number' | '
 	}
 }
 
-const KNOWN_TYPES = ['string', 'number', 'boolean', 'dateTime', 'object', 'array'];
+// options is a column of fixed values; the form offers its `options` as a
+// choice list, so it has a control like the others.
+const KNOWN_TYPES = ['string', 'number', 'boolean', 'dateTime', 'object', 'array', 'options'];
 
 /** Whether this build has a control matched to the column's declared type. */
 export function knownColumnType(type: string | undefined): boolean {

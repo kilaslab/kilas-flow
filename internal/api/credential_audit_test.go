@@ -271,3 +271,47 @@ func TestAConnectIsAttributedToItsOwnStartWhenTwoAreOpen(t *testing.T) {
 		t.Fatalf("connected actor = %+v, want key A (%s), not user B", actor, listed[0].ID)
 	}
 }
+
+// The skills a caller reports on a credential write are kept on the row the
+// write appends to the credential's trail, beside who made it.
+func TestCredentialWritesRecordTheSkillsTheCallerReported(t *testing.T) {
+	server, keys := newAuthenticatedAPI(t, "acme")
+	key := keys["acme"]
+	reported := map[string]string{"X-KilasFlow-Skills-Used": "kilasflow-credentials"}
+
+	credentialID := createdCredentialID(t, auditCall(t, server, http.MethodPost, "/api/v1/credentials", key, map[string]any{
+		"name": "Billing API", "type": "httpBearerAuth", "fields": map[string]string{"token": "secret-token"},
+	}, reported))
+	if recorder := auditCall(t, server, http.MethodPut, "/api/v1/credentials/"+credentialID, key, map[string]any{
+		"name": "Billing API (prod)", "fields": map[string]string{},
+	}, nil); recorder.Code != http.StatusOK {
+		t.Fatalf("update = %d (body: %s)", recorder.Code, recorder.Body)
+	}
+	if recorder := auditCall(t, server, http.MethodPost, "/api/v1/credentials/"+credentialID+"/test", key, nil, reported); recorder.Code != http.StatusOK {
+		t.Fatalf("test = %d (body: %s)", recorder.Code, recorder.Body)
+	}
+	if recorder := auditCall(t, server, http.MethodDelete, "/api/v1/credentials/"+credentialID, key, nil, reported); recorder.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d (body: %s)", recorder.Code, recorder.Body)
+	}
+
+	events := credentialEventsOf(t, server, "acme", credentialID)
+	want := map[string]bool{
+		repository.CredentialEventCreated: true,
+		repository.CredentialEventUpdated: false,
+		repository.CredentialEventTested:  true,
+		repository.CredentialEventDeleted: true,
+	}
+	if len(events) != len(want) {
+		t.Fatalf("events = %v, want one per write", eventActions(events))
+	}
+	for _, event := range events {
+		meta := event.Actor.Meta
+		if want[event.Action] {
+			if len(meta) != 1 || meta[0] != "kilasflow-credentials" {
+				t.Errorf("%s meta = %v, want [kilasflow-credentials]", event.Action, meta)
+			}
+		} else if len(meta) != 0 {
+			t.Errorf("%s meta = %v, want none for a write that reported nothing", event.Action, meta)
+		}
+	}
+}

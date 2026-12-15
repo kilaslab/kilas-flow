@@ -1365,6 +1365,7 @@ Parameters:
 | Name | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `id` | path | yes | string | Workflow identifier |
+| `X-KilasFlow-Skills-Used` | header | no | string | Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends |
 
 Responses:
 
@@ -1512,6 +1513,7 @@ Parameters:
 | Name | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `id` | path | yes | string | Workflow identifier |
+| `X-KilasFlow-Skills-Used` | header | no | string | Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends |
 
 Responses:
 
@@ -1791,7 +1793,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `id` | path | yes | string | Workflow identifier |
 | `versionId` | path | yes | string | Workflow revision identifier |
-| `X-KilasFlow-Skills-Used` | header | no | string | Comma-separated names of the skills an agent used to make this call, recorded on the revision it creates |
+| `X-KilasFlow-Skills-Used` | header | no | string | Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends and on the revision a restore creates |
 
 Request body: `application/json` — `PublishVersionInputBody`
 
@@ -1935,7 +1937,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `id` | path | yes | string | Workflow identifier |
 | `versionId` | path | yes | string | Workflow revision identifier |
-| `X-KilasFlow-Skills-Used` | header | no | string | Comma-separated names of the skills an agent used to make this call, recorded on the revision it creates |
+| `X-KilasFlow-Skills-Used` | header | no | string | Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends and on the revision a restore creates |
 
 Request body: `application/json` — `PublishVersionInputBody`
 

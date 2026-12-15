@@ -25,6 +25,9 @@ func RegisterAll(registry *node.Registry) error {
 		webhookTrigger(),
 		apiEndpointTrigger(),
 		formTrigger(),
+		// The pages after a form trigger's own: n8n's Next Form Page and Form
+		// Ending.
+		formNode(),
 		errorTriggerNode(),
 		stopAndErrorNode(),
 		respondToWebhookNode(),
@@ -53,6 +56,11 @@ func RegisterAll(registry *node.Registry) error {
 		openAIAppNode(),
 		googleGeminiAppNode(),
 		memoryNode(),
+		// The memories over a database or Redis the customer owns, in n8n's
+		// shapes, and the node that reads and edits any memory directly.
+		memoryPostgresChatNode(),
+		memoryRedisChatNode(),
+		memoryManagerNode(),
 		httpToolNode(),
 		agentNode(),
 		chainLlmNode(),
@@ -69,11 +77,15 @@ func RegisterAll(registry *node.Registry) error {
 		thinkToolNode(),
 		wikipediaToolNode(),
 		serpAPIToolNode(),
+		codeToolNode(),
+		mcpTriggerNode(),
 		workflowToolNode(),
 		outputParserNode(),
 		mcpClientToolNode(),
 		documentLoaderNode(),
 		textSplitterNode(),
+		characterTextSplitterNode(),
+		tokenTextSplitterNode(),
 		embeddingsNode(),
 		extractFromFileNode(),
 		vectorStorePGVectorNode(),
@@ -84,6 +96,9 @@ func RegisterAll(registry *node.Registry) error {
 		gmailTrigger(),
 		googleSheetsNode(),
 		googleSheetsTrigger(),
+		googleCalendarNode(),
+		googleCalendarTrigger(),
+		googleDocsNode(),
 		// The email pair: Send Email over SMTP and the IMAP trigger on the
 		// leased poll framework. n8n's names, so an import maps by type.
 		emailSendNode(),

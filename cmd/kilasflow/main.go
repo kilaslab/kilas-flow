@@ -33,6 +33,8 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/embed"
+	"github.com/kilaslab/kilas-flow/internal/endpointdocs"
+	"github.com/kilaslab/kilas-flow/internal/endpointlog"
 	"github.com/kilaslab/kilas-flow/internal/endpoints"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
@@ -308,18 +310,12 @@ func run(args []string) error {
 		return err
 	}
 	defer closeJavaScript()
-	// One tenant's chat volume is another tenant's memory pressure, so each
-	// tenant keeps a bounded number of conversations and the least-recently-
-	// touched session is evicted first. A deployment-level knob for this
-	// belongs in internal/config beside the other deployment decisions;
-	// until one exists the default below applies.
-	agentMemory, err := ai.NewBufferMemory(ai.Retention{}, nil,
-		ai.WithPerTenantSessionLimit(defaultAgentMemorySessionsPerTenant))
+	agentMemory, err := buildAgentMemory(ctx, cfg.AI, role, db, log)
 	if err != nil {
-		return fmt.Errorf("configure agent memory: %w", err)
+		return err
 	}
 	if err := nodes.RegisterExecutors(executorRegistry, outboundPolicy(cfg.Outbound), sqlGuard,
-		ai.NewLoopRuntime(), agentMemory, codeCompiler,
+		ai.NewLoopRuntime(), agentMemory.store, codeCompiler,
 		nodes.WithDatabaseCeiling(databaseCeiling(cfg.SQL)), nodes.WithVectorStore(vectorStore),
 		nodes.WithDatastoreEngine(datastoreEngine),
 		nodes.WithCodeCaches(codeArtifacts, moduleCache),
@@ -740,7 +736,7 @@ func run(args []string) error {
 			}
 			columns := make([]loadoptions.DatastoreColumn, 0, len(definition.Columns))
 			for _, column := range definition.Columns {
-				columns = append(columns, loadoptions.DatastoreColumn{Name: column.Name, Type: string(column.Type)})
+				columns = append(columns, loadoptions.DatastoreColumn{Name: column.Name, Type: string(column.Type), Options: column.Options})
 			}
 			return columns, nil
 		})); err != nil {
@@ -814,6 +810,10 @@ func run(args []string) error {
 	// stored section there rather than through this cache, so a quota holds
 	// across every process the moment the PATCH commits.
 	if err := tenantlimits.RegisterSettings(tenantSettingsRegistry); err != nil {
+		return err
+	}
+	// endpoints: whether a tenant publishes its API reference.
+	if err := endpointdocs.RegisterSettings(tenantSettingsRegistry); err != nil {
 		return err
 	}
 	tenantSettings := tenantsettings.NewCache(tenantSettingsRegistry, authStore)
@@ -921,6 +921,17 @@ func run(args []string) error {
 		sharedKeyLimits = rateLimitStore
 	}
 	webhookHandler.WithEndpointKeys(endpointKeys, sharedKeyLimits)
+	// The endpoint request log: one row per request an API endpoint answered,
+	// written in batches off the request path. Run outlives the shutdown
+	// signal: Close, deferred here, runs after the server has answered its
+	// last request and before the database close registered above (defers
+	// unwind in reverse), so rows of requests answered during shutdown are
+	// still written.
+	endpointRequests := repository.NewEndpointRequestStore(db.DB)
+	endpointRequestLog := endpointlog.New(endpointRequests, endpointlog.Options{Logger: log})
+	go endpointRequestLog.Run(ctx)
+	defer endpointRequestLog.Close()
+	webhookHandler.WithEndpointRequests(endpointRequestLog)
 
 	// Telegram's development delivery mode. The supervisor's context is the
 	// server's, not an activation request's: a poller cancelled when its HTTP
@@ -944,10 +955,17 @@ func run(args []string) error {
 	// single by role, and several api/both processes stay safe anyway
 	// because ClaimDue advances the due time inside the same transaction
 	// that reads it.
+	// The signal does not stop the workers' runs; Drain does, at the end of
+	// the shutdown window (see drainWorkersOnSignal). This context is only the
+	// hard stop behind it, for a run() that returns early with an error.
+	workerCtx, stopWorkers := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopWorkers()
+	workersDrained := closedDrain()
 	if role.runsWorkers() {
-		if err := runtime.Start(ctx, cfg.Execution.MaxConcurrent); err != nil {
+		if err := runtime.Start(workerCtx, cfg.Execution.MaxConcurrent); err != nil {
 			return fmt.Errorf("start execution runtime: %w", err)
 		}
+		workersDrained = drainWorkersOnSignal(ctx, runtime.Drain, cfg.Server.ShutdownTimeout)
 		// The notification dispatcher runs beside the workers, one per
 		// worker process. Several are safe together: each claims one outbox
 		// row at a time under a lease, so two never deliver the same row at
@@ -980,8 +998,12 @@ func run(args []string) error {
 				log.Error("execution wake listener dropped; the poll interval remains the fallback", "error", err)
 			})
 		}()
+		// The cancel listener lives as long as the workers, not the signal: a
+		// run kept going through the drain window can still be cancelled from
+		// another process, and should hear it in milliseconds rather than on
+		// the status poll's next tick.
 		go func() {
-			_ = runtime.WatchCancellations(ctx, cfg.Database.DSN, cfg.Database.TablePrefix, func(err error) {
+			_ = runtime.WatchCancellations(workerCtx, cfg.Database.DSN, cfg.Database.TablePrefix, func(err error) {
 				log.Error("execution cancel listener dropped; the status poll remains the fallback", "error", err)
 			})
 		}()
@@ -1037,6 +1059,8 @@ func run(args []string) error {
 	startExecutionPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
 	startUnsavedExecutionSweeper(ctx, executions, runtime.DiscardBinaries, log)
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)
+	go endpointlog.Sweep(ctx, endpointRequests, time.Hour, log, nil)
+	go webhook.SweepDeliveries(ctx, workflows, time.Hour, log, nil)
 	// Expired keys cost disk, not correctness: the claim enforces expiry too.
 	// Stop waits for the sweep in flight and runs before the database close
 	// registered above, because defers unwind in reverse.
@@ -1051,10 +1075,12 @@ func run(args []string) error {
 	_ = startMetricsListener(ctx, cfg, metricsRegistry, log)
 
 	// A worker-only process has no listener: it runs until SIGINT/SIGTERM
-	// rather than exiting while its workers still hold leases.
+	// and then until its workers have drained, rather than exiting while they
+	// still hold leases.
 	if !role.runsAPI() {
 		log.Info("worker role running without the HTTP API; waiting for shutdown")
 		<-ctx.Done()
+		logWorkersDrained(log, <-workersDrained)
 		return nil
 	}
 	// The trigger coordinator is built here rather than inline in the Deps
@@ -1091,7 +1117,7 @@ func run(args []string) error {
 		Rows:       repository.NewTenantPurger(db.DB),
 		Datastores: datastoreEngine,
 		Binaries:   binaries,
-		Sessions:   agentMemory,
+		Sessions:   agentMemory.tenantForgetter(),
 		Triggers:   triggerCoordinator,
 		// The same catalogue read the workflow handler's lifecycleIDs does, so
 		// stopping a trigger resolves the hook its activation used.
@@ -1110,23 +1136,26 @@ func run(args []string) error {
 		return fmt.Errorf("configure tenant purge: %w", err)
 	}
 	server := api.NewServer(api.Deps{
-		Config:          cfg,
-		Logger:          log,
-		DB:              handlers.Pinger(db),
-		NodeRegistry:    nodeRegistry,
-		Workflows:       workflows,
-		Executions:      executions,
-		Datastores:      datastoreEngine,
-		Schedules:       schedules,
-		Variables:       variables,
-		EndpointKeys:    endpointKeys,
-		Overview:        repository.NewOverviewStore(db.DB),
-		Usage:           repository.NewUsageStore(db.DB),
-		NotificationLog: outbox,
-		Webhook:         webhookHandler,
-		Endpoints:       endpoints.NewRouter(workflows, webhookHandler, webhook.ApplyCORS).WithLogger(log),
-		Credentials:     credentialsRepo,
-		OptionLoader:    optionLoader,
+		Config:           cfg,
+		Logger:           log,
+		DB:               handlers.Pinger(db),
+		NodeRegistry:     nodeRegistry,
+		Workflows:        workflows,
+		Executions:       executions,
+		Binaries:         binaries,
+		Datastores:       datastoreEngine,
+		Schedules:        schedules,
+		Variables:        variables,
+		EndpointKeys:     endpointKeys,
+		EndpointRequests: endpointRequests,
+		Overview:         repository.NewOverviewStore(db.DB),
+		Usage:            repository.NewUsageStore(db.DB),
+		NotificationLog:  outbox,
+		Webhook:          webhookHandler,
+		Endpoints: endpoints.NewRouter(workflows, webhookHandler, webhook.ApplyCORS).WithLogger(log).
+			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}),
+		Credentials:  credentialsRepo,
+		OptionLoader: optionLoader,
 		CredentialResolverFor: func(tenant repository.TenantScope) loadoptions.CredentialResolver {
 			return credentialLookup{store: credentialsRepo, tenant: tenant}
 		},
@@ -1138,13 +1167,14 @@ func run(args []string) error {
 		AuthIssuer:          authIssuer,
 		ExecutionController: runtime,
 		ResumeService:       runtime,
+		FormWaits:           runtime,
 		NodeAvailability:    availability,
 		// Its own executor over the run's compiler and caches, so a dry run's
 		// build is the next run's cache hit.
 		CodeChecker:     nodes.NewCodeExecutorWith(codeCompiler, codeArtifacts, moduleCache, runcode.DefaultLimits()),
 		HTTPPolicy:      outboundPolicy(cfg.Outbound),
 		DatabaseGuard:   sqlGuard,
-		SessionMemory:   agentMemory,
+		SessionMemory:   agentMemory.workflowForgetter(),
 		Idempotency:     idempotencyService,
 		TenantPurger:    tenantPurger,
 		HostEvents:      hostEventService,
@@ -1155,26 +1185,62 @@ func run(args []string) error {
 		OAuthHTTP:       oauthHTTP,
 	})
 
-	// The HTTP surface drains first, then the workers: a request in flight may
-	// be the one that queued a run, and draining workers before the listener is
-	// closed would settle a run nobody had asked for yet. Drain is bounded by
-	// the same shutdown window the server was given, because a worker stuck in
-	// a node that ignores cancellation must not hold the process open — the
-	// lease expiry reclaims it, which is the same recovery as a crash.
+	// The HTTP surface and the workers drain side by side, both from the
+	// signal and both inside server.shutdown_timeout, so the process is gone
+	// within one window rather than two back to back. A request in flight may
+	// queue a run after the signal: the workers have stopped claiming by then,
+	// so it stays queued for another process rather than being started here
+	// and cut short. A sync webhook waiting on a run is released at the signal
+	// with every other request (see api.Server.Run), so it cannot outlast the
+	// window either; the run it waited for still settles durably.
 	serveErr := server.Run(ctx)
-
-	drainCtx, cancelDrain := context.WithTimeout(context.WithoutCancel(ctx), cfg.Server.ShutdownTimeout)
-	defer cancelDrain()
-	if drainErr := runtime.Drain(drainCtx); drainErr != nil {
-		// Logged rather than returned as a second error: the run in flight is
-		// already accounted for by its lease, and the operator needs the line
-		// saying the wait did not finish.
-		log.Error("workers did not finish draining before the shutdown window closed", "error", drainErr)
-	} else {
-		log.Info("workers drained")
-	}
+	// A listener that failed returns before any signal; ending the signal
+	// context here starts the drain then, rather than waiting on one forever.
+	stop()
+	logWorkersDrained(log, <-workersDrained)
 
 	return serveErr
+}
+
+// drainWorkersOnSignal starts the workers' graceful drain the moment ctx — the
+// signal context — ends, and reports Drain's result on the returned channel.
+//
+// The drain starts at the signal rather than after the HTTP server has shut
+// down, because the window is the operator's and counts from the signal: a
+// rolling restart that waits server.shutdown_timeout for the listener and then
+// another for the workers overruns a termination grace period sized to the
+// setting. Drain stops the claiming at once, lets the runs in flight finish
+// inside the window, and cancels and settles what is left before its deadline,
+// because a worker stuck in a node that ignores cancellation must not hold the
+// process open — the lease expiry reclaims it, which is the same recovery as a
+// crash.
+func drainWorkersOnSignal(ctx context.Context, drain func(context.Context) error, window time.Duration) <-chan error {
+	drained := make(chan error, 1)
+	go func() {
+		<-ctx.Done()
+		drainCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), window)
+		defer cancel()
+		drained <- drain(drainCtx)
+	}()
+	return drained
+}
+
+// closedDrain is the drain result of a process that runs no workers.
+func closedDrain() <-chan error {
+	drained := make(chan error, 1)
+	drained <- nil
+	return drained
+}
+
+// logWorkersDrained reports how the drain ended. Logged rather than returned
+// as a second error: a run left in flight is already accounted for by its
+// lease, and the operator needs the line saying the wait did not finish.
+func logWorkersDrained(log *slog.Logger, err error) {
+	if err != nil {
+		log.Error("workers did not finish draining before the shutdown window closed", "error", err)
+		return
+	}
+	log.Info("workers drained")
 }
 
 // startWebhookHandler builds the inbound webhook boundary and, in a process
@@ -1806,10 +1872,112 @@ func javaScriptAvailability(cfg config.Code) func() map[string]string {
 }
 
 // defaultAgentMemorySessionsPerTenant bounds how many agent conversations one
-// tenant may retain in the in-process memory store. It is a constant rather
-// than a config value until internal/config gains an AI section; a workflow
-// document cannot raise it either way.
+// tenant may retain in the in-process memory store (ai.memory_store: memory).
+// A workflow document cannot raise it. The database store has no such
+// ceiling: its rows are bounded by each node's own window and age, and swept.
 const defaultAgentMemorySessionsPerTenant = 1000
+
+// chatMemorySweepInterval is how often expired agent-memory turns are deleted
+// from the database. A var so a test can shorten it; nothing else writes it.
+var chatMemorySweepInterval = 15 * time.Minute
+
+// agentMemoryStores is the conversation store the AI Agent's memory nodes use, with
+// the in-process store kept beside it when that is the one chosen: only the
+// in-process store has to be told about a deleted workflow or tenant, because
+// the database store's rows go in the same transactions as the rest.
+type agentMemoryStores struct {
+	store   ai.Memory
+	process *ai.BufferMemory
+}
+
+// tenantForgetter is nil unless conversations live in this process. Returned
+// as a nil interface, not a nil pointer in one, so the purge skips the step.
+func (memory agentMemoryStores) tenantForgetter() tenantpurge.SessionForgetter {
+	if memory.process == nil {
+		return nil
+	}
+	return memory.process
+}
+
+// workflowForgetter is the same for workflow deletion.
+func (memory agentMemoryStores) workflowForgetter() handlers.SessionForgetter {
+	if memory.process == nil {
+		return nil
+	}
+	return memory.process
+}
+
+// buildAgentMemory picks the conversation store ai.memory_store names.
+//
+// The database store is shared by every process on the same database, so a
+// session's turns read the same whichever worker runs them; its sweep runs in
+// every process, safely, for the reason the execution pruner's does. The
+// in-process store keeps the old behaviour, and is warned about where it is
+// known to be wrong: a process started with --role api or worker is one of
+// several, and each holds its own history of every session.
+func buildAgentMemory(ctx context.Context, cfg config.AI, role processRole, db *database.DB, log *slog.Logger) (agentMemoryStores, error) {
+	if cfg.MemoryStore == "memory" {
+		if warning := inProcessMemoryWarning(role); warning != "" {
+			log.Warn(warning, "key", "ai.memory_store", "env", "KILASFLOW_AI_MEMORY_STORE", "role", string(role))
+		}
+		// One tenant's chat volume is another tenant's memory pressure, so
+		// each tenant keeps a bounded number of conversations and the
+		// least-recently-touched session is evicted first.
+		process, err := ai.NewBufferMemory(ai.Retention{}, nil,
+			ai.WithPerTenantSessionLimit(defaultAgentMemorySessionsPerTenant))
+		if err != nil {
+			return agentMemoryStores{}, fmt.Errorf("configure agent memory: %w", err)
+		}
+		return agentMemoryStores{store: process, process: process}, nil
+	}
+	store, err := repository.NewChatMemoryStore(db.DB, ai.Retention{}, nil)
+	if err != nil {
+		return agentMemoryStores{}, fmt.Errorf("configure agent memory: %w", err)
+	}
+	startChatMemoryPruner(ctx, store, log)
+	return agentMemoryStores{store: store}, nil
+}
+
+// inProcessMemoryWarning is the boot warning for in-process memory, or empty
+// when this process may well be the only one. A process in the default role
+// can still be one of several replicas, which no process can see from inside,
+// so that case is documented rather than guessed at.
+func inProcessMemoryWarning(role processRole) string {
+	if role == processRoleBoth {
+		return ""
+	}
+	return "agent memory is in-process (ai.memory_store: memory) while this server runs as one of several processes: " +
+		"each process keeps its own history of every conversation, so consecutive turns of one session can see different histories, " +
+		"and every history is lost on restart. Set ai.memory_store to database"
+}
+
+// startChatMemoryPruner deletes agent-memory turns whose node's maximum age
+// has passed. Logged rather than fatal, like the execution pruner: a missed
+// sweep costs disk until the next one, and stopping the server over it would
+// cost the customer their automation.
+func startChatMemoryPruner(ctx context.Context, store *repository.GORMChatMemoryStore, log *slog.Logger) {
+	// Read before the goroutine starts, not inside it: a pruner left running
+	// by one test must not read the variable while a later test sets it.
+	interval := chatMemorySweepInterval
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				pruned, err := store.PruneExpired(ctx, 0)
+				if err != nil && ctx.Err() == nil {
+					log.Error("pruning agent memory", "error", err)
+				}
+				if pruned > 0 {
+					log.Info("pruned agent memory", "messages", pruned)
+				}
+			}
+		}
+	}()
+}
 
 // databaseCeiling is the deployment's bound on what a SQL node's parameters
 // may ask for, which a workflow document cannot raise.

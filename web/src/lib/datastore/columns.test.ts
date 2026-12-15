@@ -6,11 +6,18 @@ import {
 	cellHover,
 	cellText,
 	coerceValue,
+	columnBadges,
+	columnFormFields,
 	columnNameProblem,
+	columnSpec,
 	displayType,
 	gridColumns,
 	isSystemColumn,
-	wireType
+	parseOptions,
+	rowInputKind,
+	uniqueAllowed,
+	wireType,
+	type ColumnForm
 } from './columns';
 import { formatTimestamp } from '#lib/workflow-editor/execution.js';
 
@@ -25,8 +32,14 @@ describe('isSystemColumn', () => {
 });
 
 describe('the add-column vocabulary', () => {
-	it('offers the four n8n types verbatim', () => {
-		expect([...COLUMN_TYPES]).toEqual(['string', 'number', 'boolean', 'datetime']);
+	it('offers the four n8n types verbatim, first, then the typed columns', () => {
+		expect([...COLUMN_TYPES].slice(0, 4)).toEqual(['string', 'number', 'boolean', 'datetime']);
+		expect([...COLUMN_TYPES].slice(4)).toEqual(['integer', 'decimal', 'dateOnly', 'options', 'json', 'reference']);
+	});
+
+	it('maps only datetime between the label and the wire', () => {
+		expect(wireType('dateOnly')).toBe('dateOnly');
+		expect(displayType('dateOnly')).toBe('dateOnly');
 	});
 
 	it('maps the wire date to the datetime dialog label and back', () => {
@@ -223,5 +236,151 @@ describe('columnNameProblem', () => {
 
 	it('lets a rename change only the case of its own column', () => {
 		expect(columnNameProblem('Email', ['Title'])).toBeNull();
+	});
+});
+
+describe('coerceValue for the typed columns', () => {
+	it('takes a whole number for integer and refuses a fraction or one past 2^53', () => {
+		expect(coerceValue('integer', 'qty', ' 42 ')).toEqual({ ok: true, value: 42 });
+		expect(coerceValue('integer', 'qty', '-3')).toEqual({ ok: true, value: -3 });
+		expect(coerceValue('integer', 'qty', '1.5').ok).toBe(false);
+		expect(coerceValue('integer', 'qty', '9007199254740993').ok).toBe(false);
+	});
+
+	it('takes a row id from 1 for reference', () => {
+		expect(coerceValue('reference', 'owner', '7')).toEqual({ ok: true, value: 7 });
+		expect(coerceValue('reference', 'owner', '0').ok).toBe(false);
+	});
+
+	it('keeps a decimal as the text typed so no digit is rounded', () => {
+		expect(coerceValue('decimal', 'price', '0.1000000000000000000001')).toEqual({ ok: true, value: '0.1000000000000000000001' });
+		expect(coerceValue('decimal', 'price', '1e3')).toEqual({ ok: true, value: '1e3' });
+		expect(coerceValue('decimal', 'price', '1.2.3').ok).toBe(false);
+		expect(coerceValue('decimal', 'price', 'abc').ok).toBe(false);
+	});
+
+	it('takes a calendar day as written and refuses a day the calendar lacks', () => {
+		expect(coerceValue('dateOnly', 'due', '2026-12-15')).toEqual({ ok: true, value: '2026-12-15' });
+		expect(coerceValue('dateOnly', 'due', '2026-02-30').ok).toBe(false);
+		expect(coerceValue('dateOnly', 'due', '15/12/2026').ok).toBe(false);
+	});
+
+	it('takes only an allowed value for options, exactly', () => {
+		expect(coerceValue('options', 'stage', 'done', ['todo', 'done'])).toEqual({ ok: true, value: 'done' });
+		const refused = coerceValue('options', 'stage', 'Done', ['todo', 'done']);
+		expect(refused.ok).toBe(false);
+		if (!refused.ok) expect(refused.error).toContain('stage');
+	});
+
+	it('parses json and refuses text that is not', () => {
+		expect(coerceValue('json', 'meta', '{"a":[1,2]}')).toEqual({ ok: true, value: { a: [1, 2] } });
+		expect(coerceValue('json', 'meta', '"text"')).toEqual({ ok: true, value: 'text' });
+		expect(coerceValue('json', 'meta', '{oops').ok).toBe(false);
+	});
+});
+
+describe('uniqueAllowed', () => {
+	it.each([['boolean', false], ['json', false], ['string', true], ['integer', true], ['options', true]])('%s → %s', (type, allowed) => {
+		expect(uniqueAllowed(type)).toBe(allowed);
+	});
+});
+
+describe('columnSpec', () => {
+	const form = (overrides: Partial<ColumnForm>): ColumnForm => ({
+		name: 'stage',
+		type: 'string',
+		unique: false,
+		required: false,
+		defaultText: '',
+		optionsText: '',
+		references: '',
+		...overrides
+	});
+
+	it('reads one allowed value per line and coerces the default against them', () => {
+		expect(parseOptions('todo\n\n  done \r\nlater')).toEqual(['todo', 'done', 'later']);
+		const result = columnSpec(form({ type: 'options', optionsText: 'todo\ndone', defaultText: 'todo', required: true }));
+		expect(result).toEqual({
+			ok: true,
+			value: { name: 'stage', type: 'options', required: true, options: ['todo', 'done'], default: 'todo' }
+		});
+	});
+
+	it('names the field to fix', () => {
+		expect(columnSpec(form({ type: 'options' }))).toMatchObject({ ok: false, field: 'options' });
+		expect(columnSpec(form({ type: 'options', optionsText: 'a\na' }))).toMatchObject({ ok: false, field: 'options' });
+		expect(columnSpec(form({ type: 'reference' }))).toMatchObject({ ok: false, field: 'references' });
+		expect(columnSpec(form({ type: 'integer', defaultText: '1.5' }))).toMatchObject({ ok: false, field: 'default' });
+	});
+
+	it('sends the wire type, and leaves out what the type does not take', () => {
+		expect(columnSpec(form({ type: 'datetime', unique: true }))).toEqual({ ok: true, value: { name: 'stage', type: 'date', unique: true } });
+		expect(columnSpec(form({ type: 'json', unique: true }))).toEqual({ ok: true, value: { name: 'stage', type: 'json' } });
+		expect(columnSpec(form({ type: 'reference', references: 'datastore_1', defaultText: '3' }))).toEqual({
+			ok: true,
+			value: { name: 'stage', type: 'reference', references: 'datastore_1' }
+		});
+		expect(columnSpec(form({ type: 'decimal', defaultText: '9.90' }))).toEqual({ ok: true, value: { name: 'stage', type: 'decimal', default: '9.90' } });
+	});
+});
+
+describe('cellText for a json column', () => {
+	it('shows the document as JSON', () => {
+		const column = { name: 'meta', type: 'json', system: false };
+		expect(cellText({ a: [1] }, column)).toBe('{"a":[1]}');
+		expect(cellText('text', column)).toBe('"text"');
+	});
+});
+
+describe('columnFormFields', () => {
+	it('shows the allowed values only for an options column', () => {
+		for (const label of COLUMN_TYPES) expect(columnFormFields(label).options, label).toBe(label === 'options');
+	});
+
+	it('shows the table picker only for a reference column, which takes no default', () => {
+		for (const label of COLUMN_TYPES) {
+			const fields = columnFormFields(label);
+			expect(fields.references, label).toBe(label === 'reference');
+			expect(fields.default, label).toBe(label !== 'reference');
+		}
+	});
+
+	it('hides the Unique box for boolean and json, and reads datetime as the wire date', () => {
+		expect(columnFormFields('boolean').unique).toBe(false);
+		expect(columnFormFields('json').unique).toBe(false);
+		expect(columnFormFields('datetime')).toEqual({ options: false, references: false, default: true, unique: true });
+	});
+});
+
+describe('columnBadges', () => {
+	it('puts Required before Unique on a user column', () => {
+		expect(columnBadges({ name: 'sku', type: 'string', system: false, required: true, unique: true })).toEqual(['required', 'unique']);
+		expect(columnBadges({ name: 'sku', type: 'string', system: false, required: true })).toEqual(['required']);
+		expect(columnBadges({ name: 'sku', type: 'string', system: false })).toEqual([]);
+	});
+
+	it('gives a system column none', () => {
+		expect(columnBadges({ name: 'id', type: '', system: true, required: true })).toEqual([]);
+	});
+
+	it('reads required off the catalogue through gridColumns', () => {
+		const [, column] = gridColumns([{ name: 'title', type: 'string', required: true }]);
+		expect(columnBadges(column)).toEqual(['required']);
+	});
+});
+
+describe('rowInputKind', () => {
+	it('gives each wire type its Add row input', () => {
+		expect(rowInputKind('boolean')).toBe('boolean');
+		expect(rowInputKind('date')).toBe('datetime');
+		expect(rowInputKind('number')).toBe('number');
+		expect(rowInputKind('integer')).toBe('number');
+		expect(rowInputKind('reference')).toBe('number');
+		expect(rowInputKind('dateOnly')).toBe('dateOnly');
+		expect(rowInputKind('options')).toBe('options');
+		expect(rowInputKind('json')).toBe('json');
+		expect(rowInputKind('decimal')).toBe('decimal');
+		expect(rowInputKind('string')).toBe('text');
+		expect(rowInputKind('text')).toBe('text');
 	});
 });
