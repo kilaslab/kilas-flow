@@ -343,7 +343,9 @@ update fields cross unchanged, expressions included, and the defaults n8n
 leaves out of an export (Channel, the resource's default operation, all
 fields, a limit of 25 when Return All is off, and the binary field `data` for
 an upload) are written down. It signs in with a `youTubeOAuth2Api` credential,
-the same type name as n8n's, with the scopes `youtube` and `youtube.force-ssl`.
+the same type name as n8n's, with the scope `youtube`, which covers every
+call the node makes. An HTTP Request node that calls captions or comment
+threads with this credential needs `youtube.force-ssl` added to its scope.
 
 | Runs | Imports as a placeholder |
 | --- | --- |

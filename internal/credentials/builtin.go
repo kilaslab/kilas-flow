@@ -612,14 +612,13 @@ func RegisterAll(registry *Registry) error {
 		// n8n's YouTube type, under the ID an imported YouTube node or HTTP
 		// Request node names. youtube covers every call the YouTube node
 		// makes (listing, writing, rating, deleting and uploading videos,
-		// playlists and their items, and channels). youtube.force-ssl is
-		// asked for beside it because n8n workflows sign HTTP Request calls
-		// to captions and comment threads with this type, which only that
-		// scope answers; the field stays editable for an operator who wants
-		// the node's alone.
+		// playlists and their items, and channels), so it is the only scope
+		// asked for. youtube.force-ssl, which captions and comment threads
+		// need, is not: the node calls neither, and an operator whose HTTP
+		// Request calls do can add it to the editable scope field.
 		youTubeOAuthType(YouTubeOAuthType, "YouTube OAuth2",
 			"Connects to YouTube. Client ID and secret can be from your Google Cloud project or the platform app.",
-			"https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"),
+			"https://www.googleapis.com/auth/youtube"),
 		// The chat-ops types (FEAT-wzfz3d), under n8n's own IDs and field keys so
 		// an imported workflow asks for a credential of exactly the name it was
 		// authored against. Each is confined to its vendor's API host by

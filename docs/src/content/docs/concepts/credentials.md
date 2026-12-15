@@ -464,7 +464,7 @@ those are not in this table.
 | `airtableTokenApi` | the Airtable node: a personal access token, sent as a bearer token; its test reads `GET https://api.airtable.com/v0/meta/whoami` |
 | `googleCalendarOAuth2Api` | the Google Calendar node and Google Calendar Trigger, signed in with OAuth2 (scope `calendar`); same client ID and secret rules |
 | `googleDocsOAuth2Api` | the Google Docs node, signed in with OAuth2 (scopes `documents` and `drive.file`); same client ID and secret rules |
-| `youTubeOAuth2Api` | the YouTube node, signed in with OAuth2 (scopes `youtube` and `youtube.force-ssl`); same client ID and secret rules. Its test lists the signed-in account's own channel |
+| `youTubeOAuth2Api` | the YouTube node, signed in with OAuth2 (scope `youtube`, which covers every call the node makes; add `youtube.force-ssl` for HTTP Request calls to captions or comments); same client ID and secret rules. Its test lists the signed-in account's own channel |
 
 Three details in that table are load-bearing rather than arbitrary. `wahaApi`'s
 `baseUrl` is deliberately **not** marked secret, because a declarative pack reads

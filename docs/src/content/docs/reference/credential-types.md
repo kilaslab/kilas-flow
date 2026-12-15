@@ -595,7 +595,7 @@ Connects to YouTube. Client ID and secret can be from your Google Cloud project 
 | `access_token` | no | yes | — | Filled by Connect. Do not paste tokens. |
 | `refresh_token` | no | yes | — |  |
 | `expiry` | no | no | — | RFC3339 timestamp written by Connect. |
-| `scope` | no | no | `https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl` |  |
+| `scope` | no | no | `https://www.googleapis.com/auth/youtube` |  |
 | `account` | no | no | — | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
 
 An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.

@@ -53,7 +53,9 @@ func TestEveryCallTheYouTubeNodeMakesIsCoveredByItsDefaultScope(t *testing.T) {
 
 	const prefix = "https://www.googleapis.com/auth/"
 	granted := strings.Fields(credentials.GoogleDefaultScope(credentials.YouTubeOAuthType))
-	if want := []string{prefix + "youtube", prefix + "youtube.force-ssl"}; !reflect.DeepEqual(granted, want) {
+	// youtube alone: no call the node makes needs youtube.force-ssl, so the
+	// consent screen does not ask for it.
+	if want := []string{prefix + "youtube"}; !reflect.DeepEqual(granted, want) {
 		t.Fatalf("default scope = %q, want %q", granted, want)
 	}
 	// The scopes Google's reference accepts for each method the node calls.
@@ -66,9 +68,6 @@ func TestEveryCallTheYouTubeNodeMakesIsCoveredByItsDefaultScope(t *testing.T) {
 		"videos.insert":    {"youtube", "youtube.force-ssl", "youtube.upload", "youtubepartner"},
 		"playlists.insert": write, "playlists.update": write, "playlists.delete": write,
 		"playlistItems.insert": write, "playlistItems.delete": write,
-		// What an n8n HTTP Request node signed with this type commonly calls.
-		"captions.download":   {"youtube.force-ssl", "youtubepartner"},
-		"commentThreads.list": {"youtube.force-ssl"},
 	} {
 		covered := slices.ContainsFunc(granted, func(scope string) bool {
 			return slices.ContainsFunc(accepted, func(name string) bool { return prefix+name == scope })
