@@ -194,6 +194,117 @@ func TestLinkedInCredentialsPointAtTheLocalType(t *testing.T) {
 	if !mentioned {
 		t.Errorf("issues = %+v, want the credential issue to name linkedInOAuth2Api", result.Unsupported)
 	}
+	for _, issue := range result.Unsupported {
+		if issue.NodeName == "Legacy" && issue.Field == "credentials" && strings.Contains(issue.Reason, "same secret") {
+			t.Errorf("the Community Management note says the credential holds the same secret: %q", issue.Reason)
+		}
+	}
+}
+
+// credentialIssues lists the lossy credential issues on the Legacy node.
+func credentialIssues(result n8n.ImportResult) []n8n.ImportIssue {
+	var found []n8n.ImportIssue
+	for _, issue := range result.Unsupported {
+		if issue.NodeName == "Legacy" && issue.Field == "credentials" && issue.Severity == n8n.SeverityLossy {
+			found = append(found, issue)
+		}
+	}
+	return found
+}
+
+// Whatever credential n8n's node used, the import says once that the local
+// one holds a pasted member token, which scopes it needs for the node as
+// written, that it expires after about 60 days, and that there is no Connect
+// button yet.
+func TestLinkedInImportSaysTheTokenIsPasted(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name, parameters, credential string
+		want, absent                 []string
+	}{
+		{"standard, member from the token", `{"text":"x"}`, "linkedInOAuth2Api",
+			[]string{"w_member_social", "openid", "profile"}, []string{"w_organization_social", "same secret"}},
+		{"standard, named member", `{"person":"Zx9","text":"x"}`, "linkedInOAuth2Api",
+			[]string{"w_member_social"}, []string{"openid", "w_organization_social"}},
+		{"standard, organization", `{"postAs":"organization","organization":"5","text":"x"}`, "linkedInOAuth2Api",
+			[]string{"w_organization_social"}, []string{"w_member_social", "openid"}},
+		{"postAs from an expression", `{"postAs":"={{ $json.as }}","person":"Zx9","organization":"5","text":"x"}`, "",
+			[]string{"w_member_social", "w_organization_social"}, []string{"openid"}},
+		{"community management", `{"authentication":"communityManagement","postAs":"organization","organization":"5","text":"x"}`,
+			"linkedInCommunityManagementOAuth2Api",
+			[]string{"w_organization_social", "linkedInCommunityManagementOAuth2Api", "Community Management app"}, []string{"same secret"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			credentials := ""
+			if test.credential != "" {
+				credentials = `,"credentials":{"` + test.credential + `":{"id":"3","name":"LinkedIn"}}`
+			}
+			result := importFixture(t, `{
+			  "name": "Legacy",
+			  "nodes": [
+			    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
+			    {"id":"b","name":"Legacy","type":"n8n-nodes-base.linkedIn","typeVersion":1,"position":[220,0],
+			     "parameters":`+test.parameters+credentials+`}
+			  ],
+			  "connections": {"Manual": {"main": [[{"node":"Legacy","type":"main","index":0}]]}}
+			}`)
+			issues := credentialIssues(result)
+			if len(issues) != 1 {
+				t.Fatalf("credential issues = %+v, want exactly one", issues)
+			}
+			reason := issues[0].Reason
+			for _, want := range append([]string{"linkedInOAuth2Api", "member access token", "60 days", "pasted again", "no Connect button"}, test.want...) {
+				if !strings.Contains(reason, want) {
+					t.Errorf("reason %q does not name %q", reason, want)
+				}
+			}
+			for _, absent := range test.absent {
+				if strings.Contains(reason, absent) {
+					t.Errorf("reason %q names %q", reason, absent)
+				}
+			}
+		})
+	}
+}
+
+// What the node's validator would refuse later blocks at import: an
+// organization post naming no organization, and a visibility LinkedIn's node
+// does not take. Expressions are left to the run.
+func TestLinkedInImportBlocksWhatTheValidatorRefuses(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct{ parameters, field string }{
+		{`{"postAs":"organization","text":"x"}`, "organization"},
+		{`{"postAs":"organization","organization":"  ","text":"x"}`, "organization"},
+		{`{"person":"Zx9","text":"x","additionalFields":{"visibility":"LOGGED_IN"}}`, "additionalFields.visibility"},
+		{`{"postAs":"organization","organization":"5","text":"x","additionalFields":{"visibility":"CONTAINER"}}`, "additionalFields.visibility"},
+	} {
+		imported, result := importNode(t, linkedInN8NType, 1, test.parameters)
+		if imported.Type != nodes.LinkedInNodeType {
+			t.Errorf("%s: imported as %s", test.parameters, imported.Type)
+			continue
+		}
+		blocking := issuesOn(result, n8n.SeverityBlocking)
+		if len(blocking) != 1 || blocking[0].Field != test.field {
+			t.Errorf("%s: blocking = %+v, want one on %s", test.parameters, blocking, test.field)
+		}
+		if lossy := issuesOn(result, n8n.SeverityLossy); len(lossy) > 0 {
+			t.Errorf("%s: lossy = %+v, want none beside the block", test.parameters, lossy)
+		}
+		definition, _ := registry(t).Get(nodes.LinkedInNodeType, workflow.V(1))
+		if err := definition.Validate(imported); err == nil {
+			t.Errorf("%s: the validator accepts what the import blocked", test.parameters)
+		}
+	}
+	for _, parameters := range []string{
+		`{"postAs":"organization","organization":"={{ $json.org }}","text":"x"}`,
+		`{"postAs":"={{ $json.as }}","text":"x"}`,
+		`{"person":"Zx9","text":"x","additionalFields":{"visibility":"={{ $json.who }}"}}`,
+	} {
+		if _, result := importNode(t, linkedInN8NType, 1, parameters); len(issuesOn(result, n8n.SeverityBlocking)) > 0 {
+			t.Errorf("%s: blocking = %+v, want none for an expression", parameters, issuesOn(result, n8n.SeverityBlocking))
+		}
+	}
 }
 
 // The API version is this server's setting alone: it is left out of an export

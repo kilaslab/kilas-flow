@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -76,7 +77,9 @@ var LinkedInSelectorDefaults = map[string]string{
 var LinkedInAdditionalFields = []string{"description", "originalUrl", "thumbnailBinaryPropertyName", "title", "visibility"}
 
 var (
-	linkedInVersionPattern = regexp.MustCompile(`^[0-9]{6}(\.[0-9]{2})?$`)
+	// A version is YYYYMM with a real month, optionally with LinkedIn's .NN
+	// patch suffix.
+	linkedInVersionPattern = regexp.MustCompile(`^[0-9]{4}(0[1-9]|1[0-2])(\.[0-9]{2})?$`)
 	// A member ID is LinkedIn's opaque token (letters, digits, - and _); an
 	// organization ID is a number.
 	linkedInMemberID       = regexp.MustCompile(`^[A-Za-z0-9_-]{1,100}$`)
@@ -147,7 +150,7 @@ func linkedInNode() node.Definition {
 			{
 				Key: "text", Label: "Text", Kind: node.PropertyString, Default: "",
 				TypeOptions: &node.TypeOptions{Rows: 4},
-				Description: "The post's text. LinkedIn's markup characters are escaped so they show as typed; # still starts a hashtag.",
+				Description: "The post's text. LinkedIn's markup characters are escaped so they show as typed; a # before a word still starts a hashtag.",
 			},
 			{
 				Key: "shareMediaCategory", Label: "Media Category", Kind: node.PropertyOptions, Default: linkedInMediaNone,
@@ -408,19 +411,38 @@ func (executor *LinkedInExecutor) post(ctx context.Context, ir workflow.IRNode, 
 	return map[string]any{"urn": urn}, nil
 }
 
-// LinkedInLittleText escapes the characters LinkedIn's commentary markup
-// reserves, so the text shows as written. # is left alone so hashtags stay
-// hashtags, as in n8n.
+// LinkedInLittleText escapes the characters LinkedIn's little text format
+// reserves (| { } @ [ ] ( ) < > # \ * _ ~) with a backslash, so the text
+// shows as written. A # that opens a word (at the start or after a character
+// that is not a letter or digit, and before a letter or digit) is left alone
+// so a hashtag stays a hashtag, as in n8n; every other # is escaped.
 func LinkedInLittleText(text string) string {
+	runes := []rune(text)
 	var escaped strings.Builder
-	for _, char := range text {
+	for index, char := range runes {
 		switch char {
 		case '\\', '(', ')', '[', ']', '{', '}', '<', '>', '@', '|', '~', '_', '*':
 			escaped.WriteByte('\\')
+		case '#':
+			if !linkedInOpensHashtag(runes, index) {
+				escaped.WriteByte('\\')
+			}
 		}
 		escaped.WriteRune(char)
 	}
 	return escaped.String()
+}
+
+// linkedInOpensHashtag reports whether the # at index starts a hashtag.
+func linkedInOpensHashtag(runes []rune, index int) bool {
+	if index+1 >= len(runes) || !linkedInWordRune(runes[index+1]) {
+		return false
+	}
+	return index == 0 || !linkedInWordRune(runes[index-1])
+}
+
+func linkedInWordRune(char rune) bool {
+	return unicode.IsLetter(char) || unicode.IsDigit(char)
 }
 
 // member asks LinkedIn which member the token belongs to.

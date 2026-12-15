@@ -64,10 +64,21 @@ func linkedInToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	postAs, postAsExpression := chatSelector(node, "postAs", nodes.LinkedInSelectorDefaults["postAs"])
 	fields, _ := node.Parameters["additionalFields"].(map[string]any)
-	if visibility, _ := fields["visibility"].(string); !postAsExpression && postAs == "organization" && visibility != "" && visibility != "PUBLIC" {
+	if visibility, literal := linkedInLiteral(fields, "visibility"); literal && visibility != "" && visibility != "PUBLIC" && visibility != "CONNECTIONS" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "additionalFields.visibility",
+			Reason: fmt.Sprintf("visibility %q is not one LinkedIn's node takes; set PUBLIC or CONNECTIONS before activating", visibility),
+		})
+	} else if !postAsExpression && postAs == "organization" && literal && visibility == "CONNECTIONS" {
 		issues = append(issues, Unsupported{
 			Severity: SeverityLossy, Field: "additionalFields.visibility",
 			Reason: fmt.Sprintf("visibility %s applies to a member's post: an organization's post is public, in n8n and here", visibility),
+		})
+	}
+	if !postAsExpression && postAs == "organization" && linkedInBlank(node.Parameters["organization"]) {
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "organization",
+			Reason: "this node posts as an organization but names none; set the organization's ID before activating",
 		})
 	}
 	if !postAsExpression && postAs == "person" {
@@ -85,13 +96,69 @@ func linkedInToKilas(node Node) (map[string]any, []Unsupported) {
 			Reason: "this article post has no Original URL, which LinkedIn needs to share an article; set one before activating",
 		})
 	}
-	for _, note := range credentialNotes(node, LinkedInNodeType) {
-		issues = append(issues, Unsupported{Severity: SeverityLossy, Field: "credentials", Reason: note})
-	}
+	issues = append(issues, Unsupported{Severity: SeverityLossy, Field: "credentials", Reason: linkedInCredentialNote(node, postAs, postAsExpression)})
 	if len(parameters) == 0 {
 		return nil, issues
 	}
 	return parameters, issues
+}
+
+// linkedInCredentialNote says what the local credential holds, which is not
+// what n8n's did: n8n fills its credential through LinkedIn's OAuth2 flow,
+// while here a member access token is pasted, with the scopes this node as
+// written needs, and pasted again when it expires.
+func linkedInCredentialNote(node Node, postAs string, postAsExpression bool) string {
+	var scopes []string
+	switch {
+	case postAsExpression:
+		scopes = []string{"w_member_social (to post as a member)", "w_organization_social (to post as an organization)"}
+	case postAs == "organization":
+		scopes = []string{"w_organization_social"}
+	default:
+		scopes = []string{"w_member_social"}
+	}
+	if (postAsExpression || postAs == "person") && linkedInBlank(node.Parameters["person"]) {
+		scopes = append(scopes, "openid", "profile")
+	}
+	list := scopes[0]
+	if len(scopes) > 1 {
+		list = strings.Join(scopes[:len(scopes)-1], ", ") + " and " + scopes[len(scopes)-1]
+	}
+	note := "attach a linkedInOAuth2Api credential and paste into it a LinkedIn member access token granted " + list +
+		"; LinkedIn's member tokens expire after about 60 days and must then be pasted again, as there is no Connect button for LinkedIn yet"
+	if notes := credentialNotes(node, LinkedInNodeType); len(notes) > 0 {
+		note = strings.Join(notes, "; ") + ". " + strings.ToUpper(note[:1]) + note[1:]
+	}
+	return note
+}
+
+// linkedInLiteral reads a fixed text value, trimmed; literal is false for an
+// expression or a value that is not text, which only an item settles.
+func linkedInLiteral(parameters map[string]any, key string) (string, bool) {
+	raw, present := parameters[key]
+	if !present || raw == nil {
+		return "", true
+	}
+	text, isText := raw.(string)
+	if !isText {
+		return "", false
+	}
+	text = strings.TrimSpace(text)
+	if strings.HasPrefix(text, "=") || strings.Contains(text, "{{") {
+		return "", false
+	}
+	return text, true
+}
+
+// linkedInBlank is true for a parameter left out or holding only spaces.
+func linkedInBlank(value any) bool {
+	switch typed := value.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(typed) == ""
+	}
+	return false
 }
 
 // linkedInToN8N writes the node back under the same keys, restoring the `=`

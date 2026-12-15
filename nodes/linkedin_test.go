@@ -473,6 +473,7 @@ func TestLinkedInRefusesBeforePosting(t *testing.T) {
 		{"person with a path", map[string]any{"person": "../me", "text": "x"}, "is not a LinkedIn member ID"},
 		{"visibility unknown", map[string]any{"person": "Zx9", "text": "x", "additionalFields": map[string]any{"visibility": "LOGGED_IN"}}, `visibility "LOGGED_IN"`},
 		{"api version malformed", map[string]any{"person": "Zx9", "text": "x", "apiVersion": "2026-04"}, `apiVersion "2026-04"`},
+		{"api version month 13", map[string]any{"person": "Zx9", "text": "x", "apiVersion": "202613"}, `apiVersion "202613"`},
 		{"operation not run", map[string]any{"person": "Zx9", "text": "x", "operation": "delete"}, `operation "delete" is not supported`},
 		{"media category not run", map[string]any{"person": "Zx9", "text": "x", "shareMediaCategory": "VIDEO"}, `shareMediaCategory "VIDEO"`},
 	} {
@@ -544,6 +545,8 @@ func TestLinkedInValidatesItsParameters(t *testing.T) {
 		{"text": "x"},
 		{"postAs": "organization", "organization": "={{ $json.org }}", "shareMediaCategory": "IMAGE"},
 		{"shareMediaCategory": "={{ $json.kind }}", "apiVersion": "202604.01"},
+		{"apiVersion": "202601"},
+		{"apiVersion": "202612"},
 	} {
 		if err := definition.Validate(workflow.Node{Parameters: parameters}); err != nil {
 			t.Errorf("Validate(%v) = %v, want it accepted", parameters, err)
@@ -556,10 +559,43 @@ func TestLinkedInValidatesItsParameters(t *testing.T) {
 		{map[string]any{"resource": "comment"}, `resource "comment" is not supported`},
 		{map[string]any{"postAs": "organization"}, "organization is required"},
 		{map[string]any{"apiVersion": "v2"}, `apiVersion "v2"`},
+		{map[string]any{"apiVersion": "202613"}, `apiVersion "202613"`},
+		{map[string]any{"apiVersion": "202699"}, `apiVersion "202699"`},
+		{map[string]any{"apiVersion": "202600"}, `apiVersion "202600"`},
+		{map[string]any{"apiVersion": "202613.01"}, `apiVersion "202613.01"`},
 		{map[string]any{"additionalFields": map[string]any{"visibility": "LOGGED_IN"}}, `visibility "LOGGED_IN"`},
 	} {
 		if err := definition.Validate(workflow.Node{Parameters: test.parameters}); err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("Validate(%v) = %v, want %q", test.parameters, err, test.want)
+		}
+	}
+}
+
+// Every character LinkedIn's little text format reserves is escaped with a
+// backslash on its own, so it shows as typed; a # that opens a word is left
+// as the hashtag it is, and any other # is escaped.
+func TestLinkedInLittleTextEscapesEachReservedCharacter(t *testing.T) {
+	t.Parallel()
+	for _, char := range []string{"|", "{", "}", "@", "[", "]", "(", ")", "<", ">", "\\", "*", "_", "~"} {
+		if got, want := nodes.LinkedInLittleText("a"+char+"b"), "a\\"+char+"b"; got != want {
+			t.Errorf("LinkedInLittleText(%q) = %q, want %q", "a"+char+"b", got, want)
+		}
+	}
+	for _, test := range []struct{ text, want string }{
+		{"#launch", "#launch"},
+		{"Go #2026 now", "Go #2026 now"},
+		{"(#tag)", "\\(#tag\\)"},
+		{"#café", "#café"},
+		{"#", "\\#"},
+		{"# heading", "\\# heading"},
+		{"C# and F#", "C\\# and F\\#"},
+		{"issue#42", "issue\\#42"},
+		{"##double", "\\##double"},
+		{"#!", "\\#!"},
+		{"a\\#b", "a\\\\#b"}, // the backslash shows as typed; the # after it opens a hashtag
+	} {
+		if got := nodes.LinkedInLittleText(test.text); got != test.want {
+			t.Errorf("LinkedInLittleText(%q) = %q, want %q", test.text, got, test.want)
 		}
 	}
 }

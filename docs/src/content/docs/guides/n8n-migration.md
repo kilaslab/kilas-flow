@@ -498,8 +498,11 @@ It signs in with a **LinkedIn OAuth2** credential (`linkedInOAuth2Api`, field
   app (for example from the OAuth token tool in LinkedIn's developer portal)
   granted `openid`, `profile` and `w_member_social`, plus
   `w_organization_social` to post as a page you administer. LinkedIn's member
-  tokens last 60 days. Both of n8n's authentication choices, Standard and
-  Community Management, import onto this one credential.
+  tokens last about 60 days and must then be pasted again; there is no Connect
+  button for LinkedIn yet. Both of n8n's authentication choices, Standard and
+  Community Management (a token issued to that app), import onto this one
+  credential, and every imported LinkedIn node carries a note saying so, with
+  the scopes the node as written needs.
 - **The person may be left empty.** n8n requires the person; an empty one here
   posts as the member the token belongs to, read from LinkedIn's userinfo
   (which needs `openid` and `profile`). A person may be the member ID or a
@@ -510,8 +513,9 @@ It signs in with a **LinkedIn OAuth2** credential (`linkedInOAuth2Api`, field
   `licdn.com`; any other address fails the item before a byte is sent, and no
   post is made. A file above 32 MiB is refused.
 - **The text is escaped as n8n escapes it.** The characters LinkedIn's post
-  markup reserves show as typed; `#` still starts a hashtag. A backslash is
-  escaped too, so it also shows as typed.
+  markup reserves (`| { } @ [ ] ( ) < > \ * _ ~`) show as typed; a `#` that
+  opens a word (`#launch`) still starts a hashtag, and any other `#` (`C#`,
+  `# `) is escaped so it shows as typed.
 - **API version.** Requests carry `LinkedIn-Version: 202604` and
   `X-Restli-Protocol-Version: 2.0.0`. LinkedIn retires a version about a year
   on and then answers 426; the node's **LinkedIn API Version** setting moves it
@@ -521,8 +525,10 @@ It signs in with a **LinkedIn OAuth2** credential (`linkedInOAuth2Api`, field
   token. Redirects are not followed, so a post is never repeated as a read.
 - **What is refused.** Another resource, operation, media category or
   authentication, and an additional field the node does not send, import as
-  the blocking placeholder. An article with no Original URL imports as the node
-  and blocks activation until one is set. An organization's post is always
+  the blocking placeholder. An article with no Original URL, an organization
+  post naming no organization, and a visibility other than `PUBLIC` or
+  `CONNECTIONS` import as the node and block activation until fixed. The API
+  version must be `YYYYMM` with a month from 01 to 12. An organization's post is always
   public, as in n8n; a member's visibility set on one is noted.
 
 **Slack, Discord and WhatsApp Business Cloud** import with n8n's own parameter

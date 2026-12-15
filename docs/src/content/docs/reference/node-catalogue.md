@@ -2026,7 +2026,7 @@ Parameters:
 | `postAs` | options | no | `person` |  Options: `person`, `organization`. |
 | `person` | string | no | — | The member ID to post as (the sub of LinkedIn's userinfo), or a urn:li:person: URN. Empty posts as the member the token belongs to, which needs the openid and profile scopes. |
 | `organization` | string | no | — | The organization's number, such as 1234567, or its urn:li:organization: URN. The token's member must administer it. |
-| `text` | string | no | — | The post's text. LinkedIn's markup characters are escaped so they show as typed; # still starts a hashtag. |
+| `text` | string | no | — | The post's text. LinkedIn's markup characters are escaped so they show as typed; a # before a word still starts a hashtag. |
 | `shareMediaCategory` | options | no | `NONE` |  Options: `NONE`, `ARTICLE`, `IMAGE`. |
 | `binaryPropertyName` | string | yes | `data` | The item's binary field holding the image. |
 | `additionalFields` | collection | no | — |  |

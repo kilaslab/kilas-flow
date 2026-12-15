@@ -34,7 +34,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `linkedInOAuth2Api` credential holds a pasted member access token, confined
   to LinkedIn's hosts. n8n's `n8n-nodes-base.linkedIn` version 1 imports onto
   it under its own parameter names; another resource, operation, media
-  category or additional field imports as the blocking placeholder.
+  category or additional field imports as the blocking placeholder, and an
+  article with no Original URL, an organization post naming no organization or
+  an unknown visibility blocks activation. Each imported node notes that the
+  token is pasted, with the scopes it needs, and expires after about 60 days.
 - **Respond to Webhook answers with a file.** A new Binary file choice sends
   the first item's file, picked automatically or by binary property name, with
   its type and file name as `Content-Type` and `Content-Disposition` unless the
