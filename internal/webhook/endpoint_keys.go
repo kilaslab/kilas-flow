@@ -1,0 +1,256 @@
+package webhook
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"math"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/auth"
+	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/metrics"
+	"github.com/kilaslab/kilas-flow/internal/ratelimit"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+)
+
+// AuthAPIKey is the API Endpoint node's key authentication: the caller presents
+// one of the tenant's endpoint keys (kfk1_…), and the key's own scope and rate
+// limit apply. Plain webhooks do not offer it.
+const AuthAPIKey = "apiKey"
+
+// endpointKeyHeader is the header a key may be sent in, besides
+// Authorization: Bearer.
+const endpointKeyHeader = "X-API-Key"
+
+// EndpointKeys verifies a presented endpoint key against one tenant's keys.
+// repository.GORMEndpointKeyStore is the implementation.
+type EndpointKeys interface {
+	VerifyEndpointKey(ctx context.Context, tenant repository.TenantScope, token string) (repository.EndpointKey, error)
+}
+
+// WithEndpointKeys enables apiKey authentication on API endpoints and the two
+// per-caller limits that come with it.
+//
+// shared, when set, holds the per-key buckets: a database-backed store, so
+// every process of a deployment draws a key's allowance from one bucket. A key
+// is one row and revoking it deletes the row, so the table stays bounded. Nil
+// keeps each tenant's key buckets in this process, apart from the
+// deployment's own tenant-wide buckets, so neither can crowd out the other.
+func (handler *Handler) WithEndpointKeys(keys EndpointKeys, shared ratelimit.Store) *Handler {
+	handler.endpointKeys = keys
+	handler.sharedKeyLimits = shared
+	return handler
+}
+
+// endpointKeyContext carries a verified key from admit to the rate limit and
+// the item shape.
+type endpointKeyContext struct{}
+
+type verifiedEndpointKey struct {
+	key repository.EndpointKey
+	// header is the lower-cased header the key arrived in, which the delivery
+	// withholds: it is the secret itself.
+	header string
+}
+
+func withEndpointKey(r *http.Request, key repository.EndpointKey, header string) {
+	*r = *r.WithContext(context.WithValue(r.Context(), endpointKeyContext{}, verifiedEndpointKey{key: key, header: header}))
+}
+
+func endpointKeyFrom(r *http.Request) (verifiedEndpointKey, bool) {
+	verified, ok := r.Context().Value(endpointKeyContext{}).(verifiedEndpointKey)
+	return verified, ok
+}
+
+// presentedEndpointKey reads the key a caller sent: X-API-Key first, then a
+// bearer token. It reports the header it came from.
+func presentedEndpointKey(r *http.Request) (token, header string) {
+	if value := strings.TrimSpace(r.Header.Get(endpointKeyHeader)); value != "" {
+		return value, strings.ToLower(endpointKeyHeader)
+	}
+	scheme, credential, found := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
+	if found && strings.EqualFold(scheme, "Bearer") && strings.TrimSpace(credential) != "" {
+		return strings.TrimSpace(credential), "authorization"
+	}
+	return "", ""
+}
+
+// authenticateEndpointKey is authenticate() for apiKey.
+//
+// Every refusal a caller can cause is a 401 or 403 that says what to send, and
+// none says why a key was not accepted: unknown, another workspace's, revoked
+// and mistyped read the same, so a caller cannot probe for which keys exist.
+func (handler *Handler) authenticateEndpointKey(r *http.Request, binding repository.WebhookBinding) (int, error) {
+	if binding.Endpoint == nil {
+		return http.StatusInternalServerError, errors.New("API key authentication is only available on API endpoints.")
+	}
+	if handler.endpointKeys == nil {
+		// Closed, not open, for the reason every other misconfigured mode is.
+		return http.StatusInternalServerError, errors.New("This endpoint requires an API key, and endpoint keys are not available on this instance.")
+	}
+	token, header := presentedEndpointKey(r)
+	if token == "" {
+		return http.StatusUnauthorized, errors.New("This endpoint requires an API key. Send it in the X-API-Key header or as Authorization: Bearer <key>.")
+	}
+	key, err := handler.endpointKeys.VerifyEndpointKey(r.Context(), repository.TenantScope{ID: binding.TenantID}, token)
+	if errors.Is(err, repository.ErrEndpointKeyRefused) {
+		return http.StatusUnauthorized, errors.New("The API key was not accepted.")
+	}
+	if err != nil {
+		handler.logger.Error("an endpoint key could not be checked", "tenant", binding.TenantID, "error", err)
+		return http.StatusInternalServerError, errors.New("The API key could not be checked.")
+	}
+	if !key.Allows(binding.Method, binding.Endpoint.Key) {
+		return http.StatusForbidden, errors.New("This API key may not call this endpoint.")
+	}
+	withEndpointKey(r, key, header)
+	return 0, nil
+}
+
+// allowCaller applies the two limits that are about who is calling rather than
+// which tenant: the key's own allowance across every endpoint it calls, and
+// the endpoint's per-caller limit. It runs after admit, so the caller is
+// known; the tenant-wide allowance has already been spent before either.
+func (handler *Handler) allowCaller(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
+	if binding.Endpoint == nil {
+		return true
+	}
+	now := time.Now()
+	verified, hasKey := endpointKeyFrom(r)
+	if hasKey && verified.key.RateLimitPerMinute > 0 {
+		limit := verified.key.RateLimitPerMinute
+		allowed, retryAfter, err := handler.keyLimitStore(binding.TenantID).Spend(r.Context(), binding.TenantID, repository.EndpointKeyBucket(verified.key.Prefix),
+			float64(limit), float64(limit)/time.Minute.Seconds(), now)
+		if !handler.answerLimit(w, binding, allowed, retryAfter, err,
+			"This API key allows "+strconv.Itoa(limit)+" requests a minute; retry after the named delay.") {
+			return false
+		}
+	}
+	limit := binding.EndpointRateLimit()
+	if limit <= 0 {
+		return true
+	}
+	caller := "ip:" + peerAddress(r)
+	if hasKey {
+		caller = "key:" + verified.key.Prefix
+	}
+	// One bucket per (endpoint, caller), named by a digest so a long route or
+	// an IPv6 address fits the bucket name and the name says nothing about
+	// either.
+	sum := sha256.Sum256([]byte(binding.WorkflowID + "\x00" + binding.NodeID + "\x00" + caller))
+	allowed, retryAfter, err := handler.callerLimitStore(binding.TenantID).Spend(r.Context(), binding.TenantID, "ep:"+hex.EncodeToString(sum[:12]),
+		float64(limit), float64(limit)/time.Minute.Seconds(), now)
+	return handler.answerLimit(w, binding, allowed, retryAfter, err,
+		"This endpoint allows "+strconv.Itoa(limit)+" requests a minute from each caller; retry after the named delay.")
+}
+
+// answerLimit writes the refusal for a limit that said no, in the shape the
+// tenant-wide limit already answers with, and reports whether to go on.
+func (handler *Handler) answerLimit(w http.ResponseWriter, binding repository.WebhookBinding, allowed bool, retryAfter time.Duration, err error, detail string) bool {
+	if err != nil {
+		// Fails closed, like the tenant-wide limiter.
+		handler.logger.Error("an endpoint rate limit could not be read", "tenant", binding.TenantID, "error", err)
+		problem(w, http.StatusInternalServerError, "The request could not be admitted.")
+		return false
+	}
+	if allowed {
+		return true
+	}
+	handler.count(binding.TenantID, metrics.WebhookRefused)
+	seconds := int(math.Ceil(retryAfter.Seconds()))
+	if seconds < 1 {
+		seconds = 1
+	}
+	w.Header().Set("Retry-After", strconv.Itoa(seconds))
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(http.StatusTooManyRequests)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"title":  http.StatusText(http.StatusTooManyRequests),
+		"status": http.StatusTooManyRequests,
+		"detail": detail,
+		"code":   "rate_limited",
+	})
+	return false
+}
+
+func (handler *Handler) keyLimitStore(tenantID string) ratelimit.Store {
+	if handler.sharedKeyLimits != nil {
+		return handler.sharedKeyLimits
+	}
+	return handler.callerLimits.store(tenantID, keyBucketsPerTenant, false)
+}
+
+// callerLimitStore is always this process's own, and each tenant's apart. A
+// per-caller bucket exists for every address that calls, an unbounded set the
+// shared table is not meant for; a tenant's store tracks at most
+// callerBucketsPerTenant of them and admits new callers untracked past that.
+// The tenant-wide allowance has already been spent by then, so a flood of
+// addresses at one tenant's endpoint costs that tenant its per-caller limit
+// and nothing else: no other tenant's callers are refused for it.
+func (handler *Handler) callerLimitStore(tenantID string) ratelimit.Store {
+	return handler.callerLimits.store(tenantID, callerBucketsPerTenant, true)
+}
+
+const (
+	// keyBucketsPerTenant leaves room for every key a tenant may hold twice
+	// over, for revoked keys whose idle buckets have not been pruned yet. A
+	// key bucket is a security limit, so a full store refuses.
+	keyBucketsPerTenant = 2 * repository.EndpointKeysPerTenantMax
+	// callerBucketsPerTenant bounds one tenant's per-caller buckets.
+	callerBucketsPerTenant = 2_000
+)
+
+// tenantLimitStores keeps one bounded in-memory store per tenant and purpose.
+// The map grows with the tenants that use a per-caller limit, which the tenant
+// table already bounds; each store prunes its own idle buckets.
+type tenantLimitStores struct {
+	mu     sync.Mutex
+	stores map[string]*ratelimit.MemoryStore
+}
+
+func (set *tenantLimitStores) store(tenantID string, maxKeys int, openWhenFull bool) *ratelimit.MemoryStore {
+	set.mu.Lock()
+	defer set.mu.Unlock()
+	name := tenantID + "\x00" + strconv.Itoa(maxKeys) + strconv.FormatBool(openWhenFull)
+	if set.stores == nil {
+		set.stores = map[string]*ratelimit.MemoryStore{}
+	}
+	held, ok := set.stores[name]
+	if !ok {
+		held = ratelimit.NewBoundedMemoryStore(maxKeys, openWhenFull)
+		set.stores[name] = held
+	}
+	return held
+}
+
+// redactEndpointKey withholds every header an endpoint key can arrive in, the
+// one the verified key came in and any other that carries a key too, so no key
+// reaches a stored run, and returns what the workflow may know of the caller
+// instead.
+func redactEndpointKey(r *http.Request, headers map[string]any) map[string]any {
+	verified, ok := endpointKeyFrom(r)
+	if !ok {
+		return nil
+	}
+	if _, present := headers[verified.header]; present {
+		headers[verified.header] = execution.RedactedValue
+	}
+	if strings.Contains(r.Header.Get(endpointKeyHeader), auth.EndpointKeyVersion+"_") {
+		if _, present := headers[strings.ToLower(endpointKeyHeader)]; present {
+			headers[strings.ToLower(endpointKeyHeader)] = execution.RedactedValue
+		}
+	}
+	if strings.Contains(r.Header.Get("Authorization"), auth.EndpointKeyVersion+"_") {
+		if _, present := headers["authorization"]; present {
+			headers["authorization"] = execution.RedactedValue
+		}
+	}
+	return map[string]any{"id": verified.key.ID, "name": verified.key.Name, "prefix": verified.key.Prefix}
+}

@@ -23,5 +23,9 @@
 	"embed_execution_loading": "Loading run…",
 	"embed_execution_load_failed": "This run could not be opened",
 	"embed_execution_not_found": "This run does not exist, or it belongs to another workflow.",
-	"embed_back_to_runs": "All runs"
+	"embed_back_to_runs": "All runs",
+	"embed_session_other_subject": "The embed session is for something other than this frame shows.",
+	"embed_session_other_datastore": "The embed session is for a different data table.",
+	"embed_datastore_page_title": "Embedded data table",
+	"embed_datastore_page_title_branded": "{brand} data table"
 }

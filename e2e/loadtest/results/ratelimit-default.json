@@ -1,0 +1,825 @@
+{
+  "scenario": {
+    "name": "ratelimit-default",
+    "description": "default webhook allowance (600/min): one tenant at 40/s, one at 5/s, 30 s",
+    "workflow": "light",
+    "maxConcurrent": 10,
+    "maxOpenConns": 0,
+    "webhookPerMinute": 600,
+    "groups": [
+      {
+        "label": "flood",
+        "count": 1,
+        "stages": [
+          {
+            "duration": 30000000000,
+            "ratePerTenant": 40
+          }
+        ]
+      },
+      {
+        "label": "calm",
+        "count": 1,
+        "stages": [
+          {
+            "duration": 30000000000,
+            "ratePerTenant": 5
+          }
+        ]
+      }
+    ],
+    "warmup": 0,
+    "drainLimit": 90000000000,
+    "seed": 20261215,
+    "generatorMaxInFlight": 1024
+  },
+  "environment": {
+    "date": "2026-12-15T10:46:55Z",
+    "commit": "6beb73b7b7bf0f84de84cabdcb080eb40c87a34e",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 4,
+    "memoryGiB": 15.7,
+    "kernel": "6.18.44-fc-v1782",
+    "goVersion": "go1.27.5",
+    "kilasflowVersion": "0.1.0-dev",
+    "postgres": "PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
+    "postgresSettings": {
+      "checkpoint_timeout": "5min",
+      "effective_cache_size": "4GB",
+      "fsync": "on",
+      "max_connections": "200",
+      "max_wal_size": "1GB",
+      "shared_buffers": "1GB",
+      "shared_preload_libraries": "pg_stat_statements",
+      "synchronous_commit": "on",
+      "wal_level": "replica",
+      "work_mem": "16MB"
+    },
+    "note": "load generator, kilasflow and PostgreSQL share this one machine"
+  },
+  "server": {
+    "config": {
+      "auth": {
+        "enabled": true
+      },
+      "binary": {
+        "root": "/tmp/kilasflow-loadtest-167575642/ratelimit-default/binary"
+      },
+      "code": {
+        "cache_dir": "/tmp/kilasflow-loadtest-167575642/ratelimit-default/codecache"
+      },
+      "database": {
+        "driver": "postgres",
+        "max_open_conns": 0
+      },
+      "execution": {
+        "max_concurrent": 10
+      },
+      "log": {
+        "level": "warn"
+      },
+      "metrics": {
+        "enabled": true,
+        "host": "127.0.0.1",
+        "port": 45893,
+        "tenant_label": "on",
+        "top_tenants": 1000
+      },
+      "outbound": {},
+      "ratelimit": {
+        "store": "memory",
+        "webhook_per_minute": 600
+      },
+      "server": {
+        "host": "127.0.0.1",
+        "port": 33757
+      },
+      "sidecar": {
+        "runtime_dir": "/tmp/kilasflow-loadtest-167575642/ratelimit-default/sidecar"
+      },
+      "sql": {
+        "sqlite_root": "/tmp/kilasflow-loadtest-167575642/ratelimit-default/sqlite"
+      }
+    },
+    "logPath": "/tmp/kilasflow-loadtest-167575642/ratelimit-default/server.log"
+  },
+  "tenants": 2,
+  "loadSeconds": 30,
+  "steadyWindowSeconds": 30,
+  "offeredDeliveries": 1377,
+  "offeredPerSecondInWindow": 45.9,
+  "acceptedDeliveries": 1039,
+  "acceptedPerSecondInWindow": 34.63,
+  "completedPerSecondInWindow": 34.63,
+  "rejections": {
+    "429": 338
+  },
+  "offeredAndAcceptedByGroup": {
+    "calm": [
+      141,
+      141
+    ],
+    "flood": [
+      1236,
+      898
+    ]
+  },
+  "rejectionExamples": {
+    "429": "Retry-After: 1; {\"code\":\"rate_limited\",\"detail\":\"This tenant has reached its webhook rate limit; retry after the named delay.\",\"status\":429,\"title\":\"Too Many Requests\"}"
+  },
+  "httpAcceptLatency": {
+    "count": 1039,
+    "censored": 0,
+    "meanMs": 2.24,
+    "p50Ms": 1.87,
+    "p95Ms": 3.14,
+    "p99Ms": 6.58,
+    "maxMs": 51.52
+  },
+  "generatorLag": {
+    "count": 1377,
+    "censored": 0,
+    "meanMs": 0.63,
+    "p50Ms": 0.62,
+    "p95Ms": 1.1,
+    "p99Ms": 1.37,
+    "maxMs": 8.52
+  },
+  "executionRows": 1039,
+  "executionStatus": {
+    "succeeded": 1039
+  },
+  "unfinishedAtCutoff": 0,
+  "drainSeconds": 0,
+  "drained": true,
+  "latencyInWindow": {
+    "enqueueToStart": {
+      "count": 1039,
+      "censored": 0,
+      "meanMs": 4.17,
+      "p50Ms": 3.7,
+      "p95Ms": 5.67,
+      "p99Ms": 8.66,
+      "maxMs": 58.67
+    },
+    "enqueueToFinish": {
+      "count": 1039,
+      "censored": 0,
+      "meanMs": 13.05,
+      "p50Ms": 12.2,
+      "p95Ms": 17.02,
+      "p99Ms": 34.58,
+      "maxMs": 100.57
+    },
+    "startToFinish": {
+      "count": 1039,
+      "censored": 0,
+      "meanMs": 8.88,
+      "p50Ms": 8.29,
+      "p95Ms": 12.01,
+      "p99Ms": 25.13,
+      "maxMs": 92.86
+    },
+    "sendToEnqueue": {
+      "count": 1039,
+      "censored": 0,
+      "meanMs": 0.75,
+      "p50Ms": 0.69,
+      "p95Ms": 1.2,
+      "p99Ms": 2.17,
+      "maxMs": 4.31
+    }
+  },
+  "latencyInWindowByGroup": {
+    "calm": {
+      "enqueueToStart": {
+        "count": 141,
+        "censored": 0,
+        "meanMs": 4.08,
+        "p50Ms": 3.53,
+        "p95Ms": 5.01,
+        "p99Ms": 7.87,
+        "maxMs": 58.67
+      },
+      "enqueueToFinish": {
+        "count": 141,
+        "censored": 0,
+        "meanMs": 11.61,
+        "p50Ms": 10.88,
+        "p95Ms": 13.64,
+        "p99Ms": 18.49,
+        "maxMs": 94.61
+      },
+      "startToFinish": {
+        "count": 141,
+        "censored": 0,
+        "meanMs": 7.53,
+        "p50Ms": 7.03,
+        "p95Ms": 9.68,
+        "p99Ms": 14.75,
+        "maxMs": 35.94
+      },
+      "sendToEnqueue": {
+        "count": 141,
+        "censored": 0,
+        "meanMs": 0.76,
+        "p50Ms": 0.69,
+        "p95Ms": 1.1,
+        "p99Ms": 3.39,
+        "maxMs": 3.42
+      }
+    },
+    "flood": {
+      "enqueueToStart": {
+        "count": 898,
+        "censored": 0,
+        "meanMs": 4.18,
+        "p50Ms": 3.74,
+        "p95Ms": 5.76,
+        "p99Ms": 8.78,
+        "maxMs": 56.11
+      },
+      "enqueueToFinish": {
+        "count": 898,
+        "censored": 0,
+        "meanMs": 13.28,
+        "p50Ms": 12.43,
+        "p95Ms": 17.28,
+        "p99Ms": 35.72,
+        "maxMs": 100.57
+      },
+      "startToFinish": {
+        "count": 898,
+        "censored": 0,
+        "meanMs": 9.09,
+        "p50Ms": 8.5,
+        "p95Ms": 12.27,
+        "p99Ms": 26.22,
+        "maxMs": 92.86
+      },
+      "sendToEnqueue": {
+        "count": 898,
+        "censored": 0,
+        "meanMs": 0.75,
+        "p50Ms": 0.68,
+        "p95Ms": 1.21,
+        "p99Ms": 2.17,
+        "maxMs": 4.31
+      }
+    }
+  },
+  "startsInWindowByTenant": {
+    "calm-000": 141,
+    "flood-000": 898
+  },
+  "startShareInWindowByGroup": {
+    "calm": 0.1357,
+    "flood": 0.8643
+  },
+  "maxQueued": 2,
+  "meanServerCores": 0.44,
+  "meanPostgresCores": 0.32,
+  "meanGeneratorCores": 0.03,
+  "meanHostBusyCores": 0.75,
+  "meanOtherProcessCores": -0.04,
+  "maxPostgresConnections": 16,
+  "samples": [
+    {
+      "t": 0.51,
+      "queued": 0,
+      "running": 1,
+      "pgConns": 15,
+      "pgActive": 1,
+      "pgLockWait": 0,
+      "fairPickMs": 1.08,
+      "serverCores": 0.32,
+      "postgresCores": 0.21,
+      "generatorCores": 0.02,
+      "hostBusyCores": 0.53,
+      "serverRssMb": 56.3
+    },
+    {
+      "t": 1.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 15,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.16,
+      "serverCores": 0.54,
+      "postgresCores": 0.28,
+      "generatorCores": 0.03,
+      "hostBusyCores": 0.8,
+      "serverRssMb": 57.1
+    },
+    {
+      "t": 2.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 15,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.17,
+      "serverCores": 0.5,
+      "postgresCores": 0.36,
+      "generatorCores": 0.02,
+      "hostBusyCores": 0.77,
+      "serverRssMb": 57.6
+    },
+    {
+      "t": 3.51,
+      "queued": 0,
+      "running": 1,
+      "pgConns": 15,
+      "pgActive": 1,
+      "pgLockWait": 0,
+      "fairPickMs": 0.28,
+      "serverCores": 0.57,
+      "postgresCores": 0.34,
+      "generatorCores": 0.03,
+      "hostBusyCores": 0.85,
+      "serverRssMb": 58.6
+    },
+    {
+      "t": 4.51,
+      "queued": 0,
+      "running": 3,
+      "pgConns": 15,
+      "pgActive": 2,
+      "pgLockWait": 0,
+      "fairPickMs": 0.16,
+      "serverCores": 0.52,
+      "postgresCores": 0.36,
+      "generatorCores": 0.04,
+      "hostBusyCores": 0.86,
+      "serverRssMb": 59.2
+    },
+    {
+      "t": 5.51,
+      "queued": 1,
+      "running": 0,
+      "pgConns": 15,
+      "pgActive": 1,
+      "pgLockWait": 0,
+      "fairPickMs": 0.15,
+      "serverCores": 0.53,
+      "postgresCores": 0.35,
+      "generatorCores": 0.03,
+      "hostBusyCores": 0.83,
+      "serverRssMb": 59.4
+    },
+    {
+      "t": 6.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 15,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.19,
+      "serverCores": 0.59,
+      "postgresCores": 0.38,
+      "generatorCores": 0.03,
+      "hostBusyCores": 1.06,
+      "serverRssMb": 60.4
+    },
+    {
+      "t": 7.51,
+      "queued": 0,
+      "running": 2,
+      "pgConns": 15,
+      "pgActive": 1,
+      "pgLockWait": 0,
+      "fairPickMs": 0.21,
+      "serverCores": 0.57,
+      "postgresCores": 0.4,
+      "generatorCores": 0.04,
+      "hostBusyCores": 0.99,
+      "serverRssMb": 60.9
+    },
+    {
+      "t": 8.51,
+      "queued": 2,
+      "running": 0,
+      "pgConns": 15,
+      "pgActive": 1,
+      "pgLockWait": 0,
+      "fairPickMs": 0.26,
+      "serverCores": 0.42,
+      "postgresCores": 0.27,
+      "generatorCores": 0.02,
+      "hostBusyCores": 0.64,
+      "serverRssMb": 61
+    },
+    {
+      "t": 9.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 15,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.08,
+      "serverCores": 0.52,
+      "postgresCores": 0.42,
+      "generatorCores": 0.03,
+      "hostBusyCores": 0.85,
+      "serverRssMb": 61.8
+    },
+    {
+      "t": 10.51,
+      "queued": 0,
+      "running": 1,
+      "pgConns": 15,
+      "pgActive": 1,
+      "pgLockWait": 0,
+      "fairPickMs": 0.13,
+      "serverCores": 0.43,
+      "postgresCores": 0.27,
+      "generatorCores": 0.02,
+      "hostBusyCores": 0.71,
+      "serverRssMb": 62.9
+    },
+    {
+      "t": 11.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 15,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.12,
+      "serverCores": 0.53,
+      "postgresCores": 0.39,
+      "generatorCores": 0.03,
+      "hostBusyCores": 0.9,
+      "serverRssMb": 63.1
+    },
+    {
+      "t": 12.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 15,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.16,
+      "serverCores": 0.65,
+      "postgresCores": 0.5,
+      "generatorCores": 0.04,
+      "hostBusyCores": 1.18,
+      "serverRssMb": 63.7
+    },
+    {
+      "t": 13.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 15,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.13,
+      "serverCores": 0.52,
+      "postgresCores": 0.43,
+      "generatorCores": 0.02,
+      "hostBusyCores": 0.89,
+      "serverRssMb": 63.8
+    },
+    {
+      "t": 14.51,
+      "queued": 0,
+      "running": 3,
+      "pgConns": 16,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.15,
+      "serverCores": 0.59,
+      "postgresCores": 0.5,
+      "generatorCores": 0.04,
+      "hostBusyCores": 1.13,
+      "serverRssMb": 64.4
+    },
+    {
+      "t": 15.51,
+      "queued": 0,
+      "running": 1,
+      "pgConns": 16,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.14,
+      "serverCores": 0.69,
+      "postgresCores": 0.55,
+      "generatorCores": 0.04,
+      "hostBusyCores": 1.18,
+      "serverRssMb": 64.6
+    },
+    {
+      "t": 16.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 16,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.16,
+      "serverCores": 0.52,
+      "postgresCores": 0.42,
+      "generatorCores": 0.03,
+      "hostBusyCores": 0.96,
+      "serverRssMb": 65.2
+    },
+    {
+      "t": 17.51,
+      "queued": 0,
+      "running": 1,
+      "pgConns": 16,
+      "pgActive": 1,
+      "pgLockWait": 0,
+      "fairPickMs": 0.12,
+      "serverCores": 0.53,
+      "postgresCores": 0.44,
+      "generatorCores": 0.02,
+      "hostBusyCores": 0.92,
+      "serverRssMb": 66.4
+    },
+    {
+      "t": 18.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 16,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.24,
+      "serverCores": 0.45,
+      "postgresCores": 0.35,
+      "generatorCores": 0.03,
+      "hostBusyCores": 0.73,
+      "serverRssMb": 66.5
+    },
+    {
+      "t": 19.51,
+      "queued": 1,
+      "running": 0,
+      "pgConns": 16,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.12,
+      "serverCores": 0.54,
+      "postgresCores": 0.42,
+      "generatorCores": 0.03,
+      "hostBusyCores": 0.95,
+      "serverRssMb": 66.7
+    },
+    {
+      "t": 20.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 16,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.15,
+      "serverCores": 0.27,
+      "postgresCores": 0.21,
+      "generatorCores": 0.03,
+      "hostBusyCores": 0.45,
+      "serverRssMb": 66.8
+    },
+    {
+      "t": 21.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 16,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.33,
+      "serverCores": 0.27,
+      "postgresCores": 0.16,
+      "generatorCores": 0.03,
+      "hostBusyCores": 0.46,
+      "serverRssMb": 67.5
+    },
+    {
+      "t": 22.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 16,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.14,
+      "serverCores": 0.29,
+      "postgresCores": 0.19,
+      "generatorCores": 0.03,
+      "hostBusyCores": 0.47,
+      "serverRssMb": 67.9
+    },
+    {
+      "t": 23.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 16,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.14,
+      "serverCores": 0.28,
+      "postgresCores": 0.2,
+      "generatorCores": 0.03,
+      "hostBusyCores": 0.44,
+      "serverRssMb": 68
+    },
+    {
+      "t": 24.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 16,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.15,
+      "serverCores": 0.27,
+      "postgresCores": 0.2,
+      "generatorCores": 0.03,
+      "hostBusyCores": 0.52,
+      "serverRssMb": 68
+    },
+    {
+      "t": 25.51,
+      "queued": 0,
+      "running": 1,
+      "pgConns": 16,
+      "pgActive": 1,
+      "pgLockWait": 0,
+      "fairPickMs": 0.52,
+      "serverCores": 0.3,
+      "postgresCores": 0.2,
+      "generatorCores": 0.04,
+      "hostBusyCores": 0.55,
+      "serverRssMb": 68.1
+    },
+    {
+      "t": 26.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 16,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.19,
+      "serverCores": 0.26,
+      "postgresCores": 0.17,
+      "generatorCores": 0.03,
+      "hostBusyCores": 0.42,
+      "serverRssMb": 68.1
+    },
+    {
+      "t": 27.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 16,
+      "pgActive": 1,
+      "pgLockWait": 0,
+      "fairPickMs": 0.09,
+      "serverCores": 0.27,
+      "postgresCores": 0.21,
+      "generatorCores": 0.03,
+      "hostBusyCores": 0.41,
+      "serverRssMb": 68.2
+    },
+    {
+      "t": 28.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 16,
+      "pgActive": 0,
+      "pgLockWait": 0,
+      "fairPickMs": 0.09,
+      "serverCores": 0.25,
+      "postgresCores": 0.16,
+      "generatorCores": 0.02,
+      "hostBusyCores": 0.42,
+      "serverRssMb": 68.3
+    },
+    {
+      "t": 29.51,
+      "queued": 0,
+      "running": 0,
+      "pgConns": 16,
+      "pgActive": 1,
+      "pgLockWait": 0,
+      "fairPickMs": 0.17,
+      "serverCores": 0.28,
+      "postgresCores": 0.21,
+      "generatorCores": 0.04,
+      "hostBusyCores": 0.51,
+      "serverRssMb": 68.3
+    }
+  ],
+  "completedPerSecond": [
+    38,
+    56,
+    41,
+    53,
+    41,
+    46,
+    50,
+    44,
+    48,
+    38,
+    43,
+    56,
+    49,
+    41,
+    53,
+    45,
+    50,
+    39,
+    42,
+    27,
+    12,
+    17,
+    14,
+    13,
+    17,
+    14,
+    13,
+    15,
+    11,
+    13
+  ],
+  "serverLogProblems": [
+    {
+      "level": "WARN",
+      "msg": "http request",
+      "count": 338,
+      "example": "time=2026-12-15T11:03:15.835Z level=WARN msg=\"http request\" method=POST path=\u003credacted\u003e status=429 bytes=153 duration=506.8µs request_id=dbfac344-4376-425e-9fb3-5f8a76a08e0a"
+    }
+  ],
+  "topStatements": [
+    {
+      "query": "SELECT * FROM \"executions\" WHERE tenant_id = $1 AND id = $2 AND lease_owner = $3 AND status IN ($4, $5) ORDER BY \"executions\".\"id\" LIMIT $6",
+      "calls": 6234,
+      "totalMs": 1232.5,
+      "meanMs": 0.198,
+      "shareOfTotalPct": 35
+    },
+    {
+      "query": "SELECT * FROM \"executions\" WHERE (status = $1 OR status = $2) AND lease_expires_at IS NOT NULL AND lease_expires_at \u003c= $3 ORDER BY started_at ASC, id ASC,\"executions\".\"id\" LIMIT $4",
+      "calls": 4479,
+      "totalMs": 536.6,
+      "meanMs": 0.12,
+      "shareOfTotalPct": 15.3
+    },
+    {
+      "query": "INSERT INTO \"execution_node_runs\" (\"id\",\"tenant_id\",\"execution_id\",\"node_id\",\"run_index\",\"attempt\",\"sequence\",\"status\",\"input\",\"output\",\"error\",\"response\",\"console\",\"ai_log\",\"started_at\",\"finished_at\") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)",
+      "calls": 5195,
+      "totalMs": 327.9,
+      "meanMs": 0.063,
+      "shareOfTotalPct": 9.3
+    },
+    {
+      "query": "UPDATE \"executions\" SET \"lease_expires_at\"=$1,\"lease_owner\"=$2,\"status\"=$3 WHERE id = $4 AND tenant_id = $5 AND (status = $6 OR ((status = $7 OR status = $8) AND lease_expires_at IS NOT NULL AND lease_expires_at \u003c= $9))",
+      "calls": 1039,
+      "totalMs": 253.6,
+      "meanMs": 0.244,
+      "shareOfTotalPct": 7.2
+    },
+    {
+      "query": "UPDATE \"executions\" SET \"error\"=$1,\"finished_at\"=$2,\"lease_expires_at\"=$3,\"lease_owner\"=$4,\"output\"=$5,\"status\"=$6 WHERE tenant_id = $7 AND id = $8 AND lease_owner = $9 AND status = $10",
+      "calls": 2078,
+      "totalMs": 201.5,
+      "meanMs": 0.097,
+      "shareOfTotalPct": 5.7
+    },
+    {
+      "query": "WITH RECURSIVE queued_tenants(tenant_id) AS ( SELECT MIN(tenant_id) FROM \"executions\" WHERE status = 'queued' UNION ALL SELECT (SELECT MIN(peer.tenant_id) FROM \"executions\" AS peer WHERE peer.status = 'queued' AND peer.tenant_id \u003e queued_tenants.tenant_id) FROM queued_tenants WHERE queued_tenants.te…",
+      "calls": 4479,
+      "totalMs": 200.4,
+      "meanMs": 0.045,
+      "shareOfTotalPct": 5.7
+    },
+    {
+      "query": "INSERT INTO \"executions\" (\"id\",\"tenant_id\",\"workflow_id\",\"workflow_version_id\",\"status\",\"trigger\",\"trigger_node_id\",\"parent_execution_id\",\"retry_of\",\"input\",\"output\",\"error\",\"started_at\",\"finished_at\",\"lease_owner\",\"lease_expires_at\",\"cancellation_requested_at\",\"actor_kind\",\"actor_label\",\"actor_key_…",
+      "calls": 1039,
+      "totalMs": 132.4,
+      "meanMs": 0.127,
+      "shareOfTotalPct": 3.8
+    },
+    {
+      "query": "SELECT * FROM \"executions\" WHERE tenant_id = $1 AND id = $2 ORDER BY \"executions\".\"id\" LIMIT $3",
+      "calls": 1039,
+      "totalMs": 100.7,
+      "meanMs": 0.097,
+      "shareOfTotalPct": 2.9
+    },
+    {
+      "query": "SELECT \"id\",\"tenant_id\",\"status\",\"trigger\",\"started_at\",\"finished_at\" FROM \"executions\" WHERE tenant_id = $1 AND id = $2 LIMIT $3",
+      "calls": 1039,
+      "totalMs": 97.9,
+      "meanMs": 0.094,
+      "shareOfTotalPct": 2.8
+    },
+    {
+      "query": "SELECT \"node_id\",\"attempt\",\"run_index\",\"sequence\" FROM \"execution_node_runs\" WHERE tenant_id = $1 AND execution_id = $2",
+      "calls": 6234,
+      "totalMs": 76,
+      "meanMs": 0.012,
+      "shareOfTotalPct": 2.2
+    }
+  ],
+  "claimHistogramCrossCheck": {
+    "count": 1039,
+    "meanMs": 3.49
+  },
+  "serverDied": false
+}

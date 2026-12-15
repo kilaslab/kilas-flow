@@ -146,11 +146,11 @@ export class Transport {
 			 */
 			contentType?: string;
 			/**
-			 * Reads a successful answer as bytes (a Blob) rather than JSON or
-			 * text. A file cell's download asks for this; refusals are still
-			 * read as problem details.
+			 * Resolves the body as a Blob whatever its type. A file a node
+			 * produced is bytes, and reading it as text would corrupt anything
+			 * that is not UTF-8.
 			 */
-			responseType?: 'blob';
+			blob?: boolean;
 		} = {}
 	): Promise<T> {
 		const headers = new Headers(this.#headers);
@@ -178,7 +178,7 @@ export class Transport {
 
 		if (response.status === 204) return undefined as T;
 		if (!response.ok) throw await problemFrom(response);
-		if (options.responseType === 'blob') return (await response.blob()) as T;
+		if (options.blob) return (await response.blob()) as T;
 		if (response.headers.get('Content-Type')?.includes('json') === false) {
 			return (await response.text()) as T;
 		}

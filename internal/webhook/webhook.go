@@ -73,6 +73,16 @@ type Handler struct {
 	// rateLimiter bounds how many deliveries one tenant may drive per minute.
 	// Nil is unlimited, which is what this surface has always been.
 	rateLimiter RateLimiter
+	// endpointKeys verifies the keys an API endpoint set to apiKey accepts.
+	// Nil refuses such an endpoint's every caller.
+	endpointKeys EndpointKeys
+	// sharedKeyLimits holds per-key buckets when the deployment shares them
+	// across processes; callerLimits holds each tenant's in-process stores.
+	sharedKeyLimits ratelimit.Store
+	callerLimits    tenantLimitStores
+	// endpointRequests receives one row per request an API endpoint
+	// answered. Nil keeps no log.
+	endpointRequests EndpointRequestRecorder
 }
 
 // RateLimiter decides whether one more request from a tenant may proceed,
@@ -229,6 +239,13 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	binding, params, err := handler.resolveBinding(r.Context(), strings.ToUpper(r.Method), path)
+	if err == nil && binding.Endpoint != nil {
+		// An API endpoint has one address, under its tenant's handle. Its
+		// minted route is an internal identity, and answering on it as well
+		// would bypass the endpoint router's matching and give the same
+		// endpoint a second, unlisted URL.
+		err = errNoBinding
+	}
 	if err != nil {
 		// An inactive, deleted, or never-activated workflow has no binding, and
 		// a wrong method has none either. Answering both the same way keeps the
@@ -247,6 +264,49 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusNotFound, "No active workflow is bound to this webhook.")
 		return
 	}
+	handler.serveBinding(w, r, binding, params)
+}
+
+// ServeEndpoint serves one request an API endpoint router has already matched
+// to a binding, with the path parameters it read.
+//
+// It is the rest of ServeHTTP's pipeline — rate limit, CORS, address and
+// credential checks, shaping, queueing and the response — so an endpoint
+// behaves exactly as a webhook does once it is found. The router owns only
+// what differs: how the URL is matched.
+func (handler *Handler) ServeEndpoint(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, params map[string]any) {
+	if handler.endpointRequests != nil {
+		started := time.Now()
+		status := &statusWriter{ResponseWriter: w}
+		trace := &endpointTrace{}
+		*r = *r.WithContext(context.WithValue(r.Context(), endpointTraceContext{}, trace))
+		w = status
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				handler.recordEndpointRequest(r, binding, status, trace, started, true)
+				panic(recovered)
+			}
+			handler.recordEndpointRequest(r, binding, status, trace, started, false)
+		}()
+	}
+	w = &sandboxedWriter{ResponseWriter: w}
+	if handler.bindings == nil || handler.runner == nil {
+		handler.count("", metrics.WebhookRefused)
+		problem(w, http.StatusServiceUnavailable, "Endpoint routing is not available.")
+		return
+	}
+	handler.serveBinding(w, r, binding, params)
+}
+
+// ApplyCORS sets the CORS answer a binding gives a cross-origin caller. The
+// endpoint router uses it on a preflight, which it answers itself because a
+// preflight names a path, not a method.
+func ApplyCORS(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) {
+	applyCORS(w, r, binding)
+}
+
+// serveBinding is the pipeline every request to a found binding goes through.
+func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, params map[string]any) {
 	if !handler.allow(w, r, binding.TenantID) {
 		return
 	}
@@ -256,11 +316,17 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		return
 	}
+	if !handler.allowCaller(w, r, binding) {
+		return
+	}
 
 	delivery, err := handler.readDelivery(r, binding, params)
 	if err != nil {
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		problem(w, http.StatusRequestEntityTooLarge, err.Error())
+		return
+	}
+	if !handler.checkEndpointRequest(w, binding, &delivery) {
 		return
 	}
 
@@ -367,6 +433,9 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	record, err := handler.runner.QueueWebhook(r.Context(), binding, payload)
+	if err == nil {
+		noteEndpointExecution(r, record.ID)
+	}
 	if err == nil && deliveryID != "" {
 		// The claim was taken before the execution existed, so that two
 		// concurrent retries could not both pass it. Now that there is an
@@ -421,6 +490,9 @@ func (handler *Handler) hostedPage(r *http.Request, path string) (repository.Web
 			continue
 		}
 		for _, binding := range bindings {
+			if binding.Endpoint != nil {
+				continue
+			}
 			kind := handler.triggers.Lookup(binding.NodeType)
 			if kind.Page == nil || kind.Page.Form == nil {
 				continue
@@ -462,6 +534,9 @@ func (handler *Handler) admit(w http.ResponseWriter, r *http.Request, binding re
 		// does not accept.
 		if status == http.StatusUnauthorized && authentication == "basicAuth" {
 			w.Header().Set("WWW-Authenticate", `Basic realm="webhook"`)
+		}
+		if status == http.StatusUnauthorized && authentication == AuthAPIKey {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="api"`)
 		}
 		problem(w, status, err.Error())
 		return false
@@ -546,7 +621,7 @@ func matchPathParams(pattern string, rest []string) (map[string]any, bool) {
 func (handler *Handler) servePreflight(w http.ResponseWriter, r *http.Request, path string) {
 	route, _, _ := strings.Cut(path, "/")
 	bindings, err := handler.bindings.ResolveRoute(r.Context(), route)
-	if err != nil || len(bindings) == 0 {
+	if err != nil || len(bindings) == 0 || bindings[0].Endpoint != nil {
 		problem(w, http.StatusNotFound, "No active workflow is bound to this webhook.")
 		return
 	}
@@ -679,6 +754,14 @@ func responseMode(binding repository.WebhookBinding) mode {
 		return modeLastNode
 	case "responseNode":
 		return modeResponseNode
+	case "":
+		// An API endpoint answers from its graph unless told otherwise: an
+		// endpoint that acknowledged before the run finished could not
+		// return what it was asked for. A webhook keeps n8n's default.
+		if binding.Endpoint != nil {
+			return modeResponseNode
+		}
+		return modeImmediate
 	default:
 		return modeImmediate
 	}
@@ -743,6 +826,7 @@ var credentialTypesForAuth = map[string]string{
 	"basicAuth":  "httpBasicAuth",
 	"headerAuth": "httpHeaderAuth",
 	"jwtAuth":    "jwtAuth",
+	AuthHMAC:     "hmacAuth",
 }
 
 // authenticate applies the binding's configured V1 auth mode.
@@ -751,7 +835,9 @@ func (handler *Handler) authenticate(r *http.Request, binding repository.Webhook
 	switch authentication {
 	case "", "none":
 		return 0, nil
-	case "basicAuth", "headerAuth", "jwtAuth":
+	case AuthAPIKey:
+		return handler.authenticateEndpointKey(r, binding)
+	case "basicAuth", "headerAuth", "jwtAuth", AuthHMAC:
 	default:
 		return http.StatusInternalServerError, errors.New("The webhook authentication mode is not supported.")
 	}
@@ -795,6 +881,11 @@ func (handler *Handler) authenticate(r *http.Request, binding repository.Webhook
 			return status, err
 		}
 		withJWTClaims(r, claims)
+	case AuthHMAC:
+		if record.Type != credentialType {
+			return http.StatusInternalServerError, errors.New("This webhook is bound to a credential of the wrong type.")
+		}
+		return handler.verifyHMACSignature(r, fields, time.Now())
 	}
 	return 0, nil
 }
@@ -904,6 +995,8 @@ func (handler *Handler) readDelivery(r *http.Request, binding repository.Webhook
 		}
 	}
 
+	caller := redactEndpointKey(r, headers)
+
 	query := make(map[string]any, len(r.URL.Query()))
 	for key, values := range r.URL.Query() {
 		switch len(values) {
@@ -929,6 +1022,8 @@ func (handler *Handler) readDelivery(r *http.Request, binding repository.Webhook
 		// A verified token's payload, when this trigger's mode put one on the
 		// request context. Empty for every other mode.
 		Claims: jwtClaims(r),
+		// The endpoint key that was verified, without its secret.
+		APIKey: caller,
 		// A closure rather than the record: a delivery that never verifies
 		// never decrypts anything.
 		Credential: func(credentialType string) (map[string]string, error) {
@@ -1352,6 +1447,20 @@ func Extract(catalog Catalog, normalizePath func(string) string) repository.Webh
 			}
 			declaration := definition.Webhook
 
+			// An API endpoint is served on its pattern under the tenant's
+			// handle, so its label is the canonical pattern rather than a
+			// normalised webhook path. A pattern that does not parse binds
+			// nothing; the node's validator refuses it before activation, so
+			// this only guards a document that skipped validation.
+			var endpoint *repository.EndpointRoute
+			if declaration.Endpoint != nil && declaration.Endpoint.Pattern != nil {
+				pattern, err := declaration.Endpoint.Pattern(node.Parameters)
+				if err != nil {
+					continue
+				}
+				endpoint = &repository.EndpointRoute{Version: pattern.Version, Pattern: pattern.Display, Key: pattern.Key}
+			}
+
 			// The parameter *key* is named by the definition, so a trigger
 			// whose path lives under `chatPath` binds just as one using `path`
 			// does.
@@ -1361,7 +1470,11 @@ func Extract(catalog Catalog, normalizePath func(string) string) repository.Webh
 					path = configured
 				}
 			}
-			path = normalizePath(path)
+			if endpoint != nil {
+				path = endpoint.Pattern
+			} else {
+				path = normalizePath(path)
+			}
 			if path == "" {
 				continue
 			}
@@ -1391,6 +1504,7 @@ func Extract(catalog Catalog, normalizePath func(string) string) repository.Webh
 				triggers = append(triggers, repository.WebhookTrigger{
 					NodeID: node.ID, NodeType: node.Type,
 					Method: strings.ToUpper(method), Path: path, Parameters: parameters,
+					Endpoint: endpoint,
 				})
 			}
 		}
@@ -1432,7 +1546,10 @@ func declaredMethods(parameters map[string]any, declaration *node.WebhookDeclara
 		}
 		return nil
 	}
-	if multiple, _ := parameters["multipleMethods"].(bool); multiple {
+	// An API endpoint answers exactly the one method its node names. Honouring
+	// n8n's multipleMethods here would let a stray httpMethods list bind
+	// OPTIONS or HEAD, which the endpoint router answers itself.
+	if multiple, _ := parameters["multipleMethods"].(bool); multiple && declaration.Endpoint == nil {
 		if methods := collect(parameters["httpMethods"]); len(methods) > 0 {
 			return methods
 		}

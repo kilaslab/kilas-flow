@@ -23,6 +23,7 @@ func RegisterAll(registry *node.Registry) error {
 		mergeNode(),
 		httpRequestNode(),
 		webhookTrigger(),
+		apiEndpointTrigger(),
 		formTrigger(),
 		errorTriggerNode(),
 		stopAndErrorNode(),
@@ -42,12 +43,21 @@ func RegisterAll(registry *node.Registry) error {
 		// saved workflow on the generic type keeps running unchanged.
 		openAIChatModelNode(),
 		openRouterChatModelNode(),
+		// The providers that do not speak OpenAI's protocol as api.openai.com
+		// does: Anthropic's Messages API, and Azure's deployments.
+		anthropicChatModelNode(),
+		azureOpenAIChatModelNode(),
 		// The provider app nodes: a model named on the node itself rather than
 		// wired in as a sub-node, which is the shape most imported templates
 		// reach a model through.
 		openAIAppNode(),
 		googleGeminiAppNode(),
 		memoryNode(),
+		// The memories over a database or Redis the customer owns, in n8n's
+		// shapes, and the node that reads and edits any memory directly.
+		memoryPostgresChatNode(),
+		memoryRedisChatNode(),
+		memoryManagerNode(),
 		httpToolNode(),
 		agentNode(),
 		chainLlmNode(),

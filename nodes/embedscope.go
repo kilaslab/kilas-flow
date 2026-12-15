@@ -57,7 +57,22 @@ func DocumentReferences(document workflow.Document) embed.Confinement {
 		}
 		confinement.Workflows = append(confinement.Workflows, call.Target)
 	}
+	// The error workflow is a workflow the document starts too: a failed run
+	// starts it, at its latest revision, whether or not it is active. A
+	// revision the owner published that names one grants it, as it grants the
+	// workflows its nodes call.
+	if target := ErrorWorkflowTarget(document); target != "" {
+		confinement.Workflows = append(confinement.Workflows, target)
+	}
 	return confinement
+}
+
+// ErrorWorkflowTarget is the workflow a document's settings.errorWorkflow
+// names, trimmed, or empty. The engine reads the setting the same way when a
+// run fails.
+func ErrorWorkflowTarget(document workflow.Document) string {
+	declared, _ := document.Settings["errorWorkflow"].(string)
+	return strings.TrimSpace(declared)
 }
 
 // EmbedScopeIssues reports everything a document references that its
@@ -104,6 +119,14 @@ func EmbedScopeIssues(document workflow.Document, confinement embed.Confinement)
 	// way round.
 	for _, call := range WorkflowCalls(document) {
 		issues = append(issues, subworkflowConfinementIssues(call, confinement)...)
+	}
+	// Checked apart from the node calls, because it is not one: no node names
+	// it, and it may start an inactive workflow, which the activation gate's
+	// walk would refuse. A document naming its own workflow is left to the
+	// engine, which refuses to start it and says why.
+	if target := ErrorWorkflowTarget(document); target != "" && target != document.ID && !confinement.AllowsWorkflow(target) {
+		issues = append(issues, fmt.Sprintf(
+			"settings.errorWorkflow names workflow %s, which this embed session was not granted", target))
 	}
 	return issues
 }
@@ -219,12 +242,12 @@ func sendableCredentialIDs(node workflow.Node) []string {
 }
 
 // inboundCredentialTypes maps each trigger that verifies arriving requests to
-// the credential types it verifies them with. Read off the two definitions
+// the credential types it verifies them with. Read off the definitions
 // rather than restated, so a mode added to either trigger is covered here
 // without a second list to keep in step.
 var inboundCredentialTypes = func() map[string]map[string]bool {
 	triggers := map[string]map[string]bool{}
-	for _, definition := range []node.Definition{webhookTrigger(), formTrigger()} {
+	for _, definition := range []node.Definition{webhookTrigger(), apiEndpointTrigger(), formTrigger()} {
 		types := map[string]bool{}
 		for _, requirement := range definition.Credentials {
 			types[requirement.Type] = true

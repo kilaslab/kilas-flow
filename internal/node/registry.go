@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/apiroute"
 	propertypkg "github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -250,6 +251,20 @@ type WebhookDeclaration struct {
 	// StaticPath binds a node with no path parameter at all, which is what a
 	// trigger whose route is entirely minted needs.
 	StaticPath string `json:"staticPath,omitempty"`
+	// Endpoint marks a trigger served as a tenant API endpoint — at
+	// /endpoints/<handle>/<version>/<path> with its path matched as a pattern —
+	// rather than at an opaque /webhook/<route>. It is not part of the
+	// catalogue document: the editor reads the node's own parameters.
+	Endpoint *EndpointDeclaration `json:"-"`
+}
+
+// EndpointDeclaration says how an API endpoint's path pattern is read from its
+// node's parameters. The method comes from MethodParameter like any webhook.
+type EndpointDeclaration struct {
+	// Pattern parses the node's version and path into the pattern it is
+	// served on. It is the same function the node's validator uses, so a
+	// pattern the editor accepted is the one the router serves.
+	Pattern func(parameters map[string]any) (apiroute.Pattern, error)
 }
 
 // Source says where a registry entry came from.
@@ -787,6 +802,9 @@ func validateProperties(nodeType, group string, properties []PropertyDefinition)
 		if err := propertypkg.ValidateEditor(declared.Kind, declared.TypeOptions); err != nil {
 			return fmt.Errorf("node definition %q %s %q: %w", nodeType, group, declared.Key, err)
 		}
+		if err := propertypkg.ValidateOperations(declared.Kind, declared.TypeOptions); err != nil {
+			return fmt.Errorf("node definition %q %s %q: %w", nodeType, group, declared.Key, err)
+		}
 		if err := validateProperties(nodeType, group+"."+declared.Key, declared.Fields); err != nil {
 			return err
 		}
@@ -987,6 +1005,9 @@ func cloneProperties(properties []PropertyDefinition) []PropertyDefinition {
 			if declared.TypeOptions.NumberPrecision != nil {
 				value := *declared.TypeOptions.NumberPrecision
 				options.NumberPrecision = &value
+			}
+			if declared.TypeOptions.Operations != nil {
+				options.Operations = append([]string(nil), declared.TypeOptions.Operations...)
 			}
 			cloned[index].TypeOptions = &options
 		}

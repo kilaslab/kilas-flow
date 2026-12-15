@@ -2,8 +2,11 @@
 	import Paperclip from '@lucide/svelte/icons/paperclip';
 
 	import type { ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
+	import BinaryFileActions from '#lib/components/workflow-editor/binary-file-actions.svelte';
 	import RunDataPane from '#lib/components/workflow-editor/run-data-pane.svelte';
 	import * as m from '#lib/paraglide/messages.js';
+	import { PairedHover } from '#lib/workflow-editor/paired-hover.svelte.js';
+	import { filesHeldBy } from '#lib/workflow-editor/binary-file.js';
 	import { binaryAttachments, errorDetail, errorTitle, executionDurationMs, formatBytes, formatDuration, formatTimestamp, prettyJSON } from '#lib/workflow-editor/execution.js';
 
 	/**
@@ -16,11 +19,29 @@
 	 * `nodeKey` names the node the run belongs to: a payload the reader chose
 	 * to expand stays expanded for that node only.
 	 */
-	let { run, nodeKey }: { run: ExecutionNodeRunResource | null; nodeKey: string } = $props();
+	let {
+		run,
+		nodeKey,
+		executionId = null
+	}: {
+		run: ExecutionNodeRunResource | null;
+		nodeKey: string;
+		/** The execution the run belongs to. Without it files are listed but not fetched. */
+		executionId?: string | null;
+	} = $props();
 
-	// Payloads never leave the server's binary store, so this lists what an
-	// attachment *is* — name, type, size — and never tries to render one.
+	// The list says what an attachment *is* — name, type, size — and fetches
+	// no bytes until View or Download asks for them.
 	const attachments = $derived(binaryAttachments(run?.output));
+	const fetchFrom = $derived(filesHeldBy(executionId, run?.status));
+
+	// Hovering a table row on one side marks the same item on the other.
+	const hover = new PairedHover();
+	$effect(() => {
+		void nodeKey;
+		void run;
+		hover.clear();
+	});
 
 </script>
 
@@ -40,8 +61,8 @@
 			</details>
 		</div>
 	{/if}
-	<RunDataPane value={run.input} slot="in" {nodeKey} />
-	<RunDataPane value={run.output} slot="out" {nodeKey} />
+	<RunDataPane value={run.input} slot="in" {nodeKey} pairedLineage={hover.partnerOf('in')} onHoverItem={hover.from('in')} />
+	<RunDataPane value={run.output} slot="out" {nodeKey} pairedLineage={hover.partnerOf('out')} onHoverItem={hover.from('out')} />
 	{#if attachments.length > 0}
 		<div>
 			<h3 class="text-sm font-medium">{m.executions_attachments()}</h3>
@@ -49,16 +70,25 @@
 				{#each attachments as attachment (`${attachment.port}:${attachment.item}:${attachment.property}`)}
 					<li class="flex items-start gap-2 rounded-lg border border-border px-3 py-2">
 						<Paperclip class="mt-1 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-						<div class="min-w-0">
+						<div class="min-w-0 flex-1">
 							<p class="truncate text-xs font-medium">{attachment.reference.fileName || attachment.property}</p>
 							<p class="mt-1 text-xs text-muted-foreground">
 								{attachment.reference.mediaType || m.executions_unknown_media_type()} · {formatBytes(attachment.reference.size)} · {m.executions_attachment_item({ index: attachment.item + 1 })}
 							</p>
 						</div>
+						{#if fetchFrom}
+							<BinaryFileActions
+								executionId={fetchFrom}
+								binaryId={attachment.reference.id}
+								fileName={attachment.reference.fileName}
+								mediaType={attachment.reference.mediaType}
+								property={attachment.property}
+							/>
+						{/if}
 					</li>
 				{/each}
 			</ul>
-			<p class="mt-2 text-xs text-muted-foreground">{m.executions_contents_server_held()}</p>
+			{#if fetchFrom}<p class="mt-2 text-xs text-muted-foreground">{m.executions_contents_server_held()}</p>{/if}
 		</div>
 	{/if}
 	<p class="text-xs text-muted-foreground">

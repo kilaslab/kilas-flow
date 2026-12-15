@@ -94,6 +94,8 @@ func TestAScopedKeyIsRefusedTheOperationsOfSectionThreeTwo(t *testing.T) {
 		{"cannot add a column", http.MethodPost, "/api/v1/datastores/ds_1/columns", full, http.StatusForbidden, "cannot manage datastores"},
 		{"cannot rename a column", http.MethodPut, "/api/v1/datastores/ds_1/columns/email", full, http.StatusForbidden, "cannot manage datastores"},
 		{"cannot drop a column", http.MethodDelete, "/api/v1/datastores/ds_1/columns/email", full, http.StatusForbidden, "cannot manage datastores"},
+		// The REST API draft is a read; nothing else reaches that path.
+		{"cannot post to the REST API draft", http.MethodPost, "/api/v1/datastores/ds_1/endpoint-workflow", full, http.StatusForbidden, "cannot use this endpoint"},
 		// Approvals are answered by a person.
 		{"cannot resume an approval", http.MethodPost, "/api/v1/resume/tok_1", full, http.StatusForbidden, "cannot answer an approval"},
 		// And the default arm still refuses what nothing names: a pack
@@ -159,11 +161,13 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"creates a variable", http.MethodPost, "/api/v1/variables", writer, 0, ""},
 		{"updates a variable", http.MethodPut, "/api/v1/variables/var_1", writer, 0, ""},
 		{"deletes a variable", http.MethodDelete, "/api/v1/variables/var_1", writer, 0, ""},
+		{"lists endpoint keys", http.MethodGet, "/api/v1/endpoint-keys", reader, 0, ""},
 		{"lists notification deliveries", http.MethodGet, "/api/v1/notifications/deliveries", reader, 0, ""},
 		{"runs a workflow", http.MethodPost, "/api/v1/workflows/wf_1/run", runner, 0, ""},
 		{"runs an unsaved draft", http.MethodPost, "/api/v1/workflows/wf_1/run-draft", editor, 0, ""},
 		{"lists datastores", http.MethodGet, "/api/v1/datastores", datastoreReader, 0, ""},
 		{"reads a datastore", http.MethodGet, "/api/v1/datastores/ds_1", datastoreReader, 0, ""},
+		{"drafts a datastore's REST API", http.MethodGet, "/api/v1/datastores/ds_1/endpoint-workflow", datastoreReader, 0, ""},
 		{"reads rows", http.MethodGet, "/api/v1/datastores/ds_1/rows", datastoreReader, 0, ""},
 		{"exports rows", http.MethodGet, "/api/v1/datastores/ds_1/rows/export", datastoreReader, 0, ""},
 		{"inserts a row", http.MethodPost, "/api/v1/datastores/ds_1/rows", datastoreWriter, 0, ""},
@@ -177,6 +181,9 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"read cannot update a workflow", http.MethodPut, "/api/v1/workflows/wf_1", reader, http.StatusForbidden, "is read-only"},
 		{"read cannot create a workflow", http.MethodPost, "/api/v1/workflows", reader, http.StatusForbidden, "is read-only"},
 		{"read cannot create a variable", http.MethodPost, "/api/v1/variables", reader, http.StatusForbidden, "is read-only"},
+		{"read cannot mint an endpoint key", http.MethodPost, "/api/v1/endpoint-keys", reader, http.StatusForbidden, "cannot manage endpoint keys"},
+		{"write cannot mint an endpoint key", http.MethodPost, "/api/v1/endpoint-keys", writer, http.StatusForbidden, "cannot manage endpoint keys"},
+		{"write cannot revoke an endpoint key", http.MethodDelete, "/api/v1/endpoint-keys/epk_1", writer, http.StatusForbidden, "cannot manage endpoint keys"},
 		{"read cannot run", http.MethodPost, "/api/v1/workflows/wf_1/run", reader, http.StatusForbidden, "cannot run workflows"},
 		{"write cannot run", http.MethodPost, "/api/v1/workflows/wf_1/run", writer, http.StatusForbidden, "cannot run workflows"},
 		// A draft run is a save and a run in one call without the revision
@@ -207,6 +214,7 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"a datastore scope reaches no workflow", http.MethodGet, "/api/v1/workflows/wf_1", datastoreReader, http.StatusForbidden, "cannot read"},
 		{"a datastore read cannot write rows", http.MethodPost, "/api/v1/datastores/ds_1/rows", datastoreReader, http.StatusForbidden, "is read-only"},
 		{"a datastore read cannot read an import job", http.MethodGet, "/api/v1/datastores/ds_1/rows/import/import_1", datastoreReader, http.StatusForbidden, "cannot read import jobs"},
+		{"a workflow scope cannot draft a datastore's REST API", http.MethodGet, "/api/v1/datastores/ds_1/endpoint-workflow", reader, http.StatusForbidden, "cannot read"},
 		// The run scope implies read, so a runner can watch what it started.
 		{"a run scope still reads", http.MethodGet, "/api/v1/workflows/wf_1", runner, 0, ""},
 	})
@@ -253,6 +261,15 @@ func TestAWorkflowBoundKeyReadsAnotherWorkflowAsMissing(t *testing.T) {
 		{"cannot read the overview", http.MethodGet, "/api/v1/overview", bound, http.StatusForbidden, "cannot read the workspace overview"},
 		// Usage is metered for the whole tenant, like the overview.
 		{"cannot read usage", http.MethodGet, "/api/v1/usage", bound, http.StatusForbidden, "cannot read usage"},
+		// The endpoint list names every workflow that serves one.
+		{"cannot list endpoints", http.MethodGet, "/api/v1/endpoints", bound, http.StatusForbidden, "cannot list the workspace's endpoints"},
+		{"cannot read the endpoints' OpenAPI document", http.MethodGet, "/api/v1/endpoints/openapi.json", bound, http.StatusForbidden, "cannot list the workspace's endpoints"},
+		// The request log counts and lists every route of the tenant.
+		{"cannot read endpoint stats", http.MethodGet, "/api/v1/endpoints/stats", bound, http.StatusForbidden, "cannot list the workspace's endpoints"},
+		{"cannot list endpoint requests", http.MethodGet, "/api/v1/endpoints/requests", bound, http.StatusForbidden, "cannot list the workspace's endpoints"},
+		// An endpoint key opens every endpoint of the tenant that takes one.
+		{"cannot list endpoint keys", http.MethodGet, "/api/v1/endpoint-keys", bound, http.StatusForbidden, "cannot manage endpoint keys"},
+		{"cannot mint an endpoint key", http.MethodPost, "/api/v1/endpoint-keys", bound, http.StatusForbidden, "cannot manage endpoint keys"},
 		// The delivery log spans every workflow of the tenant.
 		{"cannot read notification deliveries", http.MethodGet, "/api/v1/notifications/deliveries", bound, http.StatusForbidden, "cannot read notification deliveries"},
 		// Rows under one datastore id are still data-plane, and the binding is

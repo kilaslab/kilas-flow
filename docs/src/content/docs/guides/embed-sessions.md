@@ -50,7 +50,9 @@ Two things the table cannot show, because the handler decides them after the
 scope check passes:
 
 - An execution that belongs to another workflow answers `404`. A sub-workflow run
-  started from the session's own workflow is readable.
+  started from the session's own workflow is readable, but only the session's
+  own workflow's runs can be retried or cancelled: retrying a sub-workflow run
+  would start the other workflow, so it answers `404` too.
 - Another datastore's id answers `404`, not `403`, so a datastore session cannot
   probe for ids.
 
@@ -59,9 +61,12 @@ scope check passes:
 This is the one description of what a datastore session reaches. The other pages
 link here.
 
-A datastore session is minted with `datastoreId` instead of `workflowId`. It has
-no editor, so its `embedUrl` is empty and `mountWorkflowEditor` refuses it. Your
-page uses the token directly against the API.
+A datastore session is minted with `datastoreId` instead of `workflowId`. Its
+`embedUrl` is `/embed/datastores/{id}`, the embedded data table grid, which
+`mountDatastore` mounts ([The embedded data table
+grid](/guides/embedding/#the-embedded-data-table-grid)). `mountWorkflowEditor`
+and `mountExecutions` refuse it. Your page may also use the token directly
+against the API.
 
 - With `datastore:read` it can read the datastore's definition (`GET
   /datastores/{id}`), list and read rows, export CSV, and download a file
@@ -77,6 +82,10 @@ page uses the token directly against the API.
 - It cannot reach any workflow, execution or credential route.
 - `allow` does not apply to it. A mint that sends `allow` with `datastoreId`
   answers `422`.
+- The grid frame at `/embed/datastores/{id}` accepts it only for the table that
+  URL names, and refuses a workflow or workspace session. The deployment's
+  default branding fills what the session leaves blank, as it does for a
+  workflow session.
 
 ### Workspace sessions
 
@@ -169,7 +178,9 @@ re-derived per request, because a document cannot be its own authority.
 1. The source revision is the workflow's **active** (published) revision. If it
    was never activated, it is the **latest draft**.
 2. The confinement is every credential, data table and sub-workflow that revision
-   references, plus the workflow itself.
+   references, plus the workflow itself. The workflow named in its
+   `settings.errorWorkflow` counts as a sub-workflow: the engine starts it when a
+   run fails.
 3. Whatever the host lists in the mint body's `allow` is added to it. See
    [host-declared `allow`](#the-alternative-allow).
 
@@ -318,6 +329,7 @@ The messages a node can add, as the server writes them (`%s` is the node's name,
 | A table operation that manages tables | `node %s performs the data table operation %q, and an embed session cannot manage data tables` |
 | A sub-workflow outside the grant | `node %s calls workflow %s, which this embed session was not granted` |
 | A sub-workflow chosen by an expression | `node %s chooses its sub-workflow with an expression, which this embed session cannot be confined to` |
+| An error workflow outside the grant | `settings.errorWorkflow names workflow %s, which this embed session was not granted` |
 
 An unscoped credential on a node that sends requests is refused too, with its own
 sentence; see [credentials in a confined caller's
@@ -375,7 +387,9 @@ const editor = mountWorkflowEditor({
 recovers it. The details of the message exchange are in [the postMessage
 protocol](/guides/embedding/#the-postmessage-protocol-v2).
 
-A datastore session has no editor and no events. Your page owns the loop: read
+A datastore session mounted with `mountDatastore` gets the same
+`session-expiring` and `unauthorized` events and the same `setSession`. A page
+that uses a datastore token against the API itself owns the loop: read
 `expiresAt` from the mint response, ask your backend for a new session shortly
 before it, and send the new token on the next request.
 
@@ -391,9 +405,10 @@ empty list disables embedding. It is used in three places:
 
 1. **At mint.** The session's `origin` must be on the list, or the mint answers
    `422` with `origin "…" is not in this deployment's embed allowlist`.
-2. **Framing.** The editor route `/embed/*` is served with
+2. **Framing.** The embed routes `/embed/*` (the editor, the run list and the
+   data table grid) are served with
    `Content-Security-Policy: frame-ancestors 'self'` followed by the listed
-   origins, so only those pages can frame the editor. The dashboard allows
+   origins, so only those pages can frame them. The dashboard allows
    `'self'` only.
 3. **CORS.** The same list is the CORS allowlist for the API.
 

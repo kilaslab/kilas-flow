@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1177,5 +1178,98 @@ func TestFilterGroupsOverHTTP(t *testing.T) {
 	}
 	if count := requestJSON[map[string]any](t, handler, http.MethodGet, "/api/v1/datastores/"+created.ID+"/rows/count", nil, http.StatusOK); count["count"] != float64(2) {
 		t.Fatalf("count after refusals = %+v, want 2 rows left", count)
+	}
+}
+
+// The data table grid's search box (FEAT-9ep5pw) moved from the repeated
+// filter triples (match=any, one ilike per text column, each value a JSON
+// string) to one JSON filter: an OR group of the same ilike conditions,
+// nested under AND beside the reader's own conditions. The rows the search
+// finds must not change with the wire shape, on a table with text columns
+// and on the dashboard's fallback for a table with none, where every user
+// column is searched.
+func TestGridSearchFilterMatchesTheTriplesItReplaced(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	accounts := createDatastoreWithColumns(t, handler, "Accounts", [2]string{"email", "string"}, [2]string{"company", "string"}, [2]string{"seats", "number"})
+	for _, values := range []map[string]any{
+		{"email": "ada@acme.test", "company": "Analytical", "seats": 2},
+		{"email": "grace@navy.test", "company": "ACME Corp", "seats": 50},
+		{"email": "linus@kernel.test", "company": "Kernel", "seats": 7},
+		{"email": "nobody@nowhere.test", "seats": 70},
+	} {
+		requestJSON[rowResource](t, handler, http.MethodPost, "/api/v1/datastores/"+accounts.ID+"/rows", map[string]any{"values": values}, http.StatusCreated)
+	}
+	numbers := createDatastoreWithColumns(t, handler, "Numbers", [2]string{"seats", "number"})
+	for _, seats := range []int{7, 17, 70, 8} {
+		requestJSON[rowResource](t, handler, http.MethodPost, "/api/v1/datastores/"+numbers.ID+"/rows", map[string]any{"values": map[string]any{"seats": seats}}, http.StatusCreated)
+	}
+
+	ids := func(path string) []float64 {
+		t.Helper()
+		listed := requestJSON[map[string]any](t, handler, http.MethodGet, path, nil, http.StatusOK)
+		items, _ := listed["items"].([]any)
+		out := make([]float64, 0, len(items))
+		for _, item := range items {
+			out = append(out, item.(map[string]any)["id"].(float64))
+		}
+		return out
+	}
+	triples := func(id, term string, columns ...string) string {
+		query := url.Values{"match": {"any"}}
+		for _, column := range columns {
+			quoted, _ := json.Marshal("%" + term + "%")
+			query.Add("columnName", column)
+			query.Add("condition", "ilike")
+			query.Add("value", string(quoted))
+		}
+		return "/api/v1/datastores/" + id + "/rows?" + query.Encode()
+	}
+	grid := func(id string, filter map[string]any) string {
+		encoded, _ := json.Marshal(filter)
+		return "/api/v1/datastores/" + id + "/rows?filter=" + url.QueryEscape(string(encoded))
+	}
+	search := func(term string, columns ...string) map[string]any {
+		conditions := make([]any, 0, len(columns))
+		for _, column := range columns {
+			conditions = append(conditions, map[string]any{"columnName": column, "condition": "ilike", "value": "%" + term + "%"})
+		}
+		return map[string]any{"type": "or", "filters": conditions}
+	}
+
+	for _, tc := range []struct {
+		name    string
+		id      string
+		term    string
+		columns []string
+		want    []float64
+	}{
+		// Case-insensitive on both drivers, across both text columns.
+		{"text columns", accounts.ID, "acme", []string{"email", "company"}, []float64{1, 2}},
+		{"no match", accounts.ID, "zzz", []string{"email", "company"}, []float64{}},
+		// A table with no text column searches its number column as text.
+		{"number fallback", numbers.ID, "7", []string{"seats"}, []float64{1, 2, 3}},
+	} {
+		old := ids(triples(tc.id, tc.term, tc.columns...))
+		got := ids(grid(tc.id, search(tc.term, tc.columns...)))
+		if !slices.Equal(old, tc.want) || !slices.Equal(got, tc.want) {
+			t.Errorf("%s: triples found %v, the grid's filter found %v, want %v", tc.name, old, got, tc.want)
+		}
+	}
+
+	// The search beside a condition of the reader's: AND of the two groups.
+	both := map[string]any{
+		"type":    "and",
+		"filters": []any{},
+		"groups": []any{
+			map[string]any{"type": "and", "filters": []any{map[string]any{"columnName": "seats", "condition": "gt", "value": 10}}},
+			search("acme", "email", "company"),
+		},
+	}
+	if got := ids(grid(accounts.ID, both)); !slices.Equal(got, []float64{2}) {
+		t.Errorf("search AND seats > 10 = %v, want [2]", got)
+	}
+	encoded, _ := json.Marshal(both)
+	if count := requestJSON[map[string]any](t, handler, http.MethodGet, "/api/v1/datastores/"+accounts.ID+"/rows/count?filter="+url.QueryEscape(string(encoded)), nil, http.StatusOK); count["count"] != float64(1) {
+		t.Errorf("count of search AND seats > 10 = %v, want 1", count)
 	}
 }

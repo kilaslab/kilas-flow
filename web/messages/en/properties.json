@@ -20,21 +20,26 @@
 	"properties_credential_none": "None",
 	"properties_no_credential_yet": "No {type} credential yet — ",
 	"properties_add_one_under_credentials": "add one under Credentials",
+	"properties_credential_new_option": "New {type} credential…",
+	"properties_create_one_here": "create one here",
 	"properties_credential_reference_note": "The workflow records only the reference. Secrets stay in credential storage.",
 	"properties_no_parameters_to_configure": "This node has no parameters to configure.",
 	"properties_no_settings_to_configure": "This node has no shared settings to configure.",
 	"properties_footer_version": "{name} version {version}",
 	"properties_expression_mode_aria": "{label}: expression mode",
-	"properties_mode_expr": "expr",
-	"properties_mode_fixed": "fixed",
+	"properties_mode_expr": "Expression",
+	"properties_mode_fixed": "Fixed",
 	"properties_expression_suggestions_aria": "{label} expression suggestions",
 	"properties_result": "Result:",
 	"properties_result_position": "Result {position}:",
+	"properties_result_error": "[Error: {reason}]",
+	"properties_result_empty": "[empty]",
+	"properties_result_not_run": "Run the workflow to see the result for this step’s items here.",
 	"properties_previous_item": "Previous item",
 	"properties_next_item": "Next item",
 	"properties_expression_hint_default": "Resolved per item on the server, for example {example}.",
-	"properties_enabled": "Enabled",
-	"properties_disabled": "Disabled",
+	"properties_enabled": "On",
+	"properties_disabled": "Off",
 	"properties_error_invalid_json": "This is not valid JSON yet — fix it before saving.",
 	"properties_error_test_not_run": "The test could not run.",
 	"properties_error_options_unavailable": "These options could not be loaded.",
@@ -45,8 +50,13 @@
 	"properties_no_applicable_options": "No options apply to this operation.",
 	"properties_nested_fields": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "1 nested field(s)",
 				"countPlural=other": "{count} nested field(s)"
@@ -68,7 +78,7 @@
 	"properties_automap_summary_none": "Incoming fields are matched to these columns by name: none. A field with no matching column is not sent.",
 	"properties_columns_not_loaded": "The columns have not loaded yet.",
 	"properties_unknown_column_type": "This editor does not know the column type “{type}”, so it is edited as text.",
-	"properties_mode_model": "model",
+	"properties_mode_model": "Model",
 	"properties_column_model_aria": "{column}: defined by the model",
 	"properties_column_model_hint": "The model fills this in when it calls the tool.",
 	"properties_mapper_expression_notice": "These inputs are written as one expression, so they cannot be set field by field. The expression decides what the workflow receives.",
@@ -107,6 +117,16 @@
 	"properties_operator_is_false": "is false",
 	"properties_operator_after": "after",
 	"properties_operator_before": "before",
+	"properties_operator_after_or_equal": "after or equal",
+	"properties_operator_before_or_equal": "before or equal",
+	"properties_operator_length_equals": "length equals",
+	"properties_operator_length_not_equals": "length does not equal",
+	"properties_operator_length_larger_than": "length larger than",
+	"properties_operator_length_smaller_than": "length smaller than",
+	"properties_operator_length_larger_or_equal": "length larger or equal",
+	"properties_operator_length_smaller_or_equal": "length smaller or equal",
+	"properties_operator_like": "is like (SQL LIKE)",
+	"properties_operator_ilike": "is like, any case (SQL ILIKE)",
 	"properties_add_condition": "Add condition",
 	"properties_unknown_field_type": "This editor does not know the field type “{kind}”. Its value is shown as JSON and cannot be edited here.",
 	"properties_add_group": "Add {group}",
@@ -135,5 +155,8 @@
 	"properties_notes_label": "Notes",
 	"properties_notes_hint": "Documentation for this node. It is saved with the workflow.",
 	"properties_notes_in_flow": "Display note in flow",
-	"properties_notes_in_flow_hint": "Shows the note under the node on the canvas."
+	"properties_notes_in_flow_hint": "Shows the note under the node on the canvas.",
+	"properties_auth_type": "Authentication",
+	"properties_auth_type_hint": "Pick how this step signs in, then which saved credential it uses.",
+	"properties_required_empty": "Required. The node can’t run until this is filled in."
 }

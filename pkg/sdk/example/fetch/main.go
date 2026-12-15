@@ -8,7 +8,11 @@
 //	GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -o fetch.wasm ./pkg/sdk/example/fetch
 //
 // Its pack.json beside this file is a template: the .wasm is not committed, so
-// seal the manifest before an installation can load it.
+// module.sha256 holds a placeholder (64 zeros) until the module is built and
+// the manifest sealed with its digest. The "Build a WASM module pack" guide
+// (docs/src/content/docs/guides/wasm-module-pack.md) walks through it, and
+// internal/nodepack's example_fetch_test.go runs the same steps. main_test.go
+// tests run with a fake host (sdk.SetHost).
 package main
 
 import (

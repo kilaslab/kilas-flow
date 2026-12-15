@@ -72,9 +72,11 @@ function html(options: {
 	savedNode?: Node | null;
 	active?: boolean;
 	readOnly?: boolean;
+	pinned?: boolean;
 	definition?: Definition;
 	credentials?: CredentialResource[];
 	credentialsLoaded?: boolean;
+	onCreateCredential?: (typeID: string) => void;
 }): string {
 	const node = options.node ?? webhookNode('orders');
 	const rendered = render(Harness, {
@@ -86,10 +88,12 @@ function html(options: {
 				credentials: options.credentials ?? [],
 				credentialsLoaded: options.credentialsLoaded ?? true,
 				onCredentialChange() {},
+				onCreateCredential: options.onCreateCredential,
 				workflowID: WORKFLOW,
 				savedNode: options.savedNode === undefined ? node : options.savedNode,
 				active: options.active ?? false,
 				readOnly: options.readOnly ?? false,
+				pinned: options.pinned ?? false,
 				onChange() {}
 			}
 		}
@@ -294,5 +298,84 @@ describe('which credentials the panel asks the server about', () => {
 		html({ client, definition: both, node: shared, credentials: [LISTED] });
 
 		expect(probedKeys(client)).toEqual([credentialPresenceKey(['cred_far'])]);
+	});
+});
+
+describe('a node that can sign in more than one way', () => {
+	const MULTI: Definition = { ...HTTP_DEFINITION, credentials: [{ type: 'httpBasicAuth' }, { type: 'httpHeaderAuth' }] };
+	const bare: Node = { ...httpNode(''), credentials: {} };
+
+	it('asks for the way first and shows no credential picker until one is chosen', () => {
+		const markup = html({ client: probed({}), definition: MULTI, node: bare, credentials: [LISTED] });
+		expect(markup).toMatch(/<select[^>]*data-testid="credential-auth-type"/);
+		expect(markup).not.toMatch(/id="credential-httpBasicAuth"/);
+		expect(markup).not.toMatch(/id="credential-httpHeaderAuth"/);
+	});
+
+	it('shows only the attached way', () => {
+		const markup = html({ client: probed({ cred_live: 'present' }), definition: MULTI, node: httpNode('cred_live'), credentials: [LISTED] });
+		expect(markup).toMatch(/id="credential-httpHeaderAuth"/);
+		expect(markup).not.toMatch(/id="credential-httpBasicAuth"/);
+	});
+
+	it('keeps a single-way node as it was, with no way to choose', () => {
+		const markup = html({ client: probed({ cred_live: 'present' }), definition: HTTP_DEFINITION, node: httpNode('cred_live'), credentials: [LISTED] });
+		expect(markup).not.toMatch(/data-testid="credential-auth-type"/);
+		expect(markup).toMatch(/id="credential-httpHeaderAuth"/);
+	});
+});
+
+describe('making a credential from the picker', () => {
+	it('offers a new credential of the type when the host can make one', () => {
+		const markup = html({ client: probed({ cred_live: 'present' }), definition: HTTP_DEFINITION, node: httpNode('cred_live'), credentials: [LISTED], onCreateCredential() {} });
+		expect(markup).toMatch(/data-testid="credential-new-option"/);
+	});
+
+	it('turns the empty hint into a button that makes one here', () => {
+		const markup = html({ client: probed({}), definition: HTTP_DEFINITION, node: httpNode(''), credentials: [], onCreateCredential() {} });
+		expect(markup).toMatch(/data-testid="credential-create-here"/);
+		expect(markup).not.toContain('add one under Credentials');
+	});
+
+	it('keeps pointing at the Credentials page when the host cannot make one', () => {
+		const markup = html({ client: probed({}), definition: HTTP_DEFINITION, node: httpNode(''), credentials: [] });
+		expect(markup).not.toMatch(/data-testid="credential-new-option"/);
+		expect(markup).not.toMatch(/data-testid="credential-create-here"/);
+		expect(markup).toContain('add one under Credentials');
+	});
+});
+
+describe('a required field left empty', () => {
+	it('is outlined and says it is required, on the Parameters tab', () => {
+		const empty = webhookNode('');
+		const markup = html({ client: seededClient(), node: empty, savedNode: empty });
+
+		expect(markup).toContain('data-testid="property-required-empty"');
+		expect(markup).toContain('Required. The node can’t run until this is filled in.');
+		expect(markup).toMatch(/<input[^>]*aria-invalid="true"/);
+	});
+
+	it('counts a path of spaces as empty', () => {
+		const blank = webhookNode('   ');
+		expect(html({ client: seededClient(), node: blank, savedNode: blank })).toContain('data-testid="property-required-empty"');
+	});
+
+	it('says nothing once it holds a value', () => {
+		const markup = html({ client: seededClient(BOUND) });
+
+		expect(markup).not.toContain('property-required-empty');
+		expect(markup).not.toContain('aria-invalid="');
+	});
+
+	it('says nothing on a disabled node, which never runs', () => {
+		const disabled = { ...webhookNode(''), disabled: true };
+		expect(html({ client: seededClient(), node: disabled, savedNode: disabled })).not.toContain('property-required-empty');
+	});
+
+	it('says nothing on a pinned node, which emits its pin instead of running', () => {
+		const empty = webhookNode('');
+		const markup = html({ client: seededClient(), node: empty, savedNode: empty, pinned: true });
+		expect(markup).not.toContain('property-required-empty');
+		expect(markup).not.toContain('aria-invalid="');
 	});
 });

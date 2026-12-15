@@ -102,6 +102,41 @@ func RegisterAll(registry *Registry) error {
 			NeverSentOverHTTP: true,
 		},
 		{
+			ID: "hmacAuth", DisplayName: "HMAC Signature",
+			Description: "Holds the shared secret that verifies HMAC-signed requests arriving at an API endpoint.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "secret", Label: "Secret", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The shared secret the caller signs each request with.",
+				},
+				{
+					Key: "signatureHeader", Label: "Signature Header", Kind: property.KindString, Required: true, Default: "X-Signature",
+					Description: "The header carrying the hex digest, bare or prefixed as sha256=… or sha512=….",
+				},
+				{
+					Key: "algorithm", Label: "Algorithm", Kind: property.KindOptions, Required: true, Default: "sha256",
+					Options: []property.PropertyOption{
+						{Label: "HMAC-SHA256", Value: "sha256"}, {Label: "HMAC-SHA512", Value: "sha512"},
+					},
+				},
+				{
+					Key: "timestampHeader", Label: "Timestamp Header", Kind: property.KindString, Default: "X-Signature-Timestamp",
+					Description: "The header carrying the time of signing in unix seconds. The signature then covers \"<timestamp>.<body>\", " +
+						"and a request signed outside the tolerance is refused, so a captured request cannot be replayed later. " +
+						"Leave empty for senders that sign the body alone.",
+				},
+				{
+					Key: "tolerance", Label: "Tolerance (seconds)", Kind: property.KindNumber, Default: "300",
+					Description: "How far the timestamp may be from this server's clock, 1 to 3600. Defaults to 300.",
+				},
+			},
+			Secrets: []string{"secret"},
+			// No Authenticate descriptor: this credential verifies callers
+			// arriving at us, it does not sign our outbound requests.
+			NeverSentOverHTTP: true,
+		},
+		{
 			ID: "httpQueryAuth", DisplayName: "HTTP Query Auth",
 			Description: "Sends a fixed query parameter, for example ?api_key=…",
 			Properties: []property.PropertyDefinition{
@@ -313,6 +348,73 @@ func RegisterAll(registry *Registry) error {
 			// credential that cannot complete anything.
 			Test:           &TestRequest{URL: "https://openrouter.ai/api/v1/key"},
 			DefaultDomains: []string{"openrouter.ai"},
+		},
+		{
+			// n8n's ID and field keys, so an imported Anthropic Chat Model
+			// asks for a type of exactly this name.
+			ID: "anthropicApi", DisplayName: "Anthropic",
+			Description: "An Anthropic API key, for the Anthropic Chat Model and its native Messages API.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "apiKey", Label: "API key", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A key from the Claude Console (platform.claude.com), in the form sk-ant-….",
+				},
+				{
+					Key: "url", Label: "Base URL", Kind: property.KindString,
+					Default:     "https://api.anthropic.com",
+					Description: "Leave it empty for Anthropic. Set it to reach the Messages API through a gateway or a proxy.",
+				},
+			},
+			Secrets: []string{"apiKey"},
+			// Two headers, which a single-header placement cannot say: the key
+			// in x-api-key, and the API version every call to Anthropic must
+			// name. So an HTTP Request node using the credential, and the
+			// test below, are signed the way the chat model signs its calls.
+			Authenticate: &Authentication{
+				Placement: PlacementCustom,
+				Value:     `{"headers":{"x-api-key":"{{ apiKey }}","anthropic-version":"2023-06-01"}}`,
+			},
+			// The model catalogue: free, and 401 for a key Anthropic does not
+			// know.
+			Test: &TestRequest{URL: "{{ url }}/v1/models"},
+			// The key goes where the base URL says: api.anthropic.com when the
+			// field is empty, the gateway the owner named otherwise.
+			DefaultDomainsFrom: "url",
+		},
+		{
+			// n8n's ID and field keys, so an imported Azure OpenAI Chat Model
+			// asks for a type of exactly this name.
+			ID: "azureOpenAiApi", DisplayName: "Azure OpenAI",
+			Description: "An Azure OpenAI resource's key, name and API version, for the Azure OpenAI Chat Model.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "apiKey", Label: "API key", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "One of the resource's two keys, from Keys and Endpoint in the Azure portal.",
+				},
+				{
+					Key: "resourceName", Label: "Resource name", Kind: property.KindString, Required: true,
+					Description: "The resource's name, the first label of https://<name>.openai.azure.com.",
+				},
+				{
+					Key: "apiVersion", Label: "API version", Kind: property.KindString, Required: true,
+					Default:     "2025-03-01-preview",
+					Description: "The api-version every call sends.",
+				},
+				{
+					Key: "endpoint", Label: "Endpoint", Kind: property.KindString,
+					Description: "Leave it empty to use https://<resource name>.openai.azure.com. A custom endpoint outside the default domains needs Allowed domains set to its host.",
+				},
+			},
+			Secrets:      []string{"apiKey"},
+			Authenticate: &Authentication{Placement: PlacementHeader, Name: "api-key", Value: "{{ apiKey }}"},
+			// Azure's data-plane model list, which answers 401 to a key the
+			// resource does not hold.
+			Test: &TestRequest{URL: "https://{{ resourceName }}.openai.azure.com/openai/models?api-version={{ apiVersion }}"},
+			// Every resource lives under one of Azure's two OpenAI hosts, so
+			// the key cannot be aimed anywhere else unless its owner says so.
+			DefaultDomains: []string{"*.openai.azure.com", "*.cognitiveservices.azure.com"},
 		},
 		{
 			ID: "serpApi", DisplayName: "SerpAPI",

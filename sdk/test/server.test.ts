@@ -612,6 +612,66 @@ describe('datastore file cells', () => {
 	});
 });
 
+describe('execution files', () => {
+	it('resolves the file as a Blob with its bytes intact', async () => {
+		const calls: Array<{ url: string; init: RequestInit }> = [];
+		// Not UTF-8: a text read would replace these bytes.
+		const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0xff, 0x00, 0xfe]);
+		const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+			calls.push({ url: String(url), init: init ?? {} });
+			return new Response(bytes, { status: 200, headers: { 'Content-Type': 'image/png' } });
+		}) as unknown as typeof globalThis.fetch;
+
+		const file = await client(fetchImpl).getExecutionBinary('exec 1', 'bin/2', { download: true });
+
+		expect(file).toBeInstanceOf(Blob);
+		expect(file.type).toBe('image/png');
+		expect(new Uint8Array(await file.arrayBuffer())).toEqual(bytes);
+		const url = new URL(calls[0]!.url);
+		expect(url.pathname).toBe('/api/v1/executions/exec%201/binary/bin%2F2');
+		expect(url.searchParams.get('download')).toBe('true');
+		expect(new Headers(calls[0]!.init.headers).get('Accept')).toBe('*/*');
+	});
+
+	it('resolves a JSON file as a Blob, not a parsed object', async () => {
+		const fetchImpl = (async () =>
+			new Response('{"a":1}', { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof globalThis.fetch;
+
+		const file = await client(fetchImpl).getExecutionBinary('exec_1', 'bin_1');
+
+		expect(file).toBeInstanceOf(Blob);
+		expect(await file.text()).toBe('{"a":1}');
+	});
+
+	it('leaves download off the query unless asked', async () => {
+		const calls: string[] = [];
+		const fetchImpl = (async (url: string | URL | Request) => {
+			calls.push(String(url));
+			return new Response('x', { status: 200, headers: { 'Content-Type': 'text/plain' } });
+		}) as unknown as typeof globalThis.fetch;
+
+		await client(fetchImpl).getExecutionBinary('exec_1', 'bin_1');
+
+		expect(new URL(calls[0]!).searchParams.has('download')).toBe(false);
+	});
+
+	it('surfaces a missing file as a KilasFlowError', async () => {
+		const fetchImpl = (async () =>
+			new Response(JSON.stringify({ status: 404, title: 'Not Found', detail: "the file's contents are no longer held" }), {
+				status: 404,
+				headers: { 'Content-Type': 'application/problem+json' }
+			})) as unknown as typeof globalThis.fetch;
+
+		const failure = await client(fetchImpl)
+			.getExecutionBinary('exec_1', 'bin_1')
+			.catch((error: unknown) => error);
+
+		expect(failure).toBeInstanceOf(KilasFlowError);
+		expect((failure as KilasFlowError).status).toBe(404);
+		expect((failure as KilasFlowError).message).toContain('no longer held');
+	});
+});
+
 describe('datastore CSV transfer', () => {
 	it('asks for text/csv and resolves the export as text', async () => {
 		const calls: Array<{ url: string; init: RequestInit }> = [];

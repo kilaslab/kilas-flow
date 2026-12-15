@@ -668,6 +668,7 @@
 				definitions={nodeTypes.data ?? []}
 				credentials={credentials}
 				{credentialsLoaded}
+				canCreateCredentials
 				{saving}
 				{running}
 				{saveError}

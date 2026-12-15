@@ -21,6 +21,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/embed"
@@ -62,6 +63,9 @@ type Deps struct {
 	Workflows    repository.WorkflowRepository
 	Executions   repository.ExecutionRepository
 	Credentials  repository.CredentialRepository
+	// Binaries holds the files executions stored, so an editor can show or
+	// download one. Nil leaves that endpoint answering 503.
+	Binaries binary.Store
 	// Events is the live execution feed. A nil broker disables streaming
 	// without affecting durable execution.
 	Events *events.Broker
@@ -70,6 +74,12 @@ type Deps struct {
 	// Variables is the tenant's `$vars` store. A nil store disables the
 	// endpoints.
 	Variables repository.VariableRepository
+	// EndpointKeys are the keys the tenant's API endpoints accept. A nil
+	// store answers the endpoint-keys operations with 503.
+	EndpointKeys repository.EndpointKeyRepository
+	// EndpointRequests is the log of requests API endpoints answered. A nil
+	// store answers the endpoint stats and request operations with 503.
+	EndpointRequests repository.EndpointRequestRepository
 	// Overview reads the dashboard summary. A nil store answers the endpoint
 	// with 503.
 	Overview repository.OverviewRepository
@@ -84,6 +94,9 @@ type Deps struct {
 	// Webhook serves the reserved /webhook prefix. A nil handler keeps the
 	// prefix answering "not implemented" rather than falling through to the SPA.
 	Webhook http.Handler
+	// Endpoints serves tenant API endpoints under /endpoints. A nil handler
+	// answers "not implemented" there, like Webhook.
+	Endpoints http.Handler
 	// EmbedIssuer mints and verifies iframe sessions. A nil issuer disables
 	// embedding rather than defaulting it open.
 	EmbedIssuer *embed.Issuer

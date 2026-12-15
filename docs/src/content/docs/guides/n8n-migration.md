@@ -375,7 +375,12 @@ with an If node.
 | `@n8n/n8n-nodes-langchain.agent` | `kilasflow.agent` |
 | `@n8n/n8n-nodes-langchain.lmChatOpenAi` | `kilasflow.lmChatOpenAi` |
 | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` | `kilasflow.lmChatOpenRouter` |
+| `@n8n/n8n-nodes-langchain.lmChatAnthropic` | `kilasflow.lmChatAnthropic` |
+| `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` | `kilasflow.lmChatAzureOpenAi` |
 | `@n8n/n8n-nodes-langchain.memoryBufferWindow` | `kilasflow.memoryBuffer` |
+| `@n8n/n8n-nodes-langchain.memoryPostgresChat` | `kilasflow.memoryPostgresChat` |
+| `@n8n/n8n-nodes-langchain.memoryRedisChat` | `kilasflow.memoryRedisChat` |
+| `@n8n/n8n-nodes-langchain.memoryManager` | `kilasflow.memoryManager` |
 | `@n8n/n8n-nodes-langchain.toolHttpRequest` | `kilasflow.httpTool` |
 | `n8n-nodes-base.httpRequestTool` | `kilasflow.httpTool` |
 | `n8n-nodes-base.gmailTool` | `kilasflow.gmailTool` |
@@ -385,6 +390,7 @@ with an If node.
 | `@n8n/n8n-nodes-langchain.vectorStorePGVector` | `kilasflow.vectorStorePGVector` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` | `kilasflow.vectorStore` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.embeddingsOllama` | `kilasflow.embeddings` |
+| `@n8n/n8n-nodes-langchain.embeddingsGoogleGemini` | `kilasflow.embeddings` (import only) |
 | `@n8n/n8n-nodes-langchain.toolVectorStore` | `kilasflow.vectorStoreTool` |
 
 An AI cluster's typed edges — `ai_languageModel`, `ai_memory`, `ai_tool`,
@@ -392,6 +398,35 @@ An AI cluster's typed edges — `ai_languageModel`, `ai_memory`, `ai_tool`,
 connection by its source node, and for a typed channel the source is the sub-node
 and the target is the node it configures, which is the direction KilasFlow
 already uses.
+
+**Chat memory.** Simple Memory (n8n's Window Buffer Memory) imports onto
+`kilasflow.memoryBuffer`. n8n keeps it in the process and documents it as
+unsuitable for queue mode; here it is kept in the server's own database by
+default (`ai.memory_store: database`), so a conversation survives a restart and
+every worker process sees the same history. n8n's `contextWindowLength` counts
+interactions, a question and its answer, and imports as twice as many
+messages. The conversations themselves do not move: n8n's are in its process.
+
+Postgres Chat Memory and Redis Chat Memory import with their parameters as
+they are, and the conversations do move, because both sides read and write the
+same LangChain history. Postgres Chat Memory uses the `postgres` credential and
+the table n8n uses, `n8n_chat_histories` unless the node names another: `id`
+serial, `session_id` varchar(255), `message` jsonb, one row per message, created
+the first time the node is used if it does not exist. Redis Chat Memory uses the
+`redis` credential and keeps a list under the session id itself, newest message
+first, with `sessionTTL` refreshed on every write. "Connected Chat Trigger Node"
+keys the conversation by the chat's `sessionId` exactly, with no node-name
+suffix, so a workflow pointed at the store n8n used continues the conversations
+n8n started. Both reach the customer's server through the same outbound policy
+as the Postgres and Redis nodes, so a private address has to be allowed there.
+Neither trims stored history: the window is applied when the agent reads it, as
+in n8n.
+
+The Chat Memory Manager imports with n8n's parameters: load, insert (append or
+override) and delete (the last N messages, or all), with the simplified
+`{human, ai}` output and grouped messages on by default. Like n8n's, it runs
+once per batch against the first item, so a manager after a trigger that emitted
+ten items edits one conversation once.
 
 A PGVector store saved with no `mode` is in n8n's default mode, retrieve, and
 imports that way: it takes only its embeddings and hands itself to a Vector Store
@@ -416,9 +451,33 @@ export the store goes back as a Simple Vector Store at version 1.1.
 Embeddings Ollama imports onto the Embeddings node, pointed at
 `http://localhost:11434/v1`, Ollama's OpenAI-compatible API on its default port.
 The address in n8n lives in the credential, which does not import, so change the
-base URL if Ollama runs elsewhere, and attach a bearer credential: Ollama
-ignores the key, but the node needs one. An Ollama on the same host or a private
-network also has to be allowed by the outbound policy.
+base URL if Ollama runs elsewhere. No credential is needed: Ollama authenticates
+nobody, and the Embeddings node, like the OpenAI-compatible chat model, runs
+without one. n8n's `ollamaApi` credential holds only that address, so on any
+Ollama node it is reported as a note rather than a blocking credential issue.
+An Ollama on the same host or a private network also has to be allowed by the
+outbound policy.
+
+Embeddings Google Gemini imports onto the Embeddings node too, pointed at
+Gemini's OpenAI-compatible API,
+`https://generativelanguage.googleapis.com/v1beta/openai`, with the model's
+`models/` prefix removed. n8n keeps the key in a `googlePalmApi` credential;
+here the same key is a `googleGeminiApi` credential, which the import says to
+attach.
+
+The Anthropic Chat Model imports onto a native node that speaks Anthropic's
+Messages API, tool use and thinking included, with an `anthropicApi` credential.
+Its model (a resource locator from n8n version 1.3, a bare name below it) and
+its options keep n8n's names: `maxTokensToSample`, `temperature`, `topK`,
+`topP`, `thinking` and `thinkingBudget`. A thinking budget of 0, or none, asks
+for adaptive thinking, which the newest Claude models require. It exports at
+version 1.3.
+
+The Azure OpenAI Chat Model imports with its deployment name as the model and
+the OpenAI node's options. The resource name, API version and optional endpoint
+are fields of the `azureOpenAiApi` credential, as in n8n. Only API-key sign-in
+is implemented: a node that signed in with Microsoft Entra ID imports with a
+blocking issue saying to attach an API-key credential.
 
 **A node's agent-tool form imports as the same node's tool.** n8n offers a node
 to an agent as its own type with `Tool` appended, at the node's own versions,
@@ -593,7 +652,7 @@ in part — each reported as a **dropped** diagnostic:
 
 | Field | Why it is not carried |
 | --- | --- |
-| `settings` | Everything except the timezone, the workflow's own `executionTimeout` and `errorWorkflow`, and the execution order (KilasFlow always runs `v1`, which every export writes and which imports without an issue; any other value is reported as lossy, and a file that names none stays silent). The save-data flags and the other globals have no KilasFlow equivalent yet. The three carried keys matter: a scheduled workflow whose zone was dropped runs at the wrong hour every day, the timeout is the workflow's run budget, and an error workflow is started from its own error trigger when a run of this one fails. A zone this server cannot resolve is reported as lossy rather than silently falling back to UTC; so are n8n's `-1` "no timeout" (this server always applies the instance's budget) and an `errorWorkflow` id, because n8n's ids survive the trip only if that workflow was imported too. |
+| `settings` | Everything except the timezone, the workflow's own `executionTimeout` and `errorWorkflow`, the four execution-saving settings (`saveDataErrorExecution`, `saveDataSuccessExecution`, `saveManualExecutions`, `saveExecutionProgress`), and the execution order (KilasFlow always runs `v1`, which every export writes and which imports without an issue; any other value is reported as lossy, and a file that names none stays silent). The caller policy and the other globals have no KilasFlow equivalent yet. The saving settings are carried as n8n writes them and honoured as n8n honours them ([which runs are kept](/concepts/execution-model/#which-runs-are-kept)); n8n's `"DEFAULT"` is left out, since an absent key means the same, and a value n8n would not write is reported as lossy. The other carried keys matter: a scheduled workflow whose zone was dropped runs at the wrong hour every day, the timeout is the workflow's run budget, and an error workflow is started from its own error trigger when a run of this one fails. A zone this server cannot resolve is reported as lossy rather than silently falling back to UTC; so are n8n's `-1` "no timeout" (this server always applies the instance's budget) and an `errorWorkflow` id, because n8n's ids survive the trip only if that workflow was imported too. |
 | `pinData` | **Kept.** A pin naming a node of the workflow is carried onto the document's `pinData`, and a manual run feeds the pinned items as that node's output instead of executing it. A webhook, schedule, event or sub-workflow run ignores pins and executes the node, as n8n's production executions do. The editor's `P` pins a node's last output and unpins it, and "Edit pinned data" changes the items as JSON. Only the `json` payload of each pinned item crosses; n8n also pins binary attachments, which a document has no shape for. A pin naming a node the workflow does not have is reported dropped rather than parked. A *paste* drops pins and says so, because a paste lands under renamed nodes. |
 | `meta` | n8n instance metadata describing where the workflow came from. It has no meaning in another installation. |
 | `staticData` | n8n's per-workflow scratch space that its nodes persist between runs. KilasFlow keeps its own for each workflow (see [Helpers and static data](/guides/code-javascript/#helpers-and-static-data)), but the values n8n had are not carried: the imported workflow starts from empty static data. |
@@ -1059,8 +1118,10 @@ a round trip as lossless:
   and honoured by the runner, but the exporter writes a node's type, version,
   position and parameters only. An unsupported placeholder, by contrast, returns
   all of them from its capsule.
-- **Workflow settings, including the timezone.** The exported document carries
-  an empty `settings` object, so n8n will apply its own default zone.
+- **Workflow settings this server invented.** The exported `settings` carry the
+  execution order, the timezone, the workflow's own `executionTimeout`, its
+  `errorWorkflow` and the four execution-saving settings, all n8n's own; any
+  other key is left out, because n8n would ignore it.
 
 Tags do go back. They are written in document order as `{"name": "…"}` objects
 with no `id`: ids belong to one n8n instance, and when n8n imports a file it
@@ -1192,9 +1253,10 @@ enforces that on every run rather than trusting anyone to remember it.
   guessing: the honest answer is that each one will import, open, and not run
   until you replace that node — with an HTTP Request node against the same API,
   in most cases, since that is what the missing node would have been doing.
-- **n8n's save-data flags and the other global settings have no equivalent.**
+- **n8n's caller policy and the other global settings have no equivalent.**
   `settings` is read for the timezone, the workflow's own `executionTimeout` and
-  `errorWorkflow` — all three carried, and all three honoured — and for the
+  `errorWorkflow` and the four execution-saving settings — all carried, and all
+  honoured — and for the
   execution order: KilasFlow always runs the `v1` order, so a file that says
   `v1` (every KilasFlow export does) imports without an issue and `v0` is
   reported as lossy; a file with no execution order at all stays silent. The rest is reported as dropped rather than quietly

@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **100 distinct node types** across **107 type-and-version pairs**: 96 types (101 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **106 distinct node types** across **113 type-and-version pairs**: 102 types (107 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -19,6 +19,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | --- | --- | --- | --- | --- | --- |
 | [`kilasflow.agent`](#kilasflowagent) | AI Agent | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.agent` |
 | [`kilasflow.aggregate`](#kilasflowaggregate) | Aggregate | 1 | Transform | builtin | — |
+| [`kilasflow.apiEndpoint`](#kilasflowapiendpoint) | API Endpoint | 1 | Triggers | builtin | — |
 | [`kilasflow.calculator`](#kilasflowcalculator) | Calculator | 1 | Core | builtin | — |
 | [`kilasflow.calculatorTool`](#kilasflowcalculatortool) | Calculator Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolCalculator` |
 | [`kilasflow.chainLlm`](#kilasflowchainllm) | Basic LLM Chain | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.chainLlm` |
@@ -64,6 +65,8 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.informationExtractor`](#kilasflowinformationextractor) | Information Extractor | 1 | AI | builtin | — |
 | [`kilasflow.jsCode`](#kilasflowjscode) | Code (JavaScript) | 1 | Core | builtin | — |
 | [`kilasflow.limit`](#kilasflowlimit) | Limit | 1 | Flow | builtin | — |
+| [`kilasflow.lmChatAnthropic`](#kilasflowlmchatanthropic) | Anthropic Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatAnthropic` |
+| [`kilasflow.lmChatAzureOpenAi`](#kilasflowlmchatazureopenai) | Azure OpenAI Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` |
 | [`kilasflow.lmChatOpenAi`](#kilasflowlmchatopenai) | OpenAI Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOpenAi` |
 | [`kilasflow.lmChatOpenRouter`](#kilasflowlmchatopenrouter) | OpenRouter Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` |
 | [`kilasflow.loop`](#kilasflowloop) | Loop Over Items | 1 | Flow | builtin | — |
@@ -71,6 +74,9 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.markdown`](#kilasflowmarkdown) | Markdown | 1 | Transform | builtin | — |
 | [`kilasflow.mcpClientTool`](#kilasflowmcpclienttool) | MCP Client Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.mcpClientTool` |
 | [`kilasflow.memoryBuffer`](#kilasflowmemorybuffer) | Simple Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryBufferWindow` |
+| [`kilasflow.memoryManager`](#kilasflowmemorymanager) | Chat Memory Manager | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryManager` |
+| [`kilasflow.memoryPostgresChat`](#kilasflowmemorypostgreschat) | Postgres Chat Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryPostgresChat` |
+| [`kilasflow.memoryRedisChat`](#kilasflowmemoryredischat) | Redis Chat Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryRedisChat` |
 | [`kilasflow.merge`](#kilasflowmerge) | Merge | 1 | Core | builtin | `n8n-nodes-base.merge` |
 | [`kilasflow.mysql`](#kilasflowmysql) | MySQL | 1, 2 | Database | builtin | `n8n-nodes-base.mySql` |
 | [`kilasflow.noOp`](#kilasflownoop) | No Operation | 1 | Flow | builtin | — |
@@ -165,6 +171,41 @@ Parameters:
 | `aggregate` | options | no | `aggregateIndividualFields` |  Options: `aggregateIndividualFields`, `aggregateAllItemData`. |
 | `fieldsToAggregate` | string | no | — | Comma-separated field names. Each becomes a list on the single output item. |
 | `destinationFieldName` | string | no | `data` |  |
+
+## kilasflow.apiEndpoint
+
+Serves this workflow as one endpoint of your API, such as GET /v1/users/:id.
+
+| | |
+| --- | --- |
+| Display name | API Endpoint |
+| Category | Triggers (trigger) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `main` (main) |
+| Credentials | `httpBasicAuth`, `httpHeaderAuth`, `jwtAuth`, `hmacAuth` |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `method` | options | yes | `GET` |  Options: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`. |
+| `version` | string | no | `v1` | The first path segment, so v1 and v2 of one endpoint can be live together. Leave empty for none. |
+| `path` | string | yes | `/` | The path after the version. Name a variable segment with a colon, as in /users/:id; the workflow reads it as {{ $json.params.id }}. |
+| `summary` | string | no | — | One line describing the endpoint, shown in the endpoint list and the API docs. |
+| `authentication` | options | yes | `none` | API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as {{ $json.apiKey.name }}. HMAC signature checks a signature the caller computes over the request body with a shared secret, for machine-to-machine calls such as webhooks from another service. Basic, header, JWT and HMAC need a credential of the matching type attached before the workflow can be activated. Options: `none`, `apiKey`, `basicAuth`, `headerAuth`, `jwtAuth`, `hmacAuth`. |
+| `responseMode` | options | yes | `responseNode` |  Options: `responseNode`, `lastNode`, `immediate`. |
+| `responseData` | options | no | `firstEntryJson` |  Options: `firstEntryJson`, `allEntries`, `noData`. |
+| `options` | collection | no | — |  |
+| `options.responseCode` | number | no | — | The status the caller is answered with when the workflow does not choose one. |
+| `options.responseHeaders` | keyValue | no | — | Headers added to every response from this endpoint. |
+| `options.allowedOrigins` | string | no | `*` | Comma-separated origins a browser page may call this endpoint from. `*` accepts any. |
+| `options.ipWhitelist` | string | no | — | Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller. |
+| `options.bodySchema` | json | no | — | A JSON Schema the request body must match, for POST, PUT, PATCH and DELETE. A request that does not match is answered 400, listing each failing field, before any run starts. |
+| `options.querySchema` | json | no | — | A JSON Schema of type object for the query string. Values are converted to the declared types, so `?limit=10` reaches the workflow as the number 10. |
+| `options.paramsSchema` | json | no | — | A JSON Schema of type object for the path parameters, such as `{"type":"object","properties":{"id":{"type":"integer"}}}` for `/users/:id`. Values are converted like the query's. |
+| `options.rateLimit` | number | no | — | How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. Further requests get 429 with Retry-After. Empty or 0 is no limit of its own. |
 
 ## kilasflow.calculator
 
@@ -715,7 +756,7 @@ Parameters:
 
 ## kilasflow.embeddings
 
-Turns text into vectors through an OpenAI-compatible embeddings API. Attach it to a Vector Store, or use it as a step to embed each item's text.
+Turns text into vectors through an OpenAI-compatible embeddings API: OpenAI, OpenRouter, Gemini, or a local Ollama. Attach it to a Vector Store, or use it as a step to embed each item's text.
 
 | | |
 | --- | --- |
@@ -724,7 +765,7 @@ Turns text into vectors through an OpenAI-compatible embeddings API. Attach it t
 | Versions | `1` |
 | Inputs | `main` (main) |
 | Outputs | `main` (main), `embedding` (ai_embedding) |
-| Credentials | `openAiApi`, `openRouterApi`, `httpBearerAuth` |
+| Credentials | `openAiApi`, `openRouterApi`, `googleGeminiApi`, `httpBearerAuth` |
 | n8n equivalent | — |
 
 Parameters:
@@ -732,7 +773,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `model` | string | yes | `text-embedding-3-small` | The embeddings model to call, for example text-embedding-3-small. |
-| `baseUrl` | string | no | `https://api.openai.com/v1` | Change this only to reach the provider through a gateway or a proxy. Any OpenAI-compatible /embeddings endpoint works. |
+| `baseUrl` | string | no | `https://api.openai.com/v1` | Any OpenAI-compatible /embeddings endpoint: http://localhost:11434/v1 for a local Ollama (no credential needed), https://generativelanguage.googleapis.com/v1beta/openai for Gemini. |
 | `timeout` | number | no | `60000` | How long one embeddings call may take before it fails. |
 
 ## kilasflow.errorTrigger
@@ -1394,6 +1435,68 @@ Parameters:
 | `maxItems` | number | no | `1` | How many items to keep. |
 | `keep` | options | no | `firstItems` |  Options: `firstItems`, `lastItems`. |
 
+## kilasflow.lmChatAnthropic
+
+Supplies a Claude model from Anthropic to an AI Agent.
+
+| | |
+| --- | --- |
+| Display name | Anthropic Chat Model |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `model` (ai_languageModel) |
+| Credentials | `anthropicApi` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatAnthropic` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `notice` | notice | no | — | A chat model is configuration for an agent rather than a step of its own. Wire its Model output into an agent's Chat Model input. |
+| `model` | resourceLocator | yes | `{"__rl":true,"mode":"list","value":"claude-opus-5-5"}` | Choose from Anthropic's catalogue, or type a model name. Modes: `list`, `id`. |
+| `baseUrl` | string | no | `https://api.anthropic.com` | Change this only to reach Anthropic through a gateway or a proxy. The credential's own URL is used when this is left as it is. |
+| `stream` | boolean | no | `true` |  |
+| `options` | collection | no | — | An option you do not add is not sent, so Anthropic applies its own default. The newest Claude models refuse Temperature, Top K and Top P; leave them out for those. |
+| `options.maxTokensToSample` | number | no | `4096` | How many tokens the answer may run to, thinking included. Anthropic requires a bound, so a node that sets none sends 4096. |
+| `options.maxRetries` | number | no | `2` | How many times a rate-limited, overloaded or failed request is sent again. |
+| `options.temperature` | number | no | `0.7` | Lower is less random. Not sent while thinking is on, which Anthropic refuses. |
+| `options.thinking` | boolean | no | `false` | Let the model think before it answers. Its thinking is kept across the agent's tool calls, as Anthropic requires. |
+| `options.thinkingBudget` | number | no | `0` | How many tokens the model may think for. 0 lets the model decide (adaptive thinking), which Claude 4.7 and later require; models before Claude 4.6 need a budget of at least 1024. |
+| `options.timeout` | number | no | `60000` | How long one model request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
+| `options.topK` | number | no | `-1` | Sample only from the K likeliest tokens. -1 leaves it to the model. |
+| `options.topP` | number | no | `1` | Nucleus sampling. Alter this or the temperature, not both. |
+
+## kilasflow.lmChatAzureOpenAi
+
+Supplies a model deployed in Azure OpenAI to an AI Agent.
+
+| | |
+| --- | --- |
+| Display name | Azure OpenAI Chat Model |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `model` (ai_languageModel) |
+| Credentials | `azureOpenAiApi` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `notice` | notice | no | — | A chat model is configuration for an agent rather than a step of its own. Wire its Model output into an agent's Chat Model input. |
+| `model` | string | yes | — | The name of the deployment in your Azure OpenAI resource, as Deployments in Azure AI Foundry lists it, such as gpt-4o-mini. |
+| `stream` | boolean | no | `true` |  |
+| `options` | collection | no | — | An option you do not add is not sent, so the provider applies its own default. |
+| `options.frequencyPenalty` | number | no | `0` | Positive values discourage the model from repeating a line it has already produced. |
+| `options.maxTokens` | number | no | `-1` | How many tokens the completion may run to. -1 leaves it to the model. |
+| `options.maxRetries` | number | no | `2` | How many times a rate-limited or failed request is sent again. |
+| `options.presencePenalty` | number | no | `0` | Positive values push the model towards topics it has not raised yet. |
+| `options.temperature` | number | no | `0.7` | Lower is less random. Zero is as close to deterministic as the model gets, and is sent as zero rather than treated as unset. |
+| `options.timeout` | number | no | `60000` | How long one model request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
+| `options.topP` | number | no | `1` | Nucleus sampling. Alter this or the temperature, not both. |
+
 ## kilasflow.lmChatOpenAi
 
 Supplies an OpenAI chat model to an AI Agent.
@@ -1551,8 +1654,9 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `serverUrl` | string | yes | — | The MCP server's streamable HTTP endpoint. Supports expressions. |
+| `serverUrl` | string | yes | — | The MCP server's streamable HTTP endpoint (often ending in /mcp). The older SSE transport is not supported. Supports expressions. |
 | `tools` | string | no | — | Comma-separated server tool names to expose. Leave empty to expose every tool the server lists. |
+| `excludeTools` | string | no | — | Comma-separated server tool names the agent must not see, applied after Tools to expose. A name the server does not list is ignored. |
 | `requestTimeoutSeconds` | number | no | `30` | Time budget for listing the server's tools and for each tool call. It can only tighten the deployment's ceiling, never raise it. |
 
 ## kilasflow.memoryBuffer
@@ -1578,6 +1682,79 @@ Parameters:
 | `sessionId` | string | no | — | Kept for nodes saved before the session key modes existed. It is used only when no session key mode is stored; prefer Session Key instead. |
 | `maxMessages` | number | no | `40` | How many messages of the conversation are kept. A question and its answer are two messages; the window is trimmed to whole exchanges, so it never begins in the middle of one. |
 | `maxAgeMinutes` | number | no | `1440` |  |
+
+## kilasflow.memoryManager
+
+Reads, adds or deletes the messages of a conversation in the memory connected to it.
+
+| | |
+| --- | --- |
+| Display name | Chat Memory Manager |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | `main` (main), `memory` (ai_memory, Memory) |
+| Outputs | `main` (main) |
+| Credentials | — |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.memoryManager` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `mode` | options | no | `load` |  Options: `load`, `insert`, `delete`. |
+| `insertMode` | options | no | `insert` |  Options: `insert`, `override`. |
+| `messages` | fixedCollection | no | — | The messages to add, oldest first. |
+| `deleteMode` | options | no | `lastN` |  Options: `lastN`, `all`. |
+| `lastMessagesCount` | number | no | `2` | How many of the newest messages to delete. |
+| `simplifyOutput` | boolean | no | `true` | One {human, ai} object per exchange rather than each stored message in LangChain's serialised form. |
+| `options` | collection | no | — |  |
+| `options.groupMessages` | boolean | no | `true` | Return the conversation as one item's messages list rather than one item per entry. |
+
+## kilasflow.memoryPostgresChat
+
+Keeps an AI Agent's conversation in a PostgreSQL database you own, in the table n8n uses.
+
+| | |
+| --- | --- |
+| Display name | Postgres Chat Memory |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `memory` (ai_memory) |
+| Credentials | `postgres` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.memoryPostgresChat` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `sessionIdType` | options | no | `fromInput` | Take the session key from the incoming item, or define it with an expression. Options: `fromInput`, `customKey`. |
+| `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. |
+| `tableName` | string | no | `n8n_chat_histories` | Created with n8n's shape (id serial, session_id, message jsonb) if it does not exist, so n8n and this server can share it. Read in lower case, as PostgreSQL reads the unquoted name n8n uses. |
+| `contextWindowLength` | number | no | `5` | How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. At most 5000. Older messages stay stored. |
+
+## kilasflow.memoryRedisChat
+
+Keeps an AI Agent's conversation in a Redis server you own, under the list key n8n uses.
+
+| | |
+| --- | --- |
+| Display name | Redis Chat Memory |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `memory` (ai_memory) |
+| Credentials | `redis` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.memoryRedisChat` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `sessionIdType` | options | no | `fromInput` | Take the session key from the incoming item, or define it with an expression. Options: `fromInput`, `customKey`. |
+| `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. |
+| `sessionTTL` | number | no | `0` | How long Redis keeps a conversation after its last message. 0 keeps it until it is deleted. |
+| `contextWindowLength` | number | no | `5` | How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. At most 5000. Older messages stay stored. |
 
 ## kilasflow.merge
 

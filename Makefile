@@ -202,8 +202,46 @@ wrappers-core-check: ## Fail if the React and Vue wrappers' shared core differs
 
 .PHONY: wrappers-check
 wrappers-check: wrappers-core-check ## Typecheck, test and build the React and Vue wrappers (needs sdk/dist)
+	$(MAKE) flow-react-check
+	$(MAKE) flow-vue-check
+
+.PHONY: flow-react-check
+flow-react-check: ## Typecheck, test and build @kilaslab/flow-react (needs sdk/dist)
 	cd sdk-react && pnpm check && pnpm test && pnpm build
+
+.PHONY: flow-vue-check
+flow-vue-check: ## Typecheck, test and build @kilaslab/flow-vue (needs sdk/dist)
 	cd sdk-vue && pnpm check && pnpm test && pnpm build
+
+# Each wrapper as a consumer receives it: pack it and the SDK, unpack both into
+# a scratch project outside the repository, typecheck an import under
+# bundler, node16 and nodenext, and import it at runtime. Offline: the
+# framework is borrowed from the wrapper's own install.
+.PHONY: flow-react-package-check
+flow-react-package-check: ## Pack @kilaslab/flow-react and check the tarball as a consumer receives it (needs sdk/dist)
+	node $(SDK_DIR)/scripts/check-wrapper-package.mjs flow-react
+
+.PHONY: flow-vue-package-check
+flow-vue-package-check: ## Pack @kilaslab/flow-vue and check the tarball as a consumer receives it (needs sdk/dist)
+	node $(SDK_DIR)/scripts/check-wrapper-package.mjs flow-vue
+
+# The wrappers' release gates, one list each, run by a laptop and by the
+# flow-react / flow-vue jobs of the release workflow (release-workflow.test.mjs
+# holds the two to the same order). Serial for the same reason as
+# sdk-release-check: sdk-build removes sdk/dist before compiling it.
+.PHONY: flow-react-release-check
+flow-react-release-check: ## Run every gate a @kilaslab/flow-react release must pass (see sdk/RELEASING.md)
+	$(MAKE) sdk-build
+	$(MAKE) wrappers-core-check
+	$(MAKE) flow-react-check
+	$(MAKE) flow-react-package-check
+
+.PHONY: flow-vue-release-check
+flow-vue-release-check: ## Run every gate a @kilaslab/flow-vue release must pass (see sdk/RELEASING.md)
+	$(MAKE) sdk-build
+	$(MAKE) wrappers-core-check
+	$(MAKE) flow-vue-check
+	$(MAKE) flow-vue-package-check
 
 # `SDK_VERSION` in sdk/src/version.ts mirrors `version` in sdk/package.json by
 # contract (see docs/src/content/docs/reference/api-contract.md), and the
@@ -587,6 +625,23 @@ js-corpus-baseline: ## Rescore the Code-node corpus and rewrite its BASELINE.md 
 js-corpus-check: ## Verify the Code-node corpus baseline, or say the corpus is not materialised
 	$(GO) test ./internal/jsrun/corpus -count=1 -v
 
+# The n8n template coverage corpus (FEAT-274c4p): the most-viewed public
+# templates on api.n8n.io, whole, fetched into the gitignored
+# internal/interop/n8n/templates/fixtures/ and pinned by MANIFEST.json.
+# templates-check prints the score and fails only when a template that
+# imported clean in coverage.json no longer does.
+.PHONY: templates
+templates: ## Fetch the n8n template coverage corpus from api.n8n.io and verify it against MANIFEST.json
+	scripts/template-corpus-sync.sh
+
+.PHONY: templates-baseline
+templates-baseline: ## Rescore the template coverage corpus and rewrite COVERAGE.md and coverage.json
+	$(GO) test ./internal/interop/n8n/templates -run TestTemplateCoverage -update-baseline -count=1 -v
+
+.PHONY: templates-check
+templates-check: ## Score template coverage against coverage.json, or say the corpus is not materialised
+	$(GO) test ./internal/interop/n8n/templates -count=1 -v
+
 # Dev-only: needs node 24 on PATH. Runs every corpus body under jsrun and under
 # Node through a KilasFlow-authored roots harness (scripts/js-diff/harness.mjs)
 # and prints the diff summary. Run it before a goja bump. Never part of CI.
@@ -695,6 +750,26 @@ bench-compare: build ## Run the KilasFlow-vs-n8n runtime benchmark (30 runs/work
 .PHONY: bench-test
 bench-test: ## Run the benchmark method's unit tests (no engine, no Docker)
 	node --test e2e/benchmark/*.test.mjs
+
+# The execution-queue load test (e2e/loadtest): throughput, queue wait, fair
+# claiming across tenants and the breaking point, on PostgreSQL. On demand only
+# and never in CI, for the same reason as bench-compare. It needs a THROWAWAY
+# PostgreSQL server: KILASFLOW_LOADTEST_ADMIN_DSN is a postgres:// URL with
+# CREATEDB, and every scenario creates and drops a database of its own on it.
+# The server binary is built without the SPA, under its own name, so it never
+# replaces a full `make build`. LOAD_TEST_SUITE=smoke checks the harness in
+# about two minutes; full takes about half an hour.
+LOAD_TEST_SUITE ?= full
+LOAD_TEST_ARGS  ?=
+.PHONY: load-test
+load-test: ## Run the execution-queue load test on PostgreSQL (needs KILASFLOW_LOADTEST_ADMIN_DSN)
+	$(GO) build -o $(BIN_DIR)/kilasflow-loadtest ./cmd/kilasflow
+	$(GO) run ./e2e/loadtest -bin $(BIN_DIR)/kilasflow-loadtest -suite $(LOAD_TEST_SUITE) $(LOAD_TEST_ARGS)
+
+# The load test's own unit tests: the arrival schedule and the percentiles.
+.PHONY: load-test-unit
+load-test-unit: ## Run the load test's unit tests (no server, no database)
+	$(GO) test ./e2e/loadtest
 
 # The epic acceptance capstone (FEAT-5fhj6p): the four proofs of EPIC-m42s3g
 # against a docker IMAGE, the real Telegram Bot API, a real WAHA server and the

@@ -329,6 +329,7 @@ func (handler *Datastores) Register(api huma.API) {
 		OperationID: "get-datastore", Method: http.MethodGet, Path: "/datastores/{id}",
 		Summary: "Get a datastore", Description: "Returns one data table with its columns.", Tags: []string{"Datastores"},
 	}, handler.Get)
+	handler.registerEndpointWorkflow(api)
 	huma.Register(api, huma.Operation{
 		OperationID: "rename-datastore", Method: http.MethodPut, Path: "/datastores/{id}",
 		Summary: "Rename a datastore", Description: "Renames a data table; columns change through the column endpoints.", Tags: []string{"Datastores"},

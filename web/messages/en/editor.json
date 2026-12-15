@@ -122,7 +122,7 @@
 	"editor_chat_placeholder": "Type a message",
 	"editor_chat_send": "Send",
 	"editor_chat_empty": "Send a message to run this workflow.",
-	"editor_chat_memory_notice": "This chat has memory, kept in the server process: a restart forgets the conversation.",
+	"editor_chat_memory_notice": "This chat remembers the conversation, within the limits set on its memory node.",
 	"editor_chat_reply_missing": "The last node ({node}) did not return output or text.",
 	"editor_chat_last_node": "the last node",
 	"editor_chat_send_failed": "Could not send: {error}",
@@ -216,6 +216,15 @@
 	"editor_settings_timezone_label": "Timezone",
 	"editor_settings_timezone_default": "Server default",
 	"editor_settings_timezone_hint": "The zone schedules and date nodes use when they name none.",
+	"editor_settings_saving_legend": "Saving executions",
+	"editor_settings_save_error_label": "Failed executions",
+	"editor_settings_save_success_label": "Successful executions",
+	"editor_settings_save_manual_label": "Manual executions",
+	"editor_settings_save_progress_label": "Progress while running",
+	"editor_settings_save_default": "Default (save)",
+	"editor_settings_save_yes": "Save",
+	"editor_settings_save_no": "Do not save",
+	"editor_settings_saving_hint": "A run that is not saved still shows live here and still answers its webhook, its caller and its error workflow; it is deleted a few minutes after it ends. A manual run follows the manual setting only. Waiting runs are always kept.",
 	"editor_settings_apply": "Apply",
 	"editor_settings_unexpected_list": "The server returned an unexpected workflow list.",
 	"editor_run_blocked_more": "{count} more in the list under the toolbar",
@@ -242,5 +251,7 @@
 	"editor_pinned_error_size": "This is {size}. Pinned data of one node can be at most {limit}.",
 	"editor_pinned_skipped": "{count} selected nodes have no run output to pin. Run the workflow first, or pin one node at a time to enter its data.",
 	"editor_run_unsaved_hint": "Runs the canvas as it is, unsaved changes included, without saving.",
-	"editor_active_switch": "Workflow active"
+	"editor_active_switch": "Workflow active",
+	"editor_required_parameter": "“{label}” is required and empty",
+	"editor_required_parameters": "{count} required fields are empty: {labels}"
 }

@@ -124,13 +124,22 @@ func (purger *GORMTenantPurger) PurgeTriggers(ctx context.Context, tenant Tenant
 		{table: "webhook_deliveries", model: &webhookDeliveryModel{}},
 		{table: "webhook_routes", model: &webhookRouteModel{}},
 		{table: "webhook_bindings", model: &webhookBindingModel{}},
+		// The handle the tenant's API was served under. Removing it means a
+		// tenant id reused later is served at a new address, never at the
+		// one the deleted tenant's callers still hold.
+		{table: "endpoint_handles", model: &endpointHandleModel{}},
+		// The keys its API's callers held: refused from here on, and gone
+		// with the address they were for.
+		{table: "endpoint_keys", model: &endpointKeyModel{}},
+		// Which routes its API's callers called and how that went.
+		{table: "endpoint_requests", model: &endpointRequestModel{}},
 	})
 }
 
 // PurgeDefinitions deletes what the tenant authored: its secret bindings, its
 // credentials and their audit trail, every workflow version and publish event,
-// the workflows' static data, tag index and host metadata, and the workflows
-// themselves.
+// the workflows' static data, tag index, host metadata and stored agent
+// conversations, and the workflows themselves.
 //
 // Workflows go last and are hard-deleted. workflowModel carries
 // gorm.DeletedAt, so an ordinary Delete stamps the row and reports one row
@@ -148,6 +157,9 @@ func (purger *GORMTenantPurger) PurgeDefinitions(ctx context.Context, tenant Ten
 		{table: "workflow_static_data", model: &workflowStaticDataModel{}},
 		{table: "workflow_tags", model: &workflowTagModel{}},
 		{table: "workflow_metadata", model: &workflowMetadataModel{}},
+		// The workflows' agent conversations: what the tenant's end users
+		// said to its agents, which a deletion request covers first of all.
+		{table: "chat_memory_messages", model: &chatMemoryMessageModel{}},
 		{table: "workflows", model: &workflowModel{}, unscoped: true},
 		// The tenant's outbound events, queued and delivered alike: a deleted
 		// tenant is owed no notification, and its delivery log goes with it.

@@ -1,7 +1,7 @@
 ---
 id: FEAT-02cj1g
 title: 'Expression editor: live result preview, node/field completions, validation of unknown nodes and syntax'
-status: todo
+status: doing
 priority: medium
 labels:
     - editor
@@ -83,9 +83,9 @@ none
 
 
 # Acceptance Criteria
-- [ ] property-field receives `upstreamNodeNames`, `upstreamFieldPaths` and `resolvedValues` from the graph and the latest execution
-- [ ] Each expression field shows a live result for the current item (via the existing eval endpoint), or an inline error
-- [ ] `$('` completes node names, and `$json.` completes last-run field paths
+- [x] property-field receives `upstreamNodeNames`, `upstreamFieldPaths` and `resolvedValues` from the graph and the latest execution
+- [x] Each expression field shows a live result for the current item (via the existing eval endpoint), or an inline error
+- [x] `$('` completes node names, and `$json.` completes last-run field paths
 - [ ] `workflow validate` and the canvas flag unknown `$('…')` names and parse errors, with the node and parameter
 - [ ] Error text distinguishes "no node named X" from "X did not run", names parameters by label, and names the node once
 
@@ -96,6 +96,9 @@ See each finding's suggested fix above.
 # Notes
 
 Related tickets: FEAT-56nep4
+
+- 2026-12-15: UXD-10 editor half shipped (#197). An expression field shows a Result line for an item of the node's last run, evaluated by `POST /executions/{id}/eval` after a 250 ms pause (stale requests aborted), with item stepping and the server's reason for a broken template; `$json.` completes the fields the node received, or its parents' deciding run before it ran. `resolvedValues` was replaced by an `expressionPreview` source (items + evaluator) because the server, not the client, evaluates. The run number sent is the server's (`evaluationRunNumber` mirrors `pickRun`). Not done: rows inside Set and key/value collections don't preview; AC4 (validate/canvas flag unknown `$('…')` and parse errors) and AC5 (error wording) are still open and want a compiler change.
+- 2026-12-15: AC4 canvas half for unknown names: the editor flags a `$('Name')`, `$items('Name')` or `$node['Name']` (literal names inside `{{ }}` only) that names no node in the workflow, under the field and on the Set row that holds it (`unknownNodeReference` in expression-grammar.ts). Only "not in the workflow" is flagged: "not upstream" would misfire for tool sub-nodes, whose upstream graph runs through the agent. Still open: `workflow validate` reporting the same, parse errors with node and parameter, and AC5's runtime wording (the evaluator's context has no list of the workflow's node names, so it cannot tell "no node named X" from "X did not run" yet).
 
 # Related Files
 

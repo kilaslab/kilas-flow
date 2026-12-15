@@ -14,6 +14,7 @@ export type SectionKey =
 	| 'schedules'
 	| 'credentials'
 	| 'datastores'
+	| 'endpoints'
 	| 'settings';
 
 /** Order is the order the sidebar and the mobile sheet render. */
@@ -24,6 +25,7 @@ export const dashboardSections: { href: string; key: SectionKey }[] = [
 	{ href: '/schedules', key: 'schedules' },
 	{ href: '/credentials', key: 'credentials' },
 	{ href: '/datastores', key: 'datastores' },
+	{ href: '/apis', key: 'endpoints' },
 	{ href: '/settings', key: 'settings' }
 ];
 
@@ -38,6 +40,7 @@ const SECTION_LABELS: Record<SectionKey, () => string> = {
 	schedules: m.nav_schedules,
 	credentials: m.nav_credentials,
 	datastores: m.nav_datastores,
+	endpoints: m.nav_endpoints,
 	settings: m.nav_settings
 };
 

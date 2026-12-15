@@ -113,6 +113,9 @@ the type:
 | --- | --- |
 | `openAiApi` | the host of the credential's own **Base URL** — `api.openai.com` by default, or the gateway or OpenAI-compatible endpoint you set |
 | `openRouterApi` | `openrouter.ai` only |
+| `anthropicApi` | the host of the credential's own **Base URL** — `api.anthropic.com` by default, or the gateway you set |
+| `azureOpenAiApi` | `*.openai.azure.com` and `*.cognitiveservices.azure.com`; a custom endpoint elsewhere needs its host listed |
+| `googleGeminiApi` | `generativelanguage.googleapis.com` only |
 | `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api` | the Google API and sign-in hosts |
 | `telegramApi` | the host of the credential's own **Base URL** — `api.telegram.org` by default, or your local Bot API server |
 | `wahaApi` | the host of the credential's own **Base URL** |
@@ -352,7 +355,7 @@ answers `409` as before.
 Not every type has a test. OpenAI (`GET {url}/models`), OpenRouter, Telegram
 (`GET {baseUrl}/bot<token>/getMe`) and the Google types are probed over HTTP,
 and the database types by connecting. A type with neither — the generic HTTP
-types and `jwtAuth` — answers `untestable: true` rather than a failure, and
+types, `jwtAuth` and `hmacAuth` — answers `untestable: true` rather than a failure, and
 `GET /api/v1/credential-types` marks each type `testable` so the editor leaves
 Test off one it cannot probe. An optional field left empty is probed at its
 declared default, so a Telegram credential with no Base URL tests against
@@ -408,7 +411,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-27 credential types ship.
+30 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -424,6 +427,7 @@ those are not in this table.
 | `httpQueryAuth` | any fixed-query-parameter API — the parameter name is a field |
 | `httpCustomAuth` | n8n's Custom Auth: a JSON template naming several headers and query parameters at once |
 | `jwtAuth` | verifying inbound JSON Web Tokens — a passphrase for HS, a PEM public key for RS, PS and ES |
+| `hmacAuth` | verifying inbound HMAC-signed requests at an API endpoint — the shared secret, the signature and timestamp headers, the algorithm and the replay tolerance |
 | `postgres` | PostgreSQL connections from a workflow |
 | `mysql` | MySQL and MariaDB connections from a workflow |
 | `sqlite` | a SQLite file in the tenant's own directory (see [SQLite files](#sqlite-files)) |
@@ -440,6 +444,8 @@ those are not in this table.
 | `openAiApi` | OpenAI |
 | `googleGeminiApi` | Google Gemini (the OpenAI-compatible `generativelanguage.googleapis.com/v1beta/openai` endpoint) |
 | `openRouterApi` | OpenRouter |
+| `anthropicApi` | Anthropic, for the Anthropic Chat Model: the API key, sent as `x-api-key` with `anthropic-version`, and an optional base URL for a gateway |
+| `azureOpenAiApi` | Azure OpenAI, for the Azure OpenAI Chat Model: the resource's API key (sent as `api-key`), its resource name, the API version, and an optional custom endpoint |
 | `serpApi` | SerpAPI, for the SerpAPI tool of an AI Agent: the account's API key, sent as the `api_key` query parameter |
 | `googleDriveOAuth2Api` | Google Drive, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `gmailOAuth2` | Gmail, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
@@ -484,7 +490,7 @@ fixed list, for a service at one address (`openAiApi`, `openRouterApi`, the
 Google types). `DefaultDomainsFrom` names a field whose URL host is the default,
 for a type that carries its own address (`telegramApi` and `wahaApi` name
 `baseUrl`). `NeverSentOverHTTP` marks a type the host never places on a request
-whose URL a node chooses — the database types, SQLite and `jwtAuth` — so it is
+whose URL a node chooses — the database types, SQLite, `jwtAuth` and `hmacAuth` — so it is
 never counted as unscoped. A type that sets none of them has no default, and an
 empty list means any host.
 

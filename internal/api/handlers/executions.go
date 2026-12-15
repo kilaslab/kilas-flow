@@ -17,6 +17,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
@@ -189,6 +190,9 @@ type Executions struct {
 	// runs a stored graph and only the catalogue answers whether this tenant
 	// may still run it.
 	catalog workflow.Catalog
+	// binaries holds the files executions stored, for reading one back.
+	// Optional: without it the binary operation answers 503.
+	binaries binary.Store
 	// workflows reads the revision an execution ran, so an evaluation can name
 	// nodes the way the workflow's own expressions do. Optional: without it an
 	// evaluation addresses nodes by the ids the trace shows. A confined
@@ -332,6 +336,7 @@ func (handler *Executions) Register(api huma.API) {
 			"process environment.",
 		Tags: []string{"Executions"},
 	}, handler.EvalExpression)
+	handler.registerBinary(api)
 
 	operation := huma.Operation{
 		OperationID: "stream-execution-events", Method: http.MethodGet, Path: "/executions/{id}/events",
@@ -819,6 +824,26 @@ func (handler *Executions) ownsExecution(ctx context.Context, record execution.R
 	return huma.Error404NotFound("execution not found")
 }
 
+// ownsExecutionToAct is ownsExecution for the calls that change or start
+// something: retry, cancel and delete. A caller held to one workflow may act
+// only on that workflow's own runs.
+//
+// The ancestry rule in ownsExecution exists so an embedded editor can read
+// why a sub-workflow it started failed. It does not stretch to acting on that
+// run: a retry of a sub-workflow run queues a fresh top-level run of the
+// child's workflow (and with useCurrentRevision, of its latest saved
+// revision), which is exactly the run POST /workflows/{child}/run refuses this
+// caller. Cancel and delete would likewise reach another workflow's history.
+// Like every other refusal here the answer is 404, so the call does not
+// confirm the run exists.
+func (handler *Executions) ownsExecutionToAct(ctx context.Context, record execution.Record) error {
+	bound, confined := boundWorkflow(ctx)
+	if !confined || bound == record.WorkflowID {
+		return nil
+	}
+	return huma.Error404NotFound("execution not found")
+}
+
 // boundWorkflow reports the one workflow the caller is held to, and whether it
 // is held to one at all: an embed session always is, a scoped API key only
 // when it was minted for a single workflow.
@@ -931,7 +956,7 @@ func (handler *Executions) Cancel(ctx context.Context, input *executionPathInput
 	if err != nil {
 		return nil, serverProblem(ctx, "execution cancellation failed", err)
 	}
-	if err := handler.ownsExecution(ctx, current); err != nil {
+	if err := handler.ownsExecutionToAct(ctx, current); err != nil {
 		return nil, err
 	}
 	record, err := handler.controller.Cancel(ctx, tenant, input.ID)

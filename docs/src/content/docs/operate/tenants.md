@@ -218,6 +218,21 @@ the only way to write it is `PATCH /tenants/{id}` with the operator credential,
 so a tenant's own key, a signed-in account or an embed session cannot raise
 its own quota.
 
+The `endpoints` section has one switch, `publicDocs`. When it is `true`, the
+tenant's API reference is published for anyone with its address: the OpenAPI
+document at `/endpoints/<handle>/openapi.json` and a reference page at
+`/endpoints/<handle>/docs`. Unset or `false`, both answer the same `404` as any
+path no endpoint serves. The tenant's own key always reads the document at
+`GET /api/v1/endpoints/openapi.json`. See
+[API endpoints](/concepts/api-endpoints/#openapi-and-docs).
+
+```bash
+curl -X PATCH "$KILASFLOW_URL/api/v1/tenants/acme" \
+  -H "Authorization: Bearer $OPERATOR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"settings":{"endpoints":{"publicDocs":true}}}'
+```
+
 A patch with any problem writes nothing. The answer is a problem document with
 one entry in `errors[]` per problem, its `location` naming the key
 (`body.settings.rateLimit.runPerMinute`) and its `value.code` one of:
@@ -284,8 +299,10 @@ Two implications are built in (`workflow:write` and `workflow:run` each imply
 crosses families — a datastore-only key cannot so much as list workflows.
 With a `workflowId`, the binding is absolute: other workflows answer `404`
 `Workflow not found.`, not `403`, because a token confined to one workflow
-must not be able to probe which sibling ids are real. Refused operations
-carry `403` with a sentence naming what the key cannot do.
+must not be able to probe which sibling ids are real. The node pickers hold to
+the same binding: a bound key's load-options lists only its own workflow and no
+data tables, and a request naming another workflow is refused. Refused
+operations carry `403` with a sentence naming what the key cannot do.
 
 `expiresAt` (RFC 3339) stops the key working from that moment — no cron, the
 check is per request. A past value is refused at mint (`the key would never

@@ -53,3 +53,37 @@ export function needsMultiline(value: unknown, rows?: number): boolean {
 	if ((rows ?? 0) > 1) return true;
 	return typeof value === 'string' && value.includes('\n');
 }
+
+/** What a fixed text field becomes when a keystroke turns it into an expression. */
+export type ExpressionSwitch = { value: ExpressionValue; caret: number };
+
+/**
+ * Whether typing `next` into a fixed text field that held `previous` starts
+ * an expression, and if so, the expression and where the caret goes.
+ *
+ * Two keystrokes start one, as they do in n8n:
+ * - `{{` typed (or pasted) into a field that had none. When the braces were
+ *   just typed and nothing after the caret closes them, ` }}` is added and
+ *   the caret lands inside, ready for the expression.
+ * - A lone `=` typed into an empty field, the prefix n8n stores expressions
+ *   with: the field opens as `{{  }}` with the caret inside. Pasting a value
+ *   that starts with `={{`, into an empty field or over its text, keeps the
+ *   rest as the expression.
+ *
+ * A field that already held `{{` while fixed stays fixed: that is how a
+ * literal `{{` is kept, by switching back to Fixed after the first switch.
+ */
+export function expressionFromTyping(previous: string, next: string, caret: number = next.length): ExpressionSwitch | null {
+	if (previous === '' && next === '=') return { value: { mode: 'expression', value: '{{  }}' }, caret: 3 };
+	if (next.startsWith('={{') && !previous.startsWith('=') && !previous.includes('{{')) {
+		const value = next.slice(1);
+		return { value: { mode: 'expression', value }, caret: Math.max(0, caret - 1) };
+	}
+	if (previous.includes('{{') || !next.includes('{{')) return null;
+	const before = next.slice(0, caret);
+	const after = next.slice(caret);
+	if (before.endsWith('{{') && !after.includes('}}')) {
+		return { value: { mode: 'expression', value: `${before}  }}${after}` }, caret: caret + 1 };
+	}
+	return { value: { mode: 'expression', value: next }, caret };
+}
