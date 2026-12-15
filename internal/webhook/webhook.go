@@ -1178,23 +1178,32 @@ func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, bi
 			}
 		}
 
-		if ctx.Err() != nil && !held {
-			if hold, release, ok := shutdown.Hold(ctx); ok {
-				defer release()
-				ctx, held = hold, true
-			}
-		}
+		// One check of the request context, then the hold decided on the
+		// context as it was. It used to be read twice — once to decide on the
+		// hold, once to decide on returning — and a signal landing between the
+		// two returned without a hold and without a write: the empty 200 this
+		// wait exists to prevent. A done context stays done, so nothing can
+		// change between the check and Hold.
 		if ctx.Err() != nil {
-			if shutdown.WindowClosed(ctx) {
-				if answer != nil {
-					writeResponse(w, *answer)
-				} else {
-					problem(w, http.StatusServiceUnavailable, shutdownDetail)
+			if !held {
+				if hold, release, ok := shutdown.Hold(ctx); ok {
+					defer release()
+					ctx, held = hold, true
 				}
 			}
-			// Anything else is the client gone, before the signal or during
-			// the hold, and a response written now would reach nobody.
-			return
+			if ctx.Err() != nil {
+				if shutdown.WindowClosed(ctx) {
+					if answer != nil {
+						writeResponse(w, *answer)
+					} else {
+						problem(w, http.StatusServiceUnavailable, shutdownDetail)
+					}
+				}
+				// Anything else is the client gone, before the signal or
+				// during the hold, and a response written now would reach
+				// nobody.
+				return
+			}
 		}
 		if answer != nil {
 			writeResponse(w, *answer)

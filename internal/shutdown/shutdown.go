@@ -18,6 +18,12 @@
 // the request, and Hold turns a request that was released that way back into
 // one that waits, bounded by the shutdown window and still ended the moment the
 // client goes.
+//
+// A request the stop reaches before the handler has accepted anything for it is
+// the other case. Unstopped gives the reads that decide whether to accept it a
+// context the signal does not end, so a stop is never answered as whatever a
+// cut-short read means; the handler then refuses it once, with RetryAfter,
+// because nothing exists that a retry could run twice.
 package shutdown
 
 import (
