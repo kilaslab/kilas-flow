@@ -7,8 +7,11 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +32,7 @@ type stubResumeService struct {
 	resumeErr error
 	calls     int
 	decision  engine.ApprovalDecision
+	call      engine.WebhookCall
 }
 
 func (stub *stubResumeService) WaitInfo(context.Context, string, string) (repository.Wait, error) {
@@ -41,8 +45,9 @@ func (stub *stubResumeService) ResumeApproval(_ context.Context, _, _ string, de
 	return stub.wait, stub.record, stub.resumeErr
 }
 
-func (stub *stubResumeService) ResumeCall(context.Context, string, string, json.RawMessage, bool) (repository.Wait, execution.Record, error) {
+func (stub *stubResumeService) ResumeCall(_ context.Context, _, _ string, call engine.WebhookCall, _ bool) (repository.Wait, execution.Record, error) {
 	stub.calls++
+	stub.call = call
 	return stub.wait, stub.record, stub.resumeErr
 }
 
@@ -272,5 +277,95 @@ func TestResumeRefusesAWaitThatServesAFormPage(t *testing.T) {
 	recorder := resumeServe(NewResume(stub, nil).Handler(), http.MethodPost, "/resume/token-1", `[[{"json":{}}]]`)
 	if recorder.Code != http.StatusOK || stub.calls != 1 {
 		t.Fatalf("timer resume = %d (%d calls) %s, want it resumed", recorder.Code, stub.calls, recorder.Body)
+	}
+}
+
+func webhookResumeWait() repository.Wait {
+	wait := resumeTestWait()
+	wait.Mode = engine.WaitModeWebhook
+	wait.Checkpoint = json.RawMessage(`{"version":2,"suspendNode":"hold"}`)
+	return wait
+}
+
+// A webhook wait's resume call hands the service the call itself — the
+// decoded body, the query and the headers — never items read out of the body.
+func TestResumeCallPassesTheWebhookCall(t *testing.T) {
+	wait := webhookResumeWait()
+	stub := &stubResumeService{info: wait, wait: wait, record: execution.Record{ID: "exec_1", Status: execution.StatusQueued}}
+	request := httptest.NewRequest(http.MethodPost, "/resume/token-1?ref=42", strings.NewReader(`[[{"json":{"forged":true}}]]`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Cookie", "kf_session=abc")
+	request.Header.Set("X-Caller", "billing")
+	recorder := httptest.NewRecorder()
+	NewResume(stub, nil).Handler().ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK || stub.calls != 1 {
+		t.Fatalf("resume = %d (%d calls) %s, want it resumed", recorder.Code, stub.calls, recorder.Body)
+	}
+	want := []any{[]any{map[string]any{"json": map[string]any{"forged": true}}}}
+	if !reflect.DeepEqual(stub.call.Body, want) {
+		t.Errorf("body = %#v, want the posted value as a body", stub.call.Body)
+	}
+	if stub.call.Query["ref"] != "42" || stub.call.Headers["x-caller"] != "billing" {
+		t.Errorf("call = %+v, want the query and the lower-cased headers", stub.call)
+	}
+	if stub.call.Headers["cookie"] != execution.RedactedValue {
+		t.Errorf("cookie = %#v, want it withheld", stub.call.Headers["cookie"])
+	}
+}
+
+// Resume URLs answer GET and POST only: any other method is refused before
+// anything is consumed.
+func TestResumeCallRefusesAnotherMethod(t *testing.T) {
+	wait := webhookResumeWait()
+	stub := &stubResumeService{info: wait, wait: wait}
+	recorder := resumeServe(NewResume(stub, nil).Handler(), http.MethodPut, "/resume/token-1", `{"ok":1}`)
+	status, problem := decodeRefusal(t, recorder)
+	if status != http.StatusMethodNotAllowed || problem["code"] != "wait.method_not_allowed" || stub.calls != 0 {
+		t.Fatalf("PUT = (%d, %v, %d calls), want (405, wait.method_not_allowed, 0)", status, problem["code"], stub.calls)
+	}
+	if allow := recorder.Header().Get("Allow"); allow != "GET, POST" {
+		t.Errorf("Allow = %q, want GET, POST", allow)
+	}
+}
+
+// A body past the Webhook trigger's limit is refused as too large, and the
+// wait stays resumable.
+func TestResumeCallRefusesABodyPastTheLimit(t *testing.T) {
+	wait := webhookResumeWait()
+	stub := &stubResumeService{info: wait, wait: wait}
+	handler := NewResume(stub, nil).WithMaxBodyBytes(8).Handler()
+	recorder := resumeServe(handler, http.MethodPost, "/resume/token-1", `{"ok":"123456789"}`)
+	status, problem := decodeRefusal(t, recorder)
+	if status != http.StatusRequestEntityTooLarge || problem["code"] != "wait.too_large" || stub.calls != 0 {
+		t.Fatalf("oversize = (%d, %v, %d calls), want (413, wait.too_large, 0)", status, problem["code"], stub.calls)
+	}
+	// Exactly at the limit still resumes.
+	recorder = resumeServe(handler, http.MethodPost, "/resume/token-1", `{"ok":1}`)
+	if recorder.Code != http.StatusOK || stub.calls != 1 {
+		t.Fatalf("at the limit = %d (%d calls) %s, want it resumed", recorder.Code, stub.calls, recorder.Body)
+	}
+}
+
+// An output the service cannot store is the caller's to fix (400); any other
+// failure is a server fault (500) that no longer claims to be an approval.
+func TestResumeCallMapsFailures(t *testing.T) {
+	for _, test := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{err: fmt.Errorf("%w: unsupported value", engine.ErrWaitBadOutput), status: http.StatusBadRequest, code: "wait.bad_request"},
+		{err: errors.New("database is gone"), status: http.StatusInternalServerError, code: "wait.failed"},
+	} {
+		wait := webhookResumeWait()
+		stub := &stubResumeService{info: wait, wait: wait, resumeErr: test.err}
+		recorder := resumeServe(NewResume(stub, nil).Handler(), http.MethodPost, "/resume/token-1", `{"ok":1}`)
+		status, problem := decodeRefusal(t, recorder)
+		if status != test.status || problem["code"] != test.code {
+			t.Errorf("%v = (%d, %v), want (%d, %s)", test.err, status, problem["code"], test.status, test.code)
+		}
+		if message, _ := problem["message"].(string); strings.Contains(message, "approval") {
+			t.Errorf("%v message = %q, want it not to name an approval", test.err, message)
+		}
 	}
 }

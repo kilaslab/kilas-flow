@@ -764,24 +764,64 @@ func (service *Service) ResumeApproval(ctx context.Context, callerTenant, token 
 	return service.resumeWithOutput(ctx, callerTenant, token, output)
 }
 
-// ResumeCall resumes a webhook-mode wait with the caller's payload as the
-// suspending node's output. Embed denial applies here too: resuming someone
-// else's wait from inside a host page is the confused-deputy shape the embed
-// restriction exists to stop.
-func (service *Service) ResumeCall(ctx context.Context, callerTenant, token string, output json.RawMessage, viaEmbed bool) (repository.Wait, execution.Record, error) {
+// WebhookCall is what one call to a wait's resume URL carried: the request's
+// headers (lower-cased), its query and its decoded body. A resume URL is a
+// webhook, so the call reaches the run the way a Webhook trigger's request
+// does — as the body the caller sent, never as items the caller claims to be.
+type WebhookCall struct {
+	Headers map[string]any
+	Query   map[string]any
+	// Body is the decoded body: whatever JSON value was posted (object, array
+	// or scalar), a form's fields, or text. Nil is a call with no body, which
+	// the item carries as an empty object, as n8n's Wait does.
+	Body any
+}
+
+// Item is the one item a webhook-resumed wait passes on: `headers`, `params`,
+// `query` and `body`, the four keys n8n's Wait node emits after a webhook
+// call, so an imported workflow's `$json.body.ok` reads the same here. The
+// maps are present and empty rather than null, so an expression reading
+// `$json.query.id` gets nothing instead of failing on a missing root.
+func (call WebhookCall) Item() map[string]any {
+	headers, query, body := call.Headers, call.Query, call.Body
+	if headers == nil {
+		headers = map[string]any{}
+	}
+	if query == nil {
+		query = map[string]any{}
+	}
+	if body == nil {
+		body = map[string]any{}
+	}
+	return map[string]any{"headers": headers, "params": map[string]any{}, "query": query, "body": body}
+}
+
+// ResumeCall resumes a wait from a call to its resume URL: the suspending
+// node's output is one item built from the call (see WebhookCall.Item).
+// Nothing in the body is read as items — a body that happens to look like
+// `[[{"json":…}]]` is still just the body — because the caller of a resume
+// URL is whoever holds the link, and the run's own items are not theirs to
+// write. Embed denial applies here too: resuming someone else's wait from
+// inside a host page is the confused-deputy shape the embed restriction
+// exists to stop.
+func (service *Service) ResumeCall(ctx context.Context, callerTenant, token string, call WebhookCall, viaEmbed bool) (repository.Wait, execution.Record, error) {
+	return service.ResumeItems(ctx, callerTenant, token, workflow.NodeOutput{{workflow.Item{JSON: call.Item()}}}, viaEmbed)
+}
+
+// ResumeItems resumes a wait with output as the suspending node's output,
+// verbatim. It is the server's own path — a hosted form page passes the
+// fields it checked — and is never fed from a request body: a resume URL
+// goes through ResumeCall. An empty output is one empty item.
+func (service *Service) ResumeItems(ctx context.Context, callerTenant, token string, output workflow.NodeOutput, viaEmbed bool) (repository.Wait, execution.Record, error) {
 	if viaEmbed {
 		return repository.Wait{}, execution.Record{}, ErrWaitEmbedDenied
 	}
 	if len(output) == 0 {
-		output = json.RawMessage(`[[{"json":{}}]]`)
+		output = workflow.NodeOutput{{workflow.Item{JSON: map[string]any{}}}}
 	}
-	var decoded workflow.NodeOutput
-	if err := json.Unmarshal(output, &decoded); err != nil {
-		return repository.Wait{}, execution.Record{}, fmt.Errorf("decode resume output: %w", err)
-	}
-	encoded, err := json.Marshal(decoded)
+	encoded, err := json.Marshal(output)
 	if err != nil {
-		return repository.Wait{}, execution.Record{}, fmt.Errorf("encode resume output: %w", err)
+		return repository.Wait{}, execution.Record{}, fmt.Errorf("%w: %v", ErrWaitBadOutput, err)
 	}
 	return service.resumeWithOutput(ctx, callerTenant, token, encoded)
 }
