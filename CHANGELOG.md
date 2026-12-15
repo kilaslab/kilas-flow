@@ -23,6 +23,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Code Tool (`kilasflow.codeTool`): JavaScript an AI Agent calls as a tool,
+  reading the model's input as `query`, as n8n's Code Tool does. It runs on the
+  Code (JavaScript) node's own runtime and executor, so the same refusals,
+  limits, worker confinement and outbound policy apply. A string answer is
+  returned as is, a number as its text, and anything else is n8n's "wrong
+  output type returned" error, shown to the model. An optional input schema,
+  from an example or written by hand, asks the model for an object and checks
+  it before the code runs. n8n's `toolCode` imports onto it and exports back;
+  a Python Code Tool imports with its code kept and a blocking diagnostic.
 - SerpAPI Tool (`kilasflow.serpApiTool`) and a `serpApi` credential type: an
   AI Agent searches Google through serpapi.com and gets back the answer
   LangChain's SerpAPI tool would pick (answer box, then the specialised result

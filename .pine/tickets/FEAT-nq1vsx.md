@@ -9,7 +9,7 @@ labels:
     - ai
 parent: EPIC-8rbys7
 created: "2026-09-23T01:17:54Z"
-updated: "2026-12-15T05:30:00Z"
+updated: "2026-12-15T12:00:00Z"
 ---
 
 # Description
@@ -35,7 +35,7 @@ Every one is a blocking placeholder. SerpAPI is the sole blocker in 2 of the mos
 # Acceptance Criteria
 - [x] Think Tool (a no-op scratchpad)
 - [x] Wikipedia and SerpAPI tools, with a `serpApi` credential
-- [ ] Code Tool, once the JS runtime exists
+- [x] Code Tool, once the JS runtime exists
 - [ ] An MCP Server Trigger that publishes a workflow's attached tools at a per-workflow MCP route
 
 # Implementation Plan
@@ -60,3 +60,7 @@ Related (from the audit): none
 ## Progress (2026-12-15)
 
 SerpAPI done: `kilasflow.serpApiTool` and the `serpApi` credential type (field `apiKey`, n8n's), import and export mapping for `@n8n/n8n-nodes-langchain.toolSerpApi`. Answer selection ports LangChain's `SerpAPI` processResponse. Left: Code Tool (the JS runtime `internal/jsrun` exists now, so it is no longer waiting) and the MCP Server Trigger.
+
+## Progress (2026-12-15), Code Tool
+
+Code Tool done: `kilasflow.codeTool` (nodes/code_tool.go). The body runs as a "run once for all items" Code node body over one item `{query}`, through the agent's shared `JSCodeExecutor`, so sandbox, limits, worker pool and egress policy are the Code node's. String or number answers (number via `String()`), anything else is `wrong output type returned`. Optional input schema (`specifyInputSchema`, `schemaType` fromJson/manual) validated with `ai.ValidateValue`. Mapping both ways for `@n8n/n8n-nodes-langchain.toolCode` (export typeVersion 1.1); Python imports with a blocking diagnostic carrying the node's own refusal. Left: the MCP Server Trigger.

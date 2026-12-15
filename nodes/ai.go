@@ -1192,6 +1192,10 @@ type AgentExecutor struct {
 	// serpAPIEndpoint is the search endpoint the SerpAPI tool calls. Empty
 	// means DefaultSerpAPIEndpoint.
 	serpAPIEndpoint string
+	// javaScript is the Code (JavaScript) node's executor, which Code Tools
+	// run on, so a tool gets that node's runtime, limits and egress policy.
+	// Nil means the shipped defaults (see codeToolFrom).
+	javaScript *JSCodeExecutor
 }
 
 // modelBackend binds a deployment's outbound policy for model calls. Both the
@@ -3434,6 +3438,8 @@ func (executor *AgentExecutor) toolFrom(ctx context.Context, ir workflow.IRNode,
 		return executor.wikipediaToolFrom(ir, descriptor)
 	case toolKindSerpAPI:
 		return executor.serpAPIToolFrom(ir, descriptor, request)
+	case toolKindCode:
+		return executor.codeToolFrom(ir, descriptor, request)
 	case toolKindDatastore:
 		return executor.datastoreToolFrom(ir, descriptor, request)
 	case toolKindVectorStore:

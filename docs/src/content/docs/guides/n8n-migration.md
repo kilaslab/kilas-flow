@@ -386,6 +386,7 @@ with an If node.
 | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` | `kilasflow.vectorStore` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.embeddingsOllama` | `kilasflow.embeddings` |
 | `@n8n/n8n-nodes-langchain.toolVectorStore` | `kilasflow.vectorStoreTool` |
+| `@n8n/n8n-nodes-langchain.toolCode` | `kilasflow.codeTool` |
 
 An AI cluster's typed edges — `ai_languageModel`, `ai_memory`, `ai_tool`,
 `ai_embedding`, `ai_document`, `ai_vectorStore` — need no translation. n8n keys a
@@ -447,6 +448,15 @@ does not offer the clear operation to a model: a `googleSheetsTool` that clears,
 or maps its columns automatically, is a **blocking** diagnostic.
 A tool whose base node is mapped but that has no tool form here yet (Google
 Drive's, for one) imports as a placeholder that says so.
+
+**A Code Tool imports with its code as written.** Its name, description,
+JavaScript and input-schema fields are copied, and the code runs on the same
+runtime as a Code (JavaScript) node, as described in
+[the Code Tool](/guides/code-javascript/#the-code-tool). n8n leaves the default
+body out of an export, so a Code Tool without `jsCode` imports with n8n's
+default body. JavaScript the runtime refuses, an input schema that is not an
+object, and a Python Code Tool are **blocking** diagnostics; the Python is kept
+on the node, so it exports back as it came, but it does not run.
 
 **The PostgreSQL tool never runs SQL the model wrote.** n8n splices an
 expression in the query into the statement text, so a `postgresTool` whose

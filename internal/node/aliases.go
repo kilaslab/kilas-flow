@@ -124,6 +124,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.thinkTool":        {"think", "reason", "scratchpad", "plan", "chain of thought"},
 	"kilasflow.wikipediaTool":    {"wikipedia", "wiki", "encyclopedia", "search", "lookup"},
 	"kilasflow.serpApiTool":      {"serpapi", "google", "web search", "search", "serp"},
+	"kilasflow.codeTool":         {"code", "javascript", "script", "function", "custom tool"},
 	"kilasflow.workflowTool":     {"call n8n workflow tool", "sub-workflow", "subworkflow", "call workflow"},
 	"kilasflow.mcpClientTool":    {"mcp", "model context protocol", "server", "tools"},
 	"kilasflow.vectorStoreTool":  {"rag", "retrieval", "knowledge base", "search", "documents"},

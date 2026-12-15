@@ -19,9 +19,12 @@ import (
 // entry maps the variant to the type whose glyph it borrows, so the exception
 // is spelled out rather than inferred from a naming pattern.
 var glyphVariants = map[string]string{
-	"kilasflow.calculatorTool":         "kilasflow.calculator",
-	"kilasflow.datastoreTool":          "kilasflow.datastore",
-	"kilasflow.httpTool":               "kilasflow.httpRequest",
+	"kilasflow.calculatorTool": "kilasflow.calculator",
+	"kilasflow.datastoreTool":  "kilasflow.datastore",
+	"kilasflow.httpTool":       "kilasflow.httpRequest",
+	// The Code Tool is the Code (JavaScript) node offered to an agent, run by
+	// that node's own executor.
+	"kilasflow.codeTool":               "kilasflow.jsCode",
 	"kilasflow.gmailTrigger":           "kilasflow.gmail",
 	"kilasflow.googleDriveTrigger":     "kilasflow.googleDrive",
 	"kilasflow.googleSheetsTrigger":    "kilasflow.googleSheets",
