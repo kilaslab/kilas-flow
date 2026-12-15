@@ -265,6 +265,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- A scoped key bound to one workflow, or an embed session, can no longer
+  retry or cancel a sub-workflow run its own workflow started. It can still
+  read that run, but a retry started the other workflow as a top-level run
+  (with `useCurrentRevision`, its latest saved revision), which the same
+  caller is refused when it asks to run that workflow directly. Retry, cancel
+  and delete now act only on the bound workflow's own runs and answer `404`
+  for any other.
 - A scoped key bound to one workflow could list every workflow and data table
   in its tenant through a node's load-options (the Execute Workflow and Data
   table pickers), though `GET /workflows` and `GET /datastores` refuse it.
