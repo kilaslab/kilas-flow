@@ -430,6 +430,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- `outbound.allowed_hosts` now bounds the Send Email and Email Trigger (IMAP)
+  nodes as well. Their SMTP and IMAP dials applied the private-address guard
+  but not the host list, so a tenant could point a mail credential at any
+  public host on a deployment that restricts outbound hosts.
 - `outbound.allowed_hosts` now bounds every outbound request, the first one
   included. It was applied to redirect hops and to callers that checked the
   URL themselves, so a credential's **Test** button and a trigger's webhook
@@ -442,6 +446,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - The private-address guard now also refuses `0.0.0.0/8` and the IPv6 ranges that carry an IPv4 address (6to4, Teredo,
   IPv4-compatible and IPv4-translated), so an internal address cannot be
   reached through them. `outbound.allow_private_networks` still opens them.
+- An expression stops after 10 million evaluation steps and fails its node
+  with an error that says so. Closures nested over large lists could keep the
+  evaluating goroutine busy long after the execution's own timeout had ended
+  the run. List methods such as `indexOf` count one step per element, so the
+  budget also holds when a closure calls one on every comparison. A map over
+  100,000 items or a sort over 10,000 fits easily.
 - An embed session's confinement now covers the workflow's error workflow
   (`settings.errorWorkflow`). A session could save or run a document that named
   any workflow of the tenant there, and a failed run would start it. The error
