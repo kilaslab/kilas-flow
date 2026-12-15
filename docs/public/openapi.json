@@ -1713,6 +1713,28 @@
         ],
         "type": "object"
       },
+      "DatastoreEndpointWorkflowOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/DatastoreEndpointWorkflowOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "document": {
+            "$ref": "#/components/schemas/WorkflowDocumentInput",
+            "description": "A workflow draft that serves the table as a REST resource. Nothing is saved: create it with POST /workflows, then activate it"
+          }
+        },
+        "required": [
+          "document"
+        ],
+        "type": "object"
+      },
       "DatastoreListOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -8569,6 +8591,99 @@
         "summary": "Make a column unique",
         "tags": [
           "Datastore columns"
+        ]
+      }
+    },
+    "/api/v1/datastores/{id}/endpoint-workflow": {
+      "get": {
+        "description": "Returns a workflow draft that serves the data table as a REST resource: list (keyset pages), get, create, update and delete, each an API Endpoint with a request schema built from the table's columns. Nothing is saved; create the draft with POST /workflows and activate it.",
+        "operationId": "get-datastore-endpoint-workflow",
+        "parameters": [
+          {
+            "description": "Datastore identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Datastore identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Path segment the API is served under, such as products: 1 to 40 lower-case letters, digits or hyphens, starting with a letter. Empty derives it from the table's name",
+            "explode": false,
+            "in": "query",
+            "name": "resource",
+            "schema": {
+              "description": "Path segment the API is served under, such as products: 1 to 40 lower-case letters, digits or hyphens, starting with a letter. Empty derives it from the table's name",
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Endpoint version, v1 when empty",
+            "explode": false,
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "description": "Endpoint version, v1 when empty",
+              "maxLength": 16,
+              "type": "string"
+            }
+          },
+          {
+            "description": "apiKey (the default) answers callers holding one of the workspace's endpoint keys; none answers anyone. Other modes need a credential and are chosen in the editor",
+            "explode": false,
+            "in": "query",
+            "name": "authentication",
+            "schema": {
+              "description": "apiKey (the default) answers callers holding one of the workspace's endpoint keys; none answers anyone. Other modes need a credential and are chosen in the editor",
+              "enum": [
+                "apiKey",
+                "none",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated subset of list, get, create, update and delete. Empty means all five",
+            "explode": false,
+            "in": "query",
+            "name": "operations",
+            "schema": {
+              "description": "Comma-separated subset of list, get, create, update and delete. Empty means all five",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatastoreEndpointWorkflowOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Draft a REST API for a datastore",
+        "tags": [
+          "Datastores"
         ]
       }
     },
