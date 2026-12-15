@@ -26,6 +26,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **The OpenAI node draws pictures, speaks text and translates recordings.**
+  The image resource's Generate operation sends a prompt to
+  `/images/generations` and stores each picture as a file (with its revised
+  prompt when the model gives one); the audio resource's Generate operation
+  speaks a text in a chosen voice and format through `/audio/speech`; and
+  Translate turns a recording into English text through
+  `/audio/translations`. Imported n8n OpenAI nodes with these operations now
+  run instead of being refused. A step that asked a DALL·E model, which
+  OpenAI shut down on 12 May 2026, is pointed at `gpt-image-1` with the
+  change named as lossy; one that asked for image links instead of files is
+  refused with what to change.
 - **An expression shows its result as you type.** Under an expression field
   the editor now shows what the template gives for an item of the node's last
   run, worked out by the server through
@@ -526,6 +537,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **Imported n8n transcriptions ask whisper-1 and keep their language.** n8n
+  stores no model on a transcription and keeps the spoken language among its
+  options; the import now writes `whisper-1` and carries the language, where
+  before the step fell to the node's chat model and lost the language. An n8n
+  OpenAI image or audio node that left its operation unset is now read as
+  n8n's own default (generate) rather than as a chat message. A transcription
+  also sends the temperature when the node sets one.
 - **A node picker group heading sits flush with the top of the list.** While
   scrolling, a strip of the rows underneath used to show above the pinned
   heading.

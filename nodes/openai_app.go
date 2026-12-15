@@ -18,12 +18,8 @@
 package nodes
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
-	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strings"
@@ -61,6 +57,8 @@ const (
 	appOperationMessage    = "message"
 	appOperationAnalyze    = "analyze"
 	appOperationTranscribe = "transcribe"
+	appOperationGenerate   = "generate"
+	appOperationTranslate  = "translate"
 )
 
 // maxTranscriptionUploadBytes is the size OpenAI itself refuses an audio file
@@ -93,11 +91,11 @@ func openAIAppProvider() appModelProvider {
 		nodeType:       OpenAIAppNodeType,
 		executorID:     OpenAIAppExecutorID,
 		displayName:    "OpenAI",
-		description:    "Calls OpenAI directly: message a model, have it read an image, or transcribe audio.",
+		description:    "Calls OpenAI directly: message a model, read or draw an image, transcribe, translate or speak audio.",
 		credentialType: OpenAICredentialType,
 		baseURL:        "https://api.openai.com/v1",
 		defaultModel:   "gpt-4o-mini",
-		modelHint:      "gpt-4o-mini, or whisper-1 for transcription",
+		modelHint:      "gpt-4o-mini; gpt-image-1, tts-1 or whisper-1 for media",
 		artworkKey:     "openai",
 		accent:         "#10a37f",
 		defaultTimeout: 60000,
@@ -152,9 +150,11 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 		Options: []node.PropertyOption{
 			{Label: "Message a Model", Value: appOperationMessage},
 			{Label: "Analyze Image", Value: appOperationAnalyze},
+			{Label: "Generate (an Image, or Speech)", Value: appOperationGenerate},
 			{Label: "Transcribe Audio", Value: appOperationTranscribe},
+			{Label: "Translate Audio to English", Value: appOperationTranslate},
 		},
-		Description: "What to do with the model. Left unset, the operation follows the resource.",
+		Description: "What to do with the model. Left unset, an image is analyzed and audio is transcribed.",
 	}
 	if !fullSurface {
 		resource = node.PropertyDefinition{
@@ -218,24 +218,30 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 		parameters = append(parameters,
 			node.PropertyDefinition{
 				Key: "text", Label: "Prompt", Kind: node.PropertyString, Required: true,
-				Description: "What to ask about the image. Supports expressions.",
+				Description: "What to ask about the image, or the picture to draw. Supports expressions.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: appResourceImage}},
 			},
 			node.PropertyDefinition{
 				Key: "binaryInput", Label: "Input Binary Field", Kind: node.PropertyString, Default: "data",
 				Description: "The binary field of the incoming item holding the image, or the audio file.",
-				// Two entries on one key mean "one of these values".
-				VisibleWhen: []node.VisibilityCondition{
-					{Key: "resource", Equals: appResourceImage},
-					{Key: "resource", Equals: appResourceAudio},
+				// Shown for the operations that read a file: every one but
+				// generate. An unset operation never hides it, so a node that
+				// leaves the operation to its resource still shows the field.
+				DisplayOptions: node.Visibility{
+					Show: []node.Condition{{Key: "resource", Values: []any{appResourceImage, appResourceAudio}}},
+					Hide: []node.Condition{{Key: "operation", Values: []any{appOperationGenerate}}},
 				},
 			},
 			node.PropertyDefinition{
 				Key: "language", Label: "Language", Kind: node.PropertyString,
 				Description: "The spoken language of the audio, as an ISO-639-1 code such as en or nl. Leave it empty to auto-detect.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: appResourceAudio}},
+				DisplayOptions: node.Visibility{
+					Show: []node.Condition{{Key: "resource", Values: []any{appResourceAudio}}},
+					Hide: []node.Condition{{Key: "operation", Values: []any{appOperationGenerate, appOperationTranslate}}},
+				},
 			},
 		)
+		parameters = append(parameters, appMediaParameters()...)
 	}
 	parameters = append(parameters, appModelOptions(provider))
 	return node.Definition{
@@ -311,7 +317,7 @@ func appModelOptions(provider appModelProvider) node.PropertyDefinition {
 			{
 				Key: ModelOptionMaxRetries, Label: "Max Retries", Kind: node.PropertyNumber, Default: float64(2),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(0)},
-				Description: "How many times a rate-limited or failed model request is sent again. A transcription is sent once.",
+				Description: "How many times a rate-limited or failed model request is sent again. A media request (an image, speech, a transcription) is sent once.",
 			},
 			{
 				Key: ModelOptionPresencePenalty, Label: "Presence Penalty", Kind: node.PropertyNumber, Default: float64(0),
@@ -428,15 +434,22 @@ func validateAppModelNode(provider appModelProvider, fullSurface bool) workflow.
 			}
 			return validateAppMessageRows(rows)
 		case appResourceImage:
-			if operation != "" && operation != appOperationAnalyze {
-				return fmt.Errorf("image/%s does not exist; this resource runs %q", operation, appOperationAnalyze)
+			switch operation {
+			case "", "expression", appOperationAnalyze:
+				return nil
+			case appOperationGenerate:
+				return validateAppImageGeneration(n.Parameters)
 			}
-			return nil
+			return fmt.Errorf("image/%s does not exist; this resource runs %q or %q", operation, appOperationAnalyze, appOperationGenerate)
 		case appResourceAudio:
-			if operation != "" && operation != appOperationTranscribe {
-				return fmt.Errorf("audio/%s does not exist; this resource runs %q", operation, appOperationTranscribe)
+			switch operation {
+			case "", "expression", appOperationTranscribe, appOperationTranslate:
+				return nil
+			case appOperationGenerate:
+				return validateAppSpeech(n.Parameters)
 			}
-			return nil
+			return fmt.Errorf("audio/%s does not exist; this resource runs %q, %q or %q",
+				operation, appOperationTranscribe, appOperationTranslate, appOperationGenerate)
 		default:
 			return fmt.Errorf("resource %q is not supported", resource)
 		}
@@ -542,8 +555,21 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 				return nil, err
 			}
 			out = append(out, produced)
-		case appResourceAudio + "/" + appOperationTranscribe:
-			produced, err := executor.transcribe(ctx, ir, request, bound, parameters, item)
+		case appResourceImage + "/" + appOperationGenerate:
+			produced, err := executor.generateImage(ctx, ir, request, bound, parameters)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, produced...)
+		case appResourceAudio + "/" + appOperationTranscribe, appResourceAudio + "/" + appOperationTranslate:
+			produced, err := executor.recognizeSpeech(ctx, ir, request, bound, parameters, item,
+				operation == appOperationTranslate)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, produced)
+		case appResourceAudio + "/" + appOperationGenerate:
+			produced, err := executor.generateSpeech(ctx, ir, request, bound, parameters)
 			if err != nil {
 				return nil, err
 			}
@@ -758,111 +784,6 @@ func (executor *AppModelExecutor) analyze(ctx context.Context, ir workflow.IRNod
 		return workflow.Item{}, err
 	}
 	return appCompletionItem(bound.name, response, false), nil
-}
-
-// transcribe runs the audio resource's transcribe operation. The adapter
-// speaks chat completions only, so the multipart upload is this node's own
-// request — through the same policy-bound client, and authenticated through
-// the engine's credential seam so the type's own placement and domain scope
-// apply exactly as an HTTP Request node's do.
-func (executor *AppModelExecutor) transcribe(ctx context.Context, ir workflow.IRNode, request engine.Request, bound resolvedAppModel, parameters map[string]any, item workflow.Item) (workflow.Item, error) {
-	key := strings.TrimSpace(textValue(parameters["binaryInput"], "data"))
-	if key == "" {
-		key = "data"
-	}
-	reference, ok := item.Binary[key]
-	if !ok {
-		return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, which the item does not carry", ir.Name, key)
-	}
-	if !strings.HasPrefix(reference.MediaType, "audio/") {
-		return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, which is %q rather than audio",
-			ir.Name, key, reference.MediaType)
-	}
-	if request.Binaries == nil {
-		return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, but this run has no binary store", ir.Name, key)
-	}
-	body, resolved, err := request.Binaries.Get(reference.ID)
-	if err != nil {
-		return workflow.Item{}, fmt.Errorf("node %q: read audio %q: %w", ir.Name, key, err)
-	}
-	contents, readErr := io.ReadAll(io.LimitReader(body, maxTranscriptionUploadBytes+1))
-	body.Close()
-	if readErr != nil {
-		return workflow.Item{}, fmt.Errorf("node %q: read audio %q: %w", ir.Name, key, readErr)
-	}
-	if len(contents) > maxTranscriptionUploadBytes {
-		return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, which is larger than the %d MiB the transcription endpoint accepts",
-			ir.Name, key, maxTranscriptionUploadBytes>>20)
-	}
-	mediaType := resolved.MediaType
-	if mediaType == "" {
-		mediaType = reference.MediaType
-	}
-
-	var payload bytes.Buffer
-	writer := multipart.NewWriter(&payload)
-	file, err := writer.CreateFormFile("file", appAudioFilename(reference, mediaType))
-	if err != nil {
-		return workflow.Item{}, fmt.Errorf("node %q: build the transcription request: %w", ir.Name, err)
-	}
-	if _, err := file.Write(contents); err != nil {
-		return workflow.Item{}, fmt.Errorf("node %q: build the transcription request: %w", ir.Name, err)
-	}
-	for field, value := range map[string]string{"model": bound.name, "response_format": "json"} {
-		if err := writer.WriteField(field, value); err != nil {
-			return workflow.Item{}, fmt.Errorf("node %q: build the transcription request: %w", ir.Name, err)
-		}
-	}
-	if language := strings.TrimSpace(textValue(parameters["language"], "")); language != "" {
-		if err := writer.WriteField("language", language); err != nil {
-			return workflow.Item{}, fmt.Errorf("node %q: build the transcription request: %w", ir.Name, err)
-		}
-	}
-	if err := writer.Close(); err != nil {
-		return workflow.Item{}, fmt.Errorf("node %q: build the transcription request: %w", ir.Name, err)
-	}
-
-	endpoint := strings.TrimRight(bound.baseURL, "/") + "/audio/transcriptions"
-	target, err := url.Parse(endpoint)
-	if err != nil {
-		return workflow.Item{}, fmt.Errorf("node %q: the transcription URL is not a valid URL", ir.Name)
-	}
-	if err := executor.models.policy.CheckURL(target); err != nil {
-		return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	transcribeCtx, cancel := context.WithTimeout(ctx, bound.timeout)
-	defer cancel()
-	httpRequest, err := http.NewRequestWithContext(transcribeCtx, http.MethodPost, target.String(), bytes.NewReader(payload.Bytes()))
-	if err != nil {
-		return workflow.Item{}, fmt.Errorf("node %q: build the transcription request: %w", ir.Name, err)
-	}
-	httpRequest.Header.Set("Content-Type", writer.FormDataContentType())
-	if err := request.AuthenticateAs(transcribeCtx, ir, executor.provider.credentialType, httpRequest); err != nil {
-		return workflow.Item{}, err
-	}
-	response, err := executor.models.client.Do(httpRequest)
-	if err != nil {
-		return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, safehttp.RedactError(err))
-	}
-	answer, truncated, err := executor.models.policy.ReadBody(response.Body)
-	_ = response.Body.Close()
-	if err != nil {
-		return workflow.Item{}, fmt.Errorf("node %q: read the transcription response: %w", ir.Name, err)
-	}
-	if truncated {
-		return workflow.Item{}, fmt.Errorf("node %q: the transcription response exceeds the configured size limit", ir.Name)
-	}
-	if response.StatusCode >= 400 {
-		return workflow.Item{}, fmt.Errorf("node %q: transcription failed with status %d: %s",
-			ir.Name, response.StatusCode, appErrorSnippet(answer))
-	}
-	var transcribed struct {
-		Text string `json:"text"`
-	}
-	if err := json.Unmarshal(answer, &transcribed); err != nil {
-		return workflow.Item{}, fmt.Errorf("node %q: decode the transcription response: %w", ir.Name, err)
-	}
-	return workflow.Item{JSON: map[string]any{"text": transcribed.Text}}, nil
 }
 
 // complete performs one model call and publishes the same nested model events
