@@ -1529,6 +1529,7 @@
       mode: snapshot.execution.mode,
       resumeUrl: snapshot.execution.resumeUrl,
       approvalUrl: snapshot.execution.approvalUrl,
+      resumeFormUrl: snapshot.execution.resumeFormUrl,
     };
     defineProperty(execution, 'customData', {
       get: function () { throw new Error(refusal('uses $execution.customData', snapshot.advice)); },

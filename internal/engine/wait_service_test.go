@@ -81,6 +81,9 @@ type waitSuspender struct {
 	// deadline is ahead of the clock the suspension is validated against —
 	// including the ones minted after the test has moved that clock on.
 	now func() time.Time
+	// page is the hosted form page the suspension carries, as a Form node's
+	// does; empty for every other kind of wait.
+	page json.RawMessage
 }
 
 func (executor *waitSuspender) Execute(_ context.Context, _ workflow.IRNode, _ workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
@@ -94,7 +97,7 @@ func (executor *waitSuspender) Execute(_ context.Context, _ workflow.IRNode, _ w
 		}
 		expiresAt = now().Add(executor.expiresAfter)
 	}
-	return nil, &engine.SuspendError{Mode: executor.mode, ExpiresAt: expiresAt}
+	return nil, &engine.SuspendError{Mode: executor.mode, ExpiresAt: expiresAt, Page: executor.page}
 }
 
 func waitTestDefinition(nodeType, executorID string) node.Definition {
@@ -1581,6 +1584,72 @@ func TestApprovalResumeRefusedToEmbedSessionsStaysResumable(t *testing.T) {
 	if _, _, err := service.ResumeApproval(ctx, tenant.ID, wait.ResumeToken,
 		engine.ApprovalDecision{Approved: true, DecidedBy: "owner"}, false); err != nil {
 		t.Fatalf("legit ResumeApproval() after denial error = %v", err)
+	}
+}
+
+// A form page travels with its wait: the page the node rendered is stored in
+// the checkpoint and read back by FormPageOf, the resume form URL is the
+// token's form-waiting address, and a passthrough resume continues the run
+// with the items that reached the node — the way a form ending lets a run go
+// on once it has been shown. Refused to an embed session, as every resume is.
+func TestAFormPageIsKeptWithItsWaitAndAPassthroughContinuesTheRun(t *testing.T) {
+	ctx, db, store, catalog, executors, tenant := waitTestSetup(t)
+	hold := &waitSuspender{mode: engine.WaitModeInterval, expiresAt: time.Now().Add(time.Hour),
+		page: json.RawMessage(`{"form":{"title":"Next"}}`)}
+	var calls int
+	var inputs []workflow.NodeInput
+	hold.calls = &calls
+	hold.requests = &[]engine.Request{}
+	waitRegisterFakes(t, executors, hold, &calls, &inputs)
+
+	saved, err := repository.NewWorkflowStore(db.DB).SaveDraft(ctx, tenant, waitTestWorkflow())
+	if err != nil {
+		t.Fatalf("SaveDraft() error = %v", err)
+	}
+	queued, err := store.QueueManualLatest(ctx, tenant, saved.ID, catalog, "", json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatalf("QueueManualLatest() error = %v", err)
+	}
+	service := waitTestService(t, store, catalog, executors, "worker-1")
+	if worked, err := service.RunOnce(ctx); err != nil || !worked {
+		t.Fatalf("RunOnce(suspend) = (%v, %v), want (true, nil)", worked, err)
+	}
+	wait, err := service.ActiveWait(ctx, tenant, queued.ID)
+	if err != nil {
+		t.Fatalf("ActiveWait() error = %v", err)
+	}
+	page, ok := engine.FormPageOf(wait)
+	if !ok || !strings.Contains(string(page), `"Next"`) {
+		t.Fatalf("FormPageOf() = (%s, %v), want the page the node rendered", page, ok)
+	}
+	requests := *hold.requests
+	if got := requests[len(requests)-1].Execution.ResumeFormURL; !strings.HasSuffix(got, engine.FormWaitingPath(wait.ResumeToken)) {
+		t.Errorf("ResumeFormURL = %q, want the token's form page", got)
+	}
+
+	if _, _, err := service.ResumePassthrough(ctx, "", wait.ResumeToken, true); !errors.Is(err, engine.ErrWaitEmbedDenied) {
+		t.Fatalf("embed ResumePassthrough() error = %v, want ErrWaitEmbedDenied", err)
+	}
+	if _, _, err := service.ResumePassthrough(ctx, "", wait.ResumeToken, false); err != nil {
+		t.Fatalf("ResumePassthrough() error = %v", err)
+	}
+	if _, _, err := service.ResumePassthrough(ctx, "", wait.ResumeToken, false); err == nil {
+		t.Fatal("a second passthrough on the same token succeeded")
+	}
+	if worked, err := service.RunOnce(ctx); err != nil || !worked {
+		t.Fatalf("RunOnce(resume) = (%v, %v), want (true, nil)", worked, err)
+	}
+	record, err := service.Get(ctx, tenant, queued.ID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if record.Status != execution.StatusSucceeded {
+		t.Errorf("status = %q (%s), want the run continued to success", record.Status, record.Error)
+	}
+
+	// A wait that carries no page is not a form page.
+	if _, ok := engine.FormPageOf(repository.Wait{Checkpoint: json.RawMessage(`{"version":2,"suspendNode":"n"}`)}); ok {
+		t.Error("FormPageOf() found a page in a checkpoint that has none")
 	}
 }
 

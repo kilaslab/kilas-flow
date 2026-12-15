@@ -32,7 +32,7 @@ func gmailNode() node.Definition {
 		Type:        GmailNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Gmail",
-		Description: "Gets and sends Gmail messages. Drafts, labels, replies and attachments are not supported yet.",
+		Description: "Gets, sends and replies to Gmail messages, with attachments, and manages threads, drafts and labels.",
 		Category:    "Communication",
 		Group:       []node.NodeGroup{node.GroupOutput},
 		Icon:        &node.NodeIcon{Light: "builtin:mail"},
@@ -44,27 +44,82 @@ func gmailNode() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: "message",
-				Options: []node.PropertyOption{{Label: "Message", Value: "message"}},
+				Options: []node.PropertyOption{
+					{Label: "Message", Value: "message"},
+					{Label: "Thread", Value: "thread"},
+					{Label: "Draft", Value: "draft"},
+					{Label: "Label", Value: "label"},
+				},
 			},
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "get",
+				Description: "Message: get, getAll, send, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. " +
+					"Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. " +
+					"Draft: create, get, getAll, delete. Label: create, get, getAll, delete.",
 				Options: []node.PropertyOption{
 					{Label: "Get", Value: "get"},
 					{Label: "Get Many", Value: "getAll"},
 					{Label: "Send", Value: "send"},
+					{Label: "Reply", Value: "reply"},
+					{Label: "Create", Value: "create"},
+					{Label: "Add Labels", Value: "addLabels"},
+					{Label: "Remove Labels", Value: "removeLabels"},
+					{Label: "Mark as Read", Value: "markAsRead"},
+					{Label: "Mark as Unread", Value: "markAsUnread"},
+					{Label: "Trash", Value: "trash"},
+					{Label: "Untrash", Value: "untrash"},
+					{Label: "Delete", Value: "delete"},
 				},
 			},
-			{Key: "messageId", Label: "Message ID", Kind: node.PropertyString},
+			{Key: "messageId", Label: "Message ID", Kind: node.PropertyString, Description: "The message's ID; for a draft, the draft's ID."},
+			{
+				Key: "threadId", Label: "Thread ID", Kind: node.PropertyString,
+				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: "thread"}},
+			},
+			{
+				Key: "labelId", Label: "Label ID", Kind: node.PropertyString,
+				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: "label"}},
+			},
+			{
+				Key: "labelIds", Label: "Label IDs", Kind: node.PropertyString,
+				Description: "Label IDs to add or remove, as a list or separated by commas.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "addLabels"}, {Key: "operation", Equals: "removeLabels"}},
+			},
+			{
+				Key: "name", Label: "Name", Kind: node.PropertyString, Description: "The new label's name.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: "label"}},
+			},
 			{Key: "simple", Label: "Simplify", Kind: node.PropertyBoolean, Default: true},
 			{Key: "to", Label: "To", Kind: node.PropertyString},
 			{Key: "subject", Label: "Subject", Kind: node.PropertyString},
 			{Key: "message", Label: "Message", Kind: node.PropertyString},
 			{
 				Key: "emailType", Label: "Email Type", Kind: node.PropertyOptions, Default: "text",
-				Options:     []node.PropertyOption{{Label: "Text", Value: "text"}, {Label: "HTML", Value: "html"}},
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "send"}},
+				Options: []node.PropertyOption{{Label: "Text", Value: "text"}, {Label: "HTML", Value: "html"}},
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "operation", Equals: "send"}, {Key: "operation", Equals: "reply"}, {Key: "operation", Equals: "create"},
+				},
 			},
 			{Key: "q", Label: "Search", Kind: node.PropertyString},
+			{
+				Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
+				Description: fmt.Sprintf("Follow every page, up to %d results.", gmailMaxListed),
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "getAll"}},
+			},
+			{
+				Key: "limit", Label: "Limit", Kind: node.PropertyNumber, Default: float64(gmailDefaultLimit),
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "getAll"}},
+			},
+			{
+				Key: "filters", Label: "Filters", Kind: node.PropertyCollection,
+				Description: "q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash.",
+			},
+			{
+				Key: "options", Label: "Options", Kind: node.PropertyCollection,
+				Description: "ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, " +
+					"attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, " +
+					"dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility.",
+			},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GmailExecutorID,
@@ -128,56 +183,110 @@ func (executor *GmailExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 }
 
 func (executor *GmailExecutor) executeItem(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	operation := strings.ToLower(strings.TrimSpace(textValue(ir.Parameters["operation"], "get")))
-	switch operation {
-	case "get":
-		return executor.get(ctx, ir, item, request)
-	case "getall", "getmany":
-		return executor.list(ctx, ir, item, request)
-	case "send":
-		return executor.send(ctx, ir, item, request)
-	default:
-		return nil, fmt.Errorf("node %q: unsupported gmail operation %q", ir.Name, operation)
+	resource := strings.ToLower(strings.TrimSpace(textValue(ir.Parameters["resource"], "message")))
+	if resource == "" {
+		resource = "message"
 	}
+	operation := strings.ToLower(strings.TrimSpace(textValue(ir.Parameters["operation"], "get")))
+	if operation == "getmany" {
+		operation = "getall"
+	}
+	switch resource {
+	case "message":
+		switch operation {
+		case "get":
+			return executor.get(ctx, ir, item, request)
+		case "getall":
+			return executor.list(ctx, ir, item, request)
+		case "send":
+			return executor.send(ctx, ir, item, request)
+		case "reply":
+			return executor.reply(ctx, ir, item, request, "")
+		case "addlabels", "removelabels", "markasread", "markasunread":
+			return executor.modify(ctx, ir, item, request, "messages", gmailMessageID(ir, item, request), operation)
+		case "delete":
+			return executor.remove(ctx, ir, item, request, "messages", gmailMessageID(ir, item, request))
+		}
+	case "thread":
+		threadID := gmailThreadID(ir, item, request)
+		switch operation {
+		case "get":
+			return executor.getThread(ctx, ir, item, request, threadID)
+		case "getall":
+			return executor.listThreads(ctx, ir, item, request)
+		case "reply":
+			if threadID == "" {
+				return nil, fmt.Errorf("node %q: threadId is required", ir.Name)
+			}
+			return executor.reply(ctx, ir, item, request, threadID)
+		case "addlabels", "removelabels":
+			return executor.modify(ctx, ir, item, request, "threads", threadID, operation)
+		case "trash", "untrash":
+			return executor.trash(ctx, ir, item, request, threadID, operation)
+		case "delete":
+			return executor.remove(ctx, ir, item, request, "threads", threadID)
+		}
+	case "draft":
+		switch operation {
+		case "create":
+			return executor.createDraft(ctx, ir, item, request)
+		case "get":
+			return executor.getDraft(ctx, ir, item, request, gmailMessageID(ir, item, request))
+		case "getall":
+			return executor.listDrafts(ctx, ir, item, request)
+		case "delete":
+			return executor.remove(ctx, ir, item, request, "drafts", gmailMessageID(ir, item, request))
+		}
+	case "label":
+		switch operation {
+		case "create":
+			return executor.createLabel(ctx, ir, item, request)
+		case "get":
+			return executor.getLabel(ctx, ir, item, request)
+		case "getall":
+			return executor.listLabels(ctx, ir, item, request)
+		case "delete":
+			return executor.remove(ctx, ir, item, request, "labels", locatorValue(ir.Parameters["labelId"]))
+		}
+	default:
+		return nil, fmt.Errorf("node %q: unsupported gmail resource %q", ir.Name, resource)
+	}
+	return nil, fmt.Errorf("node %q: unsupported gmail operation %q on %s", ir.Name, operation, resource)
 }
 
 func (executor *GmailExecutor) get(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	messageID := locatorValue(ir.Parameters["messageId"])
-	if messageID == "" {
-		messageID = locatorValue(gmailItemFields(item, request)["id"])
-	}
+	messageID := gmailMessageID(ir, item, request)
 	if messageID == "" {
 		return nil, fmt.Errorf("node %q: messageId is required", ir.Name)
 	}
-	payload, err := executor.fetchMessage(ctx, ir, request, messageID)
+	raw, err := executor.fetchRawMessage(ctx, ir, request, messageID)
 	if err != nil {
 		return nil, err
 	}
-	return []workflow.Item{{JSON: payload, Paired: item.Paired}}, nil
+	produced, err := executor.messageItem(ctx, ir, request, raw, item)
+	if err != nil {
+		return nil, err
+	}
+	return []workflow.Item{produced}, nil
 }
 
 func (executor *GmailExecutor) list(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	params := url.Values{}
-	if q := gmailQuery(ir); q != "" {
-		params.Set("q", q)
-	}
-	params.Set("maxResults", "50")
-	var listed struct {
-		Messages []struct {
-			ID       string `json:"id"`
-			ThreadID string `json:"threadId"`
-		} `json:"messages"`
-	}
-	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodGet, gmailAPIRoot+"/users/me/messages", params, nil, &listed); err != nil {
+	params := gmailListParams(ir)
+	listed, err := executor.collect(ctx, ir, request, "/users/me/messages", params, "messages")
+	if err != nil {
 		return nil, err
 	}
-	items := make([]workflow.Item, 0, len(listed.Messages))
-	for _, message := range listed.Messages {
-		payload, err := executor.fetchMessage(ctx, ir, request, message.ID)
+	items := make([]workflow.Item, 0, len(listed))
+	for _, message := range listed {
+		raw, err := executor.fetchRawMessage(ctx, ir, request, textValue(message["id"], ""))
 		if err != nil {
 			return nil, err
 		}
-		items = append(items, workflow.Item{JSON: payload, Paired: item.Paired})
+		produced, err := executor.messageItem(ctx, ir, request, raw, item)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, produced)
 	}
 	if len(items) == 0 {
 		return []workflow.Item{{JSON: map[string]any{}, Paired: item.Paired}}, nil
@@ -186,48 +295,26 @@ func (executor *GmailExecutor) list(ctx context.Context, ir workflow.IRNode, ite
 }
 
 func (executor *GmailExecutor) send(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	to := strings.TrimSpace(textValue(ir.Parameters["to"], textValue(gmailItemFields(item, request)["to"], "")))
-	subject := strings.TrimSpace(textValue(ir.Parameters["subject"], textValue(gmailItemFields(item, request)["subject"], "")))
-	body := textValue(ir.Parameters["message"], textValue(gmailItemFields(item, request)["message"], textValue(gmailItemFields(item, request)["text"], "")))
+	fields := gmailItemFields(item, request)
+	to := strings.TrimSpace(textValue(ir.Parameters["to"], textValue(fields["to"], "")))
+	subject := strings.TrimSpace(textValue(ir.Parameters["subject"], textValue(fields["subject"], "")))
+	body := textValue(ir.Parameters["message"], textValue(fields["message"], textValue(fields["text"], "")))
 	if to == "" {
 		return nil, fmt.Errorf("node %q: to is required to send", ir.Name)
 	}
-	// The header block is built by hand, so a line break in a value would
-	// start a header the caller chose — a Bcc to somebody else. The values can
-	// come from a webhook or an agent's model.
-	for name, value := range map[string]string{"to": to, "subject": subject} {
-		if strings.ContainsAny(value, "\r\n") {
-			return nil, fmt.Errorf("node %q: %s contains a line break, which would start another mail header", ir.Name, name)
-		}
+	outgoing, err := executor.composeMail(ctx, ir, item, request, to, subject, body)
+	if err != nil {
+		return nil, err
 	}
-	contentType := "text/plain"
-	if strings.EqualFold(strings.TrimSpace(textValue(ir.Parameters["emailType"], "")), "html") {
-		contentType = "text/html"
+	raw, err := outgoing.raw(ir)
+	if err != nil {
+		return nil, err
 	}
-	raw := "To: " + to + "\r\nSubject: " + subject + "\r\nContent-Type: " + contentType + "; charset=utf-8\r\n\r\n" + body
-	encoded := base64.RawURLEncoding.EncodeToString([]byte(raw))
 	var payload map[string]any
-	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodPost, gmailAPIRoot+"/users/me/messages/send", nil, map[string]any{"raw": encoded}, &payload); err != nil {
+	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodPost, gmailAPIRoot+"/users/me/messages/send", nil, map[string]any{"raw": base64.RawURLEncoding.EncodeToString(raw)}, &payload); err != nil {
 		return nil, err
 	}
 	return []workflow.Item{{JSON: payload, Paired: item.Paired}}, nil
-}
-
-func (executor *GmailExecutor) fetchMessage(ctx context.Context, ir workflow.IRNode, request engine.Request, messageID string) (map[string]any, error) {
-	return fetchGmailMessage(ctx, executor.google, ir, request, messageID)
-}
-
-func fetchGmailMessage(ctx context.Context, google *GoogleClient, ir workflow.IRNode, request engine.Request, messageID string) (map[string]any, error) {
-	query := url.Values{}
-	query.Set("format", "full")
-	var payload map[string]any
-	if err := google.json(ctx, request, ir, GmailCredentialType, http.MethodGet, gmailAPIRoot+"/users/me/messages/"+url.PathEscape(messageID), query, nil, &payload); err != nil {
-		return nil, err
-	}
-	if gmailSimple(ir.Parameters) {
-		return simplifyGmailMessage(payload), nil
-	}
-	return payload, nil
 }
 
 // gmailItemFields is what an unset recipient, subject, body or message id
@@ -372,13 +459,23 @@ func gmailQuery(ir workflow.IRNode) string {
 	if sender := strings.TrimSpace(textValue(filters["sender"], "")); sender != "" {
 		parts = append(parts, "from:"+sender)
 	}
-	if label := strings.TrimSpace(textValue(filters["labelIds"], textValue(filters["label"], ""))); label != "" {
-		parts = append(parts, "label:"+label)
+	// A list of label IDs goes on the request's labelIds; a single name is a
+	// search term.
+	if _, isList := filters["labelIds"].([]any); !isList {
+		if label := strings.TrimSpace(textValue(filters["labelIds"], textValue(filters["label"], ""))); label != "" {
+			parts = append(parts, "label:"+label)
+		}
 	}
 	if read := strings.ToLower(strings.TrimSpace(textValue(filters["readStatus"], ""))); read == "unread" {
 		parts = append(parts, "is:unread")
 	} else if read == "read" {
 		parts = append(parts, "is:read")
+	}
+	if after, ok := gmailFilterTime(filters["receivedAfter"]); ok {
+		parts = append(parts, fmt.Sprintf("after:%d", after))
+	}
+	if before, ok := gmailFilterTime(filters["receivedBefore"]); ok {
+		parts = append(parts, fmt.Sprintf("before:%d", before))
 	}
 	return strings.Join(parts, " ")
 }
@@ -526,6 +623,8 @@ func (pollerHandler *GmailPoller) listMessages(ctx context.Context, claim poller
 	if q := gmailQuery(ir); q != "" {
 		params.Set("q", q)
 	}
+	filters, _ := ir.Parameters["filters"].(map[string]any)
+	gmailLabelFilter(params, filters)
 	params.Set("maxResults", "25")
 	var listed struct {
 		Messages []struct {

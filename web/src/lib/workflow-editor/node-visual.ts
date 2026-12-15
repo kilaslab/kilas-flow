@@ -13,6 +13,7 @@ import Braces from '@lucide/svelte/icons/braces';
 import Brain from '@lucide/svelte/icons/brain';
 import Calculator from '@lucide/svelte/icons/calculator';
 import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+import CalendarDays from '@lucide/svelte/icons/calendar-days';
 import CircleHelp from '@lucide/svelte/icons/circle-help';
 import ClipboardList from '@lucide/svelte/icons/clipboard-list';
 import Clock from '@lucide/svelte/icons/clock';
@@ -20,6 +21,7 @@ import Cloud from '@lucide/svelte/icons/cloud';
 import CloudSun from '@lucide/svelte/icons/cloud-sun';
 import Code from '@lucide/svelte/icons/code';
 import CodeXml from '@lucide/svelte/icons/code-xml';
+import Coins from '@lucide/svelte/icons/coins';
 import CopyMinus from '@lucide/svelte/icons/copy-minus';
 import CornerDownLeft from '@lucide/svelte/icons/corner-down-left';
 import Cylinder from '@lucide/svelte/icons/cylinder';
@@ -31,6 +33,7 @@ import FileArchive from '@lucide/svelte/icons/file-archive';
 import FileCode from '@lucide/svelte/icons/file-code';
 import FileDown from '@lucide/svelte/icons/file-down';
 import FileOutput from '@lucide/svelte/icons/file-output';
+import FilePenLine from '@lucide/svelte/icons/file-pen-line';
 import FileText from '@lucide/svelte/icons/file-text';
 import Filter from '@lucide/svelte/icons/filter';
 import Folder from '@lucide/svelte/icons/folder';
@@ -56,6 +59,7 @@ import MessageCircleMore from '@lucide/svelte/icons/message-circle-more';
 import MessagesSquare from '@lucide/svelte/icons/messages-square';
 import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
 import Network from '@lucide/svelte/icons/network';
+import NotebookTabs from '@lucide/svelte/icons/notebook-tabs';
 import OctagonAlert from '@lucide/svelte/icons/octagon-alert';
 import Pause from '@lucide/svelte/icons/pause';
 import PencilLine from '@lucide/svelte/icons/pencil-line';
@@ -75,6 +79,7 @@ import SquareTerminal from '@lucide/svelte/icons/square-terminal';
 import StickyNote from '@lucide/svelte/icons/sticky-note';
 import Table from '@lucide/svelte/icons/table';
 import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+import Type from '@lucide/svelte/icons/type';
 import Ungroup from '@lucide/svelte/icons/ungroup';
 import Webhook from '@lucide/svelte/icons/webhook';
 import Workflow from '@lucide/svelte/icons/workflow';
@@ -208,17 +213,20 @@ const GLYPHS: Record<string, Component> = {
 	'file-archive': FileArchive,
 	'file-code': FileCode,
 	'file-down': FileDown,
+	'file-pen-line': FilePenLine,
 	'file-text': FileText,
 	'layout-template': LayoutTemplate,
 	'shield-check': ShieldCheck,
 	'triangle-alert': TriangleAlert,
 	'octagon-alert': OctagonAlert,
 	'calendar-clock': CalendarClock,
+	'calendar-days': CalendarDays,
 	calculator: Calculator,
 	clock: Clock,
 	cloud: Cloud,
 	'cloud-sun': CloudSun,
 	code: Code,
+	coins: Coins,
 	'code-xml': CodeXml,
 	'copy-minus': CopyMinus,
 	'circle-help': CircleHelp,
@@ -254,6 +262,7 @@ const GLYPHS: Record<string, Component> = {
 	'memory-stick': MemoryStick,
 	'mouse-pointer-click': MousePointerClick,
 	network: Network,
+	'notebook-tabs': NotebookTabs,
 	pause: Pause,
 	pencil: PencilLine,
 	reply: CornerDownLeft,
@@ -269,6 +278,7 @@ const GLYPHS: Record<string, Component> = {
 	'square-terminal': SquareTerminal,
 	'sticky-note': StickyNote,
 	table: Table,
+	type: Type,
 	ungroup: Ungroup,
 	webhook: Webhook,
 	workflow: Workflow,

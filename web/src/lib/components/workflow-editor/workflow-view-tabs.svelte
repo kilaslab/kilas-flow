@@ -1,18 +1,20 @@
 <script lang="ts">
+	import { workflowRunsHref } from '#lib/dashboard/workflow-runs.js';
 	import * as m from '#lib/paraglide/messages.js';
 
 	/**
 	 * Editor | Executions: the two views of one workflow, as a pair of links
-	 * that reads like tabs. The editor shows it in its toolbar and the
-	 * executions page shows it while filtered to one workflow, so a reader can
-	 * go between building a workflow and reading its runs in one click each
-	 * way. Dashboard only: an embedding host owns its own navigation.
+	 * that reads like tabs. The editor and the workflow's Executions view
+	 * (its runs beside the run picked) both show it in their toolbars, so a
+	 * reader can go between building a workflow and reading its runs in one
+	 * click each way. Dashboard only: an embedding host owns its own
+	 * navigation.
 	 */
 	let { workflowId, current }: { workflowId: string; current: 'editor' | 'executions' } = $props();
 
 	const views = $derived([
 		{ id: 'editor', label: m.views_editor(), href: `/app/workflows/${encodeURIComponent(workflowId)}`, testid: 'open-editor' },
-		{ id: 'executions', label: m.views_executions(), href: `/executions?workflowId=${encodeURIComponent(workflowId)}`, testid: 'open-executions' }
+		{ id: 'executions', label: m.views_executions(), href: workflowRunsHref(workflowId), testid: 'open-executions' }
 	] as const);
 </script>
 

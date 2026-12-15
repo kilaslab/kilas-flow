@@ -154,7 +154,8 @@ What breaks it:
 - **`ai.memory_store: memory`.** Simple Memory's conversations are then
   kept in each process alone, so consecutive turns of one chat that run on
   different workers see different histories, and a restart forgets them.
-  The default, `database`, keeps them in the shared database; an `api` or
+  The default, `database`, keeps them in the shared database, at most
+  `ai.max_memory_messages_per_tenant` messages per tenant; an `api` or
   `worker` process started with `memory` logs a warning saying so.
 
 ## Shared customer database with the `kflow_` prefix
