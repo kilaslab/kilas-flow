@@ -5,7 +5,6 @@ package n8n_test
 // template, and the expressions are this file's own.
 
 import (
-	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -22,15 +21,6 @@ func TestWordPressImportAgreesWithTheNode(t *testing.T) {
 	if n8n.WordPressNodeType != nodes.WordPressNodeType {
 		t.Errorf("the adapter names %q and the node pack %q", n8n.WordPressNodeType, nodes.WordPressNodeType)
 	}
-}
-
-func decodeParameters(t *testing.T, parameters string) map[string]any {
-	t.Helper()
-	var decoded map[string]any
-	if err := json.Unmarshal([]byte(parameters), &decoded); err != nil {
-		t.Fatalf("bad fixture %s: %v", parameters, err)
-	}
-	return decoded
 }
 
 func wordPressValidate(t *testing.T, imported workflow.Node) error {
