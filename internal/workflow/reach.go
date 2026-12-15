@@ -1,0 +1,191 @@
+package workflow
+
+// isRoot reports a node a run can begin from: a node with no inputs that
+// emits items (a trigger), or an attachment root, a trigger whose only inputs
+// take attachments. A chat model, a memory or a tool also has no inputs, but
+// it configures the node it attaches to rather than beginning a run.
+func isRoot(definition NodeDefinition) bool {
+	if len(definition.Inputs) == 0 {
+		return producesItems(definition.Outputs)
+	}
+	return definition.AttachmentRoot && !producesItems(definition.Inputs)
+}
+
+// reachFromRoots walks a graph the way a run does: forward from every root,
+// then backwards over attachment edges from what was reached, repeated until
+// nothing changes, so an agent's model, memory and tools — and a provider
+// attached to another provider — count as part of the run. It returns the
+// roots, in node order, and every node reached.
+//
+// The forward walk follows every item edge, and an attachment edge only into
+// a node that takes no items: a data loader fed items hands its documents to
+// an insert-mode vector store, which is reached that way and no other. A node
+// that takes items is reached by items or not at all, as the runner has it
+// (activeNodes): one reached only through an attachment would have its item
+// input fed by nothing that runs.
+func reachFromRoots(nodes []IRNode, edges []IREdge) ([]string, map[string]struct{}) {
+	takesItems := make(map[string]bool, len(nodes))
+	for _, node := range nodes {
+		takesItems[node.ID] = producesItems(node.Definition.Inputs)
+	}
+	adjacent := make(map[string][]string, len(nodes))
+	for _, edge := range edges {
+		if edge.Kind != ConnectionMain && takesItems[edge.Target.NodeID] {
+			continue
+		}
+		adjacent[edge.Source.NodeID] = append(adjacent[edge.Source.NodeID], edge.Target.NodeID)
+	}
+	roots := make([]string, 0, 1)
+	reachable := make(map[string]struct{}, len(nodes))
+	queue := make([]string, 0, len(nodes))
+	for _, node := range nodes {
+		if !isRoot(node.Definition) {
+			continue
+		}
+		roots = append(roots, node.ID)
+		if _, seen := reachable[node.ID]; !seen {
+			reachable[node.ID] = struct{}{}
+			queue = append(queue, node.ID)
+		}
+	}
+	for len(queue) > 0 {
+		nodeID := queue[0]
+		queue = queue[1:]
+		for _, targetID := range adjacent[nodeID] {
+			if _, found := reachable[targetID]; found {
+				continue
+			}
+			reachable[targetID] = struct{}{}
+			queue = append(queue, targetID)
+		}
+	}
+	for {
+		grew := false
+		for _, edge := range edges {
+			if edge.Kind == ConnectionMain {
+				continue
+			}
+			if _, targetReached := reachable[edge.Target.NodeID]; !targetReached {
+				continue
+			}
+			if _, sourceReached := reachable[edge.Source.NodeID]; sourceReached {
+				continue
+			}
+			reachable[edge.Source.NodeID] = struct{}{}
+			grew = true
+		}
+		if !grew {
+			break
+		}
+	}
+	return roots, reachable
+}
+
+// strandedDisabled is the set of disabled nodes no root reaches.
+//
+// Such a node can never run: nothing a trigger starts flows to it, and the
+// runner never seeds a disabled node. n8n keeps nodes like this — a leftover
+// branch, an example beside the main flow, a chain whose trigger was deleted —
+// and simply never runs them, so the compiler does not hold them to the rules
+// a node that runs must meet. An enabled node in the same position is still an
+// error: whoever left it there most likely meant it to run.
+//
+// A graph with no root at all has nothing to measure reachability from, so
+// the set is empty and the graph is refused as it always was.
+func strandedDisabled(nodes []IRNode, edges []IREdge) map[string]bool {
+	roots, reachable := reachFromRoots(nodes, edges)
+	if len(roots) == 0 {
+		return nil
+	}
+	stranded := map[string]bool{}
+	for _, node := range nodes {
+		if !node.Disabled || isAnnotation(node.Definition) {
+			continue
+		}
+		if _, found := reachable[node.ID]; !found {
+			stranded[node.ID] = true
+		}
+	}
+	return stranded
+}
+
+// Stranded is the set of nodes in a compiled graph that can never run: the
+// disabled nodes no trigger root reaches. A manual run leaves them out of its
+// graph entirely, as a run started from a trigger already does, so an edge out
+// of one can never hold up the node it feeds.
+func (ir IR) Stranded() map[string]bool {
+	return strandedDisabled(ir.Nodes, ir.Edges)
+}
+
+// Reach is how a document's nodes relate to its trigger roots, by the rules
+// Compile applies.
+type Reach struct {
+	// Roots are the nodes a run can begin from, in document order.
+	Roots []string
+	// Reached is every node a root reaches, roots included, in document order.
+	Reached []string
+	// Unreached is every other node, in document order: those no root
+	// reaches. A node whose type the catalogue does not resolve is in neither
+	// list, because without its ports nothing can be said about it, and an
+	// annotation is in neither because it takes part in no connection.
+	Unreached []string
+	// TakesItems is, by node id, whether the node has an item input, which
+	// decides whether an attachment edge into it reaches it (see
+	// reachFromRoots).
+	TakesItems map[string]bool
+}
+
+// ReachOf measures a document's reachability from its trigger roots, using
+// the compiler's own rules (see reachFromRoots), so an importer that switches
+// off what a run can never reach switches off exactly what Compile would
+// otherwise refuse as disconnected.
+func ReachOf(document Document, catalog Catalog) Reach {
+	nodes := make(map[string]Node, len(document.Nodes))
+	definitions := make(map[string]NodeDefinition, len(document.Nodes))
+	irNodes := make([]IRNode, 0, len(document.Nodes))
+	for _, node := range document.Nodes {
+		definition, found := resolveDefinition(catalog, node)
+		if !found {
+			continue
+		}
+		nodes[node.ID] = node
+		definitions[node.ID] = definition
+		irNodes = append(irNodes, IRNode{ID: node.ID, Disabled: node.Disabled, Definition: definition})
+	}
+	edges := make([]IREdge, 0, len(document.Connections))
+	for _, connection := range document.Connections {
+		if edge, _, fault := resolveEdge(connection, nodes, definitions); fault == edgeResolved {
+			edges = append(edges, edge)
+		}
+	}
+	roots, reachable := reachFromRoots(irNodes, edges)
+	reach := Reach{Roots: roots, TakesItems: make(map[string]bool, len(irNodes))}
+	for _, node := range irNodes {
+		reach.TakesItems[node.ID] = producesItems(node.Definition.Inputs)
+		if isAnnotation(node.Definition) {
+			continue
+		}
+		if _, found := reachable[node.ID]; found {
+			reach.Reached = append(reach.Reached, node.ID)
+		} else {
+			reach.Unreached = append(reach.Unreached, node.ID)
+		}
+	}
+	return reach
+}
+
+// withoutStranded drops every edge that touches a stranded node: a loop among
+// nodes that can never run is not a loop any run takes.
+func withoutStranded(edges []IREdge, stranded map[string]bool) []IREdge {
+	if len(stranded) == 0 {
+		return edges
+	}
+	kept := make([]IREdge, 0, len(edges))
+	for _, edge := range edges {
+		if stranded[edge.Source.NodeID] || stranded[edge.Target.NodeID] {
+			continue
+		}
+		kept = append(kept, edge)
+	}
+	return kept
+}

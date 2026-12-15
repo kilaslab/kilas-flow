@@ -471,20 +471,24 @@ func Compile(document Document, catalog Catalog) (IR, error) {
 	}
 
 	if len(issues.Issues) == 0 {
+		// The disabled nodes no root reaches never run, so the graph rules
+		// below — a loop, a missing input, a port's limits, a tool name —
+		// leave them out.
+		stranded := ir.Stranded()
 		// Only whether there is a cycle matters here, so no node order is
 		// given; IllegalCycles is what names them.
-		if len(illegalCycles(nil, ir.Edges, definitions)) > 0 {
+		if len(illegalCycles(nil, withoutStranded(ir.Edges, stranded), definitions)) > 0 {
 			issues.add(ValidationError{
 				Code:    ErrorInvalidTopology,
 				Path:    "/connections",
 				Message: "workflow graph must not contain a cycle, except a loop that closes onto a Loop Over Items node or passes through a Wait with no Merge on it",
 			})
 		}
-		validateExecutableTopology(ir, issues)
+		validateExecutableTopology(ir, stranded, issues)
 		validateChatTriggerUniqueness(ir, issues)
 		validateEndpointStreamNodes(ir, issues)
-		validatePortCardinality(ir, issues)
-		validateAgentToolNames(ir, issues)
+		validatePortCardinality(ir, stranded, issues)
+		validateAgentToolNames(ir, stranded, issues)
 	}
 
 	if len(issues.Issues) > 0 {
@@ -540,18 +544,16 @@ func validateChatTriggerUniqueness(ir IR, issues *ValidationErrors) {
 	}
 }
 
-func validateExecutableTopology(ir IR, issues *ValidationErrors) {
+func validateExecutableTopology(ir IR, stranded map[string]bool, issues *ValidationErrors) {
 	incoming := make(map[string]map[string]int, len(ir.Nodes))
-	adjacent := make(map[string][]string, len(ir.Nodes))
 	for _, edge := range ir.Edges {
 		if incoming[edge.Target.NodeID] == nil {
 			incoming[edge.Target.NodeID] = make(map[string]int)
 		}
 		incoming[edge.Target.NodeID][edge.Target.Port]++
-		adjacent[edge.Source.NodeID] = append(adjacent[edge.Source.NodeID], edge.Target.NodeID)
 	}
 
-	roots := make([]IRNode, 0, 1)
+	roots := 0
 	for index, node := range ir.Nodes {
 		if len(node.Definition.Inputs) == 0 {
 			if len(incoming[node.ID]) > 0 {
@@ -560,18 +562,22 @@ func validateExecutableTopology(ir IR, issues *ValidationErrors) {
 					Message: "workflow trigger must not have incoming connections",
 				})
 			}
-			// A node with no inputs is a trigger only if it starts item flow.
-			// A chat model, a memory, or a tool also has no inputs, but it
-			// supplies configuration to the node it attaches to rather than
-			// beginning a run — counting one as a trigger would make every
-			// agent graph look like it had several roots.
-			if producesItems(node.Definition.Outputs) {
-				roots = append(roots, node)
-			}
+		}
+		// A node with no inputs is a trigger only if it starts item flow.
+		// A chat model, a memory, or a tool also has no inputs, but it
+		// supplies configuration to the node it attaches to rather than
+		// beginning a run — counting one as a trigger would make every
+		// agent graph look like it had several roots.
+		if isRoot(node.Definition) {
+			roots++
+		}
+		if len(node.Definition.Inputs) == 0 {
 			continue
 		}
-		if node.Definition.AttachmentRoot && !producesItems(node.Definition.Inputs) {
-			roots = append(roots, node)
+		// A disabled node no root reaches never runs, so the input it would
+		// need in order to run is not a reason to refuse the workflow.
+		if stranded[node.ID] {
+			continue
 		}
 		for _, port := range node.Definition.Inputs {
 			// Only the item channel is required. A typed attachment port such as
@@ -599,7 +605,7 @@ func validateExecutableTopology(ir IR, issues *ValidationErrors) {
 	// is stranded, so a graph with no root is still refused and every node must
 	// still be reachable from *some* root. Which root a given execution starts
 	// from is the runner's business, not the compiler's.
-	if len(roots) == 0 {
+	if roots == 0 {
 		issues.add(ValidationError{
 			Code: ErrorInvalidTopology, Path: "/nodes",
 			Message: "workflow graph must contain at least one trigger root",
@@ -607,48 +613,12 @@ func validateExecutableTopology(ir IR, issues *ValidationErrors) {
 		return
 	}
 
-	reachable := make(map[string]struct{}, len(ir.Nodes))
-	queue := make([]string, 0, len(roots))
-	for _, root := range roots {
-		reachable[root.ID] = struct{}{}
-		queue = append(queue, root.ID)
-	}
-	for len(queue) > 0 {
-		nodeID := queue[0]
-		queue = queue[1:]
-		for _, targetID := range adjacent[nodeID] {
-			if _, found := reachable[targetID]; found {
-				continue
-			}
-			reachable[targetID] = struct{}{}
-			queue = append(queue, targetID)
-		}
-	}
 	// An attachment provider is reached through the node it configures, not
 	// from the trigger: a chat model is downstream of nothing, yet it is
-	// plainly part of the graph. Walking attachment edges backwards from
-	// reachable nodes is what makes an agent's model, memory, and tools count
-	// as connected. Repeating until nothing changes covers a provider that
-	// attaches to another provider.
-	for {
-		grew := false
-		for _, edge := range ir.Edges {
-			if edge.Kind == ConnectionMain {
-				continue
-			}
-			if _, targetReached := reachable[edge.Target.NodeID]; !targetReached {
-				continue
-			}
-			if _, sourceReached := reachable[edge.Source.NodeID]; sourceReached {
-				continue
-			}
-			reachable[edge.Source.NodeID] = struct{}{}
-			grew = true
-		}
-		if !grew {
-			break
-		}
-	}
+	// plainly part of the graph. reachFromRoots walks attachment edges
+	// backwards from reachable nodes, which is what makes an agent's model,
+	// memory, and tools count as connected.
+	_, reachable := reachFromRoots(ir.Nodes, ir.Edges)
 	for index, node := range ir.Nodes {
 		// A node with no ports at all takes part in no connection, so it can
 		// never be reached and is not an orphan. An annotation is the case
@@ -656,6 +626,12 @@ func validateExecutableTopology(ir IR, issues *ValidationErrors) {
 		// and requiring it to be wired to the trigger would make every
 		// annotated workflow permanently unactivatable.
 		if isAnnotation(node.Definition) {
+			continue
+		}
+		// A disabled node no root reaches is one the author left beside the
+		// flow, switched off: it can never run, which is exactly what n8n
+		// does with it. An enabled one is still refused below.
+		if stranded[node.ID] {
 			continue
 		}
 		if _, found := reachable[node.ID]; !found {
@@ -1252,7 +1228,7 @@ func portAcceptsNodeType(port Port, nodeType string) bool {
 // Without it the AI Agent's slots are unenforceable: the compiler would accept
 // three language models on one agent, and an agent with none — which cannot do
 // anything — would compile and fail on the first item instead.
-func validatePortCardinality(ir IR, issues *ValidationErrors) {
+func validatePortCardinality(ir IR, stranded map[string]bool, issues *ValidationErrors) {
 	incoming := make(map[string]map[string]int, len(ir.Nodes))
 	for _, edge := range ir.Edges {
 		if incoming[edge.Target.NodeID] == nil {
@@ -1262,6 +1238,9 @@ func validatePortCardinality(ir IR, issues *ValidationErrors) {
 	}
 
 	for index, node := range ir.Nodes {
+		if stranded[node.ID] {
+			continue
+		}
 		for _, port := range node.Definition.Inputs {
 			count := incoming[node.ID][port.Name]
 			if port.Required && count == 0 {
@@ -1314,7 +1293,7 @@ func NormalizeToolName(name string) string {
 // called by its canvas name normalised through NormalizeToolName, exactly
 // as the runtime derives it. Waiting for the run would fail an activated
 // workflow mid-execution on a graph the compiler already accepted.
-func validateAgentToolNames(ir IR, issues *ValidationErrors) {
+func validateAgentToolNames(ir IR, stranded map[string]bool, issues *ValidationErrors) {
 	byID := make(map[string]IRNode, len(ir.Nodes))
 	indexByID := make(map[string]int, len(ir.Nodes))
 	for index, node := range ir.Nodes {
@@ -1323,7 +1302,7 @@ func validateAgentToolNames(ir IR, issues *ValidationErrors) {
 	}
 	claimed := make(map[string]map[string]string)
 	for _, edge := range ir.Edges {
-		if edge.Kind != ConnectionTool {
+		if edge.Kind != ConnectionTool || stranded[edge.Target.NodeID] {
 			continue
 		}
 		source, sourceFound := byID[edge.Source.NodeID]

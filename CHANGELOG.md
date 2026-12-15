@@ -945,6 +945,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **An n8n import switches off the nodes no trigger reaches, instead of
+  refusing the workflow.** n8n saves and runs a workflow with nodes left beside
+  its flow (a leftover branch, an example, a chain whose trigger was deleted,
+  an agent nothing feeds with its model and tools) and never runs them. The
+  importer now imports each such node switched off, with one `lossy` note
+  saying it is not connected to any trigger, so n8n never ran it; blocking
+  issues about that node's own configuration (a credential to attach, an
+  unsupported-node placeholder) become `lossy`, because a node that never runs
+  cannot stop the workflow. It only does this when a trigger reaches at least
+  one other node, and never for a node that an edge the import could not carry
+  would have reached; a node n8n had already switched off keeps its own flag
+  and gets no note. The compiler accepts a disabled node no trigger reaches,
+  leaving it out of the input, port, tool-name and loop checks, and a manual
+  run leaves it out of the graph, so it never runs and an edge out of it cannot
+  hold up the node it feeds. An enabled node no trigger reaches is still
+  refused as disconnected, so a workflow built here is checked as before.
 - **A credential's name is capped at 120 characters.** Creating a
   credential, or renaming one, through the API, the dashboard or an embedded
   editor is now refused with a 422 on `name` ("Name must be at most 120
