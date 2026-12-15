@@ -149,7 +149,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/import" \
   -d '{"workflow":null}'
 ```
 
-Embed: Deny — `403` “This embed session cannot import workflows.” Creating a workflow is outside a session’s single-workflow authority.
+Embed: Deny — `403` “This embed session cannot import workflows.” Creating a workflow is outside a workflow session’s single-workflow authority.
 
 ## Convert pasted n8n nodes (`convert-workflow-fragment`)
 

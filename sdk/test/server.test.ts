@@ -687,6 +687,48 @@ describe('embed sessions', () => {
 		expect(calls).toHaveLength(0);
 	});
 
+	it('mints a workspace session for one metadata folder', async () => {
+		const { calls, fetchImpl } = recordingFetch({
+			status: 201,
+			body: {
+				token: 'kfe1.a.b',
+				embedUrl: '',
+				workspace: { key: 'acme:folder', value: 'customer-42' },
+				scopes: ['workflow:read', 'workflow:write'],
+				origin: 'https://host.example'
+			}
+		});
+		const session = await client(fetchImpl, { Authorization: 'Bearer host-key' }).createEmbedSession({
+			workspace: { key: 'acme:folder', value: 'customer-42' },
+			scopes: ['workflow:read', 'workflow:write'],
+			origin: 'https://host.example'
+		});
+
+		expect(new URL(calls[0]!.url).pathname).toBe('/api/v1/embed-sessions');
+		const body = JSON.parse(String(calls[0]!.init.body));
+		expect(body).toMatchObject({ workspace: { key: 'acme:folder', value: 'customer-42' } });
+		expect(body).not.toHaveProperty('workflowId');
+		expect(session.workspace).toEqual({ key: 'acme:folder', value: 'customer-42' });
+		expect(session.embedUrl).toBe('');
+	});
+
+	it('refuses a workspace beside another subject, or without a folder, before the network', async () => {
+		const { calls, fetchImpl } = recordingFetch({ status: 201, body: {} });
+		const sdk = client(fetchImpl);
+		const folder = { key: 'folder', value: 'sales' };
+
+		await expect(
+			sdk.createEmbedSession({ workspace: folder, workflowId: 'wf-1', scopes: ['workflow:read'], origin: 'https://host.example' })
+		).rejects.toThrow(/exactly one of workflowId, datastoreId and workspace/);
+		await expect(
+			sdk.createEmbedSession({ workspace: folder, datastoreId: 'ds-1', scopes: ['workflow:read'], origin: 'https://host.example' })
+		).rejects.toThrow(/exactly one/);
+		await expect(
+			sdk.createEmbedSession({ workspace: { key: 'folder', value: '' }, scopes: ['workflow:read'], origin: 'https://host.example' })
+		).rejects.toThrow(/non-empty value/);
+		expect(calls).toHaveLength(0);
+	});
+
 	it('posts a datastore session request to the documented endpoint', async () => {
 		const { calls, fetchImpl } = recordingFetch({
 			status: 201,

@@ -103,6 +103,39 @@ func TestTheTableStatesTheServersVerdicts(t *testing.T) {
 	}
 }
 
+// A workspace session answers to its own table: exactly four operations open
+// to it, each with the scope it needs, and every other operation is refused
+// whatever it holds — the routes a workflow session may use included.
+func TestTheWorkspaceColumnsOpenOnlyTheFolderOperations(t *testing.T) {
+	built := buildTable(t)
+
+	if strings.Join(built.WorkspaceScopes, ",") != "workflow:read,workflow:write" {
+		t.Fatalf("workspace scopes = %v, want workflow:read and workflow:write", built.WorkspaceScopes)
+	}
+	open := map[string]string{
+		"list-workflows":     "workflow:read",
+		"get-workflow":       "workflow:read",
+		"create-workflow":    "workflow:write",
+		"duplicate-workflow": "workflow:write",
+	}
+	for id, operation := range built.Operations {
+		if len(operation.Workspace) != len(built.WorkspaceScopes) {
+			t.Errorf("%s has %d workspace verdicts, want %d", id, len(operation.Workspace), len(built.WorkspaceScopes))
+		}
+		for scope, verdict := range operation.Workspace {
+			// Write carries read, so an operation open to read is open to
+			// write too; one open to write is closed to read alone.
+			want := open[id] != "" && (open[id] == scope || scope == "workflow:write")
+			if verdict.Allow != want {
+				t.Errorf("%s with a workspace %s = allow %t, want %t (%d %q)", id, scope, verdict.Allow, want, verdict.Status, verdict.Detail)
+			}
+			if !verdict.Allow && (verdict.Status != 403 || !strings.HasPrefix(verdict.Detail, "This embed session ")) {
+				t.Errorf("%s with a workspace %s is refused with %d %q, want a 403 in the session's words", id, scope, verdict.Status, verdict.Detail)
+			}
+		}
+	}
+}
+
 // requires names the one scope that unlocks an operation when the others only
 // imply it, so a page can say "Allow with workflow:read" rather than listing
 // five scopes; it is empty where no scope opens the operation.

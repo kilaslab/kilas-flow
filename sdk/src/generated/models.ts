@@ -1138,16 +1138,32 @@ export interface EmbedAllow {
   workflows?: string[] | 'tenant';
 }
 
+export interface EmbedWorkspace {
+  /**
+     * Host metadata key the folder is filed under, with the same rules as a metadata key: 1 to 64 characters from A-Z, a-z, 0-9, _ . : and -.
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[A-Za-z0-9_.:-]+$
+     */
+  key: string;
+  /**
+     * The value a workflow carries under the key to be in the folder, compared exactly. 1 to 512 bytes.
+     * @minLength 1
+     * @maxLength 512
+     */
+  value: string;
+}
+
 export interface EmbedSessionBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
   /** The host user this session acts for. Signed into the token and recorded as an embed actor on the revisions, publish events, and manual runs the session causes. Host-asserted: KilasFlow does not verify it. Omit it for an unnamed session. */
   actor?: Actor;
-  /** What the session's document may reference beyond what the workflow's published revision already uses. Workflow sessions only. Each id is checked against this tenant at mint (an unknown or foreign id answers 404); "tenant" opens the whole kind and needs a tenant-wide key. Omit it to confine the session to the published revision alone. */
+  /** What the session's document may reference beyond what the workflow's published revision already uses. Workflow and workspace sessions only; a workspace session's creates are held to it. Each id is checked against this tenant at mint (an unknown or foreign id answers 404); "tenant" opens the whole kind and needs a tenant-wide key. Omit it to confine the session to the published revision alone. */
   allow?: EmbedAllow;
   /** Validated white-label values; never markup */
   branding?: Branding;
-  /** Datastore this session may touch; exactly one of this and workflowId */
+  /** Datastore this session may touch; exactly one of workflowId, datastoreId and workspace */
   datastoreId?: string;
   /**
      * Exact origin of the page that will frame the editor
@@ -1161,8 +1177,10 @@ export interface EmbedSessionBody {
   scopes: string[] | null;
   /** Session lifetime; capped by the server */
   ttlSeconds?: number;
-  /** Workflow this session may open; exactly one of this and datastoreId */
+  /** Workflow this session may open; exactly one of workflowId, datastoreId and workspace */
   workflowId?: string;
+  /** Host metadata folder this session may list, read, create and duplicate workflows in; exactly one of workflowId, datastoreId and workspace. A workspace session carries workflow:read and workflow:write only, sees no host metadata, and cannot save, run, publish or activate a workflow: mint a workflow session for that. */
+  workspace?: EmbedWorkspace;
 }
 
 export interface EmbedSessionResource {
@@ -1176,6 +1194,7 @@ export interface EmbedSessionResource {
   /** @nullable */
   scopes: string[] | null;
   token: string;
+  workspace?: EmbedWorkspace;
 }
 
 export interface ErrorDetail {
@@ -2730,7 +2749,7 @@ export interface WorkflowSavedEvent {
 }
 
 /**
- * The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none.
+ * The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session.
  */
 export type WorkflowSummaryMetadata = {[key: string]: string};
 
@@ -2738,7 +2757,7 @@ export interface WorkflowSummary {
   active: boolean;
   id: string;
   latestRevision: number;
-  /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none. */
+  /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. */
   metadata?: WorkflowSummaryMetadata;
   name: string;
   /** The latest revision's tags, in the order they were written; empty when it has none */
@@ -5552,7 +5571,7 @@ export const getCreateEmbedSessionUrl = () => {
 }
 
 /**
- * Mints a short-lived token for one host origin, scoped to one workflow or one datastore. The host passes it to the iframe over postMessage.
+ * Mints a short-lived token for one host origin, scoped to one workflow, one datastore, or one workspace folder (a host metadata key=value whose workflows it may list, read, create and duplicate). The host passes it to the iframe over postMessage, or uses it from its page.
  * @summary Create an embed session
  */
 export const createEmbedSession = async (embedSessionBody: NonReadonly<EmbedSessionBody>, options?: RequestInit): Promise<createEmbedSessionResponse> => {
