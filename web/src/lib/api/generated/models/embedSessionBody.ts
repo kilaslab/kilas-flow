@@ -8,17 +8,18 @@
 import type { Actor } from './actor';
 import type { Branding } from './branding';
 import type { EmbedAllow } from './embedAllow';
+import type { EmbedWorkspace } from './embedWorkspace';
 
 export interface EmbedSessionBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
   /** The host user this session acts for. Signed into the token and recorded as an embed actor on the revisions, publish events, and manual runs the session causes. Host-asserted: KilasFlow does not verify it. Omit it for an unnamed session. */
   actor?: Actor;
-  /** What the session's document may reference beyond what the workflow's published revision already uses. Workflow sessions only. Each id is checked against this tenant at mint (an unknown or foreign id answers 404); "tenant" opens the whole kind and needs a tenant-wide key. Omit it to confine the session to the published revision alone. */
+  /** What the session's document may reference beyond what the workflow's published revision already uses. Workflow and workspace sessions only; a workspace session's creates are held to it. Each id is checked against this tenant at mint (an unknown or foreign id answers 404); "tenant" opens the whole kind and needs a tenant-wide key. Omit it to confine the session to the published revision alone. */
   allow?: EmbedAllow;
   /** Validated white-label values; never markup */
   branding?: Branding;
-  /** Datastore this session may touch; exactly one of this and workflowId */
+  /** Datastore this session may touch; exactly one of workflowId, datastoreId and workspace */
   datastoreId?: string;
   /**
      * Exact origin of the page that will frame the editor
@@ -32,6 +33,8 @@ export interface EmbedSessionBody {
   scopes: string[] | null;
   /** Session lifetime; capped by the server */
   ttlSeconds?: number;
-  /** Workflow this session may open; exactly one of this and datastoreId */
+  /** Workflow this session may open; exactly one of workflowId, datastoreId and workspace */
   workflowId?: string;
+  /** Host metadata folder this session may list, read, create and duplicate workflows in; exactly one of workflowId, datastoreId and workspace. A workspace session carries workflow:read and workflow:write only, sees no host metadata, and cannot save, run, publish or activate a workflow: mint a workflow session for that. */
+  workspace?: EmbedWorkspace;
 }

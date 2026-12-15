@@ -3,8 +3,9 @@
 //
 // Two credentials are confined this way and they answer the same questions
 // about the same path shapes, so the table below is one table. An embed session
-// is confined to a single subject — one workflow or one datastore — and is
-// minted by a host page. A scoped API key (§3 of the agent-surface design) is
+// is confined to a single subject — one workflow, one datastore, or one
+// workspace folder, which answers to a table of its own (workspacePermits) —
+// and is minted by a host page. A scoped API key (§3 of the agent-surface design) is
 // the tenant's own key with a scope list, optionally bound to one workflow. The
 // difference between them is where the subject comes from and the handful of
 // arms where the answer genuinely differs, each marked with the kind it asks.
@@ -44,6 +45,12 @@ type subject interface {
 	// BoundWorkflow is the workflow the subject may address, empty when it may
 	// address any workflow in its tenant.
 	BoundWorkflow() string
+	// BoundWorkspace is the folder a workspace session is confined to, and
+	// false for every other subject. A workspace session has no bound
+	// workflow, so the arms below that read an empty BoundWorkflow as "any
+	// workflow in the tenant" must never see one: permits hands it to its own
+	// table before they are reached.
+	BoundWorkspace() (embed.Workspace, bool)
 	// Denial renders a refusal in the subject's own words, so a caller reads
 	// which credential refused it.
 	Denial(reason string) string
@@ -55,6 +62,13 @@ type sessionSubject struct{ session embed.Session }
 func (subject sessionSubject) Allows(scope embed.Scope) bool { return subject.session.Allows(scope) }
 func (subject sessionSubject) Kind() subjectKind             { return kindEmbed }
 func (subject sessionSubject) BoundWorkflow() string         { return subject.session.WorkflowID }
+
+func (subject sessionSubject) BoundWorkspace() (embed.Workspace, bool) {
+	if subject.session.Workspace == nil {
+		return embed.Workspace{}, false
+	}
+	return *subject.session.Workspace, true
+}
 
 func (subject sessionSubject) Denial(reason string) string {
 	return "This embed session " + reason + "."
@@ -85,6 +99,9 @@ func (subject keySubject) Allows(scope embed.Scope) bool {
 
 func (subject keySubject) Kind() subjectKind     { return kindKey }
 func (subject keySubject) BoundWorkflow() string { return subject.principal.WorkflowID }
+
+// BoundWorkspace is always false: a key is never minted for a folder.
+func (subject keySubject) BoundWorkspace() (embed.Workspace, bool) { return embed.Workspace{}, false }
 
 func (subject keySubject) Denial(reason string) string {
 	return "This agent token " + reason + "."
@@ -134,6 +151,9 @@ func EmbedPermit(session embed.Session, r *http.Request) (int, string) {
 // subject's authority.
 func permits(subject subject, r *http.Request) (int, string) {
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1")
+	if _, workspace := subject.BoundWorkspace(); workspace {
+		return workspacePermits(subject, r, path)
+	}
 	bound := subject.BoundWorkflow()
 
 	switch {
@@ -500,6 +520,67 @@ func permits(subject subject, r *http.Request) (int, string) {
 		// remember to update.
 		return http.StatusForbidden, subject.Denial("cannot use this endpoint")
 	}
+}
+
+// workspacePermits is the whole authority of a workspace session
+// (FEAT-7t0xks): list the folder's workflows, read one, create one in the
+// folder, and duplicate one of them into it. Nothing else.
+//
+// It is a table of its own, and an allow list rather than the refusals above,
+// because a workspace session is the one embed subject with workflow scopes
+// and no bound workflow. The shared table reads an empty bound workflow as a
+// credential confined to nothing narrower than its tenant — an unbound key —
+// and would hand this session every workflow's save, run and execution list.
+// A route added later therefore lands in the refusal at the bottom here, not
+// in an arm written for keys.
+//
+// Which workflows are in the folder is only knowable by loading them, so this
+// gate covers the scope and the kind, and the handlers cover membership: the
+// list forces the folder's filter, a read or a duplicate of a workflow outside
+// the folder answers 404 rather than 403 so the session cannot probe ids, and
+// a create is labelled with the folder server-side.
+//
+// Editing, running, publishing and activating a folder workflow stay with a
+// workflow session the host mints for that one workflow. A workspace session
+// that could also save would carry a whole folder's write authority in one
+// browser token, and the confinement each save is checked against is minted
+// per workflow, from that workflow's own revision.
+func workspacePermits(subject subject, r *http.Request, path string) (int, string) {
+	const outside = "is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else"
+	switch {
+	case path == "/workflows":
+		switch r.Method {
+		case http.MethodGet:
+			return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+		case http.MethodPost:
+			return refused(subject, subject.Allows(embed.ScopeWrite), "is read-only")
+		}
+		return http.StatusForbidden, subject.Denial(outside)
+
+	case path == "/workflows/import":
+		// A paste of another product's JSON carries its own credentials and
+		// sub-workflow references, which nothing at mint checked; a create
+		// carries a document held to the session's confinement instead.
+		return http.StatusForbidden, subject.Denial("cannot import workflows")
+
+	case strings.HasPrefix(path, "/workflows/"):
+		workflowID, action, _ := strings.Cut(strings.TrimPrefix(path, "/workflows/"), "/")
+		switch {
+		case workflowID == "":
+			return http.StatusForbidden, subject.Denial(outside)
+		case action == "" && r.Method == http.MethodGet:
+			return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+		case action == "duplicate" && r.Method == http.MethodPost:
+			return refused(subject, subject.Allows(embed.ScopeWrite), "is read-only")
+		case action == "metadata":
+			// The folder is the host's metadata; a session that could
+			// rewrite it could move a workflow out of its folder or into
+			// another customer's.
+			return http.StatusForbidden, subject.Denial("cannot set host metadata")
+		}
+		return http.StatusForbidden, subject.Denial(outside)
+	}
+	return http.StatusForbidden, subject.Denial(outside)
 }
 
 // refused turns a scope answer into a refusal, so an allowed arm reads as one

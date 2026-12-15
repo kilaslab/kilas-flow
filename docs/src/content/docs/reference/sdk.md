@@ -1035,7 +1035,7 @@ Writes one row and reads it back.
 async createEmbedSession(request: EmbedSessionRequest, signal?: AbortSignal): Promise<EmbedSessionResource>
 ```
 
-Mints a short-lived session for one host origin, scoped to one workflow or one datastore.
+Mints a short-lived session for one host origin, scoped to one workflow, one datastore, or one workspace folder (`workspace`).
 
 
 ## Browser entry point (`@kilaslab/flow-sdk/browser`)

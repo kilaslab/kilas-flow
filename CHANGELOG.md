@@ -85,6 +85,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   (`POST /workflows`, `PUT /workflows/{id}/metadata`).
   `GET /workflows?metadata=key=value&metadata=key` filters on it, and `/events`
   fan-out returns it. Migration `000040` adds the table.
+- Workspace embed sessions. `POST /embed-sessions` takes `workspace: {key,
+  value}` in place of `workflowId` or `datastoreId`, and the session may list,
+  read, create and duplicate the workflows whose host metadata holds that
+  pair, with `workflow:read` and `workflow:write` only. Workflows outside the
+  folder answer `404`; creates are filed in the folder by the server and held
+  to the session's `allow`; everything else, the editor included, is refused.
+  The SDK's `createEmbedSession` accepts `workspace`. Tokens minted before
+  still verify.
 - Per-tenant limits. The operator sets `limits.maxActiveWorkflows`,
   `limits.maxConcurrentExecutions`, `limits.maxDatastores` and
   `limits.maxRowsPerDatastore` through `PATCH /tenants/{id}`. Activation past
