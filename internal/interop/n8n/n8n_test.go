@@ -796,6 +796,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.formTrigger ↔ kilasflow.formTrigger",
 		"n8n-nodes-base.function ↔ kilasflow.foreignCode",
 		"n8n-nodes-base.functionItem ↔ kilasflow.foreignCode",
+		"n8n-nodes-base.github ↔ kilasflow.github",
 		"n8n-nodes-base.gmail ↔ kilasflow.gmail",
 		"n8n-nodes-base.gmailTool ↔ kilasflow.gmailTool",
 		"n8n-nodes-base.gmailTrigger ↔ kilasflow.gmailTrigger",

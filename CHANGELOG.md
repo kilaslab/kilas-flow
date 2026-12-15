@@ -181,6 +181,33 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the agent-tool form import as blocking, a create with no title blocks
   until one is set, and a post delete exports with a note that n8n's editor
   lists Delete for pages only.
+- **GitHub node.** `kilasflow.github` works on a repository through GitHub's
+  REST API, signing in with the `githubApi` credential (a personal access
+  token, held to the credential's server host, `api.github.com` or a GitHub
+  Enterprise Server's `/api/v3`): issues (create, comment, edit, get, lock),
+  files (create, edit and delete as commits on a branch, from text or a binary
+  field; get into a binary field or as GitHub's answer, reading a file over
+  GitHub's inline limit through the raw media type; list a folder), the
+  repository (get, its license, community profile, popular paths and
+  referrers, and its issues and pull requests with filters), releases (create,
+  delete, get, get many, update), pull request reviews (create, get, get many,
+  update), a user's or an organization's repositories, and an organization
+  invitation. The owner and repository take a name, a GitHub link in any form
+  a browser shows, or an expression; a name or path part that could reach
+  another route fails before any request. Listings follow the `Link` header
+  for Return All up to 10,000 results and ask for no more than a limit needs;
+  a next-page link or a redirect to another host is not followed, so the token
+  reaches no other server, and a write answered with a 301 or 302 is not sent
+  on. A refusal names GitHub's message with the token scrubbed from it, the
+  time a used-up rate limit resets, the permission a token lacks, and for an
+  edit made stale by another push (409) or a create over an existing file
+  (422) what to do instead. n8n's GitHub node (versions 1 and 1.1) imports
+  with its defaults written down: text owners and repositories and n8n's
+  picker (list mode) become names, rows of labels and assignees lists, and the
+  node exports back at 1.1 as it came; OAuth2 imports set to Access Token with
+  a blocking issue to attach a token, a missing required field blocks until
+  it is set, and a resource, an operation or a field the node does not send
+  imports as the placeholder naming it.
 - **Facebook Graph API node.** `kilasflow.facebookGraphApi` sends a GET,
   POST or DELETE to a Graph API node and edge, or to the API's root for a
   batch, on `graph.facebook.com` or `graph-video.facebook.com`, with the fields

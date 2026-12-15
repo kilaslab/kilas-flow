@@ -40,6 +40,7 @@ import FileText from '@lucide/svelte/icons/file-text';
 import Filter from '@lucide/svelte/icons/filter';
 import Folder from '@lucide/svelte/icons/folder';
 import GitCompare from '@lucide/svelte/icons/git-compare';
+import GitPullRequest from '@lucide/svelte/icons/git-pull-request';
 import Globe from '@lucide/svelte/icons/globe';
 import Group from '@lucide/svelte/icons/group';
 import HardDrive from '@lucide/svelte/icons/hard-drive';
@@ -251,6 +252,7 @@ const GLYPHS: Record<string, Component> = {
 	'git-branch': Split,
 	'git-compare': GitCompare,
 	'git-merge': Merge,
+	'git-pull-request': GitPullRequest,
 	globe: Globe,
 	group: Group,
 	'hard-drive': HardDrive,

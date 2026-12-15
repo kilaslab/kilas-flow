@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **125 distinct node types** across **132 type-and-version pairs**: 121 types (126 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **126 distinct node types** across **133 type-and-version pairs**: 122 types (127 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -57,6 +57,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.foreignCode`](#kilasflowforeigncode) | Code (JavaScript or Python) | 1 | Core | builtin | — |
 | [`kilasflow.form`](#kilasflowform) | Form Page | 1 | Flow | builtin | — |
 | [`kilasflow.formTrigger`](#kilasflowformtrigger) | Form | 1 | Triggers | builtin | — |
+| [`kilasflow.github`](#kilasflowgithub) | GitHub | 1 | Development | builtin | — |
 | [`kilasflow.gmail`](#kilasflowgmail) | Gmail | 1 | Communication | builtin | — |
 | [`kilasflow.gmailTool`](#kilasflowgmailtool) | Gmail Tool | 1 | AI | builtin | — |
 | [`kilasflow.gmailTrigger`](#kilasflowgmailtrigger) | Gmail Trigger | 1 | Triggers | builtin | — |
@@ -1208,6 +1209,87 @@ Parameters:
 | `options.responseData` | string | no | — | The thank-you text shown after a submission. |
 | `options.allowedOrigins` | string | no | `*` |  |
 | `options.ipWhitelist` | string | no | — | Comma-separated addresses or CIDR ranges allowed to open and submit this form. |
+
+## kilasflow.github
+
+Works with GitHub through its REST API, signing in with a personal access token: issues and their comments, files in a repository, releases, pull request reviews, a repository's details and listings, and repositories of users and organizations. GitHub Enterprise Server works through the credential's server address.
+
+| | |
+| --- | --- |
+| Display name | GitHub |
+| Category | Development (output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `githubApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `authentication` | options | no | `accessToken` | A personal access token in a GitHub credential. OAuth2 sign-in is not supported. Options: `accessToken`. |
+| `resource` | options | no | `issue` |  Options: `file`, `issue`, `organization`, `release`, `repository`, `review`, `user`. |
+| `operation` | options | no | `create` | What to do. Each resource offers some of these; the resource in brackets says which. Options: `create`, `createComment`, `delete`, `edit`, `get`, `getAll`, `getIssues`, `getLicense`, `getProfile`, `getPullRequests`, `getRepositories`, `invite`, …. |
+| `owner` | resourceLocator | yes | — | The user or organization that owns the repository; for Get Repositories, the user or organization whose repositories to list. Modes: `name`, `url`. |
+| `repository` | resourceLocator | yes | — | The repository's name, without its owner. Modes: `name`, `url`. |
+| `filePath` | string | no | — | The file's path in the repository, such as docs/README.md, with no leading slash. For List, the folder to list; empty lists the top of the repository. |
+| `binaryData` | boolean | no | `false` | Commit the file held in one of the item's binary fields instead of text typed here. |
+| `fileContent` | string | no | — | The file's whole new content, as text. It is sent as UTF-8. |
+| `asBinaryProperty` | boolean | no | `true` | Put the file in a binary field of the item, keeping the item's own JSON, instead of returning GitHub's answer with the content in base64. |
+| `binaryPropertyName` | string | no | `data` | The binary field that holds the file to commit, or that receives the file read. |
+| `commitMessage` | string | no | — |  |
+| `additionalParameters` | collection | no | — |  |
+| `additionalParameters.author` | collection | no | — | Who wrote the change. GitHub uses the committer, or the token's user, when it is not set. |
+| `additionalParameters.branch` | collection | no | — | The branch to commit to. The repository's default branch when it is not set. |
+| `additionalParameters.committer` | collection | no | — | Who committed the change. The token's user when it is not set. |
+| `additionalParameters.reference` | string | no | — | The branch, tag or commit SHA to read the file at. The repository's default branch when it is not set. |
+| `title` | string | yes | — |  |
+| `body` | string | no | — | Markdown. For a review, the review's comment, which Request Changes and Comment need and Update replaces. |
+| `assignees` | string | no | — | GitHub logins to assign, one per entry. An entry may be an expression that gives a list. |
+| `labels` | string | no | — | Label names, one per entry. An entry may be an expression that gives a list. |
+| `issueNumber` | number | yes | — | The issue's number in the repository, as shown after the # on GitHub. |
+| `editFields` | collection | no | — |  |
+| `editFields.assignees` | string | no | — | GitHub logins to assign, one per entry. An entry may be an expression that gives a list. |
+| `editFields.labels` | string | no | — | Label names, one per entry. An entry may be an expression that gives a list. |
+| `editFields.title` | string | no | — |  |
+| `editFields.body` | string | no | — |  |
+| `editFields.state` | options | no | `open` |  Options: `closed`, `open`. |
+| `editFields.state_reason` | options | no | `completed` | Why the state changed. GitHub reads it only beside a state. Options: `completed`, `not_planned`, `reopened`. |
+| `editFields.milestone` | number | no | — | The number of the milestone to put the issue in. |
+| `lockReason` | options | no | `resolved` |  Options: `off-topic`, `too heated`, `resolved`, `spam`. |
+| `releaseTag` | string | yes | — | The tag to release, such as v1.2.0. GitHub creates it at Target Commitish when it does not exist. |
+| `release_id` | string | yes | — | The release's numeric ID, as GitHub's answer for a release gives it in id. |
+| `pullRequestNumber` | number | yes | — |  |
+| `event` | options | no | `approve` | What the review does. Pending leaves it unsubmitted, for its author to submit on GitHub. Options: `approve`, `requestChanges`, `comment`, `pending`. |
+| `reviewId` | string | yes | — |  |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.name` | string | no | — |  |
+| `additionalFields.body` | string | no | — |  |
+| `additionalFields.draft` | boolean | no | `false` |  |
+| `additionalFields.prerelease` | boolean | no | `false` |  |
+| `additionalFields.tag_name` | string | no | — | A new tag for the release. |
+| `additionalFields.target_commitish` | string | no | — | The branch or commit SHA a new tag is made at. The default branch when it is not set. |
+| `additionalFields.commit_id` | string | no | — | The SHA of the commit the review is on. The pull request's latest commit when it is not set. |
+| `organization` | string | yes | — | The organization to invite the person to, by its login. |
+| `email` | string | yes | — | The address the invitation is sent to. |
+| `getRepositoryIssuesFilters` | collection | no | — | The repository's issues include its pull requests, as GitHub lists them. |
+| `getRepositoryIssuesFilters.assignee` | string | no | — | A login, none for unassigned issues, or * for any. |
+| `getRepositoryIssuesFilters.creator` | string | no | — | The login of the person who opened them. |
+| `getRepositoryIssuesFilters.mentioned` | string | no | — | A login mentioned in them. |
+| `getRepositoryIssuesFilters.labels` | string | no | — | Label names separated by commas; an issue must have all of them. |
+| `getRepositoryIssuesFilters.since` | dateTime | no | — | Only issues updated at or after this time. |
+| `getRepositoryIssuesFilters.state` | options | no | `open` |  Options: `all`, `closed`, `open`. |
+| `getRepositoryIssuesFilters.sort` | options | no | `created` |  Options: `created`, `updated`, `comments`. |
+| `getRepositoryIssuesFilters.direction` | options | no | `desc` |  Options: `asc`, `desc`. |
+| `getRepositoryPullRequestsFilters` | collection | no | — |  |
+| `getRepositoryPullRequestsFilters.state` | options | no | `open` |  Options: `all`, `closed`, `open`. |
+| `getRepositoryPullRequestsFilters.head` | string | no | — | Only pull requests from this branch, written user:branch. |
+| `getRepositoryPullRequestsFilters.base` | string | no | — | Only pull requests into this branch. |
+| `getRepositoryPullRequestsFilters.sort` | options | no | `created` |  Options: `created`, `updated`, `popularity`, `long-running`. |
+| `getRepositoryPullRequestsFilters.direction` | options | no | `desc` |  Options: `asc`, `desc`. |
+| `returnAll` | boolean | no | `false` | Read every page, a hundred to a request, instead of stopping at the limit. A listing stops with an error past 10,000 results. |
+| `limit` | number | no | `50` | The most to return. |
 
 ## kilasflow.gmail
 
