@@ -1,0 +1,287 @@
+package webhook_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/kilaslab/kilas-flow/internal/auth"
+	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
+	"github.com/kilaslab/kilas-flow/nodes"
+)
+
+// withEndpointKeys turns on apiKey authentication for the harness's handler,
+// over the harness's own database, and returns the key store.
+func (h harness) withEndpointKeys(t *testing.T) *repository.GORMEndpointKeyStore {
+	t.Helper()
+	store := repository.NewEndpointKeyStore(h.db.DB)
+	h.handler.(*webhook.Handler).WithEndpointKeys(store, nil)
+	return store
+}
+
+func (h harness) mintKey(t *testing.T, store *repository.GORMEndpointKeyStore, tenant repository.TenantScope, spec repository.EndpointKeySpec) string {
+	t.Helper()
+	_, token, err := store.CreateEndpointKey(context.Background(), tenant, spec)
+	if err != nil {
+		t.Fatalf("CreateEndpointKey(%s) error = %v", spec.Name, err)
+	}
+	return token
+}
+
+func problemDetail(t *testing.T, recorder *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var body map[string]any
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body %q is not a problem document: %v", recorder.Body, err)
+	}
+	return body
+}
+
+// An endpoint set to API key answers a caller holding one of its workspace's
+// keys, in either header, tells the workflow which key it was, and never lets
+// the key itself reach the run. Every other caller is a 401 that queues
+// nothing and says the same thing whatever was wrong with the key.
+func TestAPIEndpointAcceptsOnlyItsWorkspacesKeys(t *testing.T) {
+	h := newHarness(t)
+	keys := h.withEndpointKeys(t)
+	h.activate(t, endpointDocument("Users", map[string]any{
+		"method": http.MethodGet, "version": "v1", "path": "/users/:id", "authentication": nodes.EndpointAuthAPIKey,
+	}, respondNode(`{{ JSON.stringify({ id: $json.params.id, caller: $json.apiKey.name, sent: $json.headers['x-api-key'] || $json.headers['authorization'] }) }}`, 200)))
+	router, base := h.endpointServer(t)
+
+	partner := h.mintKey(t, keys, h.tenant, repository.EndpointKeySpec{Name: "Partner A"})
+	revoked := h.mintKey(t, keys, h.tenant, repository.EndpointKeySpec{Name: "Old"})
+	listed, _ := keys.ListEndpointKeys(context.Background(), h.tenant)
+	for _, key := range listed {
+		if key.Name == "Old" {
+			if err := keys.DeleteEndpointKey(context.Background(), h.tenant, key.ID); err != nil {
+				t.Fatalf("DeleteEndpointKey() error = %v", err)
+			}
+		}
+	}
+	stranger := h.mintKey(t, keys, repository.TenantScope{ID: "another-workspace"}, repository.EndpointKeySpec{Name: "Theirs"})
+	second := h.mintKey(t, keys, h.tenant, repository.EndpointKeySpec{Name: "Partner B"})
+	prefix, secret, _ := auth.SplitEndpointKey(partner)
+	_, secondSecret, _ := auth.SplitEndpointKey(second)
+
+	for name, header := range map[string]http.Header{
+		"no key":                         {},
+		"a wrong secret":                 {"X-Api-Key": {auth.EndpointKeyVersion + "_" + prefix + "_" + strings.Repeat("x", len(secret))}},
+		"a revoked key":                  {"X-Api-Key": {revoked}},
+		"another workspace's key":        {"X-Api-Key": {stranger}},
+		"the key as a management key":    {"Authorization": {"Bearer " + auth.KeyVersion + "_" + prefix + "_" + secret}},
+		"the key under another scheme":   {"Authorization": {"Basic " + partner}},
+		"an empty bearer":                {"Authorization": {"Bearer  "}},
+		"the key in the query, not sent": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			target := base + "/v1/users/42"
+			if name == "the key in the query, not sent" {
+				target += "?api_key=" + partner
+			}
+			request := httptest.NewRequest(http.MethodGet, target, nil)
+			request.Header = header
+			queued := h.queuedCount()
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, request)
+			if recorder.Code != http.StatusUnauthorized {
+				t.Fatalf("status = %d (%s), want 401", recorder.Code, recorder.Body)
+			}
+			if got := recorder.Header().Get("WWW-Authenticate"); !strings.HasPrefix(got, "Bearer") {
+				t.Errorf("WWW-Authenticate = %q, want a Bearer challenge", got)
+			}
+			if h.queuedCount() != queued {
+				t.Error("a refused caller queued a run")
+			}
+			detail, _ := problemDetail(t, recorder)["detail"].(string)
+			if strings.Contains(detail, "revoked") || strings.Contains(detail, "workspace") || strings.Contains(detail, prefix) {
+				t.Errorf("detail %q says why the key was refused", detail)
+			}
+		})
+	}
+
+	for name, header := range map[string]http.Header{
+		"X-API-Key":            {"X-Api-Key": {partner}},
+		"Authorization Bearer": {"Authorization": {"bearer " + partner}},
+		// X-API-Key wins, and the second key, sent but unused, is withheld
+		// from the run too.
+		"X-API-Key beside another key": {"X-Api-Key": {partner}, "Authorization": {"Bearer " + second}},
+	} {
+		t.Run("accepted in "+name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, base+"/v1/users/42", nil)
+			request.Header = header
+			recorder := h.serveWhileDraining(router, request)
+			if recorder.Code != http.StatusOK {
+				t.Fatalf("status = %d (%s), want 200", recorder.Code, recorder.Body)
+			}
+			var body map[string]any
+			_ = json.Unmarshal(recorder.Body.Bytes(), &body)
+			if body["id"] != "42" || body["caller"] != "Partner A" || body["sent"] != execution.RedactedValue {
+				t.Fatalf("body = %#v, want id 42, caller Partner A and the key withheld", body)
+			}
+			record, err := h.runtime.Get(context.Background(), h.tenant, h.lastExecution(t))
+			if err != nil {
+				t.Fatalf("Get() error = %v", err)
+			}
+			stored, _ := json.Marshal(record)
+			if strings.Contains(string(stored), secret) || strings.Contains(string(stored), secondSecret) {
+				t.Fatal("the stored run holds a key's secret")
+			}
+		})
+	}
+}
+
+// A key scoped to some endpoints is refused the others with 403, and keeps
+// its access when an endpoint's parameter is renamed.
+func TestAScopedEndpointKeyCallsOnlyItsEndpoints(t *testing.T) {
+	h := newHarness(t)
+	keys := h.withEndpointKeys(t)
+	h.activate(t, endpointDocument("Read", map[string]any{
+		"method": http.MethodGet, "version": "v1", "path": "/users/:userId", "authentication": nodes.EndpointAuthAPIKey,
+		"responseMode": nodes.ResponseModeImmediate,
+	}))
+	h.activate(t, endpointDocument("Delete", map[string]any{
+		"method": http.MethodDelete, "version": "v1", "path": "/users/:userId", "authentication": nodes.EndpointAuthAPIKey,
+		"responseMode": nodes.ResponseModeImmediate,
+	}))
+	router, base := h.endpointServer(t)
+	reader := h.mintKey(t, keys, h.tenant, repository.EndpointKeySpec{Name: "reader", Endpoints: []string{"GET /v1/users/:id"}})
+
+	call := func(method string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, base+"/v1/users/7", nil)
+		request.Header.Set("X-API-Key", reader)
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		return recorder
+	}
+	if recorder := call(http.MethodGet); recorder.Code != http.StatusOK {
+		t.Fatalf("GET = %d (%s), want 200: the scope names this endpoint under another parameter name", recorder.Code, recorder.Body)
+	}
+	queued := h.queuedCount()
+	recorder := call(http.MethodDelete)
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("DELETE = %d (%s), want 403", recorder.Code, recorder.Body)
+	}
+	if h.queuedCount() != queued {
+		t.Error("a key outside its scope queued a run")
+	}
+	// HEAD is served by the GET endpoint, and so by the GET scope.
+	if recorder := call(http.MethodHead); recorder.Code != http.StatusOK {
+		t.Fatalf("HEAD = %d, want 200 under the GET scope", recorder.Code)
+	}
+}
+
+// A key's own limit spans every endpoint it calls and is its own: one key
+// running out leaves another key's allowance alone.
+func TestAnEndpointKeysRateLimitIsItsOwn(t *testing.T) {
+	h := newHarness(t)
+	keys := h.withEndpointKeys(t)
+	for _, path := range []string{"/a", "/b"} {
+		h.activate(t, endpointDocument("Endpoint "+path, map[string]any{
+			"method": http.MethodGet, "version": "v1", "path": path, "authentication": nodes.EndpointAuthAPIKey,
+			"responseMode": nodes.ResponseModeImmediate,
+		}))
+	}
+	router, base := h.endpointServer(t)
+	limited := h.mintKey(t, keys, h.tenant, repository.EndpointKeySpec{Name: "limited", RateLimitPerMinute: 2})
+	unlimited := h.mintKey(t, keys, h.tenant, repository.EndpointKeySpec{Name: "unlimited"})
+
+	call := func(path, key string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodGet, base+"/v1"+path, nil)
+		request.Header.Set("X-API-Key", key)
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		return recorder
+	}
+	if first, second := call("/a", limited), call("/b", limited); first.Code != http.StatusOK || second.Code != http.StatusOK {
+		t.Fatalf("first two calls = %d, %d; want 200, 200", first.Code, second.Code)
+	}
+	queued := h.queuedCount()
+	third := call("/a", limited)
+	if third.Code != http.StatusTooManyRequests {
+		t.Fatalf("third call = %d (%s), want 429 across both endpoints", third.Code, third.Body)
+	}
+	if third.Header().Get("Retry-After") == "" || problemDetail(t, third)["code"] != "rate_limited" {
+		t.Errorf("429 = %v %s, want Retry-After and code rate_limited", third.Header(), third.Body)
+	}
+	if h.queuedCount() != queued {
+		t.Error("a throttled call queued a run")
+	}
+	for index := 0; index < 5; index++ {
+		if recorder := call("/a", unlimited); recorder.Code != http.StatusOK {
+			t.Fatalf("unlimited key call %d = %d, want 200", index, recorder.Code)
+		}
+	}
+}
+
+// An endpoint's own limit counts each caller apart: by address when the
+// endpoint takes no key, by key when it does.
+func TestAnEndpointsRateLimitCountsEachCaller(t *testing.T) {
+	h := newHarness(t)
+	keys := h.withEndpointKeys(t)
+	h.activate(t, endpointDocument("Open", map[string]any{
+		"method": http.MethodGet, "version": "v1", "path": "/open", "responseMode": nodes.ResponseModeImmediate,
+		"options": map[string]any{"rateLimit": float64(1)},
+	}))
+	h.activate(t, endpointDocument("Keyed", map[string]any{
+		"method": http.MethodGet, "version": "v1", "path": "/keyed", "responseMode": nodes.ResponseModeImmediate,
+		"authentication": nodes.EndpointAuthAPIKey, "options": map[string]any{"rateLimit": float64(1)},
+	}))
+	router, base := h.endpointServer(t)
+
+	from := func(path, address, key string) int {
+		request := httptest.NewRequest(http.MethodGet, base+"/v1"+path, nil)
+		request.RemoteAddr = address + ":4000"
+		if key != "" {
+			request.Header.Set("X-API-Key", key)
+		}
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		return recorder.Code
+	}
+	if got := from("/open", "203.0.113.1", ""); got != http.StatusOK {
+		t.Fatalf("first caller = %d, want 200", got)
+	}
+	if got := from("/open", "203.0.113.1", ""); got != http.StatusTooManyRequests {
+		t.Fatalf("first caller again = %d, want 429", got)
+	}
+	if got := from("/open", "203.0.113.2", ""); got != http.StatusOK {
+		t.Fatalf("second caller = %d, want 200: the limit is per caller", got)
+	}
+
+	first := h.mintKey(t, keys, h.tenant, repository.EndpointKeySpec{Name: "first"})
+	second := h.mintKey(t, keys, h.tenant, repository.EndpointKeySpec{Name: "second"})
+	if got := from("/keyed", "203.0.113.9", first); got != http.StatusOK {
+		t.Fatalf("first key = %d, want 200", got)
+	}
+	if got := from("/keyed", "203.0.113.9", first); got != http.StatusTooManyRequests {
+		t.Fatalf("first key again = %d, want 429", got)
+	}
+	// The same address with another key is another caller.
+	if got := from("/keyed", "203.0.113.9", second); got != http.StatusOK {
+		t.Fatalf("second key from the same address = %d, want 200", got)
+	}
+}
+
+// A deployment that never wired the key store refuses an apiKey endpoint's
+// every caller rather than serving it open.
+func TestAnAPIKeyEndpointWithoutAKeyStoreIsClosed(t *testing.T) {
+	h := newHarness(t)
+	h.activate(t, endpointDocument("Users", map[string]any{
+		"method": http.MethodGet, "version": "v1", "path": "/users", "authentication": nodes.EndpointAuthAPIKey,
+		"responseMode": nodes.ResponseModeImmediate,
+	}))
+	router, base := h.endpointServer(t)
+	request := httptest.NewRequest(http.MethodGet, base+"/v1/users", nil)
+	request.Header.Set("X-API-Key", "kfk1_aaaaaaaaaaaa_whatever")
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusInternalServerError || h.queuedCount() != 0 {
+		t.Fatalf("status = %d, queued %d; want 500 and nothing queued", recorder.Code, h.queuedCount())
+	}
+}

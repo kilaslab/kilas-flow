@@ -491,6 +491,19 @@ func permits(subject subject, r *http.Request) (int, string) {
 		}
 		return http.StatusForbidden, subject.Denial("cannot use this endpoint")
 
+	case path == "/endpoint-keys" || strings.HasPrefix(path, "/endpoint-keys/"):
+		// Endpoint keys open every endpoint of the tenant that takes one: a
+		// tenant-level credential that outlives whoever minted it. Minting
+		// and revoking are credential mutation and stay with a human or the
+		// tenant-wide key (§3.2), as management keys do: a write-scoped agent
+		// key with an expiry must not leave behind a key without one. An
+		// unbound scoped key may list them with read; an embed session and a
+		// workflow-bound key may not even do that.
+		if subject.Kind() != kindKey || bound != "" || r.Method != http.MethodGet {
+			return http.StatusForbidden, subject.Denial("cannot manage endpoint keys")
+		}
+		return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+
 	case path == "/endpoints":
 		// The endpoint list names every workflow of the tenant that serves an
 		// API endpoint: a tenant-level read like the overview. An embedded
