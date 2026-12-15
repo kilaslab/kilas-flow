@@ -275,6 +275,43 @@ rather than as the template that produced it; it is sent as JSON for
 the URL's query string is percent-encoded after resolution as well, so a space or
 an `&` inside `{{ $json.query }}` no longer truncates the request line.
 
+**Its authentication modes import as they ran.** `authentication` crosses as
+written:
+
+- **Generic Credential Type** keeps `genericAuthType`, and every type n8n
+  offers there that KilasFlow has — `httpBasicAuth`, `httpHeaderAuth`,
+  `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth` and the generic OAuth2
+  `oAuth2Api` — runs once you attach a credential of that type. A node from
+  before typeVersion 3, which named its credential in `authentication` itself
+  (`headerAuth`, `oAuth2`, …), is rewritten to the same generic type.
+  `httpDigestAuth` and `oAuth1Api` have no KilasFlow type, so a node using them
+  is blocked with that reason.
+- **Predefined Credential Type** keeps `nodeCredentialType` — `openAiApi`,
+  `googleSheetsOAuth2Api`, `slackApi`, a pack's type — and signs with a
+  credential of exactly that type, placed the way the type places it and held to
+  its allowed hosts. A type KilasFlow does not register, or one that cannot sign
+  a request (a database, mail or trigger-only type), blocks the node and says
+  so: switch it to a generic credential that carries the same secret.
+- **None** sends no credential, whatever is attached.
+
+The report names the KilasFlow type to create for each, for example
+`create a KilasFlow "OpenAI" credential (type openAiApi) and attach it`. An
+`oAuth2Api` credential uses n8n's fields; for authorization code and PKCE you
+press **Connect** on it once, after registering the redirect URL its form shows
+with your provider, and for client credentials the server fetches and renews
+the token itself (see [Generic OAuth2](/concepts/credentials/#generic-oauth2)).
+
+**Multipart bodies import too.** `contentType: multipart-form-data` becomes
+`bodyType: multipart`, and its `bodyParameters` become `formParts` in order: a
+`formData` row is a text field, a `formBinaryData` row a file read from the
+item's binary property `inputDataFieldName` (default `data`). The file is
+streamed from binary storage with its stored name and media type, so it is
+bounded by the binary store's size limit, not held in memory, and the request
+carries a `Content-Length`. A part that names a binary property the item does
+not carry fails the item before anything is sent. A Whisper transcription or a
+document upload therefore imports runnable; `contentType: binaryData` (the whole
+body is one file) is still blocked.
+
 **Redis** imports with n8n's own operations and parameter names, so the node's
 parameters cross as written, and it attaches a `redis` credential whose fields
 are n8n's too (host, port, database number, user, password, SSL). It runs every
@@ -715,7 +752,7 @@ back as `422` with the exact reason. Anything else comes back as `201` with a
       "type": "@devlikeapro/n8n-nodes-waha.WAHA",
       "typeVersion": 202502,
       "field": "credentials",
-      "reason": "this node used wahaApi \"WAHA account\" in n8n. Credential identifiers belong to the instance they came from, so the node was imported unbound: attach a local credential before activating."
+      "reason": "this node used wahaApi \"WAHA account\" in n8n. Credential identifiers belong to the instance they came from, so the node was imported unbound: create a KilasFlow \"WAHA\" credential (type wahaApi) and attach it before activating."
     },
     {
       "severity": "dropped",
@@ -774,7 +811,13 @@ workflow was authored against, so you know what to create:
 
 > this node used `wahaApi` "WAHA account", `postgres` "Production DB" in n8n.
 > Credential identifiers belong to the instance they came from, so the node was
-> imported unbound: attach a local credential before activating.
+> imported unbound: create a KilasFlow "PostgreSQL" credential (type postgres)
+> and attach it; create a KilasFlow "WAHA" credential (type wahaApi) and attach
+> it before activating.
+
+A type n8n has and KilasFlow does not is named as such ("KilasFlow has no
+`anthropicApi` credential type"), so you know to pick another way in rather
+than look for it in the type list.
 
 Create the equivalent credential in KilasFlow and attach it to the node. In
 practice this is the single largest category of blocking diagnostics on a real

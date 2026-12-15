@@ -121,10 +121,15 @@ the type:
 | `discordWebhookApi` | `discord.com` and `discordapp.com` |
 | `whatsAppApi` | `graph.facebook.com` only |
 | `serpApi` | `serpapi.com` only |
-| `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, and any pack type with no default | any host |
+| `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api`, and any pack type with no default | any host |
 
 A type whose service lives at one address declares it, and an empty list on that
-type means that address rather than everywhere. Without it, anyone who could
+type means that address rather than everywhere. `oAuth2Api` declares none: its
+provider is whatever its own authorization and token URLs name, and the API its
+token is for can be anywhere else, so no host can be assumed. Like
+`httpHeaderAuth`, it is unscoped until you list its API's hosts — which an
+[embed session or a scoped API key](#google-connect) requires before it will
+run a workflow that attaches it. Without it, anyone who could
 edit a workflow could point an OpenAI key at a server they run and read it off
 the wire. A type whose address is part of the credential is held to the host its
 owner set, and a workflow editor cannot edit a credential. A list you type
@@ -219,7 +224,12 @@ reach it if the deployment's outbound policy refuses the resolved address. See
 ### A node carries only the credential types it declares
 
 A node definition declares the credential types it uses — the HTTP Request node
-the five generic HTTP types, a chat model node its provider's type. The compiler
+the six generic HTTP types (the five above and `oAuth2Api`), a chat model node
+its provider's type. The HTTP Request node also takes exactly one more type when
+its **Authentication** is *Predefined Credential Type*: the one its
+**Credential Type** parameter names, and only a type that can sign a request (a
+database, mail or trigger-only type cannot). A type named by an expression is
+not known until the run, so it is not admitted. The compiler
 refuses a node that attaches any other type, naming the node, the type and what
 the node accepts. The runtime resolves whatever a node attaches and checks it
 only against the key it was attached under, so without this an HTTP Request node
@@ -408,7 +418,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-27 credential types ship.
+28 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -445,6 +455,7 @@ those are not in this table.
 | `gmailOAuth2` | Gmail, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsOAuth2Api` | the Google Sheets node, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsTriggerOAuth2Api` | the Google Sheets Trigger, signed in with OAuth2 under its own credential type, as n8n keeps it; same client ID and secret rules |
+| `oAuth2Api` | n8n's generic OAuth2 API, for the HTTP Request node: your own provider's authorization and token URLs, client ID and secret, scope, and grant — authorization code and PKCE through Connect, or client credentials fetched by the server (see [Generic OAuth2](#generic-oauth2)) |
 
 Three details in that table are load-bearing rather than arbitrary. `wahaApi`'s
 `baseUrl` is deliberately **not** marked secret, because a declarative pack reads
@@ -735,6 +746,46 @@ verify the requests arriving at it, which it never sends, nor one on a disabled
 node, which never runs. See
 [what a session may actually do](/concepts/tenancy-and-embedding/#credentials-in-a-confined-callers-document).
 
+## Generic OAuth2
+
+`oAuth2Api` is n8n's generic OAuth2 credential, under n8n's ID and field keys:
+`grantType` (`authorizationCode`, `pkce` or `clientCredentials`), `authUrl`,
+`accessTokenUrl`, `clientId`, `clientSecret`, `scope`, `authQueryParameters`
+and `authentication` (`header` sends the client as HTTP Basic, n8n's default;
+`body` sends `client_id` and `client_secret` as form fields). The token it
+holds is sent as `Authorization: Bearer …`.
+
+- **Authorization code and PKCE** sign in through the same Connect popup as
+  the Google types, against the credential's own authorization URL: the state
+  is signed, bound to the browser and used once, and every authorize URL
+  carries an S256 PKCE challenge whatever the grant. `pkce` differs only in
+  that the client secret may be left empty. Register the **OAuth redirect URL**
+  the form shows with your provider. `authQueryParameters` is appended to the
+  authorize URL, and may not set `client_id`, `redirect_uri`, `response_type`,
+  `state`, `scope` or the PKCE parameters, which are what bind the sign-in. The
+  access token is refreshed with the refresh token before it expires, as a
+  Google token is.
+- **Client credentials** has nobody to sign in. The server fetches a token from
+  the token URL the first time the credential is used, keeps it sealed in the
+  credential, and fetches another when it is within two minutes of expiry. A
+  token answered with no `expires_in` is kept until the credential changes.
+
+Both URLs are the credential's own, so both go through the outbound policy:
+the authorization URL must be `http` or `https` and pass the instance's host
+allowlist before a browser is sent to it, and the token URL passes the same
+check and is called through the guarded client, so the private-address rule
+applies at dial time, the request stays on the token endpoint's host across a
+redirect, and it never steps down to plain `http`. A token request's error
+names only the HTTP status and the provider's OAuth error code, never the body
+of the answer, the client secret or a token.
+
+The tokens are secrets: the API never returns them, and the form never shows
+them. Changing the grant, either URL, the client ID or the scope clears the
+stored tokens, so a refresh token is never sent to a token endpoint that did
+not issue it; rotating the client secret keeps them. A credential that has not
+been connected yet is refused before a request is signed, with a message that
+says to press **Connect**, rather than sending an empty bearer token.
+
 ## Source
 
 `internal/credentials/credentials.go` (`Split`, `Cipher`, `AllowsHost`,
@@ -743,6 +794,8 @@ node, which never runs. See
 (`undeclaredCredentials`), `internal/credentials/registry.go` (`Placement`,
 `Authentication`, `ApplyAuthentication`, `RunTest`),
 `internal/credentials/builtin.go` (the built-in types, including Google Drive, Gmail and Google Sheets OAuth2),
+`internal/credentials/oauth2.go` (the generic `oAuth2Api` type, its authorize URL and token requests),
+`internal/repository/refresh.go` (renewing an OAuth token on `Resolve`),
 `internal/nodepack/credentialtypes.go` (a pack's `credentialTypes`: the
 declaration, its checks and its registration) and `internal/nodepack/loaddir.go`
 (the two-pass load that registers them before any pack installs),

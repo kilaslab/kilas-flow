@@ -291,7 +291,7 @@ func (handler *Credentials) ListTypes(_ context.Context, input *credentialTypeLi
 			DefaultDomains: definition.DefaultDomains, DefaultDomainsFrom: definition.DefaultDomainsFrom,
 			Testable: testable(definition.ID),
 		}
-		if credentials.IsGoogleOAuth(definition.ID) {
+		if credentials.IsOAuth(definition.ID) {
 			// Built by the function StartOAuth sends to Google with, from the
 			// same two headers, so what the form shows is what is sent.
 			resource.OAuthRedirectURL = handler.oauthRedirectURL(input.Proto, input.Host, input.TLS)

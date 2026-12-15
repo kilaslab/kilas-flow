@@ -30,8 +30,11 @@
 		connectionState,
 		fieldPath,
 		fieldProblems,
+		isGoogleOAuthType,
 		redirectReach,
+		serverWrittenField,
 		shownFields,
+		usesConnect,
 		type FieldProblem
 	} from '#lib/dashboard/credential-form.js';
 	import { defaultScope } from '#lib/dashboard/credential-scope.js';
@@ -115,8 +118,11 @@
 
 	onDestroy(stopConnectListener);
 
-	const GOOGLE_TYPES = new Set(['googleDriveOAuth2Api', 'gmailOAuth2', 'googleSheetsOAuth2Api', 'googleSheetsTriggerOAuth2Api']);
-	const GOOGLE_HIDDEN_FIELDS = new Set(['access_token', 'refresh_token', 'expiry', 'account']);
+	// Connect is the Google types' popup and, since FEAT-c81kp3, the generic
+	// OAuth2 credential's too, against the provider its own fields name. The
+	// copy around it says Google only for a Google type.
+	const connects = $derived(usesConnect(typeID, fields));
+	const google = $derived(isGoogleOAuthType(typeID));
 
 	const definition = $derived((types.data ?? []).find((candidate) => candidate.id === typeID) ?? null);
 	// The fields the form shows: what Connect writes is never typed, and a
@@ -124,7 +130,7 @@
 	// passphrase) is left out until that choice is made.
 	const visibleFields = $derived(
 		shownFields(
-			(definition?.fields ?? []).filter((field) => !(GOOGLE_TYPES.has(typeID) && GOOGLE_HIDDEN_FIELDS.has(field.key))),
+			(definition?.fields ?? []).filter((field) => !serverWrittenField(typeID, field.key)),
 			fields
 		)
 	);
@@ -329,7 +335,7 @@
 		if (stored) editorOpen = false;
 	}
 
-	async function connectGoogle() {
+	async function connect() {
 		stopConnectListener();
 		connecting = true;
 		connectResult = null;
@@ -340,7 +346,7 @@
 			if (response.status !== 200) throw new Error(m.credentials_error_connect());
 			const popup = window.open(response.data.authorizeUrl, 'kilasflow-oauth', 'popup=yes,width=480,height=720');
 			if (!popup) {
-				connectResult = { ok: false, detail: m.credentials_error_popup() };
+				connectResult = { ok: false, detail: google ? m.credentials_error_popup() : m.credentials_oauth2_error_popup() };
 				return;
 			}
 			const onMessage = (event: MessageEvent) => {
@@ -564,7 +570,7 @@
 					<FieldError id="credential-type-error" text={errors.of('type')} />
 					{#if definition?.description}<p id="credential-type-description" class="text-xs leading-5 text-muted-foreground">{definition.description}</p>{/if}
 				</div>
-				{#if redirectUrl}
+				{#if redirectUrl && connects}
 					<div
 						class="grid gap-2"
 						role="group"
@@ -588,10 +594,14 @@
 							</Button>
 							<span role="status" class="sr-only">{copied ? m.credentials_copied() : ''}</span>
 						</div>
-						<p id="credential-oauth-redirect-help" class="text-xs leading-5 text-muted-foreground">{m.credentials_oauth_redirect_help()}</p>
+						<p id="credential-oauth-redirect-help" class="text-xs leading-5 text-muted-foreground">{google ? m.credentials_oauth_redirect_help() : m.credentials_oauth2_redirect_help()}</p>
 						{#if reach !== 'public'}
 							<p id="credential-oauth-redirect-reach" class="rounded-lg border border-(--kf-warning)/30 bg-(--kf-warning-subtle) px-3 py-1 text-xs leading-5 text-(--kf-warning)">
-								{reach === 'loopback' ? m.credentials_oauth_redirect_loopback() : m.credentials_oauth_redirect_private()}
+								{reach === 'loopback'
+									? m.credentials_oauth_redirect_loopback()
+									: google
+										? m.credentials_oauth_redirect_private()
+										: m.credentials_oauth2_redirect_private()}
 							</p>
 						{/if}
 						{#if copyFailed}<p role="alert" class="text-xs leading-5 text-destructive">{m.credentials_copy_failed()}</p>{/if}
@@ -606,13 +616,13 @@
 						onChange={(value) => setField(field, value)}
 					/>
 				{/each}
-				{#if GOOGLE_TYPES.has(typeID)}
+				{#if connects}
 					<!-- min-w-0 twice: a grid item is as wide as its longest unbroken
 					     line unless told otherwise, and an address is one. -->
 					<div class="grid min-w-0 gap-2 rounded-lg border border-border p-3" role="group" aria-labelledby="credential-account-label">
 						<div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
 							<p class="flex min-w-0 max-w-full items-center gap-2">
-								<span id="credential-account-label" class="shrink-0 text-sm font-medium">{m.credentials_account()}</span>
+								<span id="credential-account-label" class="shrink-0 text-sm font-medium">{google ? m.credentials_account() : m.credentials_oauth2_account()}</span>
 								<StatusBadge
 									class="shrink-0"
 									status={connection === 'connected' ? 'active' : 'not-connected'}
@@ -622,13 +632,23 @@
 									<span data-testid="credential-account" class="min-w-0 truncate text-xs text-muted-foreground" title={account}>{m.credentials_connected_as({ account })}</span>
 								{/if}
 							</p>
-							<Button type="button" variant="outline" onclick={() => void connectGoogle()} disabled={saving || connecting}>
-								{connecting ? m.credentials_connecting() : connection === 'connected' ? m.credentials_reconnect() : m.credentials_connect()}
+							<Button type="button" variant="outline" onclick={() => void connect()} disabled={saving || connecting}>
+								{#if google}
+									{connecting ? m.credentials_connecting() : connection === 'connected' ? m.credentials_reconnect() : m.credentials_connect()}
+								{:else}
+									{connecting ? m.credentials_oauth2_connecting() : connection === 'connected' ? m.credentials_oauth2_reconnect() : m.credentials_oauth2_connect()}
+								{/if}
 							</Button>
 						</div>
-						<p class="text-xs leading-5 text-muted-foreground">{m.credentials_connect_hint()}</p>
+						<p class="text-xs leading-5 text-muted-foreground">{google ? m.credentials_connect_hint() : m.credentials_oauth2_connect_hint()}</p>
 						{#if connectResult}
-							<p role="status" class={`text-sm ${connectResult.ok ? 'text-success' : 'text-destructive'}`}>{connectResult.ok ? m.credentials_connect_ok() : m.credentials_connect_failed({ detail: connectResult.detail })}</p>
+							<p role="status" class={`text-sm ${connectResult.ok ? 'text-success' : 'text-destructive'}`}>{connectResult.ok
+								? google
+									? m.credentials_connect_ok()
+									: m.credentials_oauth2_connect_ok()
+								: google
+									? m.credentials_connect_failed({ detail: connectResult.detail })
+									: m.credentials_oauth2_connect_failed({ detail: connectResult.detail })}</p>
 						{/if}
 					</div>
 				{/if}

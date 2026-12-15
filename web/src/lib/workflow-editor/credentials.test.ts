@@ -38,6 +38,44 @@ describe('credentialTypesFor', () => {
 	it('lists everything when no parameters are given', () => {
 		expect(credentialTypesFor(definition())).toEqual(['httpBasicAuth', 'httpHeaderAuth', 'openAiApi']);
 	});
+
+	// FEAT-c81kp3: the HTTP Request's Authentication modes.
+	function httpRequest(): Definition {
+		return {
+			...definition(),
+			type: 'kilasflow.httpRequest',
+			parameters: [
+				{ key: 'authentication', label: 'Authentication', kind: 'options', default: 'genericCredentialType' },
+				{ key: 'nodeCredentialType', label: 'Credential type', kind: 'options' }
+			] as Definition['parameters'],
+			credentials: [
+				{ type: 'httpBearerAuth', visibleWhen: [{ key: 'authentication', equals: 'genericCredentialType' }] },
+				{ type: 'oAuth2Api', visibleWhen: [{ key: 'authentication', equals: 'genericCredentialType' }] }
+			],
+			credentialTypeParameter: {
+				parameter: 'nodeCredentialType',
+				visibleWhen: [{ key: 'authentication', equals: 'predefinedCredentialType' }]
+			}
+		};
+	}
+
+	it('reads an unset parameter as its default, so a node saved before it existed keeps its picker', () => {
+		expect(credentialTypesFor(httpRequest(), {})).toEqual(['httpBearerAuth', 'oAuth2Api']);
+	});
+
+	it('offers exactly the type a predefined mode names', () => {
+		expect(
+			credentialTypesFor(httpRequest(), { authentication: 'predefinedCredentialType', nodeCredentialType: 'googleSheetsOAuth2Api' })
+		).toEqual(['googleSheetsOAuth2Api']);
+		expect(credentialTypesFor(httpRequest(), { authentication: 'predefinedCredentialType' })).toEqual([]);
+		expect(
+			credentialTypesFor(httpRequest(), { authentication: 'predefinedCredentialType', nodeCredentialType: '={{ $json.type }}' })
+		).toEqual([]);
+	});
+
+	it('offers nothing while authentication is none', () => {
+		expect(credentialTypesFor(httpRequest(), { authentication: 'none', nodeCredentialType: 'openAiApi' })).toEqual([]);
+	});
 });
 
 describe('probeCredentials', () => {

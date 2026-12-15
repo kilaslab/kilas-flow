@@ -1,6 +1,7 @@
 import { getCredential } from '#lib/api/generated/credentials/credentials.js';
 import type { Definition } from '#lib/api/generated/models/index.js';
 import { ApiError } from '#lib/api/http.js';
+import { withDefaults } from './visibility';
 
 /**
  * Which credential types a node can authenticate with, read from the node's own
@@ -23,7 +24,31 @@ export function credentialTypesFor(
 ): string[] {
 	const requirements = definition?.credentials ?? [];
 	if (!parameters) return requirements.map((requirement) => requirement.type);
-	return requirements.filter((requirement) => credentialRequirementVisible(requirement, parameters)).map((requirement) => requirement.type);
+	// Read against the defaults the server applies too: an HTTP Request saved
+	// before it had an Authentication parameter still signs with its generic
+	// credential, so its picker must still show.
+	const filled = withDefaults(definition?.parameters ?? [], parameters);
+	const types = requirements.filter((requirement) => credentialRequirementVisible(requirement, filled)).map((requirement) => requirement.type);
+	const named = namedCredentialType(definition, filled);
+	if (named && !types.includes(named)) types.push(named);
+	return types;
+}
+
+/**
+ * The credential type a node names in one of its own parameters, when its
+ * definition says it does: the HTTP Request's "Credential type" under
+ * Predefined Credential Type. The type is the user's pick, so it cannot be
+ * declared up front; the server admits exactly that one type. A value written
+ * as an expression is only known at run time, so it offers no picker.
+ */
+function namedCredentialType(definition: Definition | undefined, parameters: Record<string, unknown>): string | undefined {
+	const declared = definition?.credentialTypeParameter;
+	if (!declared?.parameter) return undefined;
+	if (!credentialRequirementVisible(declared, parameters)) return undefined;
+	const value = parameters[declared.parameter];
+	if (typeof value !== 'string') return undefined;
+	const trimmed = value.trim();
+	return trimmed && !trimmed.startsWith('=') ? trimmed : undefined;
 }
 
 /**

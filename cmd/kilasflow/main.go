@@ -529,6 +529,9 @@ func run(args []string) error {
 	credentialsRepo := repository.NewRefreshingCredentialStore(
 		credentialStore, oauthHTTP, "",
 		cfg.Google.ClientID, strings.TrimSpace(os.Getenv(cfg.Google.ClientSecretEnv)),
+		// A generic OAuth2 credential names its own token endpoint, so it
+		// passes the same pre-flight check a node's request does.
+		repository.WithTokenURLPolicy(outboundPolicy(cfg.Outbound)),
 	)
 
 	// Embedding is opt-in: with no signing key the endpoints report that
@@ -654,6 +657,20 @@ func run(args []string) error {
 	// registry and the node registry the catalogues live in.
 	if err := optionLoader.RegisterInternal(nodes.HostEventEventsLoader, loadoptions.HostEvents(nodeRegistry)); err != nil {
 		return fmt.Errorf("register the host events option loader: %w", err)
+	}
+	// The HTTP Request node's "Credential Type" picker under
+	// `authentication: predefinedCredentialType`: every stored type the node
+	// can sign a request with, read at request time so a pack's types count.
+	// It lists types, never credentials, so it needs no tenant data.
+	if err := optionLoader.RegisterInternal(nodes.HTTPCredentialTypesLoader, func(context.Context, loadoptions.Scope) (loadoptions.Result, error) {
+		offered := nodes.HTTPCredentialTypeOptions()
+		options := make([]loadoptions.Option, 0, len(offered))
+		for _, option := range offered {
+			options = append(options, loadoptions.Option{Label: option.Label, Value: fmt.Sprint(option.Value)})
+		}
+		return loadoptions.Result{Options: options}, nil
+	}); err != nil {
+		return fmt.Errorf("register the HTTP credential types option loader: %w", err)
 	}
 	// The Workflow Tool's inputs mapper. It reads the target's active revision,
 	// the one a tool call runs, so the form never lists a field the model would

@@ -180,3 +180,32 @@ export function connectedAccount(credential: Pick<CredentialResource, 'connected
 	if (!credential?.connected) return null;
 	return credential.connectedAs?.trim() || null;
 }
+
+/** The Google credential types, which sign in through Connect with Google's own endpoints. */
+const GOOGLE_OAUTH_TYPES = new Set(['googleDriveOAuth2Api', 'gmailOAuth2', 'googleSheetsOAuth2Api', 'googleSheetsTriggerOAuth2Api']);
+
+/** n8n's generic OAuth2 credential, whose endpoints are its own fields. */
+export const OAUTH2_TYPE = 'oAuth2Api';
+
+/** The fields the server writes itself, from Connect or a token request, and the form never shows. */
+const SERVER_WRITTEN_FIELDS = new Set(['access_token', 'refresh_token', 'expiry', 'account']);
+
+export function isGoogleOAuthType(typeID: string): boolean {
+	return GOOGLE_OAUTH_TYPES.has(typeID);
+}
+
+/**
+ * Whether a credential of this type, holding these values, signs in through
+ * the Connect popup: every Google type, and a generic OAuth2 credential whose
+ * grant is authorization code or PKCE. A client-credentials one has nobody to
+ * sign in: the server fetches its token. Mirrors credentials.UsesConnect.
+ */
+export function usesConnect(typeID: string, values: Record<string, string>): boolean {
+	if (isGoogleOAuthType(typeID)) return true;
+	return typeID === OAUTH2_TYPE && (values.grantType?.trim() || 'authorizationCode') !== 'clientCredentials';
+}
+
+/** Whether a field of this type holds what the server writes, a token or the signed-in account, so it is never typed. */
+export function serverWrittenField(typeID: string, key: string): boolean {
+	return (isGoogleOAuthType(typeID) || typeID === OAUTH2_TYPE) && SERVER_WRITTEN_FIELDS.has(key);
+}

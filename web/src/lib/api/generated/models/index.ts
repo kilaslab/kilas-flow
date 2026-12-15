@@ -54,6 +54,7 @@ export * from './credentialBodyFields';
 export * from './credentialRequirement';
 export * from './credentialResource';
 export * from './credentialResourceFields';
+export * from './credentialTypeParameter';
 export * from './credentialTypeResource';
 export * from './credentialUsageResource';
 export * from './cSVImportIssue';

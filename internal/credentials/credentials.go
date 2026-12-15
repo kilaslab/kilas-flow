@@ -403,6 +403,14 @@ func Apply(request *http.Request, typeID string, fields map[string]string) error
 	if !found {
 		return fmt.Errorf("credential type %q is not supported", typeID)
 	}
+	if IsOAuth(typeID) && strings.TrimSpace(fields["access_token"]) == "" {
+		// Said here rather than sent as "Authorization: Bearer " with nothing
+		// after it, which every API answers with a 401 that names nothing.
+		if UsesConnect(typeID, fields) {
+			return fmt.Errorf("this %s credential holds no access token: press Connect on it", credentialType.DisplayName)
+		}
+		return fmt.Errorf("this %s credential holds no access token", credentialType.DisplayName)
+	}
 	return ApplyAuthentication(request, credentialType, fields)
 }
 

@@ -117,14 +117,15 @@ type oauthStartOutput struct {
 }
 
 type oauthStartResource struct {
-	AuthorizeURL string `json:"authorizeUrl" doc:"Google authorization URL. Open it with window.open, never in an iframe."`
+	AuthorizeURL string `json:"authorizeUrl" doc:"The provider's authorization URL: Google's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe."`
 }
 
 func (handler *Credentials) registerOAuth(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "start-credential-oauth", Method: http.MethodPost, Path: "/credentials/{id}/oauth/start",
-		Summary: "Start Google OAuth",
-		Description: "Returns the Google authorization URL for this credential. Open it in a popup (window.open), not an iframe: Google blocks OAuth inside frames. " +
+		Summary: "Start OAuth Connect",
+		Description: "Returns the authorization URL for this credential: Google's for a Google type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. " +
+			"Open it in a popup (window.open), not an iframe: providers block OAuth inside frames. " +
 			"The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. " +
 			"The authorization request uses PKCE (S256).",
 		Tags: []string{"Credentials"},
@@ -152,28 +153,40 @@ func (handler *Credentials) StartOAuth(ctx context.Context, input *oauthStartInp
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	if !credentials.IsGoogleOAuth(record.Type) {
-		return nil, huma.Error422UnprocessableEntity("this credential type does not use Google OAuth")
-	}
-
-	clientID, _, err := handler.googleClient(record.Type, fields)
-	if err != nil {
-		return nil, huma.Error422UnprocessableEntity(err.Error())
-	}
-	scope := strings.TrimSpace(fields["scope"])
-	if scope == "" {
-		// The type's own default, not a guess between Gmail and Drive: a
-		// Sheets credential saved without a scope must not ask for Drive.
-		scope = credentials.GoogleDefaultScope(record.Type)
+	if !credentials.UsesConnect(record.Type, fields) {
+		if credentials.IsOAuth2(record.Type) {
+			return nil, huma.Error422UnprocessableEntity("this OAuth2 credential uses the client credentials grant, which needs no Connect: the server fetches its token when a node uses it")
+		}
+		return nil, huma.Error422UnprocessableEntity("this credential type does not sign in through OAuth")
 	}
 	redirect := handler.oauthRedirectURL(input.Proto, input.Host, input.TLS)
+	// The generic client is checked before anything is minted, so a
+	// credential missing its client fails here rather than at the provider.
+	if credentials.IsOAuth2(record.Type) {
+		if _, err := credentials.OAuth2ClientFrom(fields); err != nil {
+			return nil, huma.Error422UnprocessableEntity(err.Error())
+		}
+	}
+	clientID, scope := "", ""
+	if credentials.IsGoogleOAuth(record.Type) {
+		clientID, _, err = handler.googleClient(record.Type, fields)
+		if err != nil {
+			return nil, huma.Error422UnprocessableEntity(err.Error())
+		}
+		scope = strings.TrimSpace(fields["scope"])
+		if scope == "" {
+			// The type's own default, not a guess between Gmail and Drive: a
+			// Sheets credential saved without a scope must not ask for Drive.
+			scope = credentials.GoogleDefaultScope(record.Type)
+		}
+	}
 	origin := strings.TrimSpace(input.Origin)
 	if origin == "" {
 		origin = originOf(input.Referer)
 	}
 	nonce, err := credentials.NewOAuthNonce()
 	if err != nil {
-		return nil, serverProblem(ctx, "could not start Google sign-in", err)
+		return nil, serverProblem(ctx, "could not start the sign-in", err)
 	}
 	nonceHash := credentials.OAuthNonceHash(nonce)
 	state, err := credentials.SignOAuthState(handler.oauthSigningKey, credentials.OAuthState{
@@ -183,15 +196,25 @@ func (handler *Credentials) StartOAuth(ctx context.Context, input *oauthStartInp
 		return nil, huma.Error503ServiceUnavailable(err.Error())
 	}
 	challenge := credentials.PKCEChallenge(credentials.PKCEVerifier(handler.oauthSigningKey, nonce))
+	authorizeURL := ""
+	if credentials.IsOAuth2(record.Type) {
+		// The credential's own authorization URL, checked by the egress
+		// policy before a browser is sent to it: only http and https, and
+		// only a host the instance allowlist admits.
+		authorizeURL, err = credentials.OAuth2AuthorizeURL(fields, redirect, state, challenge, handler.policy.CheckURL)
+		if err != nil {
+			return nil, huma.Error422UnprocessableEntity(err.Error())
+		}
+	} else {
+		authorizeURL = credentials.GoogleAuthorizeURL(clientID, redirect, scope, state, challenge)
+	}
 	// The callback has no principal, so who pressed Connect is recorded now,
 	// under the nonce hash the state already carries, and the callback copies
 	// it from here rather than from anything in the URL.
 	handler.audit(ctx, tenant, record, repository.CredentialEventConnectStarted, nonceHash, requestActor(ctx))
 	return &oauthStartOutput{
 		SetCookie: oauthNonceCookie(redirect, nonceHash, nonce, int(credentials.OAuthStateTTL.Seconds())),
-		Body: oauthStartResource{
-			AuthorizeURL: credentials.GoogleAuthorizeURL(clientID, redirect, scope, state, challenge),
-		},
+		Body:      oauthStartResource{AuthorizeURL: authorizeURL},
 	}, nil
 }
 
@@ -258,8 +281,9 @@ func originOf(raw string) string {
 	return parsed.Scheme + "://" + parsed.Host
 }
 
-// OAuthCallback finishes the Google popup. It is a plain HTTP handler because
-// the browser lands here without an API credential.
+// OAuthCallback finishes the Connect popup, Google's or a generic OAuth2
+// credential's. It is a plain HTTP handler because the browser lands here
+// without an API credential.
 func (handler *Credentials) OAuthCallback() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -305,7 +329,7 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 		first, err := handler.oauthLedger().ConsumeOnce(r.Context(), state.TenantID,
 			idempotency.OneTimeKey(oauthStateOperation, state.NonceHash), time.Unix(state.Expiry, 0))
 		if err != nil {
-			slog.ErrorContext(r.Context(), "recording a used Google sign-in state", slog.Any("error", err))
+			slog.ErrorContext(r.Context(), "recording a used OAuth sign-in state", slog.Any("error", err))
 			writeOAuthResult(w, false, "could not record this sign-in: press Connect again", state.Origin)
 			return
 		}
@@ -316,13 +340,17 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 
 		code := strings.TrimSpace(query.Get("code"))
 		if code == "" {
-			writeOAuthResult(w, false, "google did not return an authorization code", state.Origin)
+			writeOAuthResult(w, false, "the provider did not return an authorization code", state.Origin)
 			return
 		}
 		tenant := repository.TenantScope{ID: state.TenantID}
 		record, fields, err := handler.store.Resolve(r.Context(), tenant, state.CredentialID)
 		if err != nil {
 			writeOAuthResult(w, false, "credential not found", state.Origin)
+			return
+		}
+		if credentials.IsOAuth2(record.Type) {
+			handler.finishOAuth2(w, r, tenant, record, fields, state, redirect, code, nonce)
 			return
 		}
 		clientID, clientSecret, err := handler.googleClient(record.Type, fields)
@@ -360,6 +388,42 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 			handler.connectStartedBy(r.Context(), tenant, state))
 		writeOAuthResult(w, true, "", state.Origin)
 	})
+}
+
+// finishOAuth2 is the callback's second half for a generic OAuth2 credential:
+// the code is exchanged at the credential's own token endpoint, under the
+// egress policy's check and through the policy-bound client, and only what the
+// endpoint answered is written over the stored payload.
+//
+// The credential is read again here rather than trusted from the start: a
+// grant changed to client credentials since Connect was pressed has nobody to
+// sign in, and its token endpoint may have moved. No account label is fetched,
+// because a generic provider has no identity call this server knows.
+func (handler *Credentials) finishOAuth2(w http.ResponseWriter, r *http.Request, tenant repository.TenantScope, record credentials.Record, fields map[string]string, state credentials.OAuthState, redirect, code, nonce string) {
+	if !credentials.UsesConnect(record.Type, fields) {
+		writeOAuthResult(w, false, "this OAuth2 credential no longer signs in with Connect", state.Origin)
+		return
+	}
+	client, err := credentials.OAuth2ClientFrom(fields)
+	if err != nil {
+		writeOAuthResult(w, false, err.Error(), state.Origin)
+		return
+	}
+	verifier := credentials.PKCEVerifier(handler.oauthSigningKey, nonce)
+	token, err := credentials.ExchangeOAuth2Code(r.Context(), handler.oauthHTTP, handler.policy.CheckURL, client, redirect, code, verifier)
+	if err != nil {
+		writeOAuthResult(w, false, err.Error(), state.Origin)
+		return
+	}
+	if _, err := handler.store.Update(r.Context(), tenant, state.CredentialID, credentials.Record{
+		Name: record.Name, Type: record.Type, Fields: token, AllowedDomains: record.AllowedDomains,
+	}); err != nil {
+		writeOAuthResult(w, false, "could not store the token", state.Origin)
+		return
+	}
+	handler.audit(r.Context(), tenant, record, repository.CredentialEventConnected, state.NonceHash,
+		handler.connectStartedBy(r.Context(), tenant, state))
+	writeOAuthResult(w, true, "", state.Origin)
 }
 
 // connectStartedBy is the actor who started the Connect a callback finishes:
@@ -405,9 +469,9 @@ func oauthResultText(ok bool, detail string) string {
 		return "Connected. You can close this window."
 	}
 	if strings.TrimSpace(detail) == "" {
-		return "Google authorization failed. You can close this window."
+		return "Authorization failed. You can close this window."
 	}
-	return "Google authorization failed: " + detail
+	return "Authorization failed: " + detail
 }
 
 func jsonString(value string) string {

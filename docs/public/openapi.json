@@ -1500,6 +1500,27 @@
         ],
         "type": "object"
       },
+      "CredentialTypeParameter": {
+        "additionalProperties": false,
+        "properties": {
+          "parameter": {
+            "type": "string"
+          },
+          "visibleWhen": {
+            "items": {
+              "$ref": "#/components/schemas/VisibilityCondition"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "parameter"
+        ],
+        "type": "object"
+      },
       "CredentialTypeResource": {
         "additionalProperties": false,
         "properties": {
@@ -1716,6 +1737,9 @@
           },
           "codex": {
             "$ref": "#/components/schemas/NodeCodex"
+          },
+          "credentialTypeParameter": {
+            "$ref": "#/components/schemas/CredentialTypeParameter"
           },
           "credentials": {
             "items": {
@@ -4167,7 +4191,7 @@
             "type": "string"
           },
           "authorizeUrl": {
-            "description": "Google authorization URL. Open it with window.open, never in an iframe.",
+            "description": "The provider's authorization URL: Google's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe.",
             "type": "string"
           }
         },
@@ -7665,7 +7689,7 @@
     },
     "/api/v1/credentials/{id}/oauth/start": {
       "post": {
-        "description": "Returns the Google authorization URL for this credential. Open it in a popup (window.open), not an iframe: Google blocks OAuth inside frames. The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. The authorization request uses PKCE (S256).",
+        "description": "Returns the authorization URL for this credential: Google's for a Google type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. Open it in a popup (window.open), not an iframe: providers block OAuth inside frames. The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. The authorization request uses PKCE (S256).",
         "operationId": "start-credential-oauth",
         "parameters": [
           {
@@ -7723,7 +7747,7 @@
             "description": "Error"
           }
         },
-        "summary": "Start Google OAuth",
+        "summary": "Start OAuth Connect",
         "tags": [
           "Credentials"
         ]

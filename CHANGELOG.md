@@ -23,6 +23,28 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- HTTP Request authentication and multipart bodies (FEAT-c81kp3). A generic
+  `oAuth2Api` credential under n8n's ID and fields: authorization code and PKCE
+  sign in through the same Connect popup as the Google types (signed,
+  browser-bound, single-use state; S256 PKCE always) against the credential's
+  own authorization and token URLs, and refresh like a Google token; client
+  credentials are fetched, cached sealed and renewed on expiry by the server.
+  Both URLs pass the outbound policy, token requests use the guarded client,
+  and errors carry only the status and OAuth error code, never a token, the
+  client secret or the answer's body. It has no default domain scope, like
+  `httpHeaderAuth`. The HTTP Request node (and its AI tool) gains n8n's
+  `authentication` parameter: `genericCredentialType` with `genericAuthType`
+  (the default, so existing nodes sign as before), `predefinedCredentialType`
+  with `nodeCredentialType`, which signs with any stored type that can sign a
+  request — OpenAI, the Google OAuth2 types, a pack's type — and admits only
+  that type at compile time, and `none`. A new `multipart` body type sends
+  `formParts` text fields and files streamed from binary storage with a
+  `Content-Length`, replayable across a 307/308. The n8n importer carries all
+  of these as runnable (including pre-v3 `authentication` values and
+  `multipart-form-data` bodies), exports them back, blocks digest, OAuth1 and
+  predefined types KilasFlow lacks by name, and its credential diagnostic now
+  names the KilasFlow credential type to create. The credentials page offers
+  Connect for `oAuth2Api`, and the editor offers the predefined type's picker.
 - SerpAPI Tool (`kilasflow.serpApiTool`) and a `serpApi` credential type: an
   AI Agent searches Google through serpapi.com and gets back the answer
   LangChain's SerpAPI tool would pick (answer box, then the specialised result

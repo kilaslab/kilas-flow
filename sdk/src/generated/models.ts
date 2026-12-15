@@ -809,6 +809,12 @@ export interface CredentialResource {
   usedBy?: CredentialUsageResource[] | null;
 }
 
+export interface CredentialTypeParameter {
+  parameter: string;
+  /** @nullable */
+  visibleWhen?: VisibilityCondition[] | null;
+}
+
 /**
  * Control the field is edited with. The value is a string whatever the kind: a number as its digits, a boolean as true or false, JSON as its text.
  */
@@ -1047,6 +1053,7 @@ export interface WebhookDeclaration {
 export interface Definition {
   category: string;
   codex?: NodeCodex;
+  credentialTypeParameter?: CredentialTypeParameter;
   /** @nullable */
   credentials?: CredentialRequirement[] | null;
   description?: string;
@@ -1919,7 +1926,7 @@ export interface NotificationDeliveryResource {
 export interface OauthStartResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** Google authorization URL. Open it with window.open, never in an iframe. */
+  /** The provider's authorization URL: Google's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe. */
   authorizeUrl: string;
 }
 
@@ -4390,8 +4397,8 @@ export const getStartCredentialOauthUrl = (id: string,) => {
 }
 
 /**
- * Returns the Google authorization URL for this credential. Open it in a popup (window.open), not an iframe: Google blocks OAuth inside frames. The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. The authorization request uses PKCE (S256).
- * @summary Start Google OAuth
+ * Returns the authorization URL for this credential: Google's for a Google type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. Open it in a popup (window.open), not an iframe: providers block OAuth inside frames. The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. The authorization request uses PKCE (S256).
+ * @summary Start OAuth Connect
  */
 export const startCredentialOauth = async (id: string, options?: RequestInit): Promise<startCredentialOauthResponse> => {
 

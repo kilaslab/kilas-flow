@@ -17,6 +17,7 @@ package n8n
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"maps"
 	"sort"
 	"strconv"
@@ -3393,10 +3394,19 @@ func credentialIssue(name, id string, node Node) (ImportIssue, bool) {
 		return ImportIssue{}, false
 	}
 	described := make([]string, 0, len(node.Credentials))
+	advice := make([]string, 0, len(node.Credentials))
 	for credentialType, value := range node.Credentials {
 		display := ""
 		if reference, ok := value.(map[string]any); ok {
 			display, _ = reference["name"].(string)
+		}
+		// n8n's credential type names are KilasFlow's, so the type to create
+		// is named outright — the dashboard lists types by display name, and
+		// "attach a credential" alone left the user guessing which.
+		if _, registered := credentials.Default().Get(credentialType); registered {
+			advice = append(advice, "create "+credentialToCreate(credentialType)+" and attach it")
+		} else {
+			advice = append(advice, fmt.Sprintf("KilasFlow has no %s credential type, so attach a local credential the node accepts", credentialType))
 		}
 		if display == "" {
 			described = append(described, credentialType)
@@ -3405,13 +3415,14 @@ func credentialIssue(name, id string, node Node) (ImportIssue, bool) {
 		described = append(described, fmt.Sprintf("%s %q", credentialType, display))
 	}
 	sort.Strings(described)
+	sort.Strings(advice)
 	return ImportIssue{
 		Severity: SeverityBlocking,
 		NodeName: name, NodeID: id, Field: "credentials",
 		Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion),
 		Reason: fmt.Sprintf(
-			"this node used %s in n8n. Credential identifiers belong to the instance they came from, so the node was imported unbound: attach a local credential before activating.",
-			strings.Join(described, ", ")),
+			"this node used %s in n8n. Credential identifiers belong to the instance they came from, so the node was imported unbound: %s before activating.",
+			strings.Join(described, ", "), strings.Join(advice, "; ")),
 	}, true
 }
 
