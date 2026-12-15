@@ -165,6 +165,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- The node picker opens as a full-height panel on the right edge of the
+  editor, with a visible title, instead of a centred box over a blurred
+  canvas, so the canvas stays in view while you choose the next step.
 - Fair claiming across tenants. A free worker takes the oldest queued run of
   the tenant with the fewest runs in progress, so one tenant's burst no longer
   holds every worker while others wait.
