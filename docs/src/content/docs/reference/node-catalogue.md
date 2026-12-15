@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **119 distinct node types** across **126 type-and-version pairs**: 115 types (120 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **120 distinct node types** across **127 type-and-version pairs**: 116 types (121 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -19,6 +19,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | --- | --- | --- | --- | --- | --- |
 | [`kilasflow.agent`](#kilasflowagent) | AI Agent | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.agent` |
 | [`kilasflow.aggregate`](#kilasflowaggregate) | Aggregate | 1 | Transform | builtin | — |
+| [`kilasflow.airtable`](#kilasflowairtable) | Airtable | 1 | Database | builtin | — |
 | [`kilasflow.apiEndpoint`](#kilasflowapiendpoint) | API Endpoint | 1 | Triggers | builtin | — |
 | [`kilasflow.calculator`](#kilasflowcalculator) | Calculator | 1 | Core | builtin | — |
 | [`kilasflow.calculatorTool`](#kilasflowcalculatortool) | Calculator Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolCalculator` |
@@ -184,6 +185,43 @@ Parameters:
 | `aggregate` | options | no | `aggregateIndividualFields` |  Options: `aggregateIndividualFields`, `aggregateAllItemData`. |
 | `fieldsToAggregate` | string | no | — | Comma-separated field names. Each becomes a list on the single output item. |
 | `destinationFieldName` | string | no | `data` |  |
+
+## kilasflow.airtable
+
+Creates, updates, upserts, deletes, gets and searches the records of an Airtable table, signing in with a personal access token. Writes go ten records to a request, as Airtable allows. Attachments are not downloaded, and bases and tables themselves are not changed.
+
+| | |
+| --- | --- |
+| Display name | Airtable |
+| Category | Database (input) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `airtableTokenApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `authentication` | options | no | `airtableTokenApi` |  Options: `airtableTokenApi`. |
+| `resource` | options | no | `record` |  Options: `record`. |
+| `operation` | options | no | `get` |  Options: `create`, `upsert`, `deleteRecord`, `get`, `search`, `update`. |
+| `base` | resourceLocator | yes | — | The base the table is in. Modes: `list`, `url`, `id`. |
+| `table` | resourceLocator | yes | — | The table, by ID or by name. Modes: `list`, `url`, `id`. |
+| `columns` | resourceMapper | no | — | What goes into each field. Automatic sends the incoming item's fields by name; manual sets each field. Update and Create or Update find the record by the matching columns: id addresses a record directly, and any other column is matched against the table's values. |
+| `id` | string | yes | — | The record's ID, which starts with rec. |
+| `filterByFormula` | string | no | — | An Airtable formula, such as NOT({Status} = 'Done'); a record is returned when it evaluates to something other than 0, false, empty or an error. Empty returns every record. |
+| `returnAll` | boolean | no | `true` | Read every matching record, a page of a hundred at a time. |
+| `limit` | number | no | `100` | The most records to return. |
+| `sort` | fixedCollection | no | — |  |
+| `outputLayout` | options | no | `nested` | Under fields gives each record as Airtable does, {id, createdTime, fields}. Beside id puts the fields next to id and createdTime, which is what n8n's Airtable versions 2 and 2.1 gave; a field named id or createdTime then replaces the record's own. Options: `nested`, `flattened`. |
+| `options` | collection | no | — |  |
+| `options.typecast` | boolean | no | `false` | Let Airtable convert text into the field's type, such as a linked record's name or a new select option. |
+| `options.ignoreFields` | string | no | — | Comma-separated fields of the incoming item not to send, when the columns are mapped automatically. |
+| `options.updateAllMatches` | boolean | no | `false` | Update every record the matching columns find, not only the first. |
+| `options.fields` | multiOptions | no | — | Only these fields in each record. Empty returns every field. |
+| `options.view` | resourceLocator | no | — | Return the records in this view, filtered and sorted as it is. |
 
 ## kilasflow.apiEndpoint
 
