@@ -379,6 +379,8 @@ test('Execute draws the run on the editor canvas, and a node opens with its data
 	await expect(outPane.getByTestId('run-pane-count')).toHaveText('3 items');
 	await expect(outPane.getByRole('columnheader', { name: 'n', exact: true })).toBeVisible();
 	await expect(lastRun.locator('[data-run-pane="in"] [data-run-body="schema"]')).toBeVisible();
+	// The trigger's item is `{}`: the pane says so rather than drawing an empty box.
+	await expect(lastRun.locator('[data-run-pane="in"]').getByTestId('run-only-empty')).toHaveText('1 item, each with no fields.');
 	await outPane.getByRole('radio', { name: 'JSON' }).click();
 	await expect(lastRun.locator('[data-run-payload="out"]')).toContainText('"n": 3');
 	await expect(lastRun.locator('[data-run-payload="out"]')).not.toContainText('pairedItem');

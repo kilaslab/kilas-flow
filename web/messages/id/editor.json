@@ -250,5 +250,6 @@
 	"editor_pinned_error_binary": "Item {index} membawa data biner, yang tidak bisa disematkan. Hapus field binary-nya.",
 	"editor_pinned_error_size": "Ukurannya {size}. Data sematan satu node maksimal {limit}.",
 	"editor_pinned_skipped": "{count} node terpilih belum punya keluaran eksekusi untuk disematkan. Jalankan alur kerja dulu, atau sematkan satu node saja untuk memasukkan datanya.",
-	"editor_run_unsaved_hint": "Menjalankan kanvas apa adanya, termasuk perubahan yang belum disimpan, tanpa menyimpannya."
+	"editor_run_unsaved_hint": "Menjalankan kanvas apa adanya, termasuk perubahan yang belum disimpan, tanpa menyimpannya.",
+	"editor_active_switch": "Alur kerja aktif"
 }
