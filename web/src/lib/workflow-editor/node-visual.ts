@@ -18,6 +18,7 @@ import CircleHelp from '@lucide/svelte/icons/circle-help';
 import ClipboardList from '@lucide/svelte/icons/clipboard-list';
 import Clock from '@lucide/svelte/icons/clock';
 import Cloud from '@lucide/svelte/icons/cloud';
+import CloudSun from '@lucide/svelte/icons/cloud-sun';
 import Code from '@lucide/svelte/icons/code';
 import CodeXml from '@lucide/svelte/icons/code-xml';
 import Coins from '@lucide/svelte/icons/coins';
@@ -59,6 +60,7 @@ import MessageCircleMore from '@lucide/svelte/icons/message-circle-more';
 import MessagesSquare from '@lucide/svelte/icons/messages-square';
 import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
 import Network from '@lucide/svelte/icons/network';
+import Newspaper from '@lucide/svelte/icons/newspaper';
 import NotebookTabs from '@lucide/svelte/icons/notebook-tabs';
 import OctagonAlert from '@lucide/svelte/icons/octagon-alert';
 import Pause from '@lucide/svelte/icons/pause';
@@ -224,6 +226,7 @@ const GLYPHS: Record<string, Component> = {
 	calculator: Calculator,
 	clock: Clock,
 	cloud: Cloud,
+	'cloud-sun': CloudSun,
 	code: Code,
 	coins: Coins,
 	'code-xml': CodeXml,
@@ -262,6 +265,7 @@ const GLYPHS: Record<string, Component> = {
 	'memory-stick': MemoryStick,
 	'mouse-pointer-click': MousePointerClick,
 	network: Network,
+	newspaper: Newspaper,
 	'notebook-tabs': NotebookTabs,
 	pause: Pause,
 	pencil: PencilLine,

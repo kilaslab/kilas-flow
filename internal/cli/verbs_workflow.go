@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -505,7 +504,7 @@ func runWorkflowCreate(ctx *Context, args []string) error {
 		return usageError("no document: pass --file <path>, or --file - to read it from stdin")
 	}
 
-	document, err := readWorkflowDocument(flags.file, ctx.Env.Stdin)
+	document, err := readWorkflowDocument(ctx.Env.localFS(), flags.file, ctx.Env.Stdin)
 	if err != nil {
 		return err
 	}
@@ -557,7 +556,7 @@ func workflowImportUsage(ctx *Context, args []string) error {
 		return usageError("no document: pass --file <path> (or - for stdin), or --dir <directory>")
 	}
 	if dir != "" {
-		entries, err := os.ReadDir(dir)
+		entries, err := ctx.Env.localFS().ReadDir(dir)
 		if err != nil {
 			return usageError("could not read the directory %s: %v", dir, err)
 		}
@@ -577,7 +576,7 @@ func runWorkflowImport(ctx *Context, args []string) error {
 
 	files := []string{file}
 	if dir != "" {
-		entries, err := os.ReadDir(dir)
+		entries, err := ctx.Env.localFS().ReadDir(dir)
 		if err != nil {
 			return usageError("could not read the directory %s: %v", dir, err)
 		}
@@ -649,7 +648,7 @@ type importBatch struct {
 
 // importDocument reads one n8n document and imports it.
 func importDocument(ctx *Context, path string) (importedDocument, error) {
-	document, err := readDocument(path, ctx.Env.Stdin)
+	document, err := readDocument(ctx.Env.localFS(), path, ctx.Env.Stdin)
 	if err != nil {
 		return importedDocument{}, err
 	}
@@ -752,7 +751,7 @@ func runWorkflowValidate(ctx *Context, args []string) error {
 		return usageError("no document: pass --file <path>, or --file - to read it from stdin")
 	}
 
-	document, err := readWorkflowDocument(flags.file, ctx.Env.Stdin)
+	document, err := readWorkflowDocument(ctx.Env.localFS(), flags.file, ctx.Env.Stdin)
 	if err != nil {
 		return err
 	}
@@ -952,7 +951,7 @@ func runWorkflowExport(ctx *Context, args []string) error {
 
 		return nil
 	}
-	if err := os.WriteFile(out, resource.Workflow, 0o600); err != nil {
+	if err := ctx.Env.localFS().WriteFile(out, resource.Workflow, 0o600); err != nil {
 		return outputWriteError("could not write %s: %v", out, err)
 	}
 	ctx.Data = exportWritten{Path: out, Bytes: len(resource.Workflow), Format: "n8n", Lossy: resource.Lossy}
@@ -1010,7 +1009,7 @@ type exportBatch struct {
 // and a migration that overwrote one workflow with another's document would
 // be a quiet disaster.
 func exportEveryWorkflow(ctx *Context, dir string) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := ctx.Env.localFS().MkdirAll(dir, 0o755); err != nil {
 		return outputWriteError("could not create %s: %v", dir, err)
 	}
 
@@ -1052,7 +1051,7 @@ func exportEveryWorkflow(ctx *Context, dir string) error {
 			})
 		}
 		path := filepath.Join(dir, id+".json")
-		if err := os.WriteFile(path, resource.Workflow, 0o600); err != nil {
+		if err := ctx.Env.localFS().WriteFile(path, resource.Workflow, 0o600); err != nil {
 			return outputWriteError("could not write %s: %v", path, err)
 		}
 		exported = append(exported, exportedFile{ID: id, File: path, Lossy: len(resource.Lossy)})
@@ -1290,7 +1289,7 @@ func decodePage(body []byte) ([]json.RawMessage, string, error) {
 }
 
 // readDocument reads a request body from a file, or from stdin for "-".
-func readDocument(path string, stdin io.Reader) ([]byte, error) {
+func readDocument(files localFiles, path string, stdin io.Reader) ([]byte, error) {
 	var (
 		raw []byte
 		err error
@@ -1299,7 +1298,7 @@ func readDocument(path string, stdin io.Reader) ([]byte, error) {
 	if strings.TrimSpace(path) == "-" {
 		raw, err = io.ReadAll(stdin)
 	} else {
-		raw, err = os.ReadFile(path)
+		raw, err = files.ReadFile(path)
 	}
 	if err != nil {
 		return nil, usageError("could not read the document from %s: %v", path, err)
@@ -1320,8 +1319,8 @@ func readDocument(path string, stdin io.Reader) ([]byte, error) {
 // its path names. get → edit → validate is the loop this CLI is built for, so
 // the id is dropped here rather than left for every caller to know to strip
 // (BUG-6gkd12). A document without one is sent byte for byte as it was read.
-func readWorkflowDocument(path string, stdin io.Reader) ([]byte, error) {
-	raw, err := readDocument(path, stdin)
+func readWorkflowDocument(files localFiles, path string, stdin io.Reader) ([]byte, error) {
+	raw, err := readDocument(files, path, stdin)
 	if err != nil {
 		return nil, err
 	}

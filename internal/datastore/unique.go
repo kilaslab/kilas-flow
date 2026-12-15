@@ -181,6 +181,9 @@ func (e *Engine) SetColumnUnique(ctx context.Context, tenantID, id, name string,
 	if unique && target.Type == ColumnBoolean {
 		return fmt.Errorf("datastore: a boolean column cannot be unique: it holds only two values. Use a string or number column as the key")
 	}
+	if unique && target.Type == ColumnFile {
+		return fmt.Errorf("datastore: a file column cannot be unique: two rows may hold the same file. Use a string or integer column as the key")
+	}
 	if unique && target.Type == ColumnJSON {
 		return fmt.Errorf("datastore: a json column cannot be unique: two spellings of one document are not told apart. Use a string or integer column as the key")
 	}

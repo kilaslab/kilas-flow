@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**33 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**35 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -17,6 +17,7 @@ sidebar:
 | [`azureOpenAiApi`](#azureopenaiapi) | Azure OpenAI | `apiKey`, `resourceName`, `apiVersion`, `endpoint` | yes |
 | [`discordBotApi`](#discordbotapi) | Discord Bot | `botToken` | yes |
 | [`discordWebhookApi`](#discordwebhookapi) | Discord Webhook | `webhookUri` | yes |
+| [`facebookGraphApi`](#facebookgraphapi) | Facebook Graph API | `accessToken` | yes |
 | [`gmailOAuth2`](#gmailoauth2) | Gmail OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleCalendarOAuth2Api`](#googlecalendaroauth2api) | Google Calendar OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleDocsOAuth2Api`](#googledocsoauth2api) | Google Docs OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
@@ -35,8 +36,8 @@ sidebar:
 | [`mysql`](#mysql) | MySQL | `host`, `port`, `database`, `user`, `password`, `tls` | yes |
 | [`openAiApi`](#openaiapi) | OpenAI | `apiKey`, `url` | yes |
 | [`openRouterApi`](#openrouterapi) | OpenRouter | `apiKey` | yes |
+| [`openWeatherMapApi`](#openweathermapapi) | OpenWeatherMap | `accessToken` | yes |
 | [`postgres`](#postgres) | PostgreSQL | `host`, `port`, `database`, `user`, `password`, `sslMode` | yes |
-| [`qdrantApi`](#qdrantapi) | Qdrant | `apiKey`, `qdrantUrl` | yes |
 | [`redis`](#redis) | Redis | `password`, `user`, `host`, `port`, `database`, `ssl`, `disableTlsVerification` | yes |
 | [`serpApi`](#serpapi) | SerpAPI | `apiKey` | yes |
 | [`slackApi`](#slackapi) | Slack | `accessToken`, `signatureSecret` | yes |
@@ -46,6 +47,7 @@ sidebar:
 | [`wahaApi`](#wahaapi) | WAHA | `baseUrl`, `apiKey` | no |
 | [`whatsAppApi`](#whatsappapi) | WhatsApp Business Cloud | `accessToken`, `businessAccountId` | yes |
 | [`whatsAppTriggerApi`](#whatsapptriggerapi) | WhatsApp Trigger | `clientId`, `clientSecret`, `verifyToken` | no |
+| [`wordpressApi`](#wordpressapi) | WordPress | `url`, `username`, `password` | yes |
 
 ## anthropicApi
 
@@ -96,6 +98,18 @@ A Discord channel webhook. The URL is the whole secret: anyone holding it can po
 | `webhookUri` | yes | yes | — | The URL Discord shows under Channel settings, Integrations, Webhooks, in the form https://discord.com/api/webhooks/ID/TOKEN. |
 
 An empty allowed-domains list means **`discord.com`, `discordapp.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## facebookGraphApi
+
+A Meta access token, sent to the Graph API as its access_token query parameter.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `accessToken` | yes | yes | — | A user, page or system-user access token from the Meta app, with the permissions the workflow's calls need. |
+
+An empty allowed-domains list means **`graph.facebook.com`, `graph-video.facebook.com`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
@@ -373,6 +387,18 @@ An empty allowed-domains list means **`openrouter.ai`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
+## openWeatherMapApi
+
+An OpenWeatherMap API key, for the OpenWeatherMap node's current weather and forecast calls.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `accessToken` | yes | yes | — | The key listed under API keys in your openweathermap.org account. A new key can take a while to start working. |
+
+An empty allowed-domains list means **`api.openweathermap.org`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
 ## postgres
 
 Connects to a PostgreSQL database you own.
@@ -387,19 +413,6 @@ Connects to a PostgreSQL database you own.
 | `sslMode` | no | no | `verify-full` | verify-full (the default) checks the server's certificate and host name; verify-ca checks the certificate only; require encrypts without checking either; disable sends everything in the clear. |
 
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
-
-The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
-
-## qdrantApi
-
-A Qdrant instance, for the Qdrant vector store: its URL and, when the instance has one, its API key. The id and fields are n8n's, so an imported node asks for the same credential.
-
-| Field | Required | Secret | Default | Description |
-| --- | --- | --- | --- | --- |
-| `apiKey` | no | yes | — | The instance's API key. Leave it empty for a Qdrant that runs without one. |
-| `qdrantUrl` | yes | no | — | Where the instance's REST API is, for example https://xyz.eu-central-1-0.aws.cloud.qdrant.io:6333 or http://localhost:6333. |
-
-An empty allowed-domains list means **the host of `qdrantUrl`** for this type — the address its owner set.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
@@ -527,4 +540,18 @@ What the WhatsApp Trigger checks Meta's requests with: the app secret that signs
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
 
 This type answers `untestable` on the test endpoints — there is no probe that proves it.
+
+## wordpressApi
+
+A WordPress site's address and an application password, sent as HTTP basic auth to the site's REST API.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `url` | yes | no | — | The address WordPress is installed at, such as https://example.com or https://example.com/blog. The REST API is read under it, at /wp-json/wp/v2. Use https://: the WordPress node refuses http://, which would send the application password unencrypted, except for a site on this machine (localhost). |
+| `username` | yes | no | — | The WordPress user the application password belongs to. |
+| `password` | yes | yes | — | An application password from that user's profile page (Users, Profile, Application Passwords), not the password used to log in. |
+
+An empty allowed-domains list means **the host of `url`** for this type — the address its owner set.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 

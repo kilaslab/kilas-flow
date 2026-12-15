@@ -18,6 +18,17 @@ const VectorStoreToolNodeType = "kilasflow.vectorStoreTool"
 // when the node names none, and when it names an empty string.
 const n8nPGVectorDefaultTable = "n8n_vectors"
 
+// pgvectorColumnOptions pairs each of n8n's `options.columnNames.values`
+// members with the node parameter that holds it here. Both sides default to
+// the same names (id, embedding, text, metadata), so a column left out on
+// either side means the same column on the other.
+var pgvectorColumnOptions = []struct{ n8n, kilas string }{
+	{"idColumnName", "idColumn"},
+	{"vectorColumnName", "embeddingColumn"},
+	{"contentColumnName", "contentColumn"},
+	{"metadataColumnName", "metadataColumn"},
+}
+
 // vectorStorePGVectorToKilas carries the store's parameters through, as
 // packToKilas does, and writes the two values n8n supplies for a key it did
 // not save.
@@ -27,6 +38,11 @@ const n8nPGVectorDefaultTable = "n8n_vectors"
 // whereas the node here reads an absent mode as a native insert. And a store
 // with no table reads n8n's default table, not this node's: importing it
 // against `documents` would query a table n8n never wrote to.
+//
+// Two of n8n's options have a parameter of their own here and are lifted
+// out of `options`: the column names and the distance strategy. load is Get
+// Many, and its prompt is the query. The collection option stays in
+// `options`, carried for the way back but not honoured, and says so.
 func vectorStorePGVectorToKilas(node Node) (map[string]any, []Unsupported) {
 	converted, issues := packToKilas(node)
 	if converted == nil {
@@ -35,10 +51,56 @@ func vectorStorePGVectorToKilas(node Node) (map[string]any, []Unsupported) {
 	if _, present := converted["mode"]; !present {
 		converted["mode"] = nodes.VectorModeRetrieve
 	}
+	if mode, _ := converted["mode"].(string); strings.TrimSpace(mode) == "load" {
+		converted["mode"] = nodes.VectorModeGetMany
+		if prompt, present := converted["prompt"]; present {
+			if _, hasQuery := converted["query"]; !hasQuery {
+				converted["query"] = prompt
+			}
+			delete(converted, "prompt")
+		}
+	}
 	// An expression arrives as a marker object and is left to run.
 	if _, expression := converted["tableName"].(map[string]any); !expression {
 		if table, _ := converted["tableName"].(string); strings.TrimSpace(table) == "" {
 			converted["tableName"] = n8nPGVectorDefaultTable
+		}
+	}
+	options, _ := converted["options"].(map[string]any)
+	if options == nil {
+		return converted, issues
+	}
+	// The options map is the caller's node: copy before lifting keys out.
+	lifted := make(map[string]any, len(options))
+	for key, value := range options {
+		lifted[key] = value
+	}
+	converted["options"] = lifted
+	if columns, ok := lifted["columnNames"].(map[string]any); ok {
+		values, _ := columns["values"].(map[string]any)
+		for _, column := range pgvectorColumnOptions {
+			if value, present := values[column.n8n]; present && value != nil && value != "" {
+				converted[column.kilas] = fromN8NValue(value)
+			}
+		}
+		delete(lifted, "columnNames")
+	}
+	if strategy, present := lifted["distanceStrategy"]; present {
+		if strategy != nil && strategy != "" {
+			converted["distanceStrategy"] = fromN8NValue(strategy)
+		}
+		delete(lifted, "distanceStrategy")
+	}
+	if collection, ok := lifted["collection"].(map[string]any); ok {
+		values, _ := collection["values"].(map[string]any)
+		if use, present := values["useCollection"]; present && use != false {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "options.collection",
+				Reason: "n8n kept this store's rows in a named collection, a separate collection table joined on collection_id; " +
+					"KilasFlow carries the setting but does not honour it, so the store reads and writes the whole table, " +
+					"every collection's rows together. Point it at a table that holds only this collection's rows, " +
+					"or filter by a metadata.collection value with the node's Collection parameter",
+			})
 		}
 	}
 	return converted, issues
@@ -52,9 +114,16 @@ const kilasPGVectorDefaultTable = "documents"
 // absence n8n would fill differently is written out:
 //   - no mode is a native insert here and retrieve in n8n, so it goes out as
 //     insert;
-//   - Get Many is n8n's load, under any of the spellings the node accepts;
+//   - Get Many is n8n's load, under any of the spellings the node accepts,
+//     and its query is load's prompt;
 //   - no table is `documents` here and `n8n_vectors` in n8n, so the table the
 //     node actually writes goes out by name.
+//
+// The column names and the distance strategy go back under `options`, where
+// n8n reads them, and leave no top-level key n8n does not know. Columns go
+// out as all four, because a column n8n's options leave out is its default
+// rather than this node's value. The strategy goes out only in the modes
+// whose options have it: n8n's insert does not rank.
 //
 // A native insert also takes its documents, vectors and all, on main. n8n's
 // insert mode reads them from a Default Data Loader and embeds them with an
@@ -68,7 +137,12 @@ func vectorStorePGVectorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	// packToN8N has already turned an expression back into n8n's `=` string,
 	// which matches none of the cases below and goes out as written.
 	mode, _ := converted["mode"].(string)
-	switch strings.ToLower(strings.TrimSpace(mode)) {
+	normalized := strings.ToLower(strings.TrimSpace(mode))
+	if normalized == "" && strings.EqualFold(strings.TrimSpace(stringParameter(node.Parameters, "operation")), nodes.VectorOperationSearch) {
+		// A native graph from before modes searches with operation: search.
+		normalized = "search"
+	}
+	switch normalized {
 	case "":
 		converted["mode"] = nodes.VectorModeInsert
 		issues = append(issues, Lossy{
@@ -76,13 +150,68 @@ func vectorStorePGVectorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			Reason: "this store took its documents, with their vectors, on its main input; it goes out in n8n's insert mode, " +
 				"which reads documents from a Default Data Loader and embeds them with an Embeddings sub-node, so attach both in n8n",
 		})
-	case strings.ToLower(nodes.VectorModeGetMany), "get_many", "search":
+	case nodes.VectorModeInsert:
+		converted["mode"] = nodes.VectorModeInsert
+	case strings.ToLower(nodes.VectorModeGetMany), "get_many", "search", "load":
 		converted["mode"] = "load"
+		delete(converted, "operation")
+		if query, present := converted["query"]; present {
+			converted["prompt"] = query
+			delete(converted, "query")
+		}
 	}
 	if table, _ := converted["tableName"].(string); strings.TrimSpace(table) == "" {
 		converted["tableName"] = kilasPGVectorDefaultTable
 	}
+
+	options := map[string]any{}
+	if carried, ok := node.Parameters["options"].(map[string]any); ok {
+		for key, value := range carried {
+			options[key] = toN8NValue(value)
+		}
+	}
+	columns := map[string]any{}
+	named := false
+	for _, column := range pgvectorColumnOptions {
+		value, present := node.Parameters[column.kilas]
+		delete(converted, column.kilas)
+		if present && value != nil && value != "" {
+			columns[column.n8n] = toN8NValue(value)
+			named = true
+		}
+	}
+	if named {
+		for _, column := range pgvectorColumnOptions {
+			if _, present := columns[column.n8n]; !present {
+				columns[column.n8n] = pgvectorDefaultColumn(column.kilas)
+			}
+		}
+		options["columnNames"] = map[string]any{"values": columns}
+	}
+	strategy, present := node.Parameters["distanceStrategy"]
+	delete(converted, "distanceStrategy")
+	if present && strategy != nil && strategy != "" && converted["mode"] != nodes.VectorModeInsert {
+		options["distanceStrategy"] = toN8NValue(strategy)
+	}
+	if len(options) > 0 || converted["options"] != nil {
+		converted["options"] = options
+	}
 	return converted, issues
+}
+
+// pgvectorDefaultColumn is the column the PGVector node, here and in n8n,
+// uses when none is named.
+func pgvectorDefaultColumn(parameter string) string {
+	switch parameter {
+	case "idColumn":
+		return "id"
+	case "embeddingColumn":
+		return "embedding"
+	case "contentColumn":
+		return "text"
+	default:
+		return "metadata"
+	}
 }
 
 // toolVectorStoreToKilas maps n8n's Vector Store Question Answer Tool.

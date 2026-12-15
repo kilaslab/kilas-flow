@@ -131,6 +131,8 @@ test('the status filter narrows the list and the pane follows it', async ({ page
 	await expect(page.locator(card).nth(0)).toContainText('Failed in');
 
 	const filter = page.getByTestId('workflow-runs-status');
+	// Wide enough to show "All statuses" whole, beside Auto-refresh or above it.
+	expect((await filter.boundingBox())!.width).toBeGreaterThanOrEqual(112);
 	await filter.selectOption('succeeded');
 	await expect(page.getByTestId('workflow-runs-empty')).toContainText('No run of this workflow has that status.');
 	await expect(page.locator(card)).toHaveCount(0);

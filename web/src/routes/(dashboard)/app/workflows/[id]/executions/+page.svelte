@@ -232,11 +232,12 @@
 		</div>
 	{:else}
 		<div class="flex min-h-0 flex-1 flex-col md:flex-row">
-			<aside class="flex max-h-72 shrink-0 flex-col border-b border-border md:max-h-none md:w-72 md:border-r md:border-b-0">
-				<div class="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
-					<label class="flex min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground">
+			<aside class="flex max-h-72 shrink-0 flex-col border-b border-border md:max-h-none md:w-80 md:border-r md:border-b-0">
+				<!-- Wraps rather than squeezing the select until its value is cut off. -->
+				<div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+					<label class="flex flex-1 items-center gap-2 text-xs text-muted-foreground">
 						<span class="shrink-0">{m.workflow_runs_status_filter()}</span>
-						<select bind:value={status} class="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground" data-testid="workflow-runs-status">
+						<select bind:value={status} class="h-7 min-w-28 flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground" data-testid="workflow-runs-status">
 							<option value="">{m.executions_all_statuses()}</option>
 							{#each EXECUTION_STATUSES as option (option)}
 								<option value={option}>{statusLabel(option)}</option>

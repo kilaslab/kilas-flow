@@ -13,10 +13,13 @@
 //     notice interrupts the process actually holding the lease without
 //     waiting out the poll.
 //
-// Payloads carry identifiers only, never the row. PostgreSQL caps a NOTIFY
+// Payloads carry identifiers, never the row. PostgreSQL caps a NOTIFY
 // payload at roughly 8000 bytes and an event's Data holds a node's whole
 // output, which exceeds that on any real workflow; a woken process re-reads
-// the durable record it names. Delivery is best effort by design: a dropped
+// the durable record it names. Two small facts ride along because nothing
+// durable holds them: the text of an AI model's streamed delta (split across
+// notices when it is long), so a streaming API endpoint served by another
+// process still sends it, and whether a start recovered a dead worker's run. Delivery is best effort by design: a dropped
 // wake or cancel costs latency (the poll tick stays the fallback), and a
 // dropped event costs a live update (the GET surface still has the trace).
 //
@@ -31,9 +34,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 )
@@ -61,9 +66,10 @@ func ExecutionCancelChannel(tablePrefix string) string {
 	return tablePrefix + executionCancelBaseName
 }
 
-// eventNotice is one cross-process execution event: identifiers only, never
-// the node's output. A typical encoding is tens of bytes, far inside the
-// ~8000-byte NOTIFY cap.
+// eventNotice is one cross-process execution event: identifiers, never the
+// node's output. A typical encoding is tens of bytes; one carrying a delta is
+// held under noticeDeltaBudget for the text, far inside the ~8000-byte NOTIFY
+// cap.
 type eventNotice struct {
 	TenantID    string           `json:"tenant_id"`
 	ExecutionID string           `json:"execution_id"`
@@ -73,7 +79,27 @@ type eventNotice struct {
 	Status      execution.Status `json:"status,omitempty"`
 	Sequence    int              `json:"sequence,omitempty"`
 	Origin      string           `json:"origin,omitempty"`
+	// Delta is a piece of the text an AI model streamed, on an
+	// ai.model.delta notice only, taken from the event after redaction.
+	Delta string `json:"delta,omitempty"`
+	// Recovered marks the execution.started of a run taken over from a worker
+	// whose lease expired.
+	Recovered bool `json:"recovered,omitempty"`
 }
+
+// noticeDeltaBudget bounds the encoded size of the delta text one notice
+// carries. Identifiers add a few hundred bytes at most, so a notice stays
+// well inside PostgreSQL's ~8000-byte payload cap whatever the text holds.
+const noticeDeltaBudget = 4000
+
+// noticePayloadLimit is the largest payload notifyEvent sends. PostgreSQL
+// refuses a payload of 8000 bytes or more; a notice that would exceed this is
+// dropped with a log line rather than sent and refused.
+const noticePayloadLimit = 7900
+
+// modelDeltaType is the node event an AI model publishes for each piece of
+// streamed text.
+const modelDeltaType = events.Type(ai.EventModelDelta)
 
 // cancelNotice asks the process holding a lease to stop. Identifiers only,
 // for the same payload-cap reason as events.
@@ -83,17 +109,84 @@ type cancelNotice struct {
 	Origin      string `json:"origin,omitempty"`
 }
 
-func encodeEventNotice(origin string, event events.Event) (string, error) {
-	out, err := json.Marshal(eventNotice{
+// encodeEventNotices encodes one event as the notices that relay it. Every
+// event is one notice except a model delta whose text is too long for one,
+// which is split, in order, across as many as it needs.
+func encodeEventNotices(origin string, event events.Event) ([]string, error) {
+	notice := eventNotice{
 		TenantID: event.TenantID, ExecutionID: event.ExecutionID,
 		WorkflowID: event.WorkflowID, NodeID: event.NodeID,
 		Type: event.Type, Status: event.Status, Sequence: event.Sequence,
-		Origin: origin,
-	})
-	if err != nil {
-		return "", err
+		Origin: origin, Recovered: events.StartIsRecovery(event),
 	}
-	return string(out), nil
+	pieces := []string{""}
+	if event.Type == modelDeltaType {
+		if text := deltaText(event.Data); text != "" {
+			pieces = splitDelta(text, noticeDeltaBudget)
+		}
+	}
+	payloads := make([]string, 0, len(pieces))
+	for _, piece := range pieces {
+		notice.Delta = piece
+		out, err := json.Marshal(notice)
+		if err != nil {
+			return nil, err
+		}
+		payloads = append(payloads, string(out))
+	}
+	return payloads, nil
+}
+
+// deltaText reads the streamed text out of a model delta's Data, redacted
+// exactly as the local broker redacts it, so a remote subscriber is shown
+// nothing a local one would not be.
+func deltaText(data json.RawMessage) string {
+	var detail struct {
+		Delta string `json:"delta"`
+	}
+	if json.Unmarshal(execution.Redact(data), &detail) != nil {
+		return ""
+	}
+	return detail.Delta
+}
+
+// splitDelta cuts text into pieces whose JSON encoding is at most budget
+// bytes each, never inside a UTF-8 sequence. The cost of a rune is what
+// encoding/json writes for it, which for HTML-sensitive and control
+// characters is a six-byte escape: counting it is what keeps a piece of
+// "<<<<" from encoding to six times its length and past the payload cap.
+func splitDelta(text string, budget int) []string {
+	var pieces []string
+	start, size := 0, 0
+	for index, r := range text {
+		cost := escapedRuneLen(r)
+		if size+cost > budget && index > start {
+			pieces = append(pieces, text[start:index])
+			start, size = index, 0
+		}
+		size += cost
+	}
+	if start < len(text) {
+		pieces = append(pieces, text[start:])
+	}
+	return pieces
+}
+
+// escapedRuneLen is the number of bytes encoding/json writes for one rune of
+// a string, counting conservatively: every control character as a six-byte
+// \u escape, though \n and a few others take two.
+func escapedRuneLen(r rune) int {
+	switch {
+	case r == '"' || r == '\\':
+		return 2
+	case r < 0x20, r == '<', r == '>', r == '&', r == '\u2028', r == '\u2029':
+		return 6
+	case r == utf8.RuneError:
+		// An invalid byte is written as the six-byte escape of U+FFFD.
+		return 6
+	default:
+		return utf8.RuneLen(r)
+	}
 }
 
 func decodeEventNotice(payload string) (eventNotice, error) {
@@ -133,13 +226,24 @@ func (service *Service) notifyEvent(event events.Event) {
 	if service.relaySend == nil {
 		return
 	}
-	payload, err := encodeEventNotice(service.workerID, event)
+	payloads, err := encodeEventNotices(service.workerID, event)
 	if err != nil {
 		service.log.Error("encode cross-process execution event", "error", err)
 		return
 	}
-	if err := service.relaySend(ExecutionEventsChannel(service.relayPrefix), payload); err != nil {
-		service.log.Error("relay cross-process execution event", "error", err)
+	// One after another on purpose: each send commits before the next
+	// begins, and PostgreSQL delivers notifications in commit order, so the
+	// pieces of a delta, and the deltas before the run's terminal event,
+	// arrive in the order they were published.
+	for _, payload := range payloads {
+		if len(payload) > noticePayloadLimit {
+			service.log.Error("cross-process execution event is too large to relay", "type", string(event.Type), "bytes", len(payload))
+			return
+		}
+		if err := service.relaySend(ExecutionEventsChannel(service.relayPrefix), payload); err != nil {
+			service.log.Error("relay cross-process execution event", "error", err)
+			return
+		}
 	}
 }
 
@@ -186,13 +290,29 @@ func (service *Service) WatchRemoteEvents(ctx context.Context, dsn, tablePrefix 
 		if service.events == nil {
 			return
 		}
-		service.events.Publish(events.Event{
-			TenantID: notice.TenantID, ExecutionID: notice.ExecutionID,
-			WorkflowID: notice.WorkflowID, NodeID: notice.NodeID,
-			Type: notice.Type, Status: notice.Status, Sequence: notice.Sequence,
-			At: time.Now().UTC(),
-		})
+		service.events.Publish(remoteEvent(notice))
 	})
+}
+
+// remoteEvent rebuilds the event a notice relays. Its Data holds only what
+// the notice carried: a delta's text, or that a start recovered a run.
+func remoteEvent(notice eventNotice) events.Event {
+	event := events.Event{
+		TenantID: notice.TenantID, ExecutionID: notice.ExecutionID,
+		WorkflowID: notice.WorkflowID, NodeID: notice.NodeID,
+		Type: notice.Type, Status: notice.Status, Sequence: notice.Sequence,
+		At: time.Now().UTC(),
+	}
+	switch {
+	case notice.Type == modelDeltaType && notice.Delta != "":
+		data, err := json.Marshal(map[string]string{"kind": string(ai.EventModelDelta), "delta": notice.Delta})
+		if err == nil {
+			event.Data = data
+		}
+	case notice.Type == events.ExecutionStarted && notice.Recovered:
+		event.Data = events.RecoveredStartData()
+	}
+	return event
 }
 
 // WatchCancellations LISTENs for cancellation interrupts and stops the local

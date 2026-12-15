@@ -347,6 +347,12 @@ func buildFilterGroup(dialect string, cols []ColumnDef, filter *Filter, depth in
 		if err != nil {
 			return "", nil, err
 		}
+		if col.Type == ColumnFile && placeholders != 0 {
+			// A file cell's text is its metadata, which no comparison
+			// would match the way a person means: whether it holds a file
+			// is the one question it answers.
+			return "", nil, fmt.Errorf("datastore: column %q is a file column; filter it with isEmpty or isNotEmpty, not %q", col.Name, string(c.Condition))
+		}
 		quoted := quoteIdent(dialect, col.Name)
 		switch {
 		case placeholders == 0:

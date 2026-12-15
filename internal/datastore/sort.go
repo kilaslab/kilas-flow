@@ -89,6 +89,9 @@ func resolveSortKeys(cols []ColumnDef, keys []SortKey) ([]resolvedSort, bool, er
 		if err != nil {
 			return nil, false, err
 		}
+		if col.Type == ColumnFile {
+			return nil, false, fmt.Errorf("datastore: column %q is a file column and cannot be sorted on", col.Name)
+		}
 		if col.Type == ColumnJSON {
 			// Documents have no order a person would expect; the text
 			// order of their canonical form would sort anyway, silently.

@@ -45,4 +45,18 @@ func TestDatastoreNodeKnowsTheNewColumnTypes(t *testing.T) {
 	if got := tool.sortableNames(); !reflect.DeepEqual(got, []string{"stage", "price"}) {
 		t.Errorf("sortable columns = %v, want json left out", got)
 	}
+
+	// A file column is metadata the model reads and never writes or sorts.
+	if got := datastoreMapperType("file"); got != "string" {
+		t.Errorf("mapper type of file = %q, want string", got)
+	}
+	fileTool := &datastoreTool{name: "docs", datastoreName: "Docs", operation: DatastoreOperationGet,
+		columns: datastoreToolColumns([]any{datastoreColumnJSON(datastore.ColumnDef{Name: "title", Type: datastore.ColumnString}),
+			datastoreColumnJSON(datastore.ColumnDef{Name: "scan", Type: datastore.ColumnFile})})}
+	if description := fileTool.Definition().Description; !strings.Contains(description, "scan (file, read-only metadata") || !strings.Contains(description, "isEmpty or isNotEmpty") {
+		t.Errorf("description %q does not say the file column is read-only metadata", description)
+	}
+	if got := fileTool.sortableNames(); !reflect.DeepEqual(got, []string{"title"}) {
+		t.Errorf("sortable columns = %v, want the file column left out", got)
+	}
 }
