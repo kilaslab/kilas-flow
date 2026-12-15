@@ -230,7 +230,6 @@ func (set *tenantLimitStores) store(tenantID string, maxKeys int, openWhenFull b
 	return held
 }
 
-
 // redactEndpointKey withholds every header an endpoint key can arrive in, the
 // one the verified key came in and any other that carries a key too, so no key
 // reaches a stored run, and returns what the workflow may know of the caller
