@@ -19,6 +19,13 @@ import (
 // the engine would, with a fake model on the model port.
 func runChainKind(t *testing.T, nodeType string, parameters map[string]any, providerURL string, items ...workflow.Item) (workflow.NodeOutput, error) {
 	t.Helper()
+	return runChainKindWith(t, nodeType, parameters, providerURL, engine.Request{Credentials: bearerResolver()}, items...)
+}
+
+// runChainKindWith is runChainKind under a request the caller builds, so a
+// test can read the events the chain publishes.
+func runChainKindWith(t *testing.T, nodeType string, parameters map[string]any, providerURL string, request engine.Request, items ...workflow.Item) (workflow.NodeOutput, error) {
+	t.Helper()
 	executors := engine.NewRegistry()
 	if err := nodes.RegisterExecutors(executors, localPolicy(), sqlGuard(), ai.NewLoopRuntime(), nil, nil); err != nil {
 		t.Fatalf("RegisterExecutors() error = %v", err)
@@ -47,7 +54,7 @@ func runChainKind(t *testing.T, nodeType string, parameters map[string]any, prov
 	if !found {
 		t.Fatalf("executor %q is not registered", definition.ExecutorID)
 	}
-	return executor.Execute(context.Background(), ir, input, engine.Request{Credentials: bearerResolver()})
+	return executor.Execute(context.Background(), ir, input, request)
 }
 
 // chainModelDescriptor builds the model-port item every chain kind reads.
