@@ -682,6 +682,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- A workspace can no longer hold more than 100 endpoint keys when several
+  are created at the same moment. Creates now count the keys and insert one
+  at a time per workspace on PostgreSQL.
 - An embed session with `workflow:activate` or `workflow:publish` can no longer
   activate an API endpoint the router would choose over another workflow's for
   some request. A literal route such as `GET /v1/users/me` beside another
