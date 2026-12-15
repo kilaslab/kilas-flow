@@ -115,6 +115,13 @@ func (h harness) drain(t *testing.T) {
 
 func newHarness(t *testing.T) harness {
 	t.Helper()
+	return newHarnessWith(t, nil)
+}
+
+// newHarnessWith is newHarness with the engine's dependencies adjusted by
+// configure before the service is built, for a test of an engine bound.
+func newHarnessWith(t *testing.T, configure func(*engine.ServiceDeps)) harness {
+	t.Helper()
 	db, err := database.Open(context.Background(), config.Database{
 		Driver: "sqlite",
 		DSN:    filepath.Join(t.TempDir(), "webhook.db"),
@@ -155,11 +162,15 @@ func newHarness(t *testing.T) harness {
 	// waiting HTTP boundary, so the harness wires the same one into the engine
 	// and the handler — which is what composition does.
 	broker := events.NewBroker(events.BrokerOptions{})
-	runtime, err := engine.NewService(engine.ServiceDeps{
+	deps := engine.ServiceDeps{
 		Executions: executions, Catalog: registry, Runner: engine.NewRunner(executors),
 		Credentials: credentialStore, WorkerID: "webhook-test", DefaultTimeout: 5 * time.Second,
 		Events: broker,
-	})
+	}
+	if configure != nil {
+		configure(&deps)
+	}
+	runtime, err := engine.NewService(deps)
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
 	}

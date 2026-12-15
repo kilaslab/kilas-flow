@@ -23,6 +23,22 @@ func (store *GORMExecutionStore) QueuedByTenant(ctx context.Context) (map[string
 		"status = ?", string(execution.StatusQueued))
 }
 
+// QueuedFor counts one tenant's executions waiting for a worker. The partial
+// index on queued rows (tenant_id, started_at, id) answers it without reading
+// the tenant's history.
+func (store *GORMExecutionStore) QueuedFor(ctx context.Context, tenant TenantScope) (int64, error) {
+	if err := tenant.validate(); err != nil {
+		return 0, err
+	}
+	var queued int64
+	if err := store.db.WithContext(ctx).Model(&executionModel{}).
+		Where("tenant_id = ? AND status = ?", tenant.ID, string(execution.StatusQueued)).
+		Count(&queued).Error; err != nil {
+		return 0, fmt.Errorf("count the tenant's queued executions: %w", err)
+	}
+	return queued, nil
+}
+
 // InProgressByTenant counts the executions running or being cancelled, per
 // tenant, top-level only: the same load the per-tenant concurrency quota
 // enforces and fair claiming orders tenants by, since an inline sub-workflow

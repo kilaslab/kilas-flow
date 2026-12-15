@@ -87,11 +87,18 @@ found" rather than being detected and then deliberately disguised.
 | Request body | 1 MiB | `webhook.max_body_bytes` |
 | Response wait | 30 s | `webhook.response_timeout` |
 | Duplicate-delivery window | 5 minutes | not configurable |
+| Runs waiting per tenant | 10,000 | `execution.max_queued_per_tenant` |
 
 An oversized body is `413`, not a truncated read — though so is any other failure
 to read the delivery, since the handler maps every error from that step to the
 same status. A workflow that does not finish inside the response timeout gets
 `504`; the execution keeps running, only the synchronous answer is abandoned.
+
+When the tenant already has as many runs waiting for a worker as
+`execution.max_queued_per_tenant` allows, a delivery is `429` with
+`Retry-After: 30` and nothing is queued. A delivery identifier claimed for it
+is released, so the sender's retry of the same delivery runs once the backlog
+drains instead of being answered as a duplicate.
 
 The five-minute deduplication window is a constant rather than a setting because
 it has to outlast the *sender's* whole retry sequence, and those are known

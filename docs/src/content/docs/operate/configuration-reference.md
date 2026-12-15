@@ -831,6 +831,24 @@ clamped to, in the spirit of n8n's EXECUTIONS_TIMEOUT_MAX. Zero means no
 ceiling beyond the workflow's own value; DefaultTimeout stays the budget
 for a workflow that names none.
 
+### execution.max_queued_per_tenant
+
+- Type: `integer`
+- Default: `10000`
+- Environment: `KILASFLOW_EXECUTION_MAX_QUEUED_PER_TENANT`
+- Required: no
+
+MaxQueuedPerTenant bounds how many executions one tenant may have
+waiting for a worker before a webhook delivery to it is refused with
+429 Too Many Requests and a Retry-After header. A flood to one tenant's
+webhooks then stops at this depth instead of growing the shared queue
+without bound; the sender retries, and nothing already queued is lost.
+Only webhook deliveries (including forms, MCP and API endpoints) are
+refused: schedules, polls, host events and runs started from the editor
+or the API still queue. The count and the insert are separate
+statements, so concurrent deliveries can pass it by a few. Zero turns
+the bound off.
+
 ### execution.default_timezone
 
 - Type: `string`

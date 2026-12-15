@@ -188,6 +188,19 @@ type ServiceDeps struct {
 	// not to keep stays readable before it is deleted (see applySaving).
 	// Non-positive takes DefaultUnsavedGrace.
 	UnsavedGrace time.Duration
+	// MaxQueuedPerTenant refuses a webhook delivery with
+	// execution.ErrTenantQueueFull once its tenant has this many executions
+	// queued (execution.max_queued_per_tenant). Non-positive turns it off.
+	// It needs an ExecutionStore that can count one tenant's queue; one that
+	// cannot is never refused.
+	MaxQueuedPerTenant int
+}
+
+// tenantQueueCounter counts one tenant's queued executions, for the webhook
+// queue bound. The GORM store implements it; a store that does not is not
+// bounded.
+type tenantQueueCounter interface {
+	QueuedFor(context.Context, repository.TenantScope) (int64, error)
 }
 
 // Service claims queued execution records and persists their deterministic
@@ -237,6 +250,8 @@ type Service struct {
 	capacity int
 	// unsavedGrace is ServiceDeps.UnsavedGrace with its default applied.
 	unsavedGrace time.Duration
+	// maxQueuedPerTenant bounds one tenant's queue for webhook deliveries.
+	maxQueuedPerTenant int64
 }
 
 func NewService(deps ServiceDeps) (*Service, error) {
@@ -297,6 +312,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		active:                 make(map[string]context.CancelFunc),
 		wake:                   make(chan struct{}, 1),
 		unsavedGrace:           unsavedGrace,
+		maxQueuedPerTenant:     int64(deps.MaxQueuedPerTenant),
 	}
 	service.watchCrashSettlements()
 	return service, nil
@@ -1362,6 +1378,9 @@ func (resolver *tenantCredentials) ResolveCredential(ctx context.Context, creden
 // The trigger surface goes through the same durable queue as a manual run, so
 // a webhook cannot bypass lifecycle, validation, or execution-record rules.
 func (service *Service) QueueWebhook(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
+	if err := service.admitWebhook(ctx, binding.TenantID); err != nil {
+		return execution.Record{}, err
+	}
 	// The binding already names the node that owns this path, so the run starts
 	// from that webhook alone — a workflow with a nightly schedule beside it
 	// must not fire the schedule on a delivery.
@@ -1373,6 +1392,28 @@ func (service *Service) QueueWebhook(ctx context.Context, binding repository.Web
 	}
 	service.Wake()
 	return record, nil
+}
+
+// admitWebhook refuses a delivery once its tenant has maxQueuedPerTenant
+// executions waiting. Only the webhook surface is bounded: it is the one a
+// party outside the deployment can drive, and its sender can retry, where a
+// schedule or poll item refused here would simply be lost.
+func (service *Service) admitWebhook(ctx context.Context, tenantID string) error {
+	if service.maxQueuedPerTenant <= 0 {
+		return nil
+	}
+	counter, ok := service.executions.(tenantQueueCounter)
+	if !ok {
+		return nil
+	}
+	queued, err := counter.QueuedFor(ctx, repository.TenantScope{ID: tenantID})
+	if err != nil {
+		return err
+	}
+	if queued >= service.maxQueuedPerTenant {
+		return fmt.Errorf("%w (%d queued, the limit is %d)", execution.ErrTenantQueueFull, queued, service.maxQueuedPerTenant)
+	}
+	return nil
 }
 
 // QueueScheduled persists a queued execution for a due schedule.

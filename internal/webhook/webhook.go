@@ -468,11 +468,16 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		_ = handler.bindings.RecordDeliveryExecution(r.Context(), binding.TenantID, binding.Route, deliveryID, record.ID)
 	}
 	if err != nil {
+		queueFull := errors.Is(err, execution.ErrTenantQueueFull)
 		// Logged rather than only answered: the caller gets a generic 500 on
 		// purpose, and without this the cause — a workflow that fails to
 		// compile, a version that was archived — is invisible to the operator.
-		handler.logger.Error("a webhook delivery could not be queued",
-			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+		// A full queue is the bound doing its job under a flood, counted in
+		// the refused metric rather than logged once per delivery.
+		if !queueFull {
+			handler.logger.Error("a webhook delivery could not be queued",
+				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+		}
 		if deliveryID != "" && r.Context().Err() == nil {
 			// Nothing ran, so the claim must not stand: the sender's retry of
 			// the same delivery would be answered as a duplicate of nothing.
@@ -485,6 +490,14 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 			}
 		}
 		handler.count(binding.TenantID, metrics.WebhookRefused)
+		if queueFull {
+			// The backlog drains at the workers' pace, so a sender that waits
+			// this long usually finds room; one that retries sooner is
+			// refused again at the cost of a count.
+			w.Header().Set("Retry-After", "30")
+			problem(w, http.StatusTooManyRequests, "Too many runs are waiting for this workspace. Try again later.")
+			return
+		}
 		problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
 		return
 	}
