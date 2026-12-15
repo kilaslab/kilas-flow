@@ -258,6 +258,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Maximum messages and Maximum age, swept every 15 minutes once expired, and
   deleted with its workflow and its tenant (`chat_memory_messages`, migration
   000046). An `api` or `worker` process started with `memory` logs a warning.
+- `ai.max_memory_messages_per_tenant` (`KILASFLOW_AI_MAX_MEMORY_MESSAGES_PER_TENANT`,
+  default 100,000) and the tenant setting `limits.maxChatMemoryMessages`:
+  how many Simple Memory messages one tenant may keep in the database, across
+  all its workflows and sessions, since session ids come from end users. A
+  write past it evicts that tenant's least recently written conversations,
+  whole, to a hundredth under the bound, never refuses the turn, and never
+  counts or touches another tenant's; it is enforced inside the writing
+  transaction under a per-tenant lock on PostgreSQL. Zero, negative or
+  non-numeric values are refused at boot. The docs now say plainly that Redis
+  Chat Memory writes the session key as the raw Redis key, as n8n does, so
+  tenants sharing a Redis need their own credential and database and a prefix
+  in the Session Key expression.
 - **A condition's operator list follows its type.** In IF, Filter and the
   trigger filters, a String row lists only text checks, a Number row the
   comparisons, a Boolean row "is true" and "is false", and so on, the way n8n
