@@ -8,6 +8,7 @@
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import {
+		EMPTY_SETTINGS_FORM,
 		errorWorkflowOptions,
 		timezoneOptions,
 		type SettingsProblem,
@@ -16,7 +17,7 @@
 
 	/**
 	 * The workflow's settings the engine honours: its own run budget, the error
-	 * workflow and the timezone. Applying hands the form to the editor, which
+	 * workflow, the timezone, and n8n's four settings for which runs are kept. Applying hands the form to the editor, which
 	 * writes it into the draft's `settings`; nothing is sent to the server until
 	 * the workflow is saved, the same as any other edit on the canvas.
 	 */
@@ -35,7 +36,7 @@
 		onApply: (form: WorkflowSettingsForm) => SettingsProblem | null;
 	} = $props();
 
-	let form = $state<WorkflowSettingsForm>({ timeoutSeconds: '', noTimeout: false, errorWorkflow: '', timezone: '' });
+	let form = $state<WorkflowSettingsForm>({ ...EMPTY_SETTINGS_FORM });
 	let problem = $state<SettingsProblem | null>(null);
 	let workflows = $state<{ id: string; name: string }[]>([]);
 	let loadingWorkflows = $state(false);
@@ -141,6 +142,31 @@
 				</select>
 				<p id="workflow-setting-timezone-hint" class="text-xs text-muted-foreground">{m.editor_settings_timezone_hint()}</p>
 			</div>
+
+			<fieldset class="grid gap-2" aria-describedby="workflow-setting-saving-hint">
+				<legend class="mb-2 text-sm font-medium">{m.editor_settings_saving_legend()}</legend>
+				{#each [{ field: 'saveError', label: m.editor_settings_save_error_label() }, { field: 'saveSuccess', label: m.editor_settings_save_success_label() }] as const as row (row.field)}
+					<div class="grid grid-cols-[1fr_minmax(0,12rem)] items-center gap-2">
+						<label for="workflow-setting-{row.field}" class="text-sm">{row.label}</label>
+						<select id="workflow-setting-{row.field}" bind:value={form[row.field]} class={selectClass}>
+							<option value="">{m.editor_settings_save_default()}</option>
+							<option value="all">{m.editor_settings_save_yes()}</option>
+							<option value="none">{m.editor_settings_save_no()}</option>
+						</select>
+					</div>
+				{/each}
+				{#each [{ field: 'saveManual', label: m.editor_settings_save_manual_label() }, { field: 'saveProgress', label: m.editor_settings_save_progress_label() }] as const as row (row.field)}
+					<div class="grid grid-cols-[1fr_minmax(0,12rem)] items-center gap-2">
+						<label for="workflow-setting-{row.field}" class="text-sm">{row.label}</label>
+						<select id="workflow-setting-{row.field}" bind:value={form[row.field]} class={selectClass}>
+							<option value="">{m.editor_settings_save_default()}</option>
+							<option value="true">{m.editor_settings_save_yes()}</option>
+							<option value="false">{m.editor_settings_save_no()}</option>
+						</select>
+					</div>
+				{/each}
+				<p id="workflow-setting-saving-hint" class="text-xs text-muted-foreground">{m.editor_settings_saving_hint()}</p>
+			</fieldset>
 
 			<Dialog.Footer>
 				<Button type="button" variant="outline" onclick={() => (open = false)}>{m.workflows_cancel()}</Button>

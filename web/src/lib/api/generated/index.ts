@@ -11,6 +11,7 @@ export * from './datastore-columns/datastore-columns';
 export * from './datastore-rows/datastore-rows';
 export * from './datastores/datastores';
 export * from './embed/embed';
+export * from './endpoints/endpoints';
 export * from './events/events';
 export * from './executions/executions';
 export * from './interop/interop';

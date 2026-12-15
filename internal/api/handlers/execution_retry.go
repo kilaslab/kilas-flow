@@ -56,7 +56,8 @@ type retryExecutionInput struct {
 //
 // A retry is a run, and is held to what a run is held to at the moment it is
 // asked for, not at the moment the original ran: the routing gate's run scope,
-// the caller's tenant and its one workflow (ownsExecution), the tenant's run
+// the caller's tenant and its one workflow (ownsExecutionToAct: a sub-workflow
+// run its own run started is readable to it, never retryable), the tenant's run
 // allowance, a confined caller's document check on the revision that would
 // execute, and the tenant's node catalogue. A workflow that has since been
 // deleted, or a node type the tenant may no longer use, refuses the retry.
@@ -84,7 +85,7 @@ func (handler *Executions) Retry(ctx context.Context, input *retryExecutionInput
 	if err != nil {
 		return nil, serverProblem(ctx, "execution lookup failed", err)
 	}
-	if err := handler.ownsExecution(ctx, record); err != nil {
+	if err := handler.ownsExecutionToAct(ctx, record); err != nil {
 		return nil, err
 	}
 	if !finishedExecution(record.Status) {

@@ -30,7 +30,7 @@ filesystem has no transaction to join.
 | --- | --- | --- |
 | `lock-out` | `api_keys`, `users` (an update, nothing is deleted) | The tenant cannot write while its own rows are going. A deletion that fails leaves it locked out, which is the safe direction. |
 | `stop-triggers` | — | The coordinator on this process asks every remote service to forget the tenant's registrations, and its hooks resolve the tenant's credentials, so those credentials have to still exist. |
-| `triggers` | `poll_cursors`, `schedules`, `host_event_deliveries`, `host_event_subscriptions`, `rate_limit_buckets`, `webhook_deliveries`, `webhook_routes`, `webhook_bindings` | Intake is closed. A webhook arriving after this would queue an execution that the definitions step could then not delete, because `workflow_versions` refuses to lose its executions. Leased Gmail and Drive poll cursors go with the other intake rows so a replica cannot emit into a tenant that is being deleted. |
+| `triggers` | `poll_cursors`, `schedules`, `host_event_deliveries`, `host_event_subscriptions`, `rate_limit_buckets`, `webhook_deliveries`, `webhook_routes`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys` | Intake is closed. A webhook arriving after this would queue an execution that the definitions step could then not delete, because `workflow_versions` refuses to lose its executions. Leased Gmail and Drive poll cursors go with the other intake rows so a replica cannot emit into a tenant that is being deleted. |
 | `binaries` | — | A filesystem has no transaction to join, so it is a step of its own, and the payload directory goes before the rows that name its payloads. |
 | `runs` | `execution_node_runs`, `execution_waits`, `execution_plans`, `executions`, `idempotency_keys` | Waits are deleted before executions: `execution_waits.execution_id` is `ON DELETE RESTRICT`, so the other order fails the whole transaction for any tenant with a suspended run — the ordinary case for a deletion request. |
 | `definitions` | `secret_bindings`, `variables`, `credentials`, `credential_events`, `workflow_versions`, `workflow_publish_events`, `workflow_static_data`, `workflow_tags`, `workflow_metadata`, `workflows`, `outbound_events`, `usage_days`, `usage_model_days` | Versions before workflows (also `RESTRICT`). Workflows are hard-deleted, not soft-deleted. The credential audit trail goes with the credentials it describes. `variables` are the tenant's `$vars` key/value pairs. `workflow_tags` is the per-tenant index of each workflow's tags; the tags themselves live in the version documents. `workflow_metadata` is each workflow's host metadata, which no version document holds, so it is gone for good. The tenant's outbound notification events go last, queued or delivered: a deleted tenant is owed no notification, and once its executions and workflows are gone nothing can write another. The usage ledger goes with them for the same reason, so read `GET /api/v1/tenants/{id}/usage` first if you still have to bill the tenant. |
@@ -110,6 +110,8 @@ operation refuses every caller, exactly like any other operator route.
     "datastore_columns": 4,
     "datastore_import_jobs": 1,
     "datastores": 1,
+    "endpoint_handles": 1,
+    "endpoint_keys": 1,
     "execution_node_runs": 12,
     "execution_plans": 1,
     "execution_waits": 1,

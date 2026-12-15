@@ -71,6 +71,7 @@ const groups = [
 	{ slug: 'schedules', title: 'Schedules', blurb: 'Cron-style triggers owned by a workflow.', intro: ['Which time zone a cron is read in depends on how the schedule came to exist. A cron you send to these operations is read in UTC unless the expression starts with a `TZ=Area/City ` prefix, for example `TZ=Asia/Jakarta 0 9 * * *` (`CRON_TZ=` also works), and the expression may carry a leading seconds field. The resource does not report a zone. A schedule that activating a workflow registers from its Schedule Trigger node is different: it is read in the workflow\u2019s `timezone` setting, falling back to the instance\u2019s `execution.default_timezone`, and to UTC only when neither is set. Imported n8n workflows keep their zone this way.'], operations: ['list-schedules', 'create-schedule', 'update-schedule', 'delete-schedule', 'preview-schedule', 'list-schedule-timezones'] },
 	{ slug: 'overview', title: 'Overview', blurb: 'One tenant\u2019s counts in one request: workflows, schedules, credentials, and the last day of executions.', operations: ['get-overview'] },
 	{ slug: 'usage', title: 'Usage', blurb: 'Metered executions, run time, node runs, and model tokens per tenant, for billing and quotas.', operations: ['get-usage'] },
+	{ slug: 'endpoints', title: 'Endpoints', blurb: 'The API Endpoints a tenant has published, the public URLs they answer at, and the keys their callers present.', operations: ['list-endpoints', 'list-endpoint-keys', 'create-endpoint-key', 'delete-endpoint-key'] },
 	{ slug: 'variables', title: 'Variables', blurb: 'The tenant\u2019s key/value pairs every workflow reads as `$vars.KEY`.', operations: ['list-variables', 'create-variable', 'update-variable', 'delete-variable'] },
 	{ slug: 'notifications', title: 'Notifications', blurb: 'The signed outbound notifications a tenant receives, and their delivery log.', operations: ['list-notification-deliveries'] },
 	{ slug: 'host-events', title: 'Host events', blurb: 'The recommended host → workflow path: publish one event, every active workflow listening for it runs.', operations: ['publish-event'] },
@@ -540,8 +541,18 @@ const embedNotes = [
 	},
 	{
 		allow: true,
-		operations: ['run-workflow', 'retry-execution'],
+		operations: ['run-workflow'],
 		text: 'The document that would run is checked against the session’s confinement first; see [Embed sessions](/guides/embed-sessions/#confinement).'
+	},
+	{
+		allow: true,
+		operations: ['retry-execution'],
+		text: 'Only a run of the session’s own workflow can be retried: a sub-workflow run it started is readable but answers `404` here, because its retry would start the other workflow. The document that would run is checked against the session’s confinement first; see [Embed sessions](/guides/embed-sessions/#confinement).'
+	},
+	{
+		allow: true,
+		operations: ['cancel-execution'],
+		text: 'Only a run of the session’s own workflow can be cancelled. Another workflow’s run, including a sub-workflow run the session started, answers `404`, not `403`.'
 	},
 	{
 		allow: true,
@@ -550,7 +561,7 @@ const embedNotes = [
 	},
 	{
 		allow: true,
-		operations: ['get-execution', 'get-execution-document', 'cancel-execution', 'eval-expression', 'stream-execution-events'],
+		operations: ['get-execution', 'get-execution-document', 'eval-expression', 'stream-execution-events'],
 		text: 'Which workflow an execution belongs to is known only after loading it, so the handler checks it. An execution of another workflow answers `404`, not `403`; a sub-workflow run started from the session’s own workflow is readable.'
 	},
 	{

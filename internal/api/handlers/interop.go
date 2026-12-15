@@ -251,15 +251,14 @@ func (handler *Interop) Import(ctx context.Context, input *importWorkflowInput) 
 
 	webhooks := []WebhookRouteResource{}
 	if router, ok := handler.workflows.(repository.WebhookRouteMinter); ok {
-		routes, err := router.EnsureWebhookRoutes(ctx, handler.tenants.Resolve(ctx), stored.ID, stored.LatestVersion.Document)
+		tenant := handler.tenants.Resolve(ctx)
+		routes, err := router.EnsureWebhookRoutes(ctx, tenant, stored.ID, stored.LatestVersion.Document)
 		if err != nil {
 			return nil, serverProblem(ctx, "could not determine the imported webhook addresses", err)
 		}
-		for _, route := range routes {
-			webhooks = append(webhooks, WebhookRouteResource{
-				NodeID: route.NodeID, Method: route.Method, Path: route.Path,
-				URL: "/webhook/" + route.Route,
-			})
+		webhooks, err = webhookRouteResources(ctx, handler.workflows, tenant, routes)
+		if err != nil {
+			return nil, serverProblem(ctx, "could not determine the imported webhook addresses", err)
 		}
 	}
 
