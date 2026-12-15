@@ -234,6 +234,17 @@ loop node has not dispatched. Iteration is driven by the loop node's own output
 rather than by a counter the scheduler keeps: the node says whether it has more
 work by emitting on its `loop` port.
 
+**A loop may also pass through a Wait.** That is a poll: ask a service, and
+while the answer is not ready, wait and ask again. The Wait is marked as a
+reentry point, so the compiler accepts any cycle that runs through it, whether
+the back edge is drawn onto the Wait or onto the node before it. A cycle that
+skips the Wait is still refused. Each arrival runs the Wait again as an ordinary
+node: a timed pause suspends the run and resumes it from storage, so a poll that
+waits an hour between tries holds no worker. Nothing counts batches here, so one
+execution may run the Wait at most 1,000 times; the next arrival fails the run
+with a message that says so. A poll that has to go on longer belongs on a
+Schedule Trigger that checks once per run.
+
 ### Failure, retries and tolerance
 
 Every node carries three retry settings — `retryOnFail`, `maxTries` and

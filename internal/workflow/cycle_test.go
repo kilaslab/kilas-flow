@@ -32,6 +32,11 @@ func cycleCatalog() catalog {
 			Inputs:  []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}},
 			Outputs: []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}},
 		},
+		"kilasflow.pause": {
+			Type: "kilasflow.pause", Version: workflow.V(1), ReentryPoint: true,
+			Inputs:  []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}},
+			Outputs: []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}},
+		},
 		"kilasflow.configured": {
 			Type: "kilasflow.configured", Version: workflow.V(1),
 			Inputs:             []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}},
@@ -79,6 +84,7 @@ func refusesACycle(err error) bool {
 func TestIllegalCyclesNameTheCyclesCompileRefuses(t *testing.T) {
 	manual := workflow.Node{ID: "manual", Name: "Manual", Type: "kilasflow.manual", TypeVersion: workflow.V(1)}
 	loop := workflow.Node{ID: "loop", Name: "Loop", Type: "kilasflow.loop", TypeVersion: workflow.V(1)}
+	pause := workflow.Node{ID: "pause", Name: "Pause", Type: "kilasflow.pause", TypeVersion: workflow.V(1)}
 
 	for _, tc := range []struct {
 		name     string
@@ -119,6 +125,50 @@ func TestIllegalCyclesNameTheCyclesCompileRefuses(t *testing.T) {
 				[2]string{"manual", "a"}, [2]string{"a", "b"}, [2]string{"b", "a"},
 				[2]string{"b", "c"}, [2]string{"c", "d"}, [2]string{"d", "c"}),
 			want: [][]string{{"a", "b"}, {"c", "d"}},
+		},
+		{
+			// A poll: ask, and while not ready wait and ask again. The back
+			// edge is drawn onto the check, and the loop still passes through
+			// the pause, which is what makes it a poll and not a spin.
+			name: "a poll that closes onto the check through a pause",
+			document: chain([]workflow.Node{manual, step("check"), step("ready"), pause},
+				[2]string{"manual", "check"}, [2]string{"check", "ready"},
+				[2]string{"ready", "pause"}, [2]string{"pause", "check"}),
+			want: nil,
+		},
+		{
+			name: "a poll that closes onto the pause itself",
+			document: chain([]workflow.Node{manual, pause, step("check"), step("ready")},
+				[2]string{"manual", "pause"}, [2]string{"pause", "check"},
+				[2]string{"check", "ready"}, [2]string{"ready", "pause"}),
+			want: nil,
+		},
+		{
+			// A pause elsewhere in the workflow does not excuse a loop it is
+			// not part of.
+			name: "a cycle beside a pause it does not pass through",
+			document: chain([]workflow.Node{manual, pause, step("a"), step("b")},
+				[2]string{"manual", "pause"}, [2]string{"pause", "a"},
+				[2]string{"a", "b"}, [2]string{"b", "a"}),
+			want: [][]string{{"a", "b"}},
+		},
+		{
+			// Inside a poll, a second loop that skips the pause would spin
+			// between two passes, so it is refused on its own.
+			name: "a cycle inside a poll that skips the pause",
+			document: chain([]workflow.Node{manual, pause, step("a"), step("b")},
+				[2]string{"manual", "pause"}, [2]string{"pause", "a"}, [2]string{"a", "b"},
+				[2]string{"b", "a"}, [2]string{"b", "pause"}),
+			want: [][]string{{"a", "b"}},
+		},
+		{
+			// The throttle pattern: a pause inside a batched loop is what it
+			// always was, a loop that closes onto Loop Over Items.
+			name: "a pause inside a loop's body",
+			document: chain([]workflow.Node{manual, loop, pause, step("body")},
+				[2]string{"manual", "loop"}, [2]string{"loop", "pause"},
+				[2]string{"pause", "body"}, [2]string{"body", "loop"}),
+			want: nil,
 		},
 		{
 			name: "no cycle",

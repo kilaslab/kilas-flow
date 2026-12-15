@@ -88,6 +88,11 @@ type NodeDefinition struct {
 	// without the compiler learning a string. A general cycle stays rejected:
 	// only an edge whose target is one of these is allowed to point backwards.
 	LoopEntry bool
+	// ReentryPoint marks a node a back edge may close onto without being a
+	// loop entry: it runs again on every arrival, with no state between passes
+	// (see node.Definition). A cycle through one is a poll, not a general
+	// cycle, so it is accepted like a declared loop.
+	ReentryPoint bool
 	// WholeBatch marks a node the runner must never split into one-item
 	// calls; see node.Definition.
 	WholeBatch bool
@@ -456,7 +461,7 @@ func Compile(document Document, catalog Catalog) (IR, error) {
 			issues.add(ValidationError{
 				Code:    ErrorInvalidTopology,
 				Path:    "/connections",
-				Message: "workflow graph must not contain a cycle, except a back edge closing onto a loop node",
+				Message: "workflow graph must not contain a cycle, except a loop that closes onto a Loop Over Items node or passes through a Wait",
 			})
 		}
 		validateExecutableTopology(ir, issues)
@@ -673,7 +678,11 @@ func illegalCycles(order []string, edges []IREdge, definitions map[string]NodeDe
 }
 
 // loopClosingEdges finds the edges that close a declared loop: an edge whose
-// target is a loop entry and whose source that entry can reach.
+// target is a loop entry or a reentry point and whose source that target can
+// reach. A cycle through a Wait therefore closes onto the Wait wherever its
+// back edge is drawn: the edge into the Wait from inside the cycle is the one
+// removed, so a poll that returns to the HTTP call before the Wait is
+// accepted as well as one that returns to the Wait itself.
 func loopClosingEdges(edges []IREdge, definitions map[string]NodeDefinition) map[string]bool {
 	forward := make(map[string][]string, len(edges))
 	for _, edge := range edges {
@@ -682,7 +691,7 @@ func loopClosingEdges(edges []IREdge, definitions map[string]NodeDefinition) map
 
 	closing := map[string]bool{}
 	for _, edge := range edges {
-		if !definitions[edge.Target.NodeID].LoopEntry {
+		if target := definitions[edge.Target.NodeID]; !target.LoopEntry && !target.ReentryPoint {
 			continue
 		}
 		if reaches(forward, edge.Target.NodeID, edge.Source.NodeID) {
@@ -718,6 +727,7 @@ func cloneNodeDefinition(definition NodeDefinition) NodeDefinition {
 		Type:                definition.Type,
 		Version:             definition.Version,
 		LoopEntry:           definition.LoopEntry,
+		ReentryPoint:        definition.ReentryPoint,
 		WholeBatch:          definition.WholeBatch,
 		ErrorAsMessage:      definition.ErrorAsMessage,
 		AttachmentRoot:      definition.AttachmentRoot,

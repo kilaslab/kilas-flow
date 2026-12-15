@@ -1584,6 +1584,18 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	if _, found := runner.executors.Lookup(node.Definition.ExecutorID); !found {
 		return nil, fmt.Errorf("node %q executor %q is not registered", node.ID, node.Definition.ExecutorID)
 	}
+	// A loop that closes onto a Wait has no batch count to end it: it ends when
+	// the condition inside it says so. A Wait that pauses keeps such a loop
+	// slow, but a pause of zero, or a condition that is never met, would spin
+	// for as long as the run is allowed to. The cap ends it with a message that
+	// says what happened instead of a timeout that does not.
+	if node.Definition.ReentryPoint && len(state.runs[node.ID]) >= maxReentryRuns {
+		cause := fmt.Errorf("ran %d times in one execution, the most a loop through a Wait may go round; "+
+			"for a longer poll, start the workflow on a Schedule Trigger and check once per run", maxReentryRuns)
+		state.record(NodeRun{NodeID: node.ID, Input: cloneInput(invocation.input), Error: cause, ErrorCode: "node.failed",
+			StartedAt: request.clock()}, request)
+		return nil, nodeFailure(node, cause)
+	}
 	// The node starts here, and every row this invocation writes keeps the
 	// moment: a retried success reads the time its retries took with it, as
 	// n8n counts a node's execution time.
@@ -2152,6 +2164,11 @@ type itemMessage interface {
 // UUID on an imported workflow — and reads as nothing to the person looking at
 // the canvas. Most executors already open their error with the node's name, so
 // that is not said twice.
+// maxReentryRuns is how often one execution may run a node a loop closes onto
+// without a batch count, a Wait. A poll every minute reaches it after about
+// sixteen hours, past which a Schedule Trigger is the better shape.
+var maxReentryRuns = 1000
+
 func nodeFailure(node workflow.IRNode, cause error) error {
 	if strings.HasPrefix(cause.Error(), fmt.Sprintf("node %q: ", node.Name)) {
 		return fmt.Errorf("execute %w", cause)
