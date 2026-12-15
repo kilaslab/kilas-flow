@@ -84,6 +84,41 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- Data table imports read JSON and NDJSON beside CSV, and large files import
+  as a job. `POST /datastores/{id}/rows/import` takes `application/json` (an
+  array of row objects) or `application/x-ndjson` (one per line) with the same
+  rules as CSV: every row validated first, one transaction, `upsertOn`, and a
+  report naming each refused row's line and column. `async=true` answers
+  `202` with an import job and writes in the background, taking bodies up to
+  16 MiB (a synchronous import stays at 5 MiB and says to go async past it);
+  `GET /datastores/{id}/rows/import/{jobId}` reads its state, counts and
+  per-row report. A tenant has at most 3 pending imports and a server at
+  most 8 across every tenant (`429` past either), a file holding more records
+  than the table's row ceiling is refused with `422` while it is read, a job
+  whose server stopped reads failed, and finished jobs are kept for 7 days. Reading a job takes `datastore:write`, the scope the import takes.
+  Migration 000049 adds the `datastore_import_jobs` table.
+
+- Condition groups on the Data table node and its agent tool: *Condition
+  Groups* nests any/all groups up to four levels, compiling into the same
+  `{type, filters, groups}` filter the API and the SDK send. A group's join,
+  columns and operators are written literally; only values take expressions,
+  and a tool's write takes `$fromAI` only in a grouped condition's value. On
+  export to n8n a grouped filter leaves flat when it has an exact flat
+  equivalent and is otherwise reported as blocking; an *Order By* is now
+  reported instead of dropped without a word.
+- Data table column types and constraints: `integer` (whole, within
+  ±2^53−1), `decimal` (exact, up to 38 digits, read back as text),
+  `dateOnly` (a `YYYY-MM-DD` day no time zone moves), `options` (one of up to
+  100 allowed values), `json` (any document) and `reference` (a row id of
+  another data table in the same workspace, held by a foreign key), beside
+  string, number, boolean and date. Any column can be `required` and carry a
+  `default`. Deleting a referenced row empties an optional reference and is
+  refused (409) while a required one points at it; a referenced table cannot
+  be deleted until the column is. Refusals name the column, and in an import
+  the line. The API, SDK types, CSV import and export, the Data table node's
+  column mapper, the data table agent tool and the dashboard's Add column
+  dialog all know the new types. Existing columns keep their types; migration
+  000048 adds the constraint columns to the catalogue.
 - Durable chat memory. Postgres Chat Memory (`kilasflow.memoryPostgresChat`)
   keeps an AI Agent's conversation in a PostgreSQL database the `postgres`
   credential points at, in n8n's `n8n_chat_histories` table shape (created if

@@ -103,6 +103,14 @@ func (e *Engine) limitsFor(ctx context.Context, tenantID string) (Limits, error)
 	return limits, nil
 }
 
+// TenantLimits is the bounds that hold for one tenant: the Engine's with the
+// tenant's plan applied, as every write checks them. A caller that must
+// refuse early, before the engine sees the rows (an import bounding what it
+// holds in memory), reads the same numbers the write will enforce.
+func (e *Engine) TenantLimits(ctx context.Context, tenantID string) (Limits, error) {
+	return e.limitsFor(ctx, tenantID)
+}
+
 // checkDatastoreLimit refuses a creation past the per-tenant ceiling. It
 // names the limit and the current count, the way the webhook body refusal
 // does, so the message is actionable rather than a bare "quota exceeded".
