@@ -39,6 +39,7 @@ import FilePenLine from '@lucide/svelte/icons/file-pen-line';
 import FileText from '@lucide/svelte/icons/file-text';
 import Filter from '@lucide/svelte/icons/filter';
 import Folder from '@lucide/svelte/icons/folder';
+import FolderOpen from '@lucide/svelte/icons/folder-open';
 import GitCompare from '@lucide/svelte/icons/git-compare';
 import GitPullRequest from '@lucide/svelte/icons/git-pull-request';
 import Globe from '@lucide/svelte/icons/globe';
@@ -251,6 +252,7 @@ const GLYPHS: Record<string, Component> = {
 	'file-output': FileOutput,
 	filter: Filter,
 	folder: Folder,
+	'folder-open': FolderOpen,
 	form: ClipboardList,
 	'git-branch': Split,
 	'git-compare': GitCompare,
