@@ -29,8 +29,11 @@ func TestEachTenantsCallerLimitsAreItsOwn(t *testing.T) {
 			t.Fatalf("caller %d refused before the ceiling", caller)
 		}
 	}
-	if !spend("flooded", "ep:one-more") || !spend("flooded", "ep:one-more") {
-		t.Error("past its ceiling the flooded tenant refused a new caller; it should admit it untracked")
+	// Untracked, a new caller is admitted every time, even past its own limit.
+	for attempt := range 2 {
+		if !spend("flooded", "ep:one-more") {
+			t.Errorf("attempt %d: past its ceiling the flooded tenant refused a new caller; it should admit it untracked", attempt+1)
+		}
 	}
 	if spend("flooded", "ep:0") {
 		t.Error("a caller the flooded tenant tracks was admitted after spending its allowance")
