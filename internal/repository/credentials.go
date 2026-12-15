@@ -150,6 +150,16 @@ func (store *GORMCredentialStore) Update(ctx context.Context, tenant TenantScope
 	}
 	// An account recorded for a sign-in this update ends is not carried over.
 	credentials.ForgetStaleGoogleAccount(record.Type, previous.Fields, merged)
+	// And a generic OAuth2 token issued by a server, client or scope this
+	// update replaces is not refreshed against the new one.
+	storedAll := make(map[string]string, len(stored)+len(previous.Fields))
+	for key, value := range previous.Fields {
+		storedAll[key] = value
+	}
+	for key, value := range stored {
+		storedAll[key] = value
+	}
+	credentials.ForgetStaleOAuth2Tokens(record.Type, storedAll, merged)
 	record.Fields = merged
 	// The stored name is passed so a row older than the name cap can still be
 	// updated without renaming it; see credentials.ValidateName.

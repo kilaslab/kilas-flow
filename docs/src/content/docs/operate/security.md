@@ -104,6 +104,13 @@ only once (the used state is recorded in the database, so a replay is refused
 on every replica), and only with the PKCE verifier derived from that nonce. An
 authorize URL sent to someone else cannot put their Google account into the
 sender's credential. See [Google Connect](/concepts/credentials/#google-connect).
+The generic `oAuth2Api` credential's Connect runs on the same machinery, and
+because its authorization and token URLs are the credential's own fields, both
+pass the outbound policy: the authorization URL must be http or https and on
+the host allowlist before a browser is sent to it, and token requests go
+through the guarded client, which refuses private addresses at dial time,
+stays on the token host across redirects and never repeats a token answer's
+body in an error. See [Generic OAuth2](/concepts/credentials/#generic-oauth2).
 
 **Testing an edit never moves a stored secret.** The unsaved-credential test
 fills a redaction placeholder from storage only while the edit keeps the stored
