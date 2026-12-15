@@ -33,6 +33,8 @@ until the server surface it targets is considered stable; see `README.md`.
   rateLimitPerMinute? })` and `deleteEndpointKey(id)` manage the keys an API
   Endpoint node with API key authentication accepts. The create answer
   (`CreatedEndpointKeyResource`) is the only place the token appears.
+- **Additive**: `getEndpointsOpenAPI()` reads `GET /endpoints/openapi.json`,
+  the workspace's API as an OpenAPI 3.1 document.
 - **Additive**: the generated `AICall` type gains `purpose` (`AICallPurpose`:
   `step`, `answer` or `repair`), why a model call in a node run's `aiLog` was
   made.

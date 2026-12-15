@@ -90,6 +90,7 @@ const OPERATION_COVERAGE = {
 	'get-overview': 'getOverview',
 	'get-usage': 'getUsage',
 	'list-endpoints': 'listEndpoints',
+	'get-endpoints-openapi': 'getEndpointsOpenAPI',
 	'list-endpoint-keys': 'listEndpointKeys',
 	'create-endpoint-key': 'createEndpointKey',
 	'delete-endpoint-key': 'deleteEndpointKey',

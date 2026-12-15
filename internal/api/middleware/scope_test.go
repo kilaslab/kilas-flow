@@ -257,6 +257,7 @@ func TestAWorkflowBoundKeyReadsAnotherWorkflowAsMissing(t *testing.T) {
 		{"cannot read usage", http.MethodGet, "/api/v1/usage", bound, http.StatusForbidden, "cannot read usage"},
 		// The endpoint list names every workflow that serves one.
 		{"cannot list endpoints", http.MethodGet, "/api/v1/endpoints", bound, http.StatusForbidden, "cannot list the workspace's endpoints"},
+		{"cannot read the endpoints' OpenAPI document", http.MethodGet, "/api/v1/endpoints/openapi.json", bound, http.StatusForbidden, "cannot list the workspace's endpoints"},
 		// An endpoint key opens every endpoint of the tenant that takes one.
 		{"cannot list endpoint keys", http.MethodGet, "/api/v1/endpoint-keys", bound, http.StatusForbidden, "cannot manage endpoint keys"},
 		{"cannot mint an endpoint key", http.MethodPost, "/api/v1/endpoint-keys", bound, http.StatusForbidden, "cannot manage endpoint keys"},

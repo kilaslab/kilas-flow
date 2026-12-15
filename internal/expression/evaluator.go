@@ -26,7 +26,27 @@ import (
 type evaluator struct {
 	ctx  Context
 	vars []map[string]any
+	// steps counts the tree nodes this evaluation has run, against
+	// maxEvaluationSteps.
+	steps int
 }
+
+// maxEvaluationSteps is how many tree nodes one `{{ }}` body may run.
+//
+// The language has no loops, but a closure handed to map, filter, reduce or
+// sort runs once per element, and nesting them multiplies: over a list a few
+// thousand long, `xs.map(a => xs.map(b => xs.map(…)))` is billions of steps.
+// Nothing above the evaluator can stop it — an execution's timeout ends the
+// run, not the goroutine computing a parameter — so one item's parameter
+// could hold a CPU for good. Ten million steps is around a second of work,
+// far past any expression a workflow needs (a map over 100,000 items with a
+// handful of operations each is about a million), and an expression past it
+// fails with an error naming the limit instead.
+const maxEvaluationSteps = 10_000_000
+
+// errEvaluationBudget is the error an expression gets for running past
+// maxEvaluationSteps.
+var errEvaluationBudget = fmt.Errorf("expression stopped after %d evaluation steps; split the work across items or nodes", maxEvaluationSteps)
 
 // closure is an arrow function with the scope it was written in.
 type closure struct {
@@ -64,6 +84,9 @@ func (e *evaluator) eval(expression node) (any, error) {
 }
 
 func (e *evaluator) evalNode(expression node) (any, error) {
+	if err := e.charge(1); err != nil {
+		return nil, err
+	}
 	switch typed := expression.(type) {
 	case literalNode:
 		return typed.value, nil
@@ -429,6 +452,12 @@ func (e *evaluator) method(name string, receiver any, args []any) (any, error) {
 	entry, found := methods[name]
 	if !found {
 		return nil, fmt.Errorf("%s is not a function", name)
+	}
+	// A list method such as indexOf or includes walks its receiver in Go,
+	// where the step counter cannot see it. Charge one step per element so a
+	// closure that calls one on every comparison still meets the budget.
+	if err := e.charge(collectionSize(receiver)); err != nil {
+		return nil, err
 	}
 	if receiver == nil || IsUndefined(receiver) {
 		return nil, fmt.Errorf("cannot read %s() of %s", name, describeValue(receiver))
@@ -945,4 +974,26 @@ func dropped(value any) bool {
 	default:
 		return false
 	}
+}
+
+// charge counts steps against the evaluation budget.
+func (e *evaluator) charge(steps int) error {
+	e.steps += steps
+	if e.steps > maxEvaluationSteps {
+		return errEvaluationBudget
+	}
+	return nil
+}
+
+// collectionSize is the number of elements a list or object holds, and zero
+// for anything else. Strings are not counted: their methods run as fast
+// native scans, and a long string read once must not exhaust the budget.
+func collectionSize(value any) int {
+	switch typed := value.(type) {
+	case []any:
+		return len(typed)
+	case map[string]any:
+		return len(typed)
+	}
+	return 0
 }
