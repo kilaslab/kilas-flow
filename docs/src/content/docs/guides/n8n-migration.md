@@ -871,8 +871,13 @@ it was saved at, and writes one summary per item as n8n's does:
   `{existing_answer}` are filled as LangChain fills them, and `{{` is a literal
   brace. Map Reduce combines the chunks in one call when the combine prompt fits
   3000 estimated tokens, and otherwise summarizes each chunk first, as n8n's
-  chain does; where the summaries still do not fit, it summarizes them again at
-  most three times, where LangChain allows ten. The default prompts are this
+  chain does. Where the summaries still do not fit, it collapses them: it packs
+  consecutive summaries into groups that each fit and combines every group in
+  one call with the Final Prompt to Combine, for at most three rounds, then
+  combines what is left. n8n instead summarizes every summary again on its own,
+  up to ten times, which need not leave fewer of them. When no grouping would
+  leave fewer summaries (each too long to share a prompt), the combine is sent
+  as it is. One item therefore costs fewer than four model calls per chunk. The default prompts are this
   server's own wording, so a node that kept n8n's defaults sends different
   words. A prompt missing `{text}` (or a Refine Prompt missing
   `{existing_answer}`) imports as **blocking**, since it would never show the

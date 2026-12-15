@@ -81,10 +81,21 @@ const (
 // runs does with its own budget of the same size.
 const summaryCombineTokenBudget = 3000
 
-// summaryMapRounds bounds how many times map-reduce summarizes its summaries
-// again while they still exceed the budget. After the last round they are
-// combined whatever their size.
-const summaryMapRounds = 3
+// summaryCollapseRounds bounds how many times map-reduce collapses its
+// summaries while they still exceed the budget. A collapse round packs
+// consecutive summaries into groups that each fit the budget and combines
+// each group in one call, so every round that runs leaves fewer parts than it
+// found. After the last round, or once no grouping would leave fewer parts,
+// the parts are combined whatever their size.
+//
+// That bounds the calls for one item of n chunks: n map calls, then rounds of
+// at most n-1, n-2 and n-3 calls, then the combine: fewer than 4n in all,
+// which is the bound Max Chunks states.
+const summaryCollapseRounds = 3
+
+// summaryCallsPerChunk is the most model calls one chunk can cost, by the
+// bound above.
+const summaryCallsPerChunk = 4
 
 // The placeholders a summarization prompt is filled through.
 const (
@@ -173,8 +184,8 @@ func chainSummarizationV2Node() node.Definition {
 			{
 				Key: "summarizationMethod", Label: "Summarization Method", Kind: node.PropertyOptions, Default: SummaryMethodMapReduce,
 				Description: "Map Reduce summarizes each chunk, then combines the summaries (text that fits one prompt is " +
-					"combined in one call). Refine summarizes the first chunk and rewrites the summary with each next one. " +
-					"Stuff sends every chunk in one prompt.",
+					"combined in one call; summaries that do not fit are combined in groups first). Refine summarizes the " +
+					"first chunk and rewrites the summary with each next one. Stuff sends every chunk in one prompt.",
 				Options: []node.PropertyOption{
 					{Label: "Map Reduce", Value: SummaryMethodMapReduce},
 					{Label: "Refine", Value: SummaryMethodRefine},
@@ -184,7 +195,8 @@ func chainSummarizationV2Node() node.Definition {
 			prompt("mapPrompt", "Individual Summary Prompt", DefaultSummaryPrompt,
 				"The prompt for one chunk. {text} is the chunk.", method(SummaryMethodMapReduce)),
 			prompt("combinePrompt", "Final Prompt to Combine", DefaultSummaryCombinePrompt,
-				"The prompt that combines the summaries (or the chunks, when they fit). {text} is them, a blank line apart.",
+				"The prompt that combines the summaries (or the chunks, when they fit), and each group of summaries when "+
+					"they do not fit in one. {text} is them, a blank line apart.",
 				method(SummaryMethodMapReduce)),
 			prompt("stuffPrompt", "Prompt", DefaultSummaryPrompt,
 				"The one prompt. {text} is every chunk, a blank line apart.", method(SummaryMethodStuff)),
@@ -209,7 +221,8 @@ func chainSummarizationV2Node() node.Definition {
 					{
 						Key: "maxChunks", Label: "Max Chunks", Kind: node.PropertyNumber, Default: float64(DefaultSummaryMaxChunks),
 						Description: fmt.Sprintf("The most chunks one item may split into, at most %d. An item that splits into "+
-							"more fails before any model call is made.", MaxSummaryMaxChunks),
+							"more fails before any model call is made. One item costs at most %d model calls per chunk "+
+							"(Map Reduce; Refine makes one per chunk and Stuff one in all).", MaxSummaryMaxChunks, summaryCallsPerChunk),
 					},
 				},
 			},
@@ -718,22 +731,58 @@ func (executor *RootChainExecutor) summarizeChunks(ctx context.Context, ir workf
 		}
 		return summary, nil
 	default: // map_reduce
-		parts := chunks
-		for round := 0; ; round++ {
+		fits := func(parts []string) bool {
 			combined := fillSummaryPrompt(settings.combinePrompt, map[string]string{summaryTextVariable: strings.Join(parts, "\n\n")})
-			if len(estimateTokens(combined)) < summaryCombineTokenBudget || round == summaryMapRounds {
-				break
+			return len(estimateTokens(combined)) < summaryCombineTokenBudget
+		}
+		combine := func(parts []string) (string, error) {
+			return ask(settings.combinePrompt, map[string]string{summaryTextVariable: strings.Join(parts, "\n\n")})
+		}
+		if fits(chunks) {
+			return combine(chunks)
+		}
+		parts := make([]string, 0, len(chunks))
+		for _, chunk := range chunks {
+			summary, err := ask(settings.mapPrompt, map[string]string{summaryTextVariable: chunk})
+			if err != nil {
+				return "", err
 			}
-			mapped := make([]string, 0, len(parts))
-			for _, part := range parts {
-				summary, err := ask(settings.mapPrompt, map[string]string{summaryTextVariable: part})
+			parts = append(parts, summary)
+		}
+		for round := 0; round < summaryCollapseRounds && !fits(parts); round++ {
+			groups := summaryGroups(parts, fits)
+			if len(groups) >= len(parts) {
+				break // no grouping would leave fewer parts: combine them as they are
+			}
+			collapsed := make([]string, 0, len(groups))
+			for _, group := range groups {
+				summary, err := combine(group)
 				if err != nil {
 					return "", err
 				}
-				mapped = append(mapped, summary)
+				collapsed = append(collapsed, summary)
 			}
-			parts = mapped
+			parts = collapsed
 		}
-		return ask(settings.combinePrompt, map[string]string{summaryTextVariable: strings.Join(parts, "\n\n")})
+		return combine(parts)
 	}
+}
+
+// summaryGroups packs consecutive parts into groups whose combine prompt fits
+// the budget, each group as full as it can be. A part too long to fit even
+// alone is a group of its own.
+func summaryGroups(parts []string, fits func([]string) bool) [][]string {
+	groups := make([][]string, 0, len(parts))
+	var current []string
+	for _, part := range parts {
+		if len(current) > 0 && !fits(append(current[:len(current):len(current)], part)) {
+			groups = append(groups, current)
+			current = nil
+		}
+		current = append(current, part)
+	}
+	if len(current) > 0 {
+		groups = append(groups, current)
+	}
+	return groups
 }

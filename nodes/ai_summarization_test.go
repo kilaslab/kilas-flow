@@ -257,40 +257,89 @@ func TestSummarizationV2MapReduceMapsOnlyWhatDoesNotFit(t *testing.T) {
 	})
 }
 
-// Map-reduce summarizes its summaries again while they still do not fit, and
-// stops after a bounded number of rounds.
-func TestSummarizationV2MapReduceBoundsItsRounds(t *testing.T) {
+// Map-reduce collapses summaries that still do not fit: it packs consecutive
+// summaries into groups that fit the combine budget and combines each group in
+// one call, round after round, until the rest fits one combine.
+func TestSummarizationV2MapReduceCollapsesInGroups(t *testing.T) {
+	t.Parallel()
+
+	// Eight chunks of 500 tokens (4000, over the 3000 budget) and a model
+	// that answers every call with 1000 tokens of a word of its own: two
+	// summaries fit one combine prompt, three do not.
+	words := []string{"alpha", "bravo", "delta", "gamma", "kappa", "omega", "sigma", "theta"}
+	chunks := make([]string, 0, len(words))
+	for _, word := range words {
+		chunks = append(chunks, paragraph(word, 500))
+	}
+	answers := make([]string, 15)
+	for index := range answers {
+		answers[index] = paragraph("s"+string(rune('a'+index)), 1000)
+	}
+	provider := startSummaryProvider(t, answers...)
+	output, err := runSummaryV2(t, map[string]any{
+		"mapPrompt": "MAP {text}", "combinePrompt": "COMBINE {text}",
+		"chunkSize": float64(4000), "chunkOverlap": float64(0),
+	}, provider.server.URL, engine.Request{}, workflow.NodeInput{"main": {
+		{JSON: map[string]any{"body": strings.Join(chunks, "\n\n")}},
+	}})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	calls := provider.calls()
+	// 8 map calls, a first collapse of 8 summaries into 4 groups, a second
+	// of 4 into 2, and the combine of the last 2.
+	if len(calls) != 8+4+2+1 {
+		t.Fatalf("calls = %d, want 8 map calls, two collapse rounds of 4 and 2 calls, and one combine", len(calls))
+	}
+	for index, chunk := range chunks {
+		if calls[index] != "MAP "+chunk {
+			t.Errorf("map call %d = %.40q…, want chunk %d alone", index+1, calls[index], index+1)
+		}
+	}
+	pair := func(first, second int) string { return "COMBINE " + answers[first] + "\n\n" + answers[second] }
+	want := map[int]string{
+		8: pair(0, 1), 9: pair(2, 3), 10: pair(4, 5), 11: pair(6, 7), // first round: the map summaries in pairs
+		12: pair(8, 9), 13: pair(10, 11), // second round: the first round's summaries in pairs
+		14: pair(12, 13), // the combine
+	}
+	for index, prompt := range want {
+		if calls[index] != prompt {
+			t.Errorf("call %d = %.60q…, want %.60q…", index+1, calls[index], prompt)
+		}
+	}
+	if summaryOf(t, output[0][0], nodes.SummaryOutputResponse) != answers[14] {
+		t.Fatalf("output = %.60q…, want the combine's answer", fmt.Sprint(output[0][0].JSON))
+	}
+}
+
+// When no grouping would leave fewer parts (every summary too long to share a
+// combine prompt), map-reduce stops collapsing and sends the combine as it is,
+// rather than summarizing the same parts again.
+func TestSummarizationV2MapReduceStopsWhenNothingShrinks(t *testing.T) {
 	t.Parallel()
 
 	// Two chunks of 2000 tokens, and a model that answers every map call
-	// with the chunk itself: the summaries never shrink.
+	// with the chunk itself: two summaries never fit one combine prompt.
 	chunk := paragraph("alpha", 2000)
-	var calls int
-	var mu sync.Mutex
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		mu.Lock()
-		calls++
-		mu.Unlock()
-		answer := chunk
-		if strings.Contains(string(body), "COMBINE") {
-			answer = "done"
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":` + jsonEscape(answer) + `},"finish_reason":"stop"}]}`))
-	}))
-	t.Cleanup(provider.Close)
-	_, err := runSummaryV2(t, map[string]any{
+	provider := startSummaryProvider(t, chunk, chunk, "done")
+	output, err := runSummaryV2(t, map[string]any{
 		"mapPrompt": "MAP {text}", "combinePrompt": "COMBINE {text}",
 		"chunkSize": float64(12000), "chunkOverlap": float64(0),
-	}, provider.URL, engine.Request{}, workflow.NodeInput{"main": {
+	}, provider.server.URL, engine.Request{}, workflow.NodeInput{"main": {
 		{JSON: map[string]any{"body": chunk + "\n\n" + chunk}},
 	}})
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	if calls != 3*2+1 {
-		t.Fatalf("calls = %d, want three rounds of two map calls and one combine", calls)
+	calls := provider.calls()
+	if len(calls) != 2+1 {
+		t.Fatalf("calls = %d, want two map calls and the combine, with no collapse round", len(calls))
+	}
+	if calls[2] != "COMBINE "+chunk+"\n\n"+chunk {
+		t.Errorf("combine call = %.60q…, want both summaries", calls[2])
+	}
+	if summaryOf(t, output[0][0], nodes.SummaryOutputResponse) != "done" {
+		t.Fatalf("output = %#v", output[0][0].JSON)
 	}
 }
 
