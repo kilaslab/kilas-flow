@@ -839,6 +839,9 @@ func run(args []string) error {
 		// Which terminal-execution log lines are written (log.execution_level):
 		// info for every run, warn for failed runs only, off for none.
 		ExecutionLogLevel: cfg.Log.ExecutionLevel,
+		// How deep one tenant's queue may grow from webhook deliveries before
+		// the next is refused with 429 (execution.max_queued_per_tenant).
+		MaxQueuedPerTenant: cfg.Execution.MaxQueuedPerTenant,
 		// Named so a called workflow starts from its sub-workflow trigger and
 		// not from a webhook or schedule it also happens to carry.
 		SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType,

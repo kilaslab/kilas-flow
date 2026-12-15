@@ -897,6 +897,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **`docker compose down` lets runs finish.** The server drains for
+  `server.shutdown_timeout` (15 s) on SIGTERM, but Docker's stop grace is 10 s,
+  so stopping or upgrading the Compose stack killed it mid-drain and its runs
+  waited for their leases to expire. `compose.yaml` now sets
+  `stop_grace_period: 20s`, and a test keeps it above the default timeout.
 - **A webhook waiting for its workflow's answer no longer gets an empty
   `200` when the server shuts down.** A trigger in `lastNode` or
   `responseNode` mode (and an API endpoint that answers from the graph) used
@@ -1102,6 +1107,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- A tenant's webhook deliveries can no longer grow the shared execution
+  queue without bound. Once a tenant has `execution.max_queued_per_tenant`
+  runs waiting (default 10,000), its next delivery answers `429` with
+  `Retry-After: 30` and nothing is queued. An MCP Server Trigger answers a
+  tool list or tool call the same way. Schedules, polls (Telegram's
+  included) and runs started from the editor or the API are not refused. Against a 600/s flood with the
+  bound at 1,000, the queue stayed near 1,000, the quiet tenant beside it
+  was never refused, and the backlog finished 3 s after the flood instead of
+  31 s. The load test gains a `queue-bound` scenario.
 - MCP Server Trigger: a tool that fails tells the MCP client only `The tool
   failed. Reference: <execution id>`. Its own failure text, which can name
   credentials, internal hosts and addresses an outbound refusal blocked, and

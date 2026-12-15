@@ -121,6 +121,13 @@ func (h harness) drain(t *testing.T) {
 
 func newHarness(t *testing.T) harness {
 	t.Helper()
+	return newHarnessWith(t, nil)
+}
+
+// newHarnessWith is newHarness with the engine's dependencies adjusted by
+// configure before the service is built, for a test of an engine bound.
+func newHarnessWith(t *testing.T, configure func(*engine.ServiceDeps)) harness {
+	t.Helper()
 	db, err := database.Open(context.Background(), config.Database{
 		Driver: "sqlite",
 		DSN:    filepath.Join(t.TempDir(), "webhook.db"),
@@ -132,12 +139,19 @@ func newHarness(t *testing.T) harness {
 	if err := database.Migrate(db, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("Migrate() error = %v", err)
 	}
-	return newHarnessOn(t, db, repository.TenantScope{ID: repository.DefaultTenantID})
+	return newHarnessConfigured(t, db, repository.TenantScope{ID: repository.DefaultTenantID}, configure)
 }
 
 // newHarnessOn wires the harness over a database that is already open and
 // migrated, for one tenant.
 func newHarnessOn(t *testing.T, db *database.DB, tenant repository.TenantScope) harness {
+	t.Helper()
+	return newHarnessConfigured(t, db, tenant, nil)
+}
+
+// newHarnessConfigured is newHarnessOn with the engine's dependencies
+// adjusted by configure before the service is built.
+func newHarnessConfigured(t *testing.T, db *database.DB, tenant repository.TenantScope, configure func(*engine.ServiceDeps)) harness {
 	t.Helper()
 
 	registry := node.NewRegistry()
@@ -168,11 +182,15 @@ func newHarnessOn(t *testing.T, db *database.DB, tenant repository.TenantScope) 
 	// waiting HTTP boundary, so the harness wires the same one into the engine
 	// and the handler — which is what composition does.
 	broker := events.NewBroker(events.BrokerOptions{})
-	runtime, err := engine.NewService(engine.ServiceDeps{
+	deps := engine.ServiceDeps{
 		Executions: executions, Catalog: registry, Runner: engine.NewRunner(executors),
 		Credentials: credentialStore, WorkerID: "webhook-test", DefaultTimeout: 5 * time.Second,
 		Events: broker,
-	})
+	}
+	if configure != nil {
+		configure(&deps)
+	}
+	runtime, err := engine.NewService(deps)
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
 	}

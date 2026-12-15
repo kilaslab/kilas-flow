@@ -27,18 +27,16 @@ name: kilasflow
 
 services:
   kilasflow:
-    # No KilasFlow release has been published yet: the release workflow exists,
-    # but no version tag has ever been pushed, so `ghcr.io/kilaslab/kilasflow`
-    # holds nothing. The default below therefore names a *local* image, and the
-    # command that produces it is:
+    # The default names a *local* image, built from this checkout by:
     #
     #   docker compose -f compose.yaml -f compose.build.yaml up -d
     #
     # `Error response from daemon: pull access denied for kilasflow` means you
-    # ran this file on its own without having built that image — add the overlay.
+    # ran this file on its own without having built that image — add the overlay,
+    # or run a release instead.
     #
     # To run a release, set KILASFLOW_IMAGE in .env to the exact version —
-    # `ghcr.io/kilaslab/kilasflow:v1.2.3`, never `:latest` and never `:v1.2`.
+    # `ghcr.io/kilaslab/kilasflow:v0.1.0`, never `:latest` and never `:v0.1`.
     # Both of those move underneath a running deployment, which turns "my stack
     # changed overnight" into a question nobody can answer from the compose file.
     # scripts/docker-tags.sh is where that vocabulary is defined.
@@ -98,6 +96,15 @@ services:
     # `/api/v1/ready` reports the database too, so it is the honest one to wait
     # on; `/api/v1/health` answers as soon as the process is up.
     restart: unless-stopped
+
+    # On `docker compose down`, a restart or an image upgrade the server stops
+    # taking new runs and lets the ones in flight finish inside
+    # server.shutdown_timeout (15 s by default), then settles what is left as
+    # cancelled. Docker's own grace before SIGKILL is 10 s, which would kill the
+    # process in the middle of that window and leave its runs to be reclaimed
+    # when their leases expire. Keep this above server.shutdown_timeout: raise
+    # both together.
+    stop_grace_period: 20s
 
 volumes:
   kilasflow-data:
