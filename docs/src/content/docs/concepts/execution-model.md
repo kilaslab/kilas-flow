@@ -390,10 +390,67 @@ deletes a finished execution — with its node runs and its stored binary payloa
 — once it has been finished for longer than the configured age. A pruner sweeps
 every fifteen minutes in bounded batches, selects by `finished_at` rather than
 `started_at`, and never touches a queued, running, cancelling or still-waiting
-row. Zero, the default, means keep everything, so an installation nobody
+row. A workflow can also ask for its own runs not to be kept at all, which is
+[the next section](#which-runs-are-kept) and does not depend on retention. Zero, the default, means keep everything, so an installation nobody
 configured keeps growing; that default is deliberate, because an operator who has
 never configured retention must not discover that a new build deleted the history
 they were about to debug.
+
+### Which runs are kept
+
+A workflow can say which of its runs are worth keeping, with n8n's four
+settings under the names n8n writes them. The Workflow settings dialog in the
+editor offers all four, an n8n import carries them and an export writes them
+back.
+
+| Setting | Values | Absent or `"DEFAULT"` |
+| --- | --- | --- |
+| `saveDataErrorExecution` | `"all"` or `"none"`: keep a run that failed, was cancelled or crashed | keep |
+| `saveDataSuccessExecution` | `"all"` or `"none"`: keep a run that succeeded | keep |
+| `saveManualExecutions` | `true` or `false`: keep a manual run, whatever its outcome | keep |
+| `saveExecutionProgress` | `true` or `false`: write each node's row as the node finishes | write as it finishes |
+
+The rules are n8n's. A manual run — the editor's, the CLI's `run`, the API's
+run operations, a test run — is decided by `saveManualExecutions` alone, and
+the success and error settings do not touch it. Every other run, a retry
+included, follows the success setting when it succeeds and the error setting
+otherwise. A sub-workflow run and an error workflow's run follow their own
+workflow's settings, not the caller's. The compiler refuses any other value
+(`"None "` is read as `"none"`, but `"off"` or the string `"false"` is an
+error naming the setting), so a typo is caught at activation rather than read as
+"keep everything". There is no instance-wide switch: a workflow that sets
+nothing keeps every run, as every workflow did before the settings existed.
+
+**A run that is not kept is still a run.** It executes and is stored exactly
+like any other, so everything that reads it while it runs or as it ends works
+unchanged: the editor's live view, a Respond to Webhook or last-node answer,
+the items a sub-workflow hands its caller, the error workflow's payload, the
+outbound notification and the usage ledger. Only once it has ended is it
+scheduled for deletion, five minutes after it finished, and a sweep that runs
+every minute on every process deletes it through the same path retention
+uses: its stored binary payloads first, then the row with its node runs, wait
+and plan. The five minutes are for the readers that come for a run after it
+ends — `kilasflow run --wait` polling the record, the editor fetching the trace
+when its live feed reports the end, a webhook boundary in another process
+answering from storage, a person retrying a failure from its page — so each of
+them works on a run that is not kept for as long as it would need to on one
+that is.
+
+The whole row is deleted rather than kept as a stub, because nothing needs the
+stub: the run is metered into the usage ledger and its notification is queued
+in the same transaction that ends it, so **usage still counts a run that was
+not kept**, and the outbound notification is still delivered. A stub in
+history would also contradict the setting, which says not to keep the run.
+
+**A waiting run is never deleted**, whatever the settings say: its stored
+checkpoint is what the resume continues from, so the decision is taken when it
+finally ends — resumed to an outcome, cancelled, or expired. For the same
+reason `saveExecutionProgress: false` still writes the rows a wait parks on.
+Otherwise it keeps node rows out of storage until the run ends, as n8n does,
+while the live feed still reports each node as it finishes, once. On
+PostgreSQL with more than one process the rows are how another process's live
+view and webhook boundary see the run, so there progress is written as it
+happens whatever the setting says.
 
 Workflow *version* history has its own machinery: `history.retention` and
 `history.max_versions` prune old revisions, and the count bound is applied inside
@@ -577,6 +634,8 @@ budget, event publication, sub-workflow calls), `internal/engine/wait_service.go
 (suspension, resume, the wait sweep), `internal/repository/waits.go` (the wait
 row and its checkpoint), `internal/repository/executions.go` (`ClaimNext` and the
 lease), `internal/repository/execution_retention.go` (the execution pruner),
+`internal/repository/execution_unsaved.go` and `internal/engine/execution_saving.go`
+(runs a workflow says not to keep),
 `internal/workflow/compiler.go` (validation and the IR),
 `internal/execution/records.go` (what is persisted), `internal/events/events.go`
 (the event contract and the broker).
