@@ -101,10 +101,6 @@ var replacements = map[string]Replacement{
 		Type: "kilasflow.httpRequest",
 		Hint: "Post through LinkedIn's REST API with the HTTP Request node (kilasflow.httpRequest) and an OAuth2 credential for your LinkedIn app.",
 	},
-	"n8n-nodes-base.youTube": {
-		Type: "kilasflow.httpRequest",
-		Hint: "Call the YouTube Data API with the HTTP Request node (kilasflow.httpRequest) and a Google OAuth2 credential with a YouTube scope.",
-	},
 	"n8n-nodes-base.twitter": {
 		Type: "kilasflow.httpRequest",
 		Hint: "Call the X API with the HTTP Request node (kilasflow.httpRequest) and an OAuth2 credential for your X app.",
@@ -160,10 +156,6 @@ var replacements = map[string]Replacement{
 	},
 
 	// --- AI sub-nodes. ---
-	"@n8n/n8n-nodes-langchain.vectorStorePinecone": {
-		Type: "kilasflow.vectorStoreQdrant",
-		Hint: vectorStoreHint,
-	},
 	"@n8n/n8n-nodes-langchain.vectorStoreWeaviate": {
 		Type: "kilasflow.vectorStoreQdrant",
 		Hint: vectorStoreHint,
@@ -185,7 +177,7 @@ var replacements = map[string]Replacement{
 
 // vectorStoreHint is the suggestion for a vector store KilasFlow has no node
 // for. An index lives in its store, so the documents are inserted again.
-const vectorStoreHint = "Keep the documents in a vector store KilasFlow has: Qdrant Vector Store (kilasflow.vectorStoreQdrant), Postgres PGVector Store (kilasflow.vectorStorePGVector) or Supabase Vector Store (kilasflow.vectorStoreSupabase); an index does not move between stores, so insert the documents there again."
+const vectorStoreHint = "Keep the documents in a vector store KilasFlow has: Qdrant Vector Store (kilasflow.vectorStoreQdrant), Pinecone Vector Store (kilasflow.vectorStorePinecone), Postgres PGVector Store (kilasflow.vectorStorePGVector) or Supabase Vector Store (kilasflow.vectorStoreSupabase); an index does not move between stores, so insert the documents there again."
 
 // unmappedReplacement is the suggestion for an n8n type with no mapping, or
 // the zero Replacement when there is none.
