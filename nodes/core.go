@@ -133,6 +133,9 @@ func RegisterAll(registry *node.Registry) error {
 		// GitHub issues, files, releases, reviews and repositories, under
 		// n8n's parameter names so an import runs unchanged.
 		gitHubNode(),
+		// The rows of a Supabase table through the project's REST API, under
+		// n8n's parameter names so an import runs unchanged.
+		supabaseNode(),
 		// The Facebook Graph API, n8n's generic Graph request node under its
 		// own parameter names, with the access token credential n8n names.
 		facebookGraphAPINode(),

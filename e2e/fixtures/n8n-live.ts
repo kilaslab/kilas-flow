@@ -243,6 +243,8 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	'kilasflow.wordpress@1': 'calls the REST API of a WordPress site; unit-covered against a stand-in in nodes/wordpress_test.go',
 	'kilasflow.github@1':
 		'calls the GitHub REST API; unit-covered against a stand-in in nodes/github_test.go and nodes/github_run_test.go',
+	'kilasflow.supabase@1':
+		'calls the REST API of a Supabase project; unit-covered against a stand-in in nodes/supabase_test.go and nodes/supabase_run_test.go',
 	'kilasflow.facebookGraphApi@1':
 		'calls the Meta Graph API; unit-covered against a stub in nodes/facebook_graph_test.go and nodes/facebook_graph_run_test.go',
 	// The host-event trigger starts from an event a host publishes through the

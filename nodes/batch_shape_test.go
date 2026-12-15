@@ -56,6 +56,7 @@ var perItemNodes = map[string]bool{
 	nodes.SlackNodeType:     true, nodes.DiscordNodeType: true, nodes.WhatsAppNodeType: true,
 	nodes.WordPressNodeType:        true,
 	nodes.GitHubNodeType:           true,
+	nodes.SupabaseNodeType:         true,
 	nodes.FacebookGraphAPINodeType: true,
 	nodes.OpenWeatherMapNodeType:   true,
 	nodes.GoogleCalendarNodeType:   true, nodes.GoogleDocsNodeType: true,

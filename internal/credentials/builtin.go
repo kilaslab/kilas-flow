@@ -610,10 +610,11 @@ func RegisterAll(registry *Registry) error {
 			DefaultDomains: []string{"api.openweathermap.org"},
 		},
 		{
-			// n8n's ID and field keys, so an imported Supabase Vector Store
-			// asks for a credential of the name it was authored against.
+			// n8n's ID and field keys, so an imported Supabase node or Supabase
+			// Vector Store asks for a credential of the name it was authored
+			// against.
 			ID: "supabaseApi", DisplayName: "Supabase",
-			Description: "A Supabase project's address and its service role or secret key, for the Supabase Vector Store.",
+			Description: "A Supabase project's address and its service role or secret key, for the Supabase node and the Supabase Vector Store.",
 			Properties: []property.PropertyDefinition{
 				{
 					Key: "host", Label: "Host", Kind: property.KindString, Required: true,

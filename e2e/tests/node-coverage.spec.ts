@@ -220,6 +220,12 @@ const EXCLUDED: Record<string, string> = {
 	// workflow.
 	'kilasflow.github@1':
 		'calls the GitHub REST API; unit-covered in nodes/github_test.go and nodes/github_run_test.go',
+	// Supabase calls the REST API (PostgREST) of the project its credential
+	// names, which the harness has no Supabase to stand for; unit-covered
+	// against an in-process PostgREST, and run end to end from an imported
+	// workflow.
+	'kilasflow.supabase@1':
+		'calls the REST API of a Supabase project; unit-covered in nodes/supabase_test.go and nodes/supabase_run_test.go',
 	// The Facebook Graph API node calls graph.facebook.com and
 	// graph-video.facebook.com only, which the loopback stub cannot stand in
 	// for; unit-covered against a fake Graph server, and run end to end from

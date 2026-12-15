@@ -1,0 +1,791 @@
+package nodes
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
+
+const (
+	// supabasePageSize is the most rows one Get Many request asks for, which
+	// is also a Supabase project's default max-rows setting.
+	supabasePageSize = 1000
+	// supabaseMaxRows bounds what one item's Get Many reads, so a table of
+	// millions of rows cannot fill the run's memory: Return All past it stops
+	// with an error instead of returning a part of the table as if it were
+	// all of it.
+	supabaseMaxRows = 100_000
+	// supabaseMaxPages bounds the requests behind it, for a server whose
+	// max-rows setting answers in small pages.
+	supabaseMaxPages = 1000
+	// supabaseMaxDetail is how much of PostgREST's explanation an error keeps.
+	supabaseMaxDetail = 400
+)
+
+// supabaseQuoted are the characters PostgREST reads as structure inside a
+// filter's value or column name (a list's comma, the dot before an
+// operator, a cast's colon, a logic tree's parentheses, a quote and its
+// escape, an array's braces). A value holding one is sent double-quoted.
+const supabaseQuoted = `,.:()"\{}`
+
+// SupabaseExecutor runs the Supabase node. Each request goes through the
+// instance's egress policy to the host of the attached credential, whose
+// scope is checked before the key is placed.
+type SupabaseExecutor struct {
+	policy safehttp.Policy
+	// client follows no redirect: a write moved to another address would
+	// either be dropped or turned into a read, and the key is meant for the
+	// project's own host alone.
+	client *http.Client
+}
+
+// NewSupabaseExecutor builds the Supabase node over the egress policy.
+func NewSupabaseExecutor(policy safehttp.Policy) *SupabaseExecutor {
+	client := *safehttp.NewClient(policy)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &SupabaseExecutor{policy: policy, client: &client}
+}
+
+// supabaseCall is one item's resolved node and what its requests share.
+type supabaseCall struct {
+	executor   *SupabaseExecutor
+	ctx        context.Context
+	ir         workflow.IRNode
+	request    engine.Request
+	credential engine.Credential
+	key        string
+	base       *url.URL
+	table      string
+	// schema is the custom schema, or "" for the project's default.
+	schema    string
+	operation string
+}
+
+// supabasePair is one query parameter, kept in order so a request's address
+// is the same on every run.
+type supabasePair struct{ key, value string }
+
+func (executor *SupabaseExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	return chatItems(ctx, ir, input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
+		return executor.runItem(ctx, resolved, item, request)
+	})
+}
+
+func (executor *SupabaseExecutor) runItem(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
+	parameters := ir.Parameters
+	authentication := strings.TrimSpace(textValue(parameters["authentication"], SupabaseSecretKey))
+	if authentication != SupabaseSecretKey {
+		return nil, fmt.Errorf("node %q: authentication %q is not supported: this node signs in with a project URL and secret key (secretKey) in a supabaseApi credential", ir.Name, authentication)
+	}
+	resource, operation := chatOperation(ir, SupabaseResourceRow, SupabaseDefaultOperation)
+	if !SupabaseSupports(authentication, resource, operation) {
+		return nil, unsupportedChatOperation(ir, "Supabase", resource, operation)
+	}
+	table := strings.TrimSpace(textValue(parameters["tableId"], ""))
+	if problem := SupabaseTableProblem(table); problem != "" {
+		return nil, fmt.Errorf("node %q: tableId: %s", ir.Name, problem)
+	}
+	schema := ""
+	if gitHubFlag(parameters["useCustomSchema"], false) {
+		schema = strings.TrimSpace(textValue(parameters["schema"], ""))
+		if problem := supabaseSchemaProblem(schema); problem != "" {
+			return nil, fmt.Errorf("node %q: schema: %s", ir.Name, problem)
+		}
+	}
+	call := &supabaseCall{executor: executor, ctx: ctx, ir: ir, request: request, table: table, schema: schema, operation: operation}
+	if err := call.connect(); err != nil {
+		return nil, err
+	}
+	rows, err := call.run(item)
+	if err != nil {
+		return nil, err
+	}
+	produced := make([]workflow.Item, 0, len(rows))
+	for _, row := range rows {
+		produced = append(produced, workflow.Item{JSON: row, Paired: item.Paired})
+	}
+	return produced, nil
+}
+
+// supabaseSchemaProblem says why a schema name cannot be sent in a profile
+// header, or "" when it can.
+func supabaseSchemaProblem(schema string) string {
+	if schema == "" {
+		return "Use Custom Schema is on but no schema is named"
+	}
+	if len(schema) > supabaseMaxTableName {
+		return fmt.Sprintf("the schema name is %d bytes long, and PostgreSQL names are at most %d", len(schema), supabaseMaxTableName)
+	}
+	for _, r := range schema {
+		if unicode.IsControl(r) || r == ',' {
+			return fmt.Sprintf("the schema name %q holds a comma or a control character", schema)
+		}
+	}
+	return ""
+}
+
+// connect resolves the attached credential and the project's REST address.
+func (call *supabaseCall) connect() error {
+	credential, found, err := call.request.ResolveAttachedCredential(call.ctx, call.ir, SupabaseCredentialType)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return fmt.Errorf("node %q: no %s credential is attached to it; attach a Supabase credential holding the project URL and a secret or service role key", call.ir.Name, SupabaseCredentialType)
+	}
+	if err := credential.CheckType(SupabaseCredentialType); err != nil {
+		return fmt.Errorf("node %q: %w", call.ir.Name, err)
+	}
+	key := strings.TrimSpace(credential.Fields["serviceRole"])
+	if key == "" {
+		return fmt.Errorf("node %q: the Supabase credential has no key", call.ir.Name)
+	}
+	base, err := supabaseEndpoint(credential.Fields["host"], nil)
+	if err != nil {
+		return fmt.Errorf("node %q: the Supabase credential's host: %w", call.ir.Name, err)
+	}
+	call.credential, call.key, call.base = credential, key, base
+	return nil
+}
+
+// fail names the node, the operation and the table in an error.
+func (call *supabaseCall) fail(err error) error {
+	return fmt.Errorf("node %q: could not %s table %q: %w", call.ir.Name, supabaseAction(call.operation), call.table, err)
+}
+
+// supabaseAction words an operation for an error.
+func supabaseAction(operation string) string {
+	switch operation {
+	case "create":
+		return "create a row in"
+	case "delete":
+		return "delete rows from"
+	case "get":
+		return "get a row from"
+	case "getAll":
+		return "get rows from"
+	case "update":
+		return "update rows in"
+	}
+	return operation + " on"
+}
+
+// --- The operations ----------------------------------------------------------
+
+func (call *supabaseCall) run(item workflow.Item) ([]map[string]any, error) {
+	parameters := call.ir.Parameters
+	switch call.operation {
+	case "create":
+		record, err := supabaseRecord(parameters, item, false)
+		if err != nil {
+			return nil, call.fail(err)
+		}
+		return call.send(http.MethodPost, nil, record)
+	case "get":
+		filter, err := supabaseManualFilter(parameters["filters"], true, true)
+		if err != nil {
+			return nil, call.fail(err)
+		}
+		if filter == nil {
+			return nil, call.fail(errors.New("Get needs at least one condition naming the row's columns and values"))
+		}
+		return call.send(http.MethodGet, filter, nil)
+	case "getAll":
+		filter, err := call.filter(false)
+		if err != nil {
+			return nil, call.fail(err)
+		}
+		return call.list(filter)
+	case "update":
+		filter, err := call.filter(true)
+		if err != nil {
+			return nil, call.fail(err)
+		}
+		record, err := supabaseRecord(parameters, item, true)
+		if err != nil {
+			return nil, call.fail(err)
+		}
+		return call.send(http.MethodPatch, filter, record)
+	case "delete":
+		filter, err := call.filter(true)
+		if err != nil {
+			return nil, call.fail(err)
+		}
+		return call.send(http.MethodDelete, filter, nil)
+	}
+	return nil, unsupportedChatOperation(call.ir, "Supabase", SupabaseResourceRow, call.operation)
+}
+
+// filter reads the node's filter for Get Many, Update and Delete. required
+// refuses one that would select every row, which a write must not do.
+func (call *supabaseCall) filter(required bool) ([]supabasePair, error) {
+	parameters := call.ir.Parameters
+	filterType := strings.TrimSpace(textValue(parameters["filterType"], SupabaseFilterManual))
+	modes := SupabaseFilterModes(call.operation)
+	if !supabaseIn(filterType, modes) {
+		return nil, fmt.Errorf("filterType %q is not one %s takes: use %s", filterType, call.operation, strings.Join(modes, ", "))
+	}
+	var (
+		filter []supabasePair
+		err    error
+	)
+	switch filterType {
+	case SupabaseFilterNone:
+		return nil, nil
+	case SupabaseFilterManual:
+		matchType := strings.TrimSpace(textValue(parameters["matchType"], SupabaseMatchAny))
+		if matchType != SupabaseMatchAny && matchType != SupabaseMatchAll {
+			return nil, fmt.Errorf("matchType %q is not supported: use anyFilter or allFilters", matchType)
+		}
+		filter, err = supabaseManualFilter(parameters["filters"], matchType == SupabaseMatchAll, false)
+	case SupabaseFilterString:
+		filter, err = supabaseStringFilter(textValue(parameters["filterString"], ""), parameters["filterStringParameters"], call.operation == "getAll")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if required && !supabaseFilters(filter) {
+		return nil, fmt.Errorf("the filter selects no rows by any column, so %s would change every row of the table; add a condition", call.operation)
+	}
+	return filter, nil
+}
+
+// supabaseNotFilters are the query parameters that shape an answer without
+// choosing rows.
+var supabaseNotFilters = map[string]bool{"select": true, "order": true, "limit": true, "offset": true, "columns": true, "on_conflict": true}
+
+// supabaseFilters reports whether a query chooses rows.
+func supabaseFilters(query []supabasePair) bool {
+	for _, pair := range query {
+		if !supabaseNotFilters[pair.key] {
+			return true
+		}
+	}
+	return false
+}
+
+// list is Get Many: pages of at most a thousand rows, by offset, until the
+// limit, an empty page or the bound.
+//
+// A short page does not end the read: a project whose max-rows setting is
+// below a thousand answers every page short, and stopping there would
+// return part of the table as if it were all of it. An empty page does.
+func (call *supabaseCall) list(filter []supabasePair) ([]map[string]any, error) {
+	parameters := call.ir.Parameters
+	returnAll := gitHubFlag(parameters["returnAll"], false)
+	limit := supabaseMaxRows
+	if !returnAll {
+		value, present, err := wordPressInteger(parameters["limit"])
+		if err != nil {
+			return nil, call.fail(fmt.Errorf("limit: %w", err))
+		}
+		if !present {
+			value = SupabaseDefaultLimit
+		}
+		if value < 1 || value > supabaseMaxRows {
+			return nil, call.fail(fmt.Errorf("limit must be between 1 and %d, got %d; to read more, narrow the read with a filter", supabaseMaxRows, value))
+		}
+		limit = int(value)
+	}
+	order := strings.TrimSpace(textValue(parameters["orderBy"], ""))
+	if order != "" {
+		for _, pair := range filter {
+			if pair.key == "order" {
+				return nil, call.fail(errors.New("the filter string sets order and so does Order By; keep one"))
+			}
+		}
+	}
+	rows := []map[string]any{}
+	for page := 0; ; page++ {
+		if page == supabaseMaxPages {
+			return nil, call.fail(fmt.Errorf("stopped after %d requests with %d rows read; narrow the read with a filter or set a limit", supabaseMaxPages, len(rows)))
+		}
+		size := min(supabasePageSize, limit-len(rows))
+		if returnAll {
+			// One more than the bound, so a table of exactly the bound is
+			// read whole and a larger one is known to be larger.
+			size = min(supabasePageSize, supabaseMaxRows+1-len(rows))
+		}
+		query := append([]supabasePair{}, filter...)
+		query = append(query, supabasePair{"limit", strconv.Itoa(size)})
+		if len(rows) > 0 {
+			query = append(query, supabasePair{"offset", strconv.Itoa(len(rows))})
+		}
+		if order != "" {
+			query = append(query, supabasePair{"order", order})
+		}
+		answer, err := call.send(http.MethodGet, query, nil)
+		if err != nil {
+			return nil, err
+		}
+		if len(answer) == 0 {
+			return rows, nil
+		}
+		if len(answer) > size {
+			answer = answer[:size]
+		}
+		rows = append(rows, answer...)
+		if returnAll && len(rows) > supabaseMaxRows {
+			return nil, call.fail(fmt.Errorf("the table holds more than %d rows matching the filter, more than one read returns; narrow it with a filter, or turn Return All off and set a limit", supabaseMaxRows))
+		}
+		if !returnAll && len(rows) >= limit {
+			return rows, nil
+		}
+	}
+}
+
+// send makes one request for the table and reads the rows it answers with.
+func (call *supabaseCall) send(method string, query []supabasePair, body map[string]any) ([]map[string]any, error) {
+	target := *call.base
+	target.Path = call.base.Path + "/" + call.table
+	target.RawPath = call.base.EscapedPath() + "/" + url.PathEscape(call.table)
+	target.RawQuery = supabaseEncode(query)
+	if err := call.executor.policy.CheckURL(&target); err != nil {
+		return nil, call.fail(call.scrub(safehttp.RedactError(err)))
+	}
+	var payload io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return nil, call.fail(fmt.Errorf("the row does not encode as JSON: %w", err))
+		}
+		payload = bytes.NewReader(encoded)
+	}
+	request, err := http.NewRequestWithContext(call.ctx, method, target.String(), payload)
+	if err != nil {
+		return nil, call.fail(errors.New("the request could not be built"))
+	}
+	request.Header.Set("Accept", "application/json")
+	if body != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	if method != http.MethodGet {
+		// The rows written or deleted come back, so the node outputs them.
+		request.Header.Set("Prefer", "return=representation")
+	}
+	if call.schema != "" {
+		profile := "Accept-Profile"
+		if method != http.MethodGet {
+			profile = "Content-Profile"
+		}
+		request.Header.Set(profile, call.schema)
+	}
+	// Scope first: the key is placed only on a request whose host the
+	// credential allows.
+	if err := call.credential.ScopeRequest(request); err != nil {
+		return nil, call.fail(err)
+	}
+	if err := credentials.Apply(request, call.credential.Type, call.credential.Fields); err != nil {
+		return nil, call.fail(err)
+	}
+	// A legacy service_role or anon key is a JWT, which Supabase also wants
+	// as the bearer token; a secret key is not, and goes in apikey alone.
+	if supabaseKeyIsJWT(call.key) {
+		request.Header.Set("Authorization", "Bearer "+call.key)
+	}
+	response, err := call.executor.client.Do(request)
+	if err != nil {
+		return nil, call.fail(fmt.Errorf("Supabase could not be reached: %w", call.scrub(safehttp.RedactError(err))))
+	}
+	contents, truncated, err := call.executor.policy.ReadBody(response.Body)
+	_ = response.Body.Close()
+	if err != nil {
+		return nil, call.fail(fmt.Errorf("read Supabase's answer: %w", call.scrub(err)))
+	}
+	if response.StatusCode >= 300 && response.StatusCode < 400 {
+		shown := "an address that could not be read"
+		if location, err := request.URL.Parse(strings.TrimSpace(response.Header.Get("Location"))); err == nil && location.Host != "" {
+			shown = (&url.URL{Scheme: location.Scheme, Host: location.Host}).String()
+		}
+		return nil, call.fail(fmt.Errorf("Supabase answered %d, a redirect to %s, which was not followed: the key only goes to the credential's host. "+
+			"Check that the credential's host is the project URL, such as https://<project>.supabase.co", response.StatusCode, shown))
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return nil, call.refusal(response.StatusCode, contents)
+	}
+	if truncated {
+		return nil, call.fail(errors.New("Supabase's answer exceeds the configured response size limit; narrow the read with a filter or a smaller limit"))
+	}
+	rows, err := supabaseAnswerRows(contents)
+	if err != nil {
+		return nil, call.fail(err)
+	}
+	return rows, nil
+}
+
+// scrub takes the key and every secret of the run out of an error's text.
+func (call *supabaseCall) scrub(err error) error {
+	return errors.New(withoutKey(call.request.Scrub(err.Error()), call.key))
+}
+
+// refusal describes an answer PostgREST refused, by its status and its own
+// explanation: message, details and hint, with its error code.
+func (call *supabaseCall) refusal(status int, contents []byte) error {
+	var answer struct {
+		Code    any    `json:"code"`
+		Message string `json:"message"`
+		Details any    `json:"details"`
+		Hint    any    `json:"hint"`
+	}
+	parts := []string{}
+	code := ""
+	if json.Unmarshal(bytes.TrimSpace(contents), &answer) == nil {
+		code = strings.TrimSpace(supabaseFilterText(answer.Code))
+		for _, part := range []any{answer.Message, answer.Details, answer.Hint} {
+			if text := strings.TrimSpace(supabaseFilterText(part)); text != "" {
+				parts = append(parts, text)
+			}
+		}
+	} else if text := strings.TrimSpace(string(contents)); text != "" {
+		parts = append(parts, text)
+	}
+	// Scrubbed before the cut, so a cut through the key cannot leave a piece
+	// that no longer matches it.
+	detail := strings.TrimSpace(withoutKey(call.request.Scrub(strings.Join(parts, "; ")), call.key))
+	if len(detail) > supabaseMaxDetail {
+		detail = truncateUTF8(detail, supabaseMaxDetail) + "…"
+	}
+	said := ""
+	if detail != "" {
+		said = " Supabase said: " + detail
+	}
+	where := ""
+	if call.schema != "" {
+		where = fmt.Sprintf(" in schema %q", call.schema)
+	}
+	switch {
+	case code == "PGRST205" || code == "42P01" || (status == http.StatusNotFound && code == ""):
+		advice := "check the name, capitals included"
+		if call.schema == "" {
+			advice += "; a table outside the public schema needs Use Custom Schema"
+		}
+		return fmt.Errorf("node %q: table %q was not found%s (%s).%s", call.ir.Name, call.table, where, advice, said)
+	case code == "PGRST106" && call.schema != "":
+		return fmt.Errorf("node %q: schema %q is not one the project's API exposes; add it to the exposed schemas in the project's API settings.%s", call.ir.Name, call.schema, said)
+	case status == http.StatusUnauthorized:
+		return call.fail(fmt.Errorf("Supabase answered 401: the key was refused; check the key in the Supabase credential.%s", said))
+	case status == http.StatusForbidden || code == "42501":
+		return call.fail(fmt.Errorf("Supabase answered %d: permission denied; the key's role may not touch this table, or row level security refused it. "+
+			"A service role or secret key bypasses row level security.%s", status, said))
+	}
+	shown := strconv.Itoa(status)
+	if code != "" {
+		shown += " (" + code + ")"
+	}
+	if detail == "" {
+		return call.fail(fmt.Errorf("Supabase answered %s", shown))
+	}
+	return call.fail(fmt.Errorf("Supabase answered %s: %s", shown, detail))
+}
+
+// --- Building the request ----------------------------------------------------
+
+// supabaseRecord is the row a Create or Update sends: the item's fields, less
+// the ignored ones, or the columns written out below.
+func supabaseRecord(parameters map[string]any, item workflow.Item, update bool) (map[string]any, error) {
+	record := map[string]any{}
+	dataToSend := strings.TrimSpace(textValue(parameters["dataToSend"], SupabaseDefineBelow))
+	switch dataToSend {
+	case SupabaseAutoMap:
+		ignored := map[string]bool{}
+		for _, name := range strings.Split(textValue(parameters["inputsToIgnore"], ""), ",") {
+			if name = strings.TrimSpace(name); name != "" {
+				ignored[name] = true
+			}
+		}
+		for key, value := range item.JSON {
+			if !ignored[key] {
+				record[key] = value
+			}
+		}
+	case SupabaseDefineBelow:
+		rows, listed := supabaseCollectionRows(parameters["fieldsUi"], "fieldValues")
+		if !listed {
+			return nil, errors.New("fieldsUi is not a list of columns and values")
+		}
+		for index, row := range rows {
+			column := strings.TrimSpace(textValue(row["fieldId"], ""))
+			if column == "" {
+				return nil, fmt.Errorf("field %d of Fields to Send names no column", index+1)
+			}
+			record[column] = row["fieldValue"]
+		}
+	default:
+		return nil, fmt.Errorf("dataToSend %q is not supported: use autoMapInputData or defineBelow", dataToSend)
+	}
+	if update && len(record) == 0 {
+		if dataToSend == SupabaseAutoMap {
+			return nil, errors.New("the item has no fields to write once the ignored ones are left out, so there is nothing to update")
+		}
+		return nil, errors.New("Fields to Send is empty, so there is nothing to update")
+	}
+	return record, nil
+}
+
+// supabaseManualFilter builds a filter from the node's conditions: one logic
+// tree, and=(...) or or=(...), whose every condition is column.operator.value.
+// equalsOnly is Get's rule. A filter with no conditions is nil.
+func supabaseManualFilter(raw any, matchAll, equalsOnly bool) ([]supabasePair, error) {
+	rows, listed := supabaseCollectionRows(raw, "conditions")
+	if !listed {
+		return nil, errors.New("filters is not a list of conditions")
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	conditions := make([]string, 0, len(rows))
+	for index, row := range rows {
+		column := strings.TrimSpace(textValue(row["keyName"], ""))
+		if column == "" {
+			return nil, fmt.Errorf("condition %d names no column", index+1)
+		}
+		condition := strings.TrimSpace(textValue(row["condition"], ""))
+		value := supabaseFilterText(row["keyValue"])
+		var operator string
+		switch {
+		case equalsOnly:
+			if condition != "" && condition != "eq" {
+				return nil, fmt.Errorf("condition %d is %q, and Get matches each column with equals (eq) only", index+1, condition)
+			}
+			operator = "eq"
+		default:
+			if err := supabaseCheckCondition(index, condition, row); err != nil {
+				return nil, errors.New(strings.TrimPrefix(err.Error(), "filters: "))
+			}
+			operator = supabaseConditions[condition]
+			if condition == "fullText" {
+				operator = strings.TrimSpace(textValue(row["searchFunction"], ""))
+			}
+		}
+		if operator == "is" {
+			// is takes a keyword, never a quoted text.
+			keyword := strings.ToLower(strings.TrimSpace(value))
+			if keyword == "" {
+				keyword = "null"
+			}
+			if !supabaseIsValues[keyword] {
+				return nil, fmt.Errorf("condition %d compares with is, which takes null, not_null, true, false or unknown, not %q", index+1, value)
+			}
+			conditions = append(conditions, supabaseQuote(column)+".is."+keyword)
+			continue
+		}
+		conditions = append(conditions, supabaseQuote(column)+"."+operator+"."+supabaseQuote(value))
+	}
+	tree := "or"
+	if matchAll {
+		tree = "and"
+	}
+	return []supabasePair{{tree, "(" + strings.Join(conditions, ",") + ")"}}, nil
+}
+
+// supabaseQuote double-quotes a column or value that PostgREST would
+// otherwise read as structure, escaping its quotes and backslashes. An empty
+// value and one with space at an end are quoted too, so they arrive as
+// written.
+func supabaseQuote(text string) string {
+	if text != "" && !strings.ContainsAny(text, supabaseQuoted) && strings.TrimSpace(text) == text {
+		return text
+	}
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(text) + `"`
+}
+
+// supabaseFilterText is a value as a filter writes it: text as it is, a
+// number without exponent, a boolean as true or false, null as empty, and
+// anything else as its JSON.
+func supabaseFilterText(value any) string {
+	switch typed := value.(type) {
+	case nil:
+		return ""
+	case json.Number:
+		return typed.String()
+	}
+	return textValue(value, "")
+}
+
+// supabaseStringFilter reads a filter written as query parameters. $1, $2
+// and so on stand for the parameters' values, which are put in as values:
+// one inside a logic tree's parentheses is quoted where it needs to be, one
+// inside quotes is escaped, so a value cannot add a condition or a filter.
+// paged refuses limit and offset, which Get Many sets itself.
+func supabaseStringFilter(text string, rawParameters any, paged bool) ([]supabasePair, error) {
+	rows, listed := supabaseCollectionRows(rawParameters, "values")
+	if !listed {
+		return nil, errors.New("filterStringParameters is not a list of values")
+	}
+	values := make([]string, 0, len(rows))
+	for _, row := range rows {
+		values = append(values, supabaseFilterText(row["value"]))
+	}
+	text = strings.TrimPrefix(strings.TrimSpace(text), "?")
+	pairs := []supabasePair{}
+	for _, part := range strings.Split(text, "&") {
+		if strings.TrimSpace(part) == "" {
+			continue
+		}
+		key, value, found := strings.Cut(part, "=")
+		key = strings.TrimSpace(key)
+		if !found || key == "" {
+			return nil, fmt.Errorf("the filter string's part %q is not a column=operator.value filter", part)
+		}
+		if paged && (key == "limit" || key == "offset") {
+			return nil, fmt.Errorf("the filter string sets %s, which Get Many sets itself from Return All and Limit", key)
+		}
+		if len(values) > 0 {
+			substituted, err := supabaseSubstitute(value, values)
+			if err != nil {
+				return nil, err
+			}
+			value = substituted
+		}
+		pairs = append(pairs, supabasePair{key, value})
+	}
+	return pairs, nil
+}
+
+// supabaseSubstitute puts the parameters in for $1, $2 and so on in one
+// filter's value.
+func supabaseSubstitute(value string, values []string) (string, error) {
+	var out strings.Builder
+	depth, quoted := 0, false
+	for index := 0; index < len(value); index++ {
+		char := value[index]
+		switch {
+		case quoted && char == '\\' && index+1 < len(value):
+			out.WriteByte(char)
+			index++
+			out.WriteByte(value[index])
+			continue
+		case char == '"':
+			quoted = !quoted
+		case !quoted && char == '(':
+			depth++
+		case !quoted && char == ')' && depth > 0:
+			depth--
+		case char == '$':
+			end := index + 1
+			for end < len(value) && value[end] >= '0' && value[end] <= '9' {
+				end++
+			}
+			if end == index+1 {
+				break
+			}
+			position, err := strconv.Atoi(value[index+1 : end])
+			if err != nil || position < 1 || position > len(values) {
+				return "", fmt.Errorf("the filter string uses %s, but %d parameter(s) are given", value[index:end], len(values))
+			}
+			parameter := values[position-1]
+			switch {
+			case quoted:
+				parameter = strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(parameter)
+			case depth > 0:
+				parameter = supabaseQuote(parameter)
+			}
+			out.WriteString(parameter)
+			index = end - 1
+			continue
+		}
+		out.WriteByte(char)
+	}
+	return out.String(), nil
+}
+
+// supabaseEncode writes a query with every key and value percent-encoded,
+// a space as %20.
+func supabaseEncode(query []supabasePair) string {
+	parts := make([]string, 0, len(query))
+	for _, pair := range query {
+		parts = append(parts, supabaseEscape(pair.key)+"="+supabaseEscape(pair.value))
+	}
+	return strings.Join(parts, "&")
+}
+
+func supabaseEscape(text string) string {
+	return strings.ReplaceAll(url.QueryEscape(text), "+", "%20")
+}
+
+// --- Reading the answer ------------------------------------------------------
+
+// supabaseAnswerRows reads PostgREST's answer: a list of rows, or one row. An
+// empty answer is no rows. An integer keeps every digit: one past a
+// float64's exact range (a bigint id) comes out as text.
+func supabaseAnswerRows(contents []byte) ([]map[string]any, error) {
+	trimmed := bytes.TrimSpace(contents)
+	if len(trimmed) == 0 {
+		return nil, nil
+	}
+	decoder := json.NewDecoder(bytes.NewReader(trimmed))
+	decoder.UseNumber()
+	var decoded any
+	if err := decoder.Decode(&decoded); err != nil || decoder.More() {
+		return nil, errors.New("Supabase answered with something other than JSON rows")
+	}
+	var list []any
+	switch typed := decoded.(type) {
+	case []any:
+		list = typed
+	case map[string]any:
+		list = []any{typed}
+	default:
+		return nil, errors.New("Supabase answered with something other than a list of rows")
+	}
+	rows := make([]map[string]any, 0, len(list))
+	for _, entry := range list {
+		row, isRow := entry.(map[string]any)
+		if !isRow {
+			return nil, errors.New("Supabase answered with a list holding something other than rows")
+		}
+		rows = append(rows, supabaseExactNumbers(row).(map[string]any))
+	}
+	return rows, nil
+}
+
+// supabaseMaxExact is the largest integer a float64 holds exactly.
+const supabaseMaxExact = 1 << 53
+
+// supabaseExactNumbers turns each number into a float64, except an integer
+// a float64 cannot hold exactly, which stays as its text.
+func supabaseExactNumbers(value any) any {
+	switch typed := value.(type) {
+	case json.Number:
+		text := typed.String()
+		if integer, err := strconv.ParseInt(text, 10, 64); err == nil {
+			if integer > supabaseMaxExact || integer < -supabaseMaxExact {
+				return text
+			}
+			return float64(integer)
+		}
+		if !strings.ContainsAny(text, ".eE") {
+			// An integer past int64: a numeric column's value.
+			return text
+		}
+		if number, err := typed.Float64(); err == nil && !math.IsInf(number, 0) {
+			return number
+		}
+		return text
+	case map[string]any:
+		for key, inner := range typed {
+			typed[key] = supabaseExactNumbers(inner)
+		}
+		return typed
+	case []any:
+		for index, inner := range typed {
+			typed[index] = supabaseExactNumbers(inner)
+		}
+		return typed
+	}
+	return value
+}
