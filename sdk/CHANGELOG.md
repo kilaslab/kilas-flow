@@ -7,6 +7,20 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: `mountDatastore({ container, baseUrl, session })` mounts one
+  data table as a grid in an iframe at `/embed/datastores/{id}`, for a
+  datastore session (`datastore:read` read-only, `datastore:write` editable).
+  It emits `DatastoreEvent`s (`ready`, `rows-changed`, `error`,
+  `session-expiring`, `unauthorized`, each naming `datastoreId`), swaps tokens
+  with `setSession`, rereads the table with `refresh()`, and adds
+  `allow-downloads` to the sandbox for the CSV export. A workflow or workspace
+  session, or a `datastoreId` the session is not for, is refused before an
+  iframe exists.
+- **Fix**: a datastore session's `embedUrl` is now `/embed/datastores/{id}`
+  rather than empty. `mountWorkflowEditor` and `mountExecutions` refuse a
+  datastore session outright, even with a `workflowId`, and never read the
+  grid URL as a workflow named `datastores` (nor do the React and Vue
+  components' frame keys).
 - **Additive**: the generated `AICall` type gains `purpose` (`AICallPurpose`:
   `step`, `answer` or `repair`), why a model call in a node run's `aiLog` was
   made.

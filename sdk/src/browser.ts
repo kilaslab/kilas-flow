@@ -299,28 +299,26 @@ export type DatastoreRowsChange = 'inserted' | 'updated' | 'deleted' | 'imported
  *
  * Every event names the grid's table as `datastoreId`, the way the editor's
  * events name their workflow, so one handler can serve several grids.
+ *
+ * - `rows-changed`: the reader changed rows from the grid and the server
+ *   accepted it. `change` is `updated` (a cell edit, count 1), `inserted` (a
+ *   new row, count 1), `deleted` (the selected rows, count = how many) or
+ *   `imported` (a CSV file, count = rows inserted). A host that mirrors the
+ *   table can refetch on it.
+ * - `session-expiring`: the token is sixty seconds from expiring; mint a fresh
+ *   session and `setSession` it.
+ * - `unauthorized`: the server refused the token outright; mint a new session
+ *   and `setSession` it, or unmount.
+ * - `error`: something the grid tried failed. `code` is `not-found` (the table
+ *   is gone), `load-failed` (the definition or the rows could not be read) or
+ *   `write-failed` (a cell edit, a new row, a delete or an import was
+ *   refused). The grid shows the failure itself; this is for the host's logs.
  */
 export type DatastoreEvent =
-	| { type: 'ready'; datastoreId: string; /** The frame's protocol version; 1 when the frame did not say. */ protocol: number }
-	/**
-	 * The reader changed rows from the grid: edited a cell (`updated`, count
-	 * 1), added a row (`inserted`, count 1), deleted the selected rows
-	 * (`deleted`, count = how many) or imported a CSV file (`imported`,
-	 * count = rows inserted). Sent after the server accepted the change, so
-	 * a host that mirrors the table can refetch on it.
-	 */
+	| { type: 'ready'; datastoreId: string; protocol: number }
 	| { type: 'rows-changed'; datastoreId: string; change: DatastoreRowsChange; count: number }
-	/** The token is sixty seconds from expiring: mint a fresh session and `setSession` it. */
 	| { type: 'session-expiring'; datastoreId: string; expiresAt: string }
-	/** The server refused the token outright: mint a new session and `setSession` it, or unmount. */
 	| { type: 'unauthorized'; datastoreId: string }
-	/**
-	 * Something the grid tried failed. `code` names the family:
-	 * `not-found` (the table is gone, or the session is for another one),
-	 * `load-failed` (the rows or the definition could not be read) and
-	 * `write-failed` (a cell edit, a new row, a delete or an import was
-	 * refused). The grid shows the failure itself; this is for the host's logs.
-	 */
 	| { type: 'error'; datastoreId: string; code: string; message?: string };
 
 /** What `refresh()` answers. */

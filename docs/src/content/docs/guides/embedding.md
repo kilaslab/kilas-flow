@@ -840,9 +840,9 @@ const session = await tenant.client.createEmbedSession({
   scopes: ['datastore:read', 'datastore:write'],
   origin // a server-side constant, never taken from request headers
 });
-// -> 201 { token, datastoreId, scopes, origin } with an empty embedUrl:
-// a datastore session names no workflow, so there is no editor to open and
-// mountWorkflowEditor refuses it outright rather than loading a dead frame.
+// -> 201 { token, embedUrl: '/embed/datastores/<id>', datastoreId, scopes, origin }
+// A datastore session opens the data table grid (mountDatastore, below) and
+// never the editor: mountWorkflowEditor refuses it outright.
 ```
 
 That token reads the one datastore's definition and rows (the CSV export
@@ -852,6 +852,69 @@ datastores read as unknown, workflow routes stay forbidden, and listing,
 creating, renaming, dropping or clearing a table, or changing its columns,
 stays with the backend key. The full list is
 [Datastore sessions](/guides/embed-sessions/#datastore-sessions).
+
+### The embedded data table grid
+
+A host that would rather not build its own grid mounts the table instead. The
+grid is the dashboard's own data table view, inside the embed frame and under
+the session's branding:
+
+```js
+import { mountDatastore } from '@kilaslab/flow-sdk/browser';
+
+const grid = mountDatastore({
+  container: document.getElementById('table'),
+  baseUrl: 'https://flows.example',
+  session, // the datastore session above, as the browser received it
+  locale: 'id',
+  onEvent(event) {
+    if (event.type === 'rows-changed') refreshMyCounts(event.change, event.count);
+    if (event.type === 'session-expiring') fetchNewSession().then(grid.setSession);
+    if (event.type === 'error') console.warn(event.code, event.message);
+  }
+});
+// After the backend changed rows through the API:
+await grid.refresh();
+```
+
+- **What it shows.** The table's columns with their types (`id`, the user
+  columns, `createdAt`, `updatedAt`), rows paged by the server's cursor with
+  "Load more" and the matching total, a search box over the text columns,
+  condition filters, sort by a column header, and CSV export.
+- **Filters** are the API's own filter model: each condition is a column, an
+  operator (`eq`, `neq`, `ilike` and `like` as "contains", `gt`, `gte`, `lt`,
+  `lte`, `isEmpty`, `isNotEmpty`, offered by the column's type) and a value,
+  joined by all or any. The search box joins them as a nested OR group, so the
+  request carries one `filter` JSON parameter. Filters on several levels of
+  groups are an API feature the grid does not draw.
+- **Writes** need `datastore:write`: editing a cell inline, adding a row,
+  deleting the selected rows and importing CSV. With `datastore:read` alone the
+  grid is read-only and says so in its brand bar. Column changes are never
+  offered: no embed session may change a table's schema.
+- **Confinement.** The frame accepts only a datastore session for exactly the
+  table its URL names. A workflow session, a workspace session or a session
+  for another table is refused with an error card before the grid mounts, and
+  `mountDatastore` refuses the same mistakes before it creates an iframe. The
+  server's datastore confinement is what holds either way: every other
+  table reads as unknown.
+- **Branding** is the editor's: `name` and `logoUrl` in the brand bar,
+  `accent`, `theme`, `radius` and `fontFamily` across the grid and its dialogs,
+  with the deployment's defaults filling what the session leaves blank.
+- **Events** (`DatastoreEvent`): `ready`, `rows-changed` with `change`
+  (`inserted`, `updated`, `deleted`, `imported`) and `count` after the server
+  accepted a change, `error` with `code` (`not-found`, `load-failed`,
+  `write-failed`), and the session's `session-expiring` and `unauthorized`.
+  Every event names the table as `datastoreId`.
+- **Commands:** `refresh()` rereads the table, keeping the reader's filters
+  and sort. The handshake is protocol v2's, with `datastoreId` where the
+  editor carries `workflowId`.
+- **Sandbox.** The iframe gets the editor's sandbox plus `allow-downloads`,
+  because the CSV export is a download.
+
+The React and Vue components wrap the editor and the run list only; mount the
+grid with `mountDatastore` from a ref or `onMounted`.
+
+### The datastore API from the backend
 
 ```js
 const created = await api('POST', '/datastores', {
