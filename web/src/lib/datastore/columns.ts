@@ -35,13 +35,61 @@ export const COLUMN_TYPES = [
 	'dateOnly',
 	'options',
 	'json',
-	'reference'
+	'reference',
+	'file'
 ] as const;
 
 export type ColumnTypeLabel = (typeof COLUMN_TYPES)[number];
 
 /** The most allowed values an options column takes (internal/datastore MaxColumnOptions). */
 export const MAX_COLUMN_OPTIONS = 100;
+
+/** The most accepted types a file column takes (internal/datastore MaxFileAcceptTypes). */
+export const MAX_FILE_ACCEPT_TYPES = 50;
+
+/**
+ * What a file cell holds on the wire: the file's metadata, never its bytes
+ * (internal/datastore FileMeta). The bytes are read through the cell's own
+ * download endpoint.
+ */
+export interface FileCell {
+	id: string;
+	name: string;
+	size: number;
+	mimeType: string;
+	sha256: string;
+}
+
+/**
+ * The metadata a file cell holds, or null when the value is not one: an
+ * empty cell, or a cell whose stored text the server could not read as a
+ * file (it answers such a cell as its raw text, and that opens nothing).
+ */
+export function fileCell(value: unknown): FileCell | null {
+	if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+	const candidate = value as Record<string, unknown>;
+	if (typeof candidate.id !== 'string' || typeof candidate.name !== 'string') return null;
+	return {
+		id: candidate.id,
+		name: candidate.name,
+		size: typeof candidate.size === 'number' ? candidate.size : 0,
+		mimeType: typeof candidate.mimeType === 'string' ? candidate.mimeType : '',
+		sha256: typeof candidate.sha256 === 'string' ? candidate.sha256 : ''
+	};
+}
+
+/** A byte count as a reader says it: 512 B, 1.5 KB, 10 MB (powers of 1024). */
+export function formatFileSize(bytes: number): string {
+	if (!Number.isFinite(bytes) || bytes < 1024) return `${Math.max(0, Math.trunc(bytes || 0))} B`;
+	const units = ['KB', 'MB', 'GB', 'TB'];
+	let value = bytes / 1024;
+	let unit = 0;
+	while (value >= 1024 && unit < units.length - 1) {
+		value /= 1024;
+		unit++;
+	}
+	return `${value >= 10 ? Math.round(value) : Math.round(value * 10) / 10} ${units[unit]}`;
+}
 
 export interface GridColumn {
 	name: string;
@@ -113,6 +161,8 @@ function dateInstant(value: unknown, column: GridColumn): string | null {
  */
 export function cellText(value: unknown, column: GridColumn): string {
 	if (value === null || value === undefined) return '';
+	// A file cell shows the file's name, not the metadata document behind it.
+	if (column.type === 'file') return fileCell(value)?.name ?? (typeof value === 'string' ? value : JSON.stringify(value));
 	// A json cell holds a document; its text is the JSON, never "[object Object]".
 	if (column.type === 'json' || (typeof value === 'object' && !(value instanceof Date))) return JSON.stringify(value);
 	const instant = dateInstant(value, column);
@@ -121,6 +171,8 @@ export function cellText(value: unknown, column: GridColumn): string {
 
 /** The text a grid cell shows on hover: the exact ISO instant for a date column. */
 export function cellHover(value: unknown, column: GridColumn): string {
+	const file = column.type === 'file' ? fileCell(value) : null;
+	if (file) return `${file.name} (${file.mimeType || 'application/octet-stream'}, ${formatFileSize(file.size)})`;
 	return dateInstant(value, column) ?? cellText(value, column);
 }
 
@@ -234,9 +286,18 @@ function calendarDay(text: string): boolean {
 	return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
-/** Whether the engine takes a unique flag on a column of this type: not boolean, not json. */
+/** Whether the engine takes a unique flag on a column of this type: not boolean, json or file. */
 export function uniqueAllowed(type: string): boolean {
-	return type !== 'boolean' && type !== 'json';
+	return type !== 'boolean' && type !== 'json' && type !== 'file';
+}
+
+/**
+ * Whether a column's cells are typed in the grid and the row dialog. A file
+ * cell is not: its value is set by uploading a file to it, and the row
+ * endpoints refuse one.
+ */
+export function typedCell(type: string): boolean {
+	return type !== 'file';
 }
 
 /** Which of the Add column dialog's type-dependent fields show for a dialog label. */
@@ -249,6 +310,10 @@ export interface ColumnFormFields {
 	default: boolean;
 	/** The Unique box: every type the engine makes unique (uniqueAllowed). */
 	unique: boolean;
+	/** The Required box: every type but file, whose cells start empty and are filled by upload. */
+	required: boolean;
+	/** The accepted media types: a file column only. */
+	accept: boolean;
 }
 
 /** The type-dependent fields the Add column dialog shows for a dialog label (`datetime`, not `date`). */
@@ -257,9 +322,22 @@ export function columnFormFields(label: string): ColumnFormFields {
 	return {
 		options: wire === 'options',
 		references: wire === 'reference',
-		default: wire !== 'reference',
-		unique: uniqueAllowed(wire)
+		// A file column takes no default: a file is uploaded to a row, never declared.
+		default: wire !== 'reference' && wire !== 'file',
+		unique: uniqueAllowed(wire),
+		required: wire !== 'file',
+		accept: wire === 'file'
 	};
+}
+
+/**
+ * Whether the grid may sort on a column of this type. The engine refuses a
+ * sort on a file column (its text is metadata) and on a json column (two
+ * documents have no order a person would expect), and a refused sort would
+ * fail the whole row query, so the header offers none.
+ */
+export function sortable(type: string): boolean {
+	return type !== 'file' && type !== 'json';
 }
 
 /** The badges a user column's header carries, in the order they show: Required before Unique. */
@@ -314,6 +392,8 @@ export interface ColumnForm {
 	optionsText: string;
 	/** The id of the data table a reference column points into. */
 	references: string;
+	/** A file column's accepted media types, one per line or comma-separated; empty for any. */
+	acceptText?: string;
 }
 
 /** The add-column request body, wire-shaped. */
@@ -325,11 +405,27 @@ export interface ColumnSpec {
 	default?: unknown;
 	options?: string[];
 	references?: string;
+	accept?: string[];
 }
 
 export type ColumnSpecResult =
 	| { ok: true; value: ColumnSpec }
-	| { ok: false; field: 'options' | 'references' | 'default'; error: string };
+	| { ok: false; field: 'options' | 'references' | 'default' | 'accept'; error: string };
+
+/**
+ * A file column's accepted types as typed: one per line or comma-separated,
+ * trimmed, lower-cased (media types are case-insensitive), blanks and
+ * repeats dropped. The server checks each is a media type or a `type/*`
+ * wildcard and says which one it refuses.
+ */
+export function parseAccept(text: string): string[] {
+	const seen = new Set<string>();
+	for (const part of text.split(/[\r\n,]+/)) {
+		const value = part.trim().toLowerCase();
+		if (value !== '') seen.add(value);
+	}
+	return [...seen];
+}
 
 /** The allowed values typed one per line: blank lines dropped, spaces kept inside a value. */
 export function parseOptions(text: string): string[] {
@@ -351,6 +447,15 @@ export function parseOptions(text: string): string[] {
 export function columnSpec(form: ColumnForm): ColumnSpecResult {
 	const type = wireType(form.type);
 	const spec: ColumnSpec = { name: form.name.trim(), type };
+	if (type === 'file') {
+		// A file column takes no default, no unique flag and no required flag:
+		// its cells start empty and are filled by upload, row by row.
+		const accept = parseAccept(form.acceptText ?? '');
+		if (accept.length > MAX_FILE_ACCEPT_TYPES)
+			return { ok: false, field: 'accept', error: m.datastores_error_accept_too_many({ max: String(MAX_FILE_ACCEPT_TYPES) }) };
+		if (accept.length > 0) spec.accept = accept;
+		return { ok: true, value: spec };
+	}
 	if (form.unique && uniqueAllowed(type)) spec.unique = true;
 	if (form.required) spec.required = true;
 	let options: string[] = [];

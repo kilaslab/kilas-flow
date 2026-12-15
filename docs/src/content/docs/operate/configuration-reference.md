@@ -67,6 +67,9 @@ of it), and are then cancelled and written as cancelled with their
 lease released. 0 cancels in-flight runs at once without waiting for
 them to settle: one still unwritten when the process exits keeps its
 lease until it expires and is then reclaimed, as after a crash.
+A webhook that holds its caller until the workflow answers keeps waiting
+through the drain, stopping a quarter of the window (at most one second)
+before it ends; a caller whose run has not answered by then gets 503.
 
 ### server.public_url
 
@@ -216,6 +219,18 @@ MaxRowsPerDatastore caps the rows of one data table.
 
 MaxValueBytes caps one unbounded value: a string or raw bytes. Numbers,
 booleans and dates bind fixed-width and are exempt.
+
+### datastore.max_file_bytes
+
+- Type: `integer (bytes)`
+- Default: `10485760`
+- Environment: `KILASFLOW_DATASTORE_MAX_FILE_BYTES`
+- Required: no
+
+MaxFileBytes bounds one file uploaded to a data table's file column.
+binary.max_bytes bounds it too: the smaller of the two applies. File
+columns need binary storage (binary.root); without it they cannot be
+created.
 
 ## security
 
@@ -830,6 +845,25 @@ MaxTimeout is the ceiling a workflow's own settings.executionTimeout is
 clamped to, in the spirit of n8n's EXECUTIONS_TIMEOUT_MAX. Zero means no
 ceiling beyond the workflow's own value; DefaultTimeout stays the budget
 for a workflow that names none.
+
+### execution.max_queued_per_tenant
+
+- Type: `integer`
+- Default: `10000`
+- Environment: `KILASFLOW_EXECUTION_MAX_QUEUED_PER_TENANT`
+- Required: no
+
+MaxQueuedPerTenant bounds how many executions one tenant may have
+waiting for a worker before a webhook delivery to it is refused with
+429 Too Many Requests and a Retry-After header. A flood to one tenant's
+webhooks then stops at this depth instead of growing the shared queue
+without bound; the sender retries, and nothing already queued is lost.
+Only requests to the webhook URL (including forms, API endpoints and an
+MCP Server Trigger's tool list and tool calls) are refused: schedules,
+polls (Telegram's included), host events and runs started from the
+editor or the API still queue, since nothing would retry them. The count and the insert are separate
+statements, so concurrent deliveries can pass it by a few. Zero turns
+the bound off.
 
 ### execution.default_timezone
 

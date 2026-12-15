@@ -55,16 +55,21 @@ const (
 	// ColumnReference holds the id of a row in another data table of the
 	// same tenant, enforced by a foreign key. See ReferenceRule.
 	ColumnReference ColumnType = "reference"
+	// ColumnFile holds one file per row (FEAT-27g2za): the bytes live in the
+	// binary store under the table's own directory, and the cell holds the
+	// file's metadata (FileMeta). Only the file endpoints write it; every
+	// row write refuses a value for it. See files.go.
+	ColumnFile ColumnType = "file"
 )
 
 // ColumnTypes lists every wire type in the order the editor offers them.
 var ColumnTypes = []ColumnType{
 	ColumnString, ColumnNumber, ColumnInteger, ColumnDecimal, ColumnBoolean,
-	ColumnDate, ColumnDateOnly, ColumnOptions, ColumnJSON, ColumnReference,
+	ColumnDate, ColumnDateOnly, ColumnOptions, ColumnJSON, ColumnReference, ColumnFile,
 }
 
 // columnTypeList is the refusal message's spelling of ColumnTypes.
-const columnTypeList = "string, number, integer, decimal, boolean, date (or datetime), dateOnly, options, json or reference"
+const columnTypeList = "string, number, integer, decimal, boolean, date (or datetime), dateOnly, options, json, reference or file"
 
 // datetimeAlias is the UI label for ColumnDate. It is accepted wherever a
 // column type is read and never stored.
@@ -103,6 +108,10 @@ type ColumnDef struct {
 	Options []string
 	// References is the datastore id a reference column points into.
 	References string
+	// Accept is a file column's allow-list of media types ("application/pdf",
+	// "image/*"), matched against the type the upload's bytes are sniffed
+	// as. Empty accepts any type.
+	Accept []string
 }
 
 // columnNamePattern is the whole rule for user column names: start with a
@@ -167,7 +176,7 @@ func columnRequestError(err error) error {
 	if !errors.As(err, &failure) {
 		return err
 	}
-	for _, field := range []string{"type", "unique", "required", "default", "options", "references"} {
+	for _, field := range []string{"type", "unique", "required", "default", "options", "references", "accept"} {
 		if strings.HasSuffix(failure.Field, "."+field) {
 			return fielderr.At(err, field)
 		}
@@ -193,6 +202,10 @@ type ColumnInput struct {
 	Default    any
 	Options    []string
 	References string
+	// Accept is a file column's media-type allow-list as the caller wrote
+	// it; normalisation lower-cases it and refuses anything that is not a
+	// type/subtype or type/* range.
+	Accept []string
 }
 
 // normalizeColumns validates a definition and stamps catalogue positions in
@@ -239,6 +252,12 @@ func normalizeColumns(in []ColumnInput) ([]ColumnDef, error) {
 func normalizeColumnMeta(i int, col ColumnInput, typ ColumnType) (ColumnDef, error) {
 	field := func(name string) string { return fmt.Sprintf("columns[%d].%s", i, name) }
 	def := ColumnDef{Name: col.Name, Type: typ, Unique: col.Unique, Required: col.Required}
+	if typ == ColumnFile {
+		return normalizeFileColumn(i, col, def)
+	}
+	if len(col.Accept) > 0 {
+		return ColumnDef{}, fielderr.New(field("accept"), "Column %q is a %s column: only a file column takes a list of accepted media types.", col.Name, typ)
+	}
 	if col.Unique {
 		switch typ {
 		case ColumnBoolean:
@@ -366,7 +385,7 @@ func quoteIdent(dialect, name string) string {
 func physicalType(dialect string, typ ColumnType) (string, error) {
 	if dialect == "sqlite" {
 		switch typ {
-		case ColumnString, ColumnOptions, ColumnJSON, ColumnDecimal, ColumnDateOnly:
+		case ColumnString, ColumnOptions, ColumnJSON, ColumnDecimal, ColumnDateOnly, ColumnFile:
 			return "TEXT", nil
 		case ColumnNumber:
 			return "REAL", nil
@@ -379,7 +398,7 @@ func physicalType(dialect string, typ ColumnType) (string, error) {
 		}
 	} else {
 		switch typ {
-		case ColumnString, ColumnOptions, ColumnJSON:
+		case ColumnString, ColumnOptions, ColumnJSON, ColumnFile:
 			return "TEXT", nil
 		case ColumnNumber:
 			return "DOUBLE PRECISION", nil

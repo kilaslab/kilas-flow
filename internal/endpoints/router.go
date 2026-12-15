@@ -14,10 +14,13 @@ import (
 	"log/slog"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/apiroute"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/shutdown"
 )
 
 // Prefix is where every tenant's API is served.
@@ -94,6 +97,26 @@ func (router *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusNotFound, "No endpoint answers this path.")
 		return
 	}
+	// A request that reached a stopping server — on a keep-alive connection
+	// opened before the signal — is turned away before it is matched. Matched
+	// on its ended context, it used to answer 404 and log a routing fault.
+	if r.Context().Err() != nil {
+		if shutdown.Stopping(r.Context()) {
+			w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
+			problem(w, http.StatusServiceUnavailable, shutdown.NotAcceptedDetail)
+		}
+		// A client that went away is answered nothing.
+		return
+	}
+	// Matching only reads, so it runs on a context the signal does not end: a
+	// lookup cut short by the signal would be answered as a path nothing
+	// serves. The pipeline gets the request as it came, and decides from its
+	// own context whether a stopping server still accepts it.
+	released := r
+	unstopped, release := shutdown.Unstopped(r.Context())
+	defer release()
+	r = r.WithContext(unstopped)
+
 	handle, path, _ := strings.Cut(rest, "/")
 	tenantID, err := router.store.TenantForEndpointHandle(r.Context(), handle)
 	if err != nil {
@@ -131,7 +154,7 @@ func (router *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for name, value := range match.Params {
 		params[name] = value
 	}
-	router.pipeline.ServeEndpoint(w, r, match.Binding, params)
+	router.pipeline.ServeEndpoint(w, released, match.Binding, params)
 }
 
 // Resolve matches a method and an escaped path (after the handle) to one of

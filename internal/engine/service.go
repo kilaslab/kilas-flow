@@ -188,6 +188,19 @@ type ServiceDeps struct {
 	// not to keep stays readable before it is deleted (see applySaving).
 	// Non-positive takes DefaultUnsavedGrace.
 	UnsavedGrace time.Duration
+	// MaxQueuedPerTenant makes AdmitWebhook refuse with
+	// execution.ErrTenantQueueFull once a tenant has this many executions
+	// queued (execution.max_queued_per_tenant). Non-positive turns it off.
+	// It needs an ExecutionStore that can count one tenant's queue; one that
+	// cannot is never refused.
+	MaxQueuedPerTenant int
+}
+
+// tenantQueueCounter counts one tenant's queued executions, for the webhook
+// queue bound. The GORM store implements it; a store that does not is not
+// bounded.
+type tenantQueueCounter interface {
+	QueuedFor(context.Context, repository.TenantScope) (int64, error)
 }
 
 // Service claims queued execution records and persists their deterministic
@@ -237,6 +250,8 @@ type Service struct {
 	capacity int
 	// unsavedGrace is ServiceDeps.UnsavedGrace with its default applied.
 	unsavedGrace time.Duration
+	// maxQueuedPerTenant bounds one tenant's queue for webhook deliveries.
+	maxQueuedPerTenant int64
 }
 
 func NewService(deps ServiceDeps) (*Service, error) {
@@ -297,6 +312,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		active:                 make(map[string]context.CancelFunc),
 		wake:                   make(chan struct{}, 1),
 		unsavedGrace:           unsavedGrace,
+		maxQueuedPerTenant:     int64(deps.MaxQueuedPerTenant),
 	}
 	service.watchCrashSettlements()
 	return service, nil
@@ -413,10 +429,16 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	for _, node := range document.Nodes {
 		nodeTypes[node.ID] = node.Type
 	}
-	service.publish(events.Event{
+	started := events.Event{
 		TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
 		Type: events.ExecutionStarted, Status: execution.StatusRunning,
-	})
+	}
+	if record.Recovered {
+		// Said on the event so a live consumer that showed the dead worker's
+		// output as it streamed knows that output is about to come again.
+		started.Data = events.RecoveredStartData()
+	}
+	service.publish(started)
 	if service.metrics != nil {
 		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
 	}
@@ -1373,6 +1395,31 @@ func (service *Service) QueueWebhook(ctx context.Context, binding repository.Web
 	}
 	service.Wake()
 	return record, nil
+}
+
+// AdmitWebhook reports execution.ErrTenantQueueFull once tenantID has
+// maxQueuedPerTenant executions waiting. The HTTP webhook boundary asks it
+// before taking a delivery: that surface is the one a party outside the
+// deployment can drive, and its sender can retry. QueueWebhook itself is not
+// bounded, because it also takes Telegram's polled updates, whose offset has
+// already moved on, and a schedule or poll item refused there would simply
+// be lost.
+func (service *Service) AdmitWebhook(ctx context.Context, tenantID string) error {
+	if service.maxQueuedPerTenant <= 0 {
+		return nil
+	}
+	counter, ok := service.executions.(tenantQueueCounter)
+	if !ok {
+		return nil
+	}
+	queued, err := counter.QueuedFor(ctx, repository.TenantScope{ID: tenantID})
+	if err != nil {
+		return err
+	}
+	if queued >= service.maxQueuedPerTenant {
+		return fmt.Errorf("%w (%d queued, the limit is %d)", execution.ErrTenantQueueFull, queued, service.maxQueuedPerTenant)
+	}
+	return nil
 }
 
 // QueueScheduled persists a queued execution for a due schedule.

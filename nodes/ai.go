@@ -1926,15 +1926,19 @@ func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflo
 		var response ai.ModelResponse
 		var err error
 		if model.stream {
+			// Coalesced as the Agent's are: one event per token filled the
+			// execution's bounded history and a streaming endpoint's queue
+			// with tokens, so a caller behind either missed the tail.
+			coalescer := newDeltaCoalescer(ir.ID, request, func(event ai.Event) {
+				request.Events.Emit(engine.NodeEvent{NodeID: ir.ID, Name: string(event.Kind), Detail: eventDetail(event)})
+			})
 			response, err = model.model.Stream(runCtx, modelRequest, func(delta string) {
 				if delta == "" {
 					return
 				}
-				request.Events.Emit(engine.NodeEvent{
-					NodeID: ir.ID, Name: string(ai.EventModelDelta),
-					Detail: eventDetail(ai.Event{Kind: ai.EventModelDelta, Iteration: attempt, Model: model.name, Delta: delta}),
-				})
+				coalescer.emit(ai.Event{Kind: ai.EventModelDelta, Iteration: attempt, Model: model.name, Delta: delta})
 			})
+			coalescer.flush()
 		} else {
 			response, err = model.model.Complete(runCtx, modelRequest)
 		}
@@ -3544,26 +3548,27 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 	embeddings, _ := descriptor["embeddings"].(map[string]any)
 	filter, _ := descriptor["metadataFilter"].(map[string]any)
 	return &vectorStoreTool{
-		name:            name,
-		description:     textValue(descriptor["description"], ""),
-		nodeName:        nodeName,
-		agentNode:       ir.Name,
-		tenant:          strings.TrimSpace(request.Execution.TenantID),
-		collection:      textValue(descriptor["collection"], ""),
-		backend:         textValue(descriptor["backend"], "internal"),
-		topK:            topK,
-		filter:          filter,
-		embeddings:      embeddings,
-		request:         request,
-		store:           executor.vectors,
-		embedder:        executor.embedder,
-		sqlGuard:        executor.sqlGuard,
-		tableName:       textValue(descriptor["tableName"], ""),
-		idColumn:        textValue(descriptor["idColumn"], "id"),
-		contentColumn:   textValue(descriptor["contentColumn"], "text"),
-		metadataColumn:  textValue(descriptor["metadataColumn"], "metadata"),
-		embeddingColumn: textValue(descriptor["embeddingColumn"], "embedding"),
-		credentialID:    textValue(descriptor["credentialId"], ""),
+		name:             name,
+		description:      textValue(descriptor["description"], ""),
+		nodeName:         nodeName,
+		agentNode:        ir.Name,
+		tenant:           strings.TrimSpace(request.Execution.TenantID),
+		collection:       textValue(descriptor["collection"], ""),
+		backend:          textValue(descriptor["backend"], "internal"),
+		topK:             topK,
+		filter:           filter,
+		embeddings:       embeddings,
+		request:          request,
+		store:            executor.vectors,
+		embedder:         executor.embedder,
+		sqlGuard:         executor.sqlGuard,
+		tableName:        textValue(descriptor["tableName"], ""),
+		idColumn:         textValue(descriptor["idColumn"], "id"),
+		contentColumn:    textValue(descriptor["contentColumn"], "text"),
+		metadataColumn:   textValue(descriptor["metadataColumn"], "metadata"),
+		embeddingColumn:  textValue(descriptor["embeddingColumn"], "embedding"),
+		credentialID:     textValue(descriptor["credentialId"], ""),
+		distanceStrategy: textValue(descriptor["distanceStrategy"], ""),
 	}, nil
 }
 
@@ -3576,6 +3581,8 @@ type vectorStoreTool struct {
 	embedder                                                                          *EmbeddingsExecutor
 	sqlGuard                                                                          sqlnode.Guard
 	tableName, idColumn, contentColumn, metadataColumn, embeddingColumn, credentialID string
+	// distanceStrategy is the customer PGVector store's; empty is cosine.
+	distanceStrategy string
 }
 
 func (tool *vectorStoreTool) Definition() ai.ToolDefinition {

@@ -9,6 +9,11 @@
 export interface DatastoreColumnResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /**
+     * Media types a file column accepts (type/subtype or type/*); empty accepts any
+     * @nullable
+     */
+  accept?: string[] | null;
   /** Value an inserted row takes when it gives none */
   default?: unknown;
   name: string;

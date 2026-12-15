@@ -131,11 +131,23 @@ Five behaviours make this work:
   quarter of it) settles normally; one still running when that window closes
   is interrupted and written as cancelled with its lease released, so
   nothing is left running with a lease held. Size the orchestrator's
-  termination grace period above `server.shutdown_timeout`.
+  termination grace period above `server.shutdown_timeout`: Docker's default
+  is 10 s and Kubernetes' is 30 s, so `compose.yaml` sets
+  `stop_grace_period: 20s` for the default 15 s window.
   A process that dies without settling (`kill -9`, power loss)
   leaves the lease held until it expires, and then another worker reclaims
   the execution and runs it — with the partial trace cleared and the dead
   worker's writes fenced out.
+- **A held webhook is answered before the process exits.** At the signal
+  the HTTP server releases every open request, event streams included,
+  except a webhook whose caller waits for the workflow's answer. That one
+  keeps waiting for its run, inside `server.shutdown_timeout` less a
+  margin of a quarter of the window (at most one second), and answers with
+  the run's result or, when the window runs out first or the shutdown
+  interrupted the run, a `503`. It never answers an empty `200`. A process
+  that also runs the workers interrupts its own in-flight runs at the
+  signal (above), so the run's own answer reaches a held caller mainly when
+  a separate worker process runs it.
 
 What breaks it:
 

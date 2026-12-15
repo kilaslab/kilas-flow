@@ -87,6 +87,9 @@ type Server struct {
 	// lease released. 0 cancels in-flight runs at once without waiting for
 	// them to settle: one still unwritten when the process exits keeps its
 	// lease until it expires and is then reclaimed, as after a crash.
+	// A webhook that holds its caller until the workflow answers keeps waiting
+	// through the drain, stopping a quarter of the window (at most one second)
+	// before it ends; a caller whose run has not answered by then gets 503.
 	// Env: KILASFLOW_SERVER_SHUTDOWN_TIMEOUT. Default: 15s.
 	ShutdownTimeout time.Duration `koanf:"shutdown_timeout"`
 
@@ -183,6 +186,12 @@ type Datastore struct {
 	// booleans and dates bind fixed-width and are exempt.
 	// Env: KILASFLOW_DATASTORE_MAX_VALUE_BYTES. Default: 1048576.
 	MaxValueBytes int `koanf:"max_value_bytes"`
+	// MaxFileBytes bounds one file uploaded to a data table's file column.
+	// binary.max_bytes bounds it too: the smaller of the two applies. File
+	// columns need binary storage (binary.root); without it they cannot be
+	// created.
+	// Env: KILASFLOW_DATASTORE_MAX_FILE_BYTES. Default: 10485760 (10 MiB).
+	MaxFileBytes int64 `koanf:"max_file_bytes"`
 }
 
 // MaxTablePrefixLength caps Database.TablePrefix so that the longest table,
@@ -678,6 +687,19 @@ type Execution struct {
 	// for a workflow that names none.
 	// Env: KILASFLOW_EXECUTION_MAX_TIMEOUT. Default: 1h.
 	MaxTimeout time.Duration `koanf:"max_timeout"`
+	// MaxQueuedPerTenant bounds how many executions one tenant may have
+	// waiting for a worker before a webhook delivery to it is refused with
+	// 429 Too Many Requests and a Retry-After header. A flood to one tenant's
+	// webhooks then stops at this depth instead of growing the shared queue
+	// without bound; the sender retries, and nothing already queued is lost.
+	// Only requests to the webhook URL (including forms, API endpoints and an
+	// MCP Server Trigger's tool list and tool calls) are refused: schedules,
+	// polls (Telegram's included), host events and runs started from the
+	// editor or the API still queue, since nothing would retry them. The count and the insert are separate
+	// statements, so concurrent deliveries can pass it by a few. Zero turns
+	// the bound off.
+	// Env: KILASFLOW_EXECUTION_MAX_QUEUED_PER_TENANT. Default: 10000.
+	MaxQueuedPerTenant int `koanf:"max_queued_per_tenant"`
 	// DefaultTimezone is the instance's IANA zone, used by a workflow whose
 	// settings.timezone is absent or is n8n's literal "DEFAULT". Empty means
 	// UTC, which is what a server with no configured zone has always used.
@@ -1190,6 +1212,7 @@ func Default() Config {
 			MaxColumnsPerDatastore: 100,
 			MaxRowsPerDatastore:    100_000,
 			MaxValueBytes:          1 << 20,
+			MaxFileBytes:           10 << 20,
 		},
 		Security: Security{
 			EncryptionKeyEnv:          "KILASFLOW_ENCRYPTION_KEY",
@@ -1269,6 +1292,9 @@ func Default() Config {
 			// workflow that asks for more than this is asking for a run that
 			// holds a worker for the rest of the day.
 			MaxTimeout: time.Hour,
+			// Deep enough for any burst a sender's retries would also absorb,
+			// shallow enough that a flood drains in well under a minute.
+			MaxQueuedPerTenant: 10000,
 		},
 		History: History{
 			// Keep everything. Deleting a customer's history is not a default
@@ -1789,6 +1815,9 @@ func (c Config) Validate() error {
 	if c.Execution.Retention < 0 {
 		return fmt.Errorf("execution.retention %s must not be negative", c.Execution.Retention)
 	}
+	if c.Execution.MaxQueuedPerTenant < 0 {
+		return fmt.Errorf("execution.max_queued_per_tenant %d must not be negative; zero turns the bound off", c.Execution.MaxQueuedPerTenant)
+	}
 
 	// A zero or negative datastore bound refuses every write it gates, which
 	// is an outage shaped like a configuration, so it is an error here
@@ -1804,6 +1833,9 @@ func (c Config) Validate() error {
 	}
 	if c.Datastore.MaxValueBytes <= 0 {
 		return fmt.Errorf("datastore.max_value_bytes %d must be positive", c.Datastore.MaxValueBytes)
+	}
+	if c.Datastore.MaxFileBytes <= 0 {
+		return fmt.Errorf("datastore.max_file_bytes %d must be positive", c.Datastore.MaxFileBytes)
 	}
 
 	// A negative budget is not a smaller budget: it would evict every artifact

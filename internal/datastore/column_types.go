@@ -129,6 +129,12 @@ func columnDefOf(stored datastoreColumnModel) ColumnDef {
 			def.Options = options
 		}
 	}
+	if stored.AcceptTypes != nil {
+		var accept []string
+		if json.Unmarshal([]byte(*stored.AcceptTypes), &accept) == nil {
+			def.Accept = accept
+		}
+	}
 	if stored.DefaultValue != nil {
 		var wire any
 		if json.Unmarshal([]byte(*stored.DefaultValue), &wire) == nil && wire != nil {
@@ -154,6 +160,14 @@ func columnModelOf(tenantID, datastoreID string, col ColumnDef) (datastoreColumn
 		}
 		text := string(encoded)
 		model.AllowedValues = &text
+	}
+	if len(col.Accept) > 0 {
+		encoded, err := json.Marshal(col.Accept)
+		if err != nil {
+			return model, fmt.Errorf("datastore: encode accepted types of %s: %w", col.Name, err)
+		}
+		text := string(encoded)
+		model.AcceptTypes = &text
 	}
 	if col.Default != nil {
 		encoded, err := json.Marshal(OutputValue(col, col.Default))
@@ -423,6 +437,14 @@ func coerceReference(column string, value any) (any, error) {
 // ok is false for a type this function does not own.
 func normaliseTyped(col ColumnDef, raw any) (any, bool) {
 	switch col.Type {
+	case ColumnFile:
+		// The metadata, never anything more: a cell whose text is not file
+		// metadata (a host wrote it with SQL) reads as that text and names
+		// no file a download would open.
+		if meta, ok := decodeFileMeta(raw); ok {
+			return meta.Value(), true
+		}
+		return stringOf(raw), true
 	case ColumnInteger, ColumnReference:
 		switch v := deref(raw).(type) {
 		case int64:

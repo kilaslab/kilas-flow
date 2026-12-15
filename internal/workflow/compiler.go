@@ -88,6 +88,11 @@ type NodeDefinition struct {
 	// without the compiler learning a string. A general cycle stays rejected:
 	// only an edge whose target is one of these is allowed to point backwards.
 	LoopEntry bool
+	// ReentryPoint marks a node a back edge may close onto without being a
+	// loop entry: it runs again on every arrival, with no state between passes
+	// (see node.Definition). A cycle through one is a poll, not a general
+	// cycle, so it is accepted like a declared loop.
+	ReentryPoint bool
 	// WholeBatch marks a node the runner must never split into one-item
 	// calls; see node.Definition.
 	WholeBatch bool
@@ -456,11 +461,12 @@ func Compile(document Document, catalog Catalog) (IR, error) {
 			issues.add(ValidationError{
 				Code:    ErrorInvalidTopology,
 				Path:    "/connections",
-				Message: "workflow graph must not contain a cycle, except a back edge closing onto a loop node",
+				Message: "workflow graph must not contain a cycle, except a loop that closes onto a Loop Over Items node or passes through a Wait with no Merge on it",
 			})
 		}
 		validateExecutableTopology(ir, issues)
 		validateChatTriggerUniqueness(ir, issues)
+		validateEndpointStreamNodes(ir, issues)
 		validatePortCardinality(ir, issues)
 		validateAgentToolNames(ir, issues)
 	}
@@ -673,23 +679,137 @@ func illegalCycles(order []string, edges []IREdge, definitions map[string]NodeDe
 }
 
 // loopClosingEdges finds the edges that close a declared loop: an edge whose
-// target is a loop entry and whose source that entry can reach.
+// target is a loop entry and whose source that entry can reach, and then the
+// edges that close a poll (see pollGroups).
+//
+// A poll closes onto its Wait wherever its back edge is drawn: the edges into
+// the Wait from inside the poll are the ones set aside, so a poll that returns
+// to the HTTP call before the Wait is accepted as well as one that returns to
+// the Wait itself. A poll with a node that joins several item inputs, a
+// Merge, closes nothing and stays a refused cycle: the runner starts such a
+// node once every branch it joins has run, which inside a loop happens once,
+// so the poll would stop at the Merge on its second pass and the run would
+// report success having done half its work.
 func loopClosingEdges(edges []IREdge, definitions map[string]NodeDefinition) map[string]bool {
+	closing := entryClosingEdges(edges, definitions)
+	remaining := withoutEdges(edges, closing)
+	for _, group := range pollGroups(remaining, definitions) {
+		if joinsInputs(group, definitions) {
+			continue
+		}
+		for _, edge := range remaining {
+			if group[edge.Source.NodeID] && group[edge.Target.NodeID] && definitions[edge.Target.NodeID].ReentryPoint {
+				closing[edge.ID] = true
+			}
+		}
+	}
+	return closing
+}
+
+// entryClosingEdges finds the edges whose target is a loop entry and whose
+// source that entry can reach.
+func entryClosingEdges(edges []IREdge, definitions map[string]NodeDefinition) map[string]bool {
 	forward := make(map[string][]string, len(edges))
 	for _, edge := range edges {
 		forward[edge.Source.NodeID] = append(forward[edge.Source.NodeID], edge.Target.NodeID)
 	}
-
 	closing := map[string]bool{}
 	for _, edge := range edges {
-		if !definitions[edge.Target.NodeID].LoopEntry {
-			continue
-		}
-		if reaches(forward, edge.Target.NodeID, edge.Source.NodeID) {
+		if definitions[edge.Target.NodeID].LoopEntry && reaches(forward, edge.Target.NodeID, edge.Source.NodeID) {
 			closing[edge.ID] = true
 		}
 	}
 	return closing
+}
+
+func withoutEdges(edges []IREdge, removed map[string]bool) []IREdge {
+	remaining := make([]IREdge, 0, len(edges))
+	for _, edge := range edges {
+		if !removed[edge.ID] {
+			remaining = append(remaining, edge)
+		}
+	}
+	return remaining
+}
+
+// pollGroups returns each group of nodes that loop among themselves through a
+// reentry point, given the edges left once every loop entry's closing edges
+// are set aside: a poll. A Wait inside a Loop Over Items body that only
+// throttles the batches is in no such group, because its loop closes onto the
+// loop entry, not through the Wait.
+func pollGroups(edges []IREdge, definitions map[string]NodeDefinition) []map[string]bool {
+	adjacent := make(map[string][]string)
+	sequence := make([]string, 0)
+	placed := map[string]bool{}
+	selfLoop := map[string]bool{}
+	for _, edge := range edges {
+		for _, nodeID := range []string{edge.Source.NodeID, edge.Target.NodeID} {
+			if !placed[nodeID] {
+				placed[nodeID] = true
+				sequence = append(sequence, nodeID)
+			}
+		}
+		adjacent[edge.Source.NodeID] = append(adjacent[edge.Source.NodeID], edge.Target.NodeID)
+		if edge.Source.NodeID == edge.Target.NodeID {
+			selfLoop[edge.Source.NodeID] = true
+		}
+	}
+	var groups []map[string]bool
+	for _, members := range stronglyConnected(sequence, adjacent) {
+		if len(members) == 1 && !selfLoop[members[0]] {
+			continue
+		}
+		group := make(map[string]bool, len(members))
+		polls := false
+		for _, nodeID := range members {
+			group[nodeID] = true
+			polls = polls || definitions[nodeID].ReentryPoint
+		}
+		if polls {
+			groups = append(groups, group)
+		}
+	}
+	return groups
+}
+
+// joinsInputs reports whether any node of the group has more than one item
+// input.
+func joinsInputs(group map[string]bool, definitions map[string]NodeDefinition) bool {
+	for nodeID := range group {
+		inputs := 0
+		for _, port := range definitions[nodeID].Inputs {
+			if port.Kind == ConnectionMain {
+				inputs++
+			}
+		}
+		if inputs > 1 {
+			return true
+		}
+	}
+	return false
+}
+
+// PollGroups maps each Wait a compiled workflow polls through to the nodes of
+// its poll: the group of nodes that loop among themselves through it once the
+// loops closing onto Loop Over Items are set aside. A Wait that only throttles
+// a Loop Over Items, or is in no loop at all, is not in the map. The runner
+// caps how often one execution goes round each poll, which a Loop Over Items
+// needs no help with: its batches end it.
+func PollGroups(ir IR) map[string]map[string]bool {
+	definitions := make(map[string]NodeDefinition, len(ir.Nodes))
+	for _, node := range ir.Nodes {
+		definitions[node.ID] = node.Definition
+	}
+	polls := map[string]map[string]bool{}
+	remaining := withoutEdges(ir.Edges, entryClosingEdges(ir.Edges, definitions))
+	for _, group := range pollGroups(remaining, definitions) {
+		for nodeID := range group {
+			if definitions[nodeID].ReentryPoint {
+				polls[nodeID] = group
+			}
+		}
+	}
+	return polls
 }
 
 // reaches reports whether `to` is reachable from `from`.
@@ -718,6 +838,7 @@ func cloneNodeDefinition(definition NodeDefinition) NodeDefinition {
 		Type:                definition.Type,
 		Version:             definition.Version,
 		LoopEntry:           definition.LoopEntry,
+		ReentryPoint:        definition.ReentryPoint,
 		WholeBatch:          definition.WholeBatch,
 		ErrorAsMessage:      definition.ErrorAsMessage,
 		AttachmentRoot:      definition.AttachmentRoot,

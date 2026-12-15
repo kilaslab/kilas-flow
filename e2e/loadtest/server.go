@@ -42,17 +42,20 @@ type Instance struct {
 
 // ServerOptions is the deployment configuration one scenario runs under.
 type ServerOptions struct {
-	Binary            string
-	AdminDSN          string
-	WorkDir           string
-	Scenario          string
-	MaxConcurrent     int
-	MaxOpenConns      int
-	WebhookPerMinute  int
-	StubEndpoint      string // host:port of the loopback stub, "" for none
-	PGStatStatements  bool
-	ExtraEnvironment  []string
-	ConfigDescription map[string]any // filled in with what was written
+	Binary           string
+	AdminDSN         string
+	WorkDir          string
+	Scenario         string
+	MaxConcurrent    int
+	MaxOpenConns     int
+	WebhookPerMinute int
+	// MaxQueuedPerTenant, when positive, is written as
+	// execution.max_queued_per_tenant.
+	MaxQueuedPerTenant int
+	StubEndpoint       string // host:port of the loopback stub, "" for none
+	PGStatStatements   bool
+	ExtraEnvironment   []string
+	ConfigDescription  map[string]any // filled in with what was written
 }
 
 func randomBytes(bytesLen int) ([]byte, error) {
@@ -178,7 +181,7 @@ func StartInstance(ctx context.Context, options ServerOptions) (*Instance, error
 		"ratelimit": map[string]any{
 			"store": "memory", "webhook_per_minute": options.WebhookPerMinute,
 		},
-		"execution": map[string]any{"max_concurrent": options.MaxConcurrent},
+		"execution": executionConfig(options),
 		"binary":    map[string]any{"root": filepath.Join(dir, "binary")},
 		"sql":       map[string]any{"sqlite_root": filepath.Join(dir, "sqlite")},
 		"code":      map[string]any{"cache_dir": filepath.Join(dir, "codecache")},
@@ -437,4 +440,14 @@ func provisionOne(ctx context.Context, operator apiClient, name string, group Te
 		return ProvisionedTenant{}, errors.New("the workflow has no webhook address")
 	}
 	return ProvisionedTenant{ID: name, Group: group.Label, WorkflowID: workflow.ID, WebhookURL: hooks[0].URL}, nil
+}
+
+// executionConfig is the execution section: the worker count, and the
+// per-tenant queue bound when the scenario sets one.
+func executionConfig(options ServerOptions) map[string]any {
+	section := map[string]any{"max_concurrent": options.MaxConcurrent}
+	if options.MaxQueuedPerTenant > 0 {
+		section["max_queued_per_tenant"] = options.MaxQueuedPerTenant
+	}
+	return section
 }

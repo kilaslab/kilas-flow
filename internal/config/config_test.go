@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	koanfyaml "github.com/knadh/koanf/parsers/yaml"
+
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/sidecar"
@@ -136,6 +138,9 @@ func TestDatastoreDefaultsBoundGrowth(t *testing.T) {
 	if cfg.MaxValueBytes != 1<<20 {
 		t.Errorf("Datastore.MaxValueBytes = %d, want %d", cfg.MaxValueBytes, 1<<20)
 	}
+	if cfg.MaxFileBytes != 10<<20 {
+		t.Errorf("Datastore.MaxFileBytes = %d, want %d", cfg.MaxFileBytes, 10<<20)
+	}
 }
 
 func TestValidateRejectsBadDatastoreBounds(t *testing.T) {
@@ -148,6 +153,8 @@ func TestValidateRejectsBadDatastoreBounds(t *testing.T) {
 		"datastore row ceiling negative":        func(c *Config) { c.Datastore.MaxRowsPerDatastore = -1 },
 		"datastore value byte ceiling zero":     func(c *Config) { c.Datastore.MaxValueBytes = 0 },
 		"datastore value byte ceiling negative": func(c *Config) { c.Datastore.MaxValueBytes = -1 },
+		"datastore file byte ceiling zero":      func(c *Config) { c.Datastore.MaxFileBytes = 0 },
+		"datastore file byte ceiling negative":  func(c *Config) { c.Datastore.MaxFileBytes = -1 },
 	}
 
 	for name, mutate := range cases {
@@ -167,6 +174,7 @@ func TestDatastoreBoundsAreReachableFromYAMLAndTheEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("KILASFLOW_DATASTORE_MAX_VALUE_BYTES", "4096")
+	t.Setenv("KILASFLOW_DATASTORE_MAX_FILE_BYTES", "2048")
 
 	cfg, err := Load(path)
 	if err != nil {
@@ -177,6 +185,9 @@ func TestDatastoreBoundsAreReachableFromYAMLAndTheEnvironment(t *testing.T) {
 	}
 	if got, want := cfg.Datastore.MaxValueBytes, 4096; got != want {
 		t.Errorf("Datastore.MaxValueBytes = %d, want the environment's %d", got, want)
+	}
+	if got, want := cfg.Datastore.MaxFileBytes, int64(2048); got != want {
+		t.Errorf("Datastore.MaxFileBytes = %d, want the environment's %d", got, want)
 	}
 	// Untouched bounds keep their defaults.
 	if got, want := cfg.Datastore.MaxColumnsPerDatastore, 100; got != want {
@@ -443,6 +454,44 @@ func TestTheExampleConfigAndTheDefaultsAgreeOnThePool(t *testing.T) {
 	if example.Database.MaxIdleConns != defaults.Database.MaxIdleConns {
 		t.Errorf("config.example.yaml advertises max_idle_conns %d and the default is %d",
 			example.Database.MaxIdleConns, defaults.Database.MaxIdleConns)
+	}
+}
+
+// compose.yaml gives the container longer than server.shutdown_timeout to stop.
+// Docker sends SIGKILL after its stop grace (10 s unless the service says
+// otherwise), so a grace at or below the drain window kills the process while
+// it is still letting runs finish, and those runs wait for their leases to
+// expire instead of settling. Raising the default timeout means raising
+// stop_grace_period with it.
+func TestComposeStopGraceOutlastsTheShutdownDrain(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "compose.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := koanfyaml.Parser().Unmarshal(raw)
+	if err != nil {
+		t.Fatalf("compose.yaml does not parse: %v", err)
+	}
+	services, _ := doc["services"].(map[string]any)
+	service, _ := services["kilasflow"].(map[string]any)
+	if service == nil {
+		t.Fatal("compose.yaml has no kilasflow service")
+	}
+	value, ok := service["stop_grace_period"].(string)
+	if !ok {
+		t.Fatalf("compose.yaml's kilasflow service sets no stop_grace_period, so Docker kills it after 10 s")
+	}
+	grace, err := time.ParseDuration(value)
+	if err != nil {
+		t.Fatalf("stop_grace_period %q is not a duration: %v", value, err)
+	}
+	defaults, err := Load(filepath.Join(t.TempDir(), "absent.yaml"))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if grace <= defaults.Server.ShutdownTimeout {
+		t.Errorf("stop_grace_period %s is not above the default server.shutdown_timeout %s",
+			grace, defaults.Server.ShutdownTimeout)
 	}
 }
 
