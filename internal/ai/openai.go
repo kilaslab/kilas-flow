@@ -165,6 +165,15 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 	toolCalls := map[int]*ToolCall{}
 	scanner := bufio.NewScanner(response.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1<<20)
+	// A stream that ends without the provider saying it is done was cut off:
+	// the connection closed cleanly mid-answer, and what had arrived — half a
+	// sentence, or half a tool call's arguments — is not the answer. Either
+	// end marker the protocol has makes it complete: the `data: [DONE]` line,
+	// or a finish_reason on the choice. Not both, because compatible servers
+	// differ: some send finish_reason and never [DONE], and OpenAI itself
+	// sends the usage frame between the two, so a stream cut off there has the
+	// whole answer and only lacks its token count.
+	finished := false
 
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -173,6 +182,7 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 		}
 		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		if payload == "[DONE]" {
+			finished = true
 			break
 		}
 		var chunk chatCompletionChunk
@@ -180,6 +190,12 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 			// A malformed frame mid-stream is not worth failing a run that is
 			// otherwise producing output.
 			continue
+		}
+		// A provider that fails after the response has started cannot change
+		// the status, so it says so in a frame; the stream then usually ends,
+		// often with [DONE], and what came before it is not an answer.
+		if err := chunk.streamFailure([]byte(payload)); err != nil {
+			return ModelResponse{}, err
 		}
 		if chunk.Usage != nil {
 			assembled.Usage = chunk.Usage.toUsage()
@@ -190,6 +206,7 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 		choice := chunk.Choices[0]
 		if choice.FinishReason != "" {
 			assembled.FinishReason = choice.FinishReason
+			finished = true
 		}
 		// Thinking streams ahead of the answer under whichever name the
 		// provider gives it. It is assembled to be sent back with the turn,
@@ -226,8 +243,13 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 			}
 		}
 	}
-	if err := scanner.Err(); err != nil {
-		return ModelResponse{}, fmt.Errorf("read model stream: %w", err)
+	if err := streamEndError(ctx, scanner.Err(), finished); err != nil {
+		return ModelResponse{}, err
+	}
+	// OpenRouter ends an answer its upstream failed with finish_reason
+	// "error", and the error frame that normally rides with it can be absent.
+	if assembled.FinishReason == "error" {
+		return ModelResponse{}, fmt.Errorf("model stream failed: the provider ended the answer with finish reason error")
 	}
 
 	assembled.Message.Content = content.String()
@@ -777,6 +799,92 @@ type chatCompletionChunk struct {
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
 	Usage *wireUsage `json:"usage"`
+	// Error is a failure reported inside the stream. It stays raw because
+	// providers disagree on its shape: OpenAI and OpenRouter send an object,
+	// some gateways a bare string.
+	Error json.RawMessage `json:"error"`
+}
+
+// streamFailure is the error a stream frame reports, or nil for an ordinary
+// frame. Besides an `error` field it knows vLLM's older form, the error
+// response itself as the frame: {"object":"error","message":…}.
+func (chunk chatCompletionChunk) streamFailure(payload []byte) error {
+	var kind, message string
+	raw := bytes.TrimSpace(chunk.Error)
+	switch {
+	case len(raw) > 0 && raw[0] == '"':
+		_ = json.Unmarshal(raw, &message)
+	case len(raw) > 0 && raw[0] == '{':
+		var failure struct {
+			Message string          `json:"message"`
+			Type    string          `json:"type"`
+			Code    json.RawMessage `json:"code"`
+		}
+		_ = json.Unmarshal(raw, &failure)
+		message, kind = failure.Message, failure.Type
+		if kind == "" {
+			// OpenRouter names the failure by a numeric code and no type.
+			if code := strings.Trim(string(bytes.TrimSpace(failure.Code)), `"`); code != "null" {
+				kind = code
+			}
+		}
+	case len(chunk.Choices) == 0:
+		var legacy struct {
+			Object  string `json:"object"`
+			Message string `json:"message"`
+			Type    string `json:"type"`
+		}
+		if json.Unmarshal(payload, &legacy) != nil || legacy.Object != "error" {
+			return nil
+		}
+		message, kind = legacy.Message, legacy.Type
+	default:
+		return nil
+	}
+	message, kind = strings.TrimSpace(message), strings.TrimSpace(kind)
+	// The provider's own words, bounded as a status error's body is.
+	if len(message) > 500 {
+		message = message[:500]
+	}
+	switch {
+	case kind != "" && message != "":
+		return fmt.Errorf("model stream failed: %s: %s", kind, message)
+	case message != "":
+		return fmt.Errorf("model stream failed: %s", message)
+	case kind != "":
+		return fmt.Errorf("model stream failed: %s", kind)
+	case chunk.Error != nil:
+		// An `error` key that names nothing — null, "", {} — is not a
+		// failure: an ordinary frame that carries it must not end the run.
+		return nil
+	}
+	return fmt.Errorf("model stream failed")
+}
+
+// errStreamCutOff is a streamed answer that stopped arriving before the
+// provider said it was done.
+var errStreamCutOff = errors.New("model stream ended before the answer was complete")
+
+// streamEndError is the error a streamed answer ended with, nil when it
+// ended complete. Every adapter's stream ends through it, so they agree on
+// what a stream that stopped early means.
+//
+// The caller's own context ending comes first: a cancelled run, or one past
+// its node's deadline, stops the read itself, and reporting that as a
+// provider that cut the answer off would hide the cancellation the engine
+// looks for. A read error that is not the caller's is the transport failing,
+// and a stream that simply ran out before its end marker was cut off.
+func streamEndError(ctx context.Context, readErr error, complete bool) error {
+	if readErr == nil && complete {
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("read model stream: %w", err)
+	}
+	if readErr != nil {
+		return fmt.Errorf("read model stream: %w", readErr)
+	}
+	return errStreamCutOff
 }
 
 type wireUsage struct {
