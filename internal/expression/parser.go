@@ -771,22 +771,21 @@ func (p *parser) parseIdentifier() (node, error) {
 
 // arrowAhead reports whether the `(` just consumed opens an arrow function's
 // parameter list rather than a parenthesised expression.
+//
+// A parameter list is names separated by commas and nothing else — parseArrow
+// accepts no other shape — so the look-ahead reads only that far. Scanning to
+// the matching `)` instead made every opening parenthesis read the whole rest
+// of its group, which is quadratic in the nesting: a 200 KB parameter of
+// nested parentheses held a worker for most of a minute.
 func (p *parser) arrowAhead() bool {
-	depth := 1
 	for index := p.pos; index < len(p.tokens); index++ {
 		next := p.tokens[index]
-		if next.kind == tokenPunct {
-			switch next.text {
-			case "(", "[", "{":
-				depth++
-			case ")", "]", "}":
-				depth--
-				if depth == 0 {
-					return index+1 < len(p.tokens) && p.tokens[index+1].kind == tokenPunct && p.tokens[index+1].text == "=>"
-				}
-			}
-		}
-		if next.kind == tokenEOF {
+		switch {
+		case next.kind == tokenIdent:
+		case next.kind == tokenPunct && next.text == ",":
+		case next.kind == tokenPunct && next.text == ")":
+			return index+1 < len(p.tokens) && p.tokens[index+1].kind == tokenPunct && p.tokens[index+1].text == "=>"
+		default:
 			return false
 		}
 	}

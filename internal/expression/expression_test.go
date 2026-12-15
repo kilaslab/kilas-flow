@@ -682,3 +682,37 @@ func TestStringBuildersRefuseACountTheyCannotBuild(t *testing.T) {
 		}
 	}
 }
+
+// Deciding whether `(` opens an arrow function used to read to its matching
+// `)`, so every parenthesis in a nested group re-read the rest of the group:
+// 100,000 nested parentheses took most of a minute to parse. The look-ahead now
+// stops at the first token a parameter list cannot hold.
+func TestNestedParenthesesParseInLinearTime(t *testing.T) {
+	t.Parallel()
+
+	for template, want := range map[string]any{
+		"{{ ((x, y) => x + y)(1, 2) }}":            float64(3),
+		"{{ $json.tags.map((t) => t).join() }}":    "alpha,beta",
+		"{{ $json.tags.map((t, i) => t + i)[1] }}": "beta1",
+		"{{ ((((1 + 2)))) * (3) }}":                float64(9),
+		"{{ (() => 1) ? 'fn' : 'none' }}":          "fn",
+		"{{ [($json.count), ($json.count)][0] }}":  float64(3),
+	} {
+		got, err := expression.Evaluate(template, testContext())
+		if err != nil || got != want {
+			t.Errorf("Evaluate(%q) = %#v, %v; want %#v", template, got, err, want)
+		}
+	}
+
+	const depth = 100_000
+	template := "{{ " + strings.Repeat("(", depth) + "1" + strings.Repeat(")", depth) + " }}"
+	start := time.Now()
+	got, err := expression.Evaluate(template, testContext())
+	if err != nil || got != float64(1) {
+		t.Fatalf("Evaluate(%d nested parentheses) = %#v, %v; want 1", depth, got, err)
+	}
+	// Linear is well under a second; the quadratic look-ahead took ~45s.
+	if elapsed := time.Since(start); elapsed > 15*time.Second {
+		t.Fatalf("%d nested parentheses took %s to evaluate", depth, elapsed)
+	}
+}

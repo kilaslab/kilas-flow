@@ -403,6 +403,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the runtime cannot refuse. `repeat`, `padStart` and `padEnd` now refuse to
   build more than 16 MiB, and `JSON.stringify` clamps its indent to ten, as
   JavaScript does.
+- Parsing an expression is linear in its nesting. Deciding whether a `(`
+  opened an arrow function read to its matching `)`, so nested parentheses
+  were quadratic: a 200 KB parameter held the worker evaluating it for most
+  of a minute, once per item.
 - A scoped key bound to one workflow, or an embed session, can no longer
   retry or cancel a sub-workflow run its own workflow started. It can still
   read that run, but a retry started the other workflow as a top-level run
