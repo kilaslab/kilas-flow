@@ -6,8 +6,8 @@ cd e2e && pnpm test:showcase
 
 Running 14 tests using 2 workers
 
-[1/14] showcase/api-endpoints.spec.ts:38:1 › 18 requests against a published API, and its reference
-[2/14] showcase/api-endpoints.spec.ts:27:1 › 16 an API endpoint in the editor
+[1/14] showcase/api-endpoints.spec.ts:27:1 › 16 an API endpoint in the editor
+[2/14] showcase/api-endpoints.spec.ts:38:1 › 18 requests against a published API, and its reference
 [3/14] showcase/tour.spec.ts:115:1 › 01 workflows list
 [4/14] showcase/tour.spec.ts:123:1 › 02 editor with an AI agent
 [5/14] showcase/tour.spec.ts:130:1 › 03 editor after a run, node detail open
@@ -20,4 +20,4 @@ Running 14 tests using 2 workers
 [12/14] showcase/tour.spec.ts:222:1 › 13 a webhook run asks for a sample request
 [13/14] showcase/tour.spec.ts:254:1 › 14 a data table sorted by a column
 [14/14] showcase/tour.spec.ts:276:1 › 15 run history embedded in a host page
-  14 passed (40.2s)
+  14 passed (46.2s)
