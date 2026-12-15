@@ -4,18 +4,20 @@ cd e2e && pnpm test:showcase
 > playwright test -c playwright.showcase.config.ts
 
 
-Running 12 tests using 2 workers
+Running 14 tests using 2 workers
 
-[1/12] showcase/tour.spec.ts:123:1 › 02 editor with an AI agent
-[2/12] showcase/tour.spec.ts:115:1 › 01 workflows list
-[3/12] showcase/tour.spec.ts:130:1 › 03 editor after a run, node detail open
-[4/12] showcase/tour.spec.ts:141:1 › 05 executions list and one run
-[5/12] showcase/tour.spec.ts:155:1 › 07 credentials
-[6/12] showcase/tour.spec.ts:162:1 › 08 editor embedded in a host page
-[7/12] showcase/tour.spec.ts:176:1 › 09 overview
-[8/12] showcase/tour.spec.ts:189:1 › 10 a run on the canvas with Last run, then stale badges after an edit
-[9/12] showcase/tour.spec.ts:207:1 › 12 Last run in the narrow node dialog
-[10/12] showcase/tour.spec.ts:222:1 › 13 a webhook run asks for a sample request
-[11/12] showcase/tour.spec.ts:254:1 › 14 a data table sorted by a column
-[12/12] showcase/tour.spec.ts:276:1 › 15 run history embedded in a host page
-  12 passed (34.4s)
+[1/14] showcase/api-endpoints.spec.ts:27:1 › 16 an API endpoint in the editor
+[2/14] showcase/api-endpoints.spec.ts:38:1 › 18 requests against a published API, and its reference
+[3/14] showcase/tour.spec.ts:115:1 › 01 workflows list
+[4/14] showcase/tour.spec.ts:123:1 › 02 editor with an AI agent
+[5/14] showcase/tour.spec.ts:130:1 › 03 editor after a run, node detail open
+[6/14] showcase/tour.spec.ts:141:1 › 05 executions list and one run
+[7/14] showcase/tour.spec.ts:155:1 › 07 credentials
+[8/14] showcase/tour.spec.ts:162:1 › 08 editor embedded in a host page
+[9/14] showcase/tour.spec.ts:176:1 › 09 overview
+[10/14] showcase/tour.spec.ts:189:1 › 10 a run on the canvas with Last run, then stale badges after an edit
+[11/14] showcase/tour.spec.ts:207:1 › 12 Last run in the narrow node dialog
+[12/14] showcase/tour.spec.ts:222:1 › 13 a webhook run asks for a sample request
+[13/14] showcase/tour.spec.ts:254:1 › 14 a data table sorted by a column
+[14/14] showcase/tour.spec.ts:276:1 › 15 run history embedded in a host page
+  14 passed (47.3s)

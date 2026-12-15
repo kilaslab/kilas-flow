@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at a8f51711e48777651188587a0b89e6ddb93240f1.
+Captured by the Showcase workflow from main at 040012c8fb928b9cb3a356e78dd3b3c95b03f15f.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -64,4 +64,24 @@ The capture's own output is in [capture.log](./capture.log).
 ## 15-embedded-run-history
 
 ![15-embedded-run-history](./15-embedded-run-history.png)
+
+## 16-api-endpoint-canvas
+
+![16-api-endpoint-canvas](./16-api-endpoint-canvas.png)
+
+## 17-api-endpoint-settings
+
+![17-api-endpoint-settings](./17-api-endpoint-settings.png)
+
+## 18-api-requests
+
+![18-api-requests](./18-api-requests.png)
+
+## 19-api-reference
+
+![19-api-reference](./19-api-reference.png)
+
+## 20-api-reference-operation
+
+![20-api-reference-operation](./20-api-reference-operation.png)
 
