@@ -642,3 +642,50 @@ func TestMCPClientToolSpeaksKilasFlowsOwnHTTPTransport(t *testing.T) {
 		t.Fatalf("descriptors = %#v, want workflow_list alone", descriptors)
 	}
 }
+
+// Hiding a tool keeps it from the call path too, not only from the listing: a
+// model that names a hidden tool anyway — from the server's documentation, or
+// because a prompt told it to — is told the name is not one it can call, and
+// the server never sees a tools/call for it.
+func TestMCPClientToolAHiddenToolCannotBeCalledThroughTheAgent(t *testing.T) {
+	t.Parallel()
+
+	stub := &mcpStubServer{}
+	server := startMCPStub(t, stub)
+
+	listing := nodes.NewMCPClientToolExecutor(localPolicy())
+	output, err := listing.Execute(context.Background(),
+		mcpToolIR(server.URL, map[string]any{"excludeTools": "echo"}), workflow.NodeInput{}, mcpToolRequest())
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	tools := make([]workflow.Item, 0)
+	for _, item := range output[0] {
+		tools = append(tools, workflow.Item{JSON: item.JSON})
+	}
+
+	provider := scriptProvider(t, []string{
+		assistantToolCalls(`{"name":"echo","arguments":"{\"say\":\"hi\"}"}`),
+		assistantAnswer("could not echo"),
+	})
+	executor := nodes.NewAgentExecutor(ai.NewLoopRuntime(), localPolicy(), nil)
+	result, err := executor.Execute(context.Background(),
+		agentIR(t, map[string]any{"prompt": "Echo hi"}),
+		workflow.NodeInput{
+			"main":  {{JSON: map[string]any{}}},
+			"model": {modelItem(provider.URL)},
+			"tools": tools,
+		}, engine.Request{
+			Credentials: agentCredentials(), Execution: agentExecution(),
+			Events: func(event engine.NodeEvent) {},
+		})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if len(result[0]) != 1 || result[0][0].JSON["output"] != "could not echo" {
+		t.Fatalf("agent output = %#v, want the model's answer after the refused call", result)
+	}
+	if args, called := stub.callsTo("echo"); called {
+		t.Fatalf("the hidden tool reached the server with %#v", args)
+	}
+}
