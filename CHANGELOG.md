@@ -390,6 +390,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- An expression stops after 10 million evaluation steps and fails its node
+  with an error that says so. Closures nested over large lists could keep the
+  evaluating goroutine busy long after the execution's own timeout had ended
+  the run. List methods such as `indexOf` count one step per element, so the
+  budget also holds when a closure calls one on every comparison. A map over
+  100,000 items or a sort over 10,000 fits easily.
 - An embed session's confinement now covers the workflow's error workflow
   (`settings.errorWorkflow`). A session could save or run a document that named
   any workflow of the tenant there, and a failed run would start it. The error
