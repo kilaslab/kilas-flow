@@ -21,6 +21,11 @@ import (
 // revision and a run spends an execution — so before this operation the only
 // way to ask "would this graph run" was to change the workflow and find out.
 //
+// Beyond what the compiler checks, it reads every expression without running
+// it (see expressionDiagnostics) and builds every Go Code node (checkCode):
+// both fail a node on every item, and neither belongs in the compiler that
+// every run goes through.
+//
 // The diagnostics are the import path's (`n8n.ImportIssue`), the same type
 // `workflow import` reports and a revision's stored report holds, and the
 // severity is the same vocabulary. A second diagnostic type for the same
@@ -39,7 +44,7 @@ const validationDocumentID = "workflow-server-assigned"
 type ValidateWorkflowResource struct {
 	Valid bool `json:"valid" doc:"True when the document compiles and would run"`
 	// Diagnostics is never nil, so a client renders one shape on both answers.
-	Diagnostics []n8n.ImportIssue `json:"diagnostics" doc:"What the compiler refused, stated as the import report states it: severity blocking, the node where one is named, and the reason"`
+	Diagnostics []n8n.ImportIssue `json:"diagnostics" doc:"What the compiler refused, and every expression that does not parse or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label"`
 	// Warnings never make a document invalid. They are what this dry run could
 	// not prove, kept apart from Diagnostics because the import vocabulary has
 	// no severity for "unchecked", and borrowing one would misreport it.
@@ -124,9 +129,11 @@ func (handler *Workflows) ValidateDocument(ctx context.Context, input *validateW
 		})
 	}
 
-	// A draft that never reached the graph has no node worth building.
+	// A draft that never reached the graph has no node worth building, and
+	// no expression worth reading.
 	var warnings []ValidationWarning
 	if err == nil || validation != nil {
+		diagnostics = append(diagnostics, expressionDiagnostics(document, workflow.CatalogFor(handler.catalog, tenant.ID))...)
 		var compiled []n8n.ImportIssue
 		compiled, warnings = handler.checkCode(ctx, document, validation)
 		diagnostics = append(diagnostics, compiled...)
