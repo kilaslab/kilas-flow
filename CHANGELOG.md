@@ -180,6 +180,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   bearer, query or custom auth) asks for the way first, under
   Authentication, and then shows the saved credentials of that way only,
   instead of a credential picker for every type at once.
+- A workflow is turned on and off with one switch: in its row on the
+  Workflows page (in place of the Activate/Deactivate button) and in the
+  editor's header, beside the word Active or Inactive (in place of the power
+  icon).
 - The editor canvas has one filled button: Execute workflow, now at the
   bottom centre on every screen size (it was phone-only). The toolbar's Add
   step and Execute became outlined, with their shortcuts in the tooltip, and
@@ -195,6 +199,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- A run data pane whose items carry no fields (a manual trigger's `{}`) says
+  so, instead of showing an empty schema or a table with only its # column.
 - A CSV import is one transaction. Rows used to be written one by one after
   validation, so a row refused while writing (a value another request had
   just taken in a unique column, or the row ceiling) left the rows above it
