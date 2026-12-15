@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
 
@@ -157,7 +158,7 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 	}
 	defer response.Body.Close()
 	if response.StatusCode >= 400 {
-		return ModelResponse{}, modelStatusError(response)
+		return ModelResponse{}, modelStatusError(response, model.apiKey)
 	}
 
 	var content, reasoning strings.Builder
@@ -251,7 +252,7 @@ func (model *OpenAICompatible) send(ctx context.Context, request ModelRequest, s
 	}
 	defer response.Body.Close()
 	if response.StatusCode >= 400 {
-		return nil, modelStatusError(response)
+		return nil, modelStatusError(response, model.apiKey)
 	}
 	var buffer bytes.Buffer
 	if _, err := buffer.ReadFrom(response.Body); err != nil {
@@ -304,7 +305,7 @@ func (model *OpenAICompatible) post(ctx context.Context, request ModelRequest, s
 	if target == "" {
 		target = model.baseURL + "/chat/completions"
 	}
-	return sendModelRequest(ctx, model.client, model.scope, request, stream, target, encoded, func(httpRequest *http.Request) {
+	return sendModelRequest(ctx, model.client, model.scope, request, stream, target, encoded, model.apiKey, func(httpRequest *http.Request) {
 		if model.apiKey == "" {
 			return
 		}
@@ -320,8 +321,9 @@ func (model *OpenAICompatible) post(ctx context.Context, request ModelRequest, s
 // adapter shares: a deadline per attempt (an idle one for a stream), the
 // credential's redirect scope on the context, retries with backoff on a
 // refusal worth retrying, and a transport error with the URL redacted.
-// authenticate sets the adapter's own key headers on every attempt.
-func sendModelRequest(ctx context.Context, client *http.Client, scope *safehttp.CredentialScope, request ModelRequest, stream bool, target string, encoded []byte, authenticate func(*http.Request)) (*http.Response, error) {
+// authenticate sets the adapter's own key headers on every attempt; apiKey is
+// that key, withheld from the error a refused attempt leaves behind.
+func sendModelRequest(ctx context.Context, client *http.Client, scope *safehttp.CredentialScope, request ModelRequest, stream bool, target string, encoded []byte, apiKey string, authenticate func(*http.Request)) (*http.Response, error) {
 	// Retrying happens here rather than around Complete or Stream because this
 	// is the last point at which nothing has been consumed yet: a stream that
 	// has already emitted chunks to the caller cannot be replayed, and a
@@ -404,7 +406,7 @@ func sendModelRequest(ctx context.Context, client *http.Client, scope *safehttp.
 			// The body is drained and closed rather than abandoned so the
 			// connection returns to the pool instead of being torn down on
 			// every retry.
-			lastErr = modelStatusError(response)
+			lastErr = modelStatusError(response, apiKey)
 			retryAfter := response.Header.Get("Retry-After")
 			response.Body.Close()
 			cancel()
@@ -504,10 +506,14 @@ func retryableStatus(status int) bool {
 
 // modelStatusError reports a provider failure without echoing the request,
 // which would carry the conversation and the API key header.
-func modelStatusError(response *http.Response) error {
+//
+// A gateway may echo the key in its error body. The key is withheld before
+// the body is cut: the run's own scrubbing matches whole values only, so a
+// cut through the key would leave its first part in the error for good.
+func modelStatusError(response *http.Response, apiKey string) error {
 	var buffer bytes.Buffer
 	_, _ = buffer.ReadFrom(response.Body)
-	detail := strings.TrimSpace(buffer.String())
+	detail := strings.TrimSpace(withholdKey(buffer.String(), apiKey))
 	if len(detail) > 500 {
 		detail = detail[:500]
 	}
@@ -515,6 +521,15 @@ func modelStatusError(response *http.Response) error {
 		return fmt.Errorf("model request failed with status %d", response.StatusCode)
 	}
 	return fmt.Errorf("model request failed with status %d: %s", response.StatusCode, detail)
+}
+
+// withholdKey replaces every occurrence of the key in text. A key shorter
+// than the run's scrubbing minimum is left alone, as the run leaves it.
+func withholdKey(text, apiKey string) string {
+	if len(apiKey) < 4 {
+		return text
+	}
+	return strings.ReplaceAll(text, apiKey, execution.RedactedValue)
 }
 
 type chatRequest struct {

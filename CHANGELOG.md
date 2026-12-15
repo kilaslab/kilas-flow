@@ -687,6 +687,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- An error from a model provider, an MCP server, Slack, Discord, WhatsApp
+  or the OpenAI media endpoints no longer keeps part of a secret it echoed.
+  The error quotes up to 500 bytes of the service's answer, and the answer
+  was cut before secrets were withheld, so a key that straddled the cut left
+  its first part behind. The answer is now scrubbed first and cut after.
+
 - A workspace can no longer hold more than 100 endpoint keys when several
   are created at the same moment. Creates now count the keys and insert one
   at a time per workspace on PostgreSQL.
