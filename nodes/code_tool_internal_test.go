@@ -19,6 +19,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -229,5 +230,134 @@ func TestCodeToolRefusesWhenJavaScriptIsOff(t *testing.T) {
 		"kind": toolKindCode, "name": "code", "nodeName": "Code Tool", "jsCode": "return query",
 	}, engine.Request{}); err == nil {
 		t.Fatal("the agent built a Code Tool with JavaScript off")
+	}
+}
+
+// recordingEngine is a deployment's JavaScript runtime that records what it
+// is asked to run and runs it on an in-process runner.
+type recordingEngine struct {
+	runner *jsrun.Runner
+	tasks  []jsrun.Task
+}
+
+func (engine *recordingEngine) Run(ctx context.Context, task jsrun.Task) (jsrun.Result, error) {
+	engine.tasks = append(engine.tasks, task)
+	return engine.runner.Run(ctx, task)
+}
+
+// The production wiring: the Code Tool, the agent and the MCP Server Trigger
+// share the Code (JavaScript) node's one executor, so a tool runs on the
+// deployment's runtime (its worker pool and limits), on the calling tenant's
+// workers, and is refused wherever JavaScript is switched off. Building the
+// agent without it would quietly run tools in-process on the shipped
+// defaults instead.
+func TestCodeToolsRunOnTheDeploymentsJavaScriptRuntime(t *testing.T) {
+	t.Parallel()
+
+	deployment := &recordingEngine{runner: jsrun.NewRunner(jsrun.Options{})}
+	registry := engine.NewRegistry()
+	if err := RegisterExecutors(registry, safehttp.DefaultPolicy(), sqlnode.Guard{}, ai.NewLoopRuntime(), nil, nil, WithJSRunner(deployment)); err != nil {
+		t.Fatalf("RegisterExecutors() error = %v", err)
+	}
+	lookup := func(id string) engine.Executor {
+		t.Helper()
+		executor, found := registry.Lookup(id)
+		if !found {
+			t.Fatalf("executor %q is not registered", id)
+		}
+		return executor
+	}
+	javaScript, _ := lookup(JSCodeExecutorID).(*JSCodeExecutor)
+	agent, _ := lookup(AgentExecutorID).(*AgentExecutor)
+	codeTool, _ := lookup(CodeToolExecutorID).(codeToolExecutor)
+	trigger, _ := lookup(MCPTriggerExecutorID).(mcpTriggerExecutor)
+	if javaScript == nil || agent == nil || agent.javaScript != javaScript || codeTool.javaScript != javaScript || trigger.agent != agent {
+		t.Fatalf("the Code node's executor is not the one the agent (%p), the Code Tool (%p) and the MCP trigger's agent (%p) share; want %p",
+			agent.javaScript, codeTool.javaScript, trigger.agent, javaScript)
+	}
+
+	request := engine.Request{Execution: engine.ExecutionContext{TenantID: "tenant-a"}}
+	tool, err := agent.toolFrom(context.Background(), workflow.IRNode{Name: "AI Agent"}, map[string]any{
+		"kind": toolKindCode, "name": "shout", "nodeName": "Shout", "jsCode": "return query.toUpperCase()",
+	}, request)
+	if err != nil {
+		t.Fatalf("toolFrom() error = %v", err)
+	}
+	answer, err := tool.Invoke(context.Background(), json.RawMessage(`{"query":"hi"}`))
+	if err != nil || answer != "HI" {
+		t.Fatalf("Invoke() = %q, %v", answer, err)
+	}
+	if len(deployment.tasks) != 1 || deployment.tasks[0].Tenant != "tenant-a" {
+		t.Fatalf("the deployment's runtime ran %d task(s) %#v, want the tool's one, on tenant-a's workers", len(deployment.tasks), deployment.tasks)
+	}
+
+	off := engine.NewRegistry()
+	if err := RegisterExecutors(off, safehttp.DefaultPolicy(), sqlnode.Guard{}, ai.NewLoopRuntime(), nil, nil,
+		WithJSRunner(deployment), WithoutJavaScript(JavaScriptDisabled)); err != nil {
+		t.Fatalf("RegisterExecutors() error = %v", err)
+	}
+	offAgent, _ := func() (engine.Executor, bool) { return off.Lookup(AgentExecutorID) }()
+	if _, err := offAgent.(*AgentExecutor).toolFrom(context.Background(), workflow.IRNode{Name: "AI Agent"}, map[string]any{
+		"kind": toolKindCode, "name": "shout", "nodeName": "Shout", "jsCode": "return query",
+	}, request); err == nil || !strings.Contains(err.Error(), JavaScriptDisabled) {
+		t.Fatalf("toolFrom() with JavaScript off = %v, want the Code node's refusal", err)
+	}
+}
+
+// What the model (or an MCP client) sends is data: it reaches the code as
+// the value of `query` and is never spliced into the source, and the code has
+// no more of the host than a Code node has, whatever the input asks for.
+func TestCodeToolTreatsTheModelsInputAsData(t *testing.T) {
+	t.Parallel()
+
+	javaScript := localJavaScript(safehttp.DefaultPolicy(), jsrun.Limits{})
+	echo := codeToolOf(t, javaScript, map[string]any{"jsCode": "return query"})
+	for _, hostile := range []string{
+		"'; return process.env; //",
+		"`${globalThis.process}` }).call(this); return [{json:{text:'escaped'}}]; (async function(){",
+		" return 1 ",
+		strings.Repeat("x", 1<<12),
+	} {
+		arguments, _ := json.Marshal(map[string]string{"query": hostile})
+		answer, err := echo.Invoke(context.Background(), arguments)
+		if err != nil || answer != hostile {
+			t.Errorf("echo of %.40q = %.40q, %v; want the input back unchanged", hostile, answer, err)
+		}
+	}
+
+	// A module named by the input is still a module the runtime refuses, and
+	// the host's process and filesystem are not there to reach.
+	loader := codeToolOf(t, javaScript, map[string]any{"jsCode": "return String(require(query))"})
+	for _, module := range []string{"child_process", "fs", "net", "worker_threads"} {
+		arguments, _ := json.Marshal(map[string]string{"query": module})
+		if answer, err := loader.Invoke(context.Background(), arguments); err == nil {
+			t.Errorf("require(%q) from the input = %q, want a refusal", module, answer)
+		}
+	}
+	probe := codeToolOf(t, javaScript, map[string]any{"jsCode": "return [typeof process, typeof Deno, typeof fetch, typeof Function('return this')().process].join(',')"})
+	if answer, err := probe.Invoke(context.Background(), json.RawMessage(`{"query":"x"}`)); err != nil || answer != "undefined,undefined,undefined,undefined" {
+		t.Errorf("host globals = %q, %v; want none of them", answer, err)
+	}
+}
+
+// A descriptor is checked again where it runs: code that never passed the
+// node's validation (a descriptor built by hand or by another node) is still
+// refused by the runtime, not run.
+func TestCodeToolCodeIsRefusedAtRunTimeToo(t *testing.T) {
+	t.Parallel()
+
+	agent := NewAgentExecutor(ai.NewLoopRuntime(), safehttp.DefaultPolicy(), nil,
+		WithAgentJavaScript(localJavaScript(safehttp.DefaultPolicy(), jsrun.Limits{})))
+	tool, err := agent.toolFrom(context.Background(), workflow.IRNode{Name: "AI Agent"}, map[string]any{
+		"kind": toolKindCode, "name": "shell", "nodeName": "Shell",
+		"jsCode": "return require('child_process').execSync('id').toString()",
+	}, engine.Request{})
+	if err != nil {
+		t.Fatalf("toolFrom() error = %v", err)
+	}
+	answer, err := tool.Invoke(context.Background(), json.RawMessage(`{"query":"x"}`))
+	var refused *jsrun.UnsupportedError
+	if err == nil || !errors.As(err, &refused) {
+		t.Fatalf("Invoke() = %q, %v; want the runtime's refusal", answer, err)
 	}
 }

@@ -165,3 +165,64 @@ func TestTheMCPTriggerNeedsTheCredentialItsAuthenticationNames(t *testing.T) {
 		}
 	}
 }
+
+// codeToolServer is an MCP Server Trigger publishing one Code Tool.
+func codeToolServer(t *testing.T, parameters map[string]any) workflow.IR {
+	t.Helper()
+	catalog := node.NewRegistry()
+	if err := nodes.RegisterAll(catalog); err != nil {
+		t.Fatalf("RegisterAll() error = %v", err)
+	}
+	parameters["toolName"] = "code"
+	parameters["toolDescription"] = "Runs the author's code."
+	ir, err := workflow.Compile(workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_mcp_code", Name: "MCP code", Settings: map[string]any{},
+		Nodes: []workflow.Node{
+			{ID: "mcp", Name: "MCP Server Trigger", Type: nodes.MCPTriggerNodeType, TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"path": "tools", "authentication": "none"}},
+			{ID: "code", Name: "Code Tool", Type: nodes.CodeToolNodeType, TypeVersion: workflow.V(1), Parameters: parameters},
+		},
+		Connections: []workflow.Connection{{ID: "c1", Kind: workflow.ConnectionTool,
+			Source: workflow.Endpoint{NodeID: "code", Port: "tool"}, Target: workflow.Endpoint{NodeID: "mcp", Port: "tools"}}},
+	}, catalog)
+	if err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	return ir
+}
+
+// An MCP client is a stranger to the workflow, so what it sends a Code Tool
+// is data under the same rules as a model's: it reaches the code as `query`,
+// arguments that break the tool's schema are refused before the code runs,
+// and a tool that fails is a tool error, not a failed run.
+func TestTheMCPTriggerHandsACodeToolItsCallersInputAsData(t *testing.T) {
+	echo := codeToolServer(t, map[string]any{"jsCode": "return typeof query + ':' + query"})
+	hostile := "'); return require('child_process'); //"
+	answer := askMCP(t, echo, webhook.MCPRequest{Method: webhook.MCPMethodCall, Name: "code", Arguments: map[string]any{"query": hostile}})
+	if answer.Result == nil || answer.Result.IsError || answer.Result.Content[0].Text != "string:"+hostile {
+		t.Fatalf("echo = %#v, want the caller's text back as a string", answer.Result)
+	}
+	listed := askMCP(t, echo, webhook.MCPRequest{Method: webhook.MCPMethodList})
+	if len(listed.Tools) != 1 || listed.Tools[0].InputSchema["required"] == nil {
+		t.Fatalf("tools = %#v, want the Code Tool with its query schema", listed.Tools)
+	}
+
+	schema := codeToolServer(t, map[string]any{
+		"jsCode": "return String(query.count * 2)", "specifyInputSchema": true, "schemaType": "manual",
+		"inputSchema": `{"type":"object","properties":{"count":{"type":"number"}},"required":["count"]}`,
+	})
+	if doubled := askMCP(t, schema, webhook.MCPRequest{Method: webhook.MCPMethodCall, Name: "code", Arguments: map[string]any{"count": 21}}); doubled.Result == nil ||
+		doubled.Result.IsError || doubled.Result.Content[0].Text != "42" {
+		t.Fatalf("a valid call = %#v, want 42", doubled.Result)
+	}
+	refused := askMCP(t, schema, webhook.MCPRequest{Method: webhook.MCPMethodCall, Name: "code", Arguments: map[string]any{"count": "21; process.exit()"}})
+	if refused.Result == nil || !refused.Result.IsError || !strings.Contains(refused.Result.Content[0].Text, "input schema") {
+		t.Fatalf("arguments that break the schema = %#v, want a tool error naming the schema", refused.Result)
+	}
+
+	throwing := codeToolServer(t, map[string]any{"jsCode": "throw new Error('no such order')"})
+	failed := askMCP(t, throwing, webhook.MCPRequest{Method: webhook.MCPMethodCall, Name: "code", Arguments: map[string]any{"query": "x"}})
+	if failed.Result == nil || !failed.Result.IsError || !strings.Contains(failed.Result.Content[0].Text, "no such order") {
+		t.Fatalf("a throwing tool = %#v, want its error as a tool error", failed.Result)
+	}
+}
