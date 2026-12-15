@@ -198,6 +198,29 @@ export function callIdsOfSubNode(log: AiLog, attached: SubNodeCalls, nodeName: s
 	return ids;
 }
 
+/** What tells a model call apart from the other calls to the same model. */
+export type CallTag = { kind: 'step' | 'repair'; n: number };
+
+/**
+ * The tag a model call's row carries beside its name: the turn of an agent's
+ * loop it was, or which repair of a chain's answer. Without it an agent's
+ * second turn and a chain's retry read as the same row as the call before
+ * them, told apart only by where they sit.
+ *
+ * A first answer carries no tag, because it is the call every item makes and
+ * a repair beside it is what stands out. A tool call, a model call a tool
+ * made, and a call from a log stored before calls said why carry none either.
+ */
+export function callTag(call: Pick<AICall, 'kind' | 'purpose' | 'iteration'>): CallTag | null {
+	if (call.kind !== 'model') return null;
+	const iteration = call.iteration ?? 0;
+	if (call.purpose === 'step' && iteration > 0) return { kind: 'step', n: iteration };
+	// A repair's iteration is its attempt, and the first attempt was the
+	// answer, so attempt 2 is the first repair.
+	if (call.purpose === 'repair' && iteration > 1) return { kind: 'repair', n: iteration - 1 };
+	return null;
+}
+
 /** Token counts as text: "312 tokens", or nothing when the provider sent none. */
 export function totalTokens(call: Pick<AICall, 'usage'>): number | null {
 	const usage = call.usage;

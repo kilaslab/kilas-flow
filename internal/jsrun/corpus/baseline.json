@@ -1,45 +1,166 @@
 {
   "comment": "Baseline for the Code-node compatibility corpus. Bodies are named \u003ctemplate id\u003e/\u003cnode position\u003e; parsed, accepted and ran are defined in scoreboard_test.go. Regenerate with make js-corpus-baseline, and say in the commit which bodies moved and why.",
   "corpus": {
-    "rankedAt": "2026-09-24",
+    "rankedAt": "2026-12-15",
     "ranked": 500,
-    "templates": 151,
-    "pythonCodeNodes": 7
+    "templates": 197,
+    "pythonCodeNodes": 5
   },
   "totals": {
-    "bodies": 371,
-    "noSource": 41,
-    "measured": 330,
-    "eachItem": 51,
+    "bodies": 514,
+    "noSource": 38,
+    "measured": 476,
+    "eachItem": 85,
     "comparators": 0,
-    "stubbed": 330,
-    "parsed": 330,
-    "accepted": 329,
-    "ran": 246,
+    "stubbed": 476,
+    "parsed": 476,
+    "accepted": 475,
+    "ran": 293,
     "parseRate": 100,
-    "acceptRate": 99.7,
-    "runtimeErrorRate": 25.2
+    "acceptRate": 99.8,
+    "runtimeErrorRate": 38.3
   },
   "timing": {
-    "runs": 329,
-    "medianMillis": 0.56,
-    "p95Millis": 1.6
+    "runs": 475,
+    "medianMillis": 1.56,
+    "p95Millis": 4.33
   },
   "blockers": {
-    "error: this.helpers.prepareBinaryData (not wired in the instrument)": 1,
-    "invalid-return": 2,
+    "error: this.helpers.prepareBinaryData (not wired in the instrument)": 2,
+    "invalid-return": 3,
     "refused: requires the module \"youtube-transcript\"": 1,
-    "threw: Error": 8,
+    "threw: Error": 75,
+    "threw: RangeError": 2,
     "threw: ReferenceError": 1,
-    "threw: SyntaxError": 5,
-    "threw: TypeError": 63,
-    "threw: date locale id-ID": 1,
+    "threw: SyntaxError": 13,
+    "threw: TypeError": 81,
+    "threw: date locale fa-IR": 1,
     "threw: this.helpers.httpRequest (not wired in the instrument)": 1,
-    "threw: this.helpers.prepareBinaryData (not wired in the instrument)": 1
+    "threw: this.helpers.prepareBinaryData (not wired in the instrument)": 3
   },
   "bodies": [
     {
+      "key": "1/0",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "154/1",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "632/2",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "632/4",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
       "key": "687/2",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "890/2",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "1169/3",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "1169/4",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "1169/7",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "1344/2",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "1418/1",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "1418/6",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "1418/7",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "1418/10",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -56,6 +177,43 @@
       "ran": false,
       "outcome": "threw",
       "reason": "SyntaxError"
+    },
+    {
+      "key": "1583/0",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "1583/8",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "1583/11",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "1599/1",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
     },
     {
       "key": "1747/10",
@@ -112,6 +270,15 @@
       "outcome": "ok"
     },
     {
+      "key": "1790/5",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
       "key": "1814/4",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -121,7 +288,7 @@
       "outcome": "ok"
     },
     {
-      "key": "1862/5",
+      "key": "1826/2",
       "mode": "runOnceForEachItem",
       "stubbed": true,
       "parsed": true,
@@ -130,110 +297,8 @@
       "outcome": "ok"
     },
     {
-      "key": "1862/7",
+      "key": "1839/1",
       "mode": "runOnceForEachItem",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": false,
-      "outcome": "threw",
-      "reason": "SyntaxError"
-    },
-    {
-      "key": "1897/8",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": false,
-      "outcome": "threw",
-      "reason": "TypeError"
-    },
-    {
-      "key": "1898/8",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "1898/15",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": false,
-      "outcome": "threw",
-      "reason": "TypeError"
-    },
-    {
-      "key": "1898/19",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "1898/20",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "1898/26",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "1898/29",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "1898/30",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "1898/32",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "1900/6",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "1900/7",
-      "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
       "accepted": true,
@@ -286,6 +351,16 @@
       "outcome": "ok"
     },
     {
+      "key": "1996/7",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
       "key": "2025/9",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -305,6 +380,15 @@
     },
     {
       "key": "2026/9",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "2043/4",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -333,34 +417,6 @@
     },
     {
       "key": "2045/29",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "2063/1",
-      "mode": "runOnceForEachItem",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": false,
-      "outcome": "threw",
-      "reason": "TypeError"
-    },
-    {
-      "key": "2063/2",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "2063/3",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -491,33 +547,14 @@
       "reason": "Error"
     },
     {
-      "key": "2161/34",
+      "key": "2158/3",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
       "accepted": true,
       "ran": false,
       "outcome": "threw",
-      "reason": "TypeError"
-    },
-    {
-      "key": "2161/35",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "2161/37",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": false,
-      "outcome": "threw",
-      "reason": "TypeError"
+      "reason": "date locale fa-IR"
     },
     {
       "key": "2165/16",
@@ -596,15 +633,6 @@
       "outcome": "ok"
     },
     {
-      "key": "2180/7",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
       "key": "2187/31",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -650,6 +678,16 @@
       "ran": false,
       "outcome": "threw",
       "reason": "TypeError"
+    },
+    {
+      "key": "2269/9",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "this.helpers.prepareBinaryData (not wired in the instrument)"
     },
     {
       "key": "2269/29",
@@ -700,13 +738,14 @@
       "reason": "this.helpers.prepareBinaryData (not wired in the instrument)"
     },
     {
-      "key": "2358/3",
+      "key": "2348/1",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
       "accepted": true,
-      "ran": true,
-      "outcome": "ok"
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
     },
     {
       "key": "2377/31",
@@ -738,24 +777,6 @@
       "outcome": "ok"
     },
     {
-      "key": "2415/9",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "2415/11",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
       "key": "2418/5",
       "mode": "runOnceForEachItem",
       "stubbed": true,
@@ -763,7 +784,7 @@
       "accepted": true,
       "ran": false,
       "outcome": "threw",
-      "reason": "TypeError"
+      "reason": "Error"
     },
     {
       "key": "2421/7",
@@ -794,31 +815,44 @@
       "outcome": "ok"
     },
     {
-      "key": "2457/1",
+      "key": "2440/22",
       "mode": "runOnceForAllItems",
       "stubbed": true,
-      "parsed": false,
-      "accepted": false,
+      "parsed": true,
+      "accepted": true,
       "ran": false,
-      "outcome": "no-source"
+      "outcome": "threw",
+      "reason": "Error"
     },
     {
-      "key": "2469/10",
+      "key": "2440/23",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
       "accepted": true,
-      "ran": true,
-      "outcome": "ok"
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
     },
     {
-      "key": "2469/30",
+      "key": "2466/35",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
       "accepted": true,
-      "ran": true,
-      "outcome": "ok"
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "2466/36",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
     },
     {
       "key": "2475/4",
@@ -839,6 +873,15 @@
       "outcome": "ok"
     },
     {
+      "key": "2529/2",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
       "key": "2533/8",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -848,7 +891,7 @@
       "outcome": "ok"
     },
     {
-      "key": "2536/3",
+      "key": "2538/3",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -857,7 +900,7 @@
       "outcome": "ok"
     },
     {
-      "key": "2536/5",
+      "key": "2538/8",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -949,6 +992,94 @@
       "outcome": "ok"
     },
     {
+      "key": "2563/2",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "2563/5",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "2563/7",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "2563/9",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "2563/12",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "2563/15",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "2563/18",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "2563/19",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "2563/20",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
       "key": "2567/3",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -1004,8 +1135,8 @@
       "outcome": "ok"
     },
     {
-      "key": "2606/10",
-      "mode": "runOnceForEachItem",
+      "key": "2606/8",
+      "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
       "accepted": true,
@@ -1013,13 +1144,24 @@
       "outcome": "ok"
     },
     {
-      "key": "2606/11",
+      "key": "2606/10",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
       "accepted": true,
       "ran": false,
-      "outcome": "invalid-return"
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "2606/13",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
     },
     {
       "key": "2652/7",
@@ -1089,33 +1231,6 @@
     {
       "key": "2681/13",
       "mode": "runOnceForEachItem",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "2749/17",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "2749/20",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "2749/21",
-      "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
       "accepted": true,
@@ -1282,16 +1397,17 @@
       "outcome": "ok"
     },
     {
-      "key": "2783/19",
-      "mode": "runOnceForAllItems",
+      "key": "2783/1",
+      "mode": "runOnceForEachItem",
       "stubbed": true,
       "parsed": true,
       "accepted": true,
-      "ran": true,
-      "outcome": "ok"
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
     },
     {
-      "key": "2783/20",
+      "key": "2783/2",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -1301,7 +1417,7 @@
       "reason": "TypeError"
     },
     {
-      "key": "2783/21",
+      "key": "2783/5",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -1311,25 +1427,7 @@
       "reason": "TypeError"
     },
     {
-      "key": "2783/26",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "2783/35",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "2783/37",
+      "key": "2783/7",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -1339,16 +1437,57 @@
       "reason": "TypeError"
     },
     {
-      "key": "2783/40",
+      "key": "2783/9",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "2783/10",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "2783/11",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "2783/13",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
       "accepted": true,
-      "ran": true,
-      "outcome": "ok"
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
     },
     {
-      "key": "2783/41",
+      "key": "2783/15",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "2783/17",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -1358,52 +1497,6 @@
     },
     {
       "key": "2785/6",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "2786/6",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": false,
-      "outcome": "threw",
-      "reason": "TypeError"
-    },
-    {
-      "key": "2790/3",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "2790/5",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "2790/6",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "2790/8",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -1478,33 +1571,6 @@
       "outcome": "no-source"
     },
     {
-      "key": "2856/6",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": false,
-      "accepted": false,
-      "ran": false,
-      "outcome": "no-source"
-    },
-    {
-      "key": "2856/16",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": false,
-      "accepted": false,
-      "ran": false,
-      "outcome": "no-source"
-    },
-    {
-      "key": "2856/23",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": false,
-      "accepted": false,
-      "ran": false,
-      "outcome": "no-source"
-    },
-    {
       "key": "2871/9",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -1541,6 +1607,36 @@
       "ran": false,
       "outcome": "threw",
       "reason": "TypeError"
+    },
+    {
+      "key": "2894/9",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "2894/10",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "2894/13",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
     },
     {
       "key": "2896/13",
@@ -1588,7 +1684,7 @@
       "outcome": "ok"
     },
     {
-      "key": "2925/3",
+      "key": "2903/10",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -1597,13 +1693,40 @@
       "outcome": "ok"
     },
     {
-      "key": "2950/11",
+      "key": "2903/11",
       "mode": "runOnceForAllItems",
       "stubbed": true,
-      "parsed": false,
-      "accepted": false,
-      "ran": false,
-      "outcome": "no-source"
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "2903/12",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "2903/16",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "2925/3",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
     },
     {
       "key": "2956/0",
@@ -1636,15 +1759,6 @@
       "outcome": "ok"
     },
     {
-      "key": "2981/3",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
       "key": "3018/1",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -1655,6 +1769,54 @@
     },
     {
       "key": "3050/4",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "3053/15",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "3053/22",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "3053/36",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "3053/41",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "3053/42",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -1718,16 +1880,6 @@
       "outcome": "no-source"
     },
     {
-      "key": "3066/56",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": false,
-      "outcome": "threw",
-      "reason": "TypeError"
-    },
-    {
       "key": "3068/5",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -1737,7 +1889,17 @@
       "outcome": "ok"
     },
     {
-      "key": "3079/0",
+      "key": "3079/5",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "3079/9",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -1746,16 +1908,17 @@
       "outcome": "ok"
     },
     {
-      "key": "3079/1",
+      "key": "3079/11",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
       "accepted": true,
-      "ran": true,
-      "outcome": "ok"
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
     },
     {
-      "key": "3079/20",
+      "key": "3079/13",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -1821,24 +1984,6 @@
       "reason": "TypeError"
     },
     {
-      "key": "3135/46",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "3135/47",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
       "key": "3146/2",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -1847,42 +1992,6 @@
       "ran": false,
       "outcome": "threw",
       "reason": "Error"
-    },
-    {
-      "key": "3150/5",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "3151/8",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "3151/17",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "3151/18",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
     },
     {
       "key": "3169/10",
@@ -1931,13 +2040,24 @@
       "outcome": "ok"
     },
     {
-      "key": "3202/15",
-      "mode": "runOnceForAllItems",
+      "key": "3291/26",
+      "mode": "runOnceForEachItem",
       "stubbed": true,
-      "parsed": false,
-      "accepted": false,
+      "parsed": true,
+      "accepted": true,
       "ran": false,
-      "outcome": "no-source"
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "3291/27",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
     },
     {
       "key": "3314/8",
@@ -1965,6 +2085,26 @@
       "accepted": true,
       "ran": true,
       "outcome": "ok"
+    },
+    {
+      "key": "3314/19",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "3314/20",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
     },
     {
       "key": "3328/8",
@@ -2122,6 +2262,43 @@
       "outcome": "ok"
     },
     {
+      "key": "3396/0",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "3417/2",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "3417/4",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "3425/12",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
       "key": "3427/3",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -2225,6 +2402,26 @@
       "reason": "TypeError"
     },
     {
+      "key": "3442/49",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "3442/50",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
       "key": "3473/3",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -2281,6 +2478,7 @@
     {
       "key": "3560/9",
       "mode": "runOnceForAllItems",
+      "stubbed": true,
       "parsed": false,
       "accepted": false,
       "ran": false,
@@ -2449,33 +2647,6 @@
       "outcome": "ok"
     },
     {
-      "key": "3583/0",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "3583/4",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
-      "key": "3583/6",
-      "mode": "runOnceForAllItems",
-      "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
-    },
-    {
       "key": "3586/12",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -2577,6 +2748,26 @@
       "reason": "TypeError"
     },
     {
+      "key": "3719/2",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "3719/11",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
       "key": "3751/13",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -2593,6 +2784,16 @@
       "accepted": true,
       "ran": true,
       "outcome": "ok"
+    },
+    {
+      "key": "3770/18",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
     },
     {
       "key": "3790/9",
@@ -2620,7 +2821,7 @@
       "accepted": true,
       "ran": false,
       "outcome": "threw",
-      "reason": "TypeError"
+      "reason": "Error"
     },
     {
       "key": "3790/23",
@@ -2648,6 +2849,66 @@
       "accepted": true,
       "ran": true,
       "outcome": "ok"
+    },
+    {
+      "key": "3790/46",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "3790/47",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "3790/49",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "3790/50",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "3790/51",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "3790/52",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
     },
     {
       "key": "3791/24",
@@ -2758,7 +3019,7 @@
       "outcome": "ok"
     },
     {
-      "key": "3859/4",
+      "key": "3804/3",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -2767,7 +3028,16 @@
       "outcome": "ok"
     },
     {
-      "key": "3859/6",
+      "key": "3891/80",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "3891/110",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -2810,6 +3080,130 @@
       "accepted": true,
       "ran": true,
       "outcome": "ok"
+    },
+    {
+      "key": "3906/6",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "3906/13",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "3908/14",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "3969/2",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "3969/4",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "invalid-return"
+    },
+    {
+      "key": "3969/31",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "invalid-return"
+    },
+    {
+      "key": "3997/2",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "3997/4",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "3997/7",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "3997/9",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "3997/11",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "3997/13",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "3997/15",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
     },
     {
       "key": "4028/0",
@@ -2871,6 +3265,25 @@
       "reason": "TypeError"
     },
     {
+      "key": "4105/1",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4105/5",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
       "key": "4110/23",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -2908,6 +3321,35 @@
       "outcome": "ok"
     },
     {
+      "key": "4115/1",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4115/15",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "4115/17",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
       "key": "4247/3",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -2924,6 +3366,16 @@
       "accepted": true,
       "ran": true,
       "outcome": "ok"
+    },
+    {
+      "key": "4281/9",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "error",
+      "reason": "this.helpers.prepareBinaryData (not wired in the instrument)"
     },
     {
       "key": "4295/2",
@@ -2973,6 +3425,26 @@
       "reason": "TypeError"
     },
     {
+      "key": "4376/6",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "SyntaxError"
+    },
+    {
+      "key": "4399/11",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
       "key": "4400/15",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -2981,6 +3453,26 @@
       "ran": false,
       "outcome": "threw",
       "reason": "TypeError"
+    },
+    {
+      "key": "4459/14",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "4459/15",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "SyntaxError"
     },
     {
       "key": "4506/12",
@@ -3012,6 +3504,106 @@
     },
     {
       "key": "4573/13",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4588/2",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4600/6",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "4612/13",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4612/16",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4612/19",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4612/22",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4612/24",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4612/26",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4612/30",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4612/32",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4612/36",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -3066,7 +3658,128 @@
       "outcome": "ok"
     },
     {
-      "key": "4721/9",
+      "key": "4678/4",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4678/5",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4678/12",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4678/13",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4678/14",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4678/18",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "4678/19",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "4678/20",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "4678/36",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4735/19",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "4739/3",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4739/6",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4740/13",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4740/14",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -3102,6 +3815,35 @@
       "outcome": "ok"
     },
     {
+      "key": "4868/10",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "4868/11",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "4868/12",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "SyntaxError"
+    },
+    {
       "key": "4966/1",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -3118,6 +3860,45 @@
       "accepted": true,
       "ran": true,
       "outcome": "ok"
+    },
+    {
+      "key": "4966/8",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "4969/5",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5002/4",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "SyntaxError"
+    },
+    {
+      "key": "5002/5",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "SyntaxError"
     },
     {
       "key": "5110/0",
@@ -3149,6 +3930,63 @@
     },
     {
       "key": "5139/14",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5163/17",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "5163/19",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5163/20",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "5163/21",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5195/1",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "5195/11",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -3275,6 +4113,35 @@
       "outcome": "ok"
     },
     {
+      "key": "5296/9",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5296/11",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "5296/14",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
       "key": "5338/12",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -3292,6 +4159,35 @@
       "accepted": true,
       "ran": true,
       "outcome": "ok"
+    },
+    {
+      "key": "5369/7",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5369/8",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "SyntaxError"
+    },
+    {
+      "key": "5369/19",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "SyntaxError"
     },
     {
       "key": "5396/3",
@@ -3342,32 +4238,40 @@
       "reason": "this.helpers.prepareBinaryData (not wired in the instrument)"
     },
     {
-      "key": "5449/15",
+      "key": "5413/6",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
       "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5449/15",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": false,
+      "accepted": false,
       "ran": false,
-      "outcome": "threw",
-      "reason": "date locale id-ID"
+      "outcome": "no-source"
     },
     {
       "key": "5449/28",
       "mode": "runOnceForAllItems",
       "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
+      "parsed": false,
+      "accepted": false,
+      "ran": false,
+      "outcome": "no-source"
     },
     {
       "key": "5449/29",
       "mode": "runOnceForAllItems",
       "stubbed": true,
-      "parsed": true,
-      "accepted": true,
-      "ran": true,
-      "outcome": "ok"
+      "parsed": false,
+      "accepted": false,
+      "ran": false,
+      "outcome": "no-source"
     },
     {
       "key": "5589/6",
@@ -3415,6 +4319,88 @@
       "outcome": "no-source"
     },
     {
+      "key": "5608/14",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5608/22",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5608/27",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5608/29",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5608/30",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "RangeError"
+    },
+    {
+      "key": "5608/31",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5626/2",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5626/3",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5626/6",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
       "key": "5657/12",
       "mode": "runOnceForAllItems",
       "stubbed": true,
@@ -3433,7 +4419,146 @@
       "outcome": "ok"
     },
     {
-      "key": "5941/3",
+      "key": "5787/12",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "5787/13",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "5787/14",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "5842/2",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5926/8",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5926/10",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5926/11",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "5926/12",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "6239/11",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "6524/6",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "6524/17",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "6524/19",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "6531/7",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "6531/25",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "6632/3",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "6777/7",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -3443,7 +4568,67 @@
       "reason": "TypeError"
     },
     {
-      "key": "5941/8",
+      "key": "6777/18",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "6777/20",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "6777/39",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "this.helpers.prepareBinaryData (not wired in the instrument)"
+    },
+    {
+      "key": "6777/40",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "6777/59",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "SyntaxError"
+    },
+    {
+      "key": "6777/63",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "SyntaxError"
+    },
+    {
+      "key": "6777/70",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
@@ -3452,13 +4637,215 @@
       "outcome": "ok"
     },
     {
-      "key": "5941/9",
+      "key": "6977/7",
       "mode": "runOnceForAllItems",
       "stubbed": true,
       "parsed": true,
       "accepted": true,
       "ran": true,
       "outcome": "ok"
+    },
+    {
+      "key": "6977/13",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "6977/14",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "RangeError"
+    },
+    {
+      "key": "6977/15",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "7004/12",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "7422/2",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "7422/4",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "8404/2",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "8404/3",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "8404/4",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "8404/19",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "8404/22",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "8404/24",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "8404/25",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "8404/29",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "8404/30",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "8642/14",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": true,
+      "outcome": "ok"
+    },
+    {
+      "key": "12834/25",
+      "mode": "runOnceForEachItem",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "13270/2",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
+    },
+    {
+      "key": "13270/3",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "13270/5",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "TypeError"
+    },
+    {
+      "key": "13270/11",
+      "mode": "runOnceForAllItems",
+      "stubbed": true,
+      "parsed": true,
+      "accepted": true,
+      "ran": false,
+      "outcome": "threw",
+      "reason": "Error"
     }
   ]
 }

@@ -7,6 +7,9 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: the generated `AICall` type gains `purpose` (`AICallPurpose`:
+  `step`, `answer` or `repair`), why a model call in a node run's `aiLog` was
+  made.
 - **Additive**: `createEmbedSession({ workspace: { key, value } })` mints a
   workspace session for one host metadata folder: it lists, reads, creates
   and duplicates the workflows filed under `key=value`, with `workflow:read`

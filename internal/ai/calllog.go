@@ -52,6 +52,24 @@ const (
 	CallTool  CallKind = "tool"
 )
 
+// CallPurpose says why a model call was made. Two calls to the same model in
+// one item are otherwise the same row twice over — same name, same item —
+// and a reader debugging a run needs to know which was the answer and which
+// was the retry, or which turn of an agent's loop a call was, without
+// counting rows.
+type CallPurpose string
+
+const (
+	// CallStep is one turn of an agent's tool loop; Iteration numbers it.
+	CallStep CallPurpose = "step"
+	// CallAnswer is the call that asks for an item's answer: a chain's, or a
+	// provider app node's.
+	CallAnswer CallPurpose = "answer"
+	// CallRepair asks again because the answer did not match the output
+	// schema; Iteration is the attempt, so the first repair is 2.
+	CallRepair CallPurpose = "repair"
+)
+
 // CallStatus is where a logged call stands.
 type CallStatus string
 
@@ -108,10 +126,16 @@ type CallEntry struct {
 	// Source is the display name of the sub-node that provided a tool.
 	Source string `json:"source,omitempty"`
 	// Item is the index of the input item the call was made for.
-	Item      int        `json:"item"`
-	Iteration int        `json:"iteration,omitempty"`
-	Status    CallStatus `json:"status"`
-	StartedAt time.Time  `json:"startedAt"`
+	Item int `json:"item"`
+	// Iteration is the turn of an agent's loop, or the attempt of a chain's
+	// answer, counting from one.
+	Iteration int `json:"iteration,omitempty"`
+	// Purpose is why a model call was made. Absent on a tool call, on a model
+	// call a tool made (its parent says why), and in logs written before it
+	// existed.
+	Purpose   CallPurpose `json:"purpose,omitempty"`
+	Status    CallStatus  `json:"status"`
+	StartedAt time.Time   `json:"startedAt"`
 	// DurationMs is absent while the call runs.
 	DurationMs *int64 `json:"durationMs,omitempty"`
 
@@ -319,16 +343,26 @@ func (recorder *CallRecorder) BeginItem(index int) {
 // whole conversation being sent; the entry lists the turns added since the
 // previous call.
 func (recorder *CallRecorder) StartModel(iteration int, model string, messages []Message) *CallEntry {
-	return recorder.startModel("", iteration, model, messages, true)
+	return recorder.StartModelFor(CallStep, iteration, model, messages)
 }
 
-func (recorder *CallRecorder) startModel(parentID string, iteration int, model string, messages []Message, conversation bool) *CallEntry {
+// StartModelFor is StartModel for a call made for another purpose: a chain's
+// answer and its repairs, or a provider app node's one call per item. The
+// conversation rule is the same — the entry lists the turns added since the
+// item's previous call — so a repair lists only the ask to fix the answer,
+// whose rejected text is the previous call's response.
+func (recorder *CallRecorder) StartModelFor(purpose CallPurpose, iteration int, model string, messages []Message) *CallEntry {
+	return recorder.startModel("", purpose, iteration, model, messages, true)
+}
+
+func (recorder *CallRecorder) startModel(parentID string, purpose CallPurpose, iteration int, model string, messages []Message, conversation bool) *CallEntry {
 	if recorder == nil {
 		return nil
 	}
 	recorder.mu.Lock()
 	defer recorder.mu.Unlock()
 	entry := recorder.open(parentID, CallModel, model, iteration)
+	entry.Purpose = purpose
 	fresh := messages
 	if conversation {
 		if recorder.logged <= len(messages) {
@@ -423,7 +457,7 @@ func (recorder *CallRecorder) close(started *CallEntry) *CallEntry {
 	duration := recorder.now().Sub(started.StartedAt).Milliseconds()
 	return &CallEntry{
 		ID: started.ID, ParentID: started.ParentID, Kind: started.Kind, Name: started.Name,
-		Source: started.Source, Item: started.Item, Iteration: started.Iteration,
+		Source: started.Source, Item: started.Item, Iteration: started.Iteration, Purpose: started.Purpose,
 		Status: CallCompleted, StartedAt: started.StartedAt, DurationMs: &duration,
 	}
 }
@@ -589,7 +623,7 @@ func CompleteInTool(ctx context.Context, model ChatModel, request ModelRequest) 
 	if scope == nil {
 		return model.Complete(ctx, request)
 	}
-	started := scope.recorder.startModel(scope.parentID, 0, request.Model, request.Messages, false)
+	started := scope.recorder.startModel(scope.parentID, "", 0, request.Model, request.Messages, false)
 	response, err := model.Complete(ctx, request)
 	if finished := scope.recorder.FinishModel(started, response, err); finished != nil {
 		started.merge(*finished)
