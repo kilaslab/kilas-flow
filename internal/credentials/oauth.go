@@ -32,6 +32,12 @@ const (
 	// The Google Calendar node and its trigger share one type, as in n8n.
 	GoogleCalendarOAuthType = "googleCalendarOAuth2Api"
 	GoogleDocsOAuthType     = "googleDocsOAuth2Api"
+	// LinkedInOAuthType is n8n's ID for the LinkedIn node's credential. It
+	// holds a pasted access token: it has no Connect flow.
+	LinkedInOAuthType = "linkedInOAuth2Api"
+	// YouTubeOAuthType is n8n's ID for the YouTube node's credential, which
+	// n8n's HTTP Request node also names as a predefined credential type.
+	YouTubeOAuthType = "youTubeOAuth2Api"
 	// n8n's Google Analytics type. No node here uses it yet: an HTTP Request
 	// in Predefined Credential Type mode signs with it, as n8n's templates do.
 	GoogleAnalyticsOAuthType = "googleAnalyticsOAuth2Api"
@@ -113,6 +119,16 @@ func googleDocsOAuthType(id, display, description, scope string) Type {
 	return credentialType
 }
 
+// youTubeOAuthType is a Google type whose Test button asks for the signed-in
+// account's own channel ID, a call the youtube scope answers. It records no
+// account label: YouTube names a channel, not an address, and the scopes this
+// type asks for answer no call that names the account's address.
+func youTubeOAuthType(id, display, description, scope string) Type {
+	credentialType := googleOAuthType(id, display, description, scope)
+	credentialType.Test = &TestRequest{URL: "https://www.googleapis.com/youtube/v3/channels?part=id&mine=true"}
+	return credentialType
+}
+
 // googleAnalyticsOAuthType is a Google type whose Test button lists one of the
 // signed-in user's Analytics account summaries, a call the read-only Analytics
 // scope answers. Its account address is not looked up: no call under that
@@ -127,7 +143,7 @@ func googleAnalyticsOAuthType(id, display, description, scope string) Type {
 func IsGoogleOAuth(typeID string) bool {
 	switch typeID {
 	case GoogleDriveOAuthType, GmailOAuthType, GoogleSheetsOAuthType, GoogleSheetsTriggerOAuthType,
-		GoogleCalendarOAuthType, GoogleDocsOAuthType, GoogleAnalyticsOAuthType:
+		GoogleCalendarOAuthType, GoogleDocsOAuthType, GoogleAnalyticsOAuthType, YouTubeOAuthType:
 		return true
 	default:
 		return false

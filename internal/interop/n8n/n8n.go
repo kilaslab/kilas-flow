@@ -463,6 +463,14 @@ var mappings = []mapping{
 		exportTypeVersion: 1.1, toKilas: convertToFileToKilas, toN8N: convertToFileToN8N,
 		refuseKilas: refuseUnsupportedConvertToFile,
 	},
+	// Files on the server's disk, confined to the tenant's folder under
+	// files.root. Both published versions share one parameter shape.
+	{
+		n8nType: "n8n-nodes-base.readWriteFile", kilasType: ReadWriteFileNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1},
+		toKilas: readWriteFileToKilas, toN8N: readWriteFileToN8N,
+		refuseKilas: refuseUnsupportedReadWriteFile,
+	},
 	{
 		n8nType: "n8n-nodes-base.editImage", kilasType: EditImageNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: editImageToKilas, toN8N: editImageToN8N,
@@ -945,6 +953,23 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.wordpress", kilasType: WordPressNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: wordPressToKilas, toN8N: wordPressToN8N, refuseKilas: refuseUnsupportedWordPress,
+	},
+	// LinkedIn posts. The native node reads n8n's names and defaults; another
+	// resource, operation or media category, or an additional field it does
+	// not send, arrives as the placeholder; see linkedin.go.
+	{
+		n8nType: "n8n-nodes-base.linkedIn", kilasType: "kilasflow.linkedIn", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: linkedInToKilas, toN8N: linkedInToN8N, refuseKilas: refuseUnsupportedLinkedIn,
+	},
+	// YouTube channels, playlists, playlist items, videos and video
+	// categories, under n8n's own parameter names. Channel update, banner
+	// upload and any member a collection does not apply to an operation are
+	// refused by name; see youtube.go.
+	{
+		n8nType: "n8n-nodes-base.youTube", kilasType: YouTubeNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: youTubeToKilas, toN8N: youTubeToN8N, refuseKilas: refuseUnsupportedYouTube,
 	},
 	// GitHub, under n8n's own parameter names. Versions 1 and 1.1 share one
 	// shape but for the owner and the repository, text at 1 and locators from
@@ -1575,11 +1600,6 @@ var deliberatelyUnavailable = map[string]deliberateRefusal{
 		does:    "runs shell commands on the machine that hosts the engine",
 		exposes: "shell",
 		instead: "To run the work somewhere, call a service that does it with the HTTP Request node (kilasflow.httpRequest); for pure data shaping, the Code node (kilasflow.jsCode) runs JavaScript without leaving the engine.",
-	},
-	"n8n-nodes-base.readWriteFile": {
-		does:    "reads and writes files on the host's disk",
-		exposes: "filesystem",
-		instead: "Keep a file as workflow binary data and store it with the Google Drive node (kilasflow.googleDrive), send it with the HTTP Request node (kilasflow.httpRequest), or keep structured records in a Data table (kilasflow.datastore); Extract From File (kilasflow.extractFromFile) parses the bytes once they are in the workflow.",
 	},
 	"n8n-nodes-base.writeBinaryFile": {
 		does:    "writes workflow binary data to a file on the host's disk",

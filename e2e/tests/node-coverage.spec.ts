@@ -217,6 +217,18 @@ const EXCLUDED: Record<string, string> = {
 	// harness has no WordPress to stand for; unit-covered against an in-memory
 	// WordPress, and run end to end from an imported workflow.
 	'kilasflow.wordpress@1': 'calls the REST API of a WordPress site; unit-covered in nodes/wordpress_test.go',
+	// LinkedIn calls api.linkedin.com and LinkedIn's upload hosts only, which
+	// the loopback stub cannot stand in for; unit-covered against an
+	// in-process LinkedIn.
+	'kilasflow.linkedIn@1': 'calls api.linkedin.com only; unit-covered in nodes/linkedin_test.go',
+	// Read/Write Files from Disk is off unless the operator sets files.root,
+	// which the harness server leaves at its empty default; unit-covered
+	// against a temporary root, escapes and tenant isolation included.
+	'kilasflow.readWriteFile@1': 'needs files.root, which the e2e server leaves empty; unit-covered in nodes/read_write_file_test.go',
+	// YouTube calls www.googleapis.com only, which the loopback stub cannot
+	// stand in for; unit-covered against a fake YouTube Data API, uploads
+	// included.
+	'kilasflow.youTube@1': 'calls the YouTube Data API on googleapis.com only; unit-covered in nodes/youtube_test.go',
 	// GitHub calls api.github.com, or the Enterprise server its credential
 	// names, which the harness has no GitHub to stand for; unit-covered
 	// against an in-process GitHub, and run end to end from an imported

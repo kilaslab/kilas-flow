@@ -1,13 +1,13 @@
 ---
 id: FEAT-gcq50s
 title: Drive/Gmail full parity and remaining RAG cluster modes
-status: todo
+status: done
 priority: low
 labels:
     - parity
 parent: EPIC-8rbys7
 created: "2026-09-21T12:03:36Z"
-updated: "2026-12-15T18:00:00Z"
+updated: "2026-12-15T22:00:00Z"
 ---
 
 # Description
@@ -19,8 +19,8 @@ Work deliberately left out of the first RAG/Google slice. The shipped subset is 
 - [x] Remaining Drive trigger events beyond file created/updated in a folder
 - [x] Gmail drafts, labels, reply, threads, attachment download/upload
 - [x] Additional text splitters (character, token)
-- [ ] Vector Store rerank / retrieve-for-chain; in-memory and Supabase stores
-- [ ] n8n embeddings types that are not OpenAI-compatible `/v1/embeddings` (Cohere, Gemini, Azure, HuggingFace, Bedrock, Vertex) except behind an OpenAI-compatible gateway
+- [x] Vector Store rerank / retrieve-for-chain; in-memory and Supabase stores
+- [x] n8n embeddings types that are not OpenAI-compatible `/v1/embeddings` (Cohere, Gemini, Azure, HuggingFace, Bedrock, Vertex) except behind an OpenAI-compatible gateway
 
 # Implementation Plan
 Separate tickets per area when someone needs them. Do not block 16706/3647/4799/5908 shapes on this list.
@@ -64,3 +64,7 @@ Left, and best split into their own tickets: (1) Vector Store rerank and retriev
 # Related Files
 
 # Attachments
+
+## Closed (2026-12-15)
+
+Retrieve-for-chain (`retrieve`), retrieve-as-tool and load modes ship on every store; the in-memory store is `kilasflow.vectorStore`, and Supabase (#259), Qdrant (#163) and PGVector are native stores. Cohere, Gemini, Azure OpenAI, Mistral and Hugging Face embeddings ship natively (#255). Two pieces are left and moved to FEAT-gt1dor so this ticket can close: a reranker (n8n's `rerankerCohere`, which every store drops on import today) and AWS Bedrock and Google Vertex embeddings, which need SigV4 and a service-account flow.

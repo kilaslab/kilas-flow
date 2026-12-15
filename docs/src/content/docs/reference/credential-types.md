@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**46 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**48 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -39,6 +39,7 @@ sidebar:
 | [`huggingFaceApi`](#huggingfaceapi) | Hugging Face | `apiKey` | yes |
 | [`imap`](#imap) | IMAP | `user`, `password`, `host`, `port`, `secure`, `allowUnauthorizedCerts` | yes |
 | [`jwtAuth`](#jwtauth) | JWT Auth | `keyType`, `secret`, `publicKey`, `privateKey`, `algorithm` | no |
+| [`linkedInOAuth2Api`](#linkedinoauth2api) | LinkedIn OAuth2 | `accessToken` | yes |
 | [`mistralCloudApi`](#mistralcloudapi) | Mistral Cloud | `apiKey` | yes |
 | [`mysql`](#mysql) | MySQL | `host`, `port`, `database`, `user`, `password`, `tls` | yes |
 | [`oAuth2Api`](#oauth2api) | OAuth2 API | `grantType`, `authUrl`, `accessTokenUrl`, `clientId`, `clientSecret`, `scope`, `authQueryParameters`, `authentication`, `access_token`, `refresh_token`, `expiry` | no |
@@ -59,6 +60,7 @@ sidebar:
 | [`whatsAppApi`](#whatsappapi) | WhatsApp Business Cloud | `accessToken`, `businessAccountId` | yes |
 | [`whatsAppTriggerApi`](#whatsapptriggerapi) | WhatsApp Trigger | `clientId`, `clientSecret`, `verifyToken` | no |
 | [`wordpressApi`](#wordpressapi) | WordPress | `url`, `username`, `password` | yes |
+| [`youTubeOAuth2Api`](#youtubeoauth2api) | YouTube OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 
 ## airtableTokenApi
 
@@ -439,6 +441,18 @@ An empty allowed-domains list means **any host** for this type: scope it before 
 
 This type answers `untestable` on the test endpoints — there is no probe that proves it.
 
+## linkedInOAuth2Api
+
+A LinkedIn OAuth 2.0 access token, sent as a bearer token to LinkedIn's API. It needs the openid, profile and w_member_social scopes to post as yourself, and w_organization_social to post as a page you administer.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `accessToken` | yes | yes | — | A member access token for your LinkedIn app, for example from the OAuth token tool in LinkedIn's developer portal, granted openid, profile and w_member_social (and w_organization_social to post as an organization). LinkedIn's member tokens last 60 days; paste a new one when it expires. |
+
+An empty allowed-domains list means **`*.linkedin.com`, `*.licdn.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
 ## mistralCloudApi
 
 A Mistral AI API key, for the Embeddings Mistral Cloud node.
@@ -718,6 +732,24 @@ A WordPress site's address and an application password, sent as HTTP basic auth 
 | `password` | yes | yes | — | An application password from that user's profile page (Users, Profile, Application Passwords), not the password used to log in. |
 
 An empty allowed-domains list means **the host of `url`** for this type — the address its owner set.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## youTubeOAuth2Api
+
+Connects to YouTube. Client ID and secret can be from your Google Cloud project or the platform app.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `clientId` | no | no | — | From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
+| `clientSecret` | no | yes | — | From your Google Cloud OAuth client. Leave empty to use the platform client. |
+| `access_token` | no | yes | — | Filled by Connect. Do not paste tokens. |
+| `refresh_token` | no | yes | — |  |
+| `expiry` | no | no | — | RFC3339 timestamp written by Connect. |
+| `scope` | no | no | `https://www.googleapis.com/auth/youtube` |  |
+| `account` | no | no | — | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
+
+An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 

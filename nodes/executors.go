@@ -111,6 +111,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		GoogleCalendarExecutorID:         NewGoogleCalendarExecutor(httpPolicy),
 		GoogleCalendarTriggerExecutorID:  GoogleCalendarTriggerExecutor{},
 		GoogleDocsExecutorID:             NewGoogleDocsExecutor(httpPolicy),
+		YouTubeExecutorID:                NewYouTubeExecutor(httpPolicy),
 		EmailSendExecutorID:              NewEmailSendExecutor(httpPolicy),
 		EmailReadImapExecutorID:          EmailReadImapTriggerExecutor{},
 		RedisExecutorID:                  NewRedisExecutor(httpPolicy),
@@ -122,6 +123,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		WhatsAppExecutorID:               NewWhatsAppExecutor(httpPolicy),
 		WhatsAppTriggerExecutorID:        WhatsAppTriggerExecutor{},
 		WordPressExecutorID:              NewWordPressExecutor(httpPolicy),
+		LinkedInExecutorID:               NewLinkedInExecutor(httpPolicy),
 		GitHubExecutorID:                 NewGitHubExecutor(httpPolicy),
 		FacebookGraphAPIExecutorID:       NewFacebookGraphAPIExecutor(httpPolicy),
 		RssFeedReadTriggerExecutorID:     RSSFeedTriggerExecutor{},
@@ -147,6 +149,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		CompressionExecutorID:            engine.ExecutorFunc(executeCompression),
 		HTMLExecutorID:                   engine.ExecutorFunc(executeHTML),
 		ConvertToFileExecutorID:          engine.ExecutorFunc(executeConvertToFile),
+		ReadWriteFileExecutorID:          NewReadWriteFileExecutor(settings.filesRoot, settings.filesMaxBytes),
 		EditImageExecutorID:              engine.ExecutorFunc(executeEditImage),
 		DateTimeExecutorID:               engine.ExecutorFunc(executeDateTime),
 		WaitExecutorID:                   engine.ExecutorFunc(executeWait),
@@ -199,6 +202,11 @@ type executorSettings struct {
 	// executor and its credential order. Nil leaves tool forms refusing with
 	// that reason.
 	nodeCatalog workflow.Catalog
+	// filesRoot is the directory the Read/Write Files from Disk node works
+	// in, one folder per tenant, and filesMaxBytes the largest file it reads
+	// or writes. An empty root leaves the node refusing every run.
+	filesRoot     string
+	filesMaxBytes int64
 }
 
 // WithNodeCatalog hands the agent the node catalogue it resolves a tool
@@ -206,6 +214,16 @@ type executorSettings struct {
 // narrows it to the running tenant.
 func WithNodeCatalog(catalog workflow.Catalog) ExecutorOption {
 	return func(settings *executorSettings) { settings.nodeCatalog = catalog }
+}
+
+// WithFilesRoot hands the Read/Write Files from Disk node the directory it
+// may use (files.root) and the largest file it reads or writes
+// (binary.max_bytes). Without it, or with an empty root, the node refuses.
+func WithFilesRoot(root string, maxBytes int64) ExecutorOption {
+	return func(settings *executorSettings) {
+		settings.filesRoot = root
+		settings.filesMaxBytes = maxBytes
+	}
 }
 
 // WithJSRunner hands the JavaScript Code node the deployment's runtime, with
