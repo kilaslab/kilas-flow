@@ -138,7 +138,7 @@ NG-18 in `findings/node-gap.md` asks for a replacement-hint table in `placeholde
 - [ ] Identical issues are grouped ("5 Telegram nodes need a telegramApi credential [Attach]")
 - [ ] Node names in the report select and zoom to the node
 - [ ] Every translator and connection issue carries the source type and version (no "v0")
-- [ ] The Code placeholder panel shows the node's stored `replacement` text
+- [x] The Code placeholder panel shows the node's stored `replacement` text
 - [ ] The unsupported-node panel is a read-only summary: the original type and version, why it can't run, a replacement hint (a table shared with the importer), and a "Replace node" action. The capsule can't be edited
 - [ ] A wrapped template body (`{"workflow":{…}}`) is accepted by the UI import
 
@@ -149,6 +149,8 @@ See each finding's suggested fix above.
 # Notes
 
 Related tickets: FEAT-0556ck, FEAT-8qyfh1
+
+2026-12-15: A `notice` property now renders the value stored with the node when there is one (`property-field.svelte`), so the Python Code placeholder shows the importer's `replacement`.
 
 # Related Files
 

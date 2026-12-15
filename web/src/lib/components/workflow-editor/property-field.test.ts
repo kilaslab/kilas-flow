@@ -599,3 +599,31 @@ describe('a $(…) reference to a node the workflow does not have', () => {
 		expect(body).not.toContain('data-assignment-problem');
 	});
 });
+
+describe('a notice property', () => {
+	const REPLACEMENT: PropertyDefinition = {
+		key: 'replacement',
+		label: 'Suggested replacement',
+		kind: 'notice',
+		required: false,
+		description: 'What this server suggests instead of the Python, worked out from the source when it recognised a common shape.'
+	};
+
+	it('shows the text the server stored with the node, not what kind of text goes there', () => {
+		const markup = html(REPLACEMENT, 'A Filter node does this without code.');
+		expect(markup).toContain('A Filter node does this without code.');
+		expect(markup).not.toContain('worked out from the source');
+		expect(markup).toContain('data-notice="replacement"');
+		expect(markup).not.toMatch(/<(input|textarea|select)/);
+	});
+
+	it('falls back to its description when nothing is stored', () => {
+		for (const value of [undefined, '', '   ', 3]) {
+			expect(html(REPLACEMENT, value)).toContain('worked out from the source');
+		}
+	});
+
+	it('falls back to its label when it has no description either', () => {
+		expect(html({ ...REPLACEMENT, description: undefined }, undefined)).toContain('Suggested replacement');
+	});
+});
