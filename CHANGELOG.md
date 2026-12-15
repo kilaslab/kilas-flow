@@ -13,16 +13,111 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   request that makes it, under one of `Added`, `Changed`, `Deprecated`,
   `Removed`, `Fixed` or `Security`.
 - Cutting a release moves `[Unreleased]`'s entries under the new version's own
-  heading. Two tag namespaces exist and each publishes exactly one artefact:
-  `vX.Y.Z` publishes the container image and `sdk-vX.Y.Z` publishes
-  `@kilaslab/flow-sdk`. What each one does is in `.github/workflows/release.yml`.
-- The SDK keeps its own history in [`sdk/CHANGELOG.md`](sdk/CHANGELOG.md); this
-  file is the product.
+  heading. Four tag namespaces exist and each publishes exactly one artefact:
+  `vX.Y.Z` publishes the container image, `sdk-vX.Y.Z` publishes
+  `@kilaslab/flow-sdk`, and `flow-react-vX.Y.Z` and `flow-vue-vX.Y.Z` publish
+  `@kilaslab/flow-react` and `@kilaslab/flow-vue`. What each one does is in
+  `.github/workflows/release.yml`; the steps are under "Releasing" in
+  [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- The SDK and the two wrappers keep their own histories in
+  [`sdk/CHANGELOG.md`](sdk/CHANGELOG.md), `sdk-react/CHANGELOG.md` and
+  `sdk-vue/CHANGELOG.md`; this file is the product.
 
 ## [Unreleased]
 
 ### Added
+- **An expression shows its result as you type.** Under an expression field
+  the editor now shows what the template gives for an item of the node's last
+  run, worked out by the server through
+  `POST /api/v1/executions/{id}/eval` a moment after typing pauses, with
+  arrows to step through the items. A broken template shows the server's
+  reason in red instead of a value; before the first run the field says to
+  run the workflow. The suggestions list now offers the `$json` fields the
+  node received (or, before it ran, the fields its parents put out).
+- **n8n imports name the local credential to attach.** A Gemini, Mistral,
+  Groq, DeepSeek or xAI chat model now says to attach an HTTP Bearer Auth
+  credential holding the same API key (each provider's OpenAI-compatible
+  endpoint takes it as a bearer token), and a MySQL node says to attach a
+  `mysql` credential. The template coverage scoreboard counts these templates
+  as ready rather than blocked on a credential type KilasFlow lacks.
+- **View and download a run's files.** Every file a node produced now has
+  Download in the run's attachments, in the editor's last run and on the
+  execution page, and View for images, PDF, text and JSON (a long text file
+  shows its first 256 kB). The bytes come from the new
+  `GET /api/v1/executions/{id}/binary/{binaryId}`, which checks the caller
+  may read the execution, embed sessions included. Only those safe types are
+  served inline; HTML, SVG and any other type arrive as an
+  `application/octet-stream` attachment with `nosniff` and a sandboxing
+  content policy, so a stored file never runs in the editor. Files from
+  pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- Durable chat memory. Postgres Chat Memory (`kilasflow.memoryPostgresChat`)
+  keeps an AI Agent's conversation in a PostgreSQL database the `postgres`
+  credential points at, in n8n's `n8n_chat_histories` table shape (created if
+  missing), and Redis Chat Memory (`kilasflow.memoryRedisChat`) in a Redis
+  list under the session id with an optional TTL; both store LangChain
+  messages, so n8n and this server continue each other's conversations, and
+  both go through the deployment's outbound policy. The Chat Memory Manager
+  (`kilasflow.memoryManager`) loads, inserts (append or override) and deletes
+  (last N or all) messages of any connected memory. n8n's
+  `memoryPostgresChat`, `memoryRedisChat` and `memoryManager` now import and
+  export. The table name is read in lower case, as PostgreSQL reads the
+  unquoted name n8n sends, and `contextWindowLength` is capped at 5000
+  interactions, so one read of the customer's store is at most 10,000
+  messages whatever an expression resolves to.
+- `ai.memory_store` (`KILASFLOW_AI_MEMORY_STORE`): where Simple Memory keeps
+  its conversations, `database` (the default) or `memory`. In the database a
+  conversation survives a restart and every worker process sees the same
+  history, scoped by tenant, workflow and session, bounded by the node's
+  Maximum messages and Maximum age, swept every 15 minutes once expired, and
+  deleted with its workflow and its tenant (`chat_memory_messages`, migration
+  000046). An `api` or `worker` process started with `memory` logs a warning.
+- **A condition's operator list follows its type.** In IF, Filter and the
+  trigger filters, a String row lists only text checks, a Number row the
+  comparisons, a Boolean row "is true" and "is false", and so on, the way n8n
+  groups them. A row whose type changes keeps its question: "larger than" on a
+  number becomes "after" on a date and "length larger than" on a list, and an
+  operator the new type has no match for falls back to that type's first one.
+  Arrays gain the length checks and dates "after or equal" and "before or
+  equal", which the evaluator already ran; before, editing the conditions of
+  an imported node that used one of them turned it into "equals". The
+  Postgres and MySQL WHERE lists only the comparisons the query builder
+  writes, LIKE and ILIKE included, with no value type to pick, since the
+  database compares in the column's own type. A node pack can do the same
+  with the new `typeOptions.operations` on a `conditions` property.
+- **A new Webhook, Form or chat-app trigger gets a path of its own.** A trigger
+  placed from the picker starts with a random path (a UUID), the way n8n does
+  it, so it lands without the empty-path warning and gets its public URL on
+  the first save with nothing typed. A duplicate copies the path as it is,
+  since each node's route is minted for that node. An API Endpoint keeps its
+  default `/`.
+- **Empty required fields are marked while you edit.** A node whose shown,
+  required field is empty (an HTTP Request with no URL, a Webhook with no
+  path) gets the error badge on the canvas at once, its accessible name says
+  which field, and the field itself is outlined with a line saying it is
+  required. Before, nothing showed until a run or activation was refused.
+  Disabled and pinned nodes are not marked, since they never run. Like the
+  server, only a required field with no default of its own (or a list) is
+  asked for, so an imported node that leaves defaults out is not flagged;
+  blank text counts as empty.
+
+- Documentation: [Build a WASM module pack](docs/src/content/docs/guides/wasm-module-pack.md),
+  a tutorial that takes `pkg/sdk/example/fetch` from `sdk.MainCall` through
+  its capabilities, credential and manifest to a sealed, installed pack and a
+  `SetHost` test, making an HTTP call through an attached credential. The
+  example now ships its `pack.json` template and tests, and a loader test
+  builds, seals and loads it. The Community nodes guide no longer says module
+  packs are unbuilt and shows `MainCall` rather than the legacy `sdk.Main`.
+- Embeddable data table grid. A datastore embed session now opens
+  `/embed/datastores/{id}` (its `embedUrl`, empty before), and the SDK's
+  `mountDatastore` frames it: the table's typed columns, cursor paging with the
+  matching total, search, condition filters in the API's filter model, sort,
+  CSV export and, with `datastore:write`, inline cell edits, adding and
+  deleting rows and CSV import. The frame accepts only a datastore session for
+  the table it names, draws the session's branding (deployment defaults now
+  fill a datastore session too), never offers column changes, and reports
+  `rows-changed` and `error` to the host. The dashboard's data table page is the
+  same grid and gains the condition filters and the total.
 - Anthropic Chat Model (`kilasflow.lmChatAnthropic`) and an `anthropicApi`
   credential type: a native adapter for Anthropic's Messages API rather than
   its OpenAI-compatible endpoint. The system prompt goes top-level, the agent's
@@ -65,6 +160,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   from. Items whose lineage the engine could not keep (a node that dropped or
   merged items) are left unmarked rather than guessed. Hover marking works in
   the Table view.
+- Fuzz tests for the parsers that read tenant input: `{{ }}` expressions, n8n
+  workflow import, data table filters (with SQLite as the oracle for the SQL
+  they compile to and for the `like` translation), and the SQL statement
+  guard. Each checks an invariant beyond not panicking, such as the filter
+  SQL holding no byte of a supplied value or an imported workflow
+  re-importing after export, and is seeded from the fixtures and test cases
+  already in the repository; `make test` runs every seed. CONTRIBUTING.md
+  says how to fuzz one.
+- An execution-queue load test for PostgreSQL. `make load-test` (with
+  `KILASFLOW_LOADTEST_ADMIN_DSN` naming a throwaway server) measures completed
+  executions per second, queue wait percentiles, fairness between a noisy
+  tenant and quiet ones, the per-tenant webhook allowance and the breaking
+  point; the numbers from one 4-core machine are on the new
+  [Queue limits](/operate/limits/) page: about 200 light runs a second
+  sustained, and at 812 offered a second the queue kept completing about 220
+  a second and finished the whole backlog 30 seconds after the flood
+  stopped. The admin URL must name this machine unless `-allow-remote-db`
+  is given.
 - n8n template coverage scoreboard. `make templates` fetches the most-viewed
   public templates from n8n.io (never committed, pinned by digest) and
   `make templates-check` reports how many import ready to run once you attach
@@ -111,6 +224,38 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   token is shown once, a workspace holds at most 100, and they open nothing
   under `/api/v1`. Embed sessions and workflow-bound keys cannot see them, and
   scoped keys may only list them.
+- Request validation for API endpoints. The API Endpoint node takes a JSON
+  Schema for the body, the query string and the path parameters. A request
+  that does not match gets `400` with code `invalid_request` and every failing
+  field (`body.items[2].sku`), before a run is queued; values are never echoed.
+  Query and path values are converted to the declared integer, number or
+  boolean, so the workflow reads `$json.params.id` as a number. The schemas
+  are a strict JSON Schema 2020-12 subset, and anything outside it (`$ref`,
+  `oneOf`, a misspelt type) is refused when the workflow is saved rather than
+  skipped. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#request-validation).
+- OpenAPI for API endpoints. `GET /api/v1/endpoints/openapi.json` returns an
+  OpenAPI 3.1 document of the workspace's active endpoints: paths and
+  parameters, the request schemas, the security each one needs, and the
+  `400`, `401`, `403` and `429` answers it can give. An operator can publish
+  it per workspace with the tenant setting `endpoints.publicDocs`, which adds
+  `/endpoints/<handle>/openapi.json` and a sandboxed reference page at
+  `/endpoints/<handle>/docs`; a workspace's own endpoint at either path wins.
+  The public copy leaves out endpoints with an IP allow-list and is cached for
+  30 seconds.
+  The SDK gains `getEndpointsOpenAPI()`. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#openapi-and-docs).
+- REST API from a data table. **Create REST API** on a data table's page makes
+  a workflow that serves the table at `/endpoints/<handle>/v1/<path>`: list in
+  id order with `limit`/`after` paging, get, create, a `PATCH` that changes
+  only the columns it names, and delete, answering `404` for a missing row and
+  `409` when the table refuses a write, such as a value a unique column
+  already holds. Each route checks its request against a schema built from the
+  table's columns, so a caller cannot write `id` or the timestamps, and starts
+  with API key authentication. Nothing goes live until the workflow is
+  activated. The draft is also `GET /api/v1/datastores/{id}/endpoint-workflow`
+  (SDK `getDatastoreEndpointWorkflow()`), which saves nothing. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#a-rest-api-from-a-data-table).
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
@@ -290,7 +435,30 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **Node colours say what a node does, and the tile around it stays neutral.**
+  The building blocks are drawn in six family colours (trigger, AI, flow,
+  data, utility, and integrations), so a canvas reads by role at a glance;
+  an integration such as Slack or Postgres keeps its brand hue, evened out to
+  the theme's glyph lightness so a black or neon brand colour still reads.
+  The tile outline and the ports no longer take the node's colour: every
+  tile idles in one neutral outline, ports match the edges, and a port you
+  hover or drag from lights in the selection colour. Node picker rows are
+  40 px tall, the row the keyboard is on shows a selection rule on its left
+  edge in both themes, and a category's heading stays in view while you
+  scroll through its rows.
 
+- **Typing `{{` turns a text field into an expression everywhere.** A plain
+  field, a Set row and a key-value row now follow one rule: typing `{{`
+  switches to Expression with the closing braces added and the caret left
+  between them, and a lone `=` in an empty field opens an empty expression
+  (a pasted `={{ … }}` drops the `=`). A multi-line Set or key-value value
+  stays multi-line once it is an expression. A field that already held a literal `{{`
+  while Fixed stays Fixed when edited, which is how such text is kept.
+  Before, only Set and key-value rows switched, and any edit to a row that
+  held `{{` flipped it. A Set row now puts its name beside a type select that
+  reads in full ("String", not "stri") and the Fixed/Expression switch beside
+  the value it changes, and a yes/no field reads On or Off instead of
+  Enabled or Disabled.
 - A step's credential picker can make a new credential in place: its list
   ends with "New … credential", and the "no credential yet" hint opens the
   same form over the canvas with the type already chosen. The saved
@@ -330,9 +498,44 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   an auto-approve or allow list, an MCP Client Tool's Tools to expose or Tools
   to hide, a prompt. A call to an old name is refused with invalid params
   naming the new one, rather than run.
+- Simple Memory is durable by default: its conversations are kept in the
+  server's database rather than the process, so they survive a restart and
+  are shared by worker processes. Set `ai.memory_store: memory` for the old
+  in-process behaviour. The chat panel's memory notice no longer says a
+  restart forgets the conversation.
 
 ### Fixed
+- **n8n agents and chains with the output-format switch on and no parser
+  connected import ready to run.** n8n treats the parser input as optional
+  and answers with the model's text, as the imported node does, so the
+  switch is now a note instead of a blocking issue. A parser that was
+  connected and did not import still blocks. This was the agent's biggest
+  blocker in n8n's most-viewed templates (14 of them).
 
+- End-to-end suite: each PostgreSQL-backed test server now gets a database
+  of its own, created and dropped by the harness
+  (`e2e/fixtures/pg-database-driver.go`). Servers that shared one database
+  were one install, so parallel tests executed each other's runs, and a server
+  stopped at the end of its test settled another test's run as cancelled
+  (`datastore-pg.spec.ts` "rename-table holds on postgres" failed once that
+  way). The DSN's role now needs CREATEDB.
+- A claim no longer gets slower as the queue grows. The fair-claiming pick
+  grouped every queued run to choose a tenant, and the candidate select read
+  every execution the tenant had ever run, finished ones included, so on
+  PostgreSQL a claim cost more the deeper the backlog and the longer the
+  history: about 8 to 13 ms at 3,000 queued runs over 20,000 finished ones,
+  and the load test's throughput fell from 188 to 54 runs a second as its
+  backlog grew. Migration 000051 adds a partial index over queued runs
+  (`idx_executions_queued_tenant`), the pick walks it one tenant at a time,
+  and the queued and expired-lease halves of the candidate select are two
+  indexed queries; the same claim now takes under 1 ms. Claim order and
+  fairness are unchanged. SQLite keeps the grouped pick.
+- `nodepackgen validate` refused every module pack ("declares neither
+  resources, a trigger nor a module") although the server loads them; it now
+  accepts what the loader accepts, and refuses what the loader's registration
+  refuses (a module pack with a broken subtitle template no longer validates
+  and then fails the boot). A pack with neither resources, a trigger nor a
+  module is still refused.
 - A run data pane whose items carry no fields (a manual trigger's `{}`) says
   so, instead of showing an empty schema or a table with only its # column.
 - A CSV import is one transaction. Rows used to be written one by one after
@@ -405,6 +608,49 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   or start the server with `KILASFLOW_TOKEN`. `auth_logout` and
   `skills_install`, which change files on the server's machine, now need
   `confirm: true`.
+- `outbound.allowed_hosts` now bounds the Send Email and Email Trigger (IMAP)
+  nodes as well. Their SMTP and IMAP dials applied the private-address guard
+  but not the host list, so a tenant could point a mail credential at any
+  public host on a deployment that restricts outbound hosts.
+- `outbound.allowed_hosts` now bounds every outbound request, the first one
+  included. It was applied to redirect hops and to callers that checked the
+  URL themselves, so a credential's **Test** button and a trigger's webhook
+  registration at the tenant's own service could reach hosts outside the list
+  (the private-address guard still held). A credential test refused this way
+  now says the URL is outside the deployment's outbound policy. A deployment
+  that sets an allowlist has to list every host its integrations call,
+  including token endpoints such as `oauth2.googleapis.com` (a
+  `*.googleapis.com` entry covers it).
+- The private-address guard now also refuses `0.0.0.0/8` and the IPv6 ranges that carry an IPv4 address (6to4, Teredo,
+  IPv4-compatible and IPv4-translated), so an internal address cannot be
+  reached through them. `outbound.allow_private_networks` still opens them.
+- An expression stops after 10 million evaluation steps and fails its node
+  with an error that says so. Closures nested over large lists could keep the
+  evaluating goroutine busy long after the execution's own timeout had ended
+  the run. List methods such as `indexOf` count one step per element, so the
+  budget also holds when a closure calls one on every comparison. A map over
+  100,000 items or a sort over 10,000 fits easily.
+- An embed session's confinement now covers the workflow's error workflow
+  (`settings.errorWorkflow`). A session could save or run a document that named
+  any workflow of the tenant there, and a failed run would start it. The error
+  workflow its published revision names is granted at mint, so documents that
+  already used one keep working; naming the workflow itself is not refused.
+- An expression can no longer take down the process that evaluates it by
+  asking for a huge string. `'ab'.repeat(4611686018427387904)`,
+  `'x'.padStart(…)` with a count that large, and `JSON.stringify(v, null, n)`
+  with a large `n` panicked, and nothing above the evaluator recovers a
+  panic; a merely large count (`'a'.repeat(1e11)`) asked for an allocation
+  the runtime cannot refuse. `repeat`, `padStart` and `padEnd` now refuse to
+  build more than 16 MiB, and `JSON.stringify` clamps its indent to ten, as
+  JavaScript does. A count past 2^53 now reads as huge on every CPU; beyond
+  int's range it used to convert differently on amd64 and arm64.
+- Parsing an expression is linear in its nesting. Deciding whether a `(`
+  opened an arrow function read to its matching `)`, so nested parentheses
+  were quadratic: a 200 KB parameter held the worker evaluating it for most
+  of a minute, once per item.
+- Template literals nest at most 32 deep inside one another's `${ }`. Each
+  level was lexed again by the level inside it, so deep nesting was
+  quadratic too: an 80 KB parameter took forty seconds to parse.
 - A scoped key bound to one workflow, or an embed session, can no longer
   retry or cancel a sub-workflow run its own workflow started. It can still
   read that run, but a retry started the other workflow as a top-level run

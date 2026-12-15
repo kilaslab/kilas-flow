@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { asExpression, asFixed, expressionTemplate, isExpression, needsMultiline, parameterMode } from './parameter';
+import { asExpression, asFixed, expressionFromTyping, expressionTemplate, isExpression, needsMultiline, parameterMode } from './parameter';
 
 
 describe('parameter mode', () => {
@@ -55,5 +55,56 @@ describe('needsMultiline', () => {
 	it('never upgrades non-strings: structured values render through their own controls', () => {
 		expect(needsMultiline({ mode: 'expression', value: 'a\nb' })).toBe(false);
 		expect(needsMultiline(undefined)).toBe(false);
+	});
+});
+
+describe('typing into a fixed field', () => {
+	it('opens an expression with the caret inside when {{ is typed', () => {
+		expect(expressionFromTyping('', '{{')).toEqual({ value: { mode: 'expression', value: '{{  }}' }, caret: 3 });
+		// Typed after text that was already there, the text is kept.
+		expect(expressionFromTyping('https://api.test/', 'https://api.test/{{')).toEqual({
+			value: { mode: 'expression', value: 'https://api.test/{{  }}' },
+			caret: 20
+		});
+	});
+
+	it('closes the braces only where nothing after the caret closes them', () => {
+		// Typed in the middle: the closing braces go right after the caret, the rest follows.
+		expect(expressionFromTyping('ab', 'a{{b', 3)).toEqual({ value: { mode: 'expression', value: 'a{{  }}b' }, caret: 4 });
+		// The user typed the opening braces in front of a closing pair that is already there.
+		expect(expressionFromTyping('a }}', 'a{{ }}', 3)).toEqual({ value: { mode: 'expression', value: 'a{{ }}' }, caret: 3 });
+	});
+
+	it('takes a pasted expression as it is', () => {
+		expect(expressionFromTyping('', '{{ $json.id }}')).toEqual({ value: { mode: 'expression', value: '{{ $json.id }}' }, caret: 14 });
+		expect(expressionFromTyping('id=', 'id={{ $json.id }}')).toEqual({ value: { mode: 'expression', value: 'id={{ $json.id }}' }, caret: 17 });
+	});
+
+	it('opens an empty expression on a lone = in an empty field', () => {
+		expect(expressionFromTyping('', '=')).toEqual({ value: { mode: 'expression', value: '{{  }}' }, caret: 3 });
+	});
+
+	it('drops the = of a pasted n8n-style expression', () => {
+		expect(expressionFromTyping('', '={{ $json.name }}')).toEqual({ value: { mode: 'expression', value: '{{ $json.name }}' }, caret: 16 });
+		// Pasted over the field's text, as a select-all and paste does.
+		expect(expressionFromTyping('https://old', '={{ $json.url }}')).toEqual({ value: { mode: 'expression', value: '{{ $json.url }}' }, caret: 15 });
+	});
+
+	it('leaves = alone anywhere but an empty field', () => {
+		expect(expressionFromTyping('a', 'a=')).toBeNull();
+		expect(expressionFromTyping('x', '=')).toBeNull();
+		expect(expressionFromTyping('', '=x')).toBeNull();
+	});
+
+	it('keeps plain text fixed', () => {
+		expect(expressionFromTyping('', 'h')).toBeNull();
+		expect(expressionFromTyping('a {', 'a { b }')).toBeNull();
+		expect(expressionFromTyping('', '{')).toBeNull();
+	});
+
+	it('keeps a field fixed when it already held braces, so a literal {{ can be kept', () => {
+		// After switching back to Fixed, editing the text must not flip it again.
+		expect(expressionFromTyping('{{ literal }}', '{{ literal }}!')).toBeNull();
+		expect(expressionFromTyping('{{', '{{{')).toBeNull();
 	});
 });

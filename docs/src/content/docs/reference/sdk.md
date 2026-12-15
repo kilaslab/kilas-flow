@@ -443,6 +443,14 @@ evalExpression( executionId: string, expression: string, options: { nodeId?: str
 
 Evaluates one expression against a finished execution's stored node outputs, exactly as the runtime would have evaluated it during the run.
 
+#### `getExecutionBinary`
+
+```ts
+getExecutionBinary( executionId: string, binaryId: string, options: { download?: boolean } = {}, signal?: AbortSignal ): Promise<Blob>
+```
+
+Downloads a file a node produced or received during an execution, by the id on the item's `binary` reference.
+
 #### `executionEventsUrl`
 
 ```ts
@@ -740,6 +748,14 @@ listEndpoints(signal?: AbortSignal): Promise<EndpointListResource>
 
 Lists every API Endpoint the caller's tenant has published, sorted by path and method, with the public URL each answers at.
 
+#### `getEndpointsOpenAPI`
+
+```ts
+getEndpointsOpenAPI(signal?: AbortSignal): Promise<Record<string, unknown>>
+```
+
+Returns the tenant's API as an OpenAPI 3.1 document: every endpoint, its parameters and request schemas, how callers authenticate, and the answers given before a run.
+
 #### `listEndpointKeys`
 
 ```ts
@@ -905,6 +921,14 @@ getDatastore(datastoreId: string, signal?: AbortSignal): Promise<DatastoreResour
 ```
 
 Reads one datastore with its live columns in definition order.
+
+#### `getDatastoreEndpointWorkflow`
+
+```ts
+getDatastoreEndpointWorkflow( datastoreId: string, params: GetDatastoreEndpointWorkflowParams = {}, signal?: AbortSignal, ): Promise<DatastoreEndpointWorkflowOutputBody>
+```
+
+Drafts a workflow that serves the datastore as a REST resource: list (keyset pages), get, create, update and delete, each an API Endpoint with a request schema built from the columns.
 
 #### `listDatastoreRows`
 
@@ -1181,6 +1205,54 @@ export function mountExecutions(options: MountExecutionsOptions): MountedExecuti
 ```
 
 Mounts the session workflow's run history in an iframe.
+
+#### `DatastoreRowsChange`
+
+```ts
+export type DatastoreRowsChange = 'inserted' | 'updated' | 'deleted' | 'imported'
+```
+
+How a row change in the embedded grid came about.
+
+#### `DatastoreEvent`
+
+```ts
+export type DatastoreEvent = | { type: 'ready'; datastoreId: string; protocol: number } | { type: 'rows-changed'; datastoreId: string; change: DatastoreRowsChange; count: number } | { type: 'session-expiring'; datastoreId: string; expiresAt: string } | { type: 'unauthorized'; datastoreId: string } | { type: 'error'; datastoreId: string; code: string; message?: string }
+```
+
+Messages the embedded data table grid sends to its host.
+
+#### `RefreshResult`
+
+```ts
+export type RefreshResult = { ok: true } | CommandFailure
+```
+
+What `refresh()` answers.
+
+#### `MountDatastoreOptions`
+
+```ts
+export interface MountDatastoreOptions
+```
+
+What `mountDatastore` takes.
+
+#### `MountedDatastore`
+
+```ts
+export interface MountedDatastore
+```
+
+The mounted data table grid.
+
+#### `mountDatastore`
+
+```ts
+export function mountDatastore(options: MountDatastoreOptions): MountedDatastore
+```
+
+Mounts one data table as a grid in an iframe (FEAT-9ep5pw).
 
 #### `ExecutionEvent`
 

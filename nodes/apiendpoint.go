@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/apiroute"
+	"github.com/kilaslab/kilas-flow/internal/apischema"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -127,6 +128,18 @@ func apiEndpointTrigger() node.Definition {
 						Description: "Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller.",
 					},
 					{
+						Key: "bodySchema", Label: "Body Schema", Kind: node.PropertyJSON,
+						Description: "A JSON Schema the request body must match, for POST, PUT, PATCH and DELETE. A request that does not match is answered 400, listing each failing field, before any run starts.",
+					},
+					{
+						Key: "querySchema", Label: "Query Schema", Kind: node.PropertyJSON,
+						Description: "A JSON Schema of type object for the query string. Values are converted to the declared types, so `?limit=10` reaches the workflow as the number 10.",
+					},
+					{
+						Key: "paramsSchema", Label: "Path Parameter Schema", Kind: node.PropertyJSON,
+						Description: "A JSON Schema of type object for the path parameters, such as `{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}}}` for `/users/:id`. Values are converted like the query's.",
+					},
+					{
 						Key: "rateLimit", Label: "Rate Limit (per caller, per minute)", Kind: node.PropertyNumber,
 						Description: "How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. " +
 							"Further requests get 429 with Retry-After. Empty or 0 is no limit of its own.",
@@ -191,6 +204,9 @@ func validateAPIEndpointConfiguration(n workflow.Node) error {
 		if err := validateEndpointRateLimit(options["rateLimit"]); err != nil {
 			return err
 		}
+		if err := validateEndpointSchemas(method, n.Parameters, options); err != nil {
+			return err
+		}
 	}
 	switch textParameter(n.Parameters, "responseMode") {
 	case "", ResponseModeImmediate, ResponseModeLastNode, ResponseModeNode:
@@ -225,6 +241,52 @@ func validateEndpointRateLimit(value any) error {
 		}
 	default:
 		return fmt.Errorf("the rate limit must be a fixed number of requests a minute, not an expression")
+	}
+	return nil
+}
+
+// validateEndpointSchemas compiles the endpoint's request schemas the way the
+// router will, so activation refuses a schema the router would not enforce.
+func validateEndpointSchemas(method string, parameters, options map[string]any) error {
+	body, hasBody, err := apischema.Cached(options["bodySchema"])
+	if err != nil {
+		return fmt.Errorf("Body Schema: %w", err)
+	}
+	if hasBody && body != nil {
+		switch method {
+		case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		default:
+			return fmt.Errorf("Body Schema: a %s request has no body to check; use the Query Schema", method)
+		}
+	}
+	query, hasQuery, err := apischema.Cached(options["querySchema"])
+	if err != nil {
+		return fmt.Errorf("Query Schema: %w", err)
+	}
+	if hasQuery && !query.IsObject() {
+		return fmt.Errorf("Query Schema: %w: a query string is an object, so the schema's type is \"object\"", apischema.ErrInvalidSchema)
+	}
+	params, hasParams, err := apischema.Cached(options["paramsSchema"])
+	if err != nil {
+		return fmt.Errorf("Path Parameter Schema: %w", err)
+	}
+	if hasParams {
+		if !params.IsObject() {
+			return fmt.Errorf("Path Parameter Schema: %w: path parameters are an object, so the schema's type is \"object\"", apischema.ErrInvalidSchema)
+		}
+		pattern, err := APIEndpointPattern(parameters)
+		if err != nil {
+			return err
+		}
+		declared := map[string]bool{}
+		for _, name := range pattern.Params() {
+			declared[name] = true
+		}
+		for _, name := range params.Properties() {
+			if !declared[name] {
+				return fmt.Errorf("Path Parameter Schema: %w: it describes :%s, which the path %s does not have", apischema.ErrInvalidSchema, name, pattern.Display)
+			}
+		}
 	}
 	return nil
 }

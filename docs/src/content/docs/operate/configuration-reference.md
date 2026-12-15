@@ -1590,3 +1590,28 @@ server logs once which it got. Zero means unset.
 
 JavaScriptWorkerGID is the group every JavaScript worker process runs
 as, set together with javascript_worker_uid. Zero means unset.
+
+## ai
+
+AI holds the deployment decisions the AI nodes need.
+
+The section name is one word for the reason History's is: the first
+underscore of an environment variable separates the section from the key.
+
+### ai.memory_store
+
+- Type: `string`
+- Default: `'database'`
+- Environment: `KILASFLOW_AI_MEMORY_STORE`
+- Required: no
+
+MemoryStore is where a Simple Memory node keeps its conversations:
+"database" in this server's own database, where a conversation survives
+a restart and every worker process reads the same history, or "memory"
+in this process alone, where a restart forgets it and two processes keep
+two different histories of one session.
+
+Either way a conversation is bounded by the node's own Maximum messages
+and Maximum age, and in the database a background sweep deletes the
+turns whose age has passed even when the session never returns. A
+conversation is deleted with its workflow and with its tenant.

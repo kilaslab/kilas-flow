@@ -133,7 +133,7 @@ func (handler *Handler) allowCaller(w http.ResponseWriter, r *http.Request, bind
 			return false
 		}
 	}
-	limit := endpointRateLimit(binding)
+	limit := binding.EndpointRateLimit()
 	if limit <= 0 {
 		return true
 	}
@@ -228,27 +228,6 @@ func (set *tenantLimitStores) store(tenantID string, maxKeys int, openWhenFull b
 		set.stores[name] = held
 	}
 	return held
-}
-
-// endpointRateLimit reads the endpoint's per-caller limit: options.rateLimit,
-// requests a minute. Anything that is not a positive whole number is no limit.
-func endpointRateLimit(binding repository.WebhookBinding) int {
-	options, _ := binding.Parameters["options"].(map[string]any)
-	switch value := options["rateLimit"].(type) {
-	case float64:
-		if value >= 1 && value <= float64(repository.EndpointKeyRateLimitMax) {
-			return int(value)
-		}
-	case int:
-		if value >= 1 && value <= repository.EndpointKeyRateLimitMax {
-			return value
-		}
-	case json.Number:
-		if parsed, err := value.Int64(); err == nil && parsed >= 1 && parsed <= repository.EndpointKeyRateLimitMax {
-			return int(parsed)
-		}
-	}
-	return 0
 }
 
 // redactEndpointKey withholds every header an endpoint key can arrive in, the
