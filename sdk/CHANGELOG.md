@@ -10,6 +10,10 @@ until the server surface it targets is considered stable; see `README.md`.
 - **Additive**: `listEndpoints()` reads `GET /endpoints`, the workspace's active
   API endpoints with their method, pattern, version, path parameters and URL
   (`EndpointListResource`).
+- **Additive**: `listEndpointKeys()`, `createEndpointKey({ name, endpoints?,
+  rateLimitPerMinute? })` and `deleteEndpointKey(id)` manage the keys an API
+  Endpoint node with API key authentication accepts. The create answer
+  (`CreatedEndpointKeyResource`) is the only place the token appears.
 - **Additive**: the generated `AICall` type gains `purpose` (`AICallPurpose`:
   `step`, `answer` or `repair`), why a model call in a node run's `aiLog` was
   made.
