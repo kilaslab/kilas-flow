@@ -18,4 +18,4 @@ Running 12 tests using 2 workers
 [10/12] showcase/tour.spec.ts:222:1 › 13 a webhook run asks for a sample request
 [11/12] showcase/tour.spec.ts:254:1 › 14 a data table sorted by a column
 [12/12] showcase/tour.spec.ts:276:1 › 15 run history embedded in a host page
-  12 passed (39.5s)
+  12 passed (40.0s)
