@@ -13,6 +13,7 @@ import Braces from '@lucide/svelte/icons/braces';
 import Brain from '@lucide/svelte/icons/brain';
 import Calculator from '@lucide/svelte/icons/calculator';
 import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+import CalendarDays from '@lucide/svelte/icons/calendar-days';
 import CircleHelp from '@lucide/svelte/icons/circle-help';
 import ClipboardList from '@lucide/svelte/icons/clipboard-list';
 import Clock from '@lucide/svelte/icons/clock';
@@ -31,6 +32,7 @@ import FileArchive from '@lucide/svelte/icons/file-archive';
 import FileCode from '@lucide/svelte/icons/file-code';
 import FileDown from '@lucide/svelte/icons/file-down';
 import FileOutput from '@lucide/svelte/icons/file-output';
+import FilePenLine from '@lucide/svelte/icons/file-pen-line';
 import FileText from '@lucide/svelte/icons/file-text';
 import Filter from '@lucide/svelte/icons/filter';
 import Folder from '@lucide/svelte/icons/folder';
@@ -56,6 +58,7 @@ import MessageCircleMore from '@lucide/svelte/icons/message-circle-more';
 import MessagesSquare from '@lucide/svelte/icons/messages-square';
 import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
 import Network from '@lucide/svelte/icons/network';
+import NotebookTabs from '@lucide/svelte/icons/notebook-tabs';
 import OctagonAlert from '@lucide/svelte/icons/octagon-alert';
 import Pause from '@lucide/svelte/icons/pause';
 import PencilLine from '@lucide/svelte/icons/pencil-line';
@@ -209,12 +212,14 @@ const GLYPHS: Record<string, Component> = {
 	'file-archive': FileArchive,
 	'file-code': FileCode,
 	'file-down': FileDown,
+	'file-pen-line': FilePenLine,
 	'file-text': FileText,
 	'layout-template': LayoutTemplate,
 	'shield-check': ShieldCheck,
 	'triangle-alert': TriangleAlert,
 	'octagon-alert': OctagonAlert,
 	'calendar-clock': CalendarClock,
+	'calendar-days': CalendarDays,
 	calculator: Calculator,
 	clock: Clock,
 	cloud: Cloud,
@@ -255,6 +260,7 @@ const GLYPHS: Record<string, Component> = {
 	'memory-stick': MemoryStick,
 	'mouse-pointer-click': MousePointerClick,
 	network: Network,
+	'notebook-tabs': NotebookTabs,
 	pause: Pause,
 	pencil: PencilLine,
 	reply: CornerDownLeft,

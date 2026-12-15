@@ -305,6 +305,15 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-base.formTrigger", kilasType: FormTriggerType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 2.2, toKilas: formTriggerToKilas, toN8N: formTriggerToN8N, importOnly: true,
 	},
+	// The pages after a form trigger: n8n's Form node, whose "Next Form Page"
+	// and "Form Ending" continue the same execution in the same browser.
+	// Exported at 1, the one version known to read these parameters as
+	// written; an imported node keeps no other version, for the reason
+	// publishedVersions gives.
+	{
+		n8nType: "n8n-nodes-base.form", kilasType: FormNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1}, toKilas: formToKilas, toN8N: formToN8N,
+	},
 	{
 		n8nType: "n8n-nodes-base.scheduleTrigger", kilasType: "kilasflow.schedule", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, toKilas: scheduleToKilas, toN8N: scheduleToN8N,
@@ -774,6 +783,27 @@ var mappings = []mapping{
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: googleSheetsTriggerToKilas, toN8N: googleSheetsTriggerToN8N,
 	},
+	// Google Calendar, its trigger and Google Docs (FEAT-2m24nh), on the native
+	// nodes that read n8n's own parameter names; see googleworkspace.go. The
+	// calendar node's 1.x versions share one parameter shape (1.3 moved After
+	// and Before out of Options, and the node reads both places; 1.4 and the
+	// trigger's 1.1 stop URL-decoding the calendar ID, which the node never
+	// does).
+	{
+		n8nType: "n8n-nodes-base.googleCalendar", kilasType: "kilasflow.googleCalendar", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.3, publishedVersions: []float64{1, 1.1, 1.2, 1.3, 1.4},
+		toKilas: googleCalendarToKilas, toN8N: googleCalendarToN8N, refuseKilas: refuseUnsupportedGoogleCalendar,
+	},
+	{
+		n8nType: "n8n-nodes-base.googleCalendarTrigger", kilasType: "kilasflow.googleCalendarTrigger", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1, 1.1},
+		toKilas: packToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedGoogleCalendarTrigger,
+	},
+	{
+		n8nType: "n8n-nodes-base.googleDocs", kilasType: "kilasflow.googleDocs", kilasVersion: workflow.V(1),
+		exportTypeVersion: 2, publishedVersions: []float64{1, 2},
+		toKilas: googleDocsToKilas, toN8N: googleDocsToN8N, refuseKilas: refuseUnsupportedGoogleDocs,
+	},
 	// The email pair. Send Email's parameter keys are n8n's own on both sides
 	// of the version split — v1's top-level ccEmail, bccEmail and attachments
 	// and v2's options members are all read by the target node — so the
@@ -1003,6 +1033,10 @@ const (
 // nodes.FormTriggerType rather than imported, for the same reason every other
 // type here is; TestMirroredNodeTypesMatchTheNodePack keeps them in step.
 const FormTriggerType = "kilasflow.formTrigger"
+
+// FormNodeType is the Form node's canonical type, the pages after a form
+// trigger, mirrored from nodes.FormNodeType.
+const FormNodeType = "kilasflow.form"
 
 // ChatTriggerNodeType is the editor chat start, mirrored from
 // nodes.ChatTriggerNodeType. Hosted chat is not mapped; the node itself is.

@@ -16,15 +16,16 @@ import (
 // the two together.
 func PollHandlers(policy safehttp.Policy) map[string]poller.Handler {
 	return map[string]poller.Handler{
-		GmailTriggerNodeType:        NewGmailPoller(policy),
-		GoogleDriveTriggerNodeType:  NewGoogleDrivePoller(policy),
-		GoogleSheetsTriggerNodeType: NewGoogleSheetsPoller(policy),
-		EmailReadImapNodeType:       NewEmailImapPoller(policy),
-		RssFeedReadTriggerNodeType:  NewRSSFeedPoller(policy),
+		GmailTriggerNodeType:          NewGmailPoller(policy),
+		GoogleDriveTriggerNodeType:    NewGoogleDrivePoller(policy),
+		GoogleSheetsTriggerNodeType:   NewGoogleSheetsPoller(policy),
+		GoogleCalendarTriggerNodeType: NewGoogleCalendarPoller(policy),
+		EmailReadImapNodeType:         NewEmailImapPoller(policy),
+		RssFeedReadTriggerNodeType:    NewRSSFeedPoller(policy),
 	}
 }
 
-// ExtractPolls turns a document's Gmail, Drive, Sheets, IMAP and RSS feed
+// ExtractPolls turns a document's Gmail, Drive, Sheets, Calendar, IMAP and RSS feed
 // triggers into the leased cursor rows an activation stores.
 func ExtractPolls(document workflow.Document) []repository.PollTrigger {
 	triggers := make([]repository.PollTrigger, 0, 1)
@@ -34,7 +35,7 @@ func ExtractPolls(document workflow.Document) []repository.PollTrigger {
 		}
 		switch node.Type {
 		case GmailTriggerNodeType, GoogleDriveTriggerNodeType, GoogleSheetsTriggerNodeType,
-			EmailReadImapNodeType, RssFeedReadTriggerNodeType:
+			GoogleCalendarTriggerNodeType, EmailReadImapNodeType, RssFeedReadTriggerNodeType:
 		default:
 			continue
 		}

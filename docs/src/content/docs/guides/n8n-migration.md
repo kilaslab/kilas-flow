@@ -53,9 +53,12 @@ curl -s -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 | `n8n-nodes-base.telegramTrigger` | `kilasflow.telegramTrigger` |
 | `n8n-nodes-base.slackTrigger` | `kilasflow.slackTrigger` |
 | `n8n-nodes-base.whatsAppTrigger` | `kilasflow.whatsAppTrigger` |
+| `n8n-nodes-base.googleCalendarTrigger` | `kilasflow.googleCalendarTrigger` |
 | `@n8n/n8n-nodes-langchain.mcpTrigger` | `kilasflow.mcpTrigger` |
 | `@devlikeapro/n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
+| `n8n-nodes-base.formTrigger` | `kilasflow.formTrigger` |
+| `@n8n/n8n-nodes-base.formTrigger` (import only) | `kilasflow.formTrigger` |
 
 An MCP Server Trigger keeps its path, its authentication (none, bearer or
 header) and its attached tools, and exports back at n8n version 2. Its credential
@@ -85,9 +88,47 @@ a Schedule Trigger.
 | `n8n-nodes-base.noOp` | `kilasflow.noOp` |
 | `n8n-nodes-base.splitInBatches` | `kilasflow.loop` |
 | `n8n-nodes-base.wait` | `kilasflow.wait` |
+| `n8n-nodes-base.form` | `kilasflow.form` |
 | `n8n-nodes-base.dateTime` | `kilasflow.dateTime` |
 | `n8n-nodes-base.executeWorkflow` | `kilasflow.executeWorkflow` |
 | `n8n-nodes-base.stickyNote` | `kilasflow.stickyNote` |
+
+### Forms
+
+A Form Trigger followed by n8n's Form node ("Next Form Page" and "Form
+Ending") imports as one multi-page form: the trigger serves the first page,
+each Form page suspends the run until its page is submitted, and the ending is
+the last screen. One browser walks every page of one execution, and the
+submissions are each page's output, as in n8n. The Form node exports back at
+typeVersion 1. What differs:
+
+- **Custom HTML is shown as text.** A field of type Custom HTML keeps its
+  content, but the page shows its text only: tags are removed, the contents of
+  `script` and `style` elements are dropped, and what is left is escaped. A
+  hosted form is served from this instance's own origin, so author markup on it
+  would be stored cross-site scripting; sanitising markup is a moving target,
+  and plain text is not. The import names this as lossy on the field.
+- **Custom CSS is dropped.** Hosted pages are styled by the server alone, under
+  a policy that loads nothing but their own stylesheet. The import names it.
+- **A file field takes one file of any type.** n8n's `acceptFileTypes` and
+  `multipleFiles` are not carried, and the import names each one it drops, as
+  it does any other field setting it does not read; check an upload's type in
+  the workflow. The whole submission is bounded by `webhook.max_body_bytes`.
+- **An ending that returns a file is refused.** `respondWith: returnBinary`
+  is blocking on import; show a completion screen instead.
+- **A redirect ending follows only an absolute http or https address.**
+  Anything else (a relative path, `javascript:`) is refused when the node is
+  saved, or shows the completion screen if an expression resolves to it.
+- **Hidden fields and multi-select dropdowns carry.** A hidden field's
+  `fieldName` becomes its label here and goes back as `fieldName` on export.
+  On a Form page or a form Wait the submission carries the value the run
+  rendered, not whatever the browser posted back, so a person cannot change it.
+
+A Wait set to resume on a form now renders the fields it declares at
+`$execution.resumeFormUrl`, and the submission becomes its output items. A
+Form Trigger followed by such a Wait sends the person on to it, as n8n's does. A form
+Wait that declares no fields still resumes on the approval page, and the
+import says so.
 
 ### Data shaping
 
@@ -252,10 +293,42 @@ for records that need to persist.
 | `n8n-nodes-base.whatsApp` | `kilasflow.whatsApp` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
+| `n8n-nodes-base.googleCalendar` | `kilasflow.googleCalendar` |
+| `n8n-nodes-base.googleDocs` | `kilasflow.googleDocs` |
 | `n8n-nodes-base.gmail` | `kilasflow.gmail` (messages, threads, drafts, labels) |
 | `n8n-nodes-base.gmailTrigger` | `kilasflow.gmailTrigger` |
 | `n8n-nodes-base.googleDrive` | `kilasflow.googleDrive` (files, folders, shared drives) |
 | `n8n-nodes-base.googleDriveTrigger` | `kilasflow.googleDriveTrigger` |
+
+Google Calendar and Google Docs import with their parameters as n8n wrote them.
+Calendar events are created, read, listed (with `timeMin`, `timeMax`, a search
+query, single events and ordering), updated and deleted, and a calendar's
+availability is checked; recurrence, attendees and a Google Meet link carry.
+A start or end without an offset is read in the workflow's time zone. The
+Calendar Trigger polls for events created, updated, cancelled, started or
+ended. Google Docs creates a document, reads one (simplified to its text when
+asked) and updates one by inserting text or a page break, replacing all
+matches, or deleting a range. A Docs node signed in with a service account, an
+update action or option the node does not apply, and the `fields` option of a
+Calendar listing (dropped, and said) are the exceptions: the first two import
+as a placeholder that names them. The credentials to create are
+`googleCalendarOAuth2Api` and `googleDocsOAuth2Api`. The AI tool variants
+(`googleCalendarTool`, `googleDocsTool`) are not mapped yet.
+
+A Get Many from Calendar 1.3 or later that leaves After and Before at n8n's
+defaults imports with them written down (`{{ $now }}` and a week from now, with
+recurring events expanded), so it lists the same week it did in n8n; a native
+Get Many with no window exports with explicit empty bounds and First
+Occurrence, said in the export report. An all-day event's End is the day after
+its last day, as in n8n. The trigger reports a new recurring series once (only
+Event Started and Event Ended read each occurrence), reads an all-day event in
+the calendar's own time zone, and starts a new baseline if Google no longer
+keeps changes as far back as its last check. Google Docs' Create answers `id`
+and `name` as n8n's does, and a simplified Update answers the first action's
+reply (such as `occurrencesChanged`). Docs' "delete a content range" action has
+no n8n equivalent and is named in the export report. The Docs credential asks
+only for `drive.file` access, so Create can put a document only in a folder
+this app made.
 
 **Gmail carries every resource of n8n's version 2 but Send and Wait.** Messages
 get, list, send, reply, add and remove labels, mark read or unread and delete;
@@ -453,6 +526,9 @@ default (`ai.memory_store: database`), so a conversation survives a restart and
 every worker process sees the same history. n8n's `contextWindowLength` counts
 interactions, a question and its answer, and imports as twice as many
 messages. The conversations themselves do not move: n8n's are in its process.
+n8n bounds its buffer by the process's memory; here each tenant keeps at most
+`ai.max_memory_messages_per_tenant` messages (100,000 by default), and past it
+the tenant's least recently written conversations are forgotten first.
 
 Postgres Chat Memory and Redis Chat Memory import with their parameters as
 they are, and the conversations do move, because both sides read and write the
@@ -461,7 +537,10 @@ the table n8n uses, `n8n_chat_histories` unless the node names another: `id`
 serial, `session_id` varchar(255), `message` jsonb, one row per message, created
 the first time the node is used if it does not exist. Redis Chat Memory uses the
 `redis` credential and keeps a list under the session id itself, newest message
-first, with `sessionTTL` refreshed on every write. "Connected Chat Trigger Node"
+first, with `sessionTTL` refreshed on every write. The key is the session key
+exactly, with no prefix, as in n8n: in a Redis that holds anything else, or that
+several tenants reach, give each tenant its own credential and database and
+write a prefix into a "Define below" Session Key (`acme:chat:{{ $json.sessionId }}`). "Connected Chat Trigger Node"
 keys the conversation by the chat's `sessionId` exactly, with no node-name
 suffix, so a workflow pointed at the store n8n used continues the conversations
 n8n started. Both reach the customer's server through the same outbound policy

@@ -40,6 +40,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.emailReadImap":          {"email", "mail", "imap", "inbox", "new email", "received"},
 	"kilasflow.googleDriveTrigger":     {"gdrive", "file", "folder", "upload", "new file"},
 	"kilasflow.googleSheetsTrigger":    {"spreadsheet", "sheet", "gsheets", "new row", "row added"},
+	"kilasflow.googleCalendarTrigger":  {"gcal", "calendar", "event", "meeting", "new event", "event started"},
 	"kilasflow.rssFeedReadTrigger":     {"rss", "atom", "feed", "news", "blog", "new post"},
 
 	// Core and flow
@@ -51,6 +52,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.limit":            {"top", "first", "last", "max", "take", "head"},
 	"kilasflow.noOp":             {"no operation, do nothing", "noop", "do nothing", "pass through", "placeholder"},
 	"kilasflow.wait":             {"delay", "sleep", "pause", "timeout", "later"},
+	"kilasflow.form":             {"n8n form", "next form page", "form ending", "multi-page form", "multi-step form", "survey"},
 	"kilasflow.loop":             {"loop over items (split in batches)", "split in batches", "loop", "batch", "iterate", "for each", "foreach", "repeat"},
 	"kilasflow.executeWorkflow":  {"execute workflow", "sub-workflow", "subworkflow", "call workflow", "child workflow", "reuse"},
 	"kilasflow.stopAndError":     {"throw", "fail", "abort", "raise", "exception"},
@@ -91,13 +93,15 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.whatsApp":  {"chat", "message", "messenger", "wa", "template", "meta", "send message"},
 
 	// Apps
-	"kilasflow.gmail":        {"email", "mail", "google mail", "send email", "inbox"},
-	"kilasflow.emailSend":    {"email", "mail", "smtp", "message", "notify"},
-	"kilasflow.googleDrive":  {"gdrive", "files", "folder", "upload", "download", "storage"},
-	"kilasflow.googleSheets": {"spreadsheet", "sheet", "gsheets", "excel", "rows", "table"},
-	"pack.telegram":          {"bot", "chat", "message", "messenger", "send message", "notify"},
-	"pack.waha":              {"whatsapp", "wa", "chat", "message", "messenger", "send message"},
-	"pack.wahaTrigger":       {"whatsapp", "wa", "chat", "message received", "messenger"},
+	"kilasflow.gmail":          {"email", "mail", "google mail", "send email", "inbox"},
+	"kilasflow.emailSend":      {"email", "mail", "smtp", "message", "notify"},
+	"kilasflow.googleDrive":    {"gdrive", "files", "folder", "upload", "download", "storage"},
+	"kilasflow.googleSheets":   {"spreadsheet", "sheet", "gsheets", "excel", "rows", "table"},
+	"kilasflow.googleCalendar": {"gcal", "calendar", "event", "meeting", "schedule meeting", "availability", "free busy"},
+	"kilasflow.googleDocs":     {"gdocs", "document", "doc", "word", "text", "write"},
+	"pack.telegram":            {"bot", "chat", "message", "messenger", "send message", "notify"},
+	"pack.waha":                {"whatsapp", "wa", "chat", "message", "messenger", "send message"},
+	"pack.wahaTrigger":         {"whatsapp", "wa", "chat", "message received", "messenger"},
 
 	// AI
 	"kilasflow.agent":                {"tools agent", "assistant", "llm", "chatbot", "gpt", "tools"},

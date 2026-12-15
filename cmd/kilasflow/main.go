@@ -1153,6 +1153,7 @@ func run(args []string) error {
 		AuthIssuer:          authIssuer,
 		ExecutionController: runtime,
 		ResumeService:       runtime,
+		FormWaits:           runtime,
 		NodeAvailability:    availability,
 		// Its own executor over the run's compiler and caches, so a dry run's
 		// build is the next run's cache hit.
@@ -1858,8 +1859,9 @@ func javaScriptAvailability(cfg config.Code) func() map[string]string {
 
 // defaultAgentMemorySessionsPerTenant bounds how many agent conversations one
 // tenant may retain in the in-process memory store (ai.memory_store: memory).
-// A workflow document cannot raise it. The database store has no such
-// ceiling: its rows are bounded by each node's own window and age, and swept.
+// A workflow document cannot raise it. The database store is bounded per
+// tenant by ai.max_memory_messages_per_tenant instead, besides each node's own
+// window and age and the sweep.
 const defaultAgentMemorySessionsPerTenant = 1000
 
 // chatMemorySweepInterval is how often expired agent-memory turns are deleted
@@ -1915,7 +1917,8 @@ func buildAgentMemory(ctx context.Context, cfg config.AI, role processRole, db *
 		}
 		return agentMemoryStores{store: process, process: process}, nil
 	}
-	store, err := repository.NewChatMemoryStore(db.DB, ai.Retention{}, nil)
+	store, err := repository.NewChatMemoryStore(db.DB, ai.Retention{}, nil,
+		repository.WithMessagesPerTenant(cfg.MaxMemoryMessagesPerTenant))
 	if err != nil {
 		return agentMemoryStores{}, fmt.Errorf("configure agent memory: %w", err)
 	}

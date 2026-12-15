@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { test, expect } from '../fixtures';
-import { exerciseErrorWorkflow, exerciseFormTrigger } from '../fixtures/error-form-nodes';
+import { exerciseErrorWorkflow, exerciseFormTrigger, exerciseMultiPageForm } from '../fixtures/error-form-nodes';
 import { readExecutionEvents, waitForExecution } from '../helpers/seed';
 
 // Node-type coverage: every entry the server advertises on GET
@@ -90,6 +90,8 @@ const RUN_COVERAGE = [
 	'kilasflow.errorTrigger@1',
 	'kilasflow.stopAndError@1',
 	'kilasflow.formTrigger@1',
+	// The pages after it, walked over HTTP by the same fixture.
+	'kilasflow.form@1',
 	'pack.telegram@1',
 	'pack.waha@202409',
 	'pack.waha@202502',
@@ -134,6 +136,9 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.gmailTrigger@1',
 	'kilasflow.googleSheets@1',
 	'kilasflow.googleSheetsTrigger@1',
+	'kilasflow.googleCalendar@1',
+	'kilasflow.googleCalendarTrigger@1',
+	'kilasflow.googleDocs@1',
 	'kilasflow.datastoreTool@1',
 	'kilasflow.gmailTool@1',
 	'kilasflow.postgresTool@2',
@@ -851,6 +856,7 @@ test('trigger nodes fire on a manual run', async ({ server, stub }) => {
 test('the error workflow pair and the hosted form run against the binary', async ({ server }) => {
 	await exerciseErrorWorkflow(server.baseURL, 'Coverage');
 	await exerciseFormTrigger(server.baseURL, 'Coverage');
+	await exerciseMultiPageForm(server.baseURL, 'Coverage');
 });
 
 test('rss read parses the stub feed and the feed trigger fires on a manual run', async ({ server, stub }) => {
@@ -1374,7 +1380,10 @@ test('extract from file, customer pgvector and google nodes fail closed without 
 		{ type: 'kilasflow.gmail', credential: 'gmailOAuth2' },
 		{ type: 'kilasflow.gmailTrigger', credential: 'gmailOAuth2' },
 		{ type: 'kilasflow.googleSheets', credential: 'googleSheetsOAuth2Api', parameters: { operation: 'read', ...sheetsLocators } },
-		{ type: 'kilasflow.googleSheetsTrigger', credential: 'googleSheetsTriggerOAuth2Api', parameters: sheetsLocators }
+		{ type: 'kilasflow.googleSheetsTrigger', credential: 'googleSheetsTriggerOAuth2Api', parameters: sheetsLocators },
+		{ type: 'kilasflow.googleCalendar', credential: 'googleCalendarOAuth2Api', parameters: { resource: 'event', operation: 'getAll' } },
+		{ type: 'kilasflow.googleCalendarTrigger', credential: 'googleCalendarOAuth2Api', parameters: { triggerOn: 'eventCreated' } },
+		{ type: 'kilasflow.googleDocs', credential: 'googleDocsOAuth2Api', parameters: { operation: 'get', documentURL: 'coverage-document' } }
 	];
 	for (const remote of remotes) {
 		const isTrigger = remote.type.endsWith('Trigger');
