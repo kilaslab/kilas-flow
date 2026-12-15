@@ -212,8 +212,6 @@ func TestSheetsImportBlocksWhatItDoesNotImplement(t *testing.T) {
 		want        string
 	}{
 		"the version 3 shape":      {3, `,"operation":"append","dataMode":"autoMapInputData"`, "", "version 3"},
-		"a service account":        {4.7, `,"authentication":"serviceAccount","operation":"read"`, "", "service account"},
-		"a googleApi credential":   {4.7, `,"operation":"read"`, `,"credentials":{"googleApi":{"id":"1","name":"Service account"}}`, "service account"},
 		"the spreadsheet resource": {4.7, `,"resource":"spreadsheet","operation":"create"`, "", "resource"},
 		"creating a sheet":         {4.7, `,"operation":"create"`, "", "create"},
 		"removing a sheet":         {4.7, `,"operation":"remove"`, "", "remove"},
@@ -237,6 +235,49 @@ func TestSheetsImportBlocksWhatItDoesNotImplement(t *testing.T) {
 				t.Errorf("imported as %q, want the native node kept so the author can fix it", sheets.Type)
 			}
 		})
+	}
+}
+
+// A node that signed in with a service account imports with that setting and
+// with nothing in its way but the unbound credential every imported node
+// reports: attach a local googleApi credential and it compiles. Across the
+// 4.x versions n8n saves, for the operations that read and write rows.
+func TestSheetsServiceAccountNodesImportWithOnlyTheirCredentialUnbound(t *testing.T) {
+	t.Parallel()
+
+	columns := `,"columns":{"mappingMode":"defineBelow","value":{"id":"={{ $json.id }}"},"matchingColumns":["id"],
+	  "schema":[{"id":"id","displayName":"id","type":"string","canBeUsedToMatch":true}]}`
+	credential := `,"credentials":{"googleApi":{"id":"3","name":"Robot"}}}`
+	for _, version := range []float64{4.2, 4.5, 4.7} {
+		for _, operation := range []struct{ name, parameters string }{
+			{"Read", `,"operation":"read"`},
+			{"Append", `,"operation":"append"` + columns},
+			{"Update", `,"operation":"update"` + columns},
+		} {
+			t.Run(fmt.Sprintf("%v %s", version, operation.name), func(t *testing.T) {
+				t.Parallel()
+				raw := strings.TrimSuffix(sheetsNodeJSON(operation.name, version, `,"authentication":"serviceAccount"`+operation.parameters), "}") + credential
+				result := importFixture(t, sheetsWorkflow(raw))
+				reasons := sheetsBlocking(result, operation.name)
+				if len(reasons) != 1 || !strings.HasPrefix(reasons[0], "credentials: ") || !strings.Contains(reasons[0], `googleApi "Robot"`) {
+					t.Fatalf("blocking issues = %v, want only the unbound googleApi credential", reasons)
+				}
+				document := result.Document
+				document.ID = "wf_sheets_sa"
+				for index := range document.Nodes {
+					if document.Nodes[index].Name == operation.name {
+						node := document.Nodes[index]
+						if node.Parameters["authentication"] != "serviceAccount" {
+							t.Fatalf("authentication = %#v, want serviceAccount", node.Parameters["authentication"])
+						}
+						document.Nodes[index].Credentials = map[string]string{"googleApi": "cred_robot"}
+					}
+				}
+				if _, err := workflow.Compile(document, registry(t)); err != nil {
+					t.Errorf("Compile() with a googleApi credential attached = %v, want accepted", err)
+				}
+			})
+		}
 	}
 }
 
@@ -307,10 +348,46 @@ func TestSheetsTriggerSaysWhatItDoesNotKeep(t *testing.T) {
 			t.Errorf("includeInOutput %q: no lossy issue in %#v", include, result.Unsupported)
 		}
 	}
-	result := importFixture(t, fmt.Sprintf(`{"name":"T","nodes":[%s],"connections":{}}`,
-		sheetsTriggerJSON(`,"authentication":"serviceAccount"`)))
-	if reasons := sheetsBlocking(result, "Sheet Trigger"); len(reasons) == 0 || !strings.Contains(reasons[0], "service account") {
-		t.Errorf("service account trigger: blocking issues = %v", reasons)
+}
+
+// A trigger that signed in with a service account keeps that setting, and is
+// held back only by its unbound credential.
+func TestSheetsServiceAccountTriggerImportsWithOnlyItsCredentialUnbound(t *testing.T) {
+	t.Parallel()
+	raw := strings.TrimSuffix(sheetsTriggerJSON(`,"authentication":"serviceAccount","event":"rowAdded"`), "}") +
+		`,"credentials":{"googleApi":{"id":"3","name":"Robot"}}}`
+	result := importFixture(t, fmt.Sprintf(`{"name":"T","nodes":[%s],"connections":{}}`, raw))
+	reasons := sheetsBlocking(result, "Sheet Trigger")
+	if len(reasons) != 1 || !strings.HasPrefix(reasons[0], "credentials: ") || !strings.Contains(reasons[0], "googleApi") {
+		t.Fatalf("blocking issues = %v, want only the unbound googleApi credential", reasons)
+	}
+	if got := nodeByName(result.Document, "Sheet Trigger").Parameters["authentication"]; got != "serviceAccount" {
+		t.Errorf("authentication = %#v, want serviceAccount", got)
+	}
+}
+
+// Exported again, a service-account node says so, so n8n opens it on the
+// service-account credential picker.
+func TestSheetsServiceAccountNodesGoBackToN8NAsServiceAccounts(t *testing.T) {
+	t.Parallel()
+	fixture := fmt.Sprintf(`{"name":"Round trip","nodes":[
+	  {"id":"m","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
+	  %s,
+	  %s],"connections":{}}`,
+		sheetsNodeJSON("Read", 4.5, `,"authentication":"serviceAccount","operation":"read"`),
+		sheetsTriggerJSON(`,"authentication":"serviceAccount","event":"anyUpdate"`))
+	imported := importFixture(t, fixture)
+	exported, err := n8n.Export(imported.Document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	for _, name := range []string{"Read", "Sheet Trigger"} {
+		if got := exportedNode(t, exported.Document, name).Parameters["authentication"]; got != "serviceAccount" {
+			t.Errorf("%s exported authentication %#v, want serviceAccount", name, got)
+		}
+	}
+	if read := exportedNode(t, exported.Document, "Read"); read.TypeVersion != 4.5 {
+		t.Errorf("Read exported at %v, want its own 4.5", read.TypeVersion)
 	}
 }
 

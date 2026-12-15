@@ -52,6 +52,24 @@ function namedCredentialType(definition: Definition | undefined, parameters: Rec
 }
 
 /**
+ * The credential an options or columns loader should read with: the one
+ * attached for a type the node's current settings use, so a node switched
+ * from OAuth2 to a service account does not keep reading with the credential
+ * it no longer runs with. Falls back to any attached credential, as before.
+ */
+export function loaderCredentialId(
+	definition: Definition | undefined,
+	parameters: Record<string, unknown>,
+	attached: Record<string, string> | undefined
+): string | undefined {
+	for (const typeID of credentialTypesFor(definition, parameters)) {
+		const id = attached?.[typeID];
+		if (id) return id;
+	}
+	return Object.values(attached ?? {})[0];
+}
+
+/**
  * Whether one credential requirement applies to the node's current
  * parameters. A requirement without a visibleWhen rule always applies; one
  * with entries follows the same OR-within-a-key, AND-across-keys rule as
