@@ -42,6 +42,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `allowUnauthorizedCerts` import as blocking, and Continue on fail as lossy,
   because the error fields sit under the error item's `error` object rather
   than at the top of the item.
+- **The node picker offers a vector store for the role it plays in a slot.**
+  The "+" under an AI Agent's Tools slot now lists Postgres PGVector Store
+  and Vector Store as "(as tool)", and the "+" under a Vector Store Tool's
+  Vector Store slot lists them as "(retrieve)". Choosing one adds the store
+  already in Retrieve as Tool or Retrieve mode, wired to the slot, with its
+  embedding input drawn. A store is never offered in a mode that does not
+  fit the slot, and the general picker still lists each store once.
 - **An API endpoint can stream its AI answer as it is generated.** The
   new response mode *Streaming AI output as it is generated* answers with a
   server-sent event stream: a `delta` event with each piece of text an AI

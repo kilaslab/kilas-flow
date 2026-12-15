@@ -1,4 +1,8 @@
-import type { Definition } from '#lib/api/generated/models/index.js';
+import type { Definition, Node } from '#lib/api/generated/models/index.js';
+import * as m from '#lib/paraglide/messages.js';
+
+import { createWorkflowNode } from './document';
+import { resolvedPorts } from './ports';
 
 /**
  * Node types the registry carries only so an import stays visible.
@@ -36,15 +40,56 @@ export type CatalogFilter = {
 };
 
 /**
+ * A node type offered in one of its modes: the role a type plays only when a
+ * parameter says so (a vector store is a tool in Retrieve as Tool mode, and the
+ * store a Vector Store Tool queries in Retrieve mode).
+ */
+export type CatalogVariant = {
+	/** The mode's value, which also keys the picker row. */
+	mode: string;
+	/** The parameter values that select the mode; the new node is created with them. */
+	parameters: Record<string, unknown>;
+	/** What the picker prints: the node's name and the role this mode plays. */
+	label: string;
+};
+
+/**
+ * One row of the picker. A plain entry is the definition itself; a mode
+ * variant is the same definition carrying the mode it is offered in. Its
+ * `displayName` stays the type's own, because that is what the new node is
+ * named after — only the row's label names the role.
+ */
+export type CatalogEntry = Definition & { variant?: CatalogVariant };
+
+/**
+ * The parameter whose value decides a node's ports, for the types whose ports
+ * depend on their configuration at all (ports.ts `resolvedPorts`).
+ */
+const MODE_PARAMETER = 'mode';
+
+/**
  * The picker's catalogue: what can be added to a canvas, once each.
  *
  * The registry is versioned — MySQL is registered at v1 and v2, and the import
  * placeholder at four arities — and a picker entry per version shows the same
  * node four times with no way to tell them apart. An existing node keeps its
  * older version; only what is *offered* is collapsed, which is what n8n does.
+ *
+ * For an attachment slot (`providesKind`) a type whose static ports do not
+ * provide the kind is still offered once for each of its modes whose resolved
+ * ports do (FEAT-q80xe3): a vector store declares main in and main out, but in
+ * Retrieve as Tool mode it is a tool and in Retrieve mode it is exactly what a
+ * Vector Store Tool's slot takes. The modes come from the definition's own
+ * `mode` options and the ports from `resolvedPorts`, the mirror of Go's
+ * `PortsFor` that ports.golden.test.ts holds to the server, so no table here
+ * names a type or a mode. Everywhere else — the general picker, the next step
+ * after a main output — a type is still listed once.
  */
-export function catalogEntries(definitions: Definition[], filter: CatalogFilter = {}): Definition[] {
+export function catalogEntries(definitions: Definition[], filter: CatalogFilter = {}): CatalogEntry[] {
 	const latest = new Map<string, Definition>();
+	// Types left out only because their static outputs lack the slot's kind:
+	// the ones that may still fit it in some mode.
+	const byMode = new Map<string, Definition>();
 	for (const definition of definitions) {
 		if (IMPORT_ONLY_TYPES[definition.type]) continue;
 		if (definition.unavailable) continue;
@@ -53,14 +98,99 @@ export function catalogEntries(definitions: Definition[], filter: CatalogFilter 
 		// category: a node filed somewhere unexpected is still a trigger if it
 		// starts workflows.
 		if (filter.acceptsMain && !filter.providesKind && !(definition.inputs ?? []).some((port) => port.kind === 'main')) continue;
-		if (filter.providesKind && !(definition.outputs ?? []).some((port) => port.kind === filter.providesKind)) continue;
 		if (filter.acceptsKind && !(definition.inputs ?? []).some((port) => port.kind === filter.acceptsKind)) continue;
-		const current = latest.get(definition.type);
-		if (!current || definition.version > current.version) latest.set(definition.type, definition);
+		const fits = !filter.providesKind || (definition.outputs ?? []).some((port) => port.kind === filter.providesKind);
+		keepLatest(fits ? latest : byMode, definition);
 	}
-	return [...latest.values()].sort(
-		(left, right) => left.category.localeCompare(right.category) || leads(right) - leads(left) || left.displayName.localeCompare(right.displayName)
+	const entries: CatalogEntry[] = [...latest.values()];
+	if (filter.providesKind) {
+		for (const definition of byMode.values()) {
+			// A version that fits as it is already offers the type, plainly.
+			if (latest.has(definition.type)) continue;
+			entries.push(...modeVariants(definition, filter.providesKind));
+		}
+	}
+	return entries.sort(
+		(left, right) =>
+			left.category.localeCompare(right.category) ||
+			leads(right) - leads(left) ||
+			entryLabel(left).localeCompare(entryLabel(right))
 	);
+}
+
+function keepLatest(into: Map<string, Definition>, definition: Definition) {
+	const current = into.get(definition.type);
+	if (!current || definition.version > current.version) into.set(definition.type, definition);
+}
+
+/**
+ * The entries a type is offered as for a slot of `kind`: one per option of its
+ * `mode` parameter whose resolved ports provide that kind, judged on exactly
+ * the node the picker would create. Two modes that resolve the same port shape
+ * are one role, so only the first is offered.
+ */
+export function modeVariants(definition: Definition, kind: string): CatalogEntry[] {
+	const property = (definition.parameters ?? []).find((entry) => entry.key === MODE_PARAMETER && entry.kind === 'options');
+	if (!property) return [];
+	const variants: CatalogEntry[] = [];
+	const shapes = new Set<string>();
+	for (const option of property.options ?? []) {
+		if (typeof option.value !== 'string' || option.value === '') continue;
+		const entry: CatalogEntry = {
+			...definition,
+			variant: {
+				mode: option.value,
+				parameters: { [MODE_PARAMETER]: option.value },
+				label: roleLabel(definition.displayName, kind, option.label || option.value)
+			}
+		};
+		// Judged on exactly the node choosing the entry creates: defaults and all.
+		const probe = withVariant(createWorkflowNode(entry, { x: 0, y: 0 }, () => 'probe'), entry);
+		const ports = resolvedPorts(probe, definition);
+		if (!ports.outputs.some((port) => port.kind === kind)) continue;
+		const shape = JSON.stringify(ports);
+		if (shapes.has(shape)) continue;
+		shapes.add(shape);
+		variants.push(entry);
+	}
+	return variants;
+}
+
+/**
+ * A variant's label: the type's name and the role it plays in the slot.
+ *
+ * Named by the slot's kind rather than by the mode's spelling, because the kind
+ * is what the variant was offered for and Go reads several spellings of one
+ * mode (`retrieve-as-tool`, `retrieveAsTool`, padded or capitalised). A slot
+ * kind with no role message of its own is named by the mode option's label.
+ * One type is offered at most once per port shape for a slot, and today every
+ * mode that provides a kind resolves one shape, so the label stays unique.
+ */
+export function roleLabel(name: string, kind: string, optionLabel: string): string {
+	switch (kind) {
+		case 'ai_vectorStore':
+			return m.canvas_picker_role_retrieve({ name });
+		case 'ai_tool':
+			return m.canvas_picker_role_tool({ name });
+		default:
+			return m.canvas_picker_role_mode({ name, mode: optionLabel });
+	}
+}
+
+/** What the picker prints for an entry: the role a variant plays, or the type's own name. */
+export function entryLabel(entry: CatalogEntry): string {
+	return entry.variant?.label ?? entry.displayName;
+}
+
+/**
+ * The node an entry creates: a mode variant's parameters laid over the
+ * definition's defaults, so the node arrives in the mode it was chosen for and
+ * its ports (the tool output a slot is wired to, the embedding input) resolve
+ * from the first draw. A plain entry's node is returned as it is.
+ */
+export function withVariant(node: Node, entry: CatalogEntry): Node {
+	if (!entry.variant) return node;
+	return { ...node, parameters: { ...(node.parameters ?? {}), ...structuredClone(entry.variant.parameters) } };
 }
 
 /**
@@ -81,8 +211,8 @@ export const HTTP_REQUEST_TYPE = 'kilasflow.httpRequest';
  * The entry a search with no result falls back to, or null when the list the
  * picker is showing cannot hold it (triggers only, or an attachment slot).
  */
-export function fallbackEntry(entries: Definition[]): Definition | null {
-	return entries.find((definition) => definition.type === HTTP_REQUEST_TYPE) ?? null;
+export function fallbackEntry(entries: CatalogEntry[]): CatalogEntry | null {
+	return entries.find((definition) => definition.type === HTTP_REQUEST_TYPE && !definition.variant) ?? null;
 }
 
 /**
@@ -98,10 +228,10 @@ export function fallbackEntry(entries: Definition[]): Definition | null {
  * which buried the node that was asked for under nodes that only happen to
  * contain the letters.
  */
-export function searchCatalog(entries: Definition[], query: string): Definition[] {
+export function searchCatalog<Entry extends CatalogEntry>(entries: Entry[], query: string): Entry[] {
 	const needle = normalise(query);
 	if (needle === '') return entries;
-	const scored: { definition: Definition; score: number }[] = [];
+	const scored: { definition: Entry; score: number }[] = [];
 	for (const definition of entries) {
 		const score = matchRank(definition, needle);
 		if (score === null) continue;
@@ -112,9 +242,11 @@ export function searchCatalog(entries: Definition[], query: string): Definition[
 }
 
 /** Lower is a better match; null means the node is not in the result at all. */
-function matchRank(definition: Definition, needle: string): number | null {
-	if (normalise(definition.displayName).startsWith(needle)) return 0;
-	if (startsWord(definition.displayName, needle)) return 1;
+function matchRank(definition: CatalogEntry, needle: string): number | null {
+	// A variant's label is its name and its role, so "tool" finds the store
+	// offered as one.
+	if (normalise(entryLabel(definition)).startsWith(needle)) return 0;
+	if (startsWord(entryLabel(definition), needle)) return 1;
 	if (startsWord(definition.type, needle)) return 2;
 	if ((definition.codex?.aliases ?? []).some((alias) => startsWord(alias, needle))) return 2;
 	if (startsWord(definition.description ?? '', needle)) return 3;
@@ -131,9 +263,9 @@ function matchRank(definition: Definition, needle: string): number | null {
  * typed "edit fields" and was shown "Set" should be told they are the same
  * node.
  */
-export function matchedAlias(definition: Definition, query: string): string | null {
+export function matchedAlias(definition: CatalogEntry, query: string): string | null {
 	const needle = normalise(query);
-	if (needle === '' || startsWord(definition.displayName, needle)) return null;
+	if (needle === '' || startsWord(entryLabel(definition), needle)) return null;
 	return (definition.codex?.aliases ?? []).find((alias) => startsWord(alias, needle)) ?? null;
 }
 
