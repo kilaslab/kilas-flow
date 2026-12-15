@@ -1,6 +1,9 @@
-# Releasing `@kilaslab/flow-sdk`
+# Releasing `@kilaslab/flow-sdk`, `@kilaslab/flow-react` and `@kilaslab/flow-vue`
 
-This file is for whoever cuts the release. It is **not** shipped in the package —
+This file is for whoever cuts the release. It covers the host SDK and the two
+component wrappers (`sdk-react/`, `sdk-vue/`), which publish the same way from
+their own tags; section 7 is what differs for the wrappers. It is **not**
+shipped in the package —
 `sdk/package.json`'s `files` is an allowlist (`dist`, `README.md`,
 `CHANGELOG.md`, `LICENSE`), so the tarball carries none of it.
 
@@ -11,6 +14,8 @@ Pushing a tag is the only way anything is published.
 | Tag | What it publishes |
 | --- | --- |
 | `sdk-vX.Y.Z` | this package, from the `sdk` job of `.github/workflows/release.yml` |
+| `flow-react-vX.Y.Z` | `@kilaslab/flow-react` (`sdk-react/`), from the `flow-react` job |
+| `flow-vue-vX.Y.Z` | `@kilaslab/flow-vue` (`sdk-vue/`), from the `flow-vue` job |
 | `vX.Y.Z` | the container image, from the `image` job of the same workflow |
 
 Nothing else runs a publish: no branch push, no `workflow_dispatch`, no laptop.
@@ -18,8 +23,9 @@ A prerelease tag such as `sdk-v0.2.0-rc.1` publishes under the `next` dist-tag
 instead of `latest`; the workflow derives that from the version, not from a
 hand-written flag.
 
-The `prepublishOnly` hook (`node scripts/release.mjs guard`) refuses a publish
-whose context is not a push of the matching `sdk-v` tag. **It is a foot-gun
+The `prepublishOnly` hook (`node scripts/release.mjs guard`, and
+`node ../sdk/scripts/release.mjs guard flow-react|flow-vue` in the wrappers)
+refuses a publish whose context is not a push of the package's own tag. **It is a foot-gun
 guard, not a wall.** `npm publish <tarball>` runs no lifecycle scripts at all, so
 nothing stops a determined laptop publish but the registry settings in section 2.
 The real controls are the trusted publisher plus "disallow tokens", and a tag
@@ -87,8 +93,8 @@ authentication and disallow tokens", delete the `NPM_TOKEN` repository secret,
 and delete the `BOOTSTRAP ONLY` env and `if` block in the workflow's publish step.
 From then on the OIDC token is the only credential the release has.
 
-**(f) Protect the tags.** Add a GitHub tag ruleset limiting creation of `sdk-v*`
-and `v*` to maintainers. Anyone who can push a matching tag can start a publish,
+**(f) Protect the tags.** Add a GitHub tag ruleset limiting creation of `sdk-v*`,
+`flow-react-v*`, `flow-vue-v*` and `v*` to maintainers. Anyone who can push a matching tag can start a publish,
 and the workflow's only other guard is that the tag, the manifest, `SDK_VERSION`
 and the changelog agree — which is a consistency check, not an authorization.
 
@@ -189,7 +195,95 @@ numbers as of the first release):
 
 Not enabled by default:
 
-- A protected GitHub environment with a required reviewer on the publish job.
+- A protected GitHub environment with a required reviewer on the publish jobs.
+  Set the same `environment:` on `sdk`, `flow-react` and `flow-vue`:
+  `release-workflow.test.mjs` fails if the wrapper jobs' environment differs
+  from the SDK job's.
 - Splitting verify and publish into two jobs.
 - A check that the tagged commit is an ancestor of `main` (needs
   `fetch-depth: 0`), so a tag cannot be cut from an unreviewed branch.
+
+## 7. The React and Vue wrappers
+
+`@kilaslab/flow-react` and `@kilaslab/flow-vue` are published by the
+`flow-react` and `flow-vue` jobs, which mirror the `sdk` job: the same
+permissions (`contents: read`, `id-token: write`), the same environment (none),
+the same release CLI, the same dist-tag rule (`latest`, or `next` for a
+prerelease) and the same bootstrap credential.
+`sdk/test/release-workflow.test.mjs` compares them with the `sdk` job, so a
+change to one publish job that is not made to the others fails a test.
+
+**Why their own tags, not `sdk-v*`.** One tag that published three packages
+could leave the registry half released (the SDK out, then a wrapper's gate
+failing after it), and a wrapper-only fix would need an SDK release. Each tag
+publishing exactly one package keeps every gate before its own publish. What
+ties a wrapper to the SDK is checked in the wrapper's job instead, before it
+publishes:
+
+- `release.mjs facts <tag> <package>`: the tag, `version`, `CHANGELOG.md`
+  (a `## X.Y.Z` entry with labelled bullets, as for the SDK), `LICENSE` and the
+  coordinates, plus the peer rules: the SDK and the framework are
+  `peerDependencies`, the SDK range is one caret range that admits
+  `sdk/package.json`'s version (the SDK the wrapper is built and tested
+  against), nothing a consumer installs uses `link:`/`file:`/`workspace:`, and
+  `sdk/CHANGELOG.md` has **no bullets under `## Unreleased`** — otherwise the
+  wrapper may call SDK surface no release carries.
+- `release.mjs sdk-published`: `npm view @kilaslab/flow-sdk@<sdk/package.json
+  version>` finds it. A wrapper tag pushed before the SDK job has finished fails
+  here without publishing; re-run that job once the SDK is out.
+- `make flow-react-release-check` / `make flow-vue-release-check`, one workflow
+  step per target: `sdk-build`, `wrappers-core-check`, the wrapper's
+  check/test/build, and `flow-*-package-check` (pack the wrapper and the SDK,
+  unpack both into a scratch project outside the repository, typecheck an
+  import under `bundler`, `node16` and `nodenext`, import it at runtime). CI's
+  wrappers job runs the same targets on every change.
+
+**Why not `private: true`.** The wrappers are publishable manifests (no
+`private`, `publishConfig.access: public`), guarded exactly like the SDK: the
+`prepublishOnly` guard refuses anything but the tag push, and the registry-side
+controls below are the real wall. A `private` flag flipped by the workflow
+would mean the published manifest differs from the reviewed one.
+
+**One-time owner setup for the wrappers.** Section 2 applies to each package
+separately, because a trusted publisher can only be configured for a package
+that exists:
+
+1. The first `flow-react-v*` and `flow-vue-v*` publishes need the `NPM_TOKEN`
+   secret (a granular token with read-write on the `@kilaslab` scope, as in
+   2(c)). If it was deleted after the SDK's lockdown, create a new short-lived
+   one for these two first publishes.
+2. After each first publish, configure its trusted publisher as an interactive
+   owner:
+
+   ```sh
+   npm trust github @kilaslab/flow-react --file release.yml --repo kilaslab/kilas-flow
+   npm trust github @kilaslab/flow-vue --file release.yml --repo kilaslab/kilas-flow
+   ```
+
+3. Lock both down as in 2(e), delete the secret, and delete the `BOOTSTRAP
+   ONLY` `env`/`if` in **all three** publish steps once every package has a
+   trusted publisher.
+4. Add `flow-react-v*` and `flow-vue-v*` to the tag ruleset (2(f)).
+
+**Every wrapper release.**
+
+1. Release the SDK first, or in the same commit: the commit the wrapper tag
+   names must have nothing under `## Unreleased` in `sdk/CHANGELOG.md`.
+2. Bump the wrapper's `package.json` `version`, set its
+   `peerDependencies["@kilaslab/flow-sdk"]` to a caret range that admits
+   `sdk/package.json`'s version (for SDK `0.2.0`: `^0.2.0`; `^0.1.0` does not
+   admit `0.2.0`), and move its `CHANGELOG.md` `## Unreleased` entries under
+   `## X.Y.Z`.
+3. Run `make flow-react-release-check` (or `flow-vue-…`) and read the tarball
+   list it prints.
+4. After the SDK job is green, push the wrapper tag by name:
+   `git push origin flow-react-vX.Y.Z`.
+5. Verify: `npm view @kilaslab/flow-react@X.Y.Z version dist-tags` and
+   `npm view @kilaslab/flow-react@X.Y.Z dist.attestations`.
+
+**After the wrappers' first publish only.** These say the wrappers are not on
+npm and become false then: `docs/src/content/docs/guides/embedding.md` (the
+"React and Vue" section) and the `CHANGELOG.md` (root) entry that introduced
+the wrappers. The wrappers' own `README.md` already gives the npm install line,
+because it ships in the immutable tarball (`release.test.mjs` refuses a
+publication claim there).
