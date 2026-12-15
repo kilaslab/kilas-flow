@@ -77,9 +77,11 @@ func TestAPlaceholderKeepsItsReasonAndReplacement(t *testing.T) {
 		},
 		{
 			// A mapped node refused for one setting keeps the refusal as its
-			// reason, and suggests nothing: its own node refuses the same.
+			// reason, with no sentence of advice: the refusal is the advice.
+			// It suggests its own native node, set up again.
 			name: "a mapped node refused for a setting", nodeType: "n8n-nodes-base.slack", typeVersion: 1, parameters: `{}`,
 			wantCause: "this Slack node is version 1",
+			wantType:  "kilasflow.slack",
 		},
 	}
 	for _, test := range tests {
@@ -111,13 +113,17 @@ func TestAPlaceholderKeepsItsReasonAndReplacement(t *testing.T) {
 			if len(blocking) != 1 {
 				t.Fatalf("blocking issues = %#v, want exactly one", blocking)
 			}
-			reason := blocking[0].Reason
-			// The report says it all: the cause, then the suggestion last.
-			if !strings.HasPrefix(reason, cause) {
-				t.Errorf("report reason = %q, want it to start with the stored cause %q", reason, cause)
+			issue := blocking[0]
+			// The report says the same: the cause as its reason, and the
+			// suggestion beside it rather than inside it.
+			if !strings.HasPrefix(issue.Reason, cause) {
+				t.Errorf("report reason = %q, want it to start with the stored cause %q", issue.Reason, cause)
 			}
-			if hint != "" && !strings.HasSuffix(reason, " "+hint) {
-				t.Errorf("report reason = %q, want it to end with the suggestion %q", reason, hint)
+			if issue.Replacement != hint || issue.ReplacementType != test.wantType {
+				t.Errorf("report replacement = %q (%q), want the stored %q (%q)", issue.Replacement, issue.ReplacementType, hint, test.wantType)
+			}
+			if hint != "" && strings.Contains(issue.Reason, hint) {
+				t.Errorf("report reason = %q repeats the suggestion, which has a field of its own", issue.Reason)
 			}
 			// The panel says the consequence itself, and shows the suggestion
 			// on its own, so neither is repeated in the stored cause.
@@ -222,5 +228,70 @@ func TestAPastedPlaceholderKeepsItsReplacement(t *testing.T) {
 	}
 	if !strings.Contains(placeholderText(t, node, "reason"), "n8n-nodes-base.twitter") {
 		t.Fatalf("pasted reason = %q, want it to name the source type", placeholderText(t, node, "reason"))
+	}
+}
+
+// A vector store's placeholder keeps the store's mode for its suggestion, so
+// Replace builds the native store in the role the n8n store played (an agent's
+// tool here) and its wires have ports to land on. Export still gives n8n back
+// its own node, without the key.
+func TestAVectorStorePlaceholderKeepsTheModeForItsSuggestion(t *testing.T) {
+	t.Parallel()
+
+	const source = `{
+	  "name": "RAG",
+	  "nodes": [
+	    {"id":"a","name":"Agent","type":"@n8n/n8n-nodes-langchain.agent","typeVersion":1.7,"position":[0,0],"parameters":{}},
+	    {"id":"b","name":"Weaviate","type":"@n8n/n8n-nodes-langchain.vectorStoreWeaviate","typeVersion":1.1,"position":[0,200],
+	     "parameters":{"mode":"retrieve-as-tool","toolName":"kb","weaviateCollection":{"__rl":true,"value":"Docs","mode":"list"}}},
+	    {"id":"c","name":"Embeddings","type":"@n8n/n8n-nodes-langchain.embeddingsOpenAi","typeVersion":1.2,"position":[0,400],"parameters":{}}
+	  ],
+	  "connections": {
+	    "Weaviate": {"ai_tool": [[{"node":"Agent","type":"ai_tool","index":0}]]},
+	    "Embeddings": {"ai_embedding": [[{"node":"Weaviate","type":"ai_embedding","index":0}]]}
+	  }
+	}`
+	result := importFixture(t, source)
+	store := nodeByName(result.Document, "Weaviate")
+	if store.Type != n8n.UnsupportedNodeType {
+		t.Fatalf("imported as %q, want the placeholder", store.Type)
+	}
+	if got := placeholderText(t, store, "replacementType"); got != "kilasflow.vectorStoreQdrant" {
+		t.Fatalf("replacementType = %q, want the Qdrant store", got)
+	}
+	if got, want := store.Parameters["replacementParameters"], map[string]any{"mode": "retrieve-as-tool"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("replacementParameters = %#v, want %#v", got, want)
+	}
+	// Both wires reached the placeholder, for Replace to move.
+	wired := 0
+	for _, connection := range result.Document.Connections {
+		if connection.Source.NodeID == store.ID || connection.Target.NodeID == store.ID {
+			wired++
+		}
+	}
+	if wired != 2 {
+		t.Fatalf("wires at the placeholder = %d, want the tool and the embeddings wire", wired)
+	}
+
+	exported, err := n8n.Export(result.Document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	for _, candidate := range exported.Document.Nodes {
+		if candidate.Name != "Weaviate" {
+			continue
+		}
+		if _, leaked := candidate.Parameters["replacementParameters"]; leaked {
+			t.Fatalf("exported parameters = %#v, want n8n's own", candidate.Parameters)
+		}
+		if candidate.Parameters["mode"] != "retrieve-as-tool" {
+			t.Fatalf("exported mode = %#v, want the source's", candidate.Parameters["mode"])
+		}
+	}
+
+	// A store whose suggestion carries nothing stores nothing.
+	plain := nodeByName(importFixture(t, legacyNodeFixture("n8n-nodes-base.notion", 2.2, `{}`)).Document, "Legacy")
+	if _, present := plain.Parameters["replacementParameters"]; present {
+		t.Fatalf("notion placeholder stores replacementParameters %#v, want none", plain.Parameters["replacementParameters"])
 	}
 }

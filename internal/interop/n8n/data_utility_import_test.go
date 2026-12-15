@@ -415,10 +415,16 @@ func TestServerLocalNodesSayTheyAreIntentionallyUnavailableAndPointElsewhere(t *
 			if len(blocking) != 1 {
 				t.Fatalf("blocking issues = %#v, want exactly one", blocking)
 			}
-			reason := blocking[0].Reason
+			reason, replacement := blocking[0].Reason, blocking[0].Replacement
 			for _, needle := range append([]string{"deliberately", "multi-tenant", test.nodeType}, test.wantNeedles...) {
-				if !strings.Contains(reason, needle) {
-					t.Errorf("reason = %q, want it to contain %q", reason, needle)
+				// Where the work goes instead is the issue's replacement, beside
+				// the reason; the refusal itself is the reason.
+				got, field := reason, "reason"
+				if strings.Contains(needle, "(kilasflow.") {
+					got, field = replacement, "replacement"
+				}
+				if !strings.Contains(got, needle) {
+					t.Errorf("%s = %q, want it to contain %q", field, got, needle)
 				}
 			}
 			// A decision, not a gap: the "no equivalent" sentence is for gaps.

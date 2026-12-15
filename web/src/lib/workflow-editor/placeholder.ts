@@ -12,6 +12,14 @@ import { catalogEntries, UNSUPPORTED_TYPE, type CatalogEntry } from './catalog';
  * A placeholder imported before the importer stored these has none of them,
  * and every field here is then null: the panel falls back to what the capsule
  * alone can say.
+ *
+ * The reason and the hint are a snapshot: the importer's English words on the
+ * day the workflow was imported. A later release may say it differently,
+ * suggest another node or import the node outright, and the placeholder keeps
+ * what it was told until the workflow is imported again. The suggested type is
+ * the stable part, and is always resolved against the catalogue the editor
+ * has now (`suggestedReplacement`), so a type that has since gone is simply
+ * not offered. Translating the importer's prose is out of scope.
  */
 export type PlaceholderNotes = {
 	/** Why the node cannot run, as a sentence. */
@@ -20,17 +28,50 @@ export type PlaceholderNotes = {
 	hint: string | null;
 	/** The KilasFlow node type the importer suggests. */
 	suggestedType: string | null;
+	/**
+	 * The parameters the importer says a replacement should start with so it
+	 * plays the role the n8n node played: a vector store's mode, which decides
+	 * whether it is a step, an agent's tool or the store a Vector Store Tool
+	 * queries. Null when it gave none.
+	 */
+	parameters: Record<string, unknown> | null;
 };
 
+const NO_NOTES: PlaceholderNotes = { reason: null, hint: null, suggestedType: null, parameters: null };
+
 export function placeholderNotes(node: Node): PlaceholderNotes {
-	if (node.type !== UNSUPPORTED_TYPE) return { reason: null, hint: null, suggestedType: null };
+	if (node.type !== UNSUPPORTED_TYPE) return NO_NOTES;
 	const parameters = (node.parameters ?? {}) as Record<string, unknown>;
 	const reason = text(parameters.reason);
+	const stored = parameters.replacementParameters;
 	return {
 		reason: reason === null ? null : asSentence(reason),
 		hint: text(parameters.replacement),
-		suggestedType: text(parameters.replacementType)
+		suggestedType: text(parameters.replacementType),
+		parameters: stored && typeof stored === 'object' && !Array.isArray(stored) && Object.keys(stored).length > 0 ? (stored as Record<string, unknown>) : null
 	};
+}
+
+/**
+ * The stored replacement parameters a node of `definition` can take: each one
+ * the definition declares, and for a choice only a value among its options.
+ * They apply to whichever node replaces the placeholder, not only the
+ * suggested one: every vector store spells its modes the same way, so picking
+ * Pinecone instead of the suggested Qdrant keeps the role too. A key or value
+ * the picked node does not know is left out rather than written as a setting
+ * it would refuse.
+ */
+export function replacementParametersFor(node: Node, definition: Definition): Record<string, unknown> {
+	const { parameters } = placeholderNotes(node);
+	if (!parameters) return {};
+	const accepted: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(parameters)) {
+		const property = (definition.parameters ?? []).find((candidate) => candidate.key === key);
+		if (!property) continue;
+		if ((property.kind === 'options' || property.kind === 'multiOptions') && !(property.options ?? []).some((option) => option.value === value)) continue;
+		accepted[key] = structuredClone(value);
+	}
+	return accepted;
 }
 
 /**
@@ -61,5 +102,13 @@ function text(value: unknown): string | null {
 export function asSentence(reason: string): string {
 	const first = reason.charAt(0);
 	const capitalised = first.toLocaleUpperCase() + reason.slice(1);
-	return /[.!?…]$/u.test(capitalised) ? capitalised : `${capitalised}.`;
+	return ENDS_A_SENTENCE.test(capitalised) ? capitalised : `${capitalised}.`;
 }
+
+/**
+ * A full stop, question mark or ellipsis, then any closing quotes and
+ * brackets: `said "stop."` and `(see the guide.)` are finished, while a reason
+ * that ends on a quoted name (`operation "upsert"`) or a node type in brackets
+ * (`(kilasflow.set)`) still needs its full stop after them.
+ */
+const ENDS_A_SENTENCE = /[.!?…]["'”’»)\]]*$/u;

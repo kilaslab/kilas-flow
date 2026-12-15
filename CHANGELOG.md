@@ -375,6 +375,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   reaches every node. Export to n8n is unchanged: it gives back the original
   node. Placeholders imported before this change show their capsule as
   before and get the suggestion when the workflow is imported again.
+  In the import report the suggestion is its own pair of fields on the
+  issue, `replacement` and `replacementType`, beside the `reason` rather than
+  appended to it, including for the nodes whose reason used to end with one
+  (Read Binary File, Start, and the nodes absent on purpose); the CLI prints
+  it under the issue and the editor's report under the reason. A vector store
+  placeholder keeps the store's mode, so replacing a Weaviate store that was
+  an agent's tool with Qdrant keeps its agent and embeddings wires, and a
+  mapped node refused for one setting suggests its own node.
 - **OpenWeatherMap node.** `kilasflow.openWeatherMap` reads the current
   weather or the five-day forecast for a place named by city name, city ID,
   coordinates or zip code, in metric, imperial or standard units and an

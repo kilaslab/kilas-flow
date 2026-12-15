@@ -464,7 +464,7 @@ func TestAnUnmappedItemListsOperationNamesTheClosestNativeNode(t *testing.T) {
 // --- The placeholder's replacement hint ---------------------------------------
 
 // A legacy node with no mapping of its own keeps the honest placeholder, and
-// the reason now names the closest native node where one exists.
+// the issue's replacement names the closest native node where one exists.
 func TestALegacyPlaceholderNamesTheClosestNativeNode(t *testing.T) {
 	t.Parallel()
 
@@ -485,8 +485,8 @@ func TestALegacyPlaceholderNamesTheClosestNativeNode(t *testing.T) {
 				t.Fatalf("imported as %q, want the unsupported placeholder", node.Type)
 			}
 			blocking := blockingFor(result, "Legacy")
-			if len(blocking) != 1 || !strings.Contains(blocking[0].Reason, test.wantNeedle) {
-				t.Fatalf("blocking issues = %#v, want the reason naming the closest node", blocking)
+			if len(blocking) != 1 || !strings.Contains(blocking[0].Replacement, test.wantNeedle) {
+				t.Fatalf("blocking issues = %#v, want the replacement naming the closest node", blocking)
 			}
 		})
 	}

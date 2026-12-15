@@ -156,17 +156,29 @@ func unsupportedNode(arity int) node.Definition {
 			// panel. Written on import and never read back by export, which
 			// restores the node from the capsule alone. A placeholder imported
 			// before these existed has none of them, and the panel says less.
+			//
+			// All three are notices, the read-only kind: they are the
+			// importer's record, not settings, so a generic panel, the MCP
+			// describe and the AI builder show them and never offer to fill
+			// them in. The text is a snapshot of what the importer said, in
+			// English, on the day of the import; replacementType is the stable
+			// part, a node type resolved against the catalogue of the day.
+			//
+			// replacementParameters (the parameters the suggestion is created
+			// with, today a vector store's mode) is stored too but not declared:
+			// it is an object only the Replace action reads, and an undeclared
+			// key is how a property with no control stays out of every panel.
 			{
 				Key: "reason", Label: "Why it cannot run", Kind: node.PropertyNotice,
-				Description: "Why the import kept this node as a placeholder, as the import report said it.",
+				Description: "Why the import kept this node as a placeholder, as the import report said it when the workflow was imported.",
 			},
 			{
 				Key: "replacement", Label: "Suggested replacement", Kind: node.PropertyNotice,
-				Description: "What to use instead, when a KilasFlow node does this node's work.",
+				Description: "What to use instead, when a KilasFlow node does this node's work, as the importer suggested it when the workflow was imported.",
 			},
 			{
-				Key: "replacementType", Label: "Suggested node type", Kind: node.PropertyString,
-				Description: "The KilasFlow node type the Replace action offers first.",
+				Key: "replacementType", Label: "Suggested node type", Kind: node.PropertyNotice,
+				Description: "The KilasFlow node type the Replace action offers first. Written by the importer; not a setting.",
 			},
 		},
 		SharedSettings: sharedSettings(),

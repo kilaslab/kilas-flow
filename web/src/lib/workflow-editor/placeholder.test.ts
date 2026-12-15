@@ -39,8 +39,16 @@ describe('placeholderNotes', () => {
 		expect(notes).toEqual({
 			reason: 'KilasFlow has no equivalent of the n8n node "n8n-nodes-base.notion".',
 			hint: "Call Notion's API with the HTTP Request node (kilasflow.httpRequest).",
-			suggestedType: 'kilasflow.httpRequest'
+			suggestedType: 'kilasflow.httpRequest',
+			parameters: null
 		});
+	});
+
+	it('reads the parameters the importer stored for the replacement, and only an object of them', () => {
+		expect(placeholderNotes(placeholder({ replacementParameters: { mode: 'retrieve-as-tool' } })).parameters).toEqual({ mode: 'retrieve-as-tool' });
+		for (const stored of [{}, [], 'retrieve', null]) {
+			expect(placeholderNotes(placeholder({ replacementParameters: stored })).parameters).toBeNull();
+		}
 	});
 
 	it('makes a refusal clause a sentence, and changes nothing else', () => {
@@ -52,17 +60,31 @@ describe('placeholderNotes', () => {
 		expect(asSentence('"quoted" first')).toBe('"quoted" first.');
 	});
 
+	it('ends a reason that ends on a quote or a bracket with one full stop', () => {
+		// A quoted name or a bracketed type closes the text but not the sentence.
+		expect(asSentence('this node uses the operation "upsert"')).toBe('This node uses the operation "upsert".');
+		expect(asSentence('use the Set node (kilasflow.set)')).toBe('Use the Set node (kilasflow.set).');
+		expect(asSentence("it is named 'x'")).toBe("It is named 'x'.");
+		// A stop inside the closers already ends it: no second one.
+		expect(asSentence('n8n says "this cannot run."')).toBe('N8n says "this cannot run."');
+		expect(asSentence('the setting is gone (see the guide.)')).toBe('The setting is gone (see the guide.)');
+		expect(asSentence('is it "done?"')).toBe('Is it "done?"');
+		expect(asSentence('as written [sic.]')).toBe('As written [sic.]');
+		// A stop before a closer that is not at the end does not count.
+		expect(asSentence('"a." then more')).toBe('"a." then more.');
+	});
+
 	it('has nothing for a placeholder imported before the importer stored it', () => {
-		expect(placeholderNotes(placeholder({}))).toEqual({ reason: null, hint: null, suggestedType: null });
+		expect(placeholderNotes(placeholder({}))).toEqual({ reason: null, hint: null, suggestedType: null, parameters: null });
 	});
 
 	it('treats a blank or non-text value as absent', () => {
-		expect(placeholderNotes(placeholder({ reason: '   ', replacement: 42, replacementType: { type: 'kilasflow.httpRequest' } }))).toEqual({ reason: null, hint: null, suggestedType: null });
+		expect(placeholderNotes(placeholder({ reason: '   ', replacement: 42, replacementType: { type: 'kilasflow.httpRequest' } }))).toEqual({ reason: null, hint: null, suggestedType: null, parameters: null });
 		expect(placeholderNotes(placeholder({ replacementType: '  kilasflow.httpRequest ' })).suggestedType).toBe('kilasflow.httpRequest');
 	});
 
 	it('reads nothing from a node that is not the placeholder, whatever its parameters say', () => {
-		expect(placeholderNotes(placeholder({ reason: 'x', replacement: 'y', replacementType: 'kilasflow.httpRequest' }, 'kilasflow.set'))).toEqual({ reason: null, hint: null, suggestedType: null });
+		expect(placeholderNotes(placeholder({ reason: 'x', replacement: 'y', replacementType: 'kilasflow.httpRequest' }, 'kilasflow.set'))).toEqual({ reason: null, hint: null, suggestedType: null, parameters: null });
 	});
 });
 

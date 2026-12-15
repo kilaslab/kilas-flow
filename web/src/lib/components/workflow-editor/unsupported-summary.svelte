@@ -38,6 +38,15 @@
 
 	const notes = $derived(placeholderNotes(node));
 
+	// The ids aria-labelledby and aria-describedby name. Not built from the
+	// node's id: an imported node keeps n8n's id, which may hold a space, and
+	// an id reference is a space-separated list, so it would name two ids that
+	// do not exist.
+	const uid = $props.id();
+	const headingID = `${uid}-heading`;
+	const replacementID = `${uid}-replacement`;
+	const replaceHintID = `${uid}-replace-hint`;
+
 	const originalType = $derived(typeof node.parameters?.originalType === 'string' && node.parameters.originalType !== '' ? node.parameters.originalType : null);
 	const originalVersion = $derived(
 		typeof node.parameters?.originalTypeVersion === 'number' || typeof node.parameters?.originalTypeVersion === 'string' ? String(node.parameters.originalTypeVersion) : null
@@ -64,8 +73,8 @@
 </script>
 
 <div class="grid min-w-0 gap-3" data-unsupported-summary>
-	<section class="grid gap-2 rounded-lg border border-destructive/25 bg-destructive/5 p-2" aria-labelledby={`unsupported-heading-${node.id}`}>
-		<h3 id={`unsupported-heading-${node.id}`} class="flex items-center gap-2 text-xs font-semibold text-destructive">
+	<section class="grid gap-2 rounded-lg border border-destructive/25 bg-destructive/5 p-2" aria-labelledby={headingID}>
+		<h3 id={headingID} class="flex items-center gap-2 text-xs font-semibold text-destructive">
 			<TriangleAlert aria-hidden="true" class="size-3.5 shrink-0" />{m.properties_unsupported_heading()}
 		</h3>
 		{#if originalType || !notes.reason}
@@ -91,18 +100,18 @@
 	</section>
 
 	{#if notes.hint}
-		<section class="grid gap-1" aria-labelledby={`unsupported-replacement-${node.id}`} data-unsupported-replacement>
-			<h3 id={`unsupported-replacement-${node.id}`} class="text-xs font-semibold">{m.properties_unsupported_suggestion_heading()}</h3>
+		<section class="grid gap-1" aria-labelledby={replacementID} data-unsupported-replacement>
+			<h3 id={replacementID} class="text-xs font-semibold">{m.properties_unsupported_suggestion_heading()}</h3>
 			<p class="text-xs leading-5 wrap-anywhere text-foreground">{notes.hint}</p>
 		</section>
 	{/if}
 
 	{#if onReplace && !readOnly}
 		<div class="grid gap-2">
-			<Button type="button" variant="default" class="w-fit" data-testid="replace-node" aria-describedby={`unsupported-replace-hint-${node.id}`} onclick={onReplace}>
+			<Button type="button" variant="default" class="w-fit" data-testid="replace-node" aria-describedby={replaceHintID} onclick={onReplace}>
 				<Replace aria-hidden="true" class="size-3.5" />{m.properties_unsupported_replace()}
 			</Button>
-			<p id={`unsupported-replace-hint-${node.id}`} class="text-[0.6875rem] leading-4 text-muted-foreground">
+			<p id={replaceHintID} class="text-[0.6875rem] leading-4 text-muted-foreground">
 				{suggestedReplacement ? m.properties_unsupported_replace_hint_suggested({ name: suggestedReplacement }) : m.properties_unsupported_replace_hint()}
 			</p>
 		</div>

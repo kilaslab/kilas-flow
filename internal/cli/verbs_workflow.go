@@ -1566,10 +1566,11 @@ func humanWorkflowValidation(w io.Writer, data any) {
 	}
 
 	type diagnosticLine struct {
-		Severity string `json:"severity"`
-		NodeID   string `json:"nodeId"`
-		Field    string `json:"field"`
-		Reason   string `json:"reason"`
+		Severity    string `json:"severity"`
+		NodeID      string `json:"nodeId"`
+		Field       string `json:"field"`
+		Reason      string `json:"reason"`
+		Replacement string `json:"replacement"`
 	}
 	var report struct {
 		Valid       bool             `json:"valid"`
@@ -1604,7 +1605,18 @@ func humanWorkflowValidation(w io.Writer, data any) {
 			line = diagnostic.Field + ": " + line
 		}
 		fmt.Fprintln(w, line)
+		printReplacement(w, diagnostic.Replacement)
 	}
+}
+
+// printReplacement prints an issue's suggested replacement under its line,
+// indented so it reads as part of that issue. The importer keeps the
+// suggestion out of the reason, so a terminal reader would otherwise lose it.
+func printReplacement(w io.Writer, replacement string) {
+	if replacement == "" {
+		return
+	}
+	fmt.Fprintln(w, "  instead: "+replacement)
 }
 
 // humanResourceResource prints a resource this phase has no shape for.
@@ -1645,10 +1657,11 @@ func humanWorkflowImport(w io.Writer, data any) {
 			Name string `json:"name"`
 		} `json:"workflow"`
 		Unsupported []struct {
-			Severity string `json:"severity"`
-			NodeName string `json:"nodeName"`
-			Field    string `json:"field"`
-			Reason   string `json:"reason"`
+			Severity    string `json:"severity"`
+			NodeName    string `json:"nodeName"`
+			Field       string `json:"field"`
+			Reason      string `json:"reason"`
+			Replacement string `json:"replacement"`
 		} `json:"unsupported"`
 		Webhooks []struct {
 			URL string `json:"url"`
@@ -1673,6 +1686,7 @@ func humanWorkflowImport(w io.Writer, data any) {
 			line = issue.Field + ": " + line
 		}
 		fmt.Fprintln(w, line)
+		printReplacement(w, issue.Replacement)
 	}
 	for _, webhook := range imported.Webhooks {
 		fmt.Fprintln(w, "webhook: "+webhook.URL)

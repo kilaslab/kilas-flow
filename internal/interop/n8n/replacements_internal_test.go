@@ -1,10 +1,12 @@
 package n8n
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
 
@@ -35,8 +37,8 @@ func TestEveryReplacementNamesARegisteredNode(t *testing.T) {
 			t.Errorf("%s: replacement = %#v, want both a node type and a sentence", n8nType, replacement)
 			continue
 		}
-		if !registry.HasType(replacement.Type) {
-			t.Errorf("%s: suggests %q, which no node registers", n8nType, replacement.Type)
+		if problem := unpickable(registry, replacement.Type); problem != "" {
+			t.Errorf("%s: suggests %q, which %s", n8nType, replacement.Type, problem)
 		}
 		// The sentence names the node it suggests, so the report (which shows
 		// only the sentence) and the panel (which offers the type) agree.
@@ -45,10 +47,41 @@ func TestEveryReplacementNamesARegisteredNode(t *testing.T) {
 		}
 		// Every other node the sentence names must exist too.
 		for _, named := range namedKilasTypes(replacement.Hint) {
-			if !registry.HasType(named) {
-				t.Errorf("%s: hint names %q, which no node registers", n8nType, named)
+			if problem := unpickable(registry, named); problem != "" {
+				t.Errorf("%s: hint names %q, which %s", n8nType, named, problem)
 			}
 		}
+	}
+}
+
+// unpickable says why the editor's picker could not offer a node type as a
+// replacement, or is empty when it can: the type must be registered, and must
+// not be one of the import-only types the picker never lists (the placeholder
+// itself, and the foreign-code node a Code node in another language becomes).
+// Suggesting either would put the author back where they started.
+func unpickable(registry *node.Registry, nodeType string) string {
+	switch {
+	case !registry.HasType(nodeType):
+		return "no node registers"
+	case nodeType == UnsupportedNodeType || nodeType == ForeignCodeNodeType:
+		return "the picker never offers, because it is import-only"
+	}
+	return ""
+}
+
+// The guard above is only as good as its import-only list: a suggestion of
+// the placeholder or the foreign-code node must fail it.
+func TestUnpickableRefusesTheImportOnlyTypes(t *testing.T) {
+	t.Parallel()
+	registry := shippedNodes(t)
+
+	for _, nodeType := range []string{UnsupportedNodeType, ForeignCodeNodeType, "kilasflow.noSuchNode"} {
+		if unpickable(registry, nodeType) == "" {
+			t.Errorf("unpickable(%q) is empty, want a reason", nodeType)
+		}
+	}
+	if problem := unpickable(registry, "kilasflow.httpRequest"); problem != "" {
+		t.Errorf("unpickable(kilasflow.httpRequest) = %q, want none", problem)
 	}
 }
 
@@ -106,20 +139,6 @@ func TestAnUnmappedToolFormIsRebuiltAsAWorkflowTool(t *testing.T) {
 	}
 }
 
-func TestWithReplacementAppendsOnlyAHint(t *testing.T) {
-	t.Parallel()
-
-	if got := withReplacement("Cause.", Replacement{}); got != "Cause." {
-		t.Errorf("no replacement: %q", got)
-	}
-	if got := withReplacement("Cause.", Replacement{Type: "kilasflow.set"}); got != "Cause." {
-		t.Errorf("a type with no sentence: %q", got)
-	}
-	if got := withReplacement("Cause.", Replacement{Type: "kilasflow.set", Hint: "Use Set (kilasflow.set)."}); got != "Cause. Use Set (kilasflow.set)." {
-		t.Errorf("with a sentence: %q", got)
-	}
-}
-
 // namedKilasTypes is every "(kilasflow.x)" a sentence names.
 func namedKilasTypes(sentence string) []string {
 	var named []string
@@ -135,5 +154,77 @@ func namedKilasTypes(sentence string) []string {
 		}
 		named = append(named, rest[:end])
 		rest = rest[end:]
+	}
+}
+
+// A vector store suggestion keeps the role the n8n store played, because its
+// mode decides its ports: a store wired to an agent as a tool, rebuilt in its
+// default Insert mode, has no tool output for that wire.
+func TestAVectorStoreSuggestionKeepsTheStoresMode(t *testing.T) {
+	t.Parallel()
+
+	replacement := unmappedReplacement("@n8n/n8n-nodes-langchain.vectorStoreWeaviate")
+	tests := []struct {
+		name       string
+		parameters map[string]any
+		want       map[string]any
+	}{
+		{"no mode is n8n's default, retrieve", map[string]any{}, map[string]any{"mode": nodes.VectorModeRetrieve}},
+		{"retrieve as tool", map[string]any{"mode": "retrieve-as-tool"}, map[string]any{"mode": nodes.VectorModeRetrieveAsTool}},
+		{"load is Get Many", map[string]any{"mode": "load"}, map[string]any{"mode": nodes.VectorModeGetMany}},
+		{"insert", map[string]any{"mode": " insert "}, map[string]any{"mode": nodes.VectorModeInsert}},
+		{"update has no native mode", map[string]any{"mode": "update"}, nil},
+		{"an expression is not a mode", map[string]any{"mode": map[string]any{"__expression": "x"}}, nil},
+	}
+	for _, test := range tests {
+		got := replacement.parametersFor(Node{Type: "@n8n/n8n-nodes-langchain.vectorStoreWeaviate", Parameters: test.parameters})
+		if !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%s: parametersFor() = %#v, want %#v", test.name, got, test.want)
+		}
+	}
+
+	// Every mode it writes is one the suggested store runs.
+	registry := shippedNodes(t)
+	definition, ok := registry.Resolve(replacement.Type, workflow.V(1))
+	if !ok {
+		t.Fatalf("%s is not registered", replacement.Type)
+	}
+	offered := map[string]bool{}
+	for _, property := range definition.Parameters {
+		if property.Key == "mode" {
+			for _, option := range property.Options {
+				offered[option.Value] = true
+			}
+		}
+	}
+	for _, mode := range []string{nodes.VectorModeRetrieve, nodes.VectorModeRetrieveAsTool, nodes.VectorModeGetMany, nodes.VectorModeInsert} {
+		if !offered[mode] {
+			t.Errorf("%s offers no mode %q, which the suggestion may be created with", replacement.Type, mode)
+		}
+	}
+
+	// A suggestion for anything else carries no parameters.
+	if got := unmappedReplacement("n8n-nodes-base.notion").parametersFor(Node{Parameters: map[string]any{"mode": "insert"}}); got != nil {
+		t.Errorf("notion parametersFor() = %#v, want none", got)
+	}
+}
+
+// A mapped node refused for one setting suggests its own native node, and
+// never a type the picker does not offer.
+func TestARefusedMappedNodeSuggestsItsOwnNode(t *testing.T) {
+	t.Parallel()
+
+	if got := refusedReplacement(mapping{kilasType: "kilasflow.slack"}, Node{}); got != (Replacement{Type: "kilasflow.slack"}) {
+		t.Errorf("refusedReplacement(slack) = %#v, want the Slack node with no sentence", got)
+	}
+	chosen := mapping{kilasType: "kilasflow.code", kilasTypeFor: func(Node) string { return "kilasflow.extractFromFile" }}
+	if got := refusedReplacement(chosen, Node{}); got.Type != "kilasflow.extractFromFile" {
+		t.Errorf("refusedReplacement(variant) = %#v, want the variant's own type", got)
+	}
+	for _, target := range []string{UnsupportedNodeType, ForeignCodeNodeType} {
+		entry := mapping{kilasType: "kilasflow.code", kilasTypeFor: func(Node) string { return target }}
+		if got := refusedReplacement(entry, Node{}); got != (Replacement{}) {
+			t.Errorf("refusedReplacement(-> %s) = %#v, want none", target, got)
+		}
 	}
 }

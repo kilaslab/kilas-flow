@@ -3963,6 +3963,14 @@
           "reason": {
             "type": "string"
           },
+          "replacement": {
+            "description": "What to use instead of a node imported as the unsupported placeholder, when a KilasFlow node does its work. Advice, kept apart from reason.",
+            "type": "string"
+          },
+          "replacementType": {
+            "description": "The KilasFlow node type the suggested replacement starts from.",
+            "type": "string"
+          },
           "severity": {
             "description": "blocking stops the workflow running; lossy was carried differently; dropped was not carried at all",
             "enum": [

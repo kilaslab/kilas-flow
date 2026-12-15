@@ -186,6 +186,7 @@
   "workflows_column_field": "Field",
   "workflows_diagnostic_node_count": "{count} nodes:",
   "workflows_diagnostic_more_nodes": "+{count} more",
+  "workflows_diagnostic_replacement": "Instead:",
   "workflows_diagnostic_open_node": "Show {name} on the canvas",
   "workflows_import_issues": [
     {

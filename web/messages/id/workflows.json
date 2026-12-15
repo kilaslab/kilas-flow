@@ -186,6 +186,7 @@
   "workflows_column_field": "Bidang",
   "workflows_diagnostic_node_count": "{count} node:",
   "workflows_diagnostic_more_nodes": "+{count} lainnya",
+  "workflows_diagnostic_replacement": "Sebagai gantinya:",
   "workflows_diagnostic_open_node": "Tampilkan {name} di kanvas",
   "workflows_import_issues": [
     {

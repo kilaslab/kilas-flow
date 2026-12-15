@@ -150,6 +150,21 @@ type ImportIssue struct {
 	// version n8n has.
 	TypeVersion workflow.TypeVersion `json:"typeVersion,omitempty,omitzero"`
 	Reason      string               `json:"reason"`
+	// Replacement is what to use instead of a node the import kept as the
+	// unsupported placeholder, when a KilasFlow node does its work: the
+	// importer's suggestion, in English, as the replacements table words it.
+	//
+	// It is a field of its own rather than a sentence appended to Reason. The
+	// reason is the diagnosis, and a reader that sorts issues by what their
+	// reason says (a report counting credential gaps apart from unsupported
+	// nodes) would otherwise read the advice as the diagnosis: a suggestion
+	// to "use the HTTP Request node with an OAuth2 credential" is not a
+	// missing credential.
+	Replacement string `json:"replacement,omitempty" doc:"What to use instead of a node imported as the unsupported placeholder, when a KilasFlow node does its work. Advice, kept apart from reason."`
+	// ReplacementType is the KilasFlow node type Replacement starts from, the
+	// stable part of the suggestion. Empty when the suggestion names no
+	// single node, or there is none.
+	ReplacementType string `json:"replacementType,omitempty" doc:"The KilasFlow node type the suggested replacement starts from."`
 }
 
 // Unsupported is the previous name for ImportIssue.
@@ -1769,9 +1784,10 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 		// arrives as the same placeholder an unmapped node does.
 		if entry.refuseKilas != nil {
 			if reason := entry.refuseKilas(node); reason != "" {
-				// No suggestion: the refusal names the setting this node's own
-				// mapping does not carry, and that is the advice.
-				unsupported = append(unsupported, placeholderFor(&converted, name, id, node, arityByName, reason, reason, Replacement{}))
+				// The refusal names the setting this node's own mapping does
+				// not carry, and that is the advice; the suggestion is only
+				// the native node itself, set up again.
+				unsupported = append(unsupported, placeholderFor(&converted, name, id, node, arityByName, reason, reason, refusedReplacement(entry, node)))
 				nodes = append(nodes, converted)
 				continue
 			}
@@ -3412,7 +3428,8 @@ func capsule(node Node) map[string]any {
 // placeholderFor preserves a node that cannot run here as a visible
 // placeholder that blocks activation. The whole source node stays in the
 // capsule so a round trip returns it intact; the reason names what was
-// refused and why, followed by the replacement when there is one.
+// refused and why, and the replacement, when there is one, rides beside it in
+// fields of its own.
 //
 // The placeholder also keeps what the editor's panel shows about it: the
 // cause (the reason without the sentence on what a placeholder is, which the
@@ -3434,11 +3451,15 @@ func placeholderFor(converted *workflow.Node, name, id string, node Node, arityB
 	}
 	if replacement.Type != "" {
 		converted.Parameters[placeholderReplacementTypeKey] = replacement.Type
+		if parameters := replacement.parametersFor(node); len(parameters) > 0 {
+			converted.Parameters[placeholderReplacementParametersKey] = parameters
+		}
 	}
 	return ImportIssue{
 		Severity: SeverityBlocking,
 		NodeName: name, NodeID: id, Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion),
-		Reason: withReplacement(reason, replacement),
+		Reason:      reason,
+		Replacement: replacement.Hint, ReplacementType: replacement.Type,
 	}
 }
 

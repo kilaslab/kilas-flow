@@ -1,6 +1,11 @@
 package n8n
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+
+	"github.com/kilaslab/kilas-flow/nodes"
+)
 
 // Replacement is what the importer suggests in place of an n8n node it keeps as
 // the unsupported placeholder: the KilasFlow node that does that node's work,
@@ -13,9 +18,16 @@ type Replacement struct {
 	// Type is the KilasFlow node type the editor's Replace action offers
 	// first. Empty when the sentence names no single node to start from.
 	Type string
-	// Hint is the sentence the import report appends to the node's reason and
-	// the node's panel shows under it.
+	// Hint is the sentence the import report gives as the issue's replacement,
+	// beside its reason, and the node's panel shows under the reason.
 	Hint string
+	// keepsVectorStoreMode marks the suggestion for an n8n vector store: its
+	// mode decides its ports (a store in Retrieve as Tool mode is an agent's
+	// tool, not a step), so the placeholder keeps that mode, spelled as the
+	// native stores spell it, for Replace to build the suggestion in the same
+	// role. Without it the suggestion arrives in its default mode and the
+	// agent and embeddings wires have no port to land on.
+	keepsVectorStoreMode bool
 }
 
 // The placeholder's parameters that carry the importer's explanation, beside
@@ -30,7 +42,19 @@ const (
 	placeholderReplacementKey = "replacement"
 	// placeholderReplacementTypeKey holds Replacement.Type.
 	placeholderReplacementTypeKey = "replacementType"
+	// placeholderReplacementParametersKey holds the parameters the suggestion
+	// is to be created with, so it plays the role the n8n node played: today
+	// only a vector store's mode. Absent when there are none.
+	placeholderReplacementParametersKey = "replacementParameters"
 )
+
+// The stored reason and replacement are a snapshot: the words the importer
+// used on the day the workflow was imported, in English. A later release may
+// word a reason differently, suggest another node, or import the node outright,
+// and the placeholder still says what it was told; importing the workflow
+// again refreshes them. replacementType is the stable part, a node type the
+// editor resolves against the catalogue it has now. Translating the
+// importer's prose is out of scope: the report is English everywhere.
 
 // workflowToolType is the node an agent tool with no tool form here is rebuilt
 // as: a Workflow Tool whose sub-workflow runs the step node that does exist.
@@ -154,11 +178,11 @@ var replacements = map[string]Replacement{
 	// --- AI sub-nodes. ---
 	"@n8n/n8n-nodes-langchain.vectorStoreWeaviate": {
 		Type: "kilasflow.vectorStoreQdrant",
-		Hint: vectorStoreHint,
+		Hint: vectorStoreHint, keepsVectorStoreMode: true,
 	},
 	"@n8n/n8n-nodes-langchain.vectorStoreMongoDBAtlas": {
 		Type: "kilasflow.vectorStoreQdrant",
-		Hint: vectorStoreHint,
+		Hint: vectorStoreHint, keepsVectorStoreMode: true,
 	},
 	"@n8n/n8n-nodes-langchain.lmOpenHuggingFaceInference": {
 		Type: "kilasflow.chatModel",
@@ -196,11 +220,60 @@ func unmappedReplacement(nodeType string) Replacement {
 	return Replacement{}
 }
 
-// withReplacement is a reason with its suggestion after it, as the import
-// report shows it.
-func withReplacement(reason string, replacement Replacement) string {
-	if replacement.Hint == "" {
-		return reason
+// parametersFor is what the suggestion is to be created with for this source
+// node, or nil when it is created as it comes.
+func (replacement Replacement) parametersFor(node Node) map[string]any {
+	if !replacement.keepsVectorStoreMode {
+		return nil
 	}
-	return reason + " " + replacement.Hint
+	if mode, ok := nativeVectorStoreMode(node); ok {
+		return map[string]any{"mode": mode}
+	}
+	return nil
+}
+
+// nativeVectorStoreMode is an n8n LangChain vector store's mode as KilasFlow's
+// stores spell it, the way the native stores' own importers read it: no mode
+// is n8n's default, retrieve; load is Get Many. A mode no native store runs
+// (update) or one an expression decides has no spelling here, and the
+// suggestion is then created in its default mode.
+func nativeVectorStoreMode(node Node) (string, bool) {
+	raw, present := node.Parameters["mode"]
+	if !present {
+		return nodes.VectorModeRetrieve, true
+	}
+	mode, ok := raw.(string)
+	if !ok {
+		return "", false
+	}
+	switch strings.TrimSpace(mode) {
+	case "", nodes.VectorModeRetrieve:
+		return nodes.VectorModeRetrieve, true
+	case "load", nodes.VectorModeGetMany:
+		return nodes.VectorModeGetMany, true
+	case nodes.VectorModeInsert:
+		return nodes.VectorModeInsert, true
+	case nodes.VectorModeRetrieveAsTool:
+		return nodes.VectorModeRetrieveAsTool, true
+	}
+	return "", false
+}
+
+// refusedReplacement is the suggestion for a mapped node refused for one
+// setting: its own native node, which the author sets up again with what that
+// node supports. It has no sentence, because the refusal names the setting
+// and that is the advice; the type only puts the native node first when the
+// author replaces the placeholder. A source variant the importer would turn
+// into a placeholder or into foreign code has no native node to suggest.
+func refusedReplacement(entry mapping, node Node) Replacement {
+	target := entry.kilasType
+	if entry.kilasTypeFor != nil {
+		if chosen := entry.kilasTypeFor(node); chosen != "" {
+			target = chosen
+		}
+	}
+	if target == "" || target == UnsupportedNodeType || target == ForeignCodeNodeType {
+		return Replacement{}
+	}
+	return Replacement{Type: target}
 }

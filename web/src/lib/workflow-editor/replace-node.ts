@@ -1,6 +1,7 @@
 import type { Connection, Definition, Document, Node, Port } from '#lib/api/generated/models/index.js';
 
 import { createWorkflowNode, resolveDefinition } from './document';
+import { replacementParametersFor } from './placeholder';
 import { connectionFromCanvas, resolvedPorts } from './ports';
 
 /** What a replacement did to the wires that reached the old node. */
@@ -41,7 +42,11 @@ const ERROR_PORT = 'error';
  * counted, so the caller can say so.
  *
  * The parameters start at the new type's defaults: the old node's
- * configuration belongs to another type and is not translated.
+ * configuration belongs to another type and is not translated. The one
+ * exception is what the importer stored for the replacement to start with
+ * (`replacementParameters`, a vector store's mode): laid over the defaults
+ * before the ports are read, so a store that was an agent's tool comes back as
+ * a tool and its agent and embeddings wires have ports to land on.
  */
 export function replaceNode(
 	document: Document,
@@ -62,6 +67,8 @@ export function replaceNode(
 		newNodeID,
 		nodes.filter((node) => node.id !== nodeID).map((node) => node.name)
 	);
+	const carried = replacementParametersFor(old, definition);
+	if (Object.keys(carried).length > 0) fresh.parameters = { ...(fresh.parameters ?? {}), ...carried };
 	fresh.name = old.name;
 	if (old.disabled) fresh.disabled = true;
 	const kept = Object.fromEntries(KEPT_SETTINGS.filter((key) => old.settings?.[key] !== undefined).map((key) => [key, old.settings?.[key]]));

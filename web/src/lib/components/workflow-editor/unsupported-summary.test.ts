@@ -145,6 +145,23 @@ describe('unsupported summary', () => {
 			expect(body).not.toContain('Suggested replacement');
 		});
 
+		it('names its ids by reference safely, whatever the imported node id holds', () => {
+			// n8n ids are kept as imported, and one may hold a space; an id
+			// reference is a space-separated list, so it must not be built
+			// from the node id.
+			const spaced = { ...placeholder(explained), id: 'node with spaces' } as Node;
+			const body = html(spaced, { onReplace: () => {} });
+			const references = [...body.matchAll(/aria-(?:labelledby|describedby)="([^"]*)"/g)].map((match) => match[1]);
+			expect(references).toHaveLength(3);
+			const ids = new Set([...body.matchAll(/\sid="([^"]*)"/g)].map((match) => match[1]));
+			for (const reference of references) {
+				expect(reference).not.toMatch(/\s/);
+				expect(reference).not.toContain('node with spaces');
+				expect(ids.has(reference)).toBe(true);
+			}
+			expect(new Set(references).size).toBe(3);
+		});
+
 		it('still has no field to edit', () => {
 			expect(html(placeholder(explained), { onReplace: () => {} })).not.toMatch(/<input|<textarea|<select|contenteditable/);
 		});

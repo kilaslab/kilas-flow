@@ -222,4 +222,84 @@ describe('replaceNode', () => {
 		expect(result.document.nodes?.[1]).toMatchObject({ type: 'kilasflow.set', name: 'SerpAPI' });
 		expect(result).toMatchObject({ kept: 1, dropped: 0 });
 	});
+
+	describe('a vector store placeholder', () => {
+		// The real Qdrant store's shape: main in and out statically, its ports
+		// decided by its mode, which defaults to insert.
+		const QDRANT: Definition = {
+			...base,
+			type: 'kilasflow.vectorStoreQdrant',
+			version: 1,
+			displayName: 'Qdrant Vector Store',
+			category: 'AI',
+			parameters: [
+				{
+					key: 'mode',
+					label: 'Mode',
+					kind: 'options',
+					required: false,
+					default: 'insert',
+					options: [
+						{ label: 'Insert Documents', value: 'insert' },
+						{ label: 'Get Many', value: 'getMany' },
+						{ label: 'Retrieve as Tool', value: 'retrieve-as-tool' },
+						{ label: 'Retrieve (for Vector Store Tool)', value: 'retrieve' }
+					]
+				}
+			],
+			inputs: [port('main')],
+			outputs: [port('main')]
+		} as unknown as Definition;
+		const STORE_PLACEHOLDER: Definition = {
+			...PLACEHOLDER,
+			version: 1,
+			inputs: [port('main'), port('inEmbedding', 'ai_embedding')],
+			outputs: [port('main'), port('outTool', 'ai_tool')]
+		};
+		const EMBEDDINGS: Definition = { ...base, type: 'kilasflow.embeddingsStub', version: 1, displayName: 'Embeddings', inputs: [], outputs: [port('embedding', 'ai_embedding')] };
+		const STORE_DEFINITIONS = [STORE_PLACEHOLDER, QDRANT, AGENT, EMBEDDINGS];
+
+		const weaviate = (parameters: Record<string, unknown>) =>
+			node('p', 'Weaviate', 'kilasflow.unsupported', 1, {
+				parameters: {
+					originalType: '@n8n/n8n-nodes-langchain.vectorStoreWeaviate',
+					original: { type: '@n8n/n8n-nodes-langchain.vectorStoreWeaviate', parameters: { mode: 'retrieve-as-tool' } },
+					reason: 'KilasFlow has no equivalent of the n8n node "@n8n/n8n-nodes-langchain.vectorStoreWeaviate".',
+					replacement: 'Keep the documents in a vector store KilasFlow has: Qdrant Vector Store (kilasflow.vectorStoreQdrant).',
+					replacementType: 'kilasflow.vectorStoreQdrant',
+					...parameters
+				}
+			});
+		const wired = (store: Node): Document =>
+			({
+				nodes: [node('agent', 'Agent', 'kilasflow.agent'), node('emb', 'Embeddings', 'kilasflow.embeddingsStub'), store],
+				connections: [wire('1', 'p', 'outTool', 'agent', 'tools', 'ai_tool'), wire('2', 'emb', 'embedding', 'p', 'inEmbedding', 'ai_embedding')]
+			}) as unknown as Document;
+
+		it('keeps its agent tool and embeddings wires when replaced with the suggestion in the stored mode', () => {
+			const store = weaviate({ replacementParameters: { mode: 'retrieve-as-tool' } });
+			const entry = suggestedReplacement(store, STORE_DEFINITIONS);
+			expect(entry?.type).toBe('kilasflow.vectorStoreQdrant');
+			const result = replaceNode(wired(store), 'p', entry!, STORE_DEFINITIONS, ids(), ids())!;
+			expect(result.document.nodes?.[2]).toMatchObject({ type: 'kilasflow.vectorStoreQdrant', name: 'Weaviate', parameters: { mode: 'retrieve-as-tool' } });
+			expect(wiresOf(result.document)).toEqual(['emb:embedding>new-1:embedding', 'new-1:tool>agent:tools']);
+			expect(result).toMatchObject({ kept: 2, dropped: 0 });
+			// The stored parameters are the importer's, and do not travel as settings.
+			expect(result.document.nodes?.[2].parameters).not.toHaveProperty('replacementParameters');
+		});
+
+		it('loses the agent wire in the default mode, which is what the stored mode prevents', () => {
+			const store = weaviate({});
+			const result = replaceNode(wired(store), 'p', QDRANT, STORE_DEFINITIONS, ids(), ids())!;
+			expect(result.document.nodes?.[2].parameters).toMatchObject({ mode: 'insert' });
+			expect(wiresOf(result.document)).toEqual(['emb:embedding>new-1:embedding']);
+			expect(result).toMatchObject({ kept: 1, dropped: 1 });
+		});
+
+		it('leaves out a stored value the picked node does not offer, and a key it does not declare', () => {
+			const store = weaviate({ replacementParameters: { mode: 'update', collection: 'x' } });
+			const result = replaceNode(wired(store), 'p', QDRANT, STORE_DEFINITIONS, ids(), ids())!;
+			expect(result.document.nodes?.[2].parameters).toEqual({ mode: 'insert' });
+		});
+	});
 });
