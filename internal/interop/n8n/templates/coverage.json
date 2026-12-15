@@ -3,142 +3,137 @@
   "rankedAt": "2026-12-15",
   "total": 500,
   "imported": 499,
-  "ready": 123,
+  "ready": 129,
   "clean": 39,
   "greedy": [
     {
       "type": "n8n-nodes-base.httpRequest",
-      "unlocks": 40,
-      "readyAfter": 163
-    },
-    {
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "unlocks": 10,
-      "readyAfter": 173
+      "unlocks": 43,
+      "readyAfter": 172
     },
     {
       "type": "n8n-nodes-base.gmail",
-      "unlocks": 9,
-      "readyAfter": 182
-    },
-    {
-      "type": "n8n-nodes-base.googleSheets",
       "unlocks": 8,
-      "readyAfter": 190
+      "readyAfter": 180
     },
     {
       "type": "n8n-nodes-base.wait",
       "unlocks": 8,
-      "readyAfter": 198
+      "readyAfter": 188
     },
     {
       "type": "n8n-nodes-base.readWriteFile",
       "unlocks": 7,
-      "readyAfter": 205
+      "readyAfter": 195
     },
     {
       "type": "n8n-nodes-base.youTube",
       "unlocks": 7,
-      "readyAfter": 212
+      "readyAfter": 202
     },
     {
       "type": "n8n-nodes-base.googleCalendarTool",
       "unlocks": 6,
-      "readyAfter": 218
+      "readyAfter": 208
     },
     {
       "type": "n8n-nodes-base.wordpress",
       "unlocks": 6,
-      "readyAfter": 224
+      "readyAfter": 214
     },
     {
       "type": "n8n-nodes-base.airtable",
       "unlocks": 6,
-      "readyAfter": 230
+      "readyAfter": 220
     },
     {
       "type": "n8n-nodes-base.form",
       "unlocks": 7,
-      "readyAfter": 237
+      "readyAfter": 227
     },
     {
       "type": "n8n-nodes-base.googleCalendar",
       "unlocks": 7,
-      "readyAfter": 244
+      "readyAfter": 234
+    },
+    {
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "unlocks": 6,
+      "readyAfter": 240
     },
     {
       "type": "@n8n/n8n-nodes-langchain.vectorStorePinecone",
       "unlocks": 6,
-      "readyAfter": 250
+      "readyAfter": 246
+    },
+    {
+      "type": "n8n-nodes-base.googleSheets",
+      "unlocks": 6,
+      "readyAfter": 252
     },
     {
       "type": "n8n-nodes-base.facebookGraphApi",
       "unlocks": 5,
-      "readyAfter": 255
+      "readyAfter": 257
     },
     {
       "type": "n8n-nodes-base.respondToWebhook",
-      "unlocks": 5,
-      "readyAfter": 260
+      "unlocks": 6,
+      "readyAfter": 263
     },
     {
       "type": "n8n-nodes-base.spreadsheetFile",
       "unlocks": 5,
-      "readyAfter": 265
+      "readyAfter": 268
     },
     {
       "type": "n8n-nodes-base.linkedIn",
       "unlocks": 4,
-      "readyAfter": 269
+      "readyAfter": 272
     },
     {
       "type": "n8n-nodes-base.twitter",
       "unlocks": 5,
-      "readyAfter": 274
+      "readyAfter": 277
     },
     {
       "type": "n8n-nodes-base.googleDocs",
       "unlocks": 4,
-      "readyAfter": 278
+      "readyAfter": 281
     },
     {
       "type": "@n8n/n8n-nodes-langchain.chainSummarization",
       "unlocks": 4,
-      "readyAfter": 282
+      "readyAfter": 285
     },
     {
       "type": "n8n-nodes-base.microsoftOutlook",
       "unlocks": 4,
-      "readyAfter": 286
+      "readyAfter": 289
     },
     {
       "type": "n8n-nodes-base.removeDuplicates",
       "unlocks": 4,
-      "readyAfter": 290
+      "readyAfter": 293
     },
     {
       "type": "@n8n/n8n-nodes-langchain.toolCode",
       "unlocks": 4,
-      "readyAfter": 294
+      "readyAfter": 297
     },
     {
       "type": "n8n-nodes-base.httpRequestTool",
       "unlocks": 4,
-      "readyAfter": 298
+      "readyAfter": 301
     },
     {
       "type": "n8n-nodes-base.merge",
       "unlocks": 4,
-      "readyAfter": 302
+      "readyAfter": 305
     },
     {
       "type": "n8n-nodes-base.microsoftExcel",
       "unlocks": 4,
-      "readyAfter": 306
-    },
-    {
-      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
-      "unlocks": 3,
       "readyAfter": 309
     },
     {
@@ -155,13 +150,18 @@
       "type": "n8n-nodes-base.notion",
       "unlocks": 3,
       "readyAfter": 318
+    },
+    {
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "unlocks": 3,
+      "readyAfter": 321
     }
   ],
   "blockers": [
     {
       "type": "n8n-nodes-base.httpRequest",
       "templates": 102,
-      "only": 40,
+      "only": 43,
       "instances": 240,
       "versions": {
         "1": 1,
@@ -228,52 +228,6 @@
         "jsonQuery": 8,
         "options.allowUnauthorizedCerts": 6,
         "topology": 17
-      }
-    },
-    {
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "templates": 27,
-      "only": 6,
-      "instances": 34,
-      "versions": {
-        "1": 3,
-        "1.3": 7,
-        "1.4": 1,
-        "1.5": 1,
-        "1.8": 22
-      },
-      "operations": {
-        "(default)": 2,
-        "resource=assistant": 7,
-        "resource=assistant operation=create": 2,
-        "resource=assistant operation=update": 1,
-        "resource=audio": 6,
-        "resource=audio operation=translate": 2,
-        "resource=file": 2,
-        "resource=image": 12
-      },
-      "parameterKeys": {
-        "assistantId": 8,
-        "binaryPropertyName": 1,
-        "description": 2,
-        "file_ids": 1,
-        "input": 6,
-        "instructions": 2,
-        "knowledgeRetrieval": 1,
-        "messages": 2,
-        "modelId": 4,
-        "name": 2,
-        "operation": 5,
-        "options": 34,
-        "prompt": 15,
-        "resource": 32,
-        "simplify": 2,
-        "text": 4,
-        "voice": 2
-      },
-      "reasons": {
-        "connections": 2,
-        "node type": 32
       }
     },
     {
@@ -421,50 +375,6 @@
       }
     },
     {
-      "type": "n8n-nodes-base.googleSheets",
-      "templates": 16,
-      "only": 7,
-      "instances": 42,
-      "versions": {
-        "1": 8,
-        "2": 1,
-        "4.2": 2,
-        "4.5": 30,
-        "4.6": 1
-      },
-      "operations": {
-        "(default)": 15,
-        "operation=append": 14,
-        "operation=appendOrUpdate": 4,
-        "operation=create": 1,
-        "operation=update": 4,
-        "operation=upsert": 2,
-        "resource=spreadsheet": 2
-      },
-      "parameterKeys": {
-        "authentication": 35,
-        "columns": 18,
-        "documentId": 31,
-        "operation": 25,
-        "options": 42,
-        "range": 7,
-        "resource": 2,
-        "sheetId": 8,
-        "sheetName": 30,
-        "sheetsUi": 2,
-        "title": 3
-      },
-      "reasons": {
-        "authentication": 9,
-        "connections": 2,
-        "credential googleApi": 18,
-        "operation": 2,
-        "resource": 2,
-        "topology": 1,
-        "typeVersion": 8
-      }
-    },
-    {
       "type": "n8n-nodes-base.airtable",
       "templates": 15,
       "only": 2,
@@ -572,7 +482,7 @@
     {
       "type": "n8n-nodes-base.linkedIn",
       "templates": 14,
-      "only": 0,
+      "only": 2,
       "instances": 15,
       "versions": {
         "1": 15
@@ -687,6 +597,48 @@
       }
     },
     {
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "templates": 11,
+      "only": 3,
+      "instances": 16,
+      "versions": {
+        "1": 3,
+        "1.3": 2,
+        "1.8": 11
+      },
+      "operations": {
+        "(default)": 2,
+        "resource=assistant": 7,
+        "resource=assistant operation=create": 2,
+        "resource=assistant operation=update": 1,
+        "resource=file": 2,
+        "resource=image": 2
+      },
+      "parameterKeys": {
+        "assistantId": 8,
+        "binaryPropertyName": 1,
+        "description": 2,
+        "file_ids": 1,
+        "instructions": 2,
+        "knowledgeRetrieval": 1,
+        "messages": 2,
+        "modelId": 4,
+        "name": 2,
+        "operation": 3,
+        "options": 16,
+        "prompt": 5,
+        "resource": 14,
+        "simplify": 2,
+        "text": 4
+      },
+      "reasons": {
+        "connections": 2,
+        "node type": 12,
+        "options.returnImageUrls": 1,
+        "prompt": 1
+      }
+    },
+    {
       "type": "@n8n/n8n-nodes-langchain.textSplitterTokenSplitter",
       "templates": 11,
       "only": 0,
@@ -796,29 +748,6 @@
       }
     },
     {
-      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
-      "templates": 10,
-      "only": 2,
-      "instances": 11,
-      "versions": {
-        "1": 1,
-        "1.1": 1,
-        "1.3": 9
-      },
-      "operations": {
-        "(default)": 11
-      },
-      "parameterKeys": {
-        "contextWindowLength": 2,
-        "sessionIdType": 5,
-        "sessionKey": 5,
-        "tableName": 2
-      },
-      "reasons": {
-        "node type": 11
-      }
-    },
-    {
       "type": "@n8n/n8n-nodes-langchain.vectorStorePinecone",
       "templates": 9,
       "only": 6,
@@ -871,9 +800,47 @@
       }
     },
     {
+      "type": "n8n-nodes-base.googleSheets",
+      "templates": 9,
+      "only": 5,
+      "instances": 33,
+      "versions": {
+        "4.2": 2,
+        "4.5": 30,
+        "4.6": 1
+      },
+      "operations": {
+        "(default)": 12,
+        "operation=append": 10,
+        "operation=appendOrUpdate": 4,
+        "operation=create": 1,
+        "operation=update": 4,
+        "resource=spreadsheet": 2
+      },
+      "parameterKeys": {
+        "authentication": 27,
+        "columns": 18,
+        "documentId": 31,
+        "operation": 19,
+        "options": 33,
+        "resource": 2,
+        "sheetName": 30,
+        "sheetsUi": 2,
+        "title": 3
+      },
+      "reasons": {
+        "authentication": 9,
+        "connections": 2,
+        "credential googleApi": 18,
+        "operation": 1,
+        "resource": 2,
+        "topology": 1
+      }
+    },
+    {
       "type": "n8n-nodes-base.supabase",
       "templates": 9,
-      "only": 0,
+      "only": 1,
       "instances": 17,
       "versions": {
         "1": 17
@@ -940,6 +907,31 @@
       "reasons": {
         "connections": 1,
         "workflowId": 10
+      }
+    },
+    {
+      "type": "n8n-nodes-base.set",
+      "templates": 8,
+      "only": 0,
+      "instances": 16,
+      "versions": {
+        "3.3": 3,
+        "3.4": 13
+      },
+      "operations": {
+        "(default)": 14,
+        "mode=raw": 2
+      },
+      "parameterKeys": {
+        "assignments": 12,
+        "includeOtherFields": 3,
+        "jsonOutput": 2,
+        "mode": 2,
+        "options": 16
+      },
+      "reasons": {
+        "connections": 5,
+        "topology": 11
       }
     },
     {
@@ -1040,7 +1032,7 @@
     {
       "type": "n8n-nodes-base.respondToWebhook",
       "templates": 7,
-      "only": 2,
+      "only": 4,
       "instances": 7,
       "versions": {
         "1": 2,
@@ -1057,31 +1049,6 @@
       },
       "reasons": {
         "respondWith": 7
-      }
-    },
-    {
-      "type": "n8n-nodes-base.set",
-      "templates": 7,
-      "only": 0,
-      "instances": 15,
-      "versions": {
-        "3.3": 3,
-        "3.4": 12
-      },
-      "operations": {
-        "(default)": 13,
-        "mode=raw": 2
-      },
-      "parameterKeys": {
-        "assignments": 11,
-        "includeOtherFields": 3,
-        "jsonOutput": 2,
-        "mode": 2,
-        "options": 15
-      },
-      "reasons": {
-        "connections": 5,
-        "topology": 10
       }
     },
     {
@@ -1104,30 +1071,6 @@
       },
       "reasons": {
         "node type": 7
-      }
-    },
-    {
-      "type": "@n8n/n8n-nodes-langchain.memoryManager",
-      "templates": 6,
-      "only": 0,
-      "instances": 8,
-      "versions": {
-        "1": 2,
-        "1.1": 6
-      },
-      "operations": {
-        "(default)": 4,
-        "mode=delete": 1,
-        "mode=insert": 3
-      },
-      "parameterKeys": {
-        "deleteMode": 1,
-        "messages": 3,
-        "mode": 4,
-        "options": 4
-      },
-      "reasons": {
-        "node type": 8
       }
     },
     {
@@ -1335,7 +1278,7 @@
     {
       "type": "n8n-nodes-base.code (Python)",
       "templates": 5,
-      "only": 0,
+      "only": 1,
       "instances": 5,
       "versions": {
         "2": 5
@@ -1632,7 +1575,7 @@
     {
       "type": "n8n-nodes-base.n8nTrainingCustomerDatastore",
       "templates": 4,
-      "only": 2,
+      "only": 3,
       "instances": 4,
       "versions": {
         "1": 4
@@ -1651,7 +1594,7 @@
     {
       "type": "n8n-nodes-base.splitInBatches",
       "templates": 4,
-      "only": 1,
+      "only": 2,
       "instances": 4,
       "versions": {
         "1": 1,
@@ -1671,7 +1614,7 @@
     {
       "type": "n8n-nodes-base.whatsApp",
       "templates": 4,
-      "only": 0,
+      "only": 1,
       "instances": 11,
       "versions": {
         "1": 11
@@ -1967,7 +1910,7 @@
     {
       "type": "n8n-nodes-base.telegram",
       "templates": 3,
-      "only": 1,
+      "only": 2,
       "instances": 5,
       "versions": {
         "1": 3,
@@ -2036,27 +1979,6 @@
       },
       "reasons": {
         "endpointUrl": 2
-      }
-    },
-    {
-      "type": "@n8n/n8n-nodes-langchain.memoryRedisChat",
-      "templates": 2,
-      "only": 0,
-      "instances": 5,
-      "versions": {
-        "1.4": 3,
-        "1.5": 2
-      },
-      "operations": {
-        "(default)": 5
-      },
-      "parameterKeys": {
-        "contextWindowLength": 3,
-        "sessionIdType": 4,
-        "sessionKey": 4
-      },
-      "reasons": {
-        "node type": 5
       }
     },
     {
@@ -2528,6 +2450,15 @@
       }
     },
     {
+      "type": "(workflow graph)",
+      "templates": 1,
+      "only": 0,
+      "instances": 1,
+      "reasons": {
+        "topology": 1
+      }
+    },
+    {
       "type": "@brightdata/n8n-nodes-brightdata.brightData",
       "templates": 1,
       "only": 0,
@@ -2725,6 +2656,26 @@
       },
       "reasons": {
         "node type": 1
+      }
+    },
+    {
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "templates": 1,
+      "only": 1,
+      "instances": 1,
+      "versions": {
+        "1": 1
+      },
+      "operations": {
+        "(default)": 1
+      },
+      "parameterKeys": {
+        "chunkOverlap": 1,
+        "chunkSize": 1,
+        "options": 1
+      },
+      "reasons": {
+        "topology": 1
       }
     },
     {
@@ -3475,7 +3426,7 @@
     {
       "type": "n8n-nodes-base.mindee",
       "templates": 1,
-      "only": 0,
+      "only": 1,
       "instances": 1,
       "versions": {
         "1": 1
@@ -3707,7 +3658,7 @@
     {
       "type": "n8n-nodes-base.salesforce",
       "templates": 1,
-      "only": 0,
+      "only": 1,
       "instances": 3,
       "versions": {
         "1": 3
@@ -4335,10 +4286,10 @@
       "template": 600,
       "nodes": 4,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "n8n-nodes-base.googleSheets"
+      "attach": [
+        "googleSheetsOAuth2Api"
       ]
     },
     {
@@ -4407,7 +4358,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "n8n-nodes-base.googleSheets",
         "n8n-nodes-base.splitInBatches"
       ]
     },
@@ -4510,8 +4460,7 @@
       "clean": false,
       "blockers": [
         "n8n-nodes-base.awsS3",
-        "n8n-nodes-base.awsTranscribe",
-        "n8n-nodes-base.googleSheets"
+        "n8n-nodes-base.awsTranscribe"
       ]
     },
     {
@@ -4538,7 +4487,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "n8n-nodes-base.googleSheets",
         "n8n-nodes-base.mindee"
       ]
     },
@@ -4642,7 +4590,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "n8n-nodes-base.googleSheets",
         "n8n-nodes-base.n8nTrainingCustomerDatastore"
       ]
     },
@@ -4650,10 +4597,11 @@
       "template": 1753,
       "nodes": 3,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "n8n-nodes-base.googleSheets"
+      "attach": [
+        "googleSheetsOAuth2Api",
+        "mySql"
       ]
     },
     {
@@ -4674,7 +4622,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "n8n-nodes-base.googleSheets",
         "n8n-nodes-base.salesforce"
       ]
     },
@@ -5278,7 +5225,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.openAi",
         "n8n-nodes-base.form",
         "n8n-nodes-base.httpRequest",
         "n8n-nodes-base.wordpress"
@@ -5319,10 +5265,11 @@
       "template": 2206,
       "nodes": 13,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.openAi"
+      "attach": [
+        "openAiApi",
+        "telegramApi"
       ]
     },
     {
@@ -5350,10 +5297,11 @@
       "template": 2216,
       "nodes": 12,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.openAi"
+      "attach": [
+        "openAiApi",
+        "telegramApi"
       ]
     },
     {
@@ -5363,7 +5311,7 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.openAi"
+        "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter"
       ]
     },
     {
@@ -5623,7 +5571,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.memoryManager",
         "n8n-nodes-base.twilio",
         "n8n-nodes-base.twilioTrigger"
       ]
@@ -5673,7 +5620,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.openAi",
         "n8n-nodes-base.respondToWebhook"
       ]
     },
@@ -5749,7 +5695,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.memoryManager",
         "n8n-nodes-base.respondToWebhook"
       ]
     },
@@ -5948,7 +5893,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.openAi",
         "n8n-nodes-base.code (Python)"
       ]
     },
@@ -5992,8 +5936,9 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.openAi",
-        "n8n-nodes-base.httpRequest"
+        "(workflow graph)",
+        "n8n-nodes-base.httpRequest",
+        "n8n-nodes-base.set"
       ]
     },
     {
@@ -6052,7 +5997,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.memoryPostgresChat",
         "n8n-nodes-base.httpRequest"
       ]
     },
@@ -6094,7 +6038,6 @@
       "clean": false,
       "blockers": [
         "@n8n/n8n-nodes-langchain.agent",
-        "@n8n/n8n-nodes-langchain.memoryManager",
         "n8n-nodes-base.form"
       ]
     },
@@ -6450,10 +6393,12 @@
       "template": 2752,
       "nodes": 27,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.memoryPostgresChat"
+      "attach": [
+        "openAiApi",
+        "postgres",
+        "telegramApi"
       ]
     },
     {
@@ -6641,7 +6586,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.openAi",
         "n8n-nodes-base.httpRequest",
         "n8n-nodes-base.wordpress"
       ]
@@ -6861,7 +6805,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.memoryPostgresChat",
         "n8n-nodes-base.supabase"
       ]
     },
@@ -6939,7 +6882,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.memoryPostgresChat",
         "n8n-nodes-base.baserow",
         "n8n-nodes-base.baserowTool"
       ]
@@ -7091,7 +7033,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.openAi",
         "n8n-nodes-base.httpRequest",
         "n8n-nodes-base.wordpress"
       ]
@@ -7126,10 +7067,11 @@
       "template": 3090,
       "nodes": 40,
       "imported": true,
-      "ready": false,
+      "ready": true,
       "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.memoryPostgresChat"
+      "attach": [
+        "openAiApi",
+        "postgres"
       ]
     },
     {
@@ -7392,8 +7334,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.memoryManager",
-        "@n8n/n8n-nodes-langchain.memoryRedisChat",
         "n8n-nodes-base.telegram"
       ]
     },
@@ -7578,7 +7518,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.openAi",
         "n8n-nodes-base.httpRequest"
       ]
     },
@@ -7633,7 +7572,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.openAi",
         "n8n-nodes-base.whatsApp"
       ]
     },
@@ -7899,9 +7837,6 @@
       "clean": false,
       "blockers": [
         "@n8n/n8n-nodes-langchain.mcpClientTool",
-        "@n8n/n8n-nodes-langchain.memoryManager",
-        "@n8n/n8n-nodes-langchain.memoryPostgresChat",
-        "@n8n/n8n-nodes-langchain.memoryRedisChat",
         "@n8n/n8n-nodes-langchain.toolCode",
         "@n8n/n8n-nodes-langchain.toolWolframAlpha",
         "@n8n/n8n-nodes-langchain.toolWorkflow",
@@ -8237,7 +8172,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.memoryManager",
         "n8n-nodes-base.httpRequest"
       ]
     },
@@ -8619,7 +8553,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.openAi",
         "@n8n/n8n-nodes-langchain.vectorStoreMongoDBAtlas",
         "n8n-nodes-base.extractFromFile",
         "n8n-nodes-base.googleDocs",
@@ -8706,7 +8639,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.openAi",
         "n8n-nodes-base.linkedIn"
       ]
     },
@@ -8868,7 +8800,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.openAi",
         "n8n-nodes-base.httpRequest",
         "n8n-nodes-base.mongoDb",
         "n8n-nodes-base.wordpress"
@@ -8990,7 +8921,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.memoryPostgresChat",
         "@n8n/n8n-nodes-langchain.rerankerCohere",
         "@n8n/n8n-nodes-langchain.vectorStoreSupabase"
       ]
@@ -9036,8 +8966,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.memoryPostgresChat",
-        "@n8n/n8n-nodes-langchain.openAi",
         "@n8n/n8n-nodes-langchain.rerankerCohere",
         "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
         "n8n-nodes-base.extractFromFile"
@@ -9162,7 +9090,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.openAi",
         "n8n-nodes-base.linkedIn"
       ]
     },
@@ -9308,7 +9235,6 @@
       "clean": false,
       "blockers": [
         "@n8n/n8n-nodes-langchain.mcpTrigger",
-        "@n8n/n8n-nodes-langchain.memoryPostgresChat",
         "@n8n/n8n-nodes-langchain.rerankerCohere",
         "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
         "n8n-nodes-base.googleDriveTool",
@@ -9463,7 +9389,6 @@
       "ready": false,
       "clean": false,
       "blockers": [
-        "@n8n/n8n-nodes-langchain.memoryPostgresChat",
         "n8n-nodes-base.localFileTrigger",
         "n8n-nodes-base.readWriteFile"
       ]
