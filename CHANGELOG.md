@@ -26,6 +26,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **n8n imports name the local credential to attach.** A Gemini, Mistral,
+  Groq, DeepSeek or xAI chat model now says to attach an HTTP Bearer Auth
+  credential holding the same API key (each provider's OpenAI-compatible
+  endpoint takes it as a bearer token), and a MySQL node says to attach a
+  `mysql` credential. The template coverage scoreboard counts these templates
+  as ready rather than blocked on a credential type KilasFlow lacks.
 - **View and download a run's files.** Every file a node produced now has
   Download in the run's attachments, in the editor's last run and on the
   execution page, and View for images, PDF, text and JSON (a long text file
