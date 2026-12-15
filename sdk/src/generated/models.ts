@@ -914,6 +914,42 @@ export interface DatastoreColumnResource {
   unique?: boolean;
 }
 
+/**
+ * Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them
+ */
+export type WorkflowDocumentInputPinData = {[key: string]: Item[] | null};
+
+export type WorkflowDocumentInputSettings = {[key: string]: unknown};
+
+export interface WorkflowDocumentInput {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Latest version ID the editor saved from; a save from a stale revision is refused with 409 */
+  baseVersionId?: string;
+  /** @nullable */
+  connections: Connection[] | null;
+  name: string;
+  /** @nullable */
+  nodes: Node[] | null;
+  /** Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them */
+  pinData?: WorkflowDocumentInputPinData;
+  schemaVersion: number;
+  settings: WorkflowDocumentInputSettings;
+  /**
+     * Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag=
+     * @maxItems 20
+     * @nullable
+     */
+  tags?: string[] | null;
+}
+
+export interface DatastoreEndpointWorkflowOutputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** A workflow draft that serves the table as a REST resource. Nothing is saved: create it with POST /workflows, then activate it */
+  document: WorkflowDocumentInput;
+}
+
 export interface DatastoreResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -2298,35 +2334,6 @@ export const RunWorkflowDraftInputBodyDestinationMode = {
   exclusive: 'exclusive',
 } as const;
 
-/**
- * Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them
- */
-export type WorkflowDocumentInputPinData = {[key: string]: Item[] | null};
-
-export type WorkflowDocumentInputSettings = {[key: string]: unknown};
-
-export interface WorkflowDocumentInput {
-  /** A URL to the JSON Schema for this object. */
-  readonly $schema?: string;
-  /** Latest version ID the editor saved from; a save from a stale revision is refused with 409 */
-  baseVersionId?: string;
-  /** @nullable */
-  connections: Connection[] | null;
-  name: string;
-  /** @nullable */
-  nodes: Node[] | null;
-  /** Node output the author pinned, keyed by node name: a manual run feeds a node's pinned items as its output instead of executing the node; every other run ignores them */
-  pinData?: WorkflowDocumentInputPinData;
-  schemaVersion: number;
-  settings: WorkflowDocumentInputSettings;
-  /**
-     * Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag=
-     * @maxItems 20
-     * @nullable
-     */
-  tags?: string[] | null;
-}
-
 export interface RunWorkflowDraftInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -2962,6 +2969,35 @@ export type ListDatastoresParams = {
   /** Opaque cursor from the previous page's X-Next-Cursor header */
   cursor?: string;
 };
+
+export type GetDatastoreEndpointWorkflowParams = {
+  /**
+   * Path segment the API is served under, such as products: 1 to 40 lower-case letters, digits or hyphens, starting with a letter. Empty derives it from the table's name
+   * @maxLength 40
+   */
+  resource?: string;
+  /**
+   * Endpoint version, v1 when empty
+   * @maxLength 16
+   */
+  version?: string;
+  /** apiKey (the default) answers callers holding one of the workspace's endpoint keys; none answers anyone. Other modes need a credential and are chosen in the editor */
+  authentication?: GetDatastoreEndpointWorkflowAuthentication;
+  /**
+   * Comma-separated subset of list, get, create, update and delete. Empty means all five
+   * @maxLength 64
+   */
+  operations?: string;
+};
+
+export type GetDatastoreEndpointWorkflowAuthentication = typeof GetDatastoreEndpointWorkflowAuthentication[keyof typeof GetDatastoreEndpointWorkflowAuthentication];
+
+
+export const GetDatastoreEndpointWorkflowAuthentication = {
+  apiKey: 'apiKey',
+  none: 'none',
+  '': '',
+} as const;
 
 export type ListDatastoreRowsParams = {
   /** Page size; clamped to the store maximum */
@@ -5113,6 +5149,66 @@ export const setDatastoreColumnUnique = async (id: string,
 
   const data: setDatastoreColumnUniqueResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as setDatastoreColumnUniqueResponse
+}
+
+
+
+export type getDatastoreEndpointWorkflowResponse200 = {
+  data: DatastoreEndpointWorkflowOutputBody
+  status: 200
+}
+
+export type getDatastoreEndpointWorkflowResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getDatastoreEndpointWorkflowResponseSuccess = (getDatastoreEndpointWorkflowResponse200) & {
+  headers: Headers;
+};
+export type getDatastoreEndpointWorkflowResponseError = (getDatastoreEndpointWorkflowResponseDefault) & {
+  headers: Headers;
+};
+
+export type getDatastoreEndpointWorkflowResponse = (getDatastoreEndpointWorkflowResponseSuccess | getDatastoreEndpointWorkflowResponseError)
+
+export const getGetDatastoreEndpointWorkflowUrl = (id: string,
+    params?: GetDatastoreEndpointWorkflowParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/datastores/${id}/endpoint-workflow?${stringifiedParams}` : `/api/v1/datastores/${id}/endpoint-workflow`
+}
+
+/**
+ * Returns a workflow draft that serves the data table as a REST resource: list (keyset pages), get, create, update and delete, each an API Endpoint with a request schema built from the table's columns. Nothing is saved; create the draft with POST /workflows and activate it.
+ * @summary Draft a REST API for a datastore
+ */
+export const getDatastoreEndpointWorkflow = async (id: string,
+    params?: GetDatastoreEndpointWorkflowParams, options?: RequestInit): Promise<getDatastoreEndpointWorkflowResponse> => {
+
+  const res = await fetch(getGetDatastoreEndpointWorkflowUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getDatastoreEndpointWorkflowResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getDatastoreEndpointWorkflowResponse
 }
 
 

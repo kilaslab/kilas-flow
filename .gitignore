@@ -91,3 +91,6 @@ internal/jsrun/corpus/fixtures/
 # (FEAT-274c4p), fetched by scripts/template-corpus-sync.sh. Other people's
 # work: only their ids and digests are committed.
 internal/interop/n8n/templates/fixtures/
+
+# Paraglide/inlang local cache
+web/project.inlang/cache/

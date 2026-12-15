@@ -1657,6 +1657,7 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 	// its parser. Leaving the blocking diagnostic in place would claim a
 	// wired-up agent returns unparsed text.
 	unsupported = dropResolvedParserFlags(unsupported, connections)
+	unsupported = settleUnconnectedParserFlags(unsupported, source.Connections)
 	settings, settingIssues := importSettings(source.Settings)
 	unsupported = append(unsupported, settingIssues...)
 	tags, tagIssues := importTags(source.Tags)
@@ -2343,6 +2344,32 @@ func dropResolvedParserFlags(issues []Unsupported, connections []workflow.Connec
 		kept = append(kept, issue)
 	}
 	return kept
+}
+
+// settleUnconnectedParserFlags turns a hasOutputParser diagnostic into a note
+// when the n8n workflow connected no output parser to the flagged node at
+// all. n8n's output-parser input is optional: with the switch on and nothing
+// connected, the agent or chain answers with the model's text unparsed, which
+// is exactly what the imported node does. Only a parser that existed and did
+// not make it across changes the answer, and that one stays blocking.
+func settleUnconnectedParserFlags(issues []Unsupported, source Connections) []Unsupported {
+	fed := map[string]bool{}
+	for _, kinds := range source {
+		for _, targets := range kinds[string(workflow.ConnectionOutputParser)] {
+			for _, target := range targets {
+				fed[target.Node] = true
+			}
+		}
+	}
+	for index, issue := range issues {
+		if issue.Field != "hasOutputParser" || issue.Severity != SeverityBlocking || fed[issue.NodeName] {
+			continue
+		}
+		issues[index].Severity = SeverityDropped
+		issues[index].Reason = "the node's output-parser switch was on with no parser connected, which n8n runs as plain text; " +
+			"the switch was not carried and the node answers the same way here"
+	}
+	return issues
 }
 
 // nameByN8NType collects the n8n names of the source nodes of one type, so a

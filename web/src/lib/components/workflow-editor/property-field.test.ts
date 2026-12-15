@@ -402,3 +402,51 @@ describe('a field marked missing', () => {
 		expect(body).not.toContain('property-required-empty');
 	});
 });
+
+describe('a Set field row', () => {
+	const FIELDS: PropertyDefinition = { key: 'fields', label: 'Fields', kind: 'assignmentCollection', required: false };
+
+	it('names each type in full, so the select never reads as a cut-off "stri"', () => {
+		const body = html(FIELDS, { assignments: [{ id: 'a', name: 'total', type: 'number', value: 3 }] });
+		const options = [...body.matchAll(/<option value="(string|number|boolean|array|object)"[^>]*>([^<]*)<\/option>/g)].map((match) => [match[1], match[2]]);
+
+		expect(options).toEqual([
+			['string', 'String'],
+			['number', 'Number'],
+			['boolean', 'Boolean'],
+			['array', 'Array'],
+			['object', 'Object']
+		]);
+	});
+
+	it('puts the name beside the type, and the Fixed switch beside the value it changes', () => {
+		const body = html(FIELDS, { assignments: [{ id: 'a', name: 'total', type: 'string', value: 'x' }] });
+		const nameLine = body.indexOf('aria-label="Fields field type"');
+		const value = body.indexOf('aria-label="Fields field value"');
+		const toggle = body.indexOf('aria-label="Fields total: expression mode"');
+
+		expect(nameLine).toBeGreaterThan(-1);
+		const name = body.indexOf('aria-label="Fields field name"');
+		expect(name).toBeGreaterThan(-1);
+		expect(name).toBeLessThan(nameLine);
+		expect(value).toBeGreaterThan(nameLine);
+		// The switch now follows the value rather than the name.
+		expect(toggle).toBeGreaterThan(value);
+	});
+	it('keeps a multi-line expression in a textarea, so its line breaks are not flattened', () => {
+		const body = html(FIELDS, { assignments: [{ id: 'a', name: 'note', type: 'string', value: { mode: 'expression', value: '{{ $json.a }}\nsecond line' } }] });
+
+		expect(body).toMatch(/<textarea aria-label="Fields field value"[^>]*>/);
+		expect(body).not.toMatch(/<input aria-label="Fields field value"/);
+	});
+});
+
+describe('a boolean property', () => {
+	const FLAG: PropertyDefinition = { key: 'flag', label: 'Send headers', kind: 'boolean', required: false };
+
+	it('reads On or Off, the state of the switch rather than a node being disabled', () => {
+		expect(html(FLAG, true)).toContain('<span>On</span>');
+		expect(html(FLAG, false)).toContain('<span>Off</span>');
+		expect(html(FLAG, false)).not.toContain('Disabled');
+	});
+});
