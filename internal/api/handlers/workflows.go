@@ -403,7 +403,7 @@ type ExecutionNodeRunResource struct {
 	Console json.RawMessage `json:"console,omitempty" doc:"What a Code node's code printed: {lines: [{level, text, at}], truncated}. level is log, info, warn, error or debug; truncated is true when output past the node's console limit was dropped. Absent when the node printed nothing."`
 	// AILog is the model and tool calls an AI node made, persisted with the
 	// run. It is served wherever the run is, under the same authorization.
-	AILog      *AICallLog `json:"aiLog,omitempty" doc:"The model and tool calls an AI Agent or Basic LLM Chain node made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded."`
+	AILog      *AICallLog `json:"aiLog,omitempty" doc:"The model and tool calls an AI node (an AI Agent, a chain, or a provider app node such as OpenAI) made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded."`
 	StartedAt  time.Time  `json:"startedAt"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 }
@@ -422,7 +422,8 @@ type AICall struct {
 	Name             string          `json:"name" doc:"The model's name, or the tool's."`
 	Source           string          `json:"source,omitempty" doc:"The name of the node that provides the tool."`
 	Item             int             `json:"item" doc:"The index of the input item the call was made for."`
-	Iteration        int             `json:"iteration,omitempty" doc:"The turn of the agent's loop the call belongs to, counting from one."`
+	Iteration        int             `json:"iteration,omitempty" doc:"The turn of the agent's loop the call belongs to, or the attempt of a chain's answer, counting from one."`
+	Purpose          string          `json:"purpose,omitempty" enum:"step,answer,repair" doc:"Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made."`
 	Status           string          `json:"status" enum:"running,completed,failed"`
 	StartedAt        time.Time       `json:"startedAt"`
 	DurationMs       *int64          `json:"durationMs,omitempty" doc:"How long the call took. Absent while it runs."`
