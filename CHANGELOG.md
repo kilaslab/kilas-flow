@@ -23,6 +23,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Embeddable data table grid. A datastore embed session now opens
+  `/embed/datastores/{id}` (its `embedUrl`, empty before), and the SDK's
+  `mountDatastore` frames it: the table's typed columns, cursor paging with the
+  matching total, search, condition filters in the API's filter model, sort,
+  CSV export and, with `datastore:write`, inline cell edits, adding and
+  deleting rows and CSV import. The frame accepts only a datastore session for
+  the table it names, draws the session's branding (deployment defaults now
+  fill a datastore session too), never offers column changes, and reports
+  `rows-changed` and `error` to the host. The dashboard's data table page is the
+  same grid and gains the condition filters and the total.
 - Anthropic Chat Model (`kilasflow.lmChatAnthropic`) and an `anthropicApi`
   credential type: a native adapter for Anthropic's Messages API rather than
   its OpenAI-compatible endpoint. The system prompt goes top-level, the agent's

@@ -110,7 +110,8 @@ export interface Controller {
  */
 export function frameWorkflow(workflowId: string | undefined, session: EmbedSessionHandle | undefined): string {
 	if (workflowId) return workflowId;
-	const match = /\/embed\/([^/?#]+)/.exec(session?.embedUrl ?? '');
+	// /embed/datastores/{id} is the data table grid, not a workflow named "datastores".
+	const match = /\/embed\/(?!datastores\/)([^/?#]+)/.exec(session?.embedUrl ?? '');
 	return match?.[1] ? decodeURIComponent(match[1]) : '';
 }
 
