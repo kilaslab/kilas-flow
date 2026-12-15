@@ -812,7 +812,7 @@ export interface CredentialBody {
   /** Field values for the credential type. On create, every value is stored as sent and the redaction placeholder is refused. On update, a field left out, or sent as the redaction placeholder, keeps its stored value; send an empty string to clear one. */
   fields: CredentialBodyFields;
   /**
-     * Display name
+     * Display name, trimmed of surrounding whitespace and at most 120 characters. An update that sends back a credential's current name is accepted even if that name is longer, so credentials saved before the limit keep working.
      * @minLength 1
      */
   name: string;
