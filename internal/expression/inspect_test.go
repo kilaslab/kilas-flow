@@ -58,6 +58,58 @@ func TestInspectListsTheNodesATemplateNamesLiterally(t *testing.T) {
 	}
 }
 
+// An arrow parameter spelled `$node` shadows the root inside the arrow, as it
+// does when the template runs: `$node.json` there reads the item the arrow
+// was given. `$('Name')` and `$items('Name')` read a node whatever is bound,
+// in the evaluator and so here. Each row is also evaluated, so Inspect agrees
+// with the run: a shadowed read runs, `$('Missing')` and `$items('Missing')`
+// fail on the name, and `$node.Missing` reads nothing, which validate reports
+// all the same.
+func TestInspectFollowsArrowParametersThatShadowNodeRoots(t *testing.T) {
+	ctx := testContext()
+	ctx.Input = map[string][]map[string]any{"main": {{"a": "x"}, {"a": "y"}}}
+	ctx.NodeItems = map[string]expression.NodeItem{
+		"Real": {JSON: map[string]any{"v": "r"}, Items: []map[string]any{{"v": "r"}}, Paired: map[string]any{"v": "r"}},
+	}
+	ctx.Workflow = expression.WorkflowContext{NodeNames: []string{"Real"}}
+	for _, row := range []struct {
+		name     string
+		template string
+		want     []string
+		fails    bool
+	}{
+		{"a $node parameter's member", `{{ $input.all().map($node => $node.json.a) }}`, nil, false},
+		{"a $node parameter's index", `{{ $input.all().map($node => $node["json"].a) }}`, nil, false},
+		{"a $node parameter among several", `{{ $input.all().map((item, $node) => $node.json.a) }}`, nil, false},
+		{"a $node parameter seen from a nested arrow", `{{ $input.all().map($node => ["n"].map(n => $node.json.a + n)) }}`, nil, false},
+		{"a $node parameter of a nested arrow", `{{ $input.all().map(item => ["n"].map($node => $node.length)) }}`, nil, false},
+		{"the root again after the arrow", `{{ $input.all().map($node => $node.json.a).length + $node.Missing.json.v }}`, []string{"Missing"}, false},
+		{"the root in an arrow with another parameter", `{{ $input.all().map(item => $node.Missing.json.v) }}`, []string{"Missing"}, false},
+		{"the root beside a nested arrow that shadows it", `{{ $input.all().map(item => ["n"].map($node => $node.length).length + $node["Missing"].json.v) }}`, []string{"Missing"}, false},
+		{"$items reads a node whatever is bound", `{{ $input.all().map($items => $items('Missing').length) }}`, []string{"Missing"}, true},
+		{"$( reads a node whatever is bound", `{{ $input.all().map($ => $('Missing').first().json.v) }}`, []string{"Missing"}, true},
+		{"a node that exists, after a shadowing arrow", `{{ $input.all().map($node => $node.json.a).join() + $node.Real.json.v }}`, []string{"Real"}, false},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			inspection, err := expression.Inspect(row.template)
+			if err != nil {
+				t.Fatalf("Inspect(%q) error = %v", row.template, err)
+			}
+			if !slices.Equal(inspection.NodeNames, row.want) {
+				t.Errorf("Inspect(%q).NodeNames = %q, want %q", row.template, inspection.NodeNames, row.want)
+			}
+			_, err = expression.Evaluate(row.template, ctx)
+			if row.fails {
+				if err == nil || !strings.Contains(err.Error(), `no node named "Missing"`) {
+					t.Errorf("Evaluate(%q) error = %v, want it to fail on the node Inspect listed", row.template, err)
+				}
+			} else if err != nil {
+				t.Errorf("Evaluate(%q) error = %v, want it to run", row.template, err)
+			}
+		})
+	}
+}
+
 // A template that does not parse is reported with the error evaluation
 // returns, so the dry run and the run say the same thing.
 func TestInspectReportsWhatEvaluationWouldFailOnEveryItem(t *testing.T) {

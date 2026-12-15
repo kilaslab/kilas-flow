@@ -109,60 +109,93 @@ func sortedKeys(values map[string]any) []string {
 
 // walkNodeNames calls found for every literal node name a tree reads.
 func walkNodeNames(tree node, found func(string)) {
+	walker := nameWalker{found: found, bound: map[string]int{}}
+	walker.walk(tree)
+}
+
+// nameWalker carries the arrow parameters in scope through a walk, because a
+// parameter can shadow a root: in `$input.all().map($node => $node.json.a)`,
+// `$node.json` reads the item the arrow was given, not a node named "json".
+//
+// Only `$node` is read through the scope, matching the evaluator: a bare name
+// is looked up in the arrows' parameters before the roots, but `$('Name')`
+// and `$items('Name')` are resolved as node reads whatever is bound, so they
+// are reported even inside an arrow whose parameter is spelled `$` or
+// `$items`.
+type nameWalker struct {
+	found func(string)
+	// bound counts the enclosing arrows binding each parameter name.
+	bound map[string]int
+}
+
+// readsNodeRoot reports whether tree is the `$node` root itself, rather than
+// an arrow parameter spelled the same.
+func (walker nameWalker) readsNodeRoot(tree node) bool {
+	root, ok := tree.(identNode)
+	return ok && root.name == "$node" && walker.bound["$node"] == 0
+}
+
+func (walker nameWalker) walk(tree node) {
 	switch typed := tree.(type) {
 	case nodeRefNode:
 		if name, ok := literalText(typed.name); ok {
-			found(name)
+			walker.found(name)
 		}
-		walkNodeNames(typed.name, found)
+		walker.walk(typed.name)
 	case callNode:
 		if root, ok := typed.callee.(identNode); ok && root.name == "$items" && len(typed.args) > 0 {
 			if name, ok := literalText(typed.args[0]); ok {
-				found(name)
+				walker.found(name)
 			}
 		}
-		walkNodeNames(typed.callee, found)
+		walker.walk(typed.callee)
 		for _, argument := range typed.args {
-			walkNodeNames(argument, found)
+			walker.walk(argument)
 		}
 	case indexNode:
-		if root, ok := typed.object.(identNode); ok && root.name == "$node" {
+		if walker.readsNodeRoot(typed.object) {
 			if name, ok := literalText(typed.index); ok {
-				found(name)
+				walker.found(name)
 			}
 		}
-		walkNodeNames(typed.object, found)
-		walkNodeNames(typed.index, found)
+		walker.walk(typed.object)
+		walker.walk(typed.index)
 	case memberNode:
-		if root, ok := typed.object.(identNode); ok && root.name == "$node" {
-			found(typed.name)
+		if walker.readsNodeRoot(typed.object) {
+			walker.found(typed.name)
 		}
-		walkNodeNames(typed.object, found)
+		walker.walk(typed.object)
 	case unaryNode:
-		walkNodeNames(typed.operand, found)
+		walker.walk(typed.operand)
 	case binaryNode:
-		walkNodeNames(typed.left, found)
-		walkNodeNames(typed.right, found)
+		walker.walk(typed.left)
+		walker.walk(typed.right)
 	case conditionalNode:
-		walkNodeNames(typed.test, found)
-		walkNodeNames(typed.then, found)
-		walkNodeNames(typed.otherwise, found)
+		walker.walk(typed.test)
+		walker.walk(typed.then)
+		walker.walk(typed.otherwise)
 	case arrayNode:
 		for _, element := range typed.elements {
-			walkNodeNames(element, found)
+			walker.walk(element)
 		}
 	case objectNode:
 		for _, value := range typed.values {
-			walkNodeNames(value, found)
+			walker.walk(value)
 		}
 	case templateNode:
 		for _, expression := range typed.exprs {
-			walkNodeNames(expression, found)
+			walker.walk(expression)
 		}
 	case arrowNode:
-		walkNodeNames(typed.body, found)
+		for _, param := range typed.params {
+			walker.bound[param]++
+		}
+		walker.walk(typed.body)
+		for _, param := range typed.params {
+			walker.bound[param]--
+		}
 	case spreadNode:
-		walkNodeNames(typed.value, found)
+		walker.walk(typed.value)
 	}
 }
 
