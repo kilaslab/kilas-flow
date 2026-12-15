@@ -176,6 +176,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- A step that can sign in more than one way (HTTP Request: basic, header,
+  bearer, query or custom auth) asks for the way first, under
+  Authentication, and then shows the saved credentials of that way only,
+  instead of a credential picker for every type at once.
 - The editor canvas has one filled button: Execute workflow, now at the
   bottom centre on every screen size (it was phone-only). The toolbar's Add
   step and Execute became outlined, with their shortcuts in the tooltip, and
