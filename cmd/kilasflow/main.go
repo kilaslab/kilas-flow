@@ -33,6 +33,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/embed"
+	"github.com/kilaslab/kilas-flow/internal/endpointdocs"
 	"github.com/kilaslab/kilas-flow/internal/endpoints"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
@@ -793,6 +794,10 @@ func run(args []string) error {
 	if err := tenantlimits.RegisterSettings(tenantSettingsRegistry); err != nil {
 		return err
 	}
+	// endpoints: whether a tenant publishes its API reference.
+	if err := endpointdocs.RegisterSettings(tenantSettingsRegistry); err != nil {
+		return err
+	}
 	tenantSettings := tenantsettings.NewCache(tenantSettingsRegistry, authStore)
 	nodeRegistry.SetTenantAvailabilitySource(node.SettingsAvailability{Cache: tenantSettings})
 	rateLimiter := ratelimit.NewService(rateLimitStore, map[string]int{
@@ -1102,9 +1107,10 @@ func run(args []string) error {
 		Usage:           repository.NewUsageStore(db.DB),
 		NotificationLog: outbox,
 		Webhook:         webhookHandler,
-		Endpoints:       endpoints.NewRouter(workflows, webhookHandler, webhook.ApplyCORS).WithLogger(log),
-		Credentials:     credentialsRepo,
-		OptionLoader:    optionLoader,
+		Endpoints: endpoints.NewRouter(workflows, webhookHandler, webhook.ApplyCORS).WithLogger(log).
+			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}),
+		Credentials:  credentialsRepo,
+		OptionLoader: optionLoader,
 		CredentialResolverFor: func(tenant repository.TenantScope) loadoptions.CredentialResolver {
 			return credentialLookup{store: credentialsRepo, tenant: tenant}
 		},

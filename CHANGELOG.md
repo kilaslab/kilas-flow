@@ -197,6 +197,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `oneOf`, a misspelt type) is refused when the workflow is saved rather than
   skipped. See
   [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#request-validation).
+- OpenAPI for API endpoints. `GET /api/v1/endpoints/openapi.json` returns an
+  OpenAPI 3.1 document of the workspace's active endpoints: paths and
+  parameters, the request schemas, the security each one needs, and the
+  `400`, `401`, `403` and `429` answers it can give. An operator can publish
+  it per workspace with the tenant setting `endpoints.publicDocs`, which adds
+  `/endpoints/<handle>/openapi.json` and a sandboxed reference page at
+  `/endpoints/<handle>/docs`; a workspace's own endpoint at either path wins.
+  The public copy leaves out endpoints with an IP allow-list and is cached for
+  30 seconds.
+  The SDK gains `getEndpointsOpenAPI()`. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#openapi-and-docs).
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
