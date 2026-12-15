@@ -73,6 +73,11 @@ list may only stay on the first request's hostname, and no hop may step down
 from `https` to `http`. A hop that breaks one of those stops the chain with the
 last in-scope response; see [redirects](/concepts/credentials/#redirects).
 
+**Beyond HTTP.** A mail (SMTP, IMAP), Redis or SQL host is a TCP host a
+credential names, not a URL, so it is dialled by its own code. Each applies the
+same two gates: the host must be on `outbound.allowed_hosts` when the list is
+set, and the address it resolves to must clear the private-address guard.
+
 ### The levers do not consult each other
 
 This is the single most misunderstood thing in this area, so it is worth stating

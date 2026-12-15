@@ -443,6 +443,14 @@ evalExpression( executionId: string, expression: string, options: { nodeId?: str
 
 Evaluates one expression against a finished execution's stored node outputs, exactly as the runtime would have evaluated it during the run.
 
+#### `getExecutionBinary`
+
+```ts
+getExecutionBinary( executionId: string, binaryId: string, options: { download?: boolean } = {}, signal?: AbortSignal ): Promise<Blob>
+```
+
+Downloads a file a node produced or received during an execution, by the id on the item's `binary` reference.
+
 #### `executionEventsUrl`
 
 ```ts
@@ -739,6 +747,14 @@ listEndpoints(signal?: AbortSignal): Promise<EndpointListResource>
 ```
 
 Lists every API Endpoint the caller's tenant has published, sorted by path and method, with the public URL each answers at.
+
+#### `getEndpointsOpenAPI`
+
+```ts
+getEndpointsOpenAPI(signal?: AbortSignal): Promise<Record<string, unknown>>
+```
+
+Returns the tenant's API as an OpenAPI 3.1 document: every endpoint, its parameters and request schemas, how callers authenticate, and the answers given before a run.
 
 #### `listEndpointKeys`
 

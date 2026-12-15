@@ -129,6 +129,15 @@ worse than no test at all. Where an existing test pins implementation detail,
 rewriting or deleting it belongs to the change that broke it, not to a later
 cleanup.
 
+The parsers that read tenant input have Go fuzz targets (`fuzz_test.go` in
+`internal/expression`, `internal/interop/n8n`, `internal/datastore` and
+`internal/sqlguard`). `make test`
+runs each over its seed corpus; to fuzz one, name it and its package, for
+example `go test -run '^$' -fuzz '^FuzzEvaluate$' -fuzztime 5m
+./internal/expression`. A failure is written under that package's
+`testdata/fuzz/<Target>/`: commit it with the fix, and it runs as a regression
+case from then on.
+
 ## Commits
 
 - Subject in the imperative: "add the datastore node", not "added" or "adds".
