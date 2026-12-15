@@ -347,6 +347,53 @@ describe('resolvedPorts', () => {
 	});
 });
 
+// nodes/ai_summarization.go `summarizationV2Inputs`: version 2 of the
+// Summarization Chain resolves its inputs; version 1 keeps the ports it declares.
+describe('the Summarization Chain', () => {
+	const model = { name: 'model', displayName: 'Chat Model', kind: 'ai_languageModel', required: true, maxConnections: 1 };
+	const definition: Definition = {
+		type: 'kilasflow.chainSummarization',
+		version: 2,
+		displayName: 'Summarization Chain',
+		category: 'AI',
+		group: ['transform'],
+		source: 'builtin',
+		inputs: [{ name: 'main', kind: 'main' }, model],
+		outputs: [{ name: 'main', kind: 'main' }],
+		parameters: [],
+		sharedSettings: []
+	};
+	const base = { id: 'sum-1', name: 'Summarize', type: definition.type, typeVersion: 2, position: { x: 0, y: 0 } };
+
+	it('reads items on main with a model by default', () => {
+		expect(resolvedPorts({ ...base, parameters: {} }, definition).inputs).toEqual([{ name: 'main', kind: 'main' }, model]);
+	});
+
+	it('adds a text splitter in advanced chunking', () => {
+		const { inputs } = resolvedPorts({ ...base, parameters: { chunkingMode: 'advanced' } }, definition);
+		expect(inputs.map((port) => port.name)).toEqual(['main', 'model', 'splitter']);
+		expect(inputs[2]).toEqual({ name: 'splitter', displayName: 'Text Splitter', kind: 'ai_textSplitter', maxConnections: 1 });
+	});
+
+	it('takes a document loader instead of main when it reads documents', () => {
+		const { inputs, outputs } = resolvedPorts(
+			{ ...base, parameters: { operationMode: 'documentLoader', chunkingMode: 'advanced' } },
+			definition
+		);
+		expect(inputs).toEqual([
+			model,
+			{ name: 'document', displayName: 'Document', kind: 'ai_document', required: true, maxConnections: 1 }
+		]);
+		expect(outputs).toEqual([{ name: 'main', kind: 'main' }]);
+	});
+
+	it('leaves version 1 with the ports it declares', () => {
+		const v1 = { ...definition, version: 1 };
+		const node = { ...base, typeVersion: 1, parameters: { operationMode: 'documentLoader' } };
+		expect(resolvedPorts(node, v1).inputs).toEqual(definition.inputs);
+	});
+});
+
 describe('canConnect through resolved ports', () => {
 	it('accepts a wire to a Switch branch the rules declare and refuses one past them', () => {
 		const canvas: Node[] = [
