@@ -149,9 +149,11 @@ func TestOnlyAnAppendingMergeHasItsInputsClosedUp(t *testing.T) {
 	t.Parallel()
 
 	for name, parameters := range map[string]string{
-		"choose branch":     `{"mode":"chooseBranch","numberInputs":6,"useDataOfInput":5}`,
-		"combine by fields": `{"mode":"combine","combineBy":"combineByPosition","numberInputs":6}`,
-		"expression mode":   `{"mode":"={{ $json.mode }}","numberInputs":6}`,
+		"choose branch":      `{"mode":"chooseBranch","numberInputs":6,"useDataOfInput":5}`,
+		"combine by fields":  `{"mode":"combine","combineBy":"combineByPosition","numberInputs":6}`,
+		"expression mode":    `{"mode":"={{ $json.mode }}","numberInputs":6}`,
+		"v2 combination":     `{"mode":"append","combinationMode":"mergeByPosition","numberInputs":6}`,
+		"combineBy leftover": `{"mode":"append","combineBy":"combineByPosition","numberInputs":6}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -199,5 +201,64 @@ func TestAMergeNeedingNoChangeIsLeftAlone(t *testing.T) {
 	}
 	if _, err := compileMergeFixture(t, single); err == nil {
 		t.Error("a Merge with one wired input compiled")
+	}
+}
+
+// Two Merges that append are still left alone: a switched-off one passes its
+// first input through, so its input numbers matter, and one wired into an
+// input past those it declares would otherwise append items n8n never reads.
+func TestAMergeThatAppendsIsLeftAloneWhenRenumberingWouldChangeIt(t *testing.T) {
+	t.Parallel()
+
+	disabled := strings.Replace(mergeWithInputs(`{"numberInputs":6}`, [3]int{4, 1, 2}),
+		`"name":"Gather",`, `"name":"Gather","disabled":true,`, 1)
+	beyond := mergeWithInputs(`{"numberInputs":3}`, [3]int{0, 2, 5})
+	for name, fixture := range map[string]string{"switched off": disabled, "edge past the declared inputs": beyond} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			result := importFixture(t, fixture)
+			gather := nodeByName(result.Document, "Gather")
+			for _, issue := range result.Unsupported {
+				if issue.NodeName == "Gather" && issue.Field == "numberInputs" {
+					t.Errorf("unexpected note %q", issue.Reason)
+				}
+			}
+			if name == "switched off" {
+				if !gather.Disabled || gather.Parameters["numberInputs"] != float64(6) {
+					t.Errorf("disabled=%v numberInputs=%#v, want the switched-off Merge unchanged", gather.Disabled, gather.Parameters["numberInputs"])
+				}
+				return
+			}
+			if gather.Parameters["numberInputs"] != float64(3) {
+				t.Errorf("numberInputs = %#v, want the declared 3", gather.Parameters["numberInputs"])
+			}
+			if _, err := compileMergeFixture(t, result); err == nil {
+				t.Error("a Merge wired past its declared inputs compiled")
+			}
+		})
+	}
+}
+
+// Only item connections count as wiring a Merge input.
+func TestOnlyMainConnectionsWireAMergeInput(t *testing.T) {
+	t.Parallel()
+
+	fixture := mergeWithInputs(`{"numberInputs":4}`, [3]int{0, 2, 3})
+	// Gamma's edge into input 4 becomes a non-item edge: only inputs 1 and 3
+	// are then wired by items.
+	fixture = strings.Replace(fixture, `"Gamma":{"main":[[{"index":3,"node":"Gather","type":"main"}]]}`,
+		`"Gamma":{"main":[[{"index":3,"node":"Gather","type":"ai_tool"}]]}`, 1)
+	if !strings.Contains(fixture, `"type":"ai_tool"`) {
+		t.Fatalf("the fixture was not rewritten: %s", fixture)
+	}
+	result := importFixture(t, fixture)
+	var note string
+	for _, issue := range result.Unsupported {
+		if issue.NodeName == "Gather" && issue.Field == "numberInputs" {
+			note = issue.Reason
+		}
+	}
+	if !strings.Contains(note, "declared 4 inputs and 2 are connected (input 1, input 3)") {
+		t.Fatalf("note = %q, want inputs 1 and 3 counted and the non-item edge ignored", note)
 	}
 }

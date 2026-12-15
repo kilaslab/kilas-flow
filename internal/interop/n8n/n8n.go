@@ -1705,15 +1705,16 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 		name = "Imported workflow"
 	}
 
+	// Before anything reads the connections: an appending Merge's unwired
+	// inputs are closed up, which renumbers edges into it.
+	mergeCompacted := compactMergeInputs(&source)
+
 	// A placeholder's declared ports must cover the edges the source workflow
 	// drew, so the arity has to be known before the node is converted — which
 	// means reading the connections first. Getting this wrong is not a subtle
 	// failure: the compiler rejects the edge for an unknown port before the
 	// placeholder's own validator runs, so the user is told their topology is
 	// broken rather than that a node is unsupported.
-	// Before anything reads the connections: an appending Merge's unwired
-	// inputs are closed up, which renumbers edges into it.
-	mergeCompacted := compactMergeInputs(&source)
 	arityByName := observedArity(source.Connections)
 
 	unsupported := make([]Unsupported, 0)

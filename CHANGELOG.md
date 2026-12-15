@@ -1149,7 +1149,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   inputs renumbered 1..n in their original order and `numberInputs` set to n,
   with one `lossy` note, so it appends the same items in the same order and
   exports that way. Other modes, where an input's number decides the result,
-  keep the gap and the compiler's refusal.
+  keep the gap and the compiler's refusal, and so does a switched-off Merge
+  or one wired into an input past those it declares.
 - **`workflow validate` catches broken expressions and missing nodes.** It
   accepted `{{ $('Nope').item.json.x }}` and `{{ $json.path + }}` as valid.
   Every expression is now read without running it, and a template that does

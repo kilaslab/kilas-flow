@@ -26,13 +26,18 @@ const mergeTypeN8N = "n8n-nodes-base.merge"
 // A Merge with fewer than two wired inputs is left alone too: it cannot be
 // declared with fewer than two.
 //
+// A switched-off Merge, and one with an edge into an input past the ones it
+// declares, are left alone too.
+//
 // It rewrites source in place, before anything reads its connections, and
 // returns the note to report on each Merge it changed, keyed by node name.
 func compactMergeInputs(source *Document) map[string]string {
 	notes := map[string]string{}
 	for index := range source.Nodes {
 		node := &source.Nodes[index]
-		if node.Type != mergeTypeN8N || !mergeAppends(node.Parameters) {
+		// A switched-off Merge passes its first input through, so which input
+		// is first matters; it is left as it is.
+		if node.Type != mergeTypeN8N || node.Disabled || !mergeAppends(node.Parameters) {
 			continue
 		}
 		declared := 2
@@ -40,7 +45,10 @@ func compactMergeInputs(source *Document) map[string]string {
 			declared = int(count)
 		}
 		used := wiredMainInputs(source.Connections, node.Name)
-		if len(used) < 2 || contiguousFromZero(used, declared) {
+		// n8n reads only the inputs it declares; an edge into an input past
+		// them carries nothing there, and is left for the compiler to refuse
+		// rather than renumbered into one that would append its items.
+		if len(used) < 2 || used[len(used)-1] >= declared || contiguousFromZero(used, declared) {
 			continue
 		}
 		renumber := make(map[int]int, len(used))
