@@ -30,7 +30,17 @@ export type ConditionOperator =
 	| 'true'
 	| 'false'
 	| 'after'
-	| 'before';
+	| 'before'
+	| 'afterOrEquals'
+	| 'beforeOrEquals'
+	| 'lengthEquals'
+	| 'lengthNotEquals'
+	| 'lengthGt'
+	| 'lengthLt'
+	| 'lengthGte'
+	| 'lengthLte'
+	| 'like'
+	| 'ilike';
 
 export type ConditionValueType = 'string' | 'number' | 'boolean' | 'dateTime' | 'array' | 'object';
 
@@ -73,8 +83,74 @@ const OPERATOR_TYPES: Record<ConditionOperator, ConditionValueType> = {
 	true: 'boolean',
 	false: 'boolean',
 	after: 'dateTime',
-	before: 'dateTime'
+	before: 'dateTime',
+	afterOrEquals: 'dateTime',
+	beforeOrEquals: 'dateTime',
+	lengthEquals: 'array',
+	lengthNotEquals: 'array',
+	lengthGt: 'array',
+	lengthLt: 'array',
+	lengthGte: 'array',
+	lengthLte: 'array',
+	// SQL's pattern match, offered only where a field declares it (a WHERE
+	// row); the IF evaluator has no such operation.
+	like: 'string',
+	ilike: 'string'
 };
+
+/**
+ * The operations each type compares with, in the order the picker lists them:
+ * the ones internal/conditions runs for that type, and no others. A string
+ * row is never offered "is true" or "after", which the evaluator would refuse
+ * at run time. `exists` and `notExists` look only at whether the value is
+ * there, so every type has them.
+ */
+export const OPERATIONS_BY_TYPE: Record<ConditionValueType, readonly ConditionOperator[]> = {
+	string: ['equals', 'notEquals', 'contains', 'notContains', 'startsWith', 'notStartsWith', 'endsWith', 'notEndsWith', 'regex', 'notRegex', 'empty', 'notEmpty', 'exists', 'notExists'],
+	number: ['equals', 'notEquals', 'gt', 'lt', 'gte', 'lte', 'empty', 'notEmpty', 'exists', 'notExists'],
+	dateTime: ['equals', 'notEquals', 'after', 'before', 'afterOrEquals', 'beforeOrEquals', 'empty', 'notEmpty', 'exists', 'notExists'],
+	boolean: ['true', 'false', 'equals', 'notEquals', 'empty', 'notEmpty', 'exists', 'notExists'],
+	array: ['contains', 'notContains', 'lengthEquals', 'lengthNotEquals', 'lengthGt', 'lengthLt', 'lengthGte', 'lengthLte', 'empty', 'notEmpty', 'exists', 'notExists'],
+	object: ['empty', 'notEmpty', 'exists', 'notExists']
+};
+
+/**
+ * The operations to list for a row: the field's own list when it declares one
+ * (a SQL WHERE runs only a few), otherwise the row's type's. A stored
+ * operation the list leaves out (an older or imported document) is put first,
+ * so the picker shows what is stored rather than a blank.
+ */
+export function operationsFor(type: ConditionValueType, current?: ConditionOperator, declared?: readonly string[] | null): ConditionOperator[] {
+	const own: ConditionOperator[] = declared?.length ? declared.filter((name): name is ConditionOperator => KNOWN_OPERATIONS.has(name)) : [...OPERATIONS_BY_TYPE[type]];
+	return current && !own.includes(current) ? [current, ...own] : own;
+}
+
+/**
+ * Operations that ask the same question of different types: "larger than" is
+ * "after" for a date and "length larger than" for a list. A row whose type
+ * changes keeps the question rather than falling back to the first operation.
+ */
+const EQUIVALENT_OPERATIONS: readonly (readonly ConditionOperator[])[] = [
+	['gt', 'after', 'lengthGt'],
+	['gte', 'afterOrEquals', 'lengthGte'],
+	['lt', 'before', 'lengthLt'],
+	['lte', 'beforeOrEquals', 'lengthLte'],
+	['equals', 'lengthEquals'],
+	['notEquals', 'lengthNotEquals']
+];
+
+/**
+ * The operator a row gets when its type changes: the same operation when the
+ * new type runs it too (equals stays equals from string to number), else the
+ * same question in the new type's terms (larger than becomes after for a
+ * date), else the new type's first operation.
+ */
+export function operatorForType(type: ConditionValueType, operation: ConditionOperator): { type: ConditionValueType; operation: ConditionOperator } {
+	const own = OPERATIONS_BY_TYPE[type];
+	if (own.includes(operation)) return { type, operation };
+	const equivalent = EQUIVALENT_OPERATIONS.find((group) => group.includes(operation))?.find((candidate) => own.includes(candidate));
+	return { type, operation: equivalent ?? own[0]! };
+}
 
 const KNOWN_OPERATIONS = new Set<string>(Object.keys(OPERATOR_TYPES));
 
@@ -101,30 +177,6 @@ function operatorOf(type: unknown, operation: unknown): { type: ConditionValueTy
 	const canonical = OPERATOR_ALIASES[name] ?? (KNOWN_OPERATIONS.has(name) ? (name as ConditionOperator) : 'equals');
 	const declared = type === 'string' || type === 'number' || type === 'boolean' || type === 'dateTime' || type === 'array' || type === 'object' ? (type as ConditionValueType) : null;
 	return { type: declared ?? OPERATOR_TYPES[canonical], operation: canonical };
-}
-
-/**
- * The type family an operation compares in. Switching a row from `equals` to
- * `gt` while keeping `string` would send the comparison down the string
- * branch, which refuses it — so the operator picker coerces the type when the
- * operation demands its own family, and leaves it alone otherwise.
- */
-export function typeForOperation(operation: ConditionOperator): ConditionValueType | null {
-	switch (operation) {
-		case 'gt':
-		case 'gte':
-		case 'lt':
-		case 'lte':
-			return 'number';
-		case 'after':
-		case 'before':
-			return 'dateTime';
-		case 'true':
-		case 'false':
-			return 'boolean';
-		default:
-			return null;
-	}
 }
 
 function combinatorOf(value: unknown): Combinator {

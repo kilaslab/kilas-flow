@@ -922,6 +922,14 @@ getDatastore(datastoreId: string, signal?: AbortSignal): Promise<DatastoreResour
 
 Reads one datastore with its live columns in definition order.
 
+#### `getDatastoreEndpointWorkflow`
+
+```ts
+getDatastoreEndpointWorkflow( datastoreId: string, params: GetDatastoreEndpointWorkflowParams = {}, signal?: AbortSignal, ): Promise<DatastoreEndpointWorkflowOutputBody>
+```
+
+Drafts a workflow that serves the datastore as a REST resource: list (keyset pages), get, create, update and delete, each an API Endpoint with a request schema built from the columns.
+
 #### `listDatastoreRows`
 
 ```ts

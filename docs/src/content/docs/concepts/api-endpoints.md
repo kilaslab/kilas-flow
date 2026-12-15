@@ -262,12 +262,59 @@ or `/openapi.json`, in any method, that endpoint answers instead. While public
 docs are off, both paths are the same `404` as any unknown path, so a caller
 cannot tell whether a workspace has a reference.
 
+## A REST API from a data table
+
+**Create REST API** on a data table's page makes a workflow that serves the
+table as a resource, and opens it in the editor. The same draft comes from
+`GET /api/v1/datastores/{id}/endpoint-workflow`; it saves nothing, so you
+create it with `POST /api/v1/workflows` and activate it like any other.
+
+| Request | What it does |
+| --- | --- |
+| `GET /v1/products` | Rows in id order, at most `limit` (1 to 100, default 50) after the id in `after`. Answers `{"items": [...], "next": <id or null>}`; pass `next` as `after` for the following page. `next` is `null` on the last page, even when that page is full. |
+| `GET /v1/products/:id` | The row, or `404`. |
+| `POST /v1/products` | Inserts the row and answers `201` with it. |
+| `PATCH /v1/products/:id` | Changes only the columns the body names and answers `200` with the row, or `404`. |
+| `DELETE /v1/products/:id` | `204`, or `404`. |
+
+The path segment comes from the table's name (`Order Lines` serves
+`/v1/order-lines`) unless you choose one: 1 to 40 lower-case letters, digits
+or hyphens, starting with a letter. `?operations=list,get` makes only those
+routes, `version` sets the version segment, and `authentication=none` makes
+endpoints anyone can call; the default is **API key**, so callers send one of
+the workspace's [endpoint keys](#api-keys).
+
+Every route checks its request before the workflow runs. The body schema is
+built from the table's columns: each column is optional and nullable in its
+type, anything else is refused, so a caller cannot write `id`, `createdAt` or
+`updatedAt`, and a `PATCH` must name at least one column. A date column takes
+`2026-12-31` or an ISO 8601 date-time. Ids are integers from 1. A refused request gets the `400` problem document described under
+[Request validation](#request-validation).
+
+A write the table refuses answers `409` with a fixed sentence. That is mostly
+a value a unique column already holds, but any refused write lands there, such
+as a date the calendar does not have (`2026-02-30`) or a column renamed after
+the API was made. The sentence is fixed because the engine's own message
+names the node and the column, and a caller does not need either. Not-found and conflict
+answers are `application/problem+json` and never repeat the table's name.
+
+The draft is plain nodes (API Endpoint, Data table, Set and Respond to
+Webhook), so it is also a worked example: rename the routes, add a filter or
+a field, or change what an answer holds. The request schemas are copied into
+the API Endpoint nodes when the draft is made and do not follow the table:
+after you add, rename or drop a column, edit the body schemas or make the API
+again.
+
 ## Embedding
 
 An embed session sees the endpoints of the workflows it may open through each
 workflow's address list. The workspace-wide list at `GET /api/v1/endpoints` and its OpenAPI document at
 `GET /api/v1/endpoints/openapi.json` are refused to embed sessions and to keys bound to one workflow, because it names
 workflows they cannot see.
+
+A datastore session with `datastore:read` may read its own table's REST API
+draft, and no other table's; creating the workflow is a workflow write, which a
+datastore session cannot make.
 
 Endpoint keys are the workspace's, not a workflow's, so
 `/api/v1/endpoint-keys` is refused to embed sessions and to workflow-bound keys
