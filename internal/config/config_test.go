@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	koanfyaml "github.com/knadh/koanf/parsers/yaml"
+
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/sidecar"
@@ -443,6 +445,44 @@ func TestTheExampleConfigAndTheDefaultsAgreeOnThePool(t *testing.T) {
 	if example.Database.MaxIdleConns != defaults.Database.MaxIdleConns {
 		t.Errorf("config.example.yaml advertises max_idle_conns %d and the default is %d",
 			example.Database.MaxIdleConns, defaults.Database.MaxIdleConns)
+	}
+}
+
+// compose.yaml gives the container longer than server.shutdown_timeout to stop.
+// Docker sends SIGKILL after its stop grace (10 s unless the service says
+// otherwise), so a grace at or below the drain window kills the process while
+// it is still letting runs finish, and those runs wait for their leases to
+// expire instead of settling. Raising the default timeout means raising
+// stop_grace_period with it.
+func TestComposeStopGraceOutlastsTheShutdownDrain(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "compose.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := koanfyaml.Parser().Unmarshal(raw)
+	if err != nil {
+		t.Fatalf("compose.yaml does not parse: %v", err)
+	}
+	services, _ := doc["services"].(map[string]any)
+	service, _ := services["kilasflow"].(map[string]any)
+	if service == nil {
+		t.Fatal("compose.yaml has no kilasflow service")
+	}
+	value, ok := service["stop_grace_period"].(string)
+	if !ok {
+		t.Fatalf("compose.yaml's kilasflow service sets no stop_grace_period, so Docker kills it after 10 s")
+	}
+	grace, err := time.ParseDuration(value)
+	if err != nil {
+		t.Fatalf("stop_grace_period %q is not a duration: %v", value, err)
+	}
+	defaults, err := Load(filepath.Join(t.TempDir(), "absent.yaml"))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if grace <= defaults.Server.ShutdownTimeout {
+		t.Errorf("stop_grace_period %s is not above the default server.shutdown_timeout %s",
+			grace, defaults.Server.ShutdownTimeout)
 	}
 }
 
