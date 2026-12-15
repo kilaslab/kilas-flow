@@ -3641,7 +3641,7 @@ func (tool *vectorStoreTool) Invoke(ctx context.Context, arguments json.RawMessa
 		return "", err
 	}
 	if tool.backend == supabaseBackend {
-		found, err := supabaseToolMatches(ctx, tool, vectors[0])
+		found, err := supabaseToolMatches(ctx, tool, vector)
 		if err != nil {
 			return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
 		}
