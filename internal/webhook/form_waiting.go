@@ -159,6 +159,10 @@ func (handler *FormWaiting) servePage(w http.ResponseWriter, r *http.Request, to
 		writeFormGone(w, http.StatusNotFound)
 		return
 	}
+	if page.SendAndWait != nil {
+		handler.serveSendAndWait(w, r, wait, page)
+		return
+	}
 	if wait.ConsumedAt != nil {
 		// A spent page is how the browser that submitted it finds the next
 		// one: the submission's own answer may have timed out before the run
@@ -204,6 +208,10 @@ func (handler *FormWaiting) submit(w http.ResponseWriter, r *http.Request, token
 	wait, page, found := handler.lookup(ctx, token)
 	if !found {
 		writeFormGone(w, http.StatusNotFound)
+		return
+	}
+	if page.SendAndWait != nil {
+		handler.submitSendAndWait(w, r, token, wait, page)
 		return
 	}
 	if wait.ConsumedAt != nil || page.Ending != nil {
@@ -315,7 +323,9 @@ func awaitFormStep(ctx context.Context, follower FormFollower, tenant repository
 			case execution.StatusWaiting:
 				wait, err := follower.ActiveWait(ctx, tenant, executionID)
 				if err == nil && strings.TrimSpace(wait.ResumeToken) != "" {
-					if _, ok := engine.FormPageOf(wait); ok {
+					// A send-and-wait page is its message recipient's to
+					// answer, so the submitter is not sent on to it.
+					if raw, ok := engine.FormPageOf(wait); ok && FollowedByForms(raw) {
 						return formStep{kind: formStepPage, token: wait.ResumeToken}
 					}
 					return formStep{kind: formStepElsewhere, status: status}

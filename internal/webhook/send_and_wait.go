@@ -1,0 +1,235 @@
+package webhook
+
+import (
+	"encoding/json"
+	"errors"
+	"html"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
+
+// Send-and-wait pages: the answer to a message a node sent and waits on,
+// n8n's "Send and Wait for Response" operation.
+//
+// The node sends a message carrying links to the page of its own wait, then
+// suspends with the page (FormPage.SendAndWait), exactly as a form Wait does;
+// the links are the wait's own /form-waiting/<token> address, so they are as
+// unguessable, as single-use and as execution-scoped as any hosted form page.
+// What differs from a form is who answers and what the answer is:
+//
+//   - The person answering is the message's recipient, not someone walking a
+//     form. A spent page therefore answers "already answered" rather than
+//     following the run to its next page, and a run that stops on one of these
+//     pages is never where a form trigger sends its submitter on to.
+//   - The answer is n8n's shape: {data: {approved, respondedAt}} for an
+//     approval, {data: {text, respondedAt}} for free text.
+//
+// An approval link only shows the choice: the decision is recorded by the
+// page's own button, a POST. Mail security scanners fetch the links in a
+// message before the recipient sees it, and both buttons of an approval share
+// one single-use wait, so a decision recorded on GET would be whichever link
+// a scanner fetched first.
+
+// Send-and-wait response types, n8n's responseType values.
+const (
+	SendAndWaitApproval = "approval"
+	SendAndWaitFreeText = "freeText"
+)
+
+// SendAndWaitResponseField is the free-text page's one field, and the key its
+// submission is read from.
+const SendAndWaitResponseField = "Response"
+
+// SendAndWaitPage describes the page a send-and-wait message links to. A
+// free-text page is FormPage.Form, with one required field named
+// SendAndWaitResponseField; an approval page is drawn from this alone.
+type SendAndWaitPage struct {
+	ResponseType string `json:"responseType"`
+	// Title and Message are the message's subject and text, shown again on
+	// the approval page so the decision is made with the question in view.
+	Title   string `json:"title,omitempty"`
+	Message string `json:"message,omitempty"`
+	// ApproveLabel and DisapproveLabel are the buttons' text. Disapprove says
+	// whether there is a disapprove choice at all (n8n's approvalType
+	// "double"); without it only an approval can be recorded.
+	ApproveLabel    string `json:"approveLabel,omitempty"`
+	DisapproveLabel string `json:"disapproveLabel,omitempty"`
+	Disapprove      bool   `json:"disapprove,omitempty"`
+	Attribution     bool   `json:"attribution"`
+}
+
+func (page SendAndWaitPage) approveLabel() string {
+	if label := strings.TrimSpace(page.ApproveLabel); label != "" {
+		return label
+	}
+	return "Approve"
+}
+
+func (page SendAndWaitPage) disapproveLabel() string {
+	if label := strings.TrimSpace(page.DisapproveLabel); label != "" {
+		return label
+	}
+	return "Disapprove"
+}
+
+// FollowedByForms reports whether a run stopped on this page is somewhere a
+// form's submitter is sent on to. A send-and-wait page is answered by the
+// message's recipient, so it never is.
+func FollowedByForms(raw json.RawMessage) bool {
+	var page FormPage
+	if err := json.Unmarshal(raw, &page); err != nil {
+		return false
+	}
+	return page.SendAndWait == nil
+}
+
+// RenderSendAndWaitApproval builds the approval page. choice is the approved
+// query value the link carried: "true" or "false" shows only that button, so
+// the recipient confirms what they clicked; anything else shows every button
+// the page offers.
+func RenderSendAndWaitApproval(page SendAndWaitPage, choice string) []byte {
+	title := strings.TrimSpace(page.Title)
+	if title == "" {
+		title = "Approval required"
+	}
+	var builder strings.Builder
+	builder.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
+	builder.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
+	builder.WriteString("<title>" + html.EscapeString(title) + "</title>\n")
+	builder.WriteString("<style>\n" + formStyles + "</style>\n</head>\n<body>\n<main>\n")
+	builder.WriteString("<h1>" + html.EscapeString(title) + "</h1>\n")
+	if strings.TrimSpace(page.Message) != "" {
+		builder.WriteString("<p class=\"note\">" + html.EscapeString(page.Message) + "</p>\n")
+	}
+	button := func(approved, label string) {
+		// Posts to the page's own address: the token is all it needs.
+		builder.WriteString("<form method=\"post\" action=\"\">\n")
+		builder.WriteString("<input type=\"hidden\" name=\"approved\" value=\"" + approved + "\">\n")
+		builder.WriteString("<button type=\"submit\">" + html.EscapeString(label) + "</button>\n</form>\n")
+	}
+	switch {
+	case choice == "false" && page.Disapprove:
+		button("false", page.disapproveLabel())
+	case choice == "true":
+		button("true", page.approveLabel())
+	default:
+		if page.Disapprove {
+			button("false", page.disapproveLabel())
+		}
+		button("true", page.approveLabel())
+	}
+	if page.Attribution {
+		builder.WriteString("<p class=\"attribution\">This message was sent automatically with KilasFlow.</p>\n")
+	}
+	builder.WriteString("</main>\n</body>\n</html>\n")
+	return []byte(builder.String())
+}
+
+// serveSendAndWait answers GET on a send-and-wait page.
+func (handler *FormWaiting) serveSendAndWait(w http.ResponseWriter, r *http.Request, wait repository.Wait, page FormPage) {
+	if refused := handler.refuseSendAndWait(w, wait, *page.SendAndWait); refused {
+		return
+	}
+	if page.SendAndWait.ResponseType == SendAndWaitFreeText {
+		writePage(w, http.StatusOK, RenderForm(page.Form, ""))
+		return
+	}
+	writePage(w, http.StatusOK, RenderSendAndWaitApproval(*page.SendAndWait, r.URL.Query().Get("approved")))
+}
+
+// submitSendAndWait records a send-and-wait answer and resumes the run with
+// it.
+func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Request, token string, wait repository.Wait, page FormPage) {
+	sendAndWait := *page.SendAndWait
+	if refused := handler.refuseSendAndWait(w, wait, sendAndWait); refused {
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, handler.limits.MaxBodyBytes+1))
+	if err != nil || int64(len(raw)) > handler.limits.MaxBodyBytes {
+		writePage(w, http.StatusRequestEntityTooLarge, RenderFormMessage("Response rejected", "The response is larger than this page accepts.", sendAndWait.Attribution))
+		return
+	}
+	body, _ := decodeBody(raw, r.Header.Get("Content-Type")).(map[string]any)
+	respondedAt := handler.clock().UTC().Format(time.RFC3339)
+	var data map[string]any
+	switch sendAndWait.ResponseType {
+	case SendAndWaitFreeText:
+		text, _ := body[SendAndWaitResponseField].(string)
+		if strings.TrimSpace(text) == "" {
+			writePage(w, http.StatusBadRequest, RenderFormMessage("Response rejected",
+				"this field is required: "+SendAndWaitResponseField, sendAndWait.Attribution))
+			return
+		}
+		data = map[string]any{"text": text, "respondedAt": respondedAt}
+	default:
+		// Only a choice the page offers is recorded: a page with no
+		// disapprove button cannot be answered with a disapproval, whatever
+		// is posted to it.
+		choice, _ := body["approved"].(string)
+		switch {
+		case choice == "true":
+			data = map[string]any{"approved": true, "respondedAt": respondedAt}
+		case choice == "false" && sendAndWait.Disapprove:
+			data = map[string]any{"approved": false, "respondedAt": respondedAt}
+		default:
+			writePage(w, http.StatusBadRequest, RenderFormMessage("Response rejected",
+				"This page does not offer that choice.", sendAndWait.Attribution))
+			return
+		}
+	}
+	output, err := json.Marshal(workflow.NodeOutput{{workflow.Item{JSON: map[string]any{"data": data}}}})
+	if err != nil {
+		writePage(w, http.StatusBadRequest, RenderFormMessage("Response rejected", "The response could not be read.", sendAndWait.Attribution))
+		return
+	}
+	if _, _, err := handler.waits.ResumeCall(r.Context(), "", token, output, false); err != nil {
+		switch {
+		case errors.Is(err, repository.ErrWaitConsumed), errors.Is(err, engine.ErrWaitConsumed):
+			writeSendAndWaitAnswered(w, sendAndWait.Attribution)
+		case errors.Is(err, repository.ErrWaitExpired), errors.Is(err, engine.ErrWaitExpired):
+			writeSendAndWaitExpired(w)
+		case errors.Is(err, repository.ErrWaitNotFound), errors.Is(err, engine.ErrWaitNotFound):
+			writeFormGone(w, http.StatusNotFound)
+		default:
+			handler.logger.Error("a send-and-wait response could not resume its run", "execution", wait.ExecutionID, "node", wait.NodeID, "error", err)
+			writePage(w, http.StatusInternalServerError, RenderFormMessage("Response failed",
+				"Your response could not be recorded. Please try again.", sendAndWait.Attribution))
+		}
+		return
+	}
+	// The recipient is not walked into the run's later pages: whatever the
+	// run does next is the workflow's business, not theirs.
+	writePage(w, http.StatusOK, RenderFormMessage("Got it, thanks", "Your response has been recorded.", sendAndWait.Attribution))
+}
+
+// refuseSendAndWait answers a page that can no longer be answered: past its
+// deadline, or spent. It reports whether it answered.
+func (handler *FormWaiting) refuseSendAndWait(w http.ResponseWriter, wait repository.Wait, page SendAndWaitPage) bool {
+	// The deadline first: a limited wait is spent by its limit too, and that
+	// page is no longer waiting rather than answered.
+	if !handler.clock().Before(wait.ExpiresAt) {
+		writeSendAndWaitExpired(w)
+		return true
+	}
+	if wait.ConsumedAt != nil {
+		writeSendAndWaitAnswered(w, page.Attribution)
+		return true
+	}
+	return false
+}
+
+func writeSendAndWaitAnswered(w http.ResponseWriter, attribution bool) {
+	writePage(w, http.StatusConflict, RenderFormMessage("Already answered",
+		"A response to this message has already been recorded.", attribution))
+}
+
+func writeSendAndWaitExpired(w http.ResponseWriter) {
+	writePage(w, http.StatusGone, RenderFormMessage("No longer waiting",
+		"This message is no longer waiting for a response.", false))
+}

@@ -53,13 +53,14 @@ func gmailNode() node.Definition {
 			},
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "get",
-				Description: "Message: get, getAll, send, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. " +
+				Description: "Message: get, getAll, send, sendAndWait, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. " +
 					"Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. " +
 					"Draft: create, get, getAll, delete. Label: create, get, getAll, delete.",
 				Options: []node.PropertyOption{
 					{Label: "Get", Value: "get"},
 					{Label: "Get Many", Value: "getAll"},
 					{Label: "Send", Value: "send"},
+					{Label: "Send and Wait for Response", Value: "sendAndWait"},
 					{Label: "Reply", Value: "reply"},
 					{Label: "Create", Value: "create"},
 					{Label: "Add Labels", Value: "addLabels"},
@@ -100,6 +101,24 @@ func gmailNode() node.Definition {
 					{Key: "operation", Equals: "send"}, {Key: "operation", Equals: "reply"}, {Key: "operation", Equals: "create"},
 				},
 			},
+			{
+				Key: "responseType", Label: "Response Type", Kind: node.PropertyOptions, Default: "approval",
+				Options: []node.PropertyOption{
+					{Label: "Approval", Value: "approval"},
+					{Label: "Free Text", Value: "freeText"},
+				},
+				Description: "How the recipient answers: an approval link (approve, or approve and disapprove), " +
+					"or a page with a text box. The run waits until they answer, then continues with " +
+					"{data: {approved}} or {data: {text}}.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "sendAndWait"}},
+			},
+			{
+				Key: "approvalOptions", Label: "Approval Options", Kind: node.PropertyCollection,
+				Description: "values.approvalType (single: approve only; double: approve and disapprove), " +
+					"values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle " +
+					"(primary or secondary).",
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "approval"}},
+			},
 			{Key: "q", Label: "Search", Kind: node.PropertyString},
 			{
 				Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
@@ -118,12 +137,36 @@ func gmailNode() node.Definition {
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Description: "ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, " +
 					"attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, " +
-					"dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility.",
+					"dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. " +
+					"Send and wait: limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or " +
+					"atSpecifiedTime with maxDateAndTime), appendAttribution, messageButtonLabel, responseFormTitle, " +
+					"responseFormDescription, responseFormButtonLabel.",
 			},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GmailExecutorID,
+		Validate:       validateGmailConfiguration,
 	}
+}
+
+// validateGmailConfiguration refuses a send-and-wait this node cannot run.
+// Values an expression supplies are checked when the node runs.
+func validateGmailConfiguration(n workflow.Node) error {
+	if !gmailIsSendAndWait(n.Parameters) {
+		return nil
+	}
+	if responseType, literal := n.Parameters["responseType"].(string); literal && responseType != "" &&
+		responseType != "approval" && responseType != "freeText" {
+		return fmt.Errorf("send and wait response type %q is not supported; use approval or freeText", responseType)
+	}
+	values := mapValue(mapValue(mapValue(n.Parameters["options"])["limitWaitTime"])["values"])
+	if amount, ok := values["resumeAmount"].(float64); ok && amount < 0 {
+		return fmt.Errorf("a wait limit cannot be negative")
+	}
+	if textValue(values["limitType"], waitLimitAfterInterval) == waitLimitAtTime && values != nil && values["maxDateAndTime"] == nil {
+		return fmt.Errorf("a wait limit at a specified time needs that time")
+	}
+	return nil
 }
 
 func gmailTrigger() node.Definition {
@@ -163,6 +206,9 @@ func (executor *GmailExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if gmailIsSendAndWait(ir.Parameters) {
+		return executor.sendAndWait(ctx, ir, input, request)
+	}
 	items := input["main"]
 	if len(items) == 0 {
 		items = []workflow.Item{{}}
@@ -180,6 +226,14 @@ func (executor *GmailExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		output = append(output, produced...)
 	}
 	return workflow.NodeOutput{output}, nil
+}
+
+// gmailIsSendAndWait reports whether the node, as authored, sends and waits:
+// that operation runs once for the node rather than once per item.
+func gmailIsSendAndWait(parameters map[string]any) bool {
+	resource := strings.ToLower(strings.TrimSpace(textValue(parameters["resource"], "message")))
+	operation := strings.ToLower(strings.TrimSpace(textValue(parameters["operation"], "")))
+	return resource == "message" && operation == gmailSendAndWait
 }
 
 func (executor *GmailExecutor) executeItem(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
