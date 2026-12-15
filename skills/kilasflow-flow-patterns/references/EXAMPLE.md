@@ -110,9 +110,9 @@ With `{"orders":[{"id":1},{"id":2},{"id":3}]}` the Gather node outputs one item:
   and `done` carries everything the body returned, once, after the last batch.
   Work that should happen once afterwards hangs off `done`, not off the body.
 - **The body is wired back.** `c4` runs from the body's last node into the loop's
-  own `main` input. That back edge is the only cycle the compiler accepts, and
-  only on a node that is declared as a loop entry; any other cycle is refused as
-  an invalid topology.
+  own `main` input. The compiler accepts that back edge because the loop is a
+  declared loop entry, and it accepts a cycle that passes through a Wait with
+  no Merge on it (a poll); any other cycle is refused as an invalid topology.
 - **It is bounded.** `maxIterations` fails the run rather than letting a loop that
   never converges report success. `batchSize` is how many items one pass receives.
 - **Splitting and gathering are nodes.** `kilasflow.splitOut` turns a list field

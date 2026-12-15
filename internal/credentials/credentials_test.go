@@ -563,6 +563,9 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	// The native model providers (FEAT-ppnetz), under n8n's IDs and fields.
 	want["anthropicApi"] = []string{"apiKey", "url"}
 	want["azureOpenAiApi"] = []string{"apiKey", "resourceName", "apiVersion", "endpoint"}
+	// A WordPress site and its application password, under n8n's ID and
+	// fields, without n8n's switch that skips certificate checks.
+	want["wordpressApi"] = []string{"url", "username", "password"}
 
 	registry := credentials.NewRegistry()
 	if err := credentials.RegisterAll(registry); err != nil {

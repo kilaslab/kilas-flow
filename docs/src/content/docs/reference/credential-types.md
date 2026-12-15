@@ -48,6 +48,7 @@ sidebar:
 | [`wahaApi`](#wahaapi) | WAHA | `baseUrl`, `apiKey` | no |
 | [`whatsAppApi`](#whatsappapi) | WhatsApp Business Cloud | `accessToken`, `businessAccountId` | yes |
 | [`whatsAppTriggerApi`](#whatsapptriggerapi) | WhatsApp Trigger | `clientId`, `clientSecret`, `verifyToken` | no |
+| [`wordpressApi`](#wordpressapi) | WordPress | `url`, `username`, `password` | yes |
 
 ## anthropicApi
 
@@ -553,4 +554,18 @@ What the WhatsApp Trigger checks Meta's requests with: the app secret that signs
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
 
 This type answers `untestable` on the test endpoints — there is no probe that proves it.
+
+## wordpressApi
+
+A WordPress site's address and an application password, sent as HTTP basic auth to the site's REST API.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `url` | yes | no | — | The address WordPress is installed at, such as https://example.com or https://example.com/blog. The REST API is read under it, at /wp-json/wp/v2. Use https://: the WordPress node refuses http://, which would send the application password unencrypted, except for a site on this machine (localhost). |
+| `username` | yes | no | — | The WordPress user the application password belongs to. |
+| `password` | yes | yes | — | An application password from that user's profile page (Users, Profile, Application Passwords), not the password used to log in. |
+
+An empty allowed-domains list means **the host of `url`** for this type — the address its owner set.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 

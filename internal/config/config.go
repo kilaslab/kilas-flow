@@ -687,6 +687,19 @@ type Execution struct {
 	// for a workflow that names none.
 	// Env: KILASFLOW_EXECUTION_MAX_TIMEOUT. Default: 1h.
 	MaxTimeout time.Duration `koanf:"max_timeout"`
+	// MaxQueuedPerTenant bounds how many executions one tenant may have
+	// waiting for a worker before a webhook delivery to it is refused with
+	// 429 Too Many Requests and a Retry-After header. A flood to one tenant's
+	// webhooks then stops at this depth instead of growing the shared queue
+	// without bound; the sender retries, and nothing already queued is lost.
+	// Only requests to the webhook URL (including forms, API endpoints and an
+	// MCP Server Trigger's tool list and tool calls) are refused: schedules,
+	// polls (Telegram's included), host events and runs started from the
+	// editor or the API still queue, since nothing would retry them. The count and the insert are separate
+	// statements, so concurrent deliveries can pass it by a few. Zero turns
+	// the bound off.
+	// Env: KILASFLOW_EXECUTION_MAX_QUEUED_PER_TENANT. Default: 10000.
+	MaxQueuedPerTenant int `koanf:"max_queued_per_tenant"`
 	// DefaultTimezone is the instance's IANA zone, used by a workflow whose
 	// settings.timezone is absent or is n8n's literal "DEFAULT". Empty means
 	// UTC, which is what a server with no configured zone has always used.
@@ -1279,6 +1292,9 @@ func Default() Config {
 			// workflow that asks for more than this is asking for a run that
 			// holds a worker for the rest of the day.
 			MaxTimeout: time.Hour,
+			// Deep enough for any burst a sender's retries would also absorb,
+			// shallow enough that a flood drains in well under a minute.
+			MaxQueuedPerTenant: 10000,
 		},
 		History: History{
 			// Keep everything. Deleting a customer's history is not a default
@@ -1798,6 +1814,9 @@ func (c Config) Validate() error {
 	// execution ever recorded is older than the future.
 	if c.Execution.Retention < 0 {
 		return fmt.Errorf("execution.retention %s must not be negative", c.Execution.Retention)
+	}
+	if c.Execution.MaxQueuedPerTenant < 0 {
+		return fmt.Errorf("execution.max_queued_per_tenant %d must not be negative; zero turns the bound off", c.Execution.MaxQueuedPerTenant)
 	}
 
 	// A zero or negative datastore bound refuses every write it gates, which

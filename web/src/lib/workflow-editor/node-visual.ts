@@ -59,6 +59,7 @@ import MessageCircleMore from '@lucide/svelte/icons/message-circle-more';
 import MessagesSquare from '@lucide/svelte/icons/messages-square';
 import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
 import Network from '@lucide/svelte/icons/network';
+import Newspaper from '@lucide/svelte/icons/newspaper';
 import NotebookTabs from '@lucide/svelte/icons/notebook-tabs';
 import OctagonAlert from '@lucide/svelte/icons/octagon-alert';
 import Pause from '@lucide/svelte/icons/pause';
@@ -263,6 +264,7 @@ const GLYPHS: Record<string, Component> = {
 	'memory-stick': MemoryStick,
 	'mouse-pointer-click': MousePointerClick,
 	network: Network,
+	newspaper: Newspaper,
 	'notebook-tabs': NotebookTabs,
 	pause: Pause,
 	pencil: PencilLine,

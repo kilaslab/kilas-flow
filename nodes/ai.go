@@ -3556,29 +3556,30 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 		supabase = &rest
 	}
 	return &vectorStoreTool{
-		name:            name,
-		description:     textValue(descriptor["description"], ""),
-		nodeName:        nodeName,
-		agentNode:       ir.Name,
-		tenant:          strings.TrimSpace(request.Execution.TenantID),
-		collection:      textValue(descriptor["collection"], ""),
-		backend:         backend,
-		topK:            topK,
-		filter:          filter,
-		embeddings:      embeddings,
-		request:         request,
-		store:           executor.vectors,
-		embedder:        executor.embedder,
-		sqlGuard:        executor.sqlGuard,
-		tableName:       textValue(descriptor["tableName"], ""),
-		idColumn:        textValue(descriptor["idColumn"], "id"),
-		contentColumn:   textValue(descriptor["contentColumn"], "text"),
-		metadataColumn:  textValue(descriptor["metadataColumn"], "metadata"),
-		embeddingColumn: textValue(descriptor["embeddingColumn"], "embedding"),
-		credentialID:    textValue(descriptor["credentialId"], ""),
-		queryName:       textValue(descriptor["queryName"], ""),
-		includeMetadata: boolParameter(descriptor["includeDocumentMetadata"], true),
-		supabase:        supabase,
+		name:             name,
+		description:      textValue(descriptor["description"], ""),
+		nodeName:         nodeName,
+		agentNode:        ir.Name,
+		tenant:           strings.TrimSpace(request.Execution.TenantID),
+		collection:       textValue(descriptor["collection"], ""),
+		backend:          backend,
+		topK:             topK,
+		filter:           filter,
+		embeddings:       embeddings,
+		request:          request,
+		store:            executor.vectors,
+		embedder:         executor.embedder,
+		sqlGuard:         executor.sqlGuard,
+		tableName:        textValue(descriptor["tableName"], ""),
+		idColumn:         textValue(descriptor["idColumn"], "id"),
+		contentColumn:    textValue(descriptor["contentColumn"], "text"),
+		metadataColumn:   textValue(descriptor["metadataColumn"], "metadata"),
+		embeddingColumn:  textValue(descriptor["embeddingColumn"], "embedding"),
+		credentialID:     textValue(descriptor["credentialId"], ""),
+		distanceStrategy: textValue(descriptor["distanceStrategy"], ""),
+		queryName:        textValue(descriptor["queryName"], ""),
+		includeMetadata:  boolParameter(descriptor["includeDocumentMetadata"], true),
+		supabase:         supabase,
 	}, nil
 }
 
@@ -3595,6 +3596,8 @@ type vectorStoreTool struct {
 	queryName       string
 	includeMetadata bool
 	supabase        *supabaseREST
+	// distanceStrategy is the customer PGVector store's; empty is cosine.
+	distanceStrategy string
 }
 
 func (tool *vectorStoreTool) Definition() ai.ToolDefinition {

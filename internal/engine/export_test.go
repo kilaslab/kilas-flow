@@ -51,3 +51,12 @@ func (service *Service) SetTimerForTest(afterFunc func(time.Duration, func()) *t
 func (service *Service) DrainBegunForTest() <-chan struct{} {
 	return service.lifecycle.drainBegun()
 }
+
+// SetMaxPollPassesForTest lowers how often a loop through a Wait may go round
+// in one execution, so a test reaches the cap in a handful of passes. It
+// returns a function that restores the default.
+func SetMaxPollPassesForTest(limit int) func() {
+	previous := maxPollPasses
+	maxPollPasses = limit
+	return func() { maxPollPasses = previous }
+}
