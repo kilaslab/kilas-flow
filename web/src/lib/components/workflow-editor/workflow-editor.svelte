@@ -484,6 +484,8 @@
 	const canvasIssues = $derived([...requiredIssues, ...issues]);
 
 	const dirty = $derived(!workflowDocumentEquals(document, draft));
+	// Unsaved changes make Save the toolbar's primary action (see the toolbar).
+	const saveFilled = $derived(dirty && !saving);
 	// The host owns the unsaved-changes guards and cannot see the draft.
 	$effect(() => {
 		onDirtyChange?.(dirty);
@@ -2234,8 +2236,12 @@
 			</button>
 		{/if}
 		{#if !locked && !hideSave}
-			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40" disabled={!dirty || saving} title={saving ? m.editor_saving() : withShortcut(m.common_save(), 'save', macKeys)} aria-label={saving ? m.editor_saving() : m.common_save()} aria-keyshortcuts={ariaKeyShortcuts('save', macKeys)} onclick={() => void save()}>
-				<Save aria-hidden="true" class="size-3.5" />
+			<!-- Save is the toolbar's one filled button, and only while there is
+			     something to save: once the draft is stored it drops back to an
+			     outline, so the canvas Execute is the only filled control left.
+			     The label hides on narrow screens; the name stays the same. -->
+			<button type="button" data-testid="toolbar-save" data-filled={saveFilled ? '' : undefined} class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed {saveFilled ? 'border-transparent bg-primary text-primary-foreground hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press)' : 'border-border hover:bg-muted disabled:opacity-40'}" disabled={!dirty || saving} title={saving ? m.editor_saving() : withShortcut(m.common_save(), 'save', macKeys)} aria-label={saving ? m.editor_saving() : m.common_save()} aria-keyshortcuts={ariaKeyShortcuts('save', macKeys)} onclick={() => void save()}>
+				<Save aria-hidden="true" class="size-3.5" /><span class="hidden sm:inline">{saving ? m.editor_saving() : m.common_save()}</span>
 			</button>
 		{/if}
 		{#if !hideRun}
@@ -2247,7 +2253,8 @@
 			     which is the one thing a preview must never be mistaken for.
 			     The filled Execute is the one at the bottom of the canvas; this
 			     one stays for the keyboard and for hosts that hide the canvas
-			     button's space, so the toolbar has no filled button. -->
+			     button's space, so it stays outlined: the toolbar's one filled
+			     button is Save, while there are changes to save. -->
 			<button type="button" data-testid="toolbar-run" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40" title={withShortcut(m.editor_execute(), 'execute', macKeys)} aria-keyshortcuts={ariaKeyShortcuts('execute', macKeys)} disabled={running || previewing} aria-describedby={dirty ? 'run-unsaved-hint' : undefined} onclick={execute}>
 				<Play aria-hidden="true" class="size-3.5" />{running ? m.editor_running() : m.editor_execute()}
 			</button>
