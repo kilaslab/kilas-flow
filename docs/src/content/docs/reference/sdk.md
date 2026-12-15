@@ -730,6 +730,41 @@ getUsage(params: GetUsageParams = {}, signal?: AbortSignal): Promise<UsageResour
 The caller's tenant's metered usage over a range of UTC days: executions by trigger and final status, their run time and node runs, and model calls and tokens per model. `from` defaults to the first day of the current month and `to` to today; `granularity` groups by `day`, `month` or into one `total`.
 
 
+### Endpoints
+
+#### `listEndpoints`
+
+```ts
+listEndpoints(signal?: AbortSignal): Promise<EndpointListResource>
+```
+
+Lists every API Endpoint the caller's tenant has published, sorted by path and method, with the public URL each answers at.
+
+#### `listEndpointKeys`
+
+```ts
+listEndpointKeys(signal?: AbortSignal): Promise<EndpointKeyResource[]>
+```
+
+Lists the keys the tenant's endpoints accept, newest first, without their secrets.
+
+#### `createEndpointKey`
+
+```ts
+createEndpointKey(key: EndpointKeyBody, signal?: AbortSignal): Promise<CreatedEndpointKeyResource>
+```
+
+Mints a key for the callers of the tenant's API endpoints.
+
+#### `deleteEndpointKey`
+
+```ts
+deleteEndpointKey(keyId: string, signal?: AbortSignal): Promise<void>
+```
+
+Revokes a key: its holder is refused from the next request on.
+
+
 ### Variables
 
 #### `listVariables`

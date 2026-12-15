@@ -894,16 +894,20 @@ test('the editor-validated tier refuses with user-facing diagnostics', async ({ 
 	const keyedCalls = stub.requests.filter((request) => request.method === 'POST' && request.path === '/chat/completions');
 	expect(keyedCalls.map((request) => request.headers.authorization)).toEqual([undefined, 'Bearer compare-key']);
 
+	const locatorModel = { __rl: true, mode: 'list', value: 'coverage-stub' };
 	for (const provider of [
-		{ type: 'kilasflow.lmChatOpenAi', credential: 'openAiApi' },
-		{ type: 'kilasflow.lmChatOpenRouter', credential: 'openRouterApi' }
+		{ type: 'kilasflow.lmChatOpenAi', credential: 'openAiApi', model: locatorModel },
+		{ type: 'kilasflow.lmChatOpenRouter', credential: 'openRouterApi', model: locatorModel },
+		{ type: 'kilasflow.lmChatAnthropic', credential: 'anthropicApi', model: locatorModel },
+		// Azure's model is the deployment name, a plain string.
+		{ type: 'kilasflow.lmChatAzureOpenAi', credential: 'azureOpenAiApi', model: 'coverage-stub' }
 	]) {
 		const providerId = await createWorkflow(
 			server.baseURL,
 			`Compare ${provider.type}`,
 			[
 				manual(),
-				node('model', 'Model', provider.type, 1, { model: { __rl: true, mode: 'list', value: 'coverage-stub' } }),
+				node('model', 'Model', provider.type, 1, { model: provider.model }),
 				node('agent', 'Agent', 'kilasflow.agent', 1, { prompt: 'hi' })
 			],
 			[conn('c1', 'manual', 'main', 'agent', 'main'), conn('c2', 'model', 'model', 'agent', 'model', 'ai_languageModel')]
@@ -921,6 +925,8 @@ test('the editor-validated tier refuses with user-facing diagnostics', async ({ 
 		{ name: 'Wikipedia Tool', type: 'kilasflow.wikipediaTool', message: 'toolDescription is required' },
 		{ name: 'SerpAPI Tool', type: 'kilasflow.serpApiTool', message: 'requires a serpApi credential' },
 		{ name: 'Code Tool', type: 'kilasflow.codeTool', message: 'toolDescription is required' },
+		{ name: 'Anthropic Chat Model', type: 'kilasflow.lmChatAnthropic', message: 'requires a anthropicApi credential' },
+		{ name: 'Azure OpenAI Chat Model', type: 'kilasflow.lmChatAzureOpenAi', message: 'model (the deployment name) is required' },
 		{ name: 'Workflow Tool', type: 'kilasflow.workflowTool', message: 'toolDescription is required' },
 		{ name: 'Output Parser', type: 'kilasflow.outputParser', message: 'jsonSchema is required when the schema type is JSON Schema' },
 		{ name: 'MCP Tool', type: 'kilasflow.mcpClientTool', message: 'serverUrl is required' },

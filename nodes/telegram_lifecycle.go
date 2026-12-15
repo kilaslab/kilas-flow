@@ -426,7 +426,10 @@ func RegisterTriggerKinds(registry *webhook.Registry) error {
 		// workflow reads `$json.body`, `$json.query`, `$json.headers`,
 		// `$json.params`, `$json.webhookUrl` and `$json.executionMode`, and
 		// none of those six keys existed under the envelope.
-		WebhookNodeType:         {Shape: webhook.ShapeN8NCore},
+		WebhookNodeType: {Shape: webhook.ShapeN8NCore},
+		// An API endpoint hands its workflow the same item, so a request's
+		// body, query, headers and path parameters read the same in both.
+		APIEndpointNodeType:     {Shape: webhook.ShapeN8NCore},
 		FormTriggerNodeType:     FormTriggerKind(),
 		TelegramTriggerNodeType: TelegramTriggerKind(),
 		SlackTriggerNodeType:    SlackTriggerKind(),

@@ -34,6 +34,8 @@ func Models() []any {
 		&secretBindingModel{},
 		&webhookBindingModel{},
 		&webhookRouteModel{},
+		&endpointHandleModel{},
+		&endpointKeyModel{},
 		&webhookDeliveryModel{},
 		&scheduleModel{},
 		&idempotencyKeyModel{},
@@ -74,6 +76,26 @@ type webhookBindingModel struct {
 	Path       string    `gorm:"not null;size:255;index:idx_webhook_bindings_path,priority:2"`
 	Parameters []byte    `gorm:"not null"`
 	CreatedAt  time.Time `gorm:"not null"`
+	// APIVersion, APIPattern and APIKey are set on an API endpoint's binding
+	// and empty on every other: the version segment, the canonical pattern
+	// (/v1/users/:id) and the pattern with parameter names erased
+	// (/v1/users/:). Migration 000043 makes (tenant, method, key) unique where
+	// the key is set, so two endpoints of one tenant cannot answer one request.
+	APIVersion string `gorm:"column:api_version;not null;size:16;default:''"`
+	APIPattern string `gorm:"column:api_pattern;not null;size:255;default:''"`
+	APIKey     string `gorm:"column:api_key;not null;size:255;default:''"`
+}
+
+// endpointHandleModel is the public handle one tenant's API endpoints are
+// served under.
+type endpointHandleModel struct {
+	TenantID  string    `gorm:"primaryKey;size:64"`
+	Handle    string    `gorm:"not null;size:32;uniqueIndex:uidx_endpoint_handles_handle"`
+	CreatedAt time.Time `gorm:"not null"`
+}
+
+func (endpointHandleModel) TableName(namer schema.Namer) string {
+	return namer.TableName("endpoint_handles")
 }
 
 // webhookRouteModel is the minted route for one workflow's trigger node.
@@ -380,7 +402,12 @@ type executionModel struct {
 	// crashed instead of running its graph — and its side effects — once
 	// more. Declared here as well as in 000010 so a query can read it; the
 	// migration is what creates it.
-	ReclaimCount    int64                `gorm:"not null;default:0"`
+	ReclaimCount int64 `gorm:"not null;default:0"`
+	// DiscardAfter is when a finished run its workflow's save settings say not
+	// to keep may be deleted (000043, FEAT-5xp08w). Nil for every run that is
+	// kept. Set by the engine when the run settles, never earlier, and read
+	// only by DiscardUnsaved; the index on it is the migration's alone.
+	DiscardAfter    *time.Time
 	Workflow        workflowModel        `gorm:"foreignKey:WorkflowID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT"`
 	WorkflowVersion workflowVersionModel `gorm:"foreignKey:WorkflowVersionID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT"`
 }

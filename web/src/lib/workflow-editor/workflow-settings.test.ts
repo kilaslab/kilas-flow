@@ -4,6 +4,7 @@ import type { Document } from '#lib/api/generated/models/index.js';
 
 import {
 	applySettingsForm,
+	EMPTY_SETTINGS_FORM,
 	errorWorkflowOptions,
 	readSettingsForm,
 	renameWorkflow,
@@ -15,7 +16,7 @@ function documentWith(settings: Record<string, unknown> = {}, name = 'Orders'): 
 	return { id: 'wf_test', schemaVersion: 1, name, nodes: [], connections: [], settings } as Document;
 }
 
-const empty: WorkflowSettingsForm = { timeoutSeconds: '', noTimeout: false, errorWorkflow: '', timezone: '' };
+const empty: WorkflowSettingsForm = EMPTY_SETTINGS_FORM;
 
 function applied(document: Document, form: WorkflowSettingsForm): Document {
 	const result = applySettingsForm(document, form);
@@ -30,7 +31,7 @@ describe('readSettingsForm', () => {
 
 	it('reads the three keys the engine honours', () => {
 		const form = readSettingsForm(documentWith({ executionTimeout: 90, errorWorkflow: 'wf_alerts', timezone: 'Asia/Jakarta' }));
-		expect(form).toEqual({ timeoutSeconds: '90', noTimeout: false, errorWorkflow: 'wf_alerts', timezone: 'Asia/Jakarta' });
+		expect(form).toEqual({ ...empty, timeoutSeconds: '90', noTimeout: false, errorWorkflow: 'wf_alerts', timezone: 'Asia/Jakarta' });
 	});
 
 	it('reads a negative timeout as "no time limit"', () => {
@@ -48,7 +49,7 @@ describe('readSettingsForm', () => {
 
 describe('applySettingsForm', () => {
 	it('writes the keys under the names the engine reads', () => {
-		const next = applied(documentWith(), { timeoutSeconds: '120', noTimeout: false, errorWorkflow: ' wf_alerts ', timezone: 'Europe/Paris' });
+		const next = applied(documentWith(), { ...empty, timeoutSeconds: '120', noTimeout: false, errorWorkflow: ' wf_alerts ', timezone: 'Europe/Paris' });
 		expect(next.settings).toEqual({ executionTimeout: 120, errorWorkflow: 'wf_alerts', timezone: 'Europe/Paris' });
 	});
 
@@ -86,6 +87,43 @@ describe('applySettingsForm', () => {
 
 	it('accepts a fractional number of seconds, which the engine reads as a float', () => {
 		expect(applied(documentWith(), { ...empty, timeoutSeconds: '1.5' }).settings).toEqual({ executionTimeout: 1.5 });
+	});
+});
+
+describe('execution saving settings', () => {
+	it("reads n8n's four settings, and DEFAULT or a value n8n would not write as the default", () => {
+		const form = readSettingsForm(
+			documentWith({ saveDataErrorExecution: 'all', saveDataSuccessExecution: ' None ', saveManualExecutions: false, saveExecutionProgress: 'DEFAULT' })
+		);
+		expect(form).toMatchObject({ saveError: 'all', saveSuccess: 'none', saveManual: 'false', saveProgress: '' });
+		expect(readSettingsForm(documentWith({ saveDataErrorExecution: 'sometimes', saveManualExecutions: 'false' }))).toMatchObject({
+			saveError: '',
+			saveManual: ''
+		});
+	});
+
+	it('writes them under the names n8n and the engine read, flags as booleans', () => {
+		const next = applied(documentWith(), { ...empty, saveError: 'all', saveSuccess: 'none', saveManual: 'false', saveProgress: 'true' });
+		expect(next.settings).toEqual({
+			saveDataErrorExecution: 'all',
+			saveDataSuccessExecution: 'none',
+			saveManualExecutions: false,
+			saveExecutionProgress: true
+		});
+	});
+
+	it('removes a key set back to the default', () => {
+		const start = documentWith({ saveDataSuccessExecution: 'none', saveManualExecutions: false });
+		expect(applied(start, empty).settings).toEqual({});
+	});
+
+	it("leaves an imported DEFAULT alone when the field was not touched, so opening the dialog does not dirty the draft", () => {
+		const start = documentWith({ saveExecutionProgress: 'DEFAULT', saveDataErrorExecution: 'DEFAULT' });
+		expect(applied(start, readSettingsForm(start))).toBe(start);
+		expect(applied(start, { ...readSettingsForm(start), saveProgress: 'false' }).settings).toEqual({
+			saveExecutionProgress: false,
+			saveDataErrorExecution: 'DEFAULT'
+		});
 	});
 });
 

@@ -33,6 +33,8 @@
         "kilasflow.chatTrigger",
         "kilasflow.documentLoader",
         "kilasflow.embeddings",
+        "kilasflow.lmChatAnthropic",
+        "kilasflow.lmChatAzureOpenAi",
         "kilasflow.lmChatOpenAi",
         "kilasflow.lmChatOpenRouter",
         "kilasflow.memoryBuffer",

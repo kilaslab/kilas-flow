@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **102 distinct node types** across **109 type-and-version pairs**: 98 types (103 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **103 distinct node types** across **110 type-and-version pairs**: 99 types (104 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -19,6 +19,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | --- | --- | --- | --- | --- | --- |
 | [`kilasflow.agent`](#kilasflowagent) | AI Agent | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.agent` |
 | [`kilasflow.aggregate`](#kilasflowaggregate) | Aggregate | 1 | Transform | builtin | — |
+| [`kilasflow.apiEndpoint`](#kilasflowapiendpoint) | API Endpoint | 1 | Triggers | builtin | — |
 | [`kilasflow.calculator`](#kilasflowcalculator) | Calculator | 1 | Core | builtin | — |
 | [`kilasflow.calculatorTool`](#kilasflowcalculatortool) | Calculator Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolCalculator` |
 | [`kilasflow.chainLlm`](#kilasflowchainllm) | Basic LLM Chain | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.chainLlm` |
@@ -27,7 +28,6 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.chatModel`](#kilasflowchatmodel) | OpenAI-Compatible Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOllama`, `@n8n/n8n-nodes-langchain.lmOllama`, `@n8n/n8n-nodes-langchain.lmChatGoogleGemini`, `@n8n/n8n-nodes-langchain.lmChatDeepSeek`, `@n8n/n8n-nodes-langchain.lmChatGroq`, `@n8n/n8n-nodes-langchain.lmChatMistralCloud`, `@n8n/n8n-nodes-langchain.lmChatXAiGrok` |
 | [`kilasflow.chatTrigger`](#kilasflowchattrigger) | When chat message received | 1 | Triggers | builtin | — |
 | [`kilasflow.code`](#kilasflowcode) | Code | 1 | Core | builtin | — |
-| [`kilasflow.codeTool`](#kilasflowcodetool) | Code Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolCode` |
 | [`kilasflow.compareDatasets`](#kilasflowcomparedatasets) | Compare Datasets | 1 | Transform | builtin | — |
 | [`kilasflow.compression`](#kilasflowcompression) | Compression | 1 | Transform | builtin | — |
 | [`kilasflow.convertToFile`](#kilasflowconverttofile) | Convert to File | 1 | Transform | builtin | — |
@@ -65,13 +65,14 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.informationExtractor`](#kilasflowinformationextractor) | Information Extractor | 1 | AI | builtin | — |
 | [`kilasflow.jsCode`](#kilasflowjscode) | Code (JavaScript) | 1 | Core | builtin | — |
 | [`kilasflow.limit`](#kilasflowlimit) | Limit | 1 | Flow | builtin | — |
+| [`kilasflow.lmChatAnthropic`](#kilasflowlmchatanthropic) | Anthropic Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatAnthropic` |
+| [`kilasflow.lmChatAzureOpenAi`](#kilasflowlmchatazureopenai) | Azure OpenAI Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` |
 | [`kilasflow.lmChatOpenAi`](#kilasflowlmchatopenai) | OpenAI Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOpenAi` |
 | [`kilasflow.lmChatOpenRouter`](#kilasflowlmchatopenrouter) | OpenRouter Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` |
 | [`kilasflow.loop`](#kilasflowloop) | Loop Over Items | 1 | Flow | builtin | — |
 | [`kilasflow.manual`](#kilasflowmanual) | Manual Trigger | 1 | Triggers | builtin | `n8n-nodes-base.manualTrigger` |
 | [`kilasflow.markdown`](#kilasflowmarkdown) | Markdown | 1 | Transform | builtin | — |
 | [`kilasflow.mcpClientTool`](#kilasflowmcpclienttool) | MCP Client Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.mcpClientTool` |
-| [`kilasflow.mcpTrigger`](#kilasflowmcptrigger) | MCP Server Trigger | 1 | Triggers | builtin | `@n8n/n8n-nodes-langchain.mcpTrigger` |
 | [`kilasflow.memoryBuffer`](#kilasflowmemorybuffer) | Simple Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryBufferWindow` |
 | [`kilasflow.merge`](#kilasflowmerge) | Merge | 1 | Core | builtin | `n8n-nodes-base.merge` |
 | [`kilasflow.mysql`](#kilasflowmysql) | MySQL | 1, 2 | Database | builtin | `n8n-nodes-base.mySql` |
@@ -167,6 +168,38 @@ Parameters:
 | `aggregate` | options | no | `aggregateIndividualFields` |  Options: `aggregateIndividualFields`, `aggregateAllItemData`. |
 | `fieldsToAggregate` | string | no | — | Comma-separated field names. Each becomes a list on the single output item. |
 | `destinationFieldName` | string | no | `data` |  |
+
+## kilasflow.apiEndpoint
+
+Serves this workflow as one endpoint of your API, such as GET /v1/users/:id.
+
+| | |
+| --- | --- |
+| Display name | API Endpoint |
+| Category | Triggers (trigger) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `main` (main) |
+| Credentials | `httpBasicAuth`, `httpHeaderAuth`, `jwtAuth` |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `method` | options | yes | `GET` |  Options: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`. |
+| `version` | string | no | `v1` | The first path segment, so v1 and v2 of one endpoint can be live together. Leave empty for none. |
+| `path` | string | yes | `/` | The path after the version. Name a variable segment with a colon, as in /users/:id; the workflow reads it as {{ $json.params.id }}. |
+| `summary` | string | no | — | One line describing the endpoint, shown in the endpoint list and the API docs. |
+| `authentication` | options | yes | `none` | API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as {{ $json.apiKey.name }}. Basic, header and JWT auth need a credential of the matching type attached before the workflow can be activated. Options: `none`, `apiKey`, `basicAuth`, `headerAuth`, `jwtAuth`. |
+| `responseMode` | options | yes | `responseNode` |  Options: `responseNode`, `lastNode`, `immediate`. |
+| `responseData` | options | no | `firstEntryJson` |  Options: `firstEntryJson`, `allEntries`, `noData`. |
+| `options` | collection | no | — |  |
+| `options.responseCode` | number | no | — | The status the caller is answered with when the workflow does not choose one. |
+| `options.responseHeaders` | keyValue | no | — | Headers added to every response from this endpoint. |
+| `options.allowedOrigins` | string | no | `*` | Comma-separated origins a browser page may call this endpoint from. `*` accepts any. |
+| `options.ipWhitelist` | string | no | — | Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller. |
+| `options.rateLimit` | number | no | — | How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. Further requests get 429 with Retry-After. Empty or 0 is no limit of its own. |
 
 ## kilasflow.calculator
 
@@ -353,45 +386,6 @@ Parameters:
 | `mode` | options | no | `runOnceForAllItems` | Running once for each item calls the same compiled artifact per item, so it costs one build either way — only the number of sandbox calls changes. Options: `runOnceForAllItems`, `runOnceForEachItem`. |
 | `scriptTimeoutSeconds` | number | no | `10` |  |
 | `memoryMB` | number | no | `16` |  |
-
-## kilasflow.codeTool
-
-Lets an AI Agent call JavaScript you write. The code reads the model's input as `query` and returns the answer as a string.
-
-| | |
-| --- | --- |
-| Display name | Code Tool |
-| Category | AI (transform) |
-| Versions | `1` |
-| Inputs | — |
-| Outputs | `tool` (ai_tool) |
-| Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.toolCode` |
-
-Parameters:
-
-| Parameter | Kind | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
-| `toolDescription` | string | yes | — | What the tool does, written for the model. |
-| `language` | options | no | `javaScript` | JavaScript runs. Python is kept as it was imported so it can be ported; a tool written in it cannot run. Options: `javaScript`, `python`. |
-| `jsCode` | string | yes | `// Example: convert the incoming query to uppercase and return it
-return query.toUpperCase()` | The body of an async function. The model's input is in `query`: a string, or an object when an input schema is set. Return a string; a number is turned into one, anything else is an error. require() and this.helpers.httpRequest work as in the Code (JavaScript) node. |
-| `pythonCode` | string | no | — | The original Python, kept exactly as it arrived. It is not run. |
-| `specifyInputSchema` | boolean | no | `false` | Ask the model for structured input. Its arguments are checked against the schema, and `query` is then the object it sent. |
-| `schemaType` | options | no | `fromJson` |  Options: `fromJson`, `manual`. |
-| `jsonSchemaExample` | string | no | `{
-	"some_input": "some_value"
-}` | One example of the input; the schema is inferred from it. |
-| `inputSchema` | string | no | `{
-"type": "object",
-"properties": {
-	"some_input": {
-		"type": "string",
-		"description": "Some input to the function"
-		}
-	}
-}` | The input as a JSON Schema object. |
 
 ## kilasflow.compareDatasets
 
@@ -754,7 +748,7 @@ Parameters:
 
 ## kilasflow.embeddings
 
-Turns text into vectors through an OpenAI-compatible embeddings API. Attach it to a Vector Store, or use it as a step to embed each item's text.
+Turns text into vectors through an OpenAI-compatible embeddings API: OpenAI, OpenRouter, Gemini, or a local Ollama. Attach it to a Vector Store, or use it as a step to embed each item's text.
 
 | | |
 | --- | --- |
@@ -763,7 +757,7 @@ Turns text into vectors through an OpenAI-compatible embeddings API. Attach it t
 | Versions | `1` |
 | Inputs | `main` (main) |
 | Outputs | `main` (main), `embedding` (ai_embedding) |
-| Credentials | `openAiApi`, `openRouterApi`, `httpBearerAuth` |
+| Credentials | `openAiApi`, `openRouterApi`, `googleGeminiApi`, `httpBearerAuth` |
 | n8n equivalent | — |
 
 Parameters:
@@ -771,7 +765,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `model` | string | yes | `text-embedding-3-small` | The embeddings model to call, for example text-embedding-3-small. |
-| `baseUrl` | string | no | `https://api.openai.com/v1` | Change this only to reach the provider through a gateway or a proxy. Any OpenAI-compatible /embeddings endpoint works. |
+| `baseUrl` | string | no | `https://api.openai.com/v1` | Any OpenAI-compatible /embeddings endpoint: http://localhost:11434/v1 for a local Ollama (no credential needed), https://generativelanguage.googleapis.com/v1beta/openai for Gemini. |
 | `timeout` | number | no | `60000` | How long one embeddings call may take before it fails. |
 
 ## kilasflow.errorTrigger
@@ -1433,6 +1427,68 @@ Parameters:
 | `maxItems` | number | no | `1` | How many items to keep. |
 | `keep` | options | no | `firstItems` |  Options: `firstItems`, `lastItems`. |
 
+## kilasflow.lmChatAnthropic
+
+Supplies a Claude model from Anthropic to an AI Agent.
+
+| | |
+| --- | --- |
+| Display name | Anthropic Chat Model |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `model` (ai_languageModel) |
+| Credentials | `anthropicApi` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatAnthropic` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `notice` | notice | no | — | A chat model is configuration for an agent rather than a step of its own. Wire its Model output into an agent's Chat Model input. |
+| `model` | resourceLocator | yes | `{"__rl":true,"mode":"list","value":"claude-opus-5-5"}` | Choose from Anthropic's catalogue, or type a model name. Modes: `list`, `id`. |
+| `baseUrl` | string | no | `https://api.anthropic.com` | Change this only to reach Anthropic through a gateway or a proxy. The credential's own URL is used when this is left as it is. |
+| `stream` | boolean | no | `true` |  |
+| `options` | collection | no | — | An option you do not add is not sent, so Anthropic applies its own default. The newest Claude models refuse Temperature, Top K and Top P; leave them out for those. |
+| `options.maxTokensToSample` | number | no | `4096` | How many tokens the answer may run to, thinking included. Anthropic requires a bound, so a node that sets none sends 4096. |
+| `options.maxRetries` | number | no | `2` | How many times a rate-limited, overloaded or failed request is sent again. |
+| `options.temperature` | number | no | `0.7` | Lower is less random. Not sent while thinking is on, which Anthropic refuses. |
+| `options.thinking` | boolean | no | `false` | Let the model think before it answers. Its thinking is kept across the agent's tool calls, as Anthropic requires. |
+| `options.thinkingBudget` | number | no | `0` | How many tokens the model may think for. 0 lets the model decide (adaptive thinking), which Claude 4.7 and later require; models before Claude 4.6 need a budget of at least 1024. |
+| `options.timeout` | number | no | `60000` | How long one model request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
+| `options.topK` | number | no | `-1` | Sample only from the K likeliest tokens. -1 leaves it to the model. |
+| `options.topP` | number | no | `1` | Nucleus sampling. Alter this or the temperature, not both. |
+
+## kilasflow.lmChatAzureOpenAi
+
+Supplies a model deployed in Azure OpenAI to an AI Agent.
+
+| | |
+| --- | --- |
+| Display name | Azure OpenAI Chat Model |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `model` (ai_languageModel) |
+| Credentials | `azureOpenAiApi` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `notice` | notice | no | — | A chat model is configuration for an agent rather than a step of its own. Wire its Model output into an agent's Chat Model input. |
+| `model` | string | yes | — | The name of the deployment in your Azure OpenAI resource, as Deployments in Azure AI Foundry lists it, such as gpt-4o-mini. |
+| `stream` | boolean | no | `true` |  |
+| `options` | collection | no | — | An option you do not add is not sent, so the provider applies its own default. |
+| `options.frequencyPenalty` | number | no | `0` | Positive values discourage the model from repeating a line it has already produced. |
+| `options.maxTokens` | number | no | `-1` | How many tokens the completion may run to. -1 leaves it to the model. |
+| `options.maxRetries` | number | no | `2` | How many times a rate-limited or failed request is sent again. |
+| `options.presencePenalty` | number | no | `0` | Positive values push the model towards topics it has not raised yet. |
+| `options.temperature` | number | no | `0.7` | Lower is less random. Zero is as close to deterministic as the model gets, and is sent as zero rather than treated as unset. |
+| `options.timeout` | number | no | `60000` | How long one model request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
+| `options.topP` | number | no | `1` | Nucleus sampling. Alter this or the temperature, not both. |
+
 ## kilasflow.lmChatOpenAi
 
 Supplies an OpenAI chat model to an AI Agent.
@@ -1593,27 +1649,6 @@ Parameters:
 | `serverUrl` | string | yes | — | The MCP server's streamable HTTP endpoint. Supports expressions. |
 | `tools` | string | no | — | Comma-separated server tool names to expose. Leave empty to expose every tool the server lists. |
 | `requestTimeoutSeconds` | number | no | `30` | Time budget for listing the server's tools and for each tool call. It can only tighten the deployment's ceiling, never raise it. |
-
-## kilasflow.mcpTrigger
-
-Publishes the tools connected to it as an MCP server, for MCP clients to list and call.
-
-| | |
-| --- | --- |
-| Display name | MCP Server Trigger |
-| Category | Triggers (trigger) |
-| Versions | `1` |
-| Inputs | `tools` (ai_tool, Tools) |
-| Outputs | — |
-| Credentials | `httpBearerAuth`, `httpHeaderAuth` |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.mcpTrigger` |
-
-Parameters:
-
-| Parameter | Kind | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `path` | string | yes | — | A label for this endpoint. The public URL uses an opaque route minted on activation. |
-| `authentication` | options | yes | `none` | How MCP clients prove who they are. An authenticated endpoint needs a credential of the matching type attached before the workflow can be activated. Options: `none`, `bearerAuth`, `headerAuth`. |
 
 ## kilasflow.memoryBuffer
 

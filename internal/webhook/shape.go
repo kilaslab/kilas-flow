@@ -53,6 +53,9 @@ type Delivery struct {
 	// trigger authenticated with jwtAuth. n8n puts the same value on the item as
 	// `jwtPayload`.
 	Claims map[string]any
+	// APIKey names the endpoint key a caller authenticated with — id, name
+	// and prefix, never the secret — when its API endpoint uses apiKey.
+	APIKey map[string]any
 	// Credential resolves the credential the binding names, by type.
 	//
 	// A verifier needs it: Telegram's per-delivery secret is derived from the
@@ -133,6 +136,11 @@ func (shape Shape) Apply(delivery Delivery) map[string]any {
 		// jwtClaims returns nil exactly when nothing was verified.
 		if delivery.Claims != nil {
 			item["jwtPayload"] = delivery.Claims
+		}
+		// Which of the workspace's keys called, so one workflow can answer
+		// several clients differently. Absent when no key was verified.
+		if delivery.APIKey != nil {
+			item["apiKey"] = delivery.APIKey
 		}
 		return item
 	case ShapeFormSubmission:
