@@ -32,10 +32,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the Table view.
 - n8n template coverage scoreboard. `make templates` fetches the most-viewed
   public templates from n8n.io (never committed, pinned by digest) and
-  `make templates-check` reports how many import with no blocking node and
-  which n8n node types block the rest, ranked by templates each would unlock.
-  CI measures it on every change and fails if a template that imported clean
-  stops doing so.
+  `make templates-check` reports how many import ready to run once you attach
+  your own credentials (and how many need none at all), which n8n node types
+  block the rest and on what, ranked by templates each would unlock. A
+  credential counts as attachable only when KilasFlow has that type and the
+  imported node takes it. CI measures it on every change and fails if a
+  template that imported ready stops doing so.
 - Per-workflow execution saving: the engine honours n8n's
   `saveDataErrorExecution`, `saveDataSuccessExecution` (`"all"` or `"none"`),
   `saveManualExecutions` and `saveExecutionProgress` in a workflow's
