@@ -268,11 +268,18 @@ type EndpointConflictError struct {
 	Method  string
 	Pattern string
 	// WorkflowID is the workflow already answering. Empty when the row
-	// disappeared before it could be named.
+	// disappeared before it could be named, and always empty for an overlap.
 	WorkflowID string
+	// Overlap is set when the pattern would be chosen over one another
+	// workflow serves for some request, and the activation was made under
+	// WithoutEndpointOverlap.
+	Overlap bool
 }
 
 func (e *EndpointConflictError) Error() string {
+	if e.Overlap {
+		return fmt.Sprintf("endpoint %s %s would take requests another workflow already serves", e.Method, e.Pattern)
+	}
 	if e.WorkflowID == "" {
 		return fmt.Sprintf("endpoint %s %s is already served by another workflow", e.Method, e.Pattern)
 	}
@@ -300,6 +307,10 @@ func endpointOwner(tx *gorm.DB, tenantID, method, key string) (string, bool) {
 // consistent: there is no window in which a workflow is active but unroutable,
 // or routable but inactive.
 func syncWebhookBindings(tx *gorm.DB, tenantID, workflowID, versionID string, triggers []WebhookTrigger) error {
+	guard, err := newEndpointOverlapGuard(tx, tenantID, workflowID)
+	if err != nil {
+		return err
+	}
 	if err := tx.Where("tenant_id = ? AND workflow_id = ?", tenantID, workflowID).Delete(&webhookBindingModel{}).Error; err != nil {
 		return fmt.Errorf("clear webhook bindings: %w", err)
 	}
@@ -328,6 +339,9 @@ func syncWebhookBindings(tx *gorm.DB, tenantID, workflowID, versionID string, tr
 			binding.APIVersion = trigger.Endpoint.Version
 			binding.APIPattern = trigger.Endpoint.Pattern
 			binding.APIKey = trigger.Endpoint.Key
+			if err := guard.check(trigger.Method, trigger.Endpoint); err != nil {
+				return err
+			}
 			// Checked before the insert rather than read off the unique
 			// violation: the index on (method, route) can refuse the same
 			// insert, and the two conflicts need different messages. The index
