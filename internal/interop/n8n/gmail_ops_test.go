@@ -199,7 +199,8 @@ func TestGmailExportRoundTripsTheNewOperations(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			first := importFixture(t, gmailFixture(testCase.version, testCase.parameters))
 			exported := exportedGmail(t, first.Document)
-			for _, key := range []string{"to", "cc", "bcc", "draftId", "replyToMessageId", "draftThreadId", "returnOnlyMessages", "replyToSenderOnly"} {
+			for _, key := range []string{"to", "cc", "bcc", "draftId", "replyToMessageId", "draftThreadId", "returnOnlyMessages", "replyToSenderOnly",
+				"replyCopyCc", "replyUseReplyTo", "includeSpamTrash", "q"} {
 				if _, leaked := exported.Parameters[key]; leaked {
 					t.Errorf("exported %s, which n8n does not read: %#v", key, exported.Parameters)
 				}

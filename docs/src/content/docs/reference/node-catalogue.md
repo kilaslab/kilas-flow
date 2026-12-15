@@ -963,8 +963,10 @@ Parameters:
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
 | `draftThreadId` | string | no | — | Files the draft in this thread. |
-| `replyToSenderOnly` | boolean | no | `false` | Address only the sender. Off, the reply also goes to the original's other To and CC recipients, leaving out this mailbox's own address. |
-| `replyToRecipientsOnly` | boolean | no | `false` | Address the original's other recipients and leave the sender out. |
+| `replyToSenderOnly` | boolean | no | `false` | Address only the sender. Off, the reply also goes to the original's other To recipients (and its CC recipients when they are copied), leaving out this mailbox's own address. When the message answered is this mailbox's own, the reply goes to its recipients instead. |
+| `replyToRecipientsOnly` | boolean | no | `false` | Address the original's other recipients and leave the sender out. It cannot be on together with Reply to Sender Only. |
+| `replyCopyCc` | boolean | no | `true` | Keep the original's CC recipients on the reply's CC. n8n's Gmail reply never copies them, so a reply imported from n8n has this off. |
+| `replyUseReplyTo` | boolean | no | `true` | Address the original's Reply-To instead of its From when it has one. n8n's Gmail does so from its version 2.2 only, so a reply imported from an earlier version has this off. |
 | `q` | string | no | — | A Gmail search, as typed in Gmail's search box. When set it replaces the filters' search terms; their label list and spam and trash setting still apply. |
 | `filters` | collection | no | — |  |
 | `filters.q` | string | no | — |  |
@@ -974,8 +976,9 @@ Parameters:
 | `filters.receivedAfter` | dateTime | no | — |  |
 | `filters.receivedBefore` | dateTime | no | — |  |
 | `filters.includeSpamTrash` | boolean | no | `false` |  |
-| `returnAll` | boolean | no | `false` |  |
-| `limit` | number | no | `50` | How many to return at most. |
+| `includeSpamTrash` | boolean | no | `false` | List drafts in spam and trash as well. |
+| `returnAll` | boolean | no | `false` | Return every result, up to 5000: a list stops there, so it never reads a whole mailbox. |
+| `limit` | number | no | `50` | How many to return at most. A limit above 5000 returns 5000. |
 
 ## kilasflow.gmailTool
 
@@ -1017,8 +1020,10 @@ Parameters:
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
 | `draftThreadId` | string | no | — | Files the draft in this thread. |
-| `replyToSenderOnly` | boolean | no | `false` | Address only the sender. Off, the reply also goes to the original's other To and CC recipients, leaving out this mailbox's own address. |
-| `replyToRecipientsOnly` | boolean | no | `false` | Address the original's other recipients and leave the sender out. |
+| `replyToSenderOnly` | boolean | no | `false` | Address only the sender. Off, the reply also goes to the original's other To recipients (and its CC recipients when they are copied), leaving out this mailbox's own address. When the message answered is this mailbox's own, the reply goes to its recipients instead. |
+| `replyToRecipientsOnly` | boolean | no | `false` | Address the original's other recipients and leave the sender out. It cannot be on together with Reply to Sender Only. |
+| `replyCopyCc` | boolean | no | `true` | Keep the original's CC recipients on the reply's CC. n8n's Gmail reply never copies them, so a reply imported from n8n has this off. |
+| `replyUseReplyTo` | boolean | no | `true` | Address the original's Reply-To instead of its From when it has one. n8n's Gmail does so from its version 2.2 only, so a reply imported from an earlier version has this off. |
 | `q` | string | no | — | A Gmail search, as typed in Gmail's search box. When set it replaces the filters' search terms; their label list and spam and trash setting still apply. |
 | `filters` | collection | no | — |  |
 | `filters.q` | string | no | — |  |
@@ -1028,8 +1033,9 @@ Parameters:
 | `filters.receivedAfter` | dateTime | no | — |  |
 | `filters.receivedBefore` | dateTime | no | — |  |
 | `filters.includeSpamTrash` | boolean | no | `false` |  |
-| `returnAll` | boolean | no | `false` |  |
-| `limit` | number | no | `50` | How many to return at most. |
+| `includeSpamTrash` | boolean | no | `false` | List drafts in spam and trash as well. |
+| `returnAll` | boolean | no | `false` | Return every result, up to 5000: a list stops there, so it never reads a whole mailbox. |
+| `limit` | number | no | `50` | How many to return at most. A limit above 5000 returns 5000. |
 
 ## kilasflow.gmailTrigger
 

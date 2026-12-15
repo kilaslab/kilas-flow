@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/mail"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -18,6 +20,11 @@ import (
 // gmailDefaultLimit is how many results a Get Many returns when the node sets
 // neither a limit nor Return All. It is what the message list always returned.
 const gmailDefaultLimit = 50
+
+// gmailListCap is the most a Get Many returns, Return All included, so a list
+// never reads a whole mailbox (each message listed is one more call to read
+// it). A var so a test can lower it.
+var gmailListCap = 5000
 
 // gmailPageSize is the most Gmail's list calls return in one page.
 const gmailPageSize = 500
@@ -96,10 +103,41 @@ func (executor *GmailExecutor) modify(ctx context.Context, ir workflow.IRNode, i
 type gmailOriginal struct {
 	id, threadID string
 	headers      map[string]any
+	labels       []string
 }
 
 func (original gmailOriginal) header(name string) string {
 	return strings.TrimSpace(textValue(original.headers[strings.ToLower(name)], ""))
+}
+
+func (original gmailOriginal) hasLabel(label string) bool {
+	for _, candidate := range original.labels {
+		if candidate == label {
+			return true
+		}
+	}
+	return false
+}
+
+// sentByMailbox reports a message this mailbox sent: Gmail labels every one
+// SENT, and its From is the mailbox's own address when that is known.
+func (original gmailOriginal) sentByMailbox(self string) bool {
+	if original.hasLabel("SENT") {
+		return true
+	}
+	if self == "" {
+		return false
+	}
+	from, err := gmailAddresses(original.header("From"))
+	if err != nil {
+		return false
+	}
+	for _, address := range from {
+		if strings.EqualFold(address, self) {
+			return true
+		}
+	}
+	return false
 }
 
 func gmailOriginalFrom(message map[string]any) gmailOriginal {
@@ -108,6 +146,7 @@ func gmailOriginalFrom(message map[string]any) gmailOriginal {
 		id:       textValue(message["id"], ""),
 		threadID: textValue(message["threadId"], ""),
 		headers:  gmailHeaderMap(payload),
+		labels:   gmailSplitList(message["labelIds"]),
 	}
 }
 
@@ -132,31 +171,33 @@ func (executor *GmailExecutor) replyHeaders(ctx context.Context, ir workflow.IRN
 // reply answers a message in its own thread. The subject is the original's
 // with "Re: " in front unless it already starts with it, In-Reply-To and
 // References point at the original's Message-ID, and the send names the
-// original's thread, which is what Gmail threads a reply by.
+// original's thread, which is what Gmail threads a reply by. A reply to anyone
+// but the sender alone reads the mailbox's own address, to leave it out.
 func (executor *GmailExecutor) reply(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request, original gmailOriginal) ([]workflow.Item, error) {
-	senderOnly := gmailFlag(ir.Parameters["replyToSenderOnly"])
-	recipientsOnly := gmailFlag(ir.Parameters["replyToRecipientsOnly"])
+	options, err := gmailReplyOptionsOf(ir)
+	if err != nil {
+		return nil, err
+	}
 	self := ""
-	if !senderOnly {
+	if !options.senderOnly {
 		address, err := executor.ownAddress(ctx, ir, request)
 		if err != nil {
 			return nil, err
 		}
 		self = address
 	}
-	to, cc := gmailReplyRecipients(original, self, senderOnly, recipientsOnly)
+	to, cc, err := gmailReplyRecipients(original, self, options)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
 	if len(to) == 0 {
 		return nil, fmt.Errorf("node %q: the message being answered leaves nobody to reply to", ir.Name)
 	}
 	if extra := gmailAddressParameter(ir.Parameters["cc"]); extra != "" {
 		cc = append(cc, extra)
 	}
-	subject := original.header("Subject")
-	if !strings.HasPrefix(strings.ToLower(subject), "re:") {
-		subject = strings.TrimSpace("Re: " + subject)
-	}
-	messageHeader := original.header("Message-ID")
-	references := strings.TrimSpace(strings.Join(strings.Fields(original.header("References")+" "+messageHeader), " "))
+	subject := gmailReplySubject(original.header("Subject"))
+	messageHeader, references := gmailThreadingHeaders(original)
 	raw, err := gmailRawMail(ir, gmailMail{
 		To: strings.Join(to, ", "), Cc: strings.Join(cc, ", "), Bcc: gmailAddressParameter(ir.Parameters["bcc"]),
 		Subject: subject, InReplyTo: messageHeader, References: references,
@@ -176,6 +217,56 @@ func (executor *GmailExecutor) reply(ctx context.Context, ir workflow.IRNode, it
 	return []workflow.Item{{JSON: gmailPayload(payload), Paired: item.Paired}}, nil
 }
 
+// gmailReplySubject is the original's subject with "Re: " in front, unless it
+// already starts with it.
+func gmailReplySubject(subject string) string {
+	subject = strings.TrimSpace(subject)
+	if strings.HasPrefix(strings.ToLower(subject), "re:") {
+		return subject
+	}
+	return strings.TrimSpace("Re: " + subject)
+}
+
+// gmailThreadingHeaders are the In-Reply-To and References of an answer to
+// original: its Message-ID, and its own References with that added.
+func gmailThreadingHeaders(original gmailOriginal) (inReplyTo, references string) {
+	inReplyTo = original.header("Message-ID")
+	references = strings.TrimSpace(strings.Join(strings.Fields(original.header("References")+" "+inReplyTo), " "))
+	return inReplyTo, references
+}
+
+// gmailReplyOptions are the choices that decide who a reply goes to.
+type gmailReplyOptions struct {
+	// senderOnly answers just the sender; recipientsOnly everyone but them.
+	senderOnly, recipientsOnly bool
+	// copyCc keeps the original's CC recipients on the reply's CC.
+	copyCc bool
+	// useReplyTo answers the original's Reply-To, when it has one, rather
+	// than its From.
+	useReplyTo bool
+}
+
+// gmailReplyOptionsOf reads the reply options. Copying the CC recipients and
+// answering Reply-To are on unless the node turns them off (an n8n import
+// does, to match the n8n version it came from).
+func gmailReplyOptionsOf(ir workflow.IRNode) (gmailReplyOptions, error) {
+	options := gmailReplyOptions{
+		senderOnly:     gmailFlag(ir.Parameters["replyToSenderOnly"]),
+		recipientsOnly: gmailFlag(ir.Parameters["replyToRecipientsOnly"]),
+		copyCc:         gmailFlagOr(ir.Parameters["replyCopyCc"], true),
+		useReplyTo:     gmailFlagOr(ir.Parameters["replyUseReplyTo"], true),
+	}
+	if options.senderOnly && options.recipientsOnly {
+		return options, fmt.Errorf("node %q: %s", ir.Name, gmailBothReplyScopesMessage)
+	}
+	return options, nil
+}
+
+// gmailBothReplyScopesMessage refuses a reply that is to go to the sender only
+// and to everyone but the sender at once.
+const gmailBothReplyScopesMessage = "Reply to Sender Only and Reply to Recipients Only are both on, and a reply can " +
+	"answer only one of the two: turn one of them off"
+
 func (executor *GmailExecutor) ownAddress(ctx context.Context, ir workflow.IRNode, request engine.Request) (string, error) {
 	var profile map[string]any
 	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodGet, gmailAPIRoot+"/users/me/profile", nil, nil, &profile); err != nil {
@@ -185,22 +276,28 @@ func (executor *GmailExecutor) ownAddress(ctx context.Context, ir workflow.IRNod
 }
 
 // gmailReplyRecipients works out who a reply goes to. The sender is the
-// original's Reply-To, or its From when it has none. Sender only answers just
-// them; otherwise the original's To recipients join the sender on To and its
-// CC recipients stay on CC, with the mailbox's own address left out, and
+// original's Reply-To when it has one and the options answer it, or its From.
+// Sender only answers just them, unless the original is the mailbox's own
+// mail, when it answers that mail's recipients instead. Otherwise the
+// original's To recipients join the sender on To and, when the options copy
+// them, its CC recipients stay on CC, with the mailbox's own address left out;
 // recipients only leaves the sender out as well. Addresses are written bare,
 // each once.
-func gmailReplyRecipients(original gmailOriginal, self string, senderOnly, recipientsOnly bool) (to, cc []string) {
-	sender := gmailAddresses(original.header("Reply-To"))
-	if len(sender) == 0 {
-		sender = gmailAddresses(original.header("From"))
+func gmailReplyRecipients(original gmailOriginal, self string, options gmailReplyOptions) (to, cc []string, err error) {
+	var sender []string
+	if options.useReplyTo {
+		if sender, err = gmailHeaderAddresses(original, "Reply-To"); err != nil {
+			return nil, nil, err
+		}
 	}
-	if senderOnly {
-		return sender, nil
+	if len(sender) == 0 {
+		if sender, err = gmailHeaderAddresses(original, "From"); err != nil {
+			return nil, nil, err
+		}
 	}
 	seen := map[string]bool{}
 	if self != "" {
-		seen[self] = true
+		seen[strings.ToLower(self)] = true
 	}
 	take := func(list []string) []string {
 		kept := make([]string, 0, len(list))
@@ -214,31 +311,64 @@ func gmailReplyRecipients(original gmailOriginal, self string, senderOnly, recip
 		}
 		return kept
 	}
-	if recipientsOnly {
+	if options.senderOnly && !original.sentByMailbox(self) {
+		return sender, nil, nil
+	}
+	originalTo, err := gmailHeaderAddresses(original, "To")
+	if err != nil {
+		return nil, nil, err
+	}
+	if options.senderOnly {
+		// Answering the sender of the mailbox's own mail would reach only the
+		// mailbox; its recipients are who the answer is for.
+		if recipients := take(originalTo); len(recipients) > 0 {
+			return recipients, nil, nil
+		}
+		return sender, nil, nil
+	}
+	if options.recipientsOnly {
 		for _, address := range sender {
 			seen[strings.ToLower(address)] = true
 		}
 	} else {
 		to = take(sender)
 	}
-	to = append(to, take(gmailAddresses(original.header("To")))...)
-	cc = take(gmailAddresses(original.header("Cc")))
+	to = append(to, take(originalTo)...)
+	if options.copyCc {
+		originalCc, err := gmailHeaderAddresses(original, "Cc")
+		if err != nil {
+			return nil, nil, err
+		}
+		cc = take(originalCc)
+	}
 	if len(to) == 0 && len(cc) > 0 {
 		to, cc = cc, nil
 	}
-	if len(to) == 0 && !recipientsOnly {
+	if len(to) == 0 && !options.recipientsOnly {
 		// A message the mailbox sent to itself: answering it reaches itself.
 		to = sender
 	}
-	return to, cc
+	return to, cc, nil
+}
+
+// gmailHeaderAddresses reads one address header of the original, naming the
+// header when it holds no address at all.
+func gmailHeaderAddresses(original gmailOriginal, name string) ([]string, error) {
+	addresses, err := gmailAddresses(original.header(name))
+	if err != nil {
+		return nil, fmt.Errorf("the %s header of the message being answered: %w", name, err)
+	}
+	return addresses, nil
 }
 
 // gmailAddresses reads an address header into bare addresses. A header that
-// does not parse as a list is split on its commas.
-func gmailAddresses(header string) []string {
+// does not parse as a list as a whole is read entry by entry, keeping the
+// entries that are addresses; one with no address at all is an error, so a
+// reply is never sent to whatever text the header held.
+func gmailAddresses(header string) ([]string, error) {
 	header = strings.TrimSpace(header)
 	if header == "" {
-		return nil
+		return nil, nil
 	}
 	if parsed, err := mail.ParseAddressList(header); err == nil {
 		out := make([]string, 0, len(parsed))
@@ -247,15 +377,59 @@ func gmailAddresses(header string) []string {
 				out = append(out, address.Address)
 			}
 		}
-		return out
+		return out, nil
 	}
 	out := make([]string, 0, 2)
-	for _, part := range strings.Split(header, ",") {
-		if part = strings.TrimSpace(part); part != "" {
-			out = append(out, part)
+	for _, part := range gmailSplitAddressList(header) {
+		if parsed, err := mail.ParseAddress(part); err == nil && parsed.Address != "" {
+			out = append(out, parsed.Address)
 		}
 	}
-	return out
+	if len(out) == 0 {
+		return nil, fmt.Errorf("%q holds no address that can be read", header)
+	}
+	return out, nil
+}
+
+// gmailSplitAddressList splits an address list on the commas between its
+// entries: not those inside a quoted name, an angle-bracketed address or a
+// comment.
+func gmailSplitAddressList(header string) []string {
+	var parts []string
+	var current strings.Builder
+	quoted, escaped := false, false
+	angle, comment := 0, 0
+	for _, r := range header {
+		switch {
+		case escaped:
+			escaped = false
+		case r == '\\':
+			escaped = true
+		case quoted:
+			quoted = r != '"'
+		case r == '"':
+			quoted = true
+		case r == '(':
+			comment++
+		case r == ')' && comment > 0:
+			comment--
+		case r == '<':
+			angle++
+		case r == '>' && angle > 0:
+			angle--
+		case r == ',' && angle == 0 && comment == 0:
+			if part := strings.TrimSpace(current.String()); part != "" {
+				parts = append(parts, part)
+			}
+			current.Reset()
+			continue
+		}
+		current.WriteRune(r)
+	}
+	if part := strings.TrimSpace(current.String()); part != "" {
+		parts = append(parts, part)
+	}
+	return parts
 }
 
 // --- Drafts -------------------------------------------------------------------
@@ -264,16 +438,25 @@ func (executor *GmailExecutor) draft(ctx context.Context, ir workflow.IRNode, it
 	root := gmailAPIRoot + "/users/me/drafts"
 	switch operation {
 	case "create":
-		raw, err := gmailRawMail(ir, gmailMail{
+		draft := gmailMail{
 			To: gmailAddressParameter(ir.Parameters["to"]), Cc: gmailAddressParameter(ir.Parameters["cc"]),
 			Bcc: gmailAddressParameter(ir.Parameters["bcc"]), Subject: strings.TrimSpace(textValue(ir.Parameters["subject"], "")),
 			HTML: gmailHTML(ir.Parameters), Body: textValue(ir.Parameters["message"], ""),
-		})
+		}
+		threadID := locatorValue(ir.Parameters["draftThreadId"])
+		if threadID != "" {
+			// Gmail files a draft in a thread only when its headers answer a
+			// message there, so the draft answers the thread's last message.
+			if err := executor.threadDraftHeaders(ctx, ir, request, threadID, &draft); err != nil {
+				return nil, err
+			}
+		}
+		raw, err := gmailRawMail(ir, draft)
 		if err != nil {
 			return nil, err
 		}
 		message := map[string]any{"raw": raw}
-		if threadID := locatorValue(ir.Parameters["draftThreadId"]); threadID != "" {
+		if threadID != "" {
 			message["threadId"] = threadID
 		}
 		var payload map[string]any
@@ -299,7 +482,11 @@ func (executor *GmailExecutor) draft(ctx context.Context, ir workflow.IRNode, it
 		return []workflow.Item{{JSON: payload, Paired: item.Paired}}, nil
 	case "getAll":
 		limit, all := gmailLimit(ir.Parameters)
-		listed, err := executor.listPages(ctx, ir, request, root, url.Values{}, "drafts", limit, all)
+		params := url.Values{}
+		if gmailDraftsIncludeSpamTrash(ir.Parameters) {
+			params.Set("includeSpamTrash", "true")
+		}
+		listed, err := executor.listPages(ctx, ir, request, root, params, "drafts", limit, all)
 		if err != nil {
 			return nil, err
 		}
@@ -315,6 +502,40 @@ func (executor *GmailExecutor) draft(ctx context.Context, ir workflow.IRNode, it
 	default:
 		return nil, fmt.Errorf("node %q: unsupported gmail operation %q on draft", ir.Name, operation)
 	}
+}
+
+// threadDraftHeaders points a draft filed in a thread at the thread's last
+// message that is not a draft, as a reply's headers do, and gives it that
+// message's subject with "Re: " when the draft has none. A thread holding
+// only drafts leaves the draft as it is.
+func (executor *GmailExecutor) threadDraftHeaders(ctx context.Context, ir workflow.IRNode, request engine.Request, threadID string, draft *gmailMail) error {
+	var thread map[string]any
+	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodGet,
+		gmailAPIRoot+"/users/me/threads/"+url.PathEscape(threadID), gmailMetadataQuery(), nil, &thread); err != nil {
+		return err
+	}
+	raw, _ := thread["messages"].([]any)
+	sent := gmailThreadSentMessages(raw, threadID)
+	if len(sent) == 0 {
+		return nil
+	}
+	last := sent[len(sent)-1]
+	draft.InReplyTo, draft.References = gmailThreadingHeaders(last)
+	if draft.Subject == "" {
+		draft.Subject = gmailReplySubject(last.header("Subject"))
+	}
+	return nil
+}
+
+// gmailDraftsIncludeSpamTrash reads whether a draft list counts drafts in spam
+// and trash: the node's own setting, or the filters' one an n8n version 1
+// import wrote.
+func gmailDraftsIncludeSpamTrash(parameters map[string]any) bool {
+	if value, present := parameters["includeSpamTrash"]; present && value != nil {
+		return gmailFlag(value)
+	}
+	filters, _ := parameters["filters"].(map[string]any)
+	return gmailFlag(filters["includeSpamTrash"])
 }
 
 // fetchDraft reads one draft. Simplified, it is the draft's message as Get
@@ -393,8 +614,11 @@ func (executor *GmailExecutor) label(ctx context.Context, ir workflow.IRNode, it
 			return nil, err
 		}
 		limit, all := gmailLimit(ir.Parameters)
+		if all || limit > gmailListCap {
+			limit = gmailListCap
+		}
 		labels := listed.Labels
-		if !all && len(labels) > limit {
+		if len(labels) > limit {
 			labels = labels[:limit]
 		}
 		items := make([]workflow.Item, 0, len(labels))
@@ -439,11 +663,15 @@ func (executor *GmailExecutor) thread(ctx context.Context, ir workflow.IRNode, i
 	case "get":
 		return executor.getThread(ctx, ir, item, request, path)
 	case "reply":
+		options, err := gmailReplyOptionsOf(ir)
+		if err != nil {
+			return nil, err
+		}
 		var thread map[string]any
 		if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodGet, path, gmailMetadataQuery(), nil, &thread); err != nil {
 			return nil, err
 		}
-		original, err := gmailThreadMessage(ir, thread, threadID, locatorValue(ir.Parameters["replyToMessageId"]))
+		original, err := gmailThreadMessage(ir, thread, threadID, locatorValue(ir.Parameters["replyToMessageId"]), options.senderOnly)
 		if err != nil {
 			return nil, err
 		}
@@ -510,50 +738,83 @@ func (executor *GmailExecutor) getThread(ctx context.Context, ir workflow.IRNode
 }
 
 // gmailThreadMessage picks the message a thread reply answers: the one named,
-// which has to be in the thread, or the thread's last.
-func gmailThreadMessage(ir workflow.IRNode, thread map[string]any, threadID, messageID string) (gmailOriginal, error) {
+// which has to be in the thread, or the thread's last message that is not a
+// draft. A reply to the sender only skips back past the mailbox's own mail
+// (Gmail labels it SENT) to the latest message somebody else sent, and answers
+// the last one's recipients when the mailbox sent them all.
+func gmailThreadMessage(ir workflow.IRNode, thread map[string]any, threadID, messageID string, senderOnly bool) (gmailOriginal, error) {
 	raw, _ := thread["messages"].([]any)
 	if len(raw) == 0 {
 		return gmailOriginal{}, fmt.Errorf("node %q: thread %q has no messages to reply to", ir.Name, threadID)
 	}
-	if messageID == "" {
-		message, _ := raw[len(raw)-1].(map[string]any)
+	inThread := func(message map[string]any) gmailOriginal {
 		original := gmailOriginalFrom(message)
 		if original.threadID == "" {
 			original.threadID = threadID
 		}
-		return original, nil
+		return original
 	}
-	for _, entry := range raw {
-		message, _ := entry.(map[string]any)
-		if textValue(message["id"], "") == messageID {
-			original := gmailOriginalFrom(message)
-			if original.threadID == "" {
-				original.threadID = threadID
+	if messageID != "" {
+		for _, entry := range raw {
+			message, _ := entry.(map[string]any)
+			if textValue(message["id"], "") == messageID {
+				return inThread(message), nil
 			}
-			return original, nil
+		}
+		return gmailOriginal{}, fmt.Errorf("node %q: message %q is not in thread %q", ir.Name, messageID, threadID)
+	}
+	sent := gmailThreadSentMessages(raw, threadID)
+	if len(sent) == 0 {
+		return gmailOriginal{}, fmt.Errorf("node %q: thread %q holds only drafts, so there is no message to reply to", ir.Name, threadID)
+	}
+	if senderOnly {
+		for index := len(sent) - 1; index >= 0; index-- {
+			if !sent[index].sentByMailbox("") {
+				return sent[index], nil
+			}
 		}
 	}
-	return gmailOriginal{}, fmt.Errorf("node %q: message %q is not in thread %q", ir.Name, messageID, threadID)
+	return sent[len(sent)-1], nil
+}
+
+// gmailThreadSentMessages are a thread's messages that are not drafts, in the
+// thread's order. A draft is not part of the conversation yet: answering it
+// would thread the reply under mail nobody has received.
+func gmailThreadSentMessages(raw []any, threadID string) []gmailOriginal {
+	out := make([]gmailOriginal, 0, len(raw))
+	for _, entry := range raw {
+		message, _ := entry.(map[string]any)
+		original := gmailOriginalFrom(message)
+		if original.hasLabel("DRAFT") {
+			continue
+		}
+		if original.threadID == "" {
+			original.threadID = threadID
+		}
+		out = append(out, original)
+	}
+	return out
 }
 
 // --- Lists --------------------------------------------------------------------
 
 // listPages reads a Gmail list call page by page until it has limit entries,
-// or every entry when all is set. key names the list in each page.
+// or every entry when all is set, and never more than gmailListCap. key names
+// the list in each page.
 func (executor *GmailExecutor) listPages(ctx context.Context, ir workflow.IRNode, request engine.Request, path string, base url.Values, key string, limit int, all bool) ([]map[string]any, error) {
+	if all || limit > gmailListCap {
+		limit = gmailListCap
+	}
 	collected := make([]map[string]any, 0)
 	token := ""
 	for {
 		size := gmailPageSize
-		if !all {
-			remaining := limit - len(collected)
-			if remaining <= 0 {
-				break
-			}
-			if remaining < size {
-				size = remaining
-			}
+		remaining := limit - len(collected)
+		if remaining <= 0 {
+			break
+		}
+		if remaining < size {
+			size = remaining
 		}
 		params := url.Values{}
 		for name, values := range base {
@@ -569,7 +830,7 @@ func (executor *GmailExecutor) listPages(ctx context.Context, ir workflow.IRNode
 		}
 		entries, _ := page[key].([]any)
 		for _, entry := range entries {
-			if !all && len(collected) >= limit {
+			if len(collected) >= limit {
 				break
 			}
 			if row, ok := entry.(map[string]any); ok {
@@ -586,7 +847,7 @@ func (executor *GmailExecutor) listPages(ctx context.Context, ir workflow.IRNode
 }
 
 // gmailLimit reads Return All and Limit. With neither set a list returns
-// gmailDefaultLimit entries.
+// gmailDefaultLimit entries. Either way a list stops at gmailListCap.
 func gmailLimit(parameters map[string]any) (limit int, all bool) {
 	if gmailFlag(parameters["returnAll"]) {
 		return 0, true
@@ -607,7 +868,7 @@ func gmailLimit(parameters map[string]any) (limit int, all bool) {
 
 // gmailListParams is the query of a message or thread list: the search (the
 // node's own Search, or the filters' search terms when it has none), the
-// filters' label IDs when they are a list, and whether spam and trash count.
+// filters' label IDs, and whether spam and trash count.
 func gmailListParams(ir workflow.IRNode) (url.Values, error) {
 	params := url.Values{}
 	filters, _ := ir.Parameters["filters"].(map[string]any)
@@ -620,11 +881,8 @@ func gmailListParams(ir workflow.IRNode) (url.Values, error) {
 		if sender := strings.TrimSpace(textValue(filters["sender"], "")); sender != "" {
 			parts = append(parts, "from:"+sender)
 		}
-		if label, isText := filters["labelIds"].(string); isText && strings.TrimSpace(label) != "" && !strings.Contains(label, ",") {
-			// One label written as text was always a search term, which
-			// takes a label's name as well as its id.
-			parts = append(parts, "label:"+strings.TrimSpace(label))
-		} else if label := strings.TrimSpace(textValue(filters["label"], "")); label != "" {
+		if label := strings.TrimSpace(textValue(filters["label"], "")); label != "" {
+			// A label by name, as the trigger's filters write it.
 			parts = append(parts, "label:"+label)
 		}
 		switch strings.ToLower(strings.TrimSpace(textValue(filters["readStatus"], ""))) {
@@ -650,11 +908,10 @@ func gmailListParams(ir workflow.IRNode) (url.Values, error) {
 		params.Set("q", query)
 	}
 	if filters != nil {
-		labels := filters["labelIds"]
-		if text, isText := labels.(string); !isText || strings.Contains(text, ",") {
-			for _, label := range gmailSplitList(labels) {
-				params.Add("labelIds", label)
-			}
+		// Label IDs, one or several, as text or a list, are Gmail's labelIds
+		// whether or not a search is set.
+		for _, label := range gmailSplitList(filters["labelIds"]) {
+			params.Add("labelIds", label)
 		}
 		if gmailFlag(filters["includeSpamTrash"]) {
 			params.Set("includeSpamTrash", "true")
@@ -726,14 +983,32 @@ func gmailRawMail(ir workflow.IRNode, message gmailMail) (string, error) {
 		if header.value == "" && header.name != "Subject" {
 			continue
 		}
-		builder.WriteString(header.name + ": " + header.value + "\r\n")
+		value := header.value
+		if header.name == "Subject" {
+			value = gmailEncodedSubject(value)
+		}
+		builder.WriteString(header.name + ": " + value + "\r\n")
 	}
 	contentType := "text/plain"
 	if message.HTML {
 		contentType = "text/html"
 	}
-	builder.WriteString("Content-Type: " + contentType + "; charset=utf-8\r\n\r\n" + message.Body)
+	// The body is declared as MIME (RFC 2045 asks every MIME message to say
+	// so), which is also what lets a reader decode an encoded subject.
+	builder.WriteString("MIME-Version: 1.0\r\nContent-Type: " + contentType + "; charset=utf-8\r\n\r\n" + message.Body)
 	return base64.RawURLEncoding.EncodeToString([]byte(builder.String())), nil
+}
+
+// gmailEncodedSubject writes a subject with characters beyond ASCII as RFC
+// 2047 encoded words, which is the only form a header may carry them in. An
+// ASCII subject is written as it is.
+func gmailEncodedSubject(subject string) string {
+	for _, r := range subject {
+		if r >= utf8.RuneSelf {
+			return mime.QEncoding.Encode("utf-8", subject)
+		}
+	}
+	return subject
 }
 
 func gmailHTML(parameters map[string]any) bool {
@@ -784,6 +1059,20 @@ func gmailSplitList(value any) []string {
 		}
 	}
 	return out
+}
+
+// gmailFlagOr reads a boolean parameter, fallback when it is unset or is not
+// a boolean.
+func gmailFlagOr(value any, fallback bool) bool {
+	switch typed := value.(type) {
+	case bool:
+		return typed
+	case string:
+		if parsed, err := strconv.ParseBool(strings.TrimSpace(typed)); err == nil {
+			return parsed
+		}
+	}
+	return fallback
 }
 
 // gmailFlag reads a boolean parameter that may have been written as text.

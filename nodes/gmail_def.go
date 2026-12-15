@@ -78,6 +78,9 @@ func validateGmail(n workflow.Node) error {
 	if !GmailSupports(resource, operation) {
 		return fmt.Errorf("the Gmail node has no %s operation %q; %s", resource, operation, gmailOperationsSummary())
 	}
+	if operation == "reply" && gmailFlag(n.Parameters["replyToSenderOnly"]) && gmailFlag(n.Parameters["replyToRecipientsOnly"]) {
+		return fmt.Errorf("the Gmail reply cannot run: %s", gmailBothReplyScopesMessage)
+	}
 	return nil
 }
 
@@ -228,14 +231,28 @@ func gmailParameters() []node.PropertyDefinition {
 		},
 		{
 			Key: "replyToSenderOnly", Label: "Reply to Sender Only", Kind: node.PropertyBoolean, Default: false,
-			Description: "Address only the sender. Off, the reply also goes to the original's other To and CC recipients, " +
-				"leaving out this mailbox's own address.",
+			Description: "Address only the sender. Off, the reply also goes to the original's other To recipients (and " +
+				"its CC recipients when they are copied), leaving out this mailbox's own address. When the message " +
+				"answered is this mailbox's own, the reply goes to its recipients instead.",
 			VisibleWhen: gmailShownFor(labelled, "reply"),
 		},
 		{
 			Key: "replyToRecipientsOnly", Label: "Reply to Recipients Only", Kind: node.PropertyBoolean, Default: false,
-			Description: "Address the original's other recipients and leave the sender out.",
+			Description: "Address the original's other recipients and leave the sender out. It cannot be on together " +
+				"with Reply to Sender Only.",
 			VisibleWhen: gmailShownFor(thread, "reply"),
+		},
+		{
+			Key: "replyCopyCc", Label: "Copy the Original CC Recipients", Kind: node.PropertyBoolean, Default: true,
+			Description: "Keep the original's CC recipients on the reply's CC. n8n's Gmail reply never copies them, so a " +
+				"reply imported from n8n has this off.",
+			VisibleWhen: gmailShownFor(labelled, "reply"),
+		},
+		{
+			Key: "replyUseReplyTo", Label: "Answer the Reply-To Address", Kind: node.PropertyBoolean, Default: true,
+			Description: "Address the original's Reply-To instead of its From when it has one. n8n's Gmail does so from " +
+				"its version 2.2 only, so a reply imported from an earlier version has this off.",
+			VisibleWhen: gmailShownFor(labelled, "reply"),
 		},
 		{Key: "q", Label: "Search", Kind: node.PropertyString,
 			Description: "A Gmail search, as typed in Gmail's search box. When set it replaces the filters' search terms; " +
@@ -263,12 +280,18 @@ func gmailParameters() []node.PropertyDefinition {
 			},
 		},
 		{
+			Key: "includeSpamTrash", Label: "Include Spam and Trash", Kind: node.PropertyBoolean, Default: false,
+			Description: "List drafts in spam and trash as well.",
+			VisibleWhen: gmailShownFor(draft, "getAll"),
+		},
+		{
 			Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
+			Description: fmt.Sprintf("Return every result, up to %d: a list stops there, so it never reads a whole mailbox.", gmailListCap),
 			VisibleWhen: gmailShownFor(gmailResources(gmailResourceMessage, gmailResourceDraft, gmailResourceLabel, gmailResourceThread), "getAll"),
 		},
 		{
 			Key: "limit", Label: "Limit", Kind: node.PropertyNumber, Default: gmailDefaultLimit,
-			Description: "How many to return at most.",
+			Description: fmt.Sprintf("How many to return at most. A limit above %d returns %d.", gmailListCap, gmailListCap),
 			DisplayOptions: node.Visibility{
 				Show: []node.Condition{{Key: "operation", Values: []any{"getAll"}}},
 				Hide: []node.Condition{{Key: "returnAll", Values: []any{true}}},

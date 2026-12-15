@@ -177,6 +177,9 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 	delete(parameters, "htmlMessage")
 
 	issues = append(issues, gmailCollections(node, parameters, versionOne, target)...)
+	if target.operation == "reply" && !versionOne {
+		issues = append(issues, gmailReplyScope(node, parameters)...)
+	}
 
 	if target.operation == "getAll" {
 		if _, present := node.Parameters["limit"]; !present && versionOne && !boolParameter(node.Parameters, "returnAll") &&
@@ -208,6 +211,25 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 	return parameters, issues
+}
+
+// gmailReplyScope writes down who n8n's reply addresses, which is not who
+// this node's reply all addresses by default. n8n's reply (version 2 on)
+// goes to the original's From, or its Reply-To from version 2.2, and its To
+// recipients, and never copies its CC recipients. Both scope options on at
+// once is a node n8n refuses when it runs.
+func gmailReplyScope(node Node, parameters map[string]any) []Unsupported {
+	parameters["replyCopyCc"] = false
+	parameters["replyUseReplyTo"] = node.TypeVersion >= 2.2
+	options, _ := node.Parameters["options"].(map[string]any)
+	if options["replyToSenderOnly"] == true && options["replyToRecipientsOnly"] == true {
+		return []Unsupported{{
+			Severity: SeverityBlocking, Field: "options",
+			Reason: "this reply has both Reply to Sender Only and Reply to Recipients Only on, which n8n refuses when it " +
+				"runs and this server's Gmail node refuses too: turn one of them off before activating",
+		}}
+	}
+	return nil
 }
 
 // gmailBodyType writes down which body the mail is sent as. n8n's version 2
@@ -283,6 +305,9 @@ func gmailLiftedOption(parameters map[string]any, versionOne bool, target gmailT
 		parameters[key] = fromN8NValue(value)
 	case target == gmailTarget{"label", "create"} && (key == "labelListVisibility" || key == "messageListVisibility"):
 		parameters[key] = fromN8NValue(value)
+	case target == gmailTarget{"draft", "getAll"} && key == "includeSpamTrash":
+		// A draft list's own setting, in either version.
+		parameters[key] = fromN8NValue(value)
 	case versionOne && target.operation == "getAll" && (key == "q" || key == "labelIds" || key == "includeSpamTrash"):
 		// Version 1 kept a list's search in additionalFields; here it is a filter.
 		filters, _ := parameters["filters"].(map[string]any)
@@ -356,6 +381,7 @@ func gmailToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if parameters == nil {
 		parameters = map[string]any{}
 	}
+	var issues []Lossy
 	resource := strings.TrimSpace(stringParameter(node.Parameters, "resource"))
 	if resource == "" {
 		resource = "message"
@@ -393,16 +419,36 @@ func gmailToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	for _, key := range []string{"replyToSenderOnly", "replyToRecipientsOnly", "returnOnlyMessages", "labelListVisibility", "messageListVisibility"} {
 		moveToOptions(key, key)
 	}
-	gmailRename(parameters, "draftId", "messageId")
-	gmailRename(parameters, "replyToMessageId", "messageId")
-	if labels, isText := parameters["labelIds"].(string); isText && !strings.HasPrefix(labels, "=") {
-		list := make([]any, 0)
-		for _, label := range strings.Split(labels, ",") {
-			if label = strings.TrimSpace(label); label != "" {
-				list = append(list, label)
-			}
+
+	// n8n keeps a draft's id, and the message a thread reply answers, under
+	// messageId. Each is renamed only for the operation that reads it, as the
+	// import renames it, and a leftover from another operation is not written.
+	switch target {
+	case gmailTarget{"draft", "get"}, gmailTarget{"draft", "delete"}:
+		delete(parameters, "messageId")
+		gmailRename(parameters, "draftId", "messageId")
+	case gmailTarget{"thread", "reply"}:
+		delete(parameters, "messageId")
+		gmailRename(parameters, "replyToMessageId", "messageId")
+		if !gmailNamesAMessage(parameters["messageId"]) {
+			issues = append(issues, Lossy{
+				Severity: SeverityLossy, Field: "messageId",
+				Reason: "this thread reply answers the thread's last message, and n8n's thread reply needs the message " +
+					"to answer named in Message ID: set it in n8n before running the workflow there",
+			})
 		}
-		parameters["labelIds"] = list
+	}
+	delete(parameters, "draftId")
+	delete(parameters, "replyToMessageId")
+
+	if target.operation == "reply" {
+		issues = append(issues, gmailReplyScopeToN8N(node)...)
+	}
+	delete(parameters, "replyCopyCc")
+	delete(parameters, "replyUseReplyTo")
+
+	if labels, isText := parameters["labelIds"].(string); isText && !strings.HasPrefix(labels, "=") {
+		parameters["labelIds"] = gmailLabelArray(labels)
 	} else if labels, isList := node.Parameters["labelIds"].([]any); isList {
 		converted := make([]any, len(labels))
 		for index, label := range labels {
@@ -410,6 +456,30 @@ func gmailToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		}
 		parameters["labelIds"] = converted
 	}
+
+	switch target {
+	case gmailTarget{"message", "getAll"}, gmailTarget{"thread", "getAll"}:
+		issues = append(issues, gmailFiltersToN8N(parameters)...)
+	default:
+		// The search and filters of a list, left behind when the node was
+		// switched to another operation.
+		delete(parameters, "q")
+		if target != (gmailTarget{"draft", "getAll"}) {
+			delete(parameters, "filters")
+		}
+	}
+	if target == (gmailTarget{"draft", "getAll"}) {
+		// n8n's draft list takes spam and trash as an option and has no
+		// filters; an n8n version 1 import kept the setting in the filters.
+		filters, _ := parameters["filters"].(map[string]any)
+		delete(parameters, "filters")
+		if value, present := parameters["includeSpamTrash"]; present {
+			options["includeSpamTrash"] = value
+		} else if value, present := filters["includeSpamTrash"]; present {
+			options["includeSpamTrash"] = value
+		}
+	}
+	delete(parameters, "includeSpamTrash")
 
 	if gmailComposes(target) {
 		if _, present := parameters["emailType"]; !present {
@@ -425,5 +495,152 @@ func gmailToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if len(options) > 0 {
 		parameters["options"] = options
 	}
-	return parameters, nil
+	return parameters, issues
+}
+
+// gmailNamesAMessage reports an exported id that names something: text that
+// is not blank, a resource locator with a value, or an expression.
+func gmailNamesAMessage(value any) bool {
+	switch typed := value.(type) {
+	case nil:
+		return false
+	case string:
+		return strings.TrimSpace(typed) != ""
+	case map[string]any:
+		return gmailNamesAMessage(typed["value"])
+	default:
+		return true
+	}
+}
+
+// gmailLabelArray writes label IDs held as comma-separated text as n8n's list.
+func gmailLabelArray(text string) []any {
+	list := make([]any, 0)
+	for _, label := range strings.Split(text, ",") {
+		if label = strings.TrimSpace(label); label != "" {
+			list = append(list, label)
+		}
+	}
+	return list
+}
+
+// gmailSearchFilterKeys are the filters this node turns into search terms,
+// which its own Search replaces when it is set.
+var gmailSearchFilterKeys = []string{"q", "search", "sender", "label", "readStatus", "receivedAfter", "receivedBefore"}
+
+// gmailFiltersToN8N writes a list's search and filters in n8n's version 2
+// shape, which reads the search from filters.q only and the label IDs as a
+// list. The node's own Search replaces the filters' search terms, so when it
+// is set those terms were never applied and are not written either: n8n would
+// apply them.
+func gmailFiltersToN8N(parameters map[string]any) []Lossy {
+	filters := map[string]any{}
+	if existing, ok := parameters["filters"].(map[string]any); ok {
+		for key, value := range existing {
+			filters[key] = value
+		}
+	}
+	var issues []Lossy
+	if query, present := parameters["q"]; present {
+		delete(parameters, "q")
+		if text, isText := query.(string); !isText || strings.TrimSpace(text) != "" {
+			var unapplied []string
+			for _, key := range gmailSearchFilterKeys {
+				if _, set := filters[key]; set && key != "q" {
+					unapplied = append(unapplied, key)
+				}
+				delete(filters, key)
+			}
+			filters["q"] = query
+			if len(unapplied) > 0 {
+				issues = append(issues, Lossy{
+					Severity: SeverityDropped, Field: "filters",
+					Reason: "Search is set, so this node never applied these filters' search terms, and they were not " +
+						"written for n8n, which would apply them: " + strings.Join(unapplied, ", "),
+				})
+			}
+		}
+	}
+	if labels, isText := filters["labelIds"].(string); isText && !strings.HasPrefix(labels, "=") {
+		filters["labelIds"] = gmailLabelArray(labels)
+	}
+	if len(filters) > 0 {
+		parameters["filters"] = filters
+	} else {
+		delete(parameters, "filters")
+	}
+	return issues
+}
+
+// gmailMinimumVersion raises a reply that answers the Reply-To address to
+// n8n's version 2.2, the first whose reply does.
+func gmailMinimumVersion(node workflow.Node) float64 {
+	if gmailAnswersReplyTo(node) {
+		return 2.2
+	}
+	return 0
+}
+
+// gmailAnswersReplyTo reports a reply that, as configured, answers the
+// original's Reply-To rather than its From.
+func gmailAnswersReplyTo(node workflow.Node) bool {
+	if stringParameter(node.Parameters, "operation") != "reply" || gmailExportFlag(node.Parameters["replyToRecipientsOnly"], false) {
+		return false
+	}
+	return gmailExportFlag(node.Parameters["replyUseReplyTo"], true)
+}
+
+// gmailExportVersion is the n8n version a Gmail node is written at: the one it
+// was imported at when n8n publishes it, else the pin, raised to 2.2 for a
+// reply that answers Reply-To. It mirrors exportVersion for this mapping.
+func gmailExportVersion(node workflow.Node) float64 {
+	version := 2.1
+	if own := node.TypeVersion.Float(); own == 2 || own == 2.1 || own == 2.2 {
+		version = own
+	}
+	if minimum := gmailMinimumVersion(node); minimum > version {
+		version = minimum
+	}
+	return version
+}
+
+// gmailReplyScopeToN8N names what n8n's reply cannot do as configured here:
+// copy the original's CC recipients, or answer From at a version whose reply
+// answers Reply-To.
+func gmailReplyScopeToN8N(node workflow.Node) []Lossy {
+	var issues []Lossy
+	senderOnly := gmailExportFlag(node.Parameters["replyToSenderOnly"], false)
+	if !senderOnly && gmailExportFlag(node.Parameters["replyCopyCc"], true) {
+		issues = append(issues, Lossy{
+			Severity: SeverityLossy, Field: "replyCopyCc",
+			Reason: "this reply copies the original's CC recipients, and n8n's Gmail reply never does: in n8n the reply " +
+				"goes to the sender and the original's To recipients only",
+		})
+	}
+	recipientsOnly := gmailExportFlag(node.Parameters["replyToRecipientsOnly"], false)
+	if !recipientsOnly && !gmailExportFlag(node.Parameters["replyUseReplyTo"], true) && gmailExportVersion(node) >= 2.2 {
+		issues = append(issues, Lossy{
+			Severity: SeverityLossy, Field: "replyUseReplyTo",
+			Reason: "this reply answers the original's From even when it has a Reply-To, and n8n's Gmail 2.2, which this " +
+				"node is written at, answers the Reply-To",
+		})
+	}
+	return issues
+}
+
+// gmailExportFlag reads a boolean the node holds, fallback when it holds none
+// (unset, or an expression the export cannot read).
+func gmailExportFlag(value any, fallback bool) bool {
+	switch typed := value.(type) {
+	case bool:
+		return typed
+	case string:
+		switch strings.ToLower(strings.TrimSpace(typed)) {
+		case "true":
+			return true
+		case "false":
+			return false
+		}
+	}
+	return fallback
 }

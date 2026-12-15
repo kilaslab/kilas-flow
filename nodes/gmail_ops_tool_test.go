@@ -141,3 +141,52 @@ func TestTheGmailToolRefusesAnOperationTheModelChooses(t *testing.T) {
 		t.Fatalf("error = %v, want the unknown operation named", err)
 	}
 }
+
+// Whether a list reads everything is the author's choice: a model filling
+// Return All would ask for a whole mailbox. A limit it fills is capped.
+func TestTheGmailToolKeepsListSizeTheAuthors(t *testing.T) {
+	harness := newFormHarness(t, allowing())
+	definition, found := harness.definitions.Lookup(nodes.GmailToolNodeType, workflow.V(1))
+	if !found {
+		t.Fatal("the Gmail tool is not registered")
+	}
+	err := definition.Validate(workflow.Node{Parameters: map[string]any{
+		"toolDescription": "Lists mail.", "operation": "getAll",
+		"returnAll": formExpression("{{ $fromAI('all', 'whether to list everything', 'boolean') }}"),
+	}})
+	if err == nil || !strings.Contains(err.Error(), "returnAll") {
+		t.Fatalf("error = %v, want returnAll refused", err)
+	}
+
+	t.Cleanup(nodes.SetGmailListCapForTest(2))
+	fake := newGmailFake(t, func(call gmailCall) (int, string) {
+		if call.Path == gmailPrefix+"/messages" {
+			return http.StatusOK, `{"messages":[{"id":"a"},{"id":"b"},{"id":"c"}]}`
+		}
+		return http.StatusOK, `{"id":"x"}`
+	})
+	model := newRecordingModel(t,
+		toolCall("List_Mail", map[string]any{"limit": 1000000}),
+		assistantAnswer("listed"),
+	)
+	harness = newFormHarness(t, allowing(model.server, fake.server))
+	tool := harness.descriptor(t, nodes.GmailToolNodeType, workflow.V(1), "List Mail", map[string]any{
+		"toolDescription": "Lists mail.", "operation": "getAll",
+		"limit": formExpression("{{ $fromAI('limit', 'how many', 'number') }}"),
+	}, map[string]string{nodes.GmailCredentialType: "cred-gmail"})
+	if _, err := runFormAgent(t, harness.agent, model, []workflow.Item{tool}, gmailToolCredentials(fake)); err != nil {
+		t.Fatalf("agent Execute() error = %v", err)
+	}
+	reads := 0
+	for _, call := range fake.recorded() {
+		if call.Path == gmailPrefix+"/messages" && call.Query.Get("maxResults") != "2" {
+			t.Errorf("list = %s, want the cap of 2", call.Query.Encode())
+		}
+		if strings.HasPrefix(call.Path, gmailPrefix+"/messages/") {
+			reads++
+		}
+	}
+	if reads != 2 {
+		t.Errorf("read %d messages, want the cap of 2", reads)
+	}
+}

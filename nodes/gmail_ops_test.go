@@ -277,6 +277,7 @@ func TestGmailReplyThreadsTheAnswerUnderTheOriginal(t *testing.T) {
 		"Subject: Re: Quarterly numbers\r\n" +
 		"In-Reply-To: <orig@mail.example.com>\r\n" +
 		"References: <first@mail.example.com> <orig@mail.example.com>\r\n" +
+		"MIME-Version: 1.0\r\n" +
 		"Content-Type: text/html; charset=utf-8\r\n\r\n<p>Thanks</p>"
 	if send.Mail != want {
 		t.Errorf("reply =\n%q\nwant\n%q", send.Mail, want)
@@ -394,7 +395,7 @@ func TestGmailSendCarriesCopies(t *testing.T) {
 		t.Fatalf("Execute() error = %v", err)
 	}
 	want := "To: a@example.com\r\nCc: b@example.com\r\nBcc: c@example.com, d@example.com\r\nSubject: Hi\r\n" +
-		"Content-Type: text/plain; charset=utf-8\r\n\r\nbody"
+		"MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nbody"
 	if mail := fake.only(t).Mail; mail != want {
 		t.Errorf("sent =\n%q\nwant\n%q", mail, want)
 	}
@@ -456,7 +457,12 @@ func TestGmailMessageGetAllHonoursLimitAndReturnAll(t *testing.T) {
 // --- Drafts -----------------------------------------------------------------------
 
 func TestGmailDraftCreatePostsTheMessageInItsThread(t *testing.T) {
-	fake := newGmailFake(t, func(gmailCall) (int, string) {
+	fake := newGmailFake(t, func(call gmailCall) (int, string) {
+		if call.Method == http.MethodGet {
+			return http.StatusOK, `{"id":"t9","messages":[
+			  {"id":"m8","labelIds":["INBOX"],"payload":{"headers":[{"name":"Subject","value":"Offer"},
+			    {"name":"Message-ID","value":"<eight@x>"}]}}]}`
+		}
 		return http.StatusOK, `{"id":"d1","message":{"id":"m9","threadId":"t9","labelIds":["DRAFT"]}}`
 	})
 	output, err := fake.run(map[string]any{
@@ -466,7 +472,11 @@ func TestGmailDraftCreatePostsTheMessageInItsThread(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	call := fake.only(t)
+	calls := fake.recorded()
+	if len(calls) != 2 {
+		t.Fatalf("calls = %+v, want the thread read and the draft", calls)
+	}
+	call := calls[1]
 	if call.Method != http.MethodPost || call.Path != gmailPrefix+"/drafts" {
 		t.Errorf("request = %s %s, want POST drafts", call.Method, call.Path)
 	}
@@ -478,7 +488,8 @@ func TestGmailDraftCreatePostsTheMessageInItsThread(t *testing.T) {
 		t.Errorf("body = %s, want message.raw and message.threadId only", call.Body)
 	}
 	want := "To: a@example.com\r\nCc: b@example.com\r\nBcc: c@example.com\r\nSubject: Proposal\r\n" +
-		"Content-Type: text/html; charset=utf-8\r\n\r\n<b>draft</b>"
+		"In-Reply-To: <eight@x>\r\nReferences: <eight@x>\r\n" +
+		"MIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<b>draft</b>"
 	if call.Mail != want {
 		t.Errorf("draft =\n%q\nwant\n%q", call.Mail, want)
 	}
@@ -497,7 +508,7 @@ func TestGmailDraftCreateWithoutRecipientOrThread(t *testing.T) {
 	if strings.Contains(call.Body, "threadId") {
 		t.Errorf("body = %s, want no threadId", call.Body)
 	}
-	if call.Mail != "Subject: Notes\r\nContent-Type: text/plain; charset=utf-8\r\n\r\ntodo" {
+	if call.Mail != "Subject: Notes\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\ntodo" {
 		t.Errorf("draft = %q", call.Mail)
 	}
 }
@@ -838,6 +849,8 @@ func threadReplyFake(t *testing.T) *gmailFake {
 			    {"name":"Subject","value":"Re: Launch"},{"name":"Message-ID","value":"<two@x>"},{"name":"References","value":"<one@x>"}]}}]}`
 		case gmailPrefix + "/messages/send":
 			return http.StatusOK, `{"id":"r1","threadId":"t1"}`
+		case gmailPrefix + "/profile":
+			return http.StatusOK, `{"emailAddress":"me@example.com"}`
 		}
 		t.Errorf("unexpected %s %s", call.Method, call.Path)
 		return http.StatusNotFound, ""

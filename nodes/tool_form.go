@@ -77,6 +77,10 @@ var toolForms = []toolForm{
 		displayName: "Gmail Tool",
 		description: "Lets an AI Agent read, send and answer Gmail mail and work with its drafts, labels and threads " +
 			"through the Gmail node. You choose the resource and operation; the model only fills in values.",
+		// Whether a list reads everything is the author's choice, so a model
+		// cannot ask for a whole mailbox; a limit it fills is capped by the
+		// node like any other.
+		structuralKeys: []string{"returnAll"},
 	},
 	{
 		toolType: PostgresToolNodeType, baseType: PostgresNodeType, baseVersion: PostgresV2Version,
