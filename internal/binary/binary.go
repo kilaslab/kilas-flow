@@ -52,10 +52,13 @@ type Store interface {
 // see that it was.
 type TenantResult struct {
 	// Executions is how many top-level directories the tenant had, one per
-	// execution that ever stored a payload.
+	// execution that ever stored a payload. The directory of the tenant's
+	// data table files (DatastoreFilesDir) is not an execution and is not
+	// counted here.
 	Executions int
-	// Files and Bytes are the regular files below them. Bytes is what a disk
-	// actually gives back, which is the number an operator asks about.
+	// Files and Bytes are the regular files below them, data table files
+	// included. Bytes is what a disk actually gives back, which is the number
+	// an operator asks about.
 	Files int
 	Bytes int64
 }
@@ -196,8 +199,9 @@ func (store *FileStore) directory(scope Scope) string {
 // DeleteTenant removes every payload one tenant owns.
 //
 // The tenant's payloads are exactly the directory named after it, because Put
-// composes <root>/<tenant>/<execution>/<payload> and never creates anything
-// else. What that makes easy to get wrong is the locating: the tenant id is
+// composes <root>/<tenant>/<execution>/<payload>, PutDatastoreFile composes
+// <root>/<tenant>/.datastore-files/<datastore>/<file>, and nothing creates
+// anything else. What that makes easy to get wrong is the locating: the tenant id is
 // matched against the entries the root actually holds rather than joined onto
 // the root, because safeSegment allows uppercase and the filesystem this
 // product is most often developed on is case-insensitive, so a join would let
@@ -269,7 +273,12 @@ func (store *FileStore) measure(directory string) (TenantResult, error) {
 	if err != nil {
 		return TenantResult{}, fmt.Errorf("read binary payload directory: %w", err)
 	}
-	result := TenantResult{Executions: len(entries)}
+	result := TenantResult{}
+	for _, entry := range entries {
+		if entry.Name() != DatastoreFilesDir {
+			result.Executions++
+		}
+	}
 	err = filepath.WalkDir(directory, func(_ string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err

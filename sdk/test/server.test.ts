@@ -565,6 +565,53 @@ describe('cursor iteration', () => {
 	});
 });
 
+describe('datastore file cells', () => {
+	it('puts the bytes as they are, with the name and the claimed type', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: { id: 7, scan: { name: 'a.csv' } } });
+		const sdk = client(fetchImpl);
+		const bytes = new TextEncoder().encode('a,b\n');
+
+		const row = await sdk.uploadDatastoreFile('datastore_1', 7, 'scan', bytes, { name: 'a.csv', contentType: 'text/csv' });
+		await sdk.uploadDatastoreFile('datastore_1', 7, 'scan', new Blob(['%PDF'], { type: 'application/pdf' }));
+		await sdk.uploadDatastoreFile('datastore_1', 7, 'scan', new ArrayBuffer(2));
+
+		const url = new URL(calls[0]!.url);
+		expect(url.pathname).toBe('/api/v1/datastores/datastore_1/rows/7/files/scan');
+		expect(url.searchParams.get('name')).toBe('a.csv');
+		expect(calls[0]!.init.method).toBe('PUT');
+		expect(new Headers(calls[0]!.init.headers).get('Content-Type')).toBe('text/csv');
+		// Verbatim: the bytes, not a JSON encoding of them.
+		expect(calls[0]!.init.body).toBe(bytes);
+		expect(row).toEqual({ id: 7, scan: { name: 'a.csv' } });
+		expect(new URL(calls[1]!.url).searchParams.has('name')).toBe(false);
+		expect(new Headers(calls[1]!.init.headers).get('Content-Type')).toBe('application/pdf');
+		expect(new Headers(calls[2]!.init.headers).get('Content-Type')).toBe('application/octet-stream');
+	});
+
+	it('downloads the file as a Blob and reads a refusal as a problem', async () => {
+		const fetchImpl = vi.fn(async (url: string | URL | Request) =>
+			String(url).includes('/rows/7/')
+				? new Response('%PDF-1.7', { status: 200, headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="a.pdf"' } })
+				: new Response(JSON.stringify({ status: 404, detail: 'the cell holds no file' }), { status: 404, headers: { 'Content-Type': 'application/problem+json' } })
+		) as unknown as typeof globalThis.fetch;
+		const sdk = client(fetchImpl);
+
+		const blob = await sdk.downloadDatastoreFile('datastore_1', 7, 'scan');
+		expect(blob).toBeInstanceOf(Blob);
+		expect(await blob.text()).toBe('%PDF-1.7');
+		expect(new Headers((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![1].headers).get('Accept')).toBe('*/*');
+		await expect(sdk.downloadDatastoreFile('datastore_1', 8, 'scan')).rejects.toMatchObject({ status: 404, message: 'the cell holds no file' });
+	});
+
+	it('clears a cell with DELETE and encodes the path', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: { id: 7, scan: null } });
+		await client(fetchImpl).clearDatastoreFile('a/b', 7, 'scan');
+		expect(new URL(calls[0]!.url).pathname).toBe('/api/v1/datastores/a%2Fb/rows/7/files/scan');
+		expect(calls[0]!.init.method).toBe('DELETE');
+		expect(calls[0]!.init.body).toBeUndefined();
+	});
+});
+
 describe('execution files', () => {
 	it('resolves the file as a Blob with its bytes intact', async () => {
 		const calls: Array<{ url: string; init: RequestInit }> = [];

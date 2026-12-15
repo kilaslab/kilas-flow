@@ -1,6 +1,6 @@
 ---
 title: Data tables
-description: The column types a data table holds, the filter model every surface queries it with, the required, default, options and reference constraints, how each type reads from a CSV file, and importing CSV, JSON or NDJSON in the request or as a job.
+description: The column types a data table holds, file columns, the filter model every surface queries it with, the required, default, options and reference constraints, how each type reads from a CSV file, and importing CSV, JSON or NDJSON in the request or as a job.
 ---
 
 A data table (a *datastore* in the API) is a table your workflows and your
@@ -28,6 +28,7 @@ meaning. The rest are KilasFlow's own.
 | `options` | One of the column's allowed values. | A JSON string that matches an allowed value exactly. |
 | `json` | Any JSON document: an object, a list, a string, a number, `true`, `false`. | The document itself. |
 | `reference` | The id of a row in another data table of the same workspace (or of the same table). | A JSON number, the row id. |
+| `file` | One uploaded file per row, kept in the server's binary storage. | Read as the file's metadata; set only by uploading to the cell. See [File columns](#file-columns). |
 
 `date` keeps the meaning it has always had: an instant. A column that holds
 birthdays, due dates or other days that must not move with a time zone is a
@@ -44,6 +45,87 @@ order or sorted on: a document has no order a person would expect. `like` and
 `ilike` match a `json` column's canonical text and an `options` column's
 value; an `integer`, `decimal`, `dateOnly` or `reference` column refuses them,
 naming the column, because PostgreSQL does not pattern-match those types.
+A `file` column takes only `isEmpty` and `isNotEmpty`, and cannot be sorted
+on.
+
+## File columns
+
+A `file` column holds one file per row: an invoice, a scan, a photo. The
+bytes live in the server's binary storage, in a directory of the tenant's
+own that no workflow execution can reach and that execution pruning never
+touches; the row holds the file's metadata:
+
+```json
+{ "id": "file_…", "name": "invoice-0042.pdf", "size": 48213, "mimeType": "application/pdf", "sha256": "9f2c…" }
+```
+
+Every read of a row (the API, the Data table node, the agent tool, an
+export) returns that metadata, never the bytes. A cell is empty (`null`)
+until a file is uploaded to it.
+
+**It needs binary storage.** Adding a file column, or creating a table with
+one, is refused with 422 on a server without `binary.root`
+(`KILASFLOW_BINARY_ROOT`), and the error names that setting. Uploads and
+downloads on such a server answer 503.
+
+**Uploading.** `PUT /datastores/{id}/rows/{rowId}/files/{column}` takes the
+file's bytes as the request body and its name as `?name=`, and answers the
+row. It replaces any file the cell held, and deletes the old one once the
+new one is in place; a failed upload leaves the cell and its old file as
+they were. `DELETE` on the same path empties the cell and deletes the file.
+Both need `datastore:write`. A row write (insert, update, upsert, import)
+cannot set a file cell: it is refused with 422, naming the column.
+
+**Downloading.** `GET` on the same path streams the file. It needs
+`datastore:read`. The answer is always an attachment
+(`Content-Disposition: attachment`, with the name as RFC 6266 `filename*`
+and an ASCII fallback), carries `X-Content-Type-Options: nosniff` and a
+sandboxing content policy, and serves anything a browser could run (HTML,
+SVG, XML, JavaScript) as `application/octet-stream`, so a file can never
+run in the server's origin. `X-File-SHA256` carries the file's digest.
+
+**Size and type.** One file is at most `datastore.max_file_bytes`
+(`KILASFLOW_DATASTORE_MAX_FILE_BYTES`, 10 MiB by default), and never more
+than `binary.max_bytes`; a larger file is refused with 413. The file's type
+is read from its bytes, not taken from the client: a file sent as
+`image/png` that is HTML is HTML. The client's `Content-Type` is used only
+where the bytes cannot tell, such as a CSV or a `.docx`. A column can
+restrict the types it takes with `accept`, a list of media types or
+`type/*` ranges (at most 50):
+
+```json
+{ "name": "invoice", "type": "file", "accept": ["application/pdf", "image/*"] }
+```
+
+A file of another type is refused with 415. A range never admits HTML, SVG,
+XML or script; to take one, name it. A file column takes no `default`,
+`unique` or `required`.
+
+**Deleting.** A file goes with whatever held it: deleting its row (singly,
+by filter, or with a precondition), clearing the table, deleting the column,
+deleting the table, replacing or clearing the cell, and purging the tenant.
+The files are deleted once the database change has committed, so a change
+that rolls back keeps them.
+
+**Embedded editors.** A datastore session reaches the files of its own
+table only, with the scopes above: `datastore:read` downloads,
+`datastore:write` uploads and clears. Another table's file is answered 404.
+The embedded grid shows the same split: a read-only session sees each file's
+name and size and can download it, and only a session with
+`datastore:write` gets the upload and remove buttons.
+
+**In the grid.** A file cell shows the file's name and size; clicking it
+downloads the file. Upload replaces the cell's file and the remove button
+empties it. The Add row dialog leaves file columns out (upload once the row
+exists), the filter bar offers them only `is empty` and `is not empty`, and
+the search box never searches them.
+
+**In workflows.** The Data table node and the agent tool read a file cell's
+metadata like any other value, and filter it with the `isEmpty` and
+`isNotEmpty` conditions; they do not map a value into it, so a file column is read-only to
+them. Reading a cell's bytes into an item's binary data, or writing an
+item's binary data into a cell, is not supported yet: upload and download
+through the API.
 
 ## Querying
 
@@ -181,10 +263,13 @@ as a whole.
 | `options` | One allowed value, matched exactly after trimming spaces. |
 | `json` | The document's JSON text: `{"a":1}`, `[1,2]`, `"text"`, `3`. A bare word that is not JSON (`text`) is refused. |
 | `reference` | A row id: `7`. |
+| `file` | Nothing: a file cell must be empty. A file cannot be imported; upload it to its row afterwards. |
 
 An export writes each value in the spelling the import reads back, so an
 exported file re-imports to the same values: a `json` cell holds the
-document's canonical JSON text, a decimal its canonical digits.
+document's canonical JSON text, a decimal its canonical digits. A `file`
+cell exports as its metadata's JSON text, which an import refuses: the
+export records which file a row held, and the file is uploaded again.
 
 ## Importing rows
 

@@ -201,6 +201,12 @@ const EXCLUDED: Record<string, string> = {
 	// harness has no WordPress to stand for; unit-covered against an in-memory
 	// WordPress, and run end to end from an imported workflow.
 	'kilasflow.wordpress@1': 'calls the REST API of a WordPress site; unit-covered in nodes/wordpress_test.go',
+	// The Facebook Graph API node calls graph.facebook.com and
+	// graph-video.facebook.com only, which the loopback stub cannot stand in
+	// for; unit-covered against a fake Graph server, and run end to end from
+	// an imported workflow.
+	'kilasflow.facebookGraphApi@1':
+		'calls graph.facebook.com only; unit-covered in nodes/facebook_graph_test.go and nodes/facebook_graph_run_test.go',
 	// The host-event trigger starts from an event a host publishes through the
 	// tenant-authenticated events API; no item a run can hand it exercises
 	// the node, so the coverage lives where the surface does: the fan-out and

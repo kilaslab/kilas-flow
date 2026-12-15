@@ -41,6 +41,8 @@ func TestAFixedHostCredentialIsConfinedToItsServiceByDefault(t *testing.T) {
 			"webhookUri": "https://discord.com/api/webhooks/1/t",
 		}}, "discord.com"},
 		{"whatsapp", credentials.Record{Type: "whatsAppApi", Fields: map[string]string{"accessToken": "t"}}, "graph.facebook.com"},
+		{"facebook graph", credentials.Record{Type: "facebookGraphApi", Fields: map[string]string{"accessToken": "t"}}, "graph.facebook.com"},
+		{"facebook graph video", credentials.Record{Type: "facebookGraphApi", Fields: map[string]string{"accessToken": "t"}}, "graph-video.facebook.com"},
 		// An OpenWeatherMap key reaches the data API's one host.
 		{"openweathermap", credentials.Record{Type: "openWeatherMapApi", Fields: map[string]string{"accessToken": "k"}}, "api.openweathermap.org"},
 		// The native model providers (FEAT-ppnetz).
@@ -66,6 +68,22 @@ func TestAFixedHostCredentialIsConfinedToItsServiceByDefault(t *testing.T) {
 				t.Error("Unscoped() = true, want a type with a default scope to count as scoped")
 			}
 		})
+	}
+}
+
+// A Facebook Graph API token reaches the Graph API's two hosts and no other
+// Meta host: not the website, not the CDN a photo answer links to, and not a
+// host that only ends in a Graph host's name.
+func TestAFacebookGraphTokenIsConfinedToTheGraphHosts(t *testing.T) {
+	t.Parallel()
+	record := credentials.Record{Type: "facebookGraphApi", Fields: map[string]string{"accessToken": "EAAB"}}
+	if got := credentials.DefaultDomains(record); !reflect.DeepEqual(got, []string{"graph.facebook.com", "graph-video.facebook.com"}) {
+		t.Fatalf("DefaultDomains() = %v, want the two Graph API hosts", got)
+	}
+	for _, other := range []string{"facebook.com", "www.facebook.com", "scontent.xx.fbcdn.net", "graph.instagram.com", "evilgraph.facebook.com"} {
+		if record.AllowsHost(other) {
+			t.Errorf("AllowsHost(%q) = true, want only the Graph API hosts", other)
+		}
 	}
 }
 

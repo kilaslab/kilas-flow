@@ -154,6 +154,17 @@ describe('the embedded grid wiring', () => {
 		expect(source('../../routes/(dashboard)/datastores/[id]/+page.svelte')).toContain('<DatastoreGrid');
 	});
 
+	it('downloads a file cell on any session and uploads or clears one only on datastore:write', () => {
+		const grid = source('../datastore/datastore-grid.svelte');
+		// The cell's actions come from one gate, the grid's row-write one.
+		expect(grid).toContain('fileCellActions(canWriteRows, file !== null, empty)');
+		expect(grid).toContain('{#if actions.upload}');
+		expect(grid).toContain('{#if actions.clear}');
+		// The picker exists only where an upload may run, and the handlers check again.
+		expect(grid).toMatch(/\{#if canWriteRows\}\s*<input bind:this=\{fileInput\} type="file"/);
+		expect(grid).toContain('if (!canWriteRows || fileBusy !== null || !fileInput) return;');
+	});
+
 	it('opens only on a datastore session for the table the URL names', () => {
 		const route = source('../../routes/embed/datastores/[id]/+page.svelte');
 		expect(route).toContain('datastoreId={datastoreID}');

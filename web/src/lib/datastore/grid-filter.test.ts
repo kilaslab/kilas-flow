@@ -10,6 +10,7 @@ import {
 	liveConditions,
 	needsValue,
 	newFilterRow,
+	patternMatchable,
 	retargetRow,
 	searchConditions,
 	type FilterRow
@@ -126,6 +127,41 @@ describe('the data table column types (FEAT-z90r5a)', () => {
 	it('searches only the columns that take a pattern when the table has no text column', () => {
 		expect(searchConditions('x', typed).map((condition) => condition.columnName)).toEqual(['stage', 'meta']);
 		expect(searchConditions('x', typed.filter((column) => !['stage', 'meta'].includes(column.name)))).toEqual([]);
+	});
+});
+
+describe('a file column (FEAT-27g2za)', () => {
+	const withFile: GridColumn[] = [
+		{ name: 'id', type: '', system: true },
+		{ name: 'scan', type: 'file', system: false },
+		{ name: 'seats', type: 'number', system: false },
+		{ name: 'createdAt', type: '', system: true }
+	];
+	const scan = withFile[1]!;
+
+	it('offers only whether the cell holds a file, as the engine answers', () => {
+		expect(conditionsFor(scan)).toEqual(['isEmpty', 'isNotEmpty']);
+		expect(patternMatchable('file')).toBe(false);
+	});
+
+	it('sends the emptiness operators with no value, and refuses any other before the request', () => {
+		expect(compileRows([row('scan', 'isNotEmpty')], withFile)).toEqual({
+			ok: true,
+			conditions: [{ columnName: 'scan', condition: 'isNotEmpty' }]
+		});
+		for (const condition of ['eq', 'neq', 'ilike', 'like', 'gt', 'lte'] as const) {
+			expect(compileRows([row('scan', condition, 'a.pdf')], withFile).ok, condition).toBe(false);
+		}
+	});
+
+	it('never searches a file column, even when the table has no text column', () => {
+		expect(searchConditions('pdf', withFile).map((condition) => condition.columnName)).toEqual(['seats']);
+		expect(searchConditions('pdf', [withFile[0]!, scan])).toEqual([]);
+	});
+
+	it('moves a row onto a file column with an operator the column takes', () => {
+		expect(retargetRow(row('seats', 'gt', '3'), scan)).toMatchObject({ column: 'scan', condition: 'isEmpty' });
+		expect(newFilterRow(1, withFile)).toMatchObject({ column: 'scan', condition: 'isEmpty' });
 	});
 });
 

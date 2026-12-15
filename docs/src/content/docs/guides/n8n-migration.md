@@ -64,7 +64,9 @@ An MCP Server Trigger keeps its path, its authentication (none, bearer or
 header) and its attached tools, and exports back at n8n version 2. Its credential
 is re-bound like any other. Before version 2 n8n's trigger served the legacy SSE
 transport at `<path>/sse`; this server speaks Streamable HTTP only, at the
-trigger's own URL, and an import from those versions says so. See
+trigger's own URL, and an import from those versions says so. A tool that
+fails tells the MCP client `The tool failed.` and the execution's id, where
+n8n's sends the failure's own text; the text is on the execution. See
 [MCP Server Trigger](/concepts/webhooks/#mcp-server-trigger).
 
 The legacy Cron and Interval triggers map onto Schedule Trigger, which is what
@@ -295,6 +297,7 @@ for records that need to persist.
 | `n8n-nodes-base.wordpress` | `kilasflow.wordpress` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
+| `n8n-nodes-base.facebookGraphApi` | `kilasflow.facebookGraphApi` |
 | `n8n-nodes-base.googleCalendar` | `kilasflow.googleCalendar` |
 | `n8n-nodes-base.googleDocs` | `kilasflow.googleDocs` |
 | `n8n-nodes-base.gmail` | `kilasflow.gmail` (messages, threads, drafts, labels) |
@@ -490,6 +493,73 @@ workflow written by hand that asks for one fails on that node with its name.
   change the host. The WhatsApp node calls Graph API version `v21.0`.
 - **History is bounded.** Return All stops with an error after 500 pages of 200
   messages. Narrow a longer history with Oldest and Latest.
+
+**The Facebook Graph API node** imports from n8n's versions 1 and 1.1 under its
+own parameter names: Host URL, HTTP Request Method, Graph API Version, Node,
+Edge, Send Binary File with its Input Binary Field, and the Fields, Query
+Parameters and Query Parameters JSON options. It signs in with a **Facebook
+Graph API** credential (`facebookGraphApi`, field `accessToken`), sent as the
+`access_token` query parameter and held to `graph.facebook.com` and
+`graph-video.facebook.com`. A query parameter named `access_token` in the step
+replaces the credential's token for that request, which is how a page token
+read earlier in the workflow is used.
+
+- **One request per item**, and the item is Graph's JSON answer, error objects
+  in a 2xx answer included (a batch answer reports each call's error that
+  way). An answer that is not an object, such as `true`, arrives as
+  `{"data": ...}`. The token never reaches the item: Graph writes it into a
+  list's `paging.next` and `paging.previous` links, and the node takes the
+  `access_token` parameter out of them, keeping the cursors, and replaces it
+  with `**hidden**` anywhere else it appears.
+- **The path is built from its parts.** The version comes first when it is set,
+  then the node split at `/` with each part escaped, then the edge as one
+  segment, so an edge holding `/` is sent as `%2F`. A `.` or `..` part is
+  refused rather than sent. An empty Node calls the API's root
+  (`https://graph.facebook.com/`, or `/v22.0/` with a version), which is what a
+  batch request posts to. With no version, Meta answers with the app's default
+  API version.
+- **A `%` in the node or edge is read as the source version read it.** Version
+  1.1 of n8n's node sends it as it is (`100%` goes as `100%25`), and so does a
+  node made here; version 1 reads `%XX` as an escape first (`a%2Fb` stays one
+  segment). The importer records which on the node, and the export writes the
+  version whose reading the node has, so a node goes back to n8n behaving as it
+  does here.
+- **Query parameters are applied in order**: the fields joined with commas (for
+  GET only, as n8n shows them only for GET), then the Query Parameters list,
+  then the Query Parameters JSON, each replacing a name set before it. Query
+  Parameters JSON that does not parse, or that is a list, a text or a number
+  rather than an object, fails the item. n8n sends the request without JSON
+  that does not parse, and spreads a list or a text into parameters named by
+  position, `0=…&1=…`.
+- **A file goes up as multipart form data** with POST, under the field `file`, or
+  the one named before a colon (`source:data`), with the binary's file name and
+  content type. It is streamed from the binary store, and one request carries at
+  most 25 MiB, which the default 30-second outbound timeout can carry; a larger
+  video belongs in Meta's resumable upload, which n8n's node does not send
+  either.
+- **A Graph error fails the item** with Graph's message, type, code, subcode and
+  trace ID. The token is never in the error.
+- **Continue on fail puts them in a different place.** n8n's node continues
+  with an item holding `statusCode` and Graph's error fields (`message`,
+  `type`, `code`, `error_subcode`, `fbtrace_id`) at the top of its JSON. Here
+  they are under the item's `error` object, beside the message and the node,
+  with the status as `httpCode` written as text (`"400"`) and `code` and
+  `error_subcode` as Graph's numbers. A flow that branches on `{{ $json.code }}`
+  or `{{ $json.statusCode }}` after this node reads `{{ $json.error.code }}`
+  and `{{ $json.error.httpCode }}` instead; the importer flags every such node.
+
+What imports as an issue to resolve, rather than silently:
+
+| From n8n | Import |
+| --- | --- |
+| OAuth2 (`facebookGraphApiOAuth2Api`) | Blocking: attach an access token credential instead. |
+| `allowUnauthorizedCerts` on, or set by an expression | Blocking: certificates are always verified. |
+| A host other than the two Graph hosts, a method other than GET, POST or DELETE, or a version that is not like `v22.0` | Blocking. |
+| Query Parameters JSON that does not parse or is not an object | Blocking. |
+| Continue on fail, or On Error set to continue | Lossy: the error fields are under `error`, the status as text. |
+| Send Binary File with GET or DELETE | Lossy: the request goes without the file. |
+| The Fields option with POST or DELETE | Dropped: n8n sends it for GET only. |
+| An option n8n's node does not read | Dropped. |
 
 **The Slack Trigger** receives Slack's Events API. Activate the workflow, paste
 its webhook URL into the Slack app's Event Subscriptions page, and put the app's

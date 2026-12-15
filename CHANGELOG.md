@@ -49,6 +49,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the agent-tool form import as blocking, a create with no title blocks
   until one is set, and a post delete exports with a note that n8n's editor
   lists Delete for pages only.
+- **Facebook Graph API node.** `kilasflow.facebookGraphApi` sends a GET,
+  POST or DELETE to a Graph API node and edge, or to the API's root for a
+  batch, on `graph.facebook.com` or `graph-video.facebook.com`, with the fields
+  to return for a GET, query parameters as a list or as JSON, and for POST an
+  item's binary file as a multipart upload streamed from the binary store, up
+  to 25 MiB. It signs in with an access token credential (`facebookGraphApi`,
+  held to those two hosts) sent as `access_token`, runs once per item, refuses
+  `.` and `..` path segments, and fails an item with Graph's error (its codes
+  as numbers) on a status outside 2xx. The token never reaches the workflow:
+  it is taken out of a list's paging links and hidden anywhere else in an
+  answer or an error. n8n's Facebook Graph API node imports from versions 1
+  and 1.1, keeping each version's reading of a `%` in the path, and exports
+  back at the version whose reading the node has; OAuth2 and
+  `allowUnauthorizedCerts` import as blocking, and Continue on fail as lossy,
+  because the error fields sit under the error item's `error` object rather
+  than at the top of the item.
 - **The node picker offers a vector store for the role it plays in a slot.**
   The "+" under an AI Agent's Tools slot now lists Postgres PGVector Store
   and Vector Store as "(as tool)", and the "+" under a Vector Store Tool's
@@ -161,6 +177,31 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `application/octet-stream` attachment with `nosniff` and a sandboxing
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
+
+- File columns in data tables. A `file` column holds one uploaded file per
+  row in the tenant's binary storage, outside every execution's reach and
+  untouched by execution pruning; rows, the Data table node, the agent tool
+  and exports carry its metadata (`id`, `name`, `size`, `mimeType`,
+  `sha256`), never the bytes. `PUT`, `GET` and `DELETE`
+  `/datastores/{id}/rows/{rowId}/files/{column}` upload (replacing any file
+  the cell held), download and clear a cell, with `datastore:write`,
+  `datastore:read` and `datastore:write`; a datastore embed session reaches
+  only its own table's files. Downloads are always attachments with an RFC
+  6266 filename, `nosniff` and a sandboxing content policy, and HTML, SVG,
+  XML and script are served as `application/octet-stream`. A file's type is
+  read from its bytes; a column's optional `accept` list (media types or
+  `type/*` ranges, which never admit active content) refuses other types
+  with 415, and `datastore.max_file_bytes` (`KILASFLOW_DATASTORE_MAX_FILE_BYTES`,
+  10 MiB by default, never above `binary.max_bytes`) refuses larger files
+  with 413. A file is deleted with its row, the table's rows, the column,
+  the table, a replaced or cleared cell, and the tenant, only after the
+  change commits. A row write or an import cannot fill a file cell (422),
+  file columns filter only on `isEmpty`/`isNotEmpty`, and adding one on a
+  server without binary storage is refused naming `binary.root`. The
+  dashboard grid shows the file's name with download, upload and remove
+  buttons. Migration 000050 adds the `accept_types` column. Reading a cell
+  into a workflow item's binary data, and writing one from it, is not
+  supported yet.
 
 - Google Calendar (`kilasflow.googleCalendar`), Google Calendar Trigger
   (`kilasflow.googleCalendarTrigger`) and Google Docs (`kilasflow.googleDocs`)
@@ -1038,6 +1079,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- MCP Server Trigger: a tool that fails tells the MCP client only `The tool
+  failed. Reference: <execution id>`. Its own failure text, which can name
+  credentials, internal hosts and addresses an outbound refusal blocked, and
+  repeat an upstream's error body, used to be sent to whoever held the
+  endpoint's URL; it is now kept in the execution's AI call log on the
+  trigger's run. A tool's answer still reaches the caller unchanged, arguments
+  are checked against the published input schema and refused in its terms, a
+  workflow failure or timeout names the execution too, and a refused
+  credential is `401 Authentication failed.` whichever mode the trigger uses.
 - An error from a model provider, an MCP server, Slack, Discord, WhatsApp
   or the OpenAI media endpoints no longer keeps part of a secret it echoed.
   The error quotes up to 500 bytes of the service's answer, and the answer
