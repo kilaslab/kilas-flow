@@ -160,6 +160,12 @@ func (store *GORMCredentialStore) Update(ctx context.Context, tenant TenantScope
 		storedAll[key] = value
 	}
 	credentials.ForgetStaleOAuth2Tokens(record.Type, storedAll, merged)
+	// Nor is its stored client secret carried to another server: an edit that
+	// moves either URL to another origin must send the secret again. record.Fields
+	// is still what the request sent, before the merge below replaces it.
+	if err := credentials.RequireOAuth2SecretOnNewOrigin(record.Type, storedAll, record.Fields, merged); err != nil {
+		return credentials.Record{}, err
+	}
 	record.Fields = merged
 	if err := validateCredential(record); err != nil {
 		return credentials.Record{}, err
