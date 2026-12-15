@@ -161,6 +161,6 @@ test('one host accent recolours every accent use inside the embed shell', async 
 	const fg = parseCssColor(await probe(frame, 'shell', 'color: var(--kf-accent-fg)', 'color'));
 	const fill = parseCssColor(await probe(frame, 'shell', 'background-color: var(--kf-accent)', 'background-color'));
 	expect(contrast(fg, fill)).toBeGreaterThanOrEqual(4.5);
-	const label = parseCssColor(await addStep.evaluate((el) => getComputedStyle(el).color));
+	const label = parseCssColor(await execute.evaluate((el) => getComputedStyle(el).color));
 	expect(toHex(label)).toBe(toHex(fg));
 });
