@@ -980,6 +980,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **Every n8n import issue about a node names its n8n type and version.**
+  Issues raised by a node's parameter translator, the connection pass and the
+  graph checks carried no type, so the import report read "CheckCommand · v0"
+  or "Workflow · v0". Each now carries the node's n8n `type` and `typeVersion`
+  as n8n wrote it (4.2 stays 4.2). An issue about no node, or about a node that
+  named no version, leaves `typeVersion` out of the JSON instead of sending 0,
+  and the report shows no version for it.
 - **A Wait set to resume "On webhook call" resumes on any body.** Posting an
   ordinary JSON body such as `{"ok":1}` to `$execution.resumeUrl` answered
   `500 wait.failed "approval resume failed"`; only an empty body or the
