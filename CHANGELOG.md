@@ -26,6 +26,39 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **YouTube node.** `kilasflow.youTube` reads channels; creates, reads, lists,
+  updates and deletes playlists; adds, reads, lists and deletes playlist items;
+  reads, searches, updates, rates, deletes and uploads videos; and lists video
+  categories through the YouTube Data API v3, signed in with a new
+  `youTubeOAuth2Api` Google OAuth2 credential (n8n's type name). Listings page
+  through `nextPageToken` for limits above 50 and Return All; an upload sends
+  an item's binary field from the run's binary store with YouTube's resumable
+  upload, resending what YouTube did not keep and resuming from what the
+  session has after a server error or dropped connection (with capped
+  exponential backoff and a bounded number of retries), and refuses a session
+  on another host. Updates send only the parts they have something for, and a video
+  update that sets a status field reads the video first and keeps the status
+  settings it does not name, so its privacy is never reset. n8n's YouTube node
+  (version 1) imports onto it with n8n's defaults written down and exports back
+  in n8n's shape; channel update, banner upload and any member a collection
+  does not apply import as the blocking placeholder, and a video update with no
+  category imports with a blocking issue on `categoryId`.
+- **Pinecone vector store.** `kilasflow.vectorStorePinecone` inserts, searches
+  (Get Many), serves a Vector Store Tool (retrieve) and answers an agent
+  directly (retrieve as tool) against a Pinecone serverless index over its REST
+  API, with a new `pineconeApi` credential (API key, held to `api.pinecone.io`
+  and index hosts under `pinecone.io`). The index host comes from describing the
+  index and is refused unless it is an `https` host under `pinecone.io`.
+  Namespaces, clearing a namespace before an insert, and a metadata filter on
+  search are supported; upserts go at most 100 vectors and under 2 MB a request,
+  and a search returns at most 100 matches; a record whose metadata is over
+  Pinecone's 40 KB fails the insert before a namespace is cleared. n8n's
+  Pinecone Vector Store imports at versions 1 to 1.3 in its insert, load,
+  retrieve and retrieve-as-tool modes and exports at 1.3 (the tool named by the
+  node from 1.3, by `toolName` before); the metadata filter follows n8n's
+  precedence, rows over JSON; update mode, the reranker and options with no
+  counterpart are reported by name. Get Many items carry a top-level `id`
+  that n8n's do not.
 - **Supabase Vector Store.** `kilasflow.vectorStoreSupabase` keeps
   documents in a table of your Supabase project through its REST API: insert
   writes rows (content, metadata, embedding) in batches of 500, and Get Many,
@@ -1149,6 +1182,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **A Google Analytics credential has its Connect button in the dashboard.**
+  The credential editor did not count `googleAnalyticsOAuth2Api` as a Google
+  type, so it showed no Connect button and showed the token fields Connect
+  writes. It now signs in like the other Google types.
 - **`workflow validate` catches broken expressions and missing nodes.** It
   accepted `{{ $('Nope').item.json.x }}` and `{{ $json.path + }}` as valid.
   Every expression is now read without running it, and a template that does

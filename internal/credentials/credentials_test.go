@@ -384,6 +384,7 @@ func TestRedactedWithholdsTheChatOpsSecrets(t *testing.T) {
 		"whatsAppApi":        {"accessToken": "SECRET-a", "businessAccountId": "1029384756"},
 		"whatsAppTriggerApi": {"clientId": "44556677", "clientSecret": "SECRET-a", "verifyToken": "SECRET-b"},
 		"airtableTokenApi":   {"accessToken": "SECRET-a"},
+		"pineconeApi":        {"apiKey": "SECRET-a"},
 	} {
 		redacted := credentials.Redacted(typeID, fields)
 		for key, value := range redacted {
@@ -565,7 +566,8 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	// The Supabase Vector Store's project and key, under n8n's ID and fields.
 	want["supabaseApi"] = []string{"host", "serviceRole"}
 	// The Google Calendar and Google Docs types (FEAT-2m24nh), under n8n's IDs.
-	for _, id := range []string{"googleCalendarOAuth2Api", "googleDocsOAuth2Api"} {
+	// YouTube's is n8n's ID too (youTubeOAuth2Api), on the same Google fields.
+	for _, id := range []string{"googleCalendarOAuth2Api", "googleDocsOAuth2Api", "youTubeOAuth2Api"} {
 		want[id] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"}
 	}
 	// The native model providers (FEAT-ppnetz), under n8n's IDs and fields.
@@ -579,6 +581,8 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	want["googleApi"] = []string{"email", "privateKey", "delegatedEmail"}
 	// Airtable's personal access token, under n8n's ID and field.
 	want["airtableTokenApi"] = []string{"accessToken"}
+	// Pinecone's API key, under n8n's ID and field.
+	want["pineconeApi"] = []string{"apiKey"}
 	// A WordPress site and its application password, under n8n's ID and
 	// fields, without n8n's switch that skips certificate checks.
 	want["wordpressApi"] = []string{"url", "username", "password"}

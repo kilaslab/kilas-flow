@@ -228,4 +228,12 @@ describe('which credentials sign in through Connect (FEAT-c81kp3)', () => {
 		expect(isGoogleOAuthType('googleSheetsTriggerOAuth2Api')).toBe(true);
 		expect(isGoogleOAuthType(OAUTH2_TYPE)).toBe(false);
 	});
+
+	it('connects Google Analytics and YouTube like the other Google types, and hides what Connect writes', () => {
+		for (const typeID of ['googleAnalyticsOAuth2Api', 'youTubeOAuth2Api']) {
+			expect(isGoogleOAuthType(typeID)).toBe(true);
+			expect(usesConnect(typeID, {})).toBe(true);
+			expect(serverWrittenField(typeID, 'refresh_token')).toBe(true);
+		}
+	});
 });
