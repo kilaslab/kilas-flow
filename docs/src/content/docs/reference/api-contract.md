@@ -79,13 +79,14 @@ new `/api/vN` path (see [Breaking changes](#breaking-changes)).
 | POST | `/workflows/{id}/versions/{versionId}/restore` | `restore-workflow-version` |
 | GET | `/workflows/{id}/publish-events` | `list-workflow-publish-events` |
 
-### Executions (7)
+### Executions (9)
 
 | Method | Path | Operation id |
 | --- | --- | --- |
 | GET | `/executions` | `list-executions` |
 | GET | `/executions/{id}` | `get-execution` |
 | GET | `/executions/{id}/document` | `get-execution-document` |
+| GET | `/executions/{id}/binary/{binaryId}` | `get-execution-binary` |
 | POST | `/executions/{id}/cancel` | `cancel-execution` |
 | POST | `/executions/{id}/retry` | `retry-execution` |
 | DELETE | `/executions/{id}` | `delete-execution` |
