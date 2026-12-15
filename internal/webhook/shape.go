@@ -331,7 +331,7 @@ func decodeBody(raw []byte, contentType string) any {
 			return decoded
 		}
 	}
-	if json.Valid(raw) {
+	if json.Valid(raw) && jsonDepth(raw) <= maxBodyDepth {
 		var decoded any
 		if err := json.Unmarshal(raw, &decoded); err == nil {
 			return decoded
@@ -441,8 +441,8 @@ func parseXML(raw []byte) (map[string]any, error) {
 		}
 		switch typed := token.(type) {
 		case xml.StartElement:
-			if len(stack) > maxXMLDepth {
-				return nil, fmt.Errorf("XML body nests elements more than %d deep", maxXMLDepth)
+			if len(stack) > maxBodyDepth {
+				return nil, fmt.Errorf("XML body nests elements more than %d deep", maxBodyDepth)
 			}
 			node := &xmlNode{name: typed.Name.Local, children: map[string][]*xmlNode{}}
 			for _, attribute := range typed.Attr {
@@ -473,14 +473,45 @@ func parseXML(raw []byte) (map[string]any, error) {
 	return root.object(), nil
 }
 
-// maxXMLDepth bounds how deeply a decoded XML body's elements nest.
+// maxBodyDepth bounds how deeply a decoded body nests: XML elements, or JSON
+// arrays and objects. A body past it is kept as text.
 //
-// Each element becomes one level of the item, and encoding/json refuses a value
-// nested past 10,000 levels, so a deeper body decoded to an item the execution
-// could not store. A JSON body that deep already fails json.Valid and is kept
-// as text; past this depth an XML body is kept as text the same way. No SOAP
-// envelope or callback comes near it.
-const maxXMLDepth = 1000
+// encoding/json reads nothing nested past 10,000 levels. A JSON body just
+// under that passed json.Valid, and an XML body had no bound at all; either
+// decoded to an item that, once the shape wrapped it in its own levels, the
+// execution store wrote but could never read back, so the delivery did not
+// become a run. No SOAP envelope, callback or event payload comes near 1,000.
+const maxBodyDepth = 1000
+
+// jsonDepth is how deeply arrays and objects nest in raw, which must be valid
+// JSON: brackets inside strings are not counted.
+func jsonDepth(raw []byte) int {
+	depth, deepest := 0, 0
+	inString, escaped := false, false
+	for _, b := range raw {
+		switch {
+		case escaped:
+			escaped = false
+		case inString:
+			switch b {
+			case '\\':
+				escaped = true
+			case '"':
+				inString = false
+			}
+		case b == '"':
+			inString = true
+		case b == '[' || b == '{':
+			depth++
+			if depth > deepest {
+				deepest = depth
+			}
+		case b == ']' || b == '}':
+			depth--
+		}
+	}
+	return deepest
+}
 
 // xmlNode is one element of a decoded document.
 type xmlNode struct {

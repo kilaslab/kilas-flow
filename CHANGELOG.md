@@ -671,10 +671,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
-- A webhook XML body nested more than 1,000 elements deep is kept as text, as
-  a JSON body too deep to parse already is. Decoded, a body past about 10,000
-  levels became an item JSON cannot encode, so the delivery could not be
-  stored as a run.
+- A webhook body nested more than 1,000 levels deep, XML elements or JSON
+  arrays and objects, is kept as text. A deeper body decoded to an item the
+  execution store wrote but could not read back, so the delivery never
+  became a run. An MCP Server Trigger tool call whose arguments nest that
+  deep is refused before a run is queued; it used to wait out the response
+  timeout.
 - **Import n8n reads a template download as it is saved.** n8n's template
   site wraps a workflow in the template's own record, and the importer
   refused that file as a workflow with no nodes. The dialog takes the

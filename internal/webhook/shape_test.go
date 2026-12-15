@@ -411,3 +411,48 @@ func TestDeeplyNestedXMLBodyIsKeptAsText(t *testing.T) {
 		t.Fatalf("1000-deep body does not encode: %v", err)
 	}
 }
+
+// A JSON body just under encoding/json's own 10,000-level limit is valid and
+// decodes, but the envelope wraps it in two more levels, and the stored item
+// could then never be read back. Past 1,000 levels it is kept as text, as a
+// deep XML body is.
+func TestDeeplyNestedJSONBodyIsKeptAsText(t *testing.T) {
+	t.Parallel()
+
+	nested := func(depth int) string {
+		return strings.Repeat(`{"a":[`, depth/2) + `"x ] } [ {"` + strings.Repeat(`]}`, depth/2)
+	}
+	body := nested(10_000)
+	if !json.Valid([]byte(body)) {
+		t.Fatal("the test body must be valid JSON")
+	}
+	deep := delivery(t, body, "application/json", repository.WebhookBinding{Path: "p"})
+	if text, ok := deep.Body.(string); !ok || text != body {
+		t.Fatalf("body = %T, want the JSON kept as text", deep.Body)
+	}
+	for _, shape := range []webhook.Shape{webhook.ShapeEnvelope, webhook.ShapeN8NCore, webhook.ShapeBodyAsItem} {
+		encoded, err := json.Marshal(shape.Apply(deep))
+		if err != nil {
+			t.Fatalf("%s item does not encode: %v", shape, err)
+		}
+		var decoded any
+		if err := json.Unmarshal(encoded, &decoded); err != nil {
+			t.Fatalf("%s item does not read back: %v", shape, err)
+		}
+	}
+
+	// Within the bound a JSON body is still decoded, and brackets inside a
+	// string are not counted toward the depth.
+	shallow := delivery(t, nested(1000), "application/json", repository.WebhookBinding{Path: "p"})
+	if _, ok := shallow.Body.(map[string]any); !ok {
+		t.Fatalf("1000-deep body = %T, want an object", shallow.Body)
+	}
+	brackets := `{"text":"` + strings.Repeat("[{", 5000) + `"}`
+	if decoded, ok := delivery(t, brackets, "application/json", repository.WebhookBinding{Path: "p"}).Body.(map[string]any); !ok || decoded["text"] != strings.Repeat("[{", 5000) {
+		t.Fatal("brackets inside a string must not count toward the depth")
+	}
+	escaped := `{"text":"\"` + strings.Repeat("[", 2000) + `"}`
+	if _, ok := delivery(t, escaped, "application/json", repository.WebhookBinding{Path: "p"}).Body.(map[string]any); !ok {
+		t.Fatal("an escaped quote must not end the string for the depth count")
+	}
+}
