@@ -78,7 +78,7 @@ const groups = [
 	{ slug: 'datastores', title: 'Datastores', blurb: 'Tenant-owned row stores: tables, columns, rows, and CSV import and export.', operations: ['list-datastores', 'create-datastore', 'get-datastore', 'rename-datastore', 'delete-datastore', 'add-datastore-column', 'rename-datastore-column', 'set-datastore-column-unique', 'delete-datastore-column', 'insert-datastore-row', 'get-datastore-row', 'list-datastore-rows', 'count-datastore-rows', 'update-datastore-rows', 'upsert-datastore-row', 'increment-datastore-rows', 'delete-datastore-rows', 'clear-datastore', 'import-datastore-rows', 'export-datastore-rows'] },
 	{ slug: 'tenants', title: 'Tenants and accounts', blurb: 'Operator surface: tenants, their users, and keys minted for another tenant.', operations: ['list-tenants', 'create-tenant', 'get-tenant', 'update-tenant', 'delete-tenant', 'list-tenant-users', 'create-tenant-user', 'disable-tenant-user', 'enable-tenant-user', 'set-tenant-user-password', 'create-tenant-api-key', 'get-tenant-usage'] },
 	{ slug: 'interop', title: 'Interop', blurb: 'Import and export workflows across formats.', operations: ['import-workflow', 'convert-workflow-fragment', 'export-workflow'] },
-	{ slug: 'embed', title: 'Embed', blurb: 'Mint an embed session: one workflow or one datastore, a scope list, one origin.', operations: ['create-embed-session'] },
+	{ slug: 'embed', title: 'Embed', blurb: 'Mint an embed session: one workflow, one datastore or one workspace folder, a scope list, one origin.', operations: ['create-embed-session'] },
 	{ slug: 'system', title: 'System', blurb: 'Health and readiness.', operations: ['get-health', 'get-ready'] },
 ];
 
@@ -419,8 +419,32 @@ async function loadPermitTable(byId) {
 			}
 		}
 	}
+	// Every operation a workspace session may call needs the handler-level
+	// check that goes with it, and no note may describe one it may not.
+	for (const id of Object.keys(table.operations)) {
+		const open = workspaceAllowing(table, id).length > 0;
+		if (open !== Object.hasOwn(workspaceNotes, id)) {
+			throw new Error(`api-reference: the embed permit table says a workspace session is ${open ? 'allowed' : 'refused'} ${id}, but workspaceNotes ${open ? 'has no note for it' : 'describes it'}. Update workspaceNotes in scripts/generate-api-reference.mjs.`);
+		}
+	}
 	return table;
 }
+
+// workspaceAllowing is the workspace scopes that open one operation.
+function workspaceAllowing(table, operationId) {
+	const entry = table.operations[operationId];
+	return (table.workspaceScopes ?? []).filter((scope) => entry.workspace?.[scope]?.allow);
+}
+
+// What the handlers add to the four operations a workspace session (one host
+// metadata folder) may call: the gate opens them by scope, and only the store
+// knows which workflows are in the folder.
+const workspaceNotes = {
+	'list-workflows': 'the list is narrowed to the session’s folder, a `metadata` filter is refused with `403`, and no row carries metadata.',
+	'get-workflow': 'a workflow outside the session’s folder answers `404`, the same as an unknown id.',
+	'create-workflow': 'the workflow is created in the session’s folder; a body carrying `metadata` is refused with `403`, and the document is held to the session’s confinement.',
+	'duplicate-workflow': 'only a workflow in the session’s folder may be copied (any other answers `404`), and the copy carries the folder and no other metadata.'
+};
 
 // embedVerdictOf reads one operation's verdicts out of the table.
 function embedVerdictOf(table, operationId) {
@@ -475,7 +499,7 @@ const embedNotes = [
 	{
 		allow: false,
 		operations: ['import-workflow', 'duplicate-workflow', 'create-workflow'],
-		text: 'Creating a workflow is outside a session’s single-workflow authority.'
+		text: 'Creating a workflow is outside a workflow session’s single-workflow authority.'
 	},
 	{
 		allow: false,
@@ -550,7 +574,7 @@ function embedVerdict(table, operationId) {
 	const noteText = note ? ` ${note.text}` : '';
 	if (allowing.length === 0) {
 		const refusals = [...new Set(scopes.map((scope) => `\`${entry.verdicts[scope].status}\` “${entry.verdicts[scope].detail}”`))];
-		return `Deny — ${refusals.join(' or ')}${noteText}`;
+		return `Deny — ${refusals.join(' or ')}${noteText}${workspaceVerdict(table, operationId)}`;
 	}
 	const list = (names) => names.map((name) => `\`${name}\``).join(', ');
 	let verdict;
@@ -564,7 +588,17 @@ function embedVerdict(table, operationId) {
 		verdict = `Allow with any of ${list(allowing)}`;
 	}
 	if (entry.ownWorkflowOnly) verdict += ', on the session’s own workflow only — the gate refuses any other workflow id';
-	return `${verdict}.${noteText}`;
+	return `${verdict}.${noteText}${workspaceVerdict(table, operationId)}`;
+}
+
+// The workspace session's sentence, appended only where it may call the
+// operation: everywhere else it is refused, which the permit table page says
+// once rather than under every operation.
+function workspaceVerdict(table, operationId) {
+	const allowing = workspaceAllowing(table, operationId);
+	if (allowing.length === 0) return '';
+	const requires = allowing.includes('workflow:read') ? 'workflow:read' : allowing[0];
+	return ` A [workspace session](/guides/embed-sessions/#workspace-sessions) may call it with \`${requires}\`: ${workspaceNotes[operationId]}`;
 }
 
 // The scope × operation grid, rendered from the same table. Operations no
@@ -615,6 +649,23 @@ function renderEmbedPermits(version, table) {
 	for (const { id, entry, group } of denied) {
 		const refusals = [...new Set(scopes.map((scope) => `${entry.verdicts[scope].status} “${entry.verdicts[scope].detail}”`))];
 		lines.push(`| [\`${entry.method} ${entry.path}\`](/reference/api/${group.slug}/) | ${refusals.join('; ')} |`);
+	}
+	lines.push('');
+	lines.push('## Workspace sessions');
+	lines.push('');
+	lines.push('A [workspace session](/guides/embed-sessions/#workspace-sessions) is minted for one host metadata folder instead of a workflow or a datastore, and carries `workflow:read`, `workflow:write` or both. It answers to a table of its own: the operations below, each with the handler check that keeps it inside the folder, and nothing else. Every other operation is refused to it with `403`, the routes a workflow session may use included.');
+	lines.push('');
+	const workspaceScopes = table.workspaceScopes ?? [];
+	lines.push(`| Operation | ${workspaceScopes.map((scope) => `\`${scope}\``).join(' | ')} | Inside the folder |`);
+	lines.push(`| --- | ${workspaceScopes.map(() => ':---:').join(' | ')} | --- |`);
+	for (const group of groups) {
+		for (const id of group.operations) {
+			if (workspaceAllowing(table, id).length === 0) continue;
+			const entry = table.operations[id];
+			const cells = workspaceScopes.map((scope) => (entry.workspace[scope].allow ? 'Allow' : '—'));
+			const note = workspaceNotes[id];
+			lines.push(`| [\`${entry.method} ${entry.path}\`](/reference/api/${group.slug}/) | ${cells.join(' | ')} | ${note.charAt(0).toUpperCase()}${note.slice(1)} |`);
+		}
 	}
 	lines.push('');
 	return lines.join('\n');

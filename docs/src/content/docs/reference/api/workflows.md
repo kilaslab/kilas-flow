@@ -207,7 +207,7 @@ resp, err := http.Post(baseURL+"/api/v1/workflows", "application/json", bytes.Ne
 
 :::
 
-Embed: Deny — `403` “This embed session cannot list workflows.” Creating a workflow is outside a session’s single-workflow authority.
+Embed: Deny — `403` “This embed session cannot list workflows.” Creating a workflow is outside a workflow session’s single-workflow authority. A [workspace session](/guides/embed-sessions/#workspace-sessions) may call it with `workflow:write`: the workflow is created in the session’s folder; a body carrying `metadata` is refused with `403`, and the document is held to the session’s confinement.
 
 ## Validate a workflow document (`validate-workflow-document`)
 
@@ -360,7 +360,7 @@ resp, err := http.Get(baseURL + "/api/v1/workflows?limit=100")
 
 :::
 
-Embed: Deny — `403` “This embed session cannot list workflows.”
+Embed: Deny — `403` “This embed session cannot list workflows.” A [workspace session](/guides/embed-sessions/#workspace-sessions) may call it with `workflow:read`: the list is narrowed to the session’s folder, a `metadata` filter is refused with `403`, and no row carries metadata.
 
 ## Get a workflow (`get-workflow`)
 
@@ -499,7 +499,7 @@ resp, err := http.Get(baseURL + "/api/v1/workflows/" + url.PathEscape(workflowId
 
 :::
 
-Embed: Allow with `workflow:read` (every other workflow scope carries it), on the session’s own workflow only — the gate refuses any other workflow id.
+Embed: Allow with `workflow:read` (every other workflow scope carries it), on the session’s own workflow only — the gate refuses any other workflow id. A [workspace session](/guides/embed-sessions/#workspace-sessions) may call it with `workflow:read`: a workflow outside the session’s folder answers `404`, the same as an unknown id.
 
 ## List a workflow's webhook URLs (`list-workflow-webhooks`)
 
@@ -1352,7 +1352,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/duplicate" \
   -d '{}'
 ```
 
-Embed: Deny — `403` “This embed session cannot duplicate workflows.” Creating a workflow is outside a session’s single-workflow authority.
+Embed: Deny — `403` “This embed session cannot duplicate workflows.” Creating a workflow is outside a workflow session’s single-workflow authority. A [workspace session](/guides/embed-sessions/#workspace-sessions) may call it with `workflow:write`: only a workflow in the session’s folder may be copied (any other answers `404`), and the copy carries the folder and no other metadata.
 
 ## Activate latest workflow revision (`activate-workflow`)
 

@@ -652,6 +652,42 @@ const takeovers = await tenantClient.listWorkflows({ metadata: { 'acme:takesOver
   `body.metadata.folder`. Prefix your own keys (`acme:…`) if more than one
   system writes them.
 
+### A customer's folder in the browser: workspace sessions
+
+When your product shows a customer the folder of workflows they own and lets
+them add to it, mint a **workspace session** for that folder instead of
+listing the folder from your backend. It names one metadata key and one exact
+value, and reaches only the workflows whose metadata holds that pair:
+
+```js
+// Backend: after checking this user may see this customer's folder.
+const session = await tenantClient.createEmbedSession({
+  workspace: { key: 'folder', value: customer.folderId },
+  scopes: ['workflow:read', 'workflow:write'],
+  origin,
+  allow: { nodeTypes: customerNodeTypes } // the same list as the editor sessions
+});
+
+// Browser: the page calls the API with the token itself.
+const headers = { 'X-KilasFlow-Embed': session.token, 'Content-Type': 'application/json' };
+const list = await fetch(`${baseUrl}/api/v1/workflows`, { headers }).then((r) => r.json());
+```
+
+- It may **list** and **read** the folder's workflows (`workflow:read`), and
+  **create** a workflow and **duplicate** one of the folder's
+  (`workflow:write`). Nothing else: no save, run, publish, activate, delete,
+  import, executions or node catalogue.
+- A workflow outside the folder answers `404`, the same as one that does not
+  exist. A `?metadata=` filter is refused; the folder is the filter.
+- A create is filed in the folder by the server, and its document is held to
+  the session's `allow`, like a save. A create body that carries `metadata` is
+  refused, and a duplicate keeps only the folder's pair, not your other labels.
+- Its `embedUrl` is empty. To open a workflow of the folder, your backend mints
+  a workflow session for that id and mounts the editor with it.
+
+The full contract, with the refusal texts, is [workspace
+sessions](/guides/embed-sessions/#workspace-sessions).
+
 ## What runs where
 
 Backend calls carry the tenant key; browser calls carry the embed token.
@@ -672,6 +708,7 @@ until somebody deliberately permits it.
 | Mint stream ticket | API key | After checking the execution is yours |
 | Manage datastores | API key | Provisioning and schema stay with the backend key — no embed scope grants them, ever |
 | Load / save the one workflow | Embed token | Needs `workflow:read` / `workflow:write` |
+| List, read, create and duplicate in one folder | Workspace embed token | Needs `workflow:read` / `workflow:write`; no save, run or editor |
 | Run the one workflow | Embed token | Needs `workflow:run` |
 | Publish a host event | API key | Fans out across the tenant's workflows, so it is backend work; refused to embed sessions and scoped keys |
 | List executions of the one workflow | Embed token | Needs `workflow:read`, with `workflowId` equal to the session's |
@@ -682,13 +719,15 @@ until somebody deliberately permits it.
 
 ## What the embed token is not
 
-- **One subject: a workflow or a datastore.** A workflow session reaches
+- **One subject: a workflow, a datastore or a folder.** A workflow session reaches
   only its workflow — every request outside it is refused as scoped to a
   different workflow, including listing all workflows, which would
   otherwise enumerate the tenant. A datastore session reaches only its
   datastore's definition and rows, and reads any other datastore as
   unknown (404) rather than as forbidden, so it never learns siblings
-  exist. Mint a session per subject; a token never names both.
+  exist. A workspace session reaches only the workflows of its metadata
+  folder, the same way. Mint a session per subject; a token never names
+  two.
 - **One exact origin.** `scheme://host[:port]`, no wildcards, no suffix
   match: trusting "anything under this domain" is the loophole a
   subdomain takeover walks through. The origin is re-checked on every

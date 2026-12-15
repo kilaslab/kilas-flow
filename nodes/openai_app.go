@@ -518,7 +518,12 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 		items = []workflow.Item{{JSON: map[string]any{}}}
 	}
 	out := make([]workflow.Item, 0, len(items))
+	// The node run's call log, kept as the chains and the agent keep theirs:
+	// it is what the run's row shows and what usage metering counts this
+	// node's tokens from.
+	calls := ai.NewCallRecorder(request.Scrub)
 	for index, item := range items {
+		calls.BeginItem(index)
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -526,13 +531,13 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 		resource, operation := appResourceOperation(parameters)
 		switch resource + "/" + operation {
 		case appResourceText + "/" + appOperationMessage:
-			produced, err := executor.message(ctx, ir, request, bound, parameters)
+			produced, err := executor.message(ctx, ir, request, calls, bound, parameters)
 			if err != nil {
 				return nil, err
 			}
 			out = append(out, produced)
 		case appResourceImage + "/" + appOperationAnalyze:
-			produced, err := executor.analyze(ctx, ir, request, bound, parameters, item)
+			produced, err := executor.analyze(ctx, ir, request, calls, bound, parameters, item)
 			if err != nil {
 				return nil, err
 			}
@@ -667,7 +672,7 @@ func appResourceOperation(parameters map[string]any) (string, string) {
 // message runs the text resource's message operation: the stored rows as one
 // conversation, one completion, with the JSON ask added when the node wants
 // JSON output.
-func (executor *AppModelExecutor) message(ctx context.Context, ir workflow.IRNode, request engine.Request, bound resolvedAppModel, parameters map[string]any) (workflow.Item, error) {
+func (executor *AppModelExecutor) message(ctx context.Context, ir workflow.IRNode, request engine.Request, calls *ai.CallRecorder, bound resolvedAppModel, parameters map[string]any) (workflow.Item, error) {
 	rows, err := appMessageRows(parameters["messages"])
 	if err != nil {
 		return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -703,7 +708,7 @@ func (executor *AppModelExecutor) message(ctx context.Context, ir workflow.IRNod
 	if jsonOutput {
 		modelRequest.ResponseFormat = "json_object"
 	}
-	response, err := executor.complete(ctx, ir, request, bound, modelRequest)
+	response, err := executor.complete(ctx, ir, request, calls, bound, modelRequest)
 	if err != nil {
 		return workflow.Item{}, err
 	}
@@ -712,7 +717,7 @@ func (executor *AppModelExecutor) message(ctx context.Context, ir workflow.IRNod
 
 // analyze runs the image resource's analyze operation: the item's picture and
 // one prompt, through the same vision parts the agent and the chain send.
-func (executor *AppModelExecutor) analyze(ctx context.Context, ir workflow.IRNode, request engine.Request, bound resolvedAppModel, parameters map[string]any, item workflow.Item) (workflow.Item, error) {
+func (executor *AppModelExecutor) analyze(ctx context.Context, ir workflow.IRNode, request engine.Request, calls *ai.CallRecorder, bound resolvedAppModel, parameters map[string]any, item workflow.Item) (workflow.Item, error) {
 	prompt := strings.TrimSpace(textValue(parameters["text"], ""))
 	if prompt == "" {
 		return workflow.Item{}, fmt.Errorf("node %q: the image prompt is empty", ir.Name)
@@ -740,7 +745,7 @@ func (executor *AppModelExecutor) analyze(ctx context.Context, ir workflow.IRNod
 		return workflow.Item{}, fmt.Errorf("node %q: reads binary %q, which is larger than the %d MiB a vision request carries",
 			ir.Name, key, maxVisionBytes>>20)
 	}
-	response, err := executor.complete(ctx, ir, request, bound, ai.ModelRequest{
+	response, err := executor.complete(ctx, ir, request, calls, bound, ai.ModelRequest{
 		Model: bound.name,
 		Messages: []ai.Message{{
 			Role: ai.RoleUser, Content: prompt, Images: []string{image},
@@ -861,27 +866,29 @@ func (executor *AppModelExecutor) transcribe(ctx context.Context, ir workflow.IR
 }
 
 // complete performs one model call and publishes the same nested model events
-// the chain does, so an app node's run reads on the execution feed exactly as
-// a chain's does.
-func (executor *AppModelExecutor) complete(ctx context.Context, ir workflow.IRNode, request engine.Request, bound resolvedAppModel, modelRequest ai.ModelRequest) (ai.ModelResponse, error) {
+// the chain does, each carrying its half of the call-log entry, so an app
+// node's run reads on the execution feed and in its stored log exactly as a
+// chain's does. calls is the node run's call log; nil keeps none.
+func (executor *AppModelExecutor) complete(ctx context.Context, ir workflow.IRNode, request engine.Request, calls *ai.CallRecorder, bound resolvedAppModel, modelRequest ai.ModelRequest) (ai.ModelResponse, error) {
 	runCtx, cancel := context.WithTimeout(ctx, executor.models.runTimeout())
 	defer cancel()
+	call := calls.StartModelFor(ai.CallAnswer, 1, bound.name, modelRequest.Messages)
 	request.Events.Emit(engine.NodeEvent{
 		NodeID: ir.ID, Name: string(ai.EventModelStarted),
-		Detail: eventDetail(ai.Event{Kind: ai.EventModelStarted, Model: bound.name}),
+		Detail: eventDetail(ai.Event{Kind: ai.EventModelStarted, Model: bound.name, Call: call}),
 	})
 	response, err := bound.model.Complete(runCtx, modelRequest)
 	if err != nil {
 		request.Events.Emit(engine.NodeEvent{
 			NodeID: ir.ID, Name: string(ai.EventAgentFailed),
-			Detail: eventDetail(ai.Event{Kind: ai.EventAgentFailed, Model: bound.name, Error: err.Error()}),
+			Detail: eventDetail(ai.Event{Kind: ai.EventAgentFailed, Model: bound.name, Error: err.Error(), Call: calls.FinishModel(call, ai.ModelResponse{}, err)}),
 		})
 		return ai.ModelResponse{}, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	usage := response.Usage
 	request.Events.Emit(engine.NodeEvent{
 		NodeID: ir.ID, Name: string(ai.EventModelCompleted),
-		Detail: eventDetail(ai.Event{Kind: ai.EventModelCompleted, Model: bound.name, Usage: &usage}),
+		Detail: eventDetail(ai.Event{Kind: ai.EventModelCompleted, Model: bound.name, Usage: &usage, Call: calls.FinishModel(call, response, nil)}),
 	})
 	return response, nil
 }
