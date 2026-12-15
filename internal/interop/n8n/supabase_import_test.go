@@ -405,3 +405,38 @@ func TestSupabaseTemplateFixtureImportsReadyToAttachACredential(t *testing.T) {
 		t.Fatalf("Compile() error = %v", err)
 	}
 }
+
+// A condition without its comparison or a full-text condition without its
+// function, which n8n saves by leaving out its empty default, imports blocking
+// on filters, is refused by the node by name rather than read as the
+// editor's starting value, and exports back as it came, with nothing
+// written in.
+func TestSupabaseConditionLeftAtN8NsEmptyDefaultRoundTrips(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		parameters, refused string
+	}{
+		{`{"operation":"delete","tableId":"t","filters":{"conditions":[{"keyName":"id","keyValue":"1"}]}}`, "condition 1 has no condition"},
+		{`{"operation":"getAll","tableId":"t","filters":{"conditions":[{"keyName":"bio","condition":"fullText","keyValue":"x"}]}}`,
+			"condition 1 is Full-Text but has no search function"},
+	} {
+		imported, result := importNode(t, supabaseN8NType, 1, test.parameters)
+		if issues := blockingFor(result, "Legacy"); len(issues) != 1 || issues[0].Field != "filters" {
+			t.Errorf("%s: blocking %+v, want filters", test.parameters, issues)
+		}
+		row := imported.Parameters["filters"].(map[string]any)["conditions"].([]any)[0].(map[string]any)
+		if _, written := row["searchFunction"]; written {
+			t.Errorf("%s: a search function was written in", test.parameters)
+		}
+		if _, written := row["condition"]; written && row["condition"] != "fullText" {
+			t.Errorf("%s: a condition was written in", test.parameters)
+		}
+		if err := supabaseValidate(t, imported); err == nil || !strings.Contains(err.Error(), test.refused) {
+			t.Errorf("%s: Validate() = %v, want %q", test.parameters, err, test.refused)
+		}
+		exported := exportedLegacyNode(t, result)
+		if want := decodeParameters(t, test.parameters); !reflect.DeepEqual(exported.Parameters, want) {
+			t.Errorf("%s: exported parameters = %#v\nwant %#v", test.parameters, exported.Parameters, want)
+		}
+	}
+}

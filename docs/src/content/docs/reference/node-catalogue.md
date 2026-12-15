@@ -3280,7 +3280,7 @@ Parameters:
 | `matchType` | options | no | `anyFilter` |  Options: `anyFilter`, `allFilters`. |
 | `filters` | fixedCollection | no | — | For Get, the columns that identify the row, each matched with Equals. For the others, the conditions a row must meet. |
 | `filterString` | string | no | — | PostgREST filters as query parameters, such as name=eq.Ada&age=gte.18 or or=(a.eq.1,b.eq.2). Write values as text; they are encoded for you. $1, $2 and so on stand for the parameters below. |
-| `filterStringParameters` | fixedCollection | no | — | Values for $1, $2 and so on in the filter string, encoded as values so that they cannot add a filter. One used inside parentheses, as in or=(...), is also quoted. |
+| `filterStringParameters` | fixedCollection | no | — | Values for $1, $2 and so on in the filter string, encoded as values so that they cannot add a filter. A parameter goes where a value goes: after an operator (name=eq.$1), after a condition's operator inside or=(...) or and=(...), or in an in list; one put anywhere else is refused. One used inside parentheses is also quoted. |
 | `dataToSend` | options | no | `defineBelow` | Auto-map sends each of the item's fields as the column of the same name. Options: `autoMapInputData`, `defineBelow`. |
 | `inputsToIgnore` | string | no | — | The item's fields not to send, separated by commas. Empty sends them all. |
 | `fieldsUi` | fixedCollection | no | — |  |

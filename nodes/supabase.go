@@ -228,12 +228,12 @@ func supabaseNode() node.Definition {
 				Fields: []node.PropertyDefinition{
 					{Key: "keyName", Label: "Column", Kind: node.PropertyString, Default: "", Description: "The column's name."},
 					{
-						Key: "condition", Label: "Condition", Kind: node.PropertyOptions, Default: "eq", Options: conditionOptions,
+						Key: "condition", Label: "Condition", Kind: node.PropertyOptions, Default: "eq", Options: conditionOptions, Required: true,
 						Description: "How the column is compared with the value. Get reads Equals only. In LIKE and ILIKE, * and % both match any text. " +
 							"Is takes null, not_null, true, false or unknown.",
 					},
 					{
-						Key: "searchFunction", Label: "Search Function", Kind: node.PropertyOptions, Default: "fts",
+						Key: "searchFunction", Label: "Search Function", Kind: node.PropertyOptions, Default: "fts", Required: true,
 						Options: []node.PropertyOption{
 							{Label: "to_tsquery", Value: "fts"}, {Label: "plainto_tsquery", Value: "plfts"},
 							{Label: "phraseto_tsquery", Value: "phfts"}, {Label: "websearch_to_tsquery", Value: "wfts"},
@@ -258,7 +258,8 @@ func supabaseNode() node.Definition {
 			Key: "filterStringParameters", Label: "Filters (String) Parameters", Kind: node.PropertyFixedCollection,
 			TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add parameter"},
 			Description: "Values for $1, $2 and so on in the filter string, encoded as values so that they cannot add a filter. " +
-				"One used inside parentheses, as in or=(...), is also quoted.",
+				"A parameter goes where a value goes: after an operator (name=eq.$1), after a condition's operator inside or=(...) or and=(...), " +
+				"or in an in list; one put anywhere else is refused. One used inside parentheses is also quoted.",
 			Groups: []node.PropertyGroup{{
 				Key: "values", Label: "Parameter",
 				Fields: []node.PropertyDefinition{{Key: "value", Label: "Value", Kind: node.PropertyString, Default: ""}},
@@ -458,7 +459,7 @@ func validateSupabaseConditions(raw any, equalsOnly, required bool) error {
 			}
 			continue
 		}
-		if err := supabaseCheckCondition(index, condition, row); err != nil {
+		if err := supabaseCheckCondition(index, condition, row, false); err != nil {
 			return err
 		}
 		if condition == "is" {
@@ -471,8 +472,11 @@ func validateSupabaseConditions(raw any, equalsOnly, required bool) error {
 }
 
 // supabaseCheckCondition checks one row's condition and, for full text, its
-// search function.
-func supabaseCheckCondition(index int, condition string, row map[string]any) error {
+// search function. At save time (resolved false) a search function written
+// as an expression is left for the run to judge; at run time every value is
+// resolved, and the function must be one of the four whatever its text looks
+// like, since it is sent as the operator.
+func supabaseCheckCondition(index int, condition string, row map[string]any, resolved bool) error {
 	if condition == "" {
 		return fmt.Errorf("filters: condition %d has no condition: choose how to compare the column", index+1)
 	}
@@ -482,9 +486,17 @@ func supabaseCheckCondition(index int, condition string, row map[string]any) err
 	if condition != "fullText" {
 		return nil
 	}
-	function, literal := wordPressLiteral(row, "searchFunction", "")
-	if !literal {
-		return nil
+	var function string
+	if resolved {
+		function = strings.TrimSpace(textValue(row["searchFunction"], ""))
+	} else {
+		var literal bool
+		if function, literal = wordPressLiteral(row, "searchFunction", ""); !literal {
+			return nil
+		}
+	}
+	if function == "" {
+		return fmt.Errorf("filters: condition %d is Full-Text but has no search function: choose fts, plfts, phfts or wfts", index+1)
 	}
 	if !SupabaseKnowsSearchFunction(function) {
 		return fmt.Errorf("filters: condition %d searches full text with %q, which is not one of fts, plfts, phfts and wfts", index+1, function)

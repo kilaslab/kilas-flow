@@ -275,7 +275,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   token too when it is a legacy JWT). Filters are built from conditions (eq,
   neq, gt, gte, lt, lte, like, ilike, is, full text with any of the four
   search functions) matching any or all of them, or written as a PostgREST
-  query string whose `$1`, `$2` parameters go in as values; a column or value
+  query string whose `$1`, `$2` parameters go in as values, and only where a
+  value goes; a column or value
   PostgREST would read as structure is quoted, and every part is
   percent-encoded. Rows are sent by auto-mapping the item, less the inputs to
   ignore, or column by column; a custom schema goes in the profile headers;
@@ -283,7 +284,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   pages a thousand rows at a time until a page comes back empty, so a project
   whose max-rows setting answers short pages is still read in full, and
   Return All fails past 100,000 rows. An update or delete whose filter
-  chooses no row by any column is refused rather than sent. Refusals name the
+  chooses no row by any column, or filters an embedded resource, is refused
+  rather than sent. Refusals name the
   table and the operation with PostgREST's code, message, details and hint,
   say an unknown table was not found (and when a custom schema is needed),
   and keep the key out; no redirect is followed. n8n's Supabase node (version

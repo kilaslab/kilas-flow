@@ -398,7 +398,7 @@ func TestSupabaseRefusesABuiltFilterItCannotSend(t *testing.T) {
 	}{
 		{"getAll", map[string]any{"keyName": "name", "condition": "between", "keyValue": "x"}, `condition 1 is "between"`},
 		{"getAll", map[string]any{"keyName": "name", "keyValue": "x"}, "condition 1 has no condition"},
-		{"getAll", map[string]any{"keyName": "name", "condition": "fullText", "keyValue": "x"}, `searches full text with ""`},
+		{"getAll", map[string]any{"keyName": "name", "condition": "fullText", "keyValue": "x"}, "is Full-Text but has no search function"},
 		{"getAll", map[string]any{"keyName": "name", "condition": "fullText", "searchFunction": "soundex", "keyValue": "x"}, `"soundex"`},
 		{"getAll", map[string]any{"keyName": "note", "condition": "is", "keyValue": "nothing"}, "which takes null, not_null"},
 		{"getAll", map[string]any{"keyName": " ", "condition": "eq", "keyValue": "x"}, "condition 1 names no column"},
@@ -702,11 +702,13 @@ func TestSupabaseStopsAtThePageBound(t *testing.T) {
 	fake.virtual["events"] = 5000
 	fake.maxRows = 1
 	_, err := runSupabase(t, fake, map[string]any{"operation": "getAll", "tableId": "events", "filterType": "none", "returnAll": true})
-	if err == nil || !strings.Contains(err.Error(), "stopped after 1000 requests with 1000 rows read") {
+	if err == nil || !strings.Contains(err.Error(), "stopped after 1000 requests with 1000 rows read: the project returns at most 1 rows per request") {
 		t.Fatalf("error = %v, want the page bound reported", err)
 	}
-	if calls := len(fake.received()); calls != 1000 {
-		t.Errorf("%d calls, want 1000", calls)
+	// The bound's requests, and one for a single row to tell a finished read
+	// from an unfinished one.
+	if calls := fake.received(); len(calls) != 1001 || calls[1000].RawQuery != "limit=1&offset=1000" {
+		t.Errorf("%d calls, want 1001", len(calls))
 	}
 }
 

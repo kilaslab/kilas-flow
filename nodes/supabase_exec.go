@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -258,8 +259,16 @@ func (call *supabaseCall) filter(required bool) ([]supabasePair, error) {
 	if err != nil {
 		return nil, err
 	}
-	if required && !supabaseFilters(filter) {
-		return nil, fmt.Errorf("the filter selects no rows by any column, so %s would change every row of the table; add a condition", call.operation)
+	if required {
+		for _, pair := range filter {
+			if strings.Contains(pair.key, ".") && !supabaseLogicKeys[pair.key] {
+				return nil, fmt.Errorf("the filter string's %s filters an embedded resource, which PostgREST applies to the embedded rows only, not to the rows %s writes; "+
+					"filter the table's own columns instead", pair.key, call.operation)
+			}
+		}
+		if !supabaseFilters(filter) {
+			return nil, fmt.Errorf("the filter selects no rows by any column, so %s would change every row of the table; add a condition", call.operation)
+		}
 	}
 	return filter, nil
 }
@@ -268,10 +277,19 @@ func (call *supabaseCall) filter(required bool) ([]supabasePair, error) {
 // choosing rows.
 var supabaseNotFilters = map[string]bool{"select": true, "order": true, "limit": true, "offset": true, "columns": true, "on_conflict": true}
 
-// supabaseFilters reports whether a query chooses rows.
+// supabaseLogicKeys are the logic trees, which choose rows by the conditions
+// inside them.
+var supabaseLogicKeys = map[string]bool{"and": true, "or": true, "not.and": true, "not.or": true}
+
+// supabaseFilters reports whether a query chooses the table's own rows: by a
+// top-level column filter or a logic tree. A dotted key filters an embedded
+// resource's rows, not the table's, so it chooses none.
 func supabaseFilters(query []supabasePair) bool {
 	for _, pair := range query {
-		if !supabaseNotFilters[pair.key] {
+		if supabaseLogicKeys[pair.key] {
+			return true
+		}
+		if !supabaseNotFilters[pair.key] && !strings.Contains(pair.key, ".") {
 			return true
 		}
 	}
@@ -310,15 +328,21 @@ func (call *supabaseCall) list(filter []supabasePair) ([]map[string]any, error) 
 		}
 	}
 	rows := []map[string]any{}
+	// largest is the most rows one answer held, which is the project's
+	// max-rows setting once a page comes back short.
+	largest := 0
 	for page := 0; ; page++ {
-		if page == supabaseMaxPages {
-			return nil, call.fail(fmt.Errorf("stopped after %d requests with %d rows read; narrow the read with a filter or set a limit", supabaseMaxPages, len(rows)))
-		}
 		size := min(supabasePageSize, limit-len(rows))
 		if returnAll {
 			// One more than the bound, so a table of exactly the bound is
 			// read whole and a larger one is known to be larger.
 			size = min(supabasePageSize, supabaseMaxRows+1-len(rows))
+		}
+		if page == supabaseMaxPages {
+			// One request past the bound, for one row: the closing empty page
+			// of a read the bound's requests just finished, or proof that
+			// the project's page size leaves more than they can reach.
+			size = 1
 		}
 		query := append([]supabasePair{}, filter...)
 		query = append(query, supabasePair{"limit", strconv.Itoa(size)})
@@ -338,6 +362,12 @@ func (call *supabaseCall) list(filter []supabasePair) ([]map[string]any, error) 
 		if len(answer) > size {
 			answer = answer[:size]
 		}
+		if page == supabaseMaxPages && !(returnAll && len(rows) >= supabaseMaxRows) {
+			return nil, call.fail(fmt.Errorf("stopped after %d requests with %d rows read: the project returns at most %d rows per request, "+
+				"too few to read this in %d requests; raise its max-rows setting or use Limit, or narrow the read with a filter",
+				supabaseMaxPages, len(rows), largest, supabaseMaxPages))
+		}
+		largest = max(largest, len(answer))
 		rows = append(rows, answer...)
 		if returnAll && len(rows) > supabaseMaxRows {
 			return nil, call.fail(fmt.Errorf("the table holds more than %d rows matching the filter, more than one read returns; narrow it with a filter, or turn Return All off and set a limit", supabaseMaxRows))
@@ -389,7 +419,14 @@ func (call *supabaseCall) send(method string, query []supabasePair, body map[str
 	if err := call.credential.ScopeRequest(request); err != nil {
 		return nil, call.fail(err)
 	}
-	if err := credentials.Apply(request, call.credential.Type, call.credential.Fields); err != nil {
+	// The trimmed key, as the bearer token and the scrubbing use: a key
+	// pasted with a newline would otherwise be an invalid apikey header.
+	fields := make(map[string]string, len(call.credential.Fields))
+	for name, value := range call.credential.Fields {
+		fields[name] = value
+	}
+	fields["serviceRole"] = call.key
+	if err := credentials.Apply(request, call.credential.Type, fields); err != nil {
 		return nil, call.fail(err)
 	}
 	// A legacy service_role or anon key is a JWT, which Supabase also wants
@@ -563,7 +600,7 @@ func supabaseManualFilter(raw any, matchAll, equalsOnly bool) ([]supabasePair, e
 			}
 			operator = "eq"
 		default:
-			if err := supabaseCheckCondition(index, condition, row); err != nil {
+			if err := supabaseCheckCondition(index, condition, row, true); err != nil {
 				return nil, errors.New(strings.TrimPrefix(err.Error(), "filters: "))
 			}
 			operator = supabaseConditions[condition]
@@ -656,11 +693,50 @@ func supabaseStringFilter(text string, rawParameters any, paged bool) ([]supabas
 	return pairs, nil
 }
 
+// supabaseOperators are the operators PostgREST reads in a filter.
+const supabaseOperators = `eq|neq|gt|gte|lt|lte|like|ilike|match|imatch|in|is|isdistinct|fts|plfts|phfts|wfts|cs|cd|ov|sl|sr|nxr|nxl|adj`
+
+var (
+	// supabaseTopValue is what a top-level filter's value starts with before
+	// a parameter may follow: [not.]operator, an optional modifier such as
+	// (any) or a full-text language, and the dot.
+	supabaseTopValue = regexp.MustCompile(`^(not\.)?(` + supabaseOperators + `)(\([^()]*\))?\.`)
+	// supabaseTreeValue is the same inside a logic tree, after the
+	// condition's column, bare or double-quoted.
+	supabaseTreeValue = regexp.MustCompile(`^("(\\.|[^"\\])*"|[^.,()"]+)\.(not\.)?(` + supabaseOperators + `)(\([^()]*\))?\.`)
+	// supabaseListOpener is what comes before the parenthesis of an in list.
+	supabaseListOpener = regexp.MustCompile(`(^|\.)in\.$`)
+)
+
 // supabaseSubstitute puts the parameters in for $1, $2 and so on in one
-// filter's value.
+// filter's value. A parameter is only ever a value: at the top level it must
+// follow the value's [not.]operator., inside a logic tree a condition's
+// column.[not.]operator., or sit in an in list or an array's braces, and
+// anywhere else it is refused, so it cannot choose an operator, a column or
+// a condition. Inside quotes it is escaped; inside parentheses or braces it
+// is quoted when it holds a reserved character or a space or is empty; at
+// the top level it goes in as written, since PostgREST reads everything
+// after a top-level operator as the value, quotes included.
 func supabaseSubstitute(value string, values []string) (string, error) {
-	var out strings.Builder
-	depth, quoted := 0, false
+	type frame struct {
+		// list is an in list's parentheses or an array's braces, whose
+		// elements are values.
+		list bool
+		// term is where the current condition or element starts.
+		term int
+	}
+	var (
+		out        strings.Builder
+		stack      []frame
+		quoted     bool
+		quoteStart int
+	)
+	term := func() int {
+		if len(stack) == 0 {
+			return 0
+		}
+		return stack[len(stack)-1].term
+	}
 	for index := 0; index < len(value); index++ {
 		char := value[index]
 		switch {
@@ -670,11 +746,18 @@ func supabaseSubstitute(value string, values []string) (string, error) {
 			out.WriteByte(value[index])
 			continue
 		case char == '"':
+			if !quoted {
+				quoteStart = index
+			}
 			quoted = !quoted
 		case !quoted && char == '(':
-			depth++
-		case !quoted && char == ')' && depth > 0:
-			depth--
+			stack = append(stack, frame{list: supabaseListOpener.MatchString(value[term():index]), term: index + 1})
+		case !quoted && char == '{':
+			stack = append(stack, frame{list: true, term: index + 1})
+		case !quoted && (char == ')' || char == '}') && len(stack) > 0:
+			stack = stack[:len(stack)-1]
+		case !quoted && char == ',' && len(stack) > 0:
+			stack[len(stack)-1].term = index + 1
 		case char == '$':
 			end := index + 1
 			for end < len(value) && value[end] >= '0' && value[end] <= '9' {
@@ -687,12 +770,29 @@ func supabaseSubstitute(value string, values []string) (string, error) {
 			if err != nil || position < 1 || position > len(values) {
 				return "", fmt.Errorf("the filter string uses %s, but %d parameter(s) are given", value[index:end], len(values))
 			}
+			before := value[term():index]
+			if quoted {
+				before = value[term():quoteStart]
+			}
+			var allowed bool
+			switch {
+			case len(stack) == 0:
+				allowed = supabaseTopValue.MatchString(before)
+			case stack[len(stack)-1].list:
+				allowed = true
+			default:
+				allowed = supabaseTreeValue.MatchString(before)
+			}
+			if !allowed {
+				return "", fmt.Errorf("the filter string puts %s where only a value may go, so a parameter could choose the operator or the filter: "+
+					"put it after an operator, as in name=eq.%s, or=(name.eq.%s) or id=in.(%s)", value[index:end], value[index:end], value[index:end], value[index:end])
+			}
 			parameter := values[position-1]
 			switch {
 			case quoted:
 				parameter = strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(parameter)
-			case depth > 0:
-				parameter = supabaseQuote(parameter)
+			case len(stack) > 0:
+				parameter = supabaseQuoteValue(parameter)
 			}
 			out.WriteString(parameter)
 			index = end - 1
@@ -701,6 +801,15 @@ func supabaseSubstitute(value string, values []string) (string, error) {
 		out.WriteByte(char)
 	}
 	return out.String(), nil
+}
+
+// supabaseQuoteValue quotes a parameter put in inside parentheses or braces
+// whenever it holds a reserved character or any space, or is empty.
+func supabaseQuoteValue(text string) string {
+	if strings.IndexFunc(text, unicode.IsSpace) >= 0 {
+		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(text) + `"`
+	}
+	return supabaseQuote(text)
 }
 
 // supabaseEncode writes a query with every key and value percent-encoded,
@@ -772,7 +881,11 @@ func supabaseExactNumbers(value any) any {
 			// An integer past int64: a numeric column's value.
 			return text
 		}
-		if number, err := typed.Float64(); err == nil && !math.IsInf(number, 0) {
+		// A decimal is a number only when a float64 writes back the same
+		// value: one whose digits it would round (a numeric column's
+		// 123.4500000000000000001) or flush to zero stays as its text.
+		if number, err := typed.Float64(); err == nil && !math.IsInf(number, 0) &&
+			supabaseSameDecimal(text, strconv.FormatFloat(number, 'e', -1, 64)) {
 			return number
 		}
 		return text
@@ -788,4 +901,38 @@ func supabaseExactNumbers(value any) any {
 		return typed
 	}
 	return value
+}
+
+// supabaseSameDecimal reports whether two decimal numbers in JSON's notation
+// are the same value, digit for digit, without arithmetic on them.
+func supabaseSameDecimal(left, right string) bool {
+	leftNegative, leftDigits, leftExponent, leftOK := supabaseDecimal(left)
+	rightNegative, rightDigits, rightExponent, rightOK := supabaseDecimal(right)
+	if !leftOK || !rightOK {
+		return false
+	}
+	if leftDigits == "" || rightDigits == "" {
+		// Zero, whatever its sign.
+		return leftDigits == rightDigits
+	}
+	return leftNegative == rightNegative && leftDigits == rightDigits && leftExponent == rightExponent
+}
+
+// supabaseDecimal reads a decimal as its sign, its significant digits (no
+// leading or trailing zeros, "" for zero) and the power of ten of the last.
+func supabaseDecimal(text string) (negative bool, digits string, exponent int, ok bool) {
+	text, negative = strings.CutPrefix(text, "-")
+	mantissa, power, hasPower := strings.Cut(strings.ToLower(text), "e")
+	if hasPower {
+		var err error
+		if exponent, err = strconv.Atoi(power); err != nil {
+			return false, "", 0, false
+		}
+	}
+	whole, fraction, _ := strings.Cut(mantissa, ".")
+	digits = strings.TrimLeft(whole+fraction, "0")
+	exponent -= len(fraction)
+	trimmed := strings.TrimRight(digits, "0")
+	exponent += len(digits) - len(trimmed)
+	return negative, trimmed, exponent, true
 }

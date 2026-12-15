@@ -944,14 +944,21 @@ to the project's host.
   comparison, a full-text condition's search function and a column's name:
   a node without one imports with a blocking diagnostic naming the field.
   An Update or Delete whose filter chooses no row by any column is refused
-  when it runs too, as it would change every row of the table.
+  when it runs too, as it would change every row of the table, and so is
+  one whose filter string has a dotted key such as `items.id=eq.5`: PostgREST
+  applies an embedded resource's filter to the embedded rows only, so it
+  would not narrow the rows written.
 - **Values arrive as written.** A condition's column and value are quoted
   for PostgREST when they hold a comma, a dot, a colon, parentheses, a
   quote, a backslash or a brace, are empty or have space at an end, and
   every query part is percent-encoded, so `Smith, J. (Jr)` or `Zoë` matches
-  itself. A `$1` in a filter string is put in as a value: inside a logic
-  tree's parentheses it is quoted, and an `&` or `=` in it cannot add a
-  filter. Write a filter string as text, not pre-encoded. Is takes `null`,
+  itself. A `$1` in a filter string is put in as a value, and only where a
+  value goes: after a top-level operator (`name=eq.$1`), after a
+  condition's operator inside a logic tree, or in an `in` list; a parameter
+  anywhere else (`id=$1`, `or=($1)`) is refused, so it cannot choose the
+  operator or the filter. Inside a logic tree's parentheses it is quoted
+  when it holds a reserved character or a space, and an `&` or `=` in it
+  cannot add a filter. Write a filter string as text, not pre-encoded. Is takes `null`,
   `not_null`, `true`, `false` or `unknown`.
 - **Conditions are one logic tree.** Any Filter sends `or=(...)` and All
   Filters `and=(...)` for every operation, where n8n sends an Update's or a
@@ -966,8 +973,16 @@ to the project's host.
   read by offset until one comes back empty, so a project whose max-rows
   setting answers fewer is read in full, at the cost of one request more at
   the end. Return All fails past 100,000 rows rather than stopping short in
-  silence. Set Order By when reading more than a page, or rows can repeat or
+  silence, and after a thousand requests, which a project answering fewer
+  than a hundred rows a request reaches first; that error names the page
+  size, and raising the project's max-rows setting or setting a limit gets
+  past it. Set Order By when reading more than a page, or rows can repeat or
   go missing between pages.
+- **Numbers keep every digit.** A number from the table comes out as a
+  number when a float64 holds it exactly as written, and as its text
+  otherwise: an integer past 2^53 (a large `bigint` id) or a `numeric` value
+  whose digits a float64 would round, such as `123.4500000000000000001`. A
+  column can so hold both types across rows; compare such values as text.
 - **Refusals say what to do.** An unknown table names the table and says a
   table outside `public` needs Use Custom Schema; a schema the API does not
   expose says to expose it; a refused key or a row-level security refusal
