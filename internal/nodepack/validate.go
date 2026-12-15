@@ -108,13 +108,24 @@ func ValidateBytes(data []byte, filename string) []Issue {
 	return issues
 }
 
+// ReadFunc reads one whole file. os.ReadFile is one; a caller that confines
+// what may be read (the CLI's MCP adapter over HTTP) passes its own, so the
+// validator reads the files it always reads through the caller's rules.
+type ReadFunc func(name string) ([]byte, error)
+
 // ValidateFile checks one pack.json file, or the pack.json inside a pack
 // directory.
 func ValidateFile(path string) []Issue {
 	if info, err := os.Stat(path); err == nil && info.IsDir() {
 		path = filepath.Join(path, ManifestName)
 	}
-	data, err := os.ReadFile(path)
+	return ValidateFileFrom(os.ReadFile, path)
+}
+
+// ValidateFileFrom checks one pack.json file, read with read. Unlike
+// ValidateFile it does not look inside a directory: the caller names the file.
+func ValidateFileFrom(read ReadFunc, path string) []Issue {
+	data, err := read(path)
 	if err != nil {
 		return []Issue{{File: path, Path: "$", Message: fmt.Sprintf("cannot read pack: %v", err)}}
 	}
@@ -125,15 +136,20 @@ func ValidateFile(path string) []Issue {
 // it — checksum sidecar first, then the manifest — naming the pack directory
 // file each problem came from.
 func ValidateDir(dir, name string) []Issue {
+	return ValidateDirFrom(os.ReadFile, dir, name)
+}
+
+// ValidateDirFrom is ValidateDir with every file read through read.
+func ValidateDirFrom(read ReadFunc, dir, name string) []Issue {
 	manifestPath := filepath.Join(dir, name, ManifestName)
-	manifest, err := os.ReadFile(manifestPath)
+	manifest, err := read(manifestPath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return []Issue{{File: manifestPath, Path: "$", Message: fmt.Sprintf("pack %q: %s is missing", name, ManifestName)}}
 		}
 		return []Issue{{File: manifestPath, Path: "$", Message: fmt.Sprintf("pack %q: %v", name, err)}}
 	}
-	if issues := checkDigest(dir, name, manifest); len(issues) > 0 {
+	if issues := checkDigest(read, dir, name, manifest); len(issues) > 0 {
 		return issues
 	}
 	return ValidateBytes(manifest, manifestPath)
@@ -141,9 +157,9 @@ func ValidateDir(dir, name string) []Issue {
 
 // checkDigest mirrors the loader's checksum refusal, naming the sidecar
 // rather than aborting the boot.
-func checkDigest(dir, name string, manifest []byte) []Issue {
+func checkDigest(read ReadFunc, dir, name string, manifest []byte) []Issue {
 	checksumPath := filepath.Join(dir, name, ChecksumName)
-	recorded, err := os.ReadFile(checksumPath)
+	recorded, err := read(checksumPath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return []Issue{{File: checksumPath, Path: "$",

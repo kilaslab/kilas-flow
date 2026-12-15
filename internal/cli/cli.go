@@ -34,6 +34,11 @@ type Env struct {
 	Getenv  func(string) string
 	TTY     bool
 	Version string
+
+	// files is where a verb opens the paths its arguments name; nil is the
+	// operating system. Only the MCP adapter sets it, for a tool call over
+	// HTTP (files.go).
+	files localFiles
 }
 
 // Context is one CLI invocation: the environment, the verb being run, the
