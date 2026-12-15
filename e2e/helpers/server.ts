@@ -63,6 +63,8 @@ export async function startServer(options: E2EServerOptions = {}): Promise<E2ESe
 			// Inside the per-instance temp directory: the default ./data/sqlite
 			// would resolve against the repository, where the binary runs.
 			KILASFLOW_SQL_SQLITE_ROOT: sqliteRoot,
+			// Same for the files runs store: per instance, never in the checkout.
+			KILASFLOW_BINARY_ROOT: join(dataDir, 'binary'),
 			KILASFLOW_OUTBOUND_ALLOWED_HOSTS: '127.0.0.1',
 			...(options.stubEndpoint
 				? { KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS: options.stubEndpoint }

@@ -13,16 +13,37 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   request that makes it, under one of `Added`, `Changed`, `Deprecated`,
   `Removed`, `Fixed` or `Security`.
 - Cutting a release moves `[Unreleased]`'s entries under the new version's own
-  heading. Two tag namespaces exist and each publishes exactly one artefact:
-  `vX.Y.Z` publishes the container image and `sdk-vX.Y.Z` publishes
-  `@kilaslab/flow-sdk`. What each one does is in `.github/workflows/release.yml`.
-- The SDK keeps its own history in [`sdk/CHANGELOG.md`](sdk/CHANGELOG.md); this
-  file is the product.
+  heading. Four tag namespaces exist and each publishes exactly one artefact:
+  `vX.Y.Z` publishes the container image, `sdk-vX.Y.Z` publishes
+  `@kilaslab/flow-sdk`, and `flow-react-vX.Y.Z` and `flow-vue-vX.Y.Z` publish
+  `@kilaslab/flow-react` and `@kilaslab/flow-vue`. What each one does is in
+  `.github/workflows/release.yml`; the steps are under "Releasing" in
+  [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- The SDK and the two wrappers keep their own histories in
+  [`sdk/CHANGELOG.md`](sdk/CHANGELOG.md), `sdk-react/CHANGELOG.md` and
+  `sdk-vue/CHANGELOG.md`; this file is the product.
 
 ## [Unreleased]
 
 ### Added
+- **View and download a run's files.** Every file a node produced now has
+  Download in the run's attachments, in the editor's last run and on the
+  execution page, and View for images, PDF, text and JSON (a long text file
+  shows its first 256 kB). The bytes come from the new
+  `GET /api/v1/executions/{id}/binary/{binaryId}`, which checks the caller
+  may read the execution, embed sessions included. Only those safe types are
+  served inline; HTML, SVG and any other type arrive as an
+  `application/octet-stream` attachment with `nosniff` and a sandboxing
+  content policy, so a stored file never runs in the editor. Files from
+  pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- Documentation: [Build a WASM module pack](docs/src/content/docs/guides/wasm-module-pack.md),
+  a tutorial that takes `pkg/sdk/example/fetch` from `sdk.MainCall` through
+  its capabilities, credential and manifest to a sealed, installed pack and a
+  `SetHost` test, making an HTTP call through an attached credential. The
+  example now ships its `pack.json` template and tests, and a loader test
+  builds, seals and loads it. The Community nodes guide no longer says module
+  packs are unbuilt and shows `MainCall` rather than the legacy `sdk.Main`.
 - Embeddable data table grid. A datastore embed session now opens
   `/embed/datastores/{id}` (its `embedUrl`, empty before), and the SDK's
   `mountDatastore` frames it: the table's typed columns, cursor paging with the
@@ -121,6 +142,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   token is shown once, a workspace holds at most 100, and they open nothing
   under `/api/v1`. Embed sessions and workflow-bound keys cannot see them, and
   scoped keys may only list them.
+- Request validation for API endpoints. The API Endpoint node takes a JSON
+  Schema for the body, the query string and the path parameters. A request
+  that does not match gets `400` with code `invalid_request` and every failing
+  field (`body.items[2].sku`), before a run is queued; values are never echoed.
+  Query and path values are converted to the declared integer, number or
+  boolean, so the workflow reads `$json.params.id` as a number. The schemas
+  are a strict JSON Schema 2020-12 subset, and anything outside it (`$ref`,
+  `oneOf`, a misspelt type) is refused when the workflow is saved rather than
+  skipped. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#request-validation).
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
@@ -305,6 +336,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- `nodepackgen validate` refused every module pack ("declares neither
+  resources, a trigger nor a module") although the server loads them; it now
+  accepts what the loader accepts, and refuses what the loader's registration
+  refuses (a module pack with a broken subtitle template no longer validates
+  and then fails the boot). A pack with neither resources, a trigger nor a
+  module is still refused.
 - A run data pane whose items carry no fields (a manual trigger's `{}`) says
   so, instead of showing an empty schema or a table with only its # column.
 - A CSV import is one transaction. Rows used to be written one by one after
@@ -349,6 +386,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   nodes as well. Their SMTP and IMAP dials applied the private-address guard
   but not the host list, so a tenant could point a mail credential at any
   public host on a deployment that restricts outbound hosts.
+- An embed session's confinement now covers the workflow's error workflow
+  (`settings.errorWorkflow`). A session could save or run a document that named
+  any workflow of the tenant there, and a failed run would start it. The error
+  workflow its published revision names is granted at mint, so documents that
+  already used one keep working; naming the workflow itself is not refused.
 - A scoped key bound to one workflow, or an embed session, can no longer
   retry or cancel a sub-workflow run its own workflow started. It can still
   read that run, but a retry started the other workflow as a top-level run

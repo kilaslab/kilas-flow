@@ -2105,10 +2105,10 @@
 						</section>
 						<details>
 							<summary class="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline">{m.executions_ai_node_config()}</summary>
-							<div class="mt-3 space-y-3"><NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} /></div>
+							<div class="mt-3 space-y-3"><NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} executionId={lastRun?.id ?? null} /></div>
 						</details>
 					{:else}
-						<NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} />
+						<NodeRunData run={selectedLastRun} nodeKey={selectedNode.id} executionId={lastRun?.id ?? null} />
 					{/if}
 				</div>
 			{/if}

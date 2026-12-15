@@ -417,3 +417,50 @@ func TestDocumentNodeTypesListsEachTypeOnce(t *testing.T) {
 		t.Fatalf("DocumentNodeTypes() = %v", got)
 	}
 }
+
+func TestEmbedScopeIssuesBoundsTheErrorWorkflow(t *testing.T) {
+	document := workflow.Document{ID: "wf_self", Settings: map[string]any{"errorWorkflow": " wf_alerts "}}
+
+	issues := EmbedScopeIssues(document, embed.Confinement{})
+	if len(issues) != 1 || !strings.Contains(issues[0], "settings.errorWorkflow") || !strings.Contains(issues[0], "wf_alerts") {
+		t.Fatalf("issues = %v, want one naming settings.errorWorkflow and wf_alerts", issues)
+	}
+	if remaining := EmbedScopeIssues(document, embed.Confinement{Workflows: []string{"wf_alerts"}}); len(remaining) != 0 {
+		t.Errorf("issues = %v, want none when the error workflow is granted", remaining)
+	}
+	if remaining := EmbedScopeIssues(document, embed.Confinement{TenantWorkflows: true}); len(remaining) != 0 {
+		t.Errorf("issues = %v, want none under a tenant-wide workflow grant", remaining)
+	}
+
+	// Naming its own workflow is the engine's to refuse at run time (it
+	// would recurse), not a reach outside the session.
+	self := workflow.Document{ID: "wf_self", Settings: map[string]any{"errorWorkflow": "wf_self"}}
+	if remaining := EmbedScopeIssues(self, embed.Confinement{}); len(remaining) != 0 {
+		t.Errorf("issues = %v, want none for a document naming itself", remaining)
+	}
+
+	// Nothing set, blank, or not a string: the engine starts nothing, so
+	// there is nothing to bound.
+	for _, value := range []any{nil, "", "   ", 42, map[string]any{"id": "wf_alerts"}} {
+		quiet := workflow.Document{Settings: map[string]any{"errorWorkflow": value}}
+		if remaining := EmbedScopeIssues(quiet, embed.Confinement{}); len(remaining) != 0 {
+			t.Errorf("errorWorkflow %#v: issues = %v, want none", value, remaining)
+		}
+	}
+}
+
+func TestDocumentReferencesGrantsThePublishedErrorWorkflow(t *testing.T) {
+	published := workflow.Document{Settings: map[string]any{"errorWorkflow": "wf_alerts"}}
+	confinement := DocumentReferences(published)
+	if !confinement.AllowsWorkflow("wf_alerts") {
+		t.Fatalf("confinement %+v does not grant the error workflow its published revision names", confinement)
+	}
+	// The grant is that workflow, not a widening: a sibling stays outside.
+	if confinement.AllowsWorkflow("wf_other") {
+		t.Errorf("confinement %+v grants a workflow the revision never named", confinement)
+	}
+	// And it round-trips: the owner's document saves back inside what it grants.
+	if issues := EmbedScopeIssues(published, confinement); len(issues) != 0 {
+		t.Errorf("the published document is outside its own confinement: %v", issues)
+	}
+}

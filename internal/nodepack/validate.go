@@ -73,6 +73,19 @@ func Validate(pack *Pack, filename string) []Issue {
 		if len(issues) > 0 {
 			return issues
 		}
+		// What checkModule does not cover — parameter definitions, the
+		// subtitle template, the icon — is the server's to refuse at
+		// registration (registerModule: load, then RegisterFrom). Run the
+		// same two steps against a throwaway registry, so the tool does not
+		// call valid a pack the boot would refuse. registerThrowaway cannot
+		// stand in: Register refuses every module pack outside a directory.
+		definition, _, err := Load(pack)
+		if err != nil {
+			return append(issues, Issue{File: filename, Path: "$", Message: err.Error()})
+		}
+		if err := node.NewRegistry().RegisterFrom(node.SourcePack, definition); err != nil {
+			issues = append(issues, Issue{File: filename, Path: "$", Message: err.Error()})
+		}
 		return issues
 	}
 	definition, description, err := Load(pack)
@@ -236,7 +249,11 @@ func checkStructure(pack *Pack, filename string) []Issue {
 	if pack.Trigger != nil && len(pack.Resources) > 0 {
 		fail("$.trigger", "node pack %q is both a trigger and an action node", pack.Type)
 	}
-	if pack.Trigger == nil && len(pack.Resources) == 0 {
+	// A module pack has neither, by design: the module replaces the cascade,
+	// and checkModule refuses one that also declares resources or a trigger.
+	// Load reads it the same way, so the tool must not refuse what the server
+	// loads.
+	if pack.Trigger == nil && len(pack.Resources) == 0 && pack.Module == nil {
 		fail("$.resources", "node pack %q declares neither resources, a trigger nor a module: a pack is one of the three", pack.Type)
 	}
 	// The tenant grammar is node's, not a second copy of it here: the three
