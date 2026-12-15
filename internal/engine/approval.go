@@ -103,6 +103,9 @@ var (
 	// ErrWaitEmbedDenied reports an approval resume attempted from an embedded
 	// session. The ticket is silent on embedding, so embedding is denied.
 	ErrWaitEmbedDenied = errors.New("approval resume is not available to embedded sessions")
+	// ErrWaitBadOutput reports a resume whose output cannot be stored as the
+	// suspending node's items. It is the caller's to fix, not a server fault.
+	ErrWaitBadOutput = errors.New("the resume output cannot become the node's items")
 )
 
 // ApprovalDecision is the human outcome recorded on resume. It renders onto

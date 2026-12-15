@@ -3143,7 +3143,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `resume` | options | yes | `timeInterval` | How the wait ends. A webhook call resumes when something posts to the run's $execution.resumeUrl. A form submission resumes when someone submits the form at $execution.resumeFormUrl, and its fields become the items; a form with no fields resumes from this installation's approval page instead, where a human approves or rejects. All of them park the execution in storage, so nothing holds a worker while they wait. Options: `timeInterval`, `specificTime`, `webhook`, `form`. |
+| `resume` | options | yes | `timeInterval` | How the wait ends. A webhook call resumes when something posts to the run's $execution.resumeUrl, and the call becomes one item of headers, params, query and body, as n8n's Wait emits; the body is whatever was posted. A form submission resumes when someone submits the form at $execution.resumeFormUrl, and its fields become the items; a form with no fields resumes from this installation's approval page instead, where a human approves or rejects. All of them park the execution in storage, so nothing holds a worker while they wait. Options: `timeInterval`, `specificTime`, `webhook`, `form`. |
 | `formTitle` | string | no | `Form` |  |
 | `formDescription` | string | no | — | Shown under the title on the page. Supports expressions. |
 | `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
