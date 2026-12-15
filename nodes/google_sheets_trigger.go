@@ -93,13 +93,17 @@ func (handler *GoogleSheetsPoller) poll(ctx context.Context, claim poller.Claim)
 	node := claim.Node
 	parameters := node.Parameters
 	event := textValue(parameters["event"], SheetsEventAnyUpdate)
+	auth, err := sheetsAuth(textValue(parameters["authentication"], SheetsAuthTriggerOAuth2), true)
+	if err != nil {
+		return nil, "", fmt.Errorf("node %q: %w", node.Name, err)
+	}
 	run := &sheetsRun{
-		executor:       &GoogleSheetsExecutor{google: handler.google},
-		ctx:            ctx,
-		request:        claim.Request,
-		ir:             irFromNode(node),
-		cache:          map[string][][]any{},
-		credentialType: GoogleSheetsTriggerCredentialType,
+		executor: &GoogleSheetsExecutor{google: handler.google},
+		ctx:      ctx,
+		request:  claim.Request,
+		ir:       irFromNode(node),
+		cache:    map[string][][]any{},
+		auth:     auth,
 	}
 	docID, err := sheetsDocumentID(parameters["documentId"])
 	if err != nil {

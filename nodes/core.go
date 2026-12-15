@@ -96,6 +96,8 @@ func RegisterAll(registry *node.Registry) error {
 		gmailTrigger(),
 		googleSheetsNode(),
 		googleSheetsTrigger(),
+		// Airtable, under n8n's parameter names so an import runs unchanged.
+		airtableNode(),
 		googleCalendarNode(),
 		googleCalendarTrigger(),
 		googleDocsNode(),
@@ -159,6 +161,13 @@ func RegisterAll(registry *node.Registry) error {
 		foreignCodeNode(),
 		jsCodeNode(),
 	} {
+		if err := registry.Register(definition); err != nil {
+			return err
+		}
+	}
+	// The embeddings providers with APIs of their own (embeddings_native.go),
+	// one node type each, in the table's order.
+	for _, definition := range ProviderEmbeddingsNodes() {
 		if err := registry.Register(definition); err != nil {
 			return err
 		}

@@ -3621,18 +3621,18 @@ func (tool *vectorStoreTool) Invoke(ctx context.Context, arguments json.RawMessa
 	if tool.embedder == nil || tool.embeddings == nil {
 		return "", fmt.Errorf("node %q: tool %q: connect an Embeddings sub-node", tool.agentNode, tool.name)
 	}
-	vectors, err := tool.embedder.EmbedFromDescriptor(ctx, tool.agentNode, tool.embeddings, tool.request, []string{query})
+	vector, err := tool.embedder.EmbedQueryFromDescriptor(ctx, tool.agentNode, tool.embeddings, tool.request, query)
 	if err != nil {
 		return "", err
 	}
 	var matches []VectorMatch
 	if tool.backend == "postgres" {
-		matches, err = searchCustomerPGVector(ctx, tool, vectors[0])
+		matches, err = searchCustomerPGVector(ctx, tool, vector)
 	} else {
 		if tool.store == nil {
 			return "", fmt.Errorf("node %q: tool %q: the vector store is not configured on this install", tool.agentNode, tool.name)
 		}
-		matches, err = tool.store.Search(ctx, tool.tenant, tool.collection, vectors[0], tool.topK, tool.filter)
+		matches, err = tool.store.Search(ctx, tool.tenant, tool.collection, vector, tool.topK, tool.filter)
 	}
 	if err != nil {
 		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)

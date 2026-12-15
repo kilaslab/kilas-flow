@@ -102,6 +102,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.googleSheets":   {"spreadsheet", "sheet", "gsheets", "excel", "rows", "table"},
 	"kilasflow.googleCalendar": {"gcal", "calendar", "event", "meeting", "schedule meeting", "availability", "free busy"},
 	"kilasflow.googleDocs":     {"gdocs", "document", "doc", "word", "text", "write"},
+	"kilasflow.airtable":       {"database", "spreadsheet", "base", "table", "records", "rows", "no-code"},
 	"pack.telegram":            {"bot", "chat", "message", "messenger", "send message", "notify"},
 	"pack.waha":                {"whatsapp", "wa", "chat", "message", "messenger", "send message"},
 	"pack.wahaTrigger":         {"whatsapp", "wa", "chat", "message received", "messenger"},
@@ -137,6 +138,11 @@ var catalogueAliases = map[string][]string{
 	// Text splitters beside the recursive one
 	"kilasflow.characterTextSplitter": {"chunk", "split", "separator", "rag"},
 	"kilasflow.tokenTextSplitter":     {"chunk", "split", "tokens", "token splitter", "rag"},
+	// The embeddings providers with APIs of their own
+	"kilasflow.embeddingsAzureOpenAi":          {"embeddings azure openai", "azure", "openai", "vector", "embed", "rag"},
+	"kilasflow.embeddingsCohere":               {"embeddings cohere", "cohere", "vector", "embed", "rag"},
+	"kilasflow.embeddingsMistralCloud":         {"embeddings mistral cloud", "mistral", "vector", "embed", "rag"},
+	"kilasflow.embeddingsHuggingFaceInference": {"embeddings hugging face inference", "hugging face", "huggingface", "sentence transformers", "vector", "embed", "rag"},
 
 	// AI tools
 	"kilasflow.httpTool":         {"api", "rest", "url", "call"},

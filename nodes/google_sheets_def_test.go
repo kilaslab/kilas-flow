@@ -35,12 +35,25 @@ func TestGoogleSheetsNodeAndTriggerAreRegistered(t *testing.T) {
 	if !ok {
 		t.Fatal("kilasflow.googleSheetsTrigger is not registered")
 	}
-	if len(action.Credentials) != 1 || action.Credentials[0].Type != "googleSheetsOAuth2Api" || !action.Credentials[0].Required {
-		t.Errorf("action credentials = %#v, want a required googleSheetsOAuth2Api", action.Credentials)
+	// Each Authentication choice asks for its own credential: the node's
+	// OAuth2 type, or a Google service account.
+	wantCredentials := func(name string, got []node.CredentialRequirement, oauthType, oauthValue string) {
+		t.Helper()
+		want := map[string]string{oauthType: oauthValue, "googleApi": "serviceAccount"}
+		if len(got) != len(want) {
+			t.Errorf("%s credentials = %#v, want %v", name, got, want)
+			return
+		}
+		for _, requirement := range got {
+			value, ok := want[requirement.Type]
+			if !ok || !requirement.Required || len(requirement.VisibleWhen) != 1 ||
+				requirement.VisibleWhen[0].Key != "authentication" || requirement.VisibleWhen[0].Equals != value {
+				t.Errorf("%s credential %#v, want %s required when authentication is %q", name, requirement, requirement.Type, value)
+			}
+		}
 	}
-	if len(trigger.Credentials) != 1 || trigger.Credentials[0].Type != "googleSheetsTriggerOAuth2Api" || !trigger.Credentials[0].Required {
-		t.Errorf("trigger credentials = %#v, want a required googleSheetsTriggerOAuth2Api", trigger.Credentials)
-	}
+	wantCredentials("action", action.Credentials, "googleSheetsOAuth2Api", "oAuth2")
+	wantCredentials("trigger", trigger.Credentials, "googleSheetsTriggerOAuth2Api", "triggerOAuth2")
 	if action.Icon == nil || action.Icon.Light != "builtin:sheet" || trigger.Icon == nil || trigger.Icon.Light != "builtin:sheet" {
 		t.Errorf("icons = %#v / %#v, want the sheet glyph on both", action.Icon, trigger.Icon)
 	}
@@ -167,7 +180,8 @@ func TestGoogleSheetsValidateRefusesWhatItDoesNotImplement(t *testing.T) {
 		{"append", map[string]any{"operation": "append", "columns": map[string]any{"mappingMode": "autoMapInputData", "value": map[string]any{}}}, ""},
 		{"update on one column", map[string]any{"operation": "update", "columns": match("id")}, ""},
 		{"appendOrUpdate on one column", map[string]any{"operation": "appendOrUpdate", "columns": match("id")}, ""},
-		{"service account", map[string]any{"authentication": "serviceAccount"}, "OAuth2"},
+		{"service account", map[string]any{"authentication": "serviceAccount"}, ""},
+		{"an API key", map[string]any{"authentication": "apiKey"}, "authentication"},
 		{"spreadsheet resource", map[string]any{"resource": "spreadsheet"}, "resource"},
 		{"create", map[string]any{"operation": "create"}, "create"},
 		{"remove", map[string]any{"operation": "remove"}, "remove"},
@@ -210,8 +224,11 @@ func TestGoogleSheetsTriggerValidateRefusesWhatItDoesNotImplement(t *testing.T) 
 	if err := definition.Validate(build(map[string]any{})); err != nil {
 		t.Errorf("Validate() default = %v", err)
 	}
-	if err := definition.Validate(build(map[string]any{"authentication": "serviceAccount"})); err == nil || !strings.Contains(err.Error(), "OAuth2") {
-		t.Errorf("Validate(serviceAccount) = %v, want a refusal", err)
+	if err := definition.Validate(build(map[string]any{"authentication": "serviceAccount"})); err != nil {
+		t.Errorf("Validate(serviceAccount) = %v, want it valid", err)
+	}
+	if err := definition.Validate(build(map[string]any{"authentication": "oAuth2"})); err == nil || !strings.Contains(err.Error(), "triggerOAuth2") {
+		t.Errorf("Validate(oAuth2) = %v, want a refusal naming triggerOAuth2", err)
 	}
 	if err := definition.Validate(build(map[string]any{"event": "rowDeleted"})); err == nil || !strings.Contains(err.Error(), "event") {
 		t.Errorf("Validate(unknown event) = %v, want a refusal", err)
@@ -229,5 +246,83 @@ func TestGoogleSheetsExecutorsAreRegistered(t *testing.T) {
 		if _, found := registry.Lookup(id); !found {
 			t.Errorf("executor %q is not registered", id)
 		}
+	}
+}
+
+// A Sheets node needs the credential of the Authentication it is set to, and
+// only that one: an OAuth2 node compiles with its OAuth2 credential alone, a
+// service-account node with a googleApi credential alone, and neither with
+// the other's.
+func TestGoogleSheetsCompilesWithTheCredentialOfItsAuthentication(t *testing.T) {
+	t.Parallel()
+
+	registry := sheetsRegistry(t)
+	document := func(nodeType string, parameters map[string]any, credentials map[string]string) workflow.Document {
+		nodesList := []workflow.Node{{
+			ID: "sheets", Name: "Sheets", Type: nodeType, TypeVersion: workflow.V(1),
+			Parameters: parameters, Credentials: credentials,
+		}}
+		connections := []workflow.Connection{}
+		if nodeType == nodes.GoogleSheetsNodeType {
+			nodesList = append([]workflow.Node{{ID: "manual", Name: "Manual", Type: "kilasflow.manual", TypeVersion: workflow.V(1)}}, nodesList...)
+			connections = []workflow.Connection{{
+				ID: "c1", Kind: workflow.ConnectionMain,
+				Source: workflow.Endpoint{NodeID: "manual", Port: "main"},
+				Target: workflow.Endpoint{NodeID: "sheets", Port: "main"},
+			}}
+		}
+		return workflow.Document{
+			SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_sheets", Name: "Sheets",
+			Nodes: nodesList, Connections: connections, Settings: map[string]any{},
+		}
+	}
+	locators := func(authentication string) map[string]any {
+		parameters := map[string]any{
+			"documentId": map[string]any{"__rl": true, "mode": "id", "value": "doc-1"},
+			"sheetName":  map[string]any{"__rl": true, "mode": "name", "value": "Sheet1"},
+		}
+		switch authentication {
+		case "":
+		case "<empty>":
+			parameters["authentication"] = ""
+		default:
+			parameters["authentication"] = authentication
+		}
+		return parameters
+	}
+	for _, test := range []struct {
+		name           string
+		nodeType       string
+		authentication string
+		credentials    map[string]string
+		missing        string // empty means it compiles
+	}{
+		{"action, OAuth2 by default", nodes.GoogleSheetsNodeType, "", map[string]string{"googleSheetsOAuth2Api": "c"}, ""},
+		{"action, OAuth2", nodes.GoogleSheetsNodeType, "oAuth2", map[string]string{"googleSheetsOAuth2Api": "c"}, ""},
+		{"action, service account", nodes.GoogleSheetsNodeType, "serviceAccount", map[string]string{"googleApi": "c"}, ""},
+		{"action, service account without one", nodes.GoogleSheetsNodeType, "serviceAccount", map[string]string{"googleSheetsOAuth2Api": "c"}, "googleApi"},
+		{"action, OAuth2 without one", nodes.GoogleSheetsNodeType, "", map[string]string{"googleApi": "c"}, "googleSheetsOAuth2Api"},
+		{"trigger, OAuth2 by default", nodes.GoogleSheetsTriggerNodeType, "", map[string]string{"googleSheetsTriggerOAuth2Api": "c"}, ""},
+		{"trigger, service account", nodes.GoogleSheetsTriggerNodeType, "serviceAccount", map[string]string{"googleApi": "c"}, ""},
+		{"trigger, service account without one", nodes.GoogleSheetsTriggerNodeType, "serviceAccount", nil, "googleApi"},
+		// Stored as an empty or blank string, Authentication is the default,
+		// so the default's credential is still required; padded, it is the
+		// value inside.
+		{"action, empty authentication without OAuth", nodes.GoogleSheetsNodeType, "<empty>", map[string]string{"googleApi": "c"}, "googleSheetsOAuth2Api"},
+		{"action, blank authentication without OAuth", nodes.GoogleSheetsNodeType, "   ", nil, "googleSheetsOAuth2Api"},
+		{"action, padded service account without one", nodes.GoogleSheetsNodeType, " serviceAccount ", map[string]string{"googleSheetsOAuth2Api": "c"}, "googleApi"},
+		{"action, padded service account", nodes.GoogleSheetsNodeType, " serviceAccount ", map[string]string{"googleApi": "c"}, ""},
+		{"trigger, empty authentication without OAuth", nodes.GoogleSheetsTriggerNodeType, "<empty>", nil, "googleSheetsTriggerOAuth2Api"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := workflow.Compile(document(test.nodeType, locators(test.authentication), test.credentials), registry)
+			switch {
+			case test.missing == "" && err != nil:
+				t.Fatalf("Compile() = %v, want it accepted", err)
+			case test.missing != "" && (err == nil || !strings.Contains(err.Error(), "requires a "+test.missing+" credential")):
+				t.Fatalf("Compile() = %v, want it to ask for %s", err, test.missing)
+			}
+		})
 	}
 }

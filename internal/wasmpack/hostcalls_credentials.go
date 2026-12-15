@@ -24,7 +24,7 @@ import (
 // rather than out of its reach by convention.
 func httpCapableCredential(credentialType string) bool {
 	credentialType_, found := credentials.Default().Get(credentialType)
-	return found && credentialType_.Authenticate != nil
+	return found && credentialType_.SignsAnyRequest()
 }
 
 // credentialField is the host side of sdk.CredentialField.
