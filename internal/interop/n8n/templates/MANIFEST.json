@@ -1,0 +1,12 @@
+{
+  "comment": "Pins for the n8n template coverage corpus (FEAT-274c4p). The fixtures are whole public n8n templates, other people's work, so they are never committed: only these ids and digests are. Regenerate with scripts/template-corpus-sync.sh --update, and explain the baseline shift when you do.",
+  "source": {
+    "api": "https://api.n8n.io/api/templates",
+    "ranking": "search?sort=views:desc",
+    "rankedAt": "",
+    "ranked": 0,
+    "missing": [],
+    "licence": "template authors' own work, published on n8n.io — never committed"
+  },
+  "templates": []
+}

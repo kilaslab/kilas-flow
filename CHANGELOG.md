@@ -23,6 +23,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- n8n template coverage scoreboard. `make templates` fetches the most-viewed
+  public templates from n8n.io (never committed, pinned by digest) and
+  `make templates-check` reports how many import with no blocking node and
+  which n8n node types block the rest, ranked by templates each would unlock.
+  CI measures it on every change and fails if a template that imported clean
+  stops doing so.
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
