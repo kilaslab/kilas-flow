@@ -822,6 +822,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   read as the same row. A node that tolerates failures, and so runs once per
   item, logged every item's calls as item 0; they now name their own item,
   live and stored, across a wait as well.
+- A streamed answer from an OpenAI-compatible chat model (OpenAI,
+  OpenRouter, Ollama, Azure OpenAI) that stops before the provider says it is
+  done (no `data: [DONE]` and no `finish_reason`) fails the call with "model
+  stream ended before the answer was complete", as the Anthropic model's does,
+  instead of reaching the next node as a finished reply or a half-written tool
+  call. An error the provider reports inside the stream, or a `finish_reason`
+  of `error`, fails it too, with the provider's message. A run cancelled
+  mid-stream is reported as cancelled, not as a cut-off stream. A
+  `finish_reason` of `length` is still a short answer, as it is unstreamed.
 
 ### Security
 
