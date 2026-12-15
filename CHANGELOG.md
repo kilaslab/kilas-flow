@@ -26,6 +26,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **Gmail sends a question and waits for the answer.** The Gmail node's
+  Send and Wait for Response (n8n's `sendAndWait`) mails one recipient the
+  message with links to the run's own hosted page and parks the run until they
+  answer: an approval (approve only, or approve and disapprove) resumes it
+  with `{data: {approved, respondedAt}}`, free text with
+  `{data: {text, respondedAt}}`, n8n's shapes. The links are the wait's own
+  single-use `/form-waiting/{token}` page; opening one records nothing, and
+  only the page's button does, so a mail scanner fetching the links cannot
+  answer for the recipient. A second answer is refused, a page accepts only
+  the choices it offers, and a form trigger's submitter is never sent on to
+  it. `options.limitWaitTime` holds the wait as a timer that passes the input
+  items on at the limit. n8n's node imports and exports with its own names;
+  a custom form, and a send and wait on the Gmail tool, import as blocking.
+- **The Gmail Trigger starts runs with the whole message.** Each new message
+  is fetched and emitted as the Gmail node's Get emits it: simplified by
+  default, Gmail's own message with every part when Simplify is off, rather
+  than only its id and threadId. `options.downloadAttachments` stores each
+  attachment as a binary property when the run starts.
 - **Facebook Graph API node.** `kilasflow.facebookGraphApi` sends a GET,
   POST or DELETE to a Graph API node and edge, or to the API's root for a
   batch, on `graph.facebook.com` or `graph-video.facebook.com`, with the fields

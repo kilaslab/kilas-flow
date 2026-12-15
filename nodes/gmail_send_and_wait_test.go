@@ -205,7 +205,7 @@ func TestGmailSendAndWaitSendsOneMailForTheNode(t *testing.T) {
 	fake := newFakeGmail(t, map[string]string{"POST /users/me/messages/send": `{"id":"sent-1"}`})
 	_, err := fake.sendAndWait(map[string]any{"to": "a@example.com", "message": "={{ 'Approve ' + $json.name }}"},
 		[]workflow.Item{{JSON: map[string]any{"name": "first"}}, {JSON: map[string]any{"name": "second"}}})
-	suspended(t, err)
+	_, _ = suspended(t, err)
 	fake.mu.Lock()
 	sends := len(fake.requests)
 	fake.mu.Unlock()

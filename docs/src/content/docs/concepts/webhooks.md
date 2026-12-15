@@ -314,6 +314,46 @@ output. A form trigger in the same workflow sends the person on to it; a form
 Wait meant for somebody else belongs in a workflow its own link reaches, not
 behind a form trigger, exactly as on n8n.
 
+### Send and wait
+
+The Gmail node's **Send and Wait for Response** (n8n's `sendAndWait`) uses the
+same pages for a question answered by mail. It mails one recipient the message
+with links to the run's own page, `$execution.resumeFormUrl`, and parks the run
+on it. The links share the page's guarantees: unguessable, scoped to the one
+execution, and spent by the first answer.
+
+- **Approval** (`responseType: approval`) mails an Approve link, and with
+  `approvalOptions.values.approvalType: double` a Disapprove link before it.
+  Opening a link records nothing: the page shows the question and the button
+  for the choice the link named, and only that button's `POST` records it. Mail
+  security scanners fetch the links in a message before anyone reads it, and
+  both links share one single-use wait, so a decision recorded on `GET` would be
+  whichever link a scanner fetched first. A page with no Disapprove link refuses
+  a posted disapproval. The run resumes with one item,
+  `{data: {approved, respondedAt}}`, n8n's shape.
+- **Free text** (`responseType: freeText`) mails one link (`messageButtonLabel`,
+  default "Respond") to a page with one required text box, titled
+  `responseFormTitle` (default: the subject). The run resumes with
+  `{data: {text, respondedAt}}`.
+- **Once.** A second answer, on either link, is refused with "already answered"
+  (`409`) and the run keeps the first. After the wait's deadline the page
+  answers `410`. The person answering is never sent on to the run's later
+  pages, and a form trigger's submitter is never sent on to a send-and-wait
+  page: it is the mail recipient's to answer.
+- **Limit.** `options.limitWaitTime.values` (`limitType` `afterTimeInterval`
+  with `resumeAmount` and `resumeUnit`, or `atSpecifiedTime` with
+  `maxDateAndTime`) holds the wait as a timer: at the limit the run goes on with
+  the node's input items, as n8n's does, and an answer before it ends the wait
+  early. Without a limit, a mail nobody answers fails the run with
+  `wait.expired` after 24 hours. A limit already passed, or past the seven-day
+  maximum, is refused before the mail is sent.
+
+The mail is HTML, with the message escaped and its line breaks kept, sent once
+for the node and read against its first item. `options.appendAttribution`
+(default on) adds a "sent automatically with KilasFlow" line to the mail and the
+page. A Send and Wait cannot run as an agent's tool, and a custom form
+(`responseType: customForm`) is not supported.
+
 ## Authentication on the way in
 
 A trigger may require basic auth, a fixed header, or a JSON Web Token, checked
