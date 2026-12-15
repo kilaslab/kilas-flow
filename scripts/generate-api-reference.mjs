@@ -65,7 +65,7 @@ const tmpSpecPath = join(repoDir, '.tmp', 'api-reference-openapi.json');
 // one group; an unmapped operation id fails the run.
 const groups = [
 	{ slug: 'workflows', title: 'Workflows', blurb: 'Create, read, update, run, activate, and version workflows.', operations: ['create-workflow', 'validate-workflow-document', 'list-workflows', 'get-workflow', 'list-workflow-webhooks', 'get-workflow-contract', 'update-workflow', 'set-workflow-metadata', 'delete-workflow', 'run-workflow', 'run-workflow-draft', 'duplicate-workflow', 'activate-workflow', 'deactivate-workflow', 'list-workflow-versions', 'get-workflow-version', 'publish-workflow-version', 'restore-workflow-version', 'list-workflow-publish-events', 'workflow-diagnostics'] },
-	{ slug: 'executions', title: 'Executions', blurb: 'List, inspect, cancel, retry, delete, and follow executions on the event stream.', operations: ['list-executions', 'get-execution', 'get-execution-document', 'cancel-execution', 'retry-execution', 'delete-execution', 'eval-expression', 'stream-execution-events'] },
+	{ slug: 'executions', title: 'Executions', blurb: 'List, inspect, cancel, retry, delete, and follow executions on the event stream, and download the files their nodes produced.', operations: ['list-executions', 'get-execution', 'get-execution-document', 'get-execution-binary', 'cancel-execution', 'retry-execution', 'delete-execution', 'eval-expression', 'stream-execution-events'] },
 	{ slug: 'credentials', title: 'Credentials', blurb: 'Credential types and stored credentials. Reads never return values.', operations: ['list-credential-types', 'test-credential-payload', 'list-credentials', 'create-credential', 'get-credential', 'update-credential', 'delete-credential', 'test-credential', 'start-credential-oauth'] },
 	{ slug: 'auth', title: 'Authentication and keys', blurb: 'Sessions, API keys, and stream tickets.', operations: ['login', 'logout', 'get-me', 'list-api-keys', 'create-api-key', 'revoke-api-key', 'create-stream-ticket'] },
 	{ slug: 'schedules', title: 'Schedules', blurb: 'Cron-style triggers owned by a workflow.', intro: ['Which time zone a cron is read in depends on how the schedule came to exist. A cron you send to these operations is read in UTC unless the expression starts with a `TZ=Area/City ` prefix, for example `TZ=Asia/Jakarta 0 9 * * *` (`CRON_TZ=` also works), and the expression may carry a leading seconds field. The resource does not report a zone. A schedule that activating a workflow registers from its Schedule Trigger node is different: it is read in the workflow\u2019s `timezone` setting, falling back to the instance\u2019s `execution.default_timezone`, and to UTC only when neither is set. Imported n8n workflows keep their zone this way.'], operations: ['list-schedules', 'create-schedule', 'update-schedule', 'delete-schedule', 'preview-schedule', 'list-schedule-timezones'] },
@@ -546,7 +546,7 @@ const embedNotes = [
 	},
 	{
 		allow: true,
-		operations: ['get-execution', 'get-execution-document', 'cancel-execution', 'eval-expression', 'stream-execution-events'],
+		operations: ['get-execution', 'get-execution-document', 'get-execution-binary', 'cancel-execution', 'eval-expression', 'stream-execution-events'],
 		text: 'Which workflow an execution belongs to is known only after loading it, so the handler checks it. An execution of another workflow answers `404`, not `403`; a sub-workflow run started from the session’s own workflow is readable.'
 	},
 	{

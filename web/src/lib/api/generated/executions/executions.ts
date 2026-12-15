@@ -29,6 +29,7 @@ import type {
   ExecutionListResource,
   ExecutionRequestResource,
   ExecutionResource,
+  GetExecutionBinaryParams,
   ListExecutionsParams,
   RetryExecutionInputBody,
   StreamExecutionEvents200Item,
@@ -796,6 +797,122 @@ export function createGetExecution<TData = Awaited<ReturnType<typeof getExecutio
 
 
   const query = createQuery(() => getGetExecutionQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getExecution>>, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type getExecutionBinaryResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type getExecutionBinaryResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getExecutionBinaryResponseSuccess = (getExecutionBinaryResponse200) & {
+  headers: Headers;
+};
+export type getExecutionBinaryResponseError = (getExecutionBinaryResponseDefault) & {
+  headers: Headers;
+};
+
+export type getExecutionBinaryResponse = (getExecutionBinaryResponseSuccess | getExecutionBinaryResponseError)
+
+export const getGetExecutionBinaryUrl = (id: string,
+    binaryId: string,
+    params?: GetExecutionBinaryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/executions/${id}/binary/${binaryId}?${stringifiedParams}` : `/api/v1/executions/${id}/binary/${binaryId}`
+}
+
+/**
+ * Streams the contents of one binary reference found on an item of the execution's node runs, held to the same tenant and workflow ownership as reading the execution. Raster images, PDF, plain text, CSV and JSON answer inline with their own type; every other type answers as application/octet-stream with an attachment disposition, and download=true asks for the attachment whatever the type. A reference the execution's items do not carry answers 404, and so does one whose contents the server no longer holds.
+ * @summary Read a file an execution stored
+ */
+export const getExecutionBinary = async (id: string,
+    binaryId: string,
+    params?: GetExecutionBinaryParams, options?: Parameters<typeof apiFetch>[1]): Promise<getExecutionBinaryResponse> => {
+
+  return apiFetch<getExecutionBinaryResponse>(getGetExecutionBinaryUrl(id,binaryId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetExecutionBinaryQueryKey = (id: string,
+    binaryId: string,
+    params?: GetExecutionBinaryParams,) => {
+    const queryKey = [
+    `/api/v1/executions/${id}/binary/${binaryId}`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getExecutionBinary>>, ErrorType<ErrorModel>>;
+    }
+
+
+export const getGetExecutionBinaryQueryOptions = <TData = Awaited<ReturnType<typeof getExecutionBinary>>, TError = ErrorType<ErrorModel>>(id: string,
+    binaryId: string,
+    params?: GetExecutionBinaryParams, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getExecutionBinary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetExecutionBinaryQueryKey(id,binaryId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getExecutionBinary>>> = ({ signal }) => getExecutionBinary(id,binaryId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && binaryId !== null && binaryId !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getExecutionBinary>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getExecutionBinary>>, TError> }
+}
+
+export type GetExecutionBinaryQueryResult = NonNullable<Awaited<ReturnType<typeof getExecutionBinary>>>
+export type GetExecutionBinaryQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * Streams the contents of one binary reference found on an item of the execution's node runs, held to the same tenant and workflow ownership as reading the execution. Raster images, PDF, plain text, CSV and JSON answer inline with their own type; every other type answers as application/octet-stream with an attachment disposition, and download=true asks for the attachment whatever the type. A reference the execution's items do not carry answers 404, and so does one whose contents the server no longer holds.
+ * @summary Read a file an execution stored
+ */
+export function createGetExecutionBinary<TData = Awaited<ReturnType<typeof getExecutionBinary>>, TError = ErrorType<ErrorModel>>(
+ id: () =>  string,
+    binaryId: () =>  string,
+    params?: () =>  GetExecutionBinaryParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getExecutionBinary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getExecutionBinary>>, TError> } {
+
+
+
+  const query = createQuery(() => getGetExecutionBinaryQueryOptions(id(),
+    binaryId(),
+    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getExecutionBinary>>, TError> };
 
   return query
 }

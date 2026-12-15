@@ -57,6 +57,7 @@ const OPERATION_COVERAGE = {
 	'publish-event': 'publishEvent',
 	'list-executions': 'listExecutions',
 	'get-execution': 'getExecution',
+	'get-execution-binary': 'getExecutionBinary',
 	'cancel-execution': 'cancelExecution',
 	'retry-execution': 'retryExecution',
 	'delete-execution': 'deleteExecution',

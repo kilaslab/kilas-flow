@@ -1,6 +1,6 @@
 ---
 title: Executions
-description: "List, inspect, cancel, retry, delete, and follow executions on the event stream. Generated from the live OpenAPI document."
+description: "List, inspect, cancel, retry, delete, and follow executions on the event stream, and download the files their nodes produced. Generated from the live OpenAPI document."
 sidebar:
   order: 2
 ---
@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the OpenAPI document a real binary serves at `/api/openapi.json`, not hand-written. [Which reference to trust](/reference/api/).
 
-List, inspect, cancel, retry, delete, and follow executions on the event stream.
+List, inspect, cancel, retry, delete, and follow executions on the event stream, and download the files their nodes produced.
 
 ## List workflow executions (`list-executions`)
 
@@ -293,6 +293,34 @@ Response (skeleton — every field, placeholder values):
 
 ```sh
 curl -X GET "$KILASFLOW_HOST/api/v1/executions/{id}/document" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+Embed: Allow with `workflow:read` (every other workflow scope carries it). Which workflow an execution belongs to is known only after loading it, so the handler checks it. An execution of another workflow answers `404`, not `403`; a sub-workflow run started from the session’s own workflow is readable.
+
+## Read a file an execution stored (`get-execution-binary`)
+
+`GET /api/v1/executions/{id}/binary/{binaryId}`
+
+Streams the contents of one binary reference found on an item of the execution's node runs, held to the same tenant and workflow ownership as reading the execution. Raster images, PDF, plain text, CSV and JSON answer inline with their own type; every other type answers as application/octet-stream with an attachment disposition, and download=true asks for the attachment whatever the type. A reference the execution's items do not carry answers 404, and so does one whose contents the server no longer holds.
+
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string | Execution identifier |
+| `binaryId` | path | yes | string | The id of a binary reference on one of the execution's items |
+| `download` | query | no | boolean | Answer as an attachment to save, whatever the file's type |
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | The file's bytes | `application/octet-stream` |
+| `default` | Error | `application/problem+json` |
+
+```sh
+curl -X GET "$KILASFLOW_HOST/api/v1/executions/{id}/binary/{binaryId}" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 

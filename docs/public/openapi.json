@@ -9412,6 +9412,69 @@
         ]
       }
     },
+    "/api/v1/executions/{id}/binary/{binaryId}": {
+      "get": {
+        "description": "Streams the contents of one binary reference found on an item of the execution's node runs, held to the same tenant and workflow ownership as reading the execution. Raster images, PDF, plain text, CSV and JSON answer inline with their own type; every other type answers as application/octet-stream with an attachment disposition, and download=true asks for the attachment whatever the type. A reference the execution's items do not carry answers 404, and so does one whose contents the server no longer holds.",
+        "operationId": "get-execution-binary",
+        "parameters": [
+          {
+            "description": "Execution identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Execution identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of a binary reference on one of the execution's items",
+            "in": "path",
+            "name": "binaryId",
+            "required": true,
+            "schema": {
+              "description": "The id of a binary reference on one of the execution's items",
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Answer as an attachment to save, whatever the file's type",
+            "explode": false,
+            "in": "query",
+            "name": "download",
+            "schema": {
+              "description": "Answer as an attachment to save, whatever the file's type",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "The file's bytes"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read a file an execution stored",
+        "tags": [
+          "Executions"
+        ]
+      }
+    },
     "/api/v1/executions/{id}/cancel": {
       "post": {
         "description": "Requests cancellation of queued or running work.",

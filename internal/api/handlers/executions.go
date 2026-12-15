@@ -17,6 +17,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
@@ -189,6 +190,9 @@ type Executions struct {
 	// runs a stored graph and only the catalogue answers whether this tenant
 	// may still run it.
 	catalog workflow.Catalog
+	// binaries holds the files executions stored, for reading one back.
+	// Optional: without it the binary operation answers 503.
+	binaries binary.Store
 	// workflows reads the revision an execution ran, so an evaluation can name
 	// nodes the way the workflow's own expressions do. Optional: without it an
 	// evaluation addresses nodes by the ids the trace shows. A confined
@@ -332,6 +336,7 @@ func (handler *Executions) Register(api huma.API) {
 			"process environment.",
 		Tags: []string{"Executions"},
 	}, handler.EvalExpression)
+	handler.registerBinary(api)
 
 	operation := huma.Operation{
 		OperationID: "stream-execution-events", Method: http.MethodGet, Path: "/executions/{id}/events",

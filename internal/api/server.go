@@ -21,6 +21,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/embed"
@@ -62,6 +63,9 @@ type Deps struct {
 	Workflows    repository.WorkflowRepository
 	Executions   repository.ExecutionRepository
 	Credentials  repository.CredentialRepository
+	// Binaries holds the files executions stored, so an editor can show or
+	// download one. Nil leaves that endpoint answering 503.
+	Binaries binary.Store
 	// Events is the live execution feed. A nil broker disables streaming
 	// without affecting durable execution.
 	Events *events.Broker
