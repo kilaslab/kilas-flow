@@ -543,6 +543,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **The API Endpoint and Webhook panels ask only for the credential the
+  chosen Authentication mode uses.** They used to offer every credential type
+  at once, so an endpoint set to API key or None still showed a credential
+  picker that did nothing. The Form Trigger gets the same fix, and an API
+  endpoint's address is now labelled *Endpoint URL*.
 - **A node picker group heading sits flush with the top of the list.** While
   scrolling, a strip of the rows underneath used to show above the pinned
   heading.

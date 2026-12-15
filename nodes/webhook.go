@@ -71,6 +71,21 @@ var credentialTypesForAuth = map[string]string{
 	WebhookAuthHMAC:   "hmacAuth",
 }
 
+// authCredentials declares the credential each listed auth mode needs, shown
+// only while the node's Authentication parameter names that mode. Without the
+// condition the editor offered every type at once, so an endpoint set to None
+// or API key still showed a credential picker that did nothing.
+func authCredentials(modes ...string) []node.CredentialRequirement {
+	requirements := make([]node.CredentialRequirement, 0, len(modes))
+	for _, mode := range modes {
+		requirements = append(requirements, node.CredentialRequirement{
+			Type:        credentialTypesForAuth[mode],
+			VisibleWhen: []node.VisibilityCondition{{Key: "authentication", Equals: mode}},
+		})
+	}
+	return requirements
+}
+
 // Response modes decide when and with what a webhook request is answered.
 const (
 	ResponseModeImmediate = "immediate"
@@ -102,11 +117,7 @@ func webhookTrigger() node.Definition {
 		Type: WebhookNodeType,
 		// A webhook uses a credential to authenticate callers, not to call out,
 		// so only the modes the inbound boundary can verify are offered.
-		Credentials: []node.CredentialRequirement{
-			{Type: "httpBasicAuth"},
-			{Type: "httpHeaderAuth"},
-			{Type: "jwtAuth"},
-		},
+		Credentials: authCredentials(WebhookAuthBasic, WebhookAuthHeader, WebhookAuthJWT),
 		Version:     workflow.V(1),
 		DisplayName: "Webhook",
 		Description: "Starts a workflow when another service sends an HTTP request to its URL.",
@@ -336,10 +347,7 @@ func formTrigger() node.Definition {
 			MethodParameter: "formMethods",
 			Method:          http.MethodPost,
 		},
-		Credentials: []node.CredentialRequirement{
-			{Type: "httpBasicAuth"},
-			{Type: "httpHeaderAuth"},
-		},
+		Credentials: authCredentials(WebhookAuthBasic, WebhookAuthHeader),
 		Outputs: mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{

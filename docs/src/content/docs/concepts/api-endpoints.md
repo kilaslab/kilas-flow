@@ -151,6 +151,10 @@ or JWT, each from a credential), the same *Allowed Origins (CORS)* list, and the
 same IP allow-list, plus **API key** and **HMAC signature**, below. All of them
 are checked before a run is queued, so a refused request costs nothing.
 
+The node's panel asks only for the credential the chosen mode uses: one picker
+for basic, header, JWT or HMAC, and none for **None** or **API key**. Its
+address is labelled *Endpoint URL*.
+
 ### API keys
 
 With *Authentication* set to **API key**, the endpoint accepts the

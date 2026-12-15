@@ -40,12 +40,7 @@ func apiEndpointTrigger() node.Definition {
 	}
 	return node.Definition{
 		Type: APIEndpointNodeType,
-		Credentials: []node.CredentialRequirement{
-			{Type: "httpBasicAuth"},
-			{Type: "httpHeaderAuth"},
-			{Type: "jwtAuth"},
-			{Type: "hmacAuth"},
-		},
+		Credentials: authCredentials(WebhookAuthBasic, WebhookAuthHeader, WebhookAuthJWT, WebhookAuthHMAC),
 		Version:     workflow.V(1),
 		DisplayName: "API Endpoint",
 		Description: "Serves this workflow as one endpoint of your API, such as GET /v1/users/:id.",
