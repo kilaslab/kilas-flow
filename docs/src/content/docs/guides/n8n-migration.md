@@ -53,8 +53,16 @@ curl -s -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 | `n8n-nodes-base.telegramTrigger` | `kilasflow.telegramTrigger` |
 | `n8n-nodes-base.slackTrigger` | `kilasflow.slackTrigger` |
 | `n8n-nodes-base.whatsAppTrigger` | `kilasflow.whatsAppTrigger` |
+| `@n8n/n8n-nodes-langchain.mcpTrigger` | `kilasflow.mcpTrigger` |
 | `@devlikeapro/n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
+
+An MCP Server Trigger keeps its path, its authentication (none, bearer or
+header) and its attached tools, and exports back at n8n version 2. Its credential
+is re-bound like any other. Before version 2 n8n's trigger served the legacy SSE
+transport at `<path>/sse`; this server speaks Streamable HTTP only, at the
+trigger's own URL, and an import from those versions says so. See
+[MCP Server Trigger](/concepts/webhooks/#mcp-server-trigger).
 
 The legacy Cron and Interval triggers map onto Schedule Trigger, which is what
 n8n replaced them with. A Cron node's trigger times translate one mode to one

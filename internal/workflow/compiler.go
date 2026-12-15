@@ -94,6 +94,11 @@ type NodeDefinition struct {
 	// ErrorAsMessage marks a node whose tolerated failures carry `error` as
 	// the message alone; see node.Definition.
 	ErrorAsMessage bool
+	// AttachmentRoot marks a trigger whose only inputs take attachments: an
+	// MCP Server Trigger takes tools and is still where its runs start. The
+	// root rule below reads "no inputs" as "a trigger", which such a node
+	// would otherwise fail, leaving its workflow with no root at all.
+	AttachmentRoot bool
 }
 
 // ConfigValidator validates a node's server-owned configuration during
@@ -537,6 +542,9 @@ func validateExecutableTopology(ir IR, issues *ValidationErrors) {
 			}
 			continue
 		}
+		if node.Definition.AttachmentRoot && !producesItems(node.Definition.Inputs) {
+			roots = append(roots, node)
+		}
 		for _, port := range node.Definition.Inputs {
 			// Only the item channel is required. A typed attachment port such as
 			// ai_memory or ai_tool is optional by nature: an agent with no
@@ -706,6 +714,7 @@ func cloneNodeDefinition(definition NodeDefinition) NodeDefinition {
 		LoopEntry:           definition.LoopEntry,
 		WholeBatch:          definition.WholeBatch,
 		ErrorAsMessage:      definition.ErrorAsMessage,
+		AttachmentRoot:      definition.AttachmentRoot,
 		Inputs:              append([]Port(nil), definition.Inputs...),
 		Outputs:             append([]Port(nil), definition.Outputs...),
 		RequiredParameters:  append([]string(nil), definition.RequiredParameters...),

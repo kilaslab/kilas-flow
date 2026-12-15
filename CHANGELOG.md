@@ -23,6 +23,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- MCP Server Trigger (`kilasflow.mcpTrigger`): the tools attached to it are
+  published as an MCP server at the trigger's webhook route, over the
+  Streamable HTTP transport, for MCP clients to list and call. The endpoint is
+  a webhook binding, so it exists only while the workflow is active and keeps
+  the webhook rate limit, body limit, `webhook.require_auth` switch and
+  authentication: none, bearer (a new `bearerAuth` mode checked against an
+  `httpBearerAuth` credential) or header auth. The handshake and ping are
+  answered with no run; each `tools/list` and `tools/call` is one execution
+  that builds the tools through the AI Agent's own executors, so the outbound
+  policy and credential scopes hold. The legacy SSE transport is refused with
+  a 405 that says so. n8n's `mcpTrigger` imports onto it and exports back at
+  version 2; an import from before version 2 names the transport change.
 - Code Tool (`kilasflow.codeTool`): JavaScript an AI Agent calls as a tool,
   reading the model's input as `query`, as n8n's Code Tool does. It runs on the
   Code (JavaScript) node's own runtime and executor, so the same refusals,

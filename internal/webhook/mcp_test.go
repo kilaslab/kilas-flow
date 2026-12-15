@@ -1,0 +1,281 @@
+package webhook_test
+
+// FEAT-nq1vsx: an MCP Server Trigger's endpoint speaks MCP over Streamable
+// HTTP at the workflow's webhook route, behind the webhook boundary's gates.
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
+)
+
+// mcpDocument is an MCP Server Trigger with a calculator attached.
+func mcpDocument(parameters map[string]any) workflow.Document {
+	return workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, Name: "MCP server", Settings: map[string]any{},
+		Nodes: []workflow.Node{
+			{ID: "server", Name: "MCP Server Trigger", Type: nodes.MCPTriggerNodeType, TypeVersion: workflow.V(1), Parameters: parameters},
+			{ID: "calc", Name: "Calculator", Type: nodes.CalculatorToolNodeType, TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"toolName": "calculator", "toolDescription": "Does arithmetic."}},
+		},
+		Connections: []workflow.Connection{{ID: "c1", Kind: workflow.ConnectionTool,
+			Source: workflow.Endpoint{NodeID: "calc", Port: "tool"}, Target: workflow.Endpoint{NodeID: "server", Port: "tools"}}},
+	}
+}
+
+// working drains the queue in the background while a request waits on it.
+func (h harness) working(t *testing.T) func() {
+	t.Helper()
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if worked, _ := h.runtime.RunOnce(context.Background()); !worked {
+				time.Sleep(5 * time.Millisecond)
+			}
+		}
+	}()
+	var once sync.Once
+	return func() { once.Do(func() { close(stop); <-done }) }
+}
+
+// rpc posts one JSON-RPC message and decodes the answer, if any.
+func (h harness) rpc(t *testing.T, handler http.Handler, url, message string, headers map[string]string) (*httptest.ResponseRecorder, map[string]any) {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodPost, url, strings.NewReader(message))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Accept", "application/json, text/event-stream")
+	for name, value := range headers {
+		request.Header.Set(name, value)
+	}
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	var decoded map[string]any
+	if recorder.Body.Len() > 0 && strings.HasPrefix(recorder.Header().Get("Content-Type"), "application/json") {
+		if err := json.Unmarshal(recorder.Body.Bytes(), &decoded); err != nil {
+			t.Fatalf("the answer is not JSON: %v: %s", err, recorder.Body)
+		}
+	}
+	return recorder, decoded
+}
+
+func TestTheMCPEndpointListsAndCallsTheWorkflowsTools(t *testing.T) {
+	h := newHarness(t)
+	active := h.activate(t, mcpDocument(map[string]any{"path": "tools", "authentication": "none"}))
+	url := h.url(t, active)
+	stop := h.working(t)
+	defer stop()
+
+	// The handshake and a notification are answered here, with no run.
+	response, initialize := h.rpc(t, h.handler, url, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}`, nil)
+	if response.Code != http.StatusOK || initialize["result"].(map[string]any)["protocolVersion"] != "2025-06-18" {
+		t.Fatalf("initialize = %d %v", response.Code, initialize)
+	}
+	if notified, _ := h.rpc(t, h.handler, url, `{"jsonrpc":"2.0","method":"notifications/initialized"}`, nil); notified.Code != http.StatusAccepted || notified.Body.Len() != 0 {
+		t.Fatalf("notification = %d %q, want 202 with no body", notified.Code, notified.Body)
+	}
+	if h.queuedCount() != 0 {
+		t.Fatalf("the handshake queued %d executions, want none", h.queuedCount())
+	}
+
+	_, listed := h.rpc(t, h.handler, url, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`, nil)
+	tools, _ := listed["result"].(map[string]any)["tools"].([]any)
+	if len(tools) != 1 || tools[0].(map[string]any)["name"] != "calculator" {
+		t.Fatalf("tools/list = %v, want the calculator", listed)
+	}
+
+	_, called := h.rpc(t, h.handler, url, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"calculator","arguments":{"expression":"6 * 7"}}}`, nil)
+	result, _ := called["result"].(map[string]any)
+	content, _ := result["content"].([]any)
+	if len(content) != 1 || !strings.Contains(content[0].(map[string]any)["text"].(string), "42") || result["isError"] == true {
+		t.Fatalf("tools/call = %v, want 42", called)
+	}
+
+	// Every list and call is an execution of the workflow, from its trigger.
+	// The answer reaches the caller as the trigger runs, so the run is let
+	// finish before its record is read.
+	stop()
+	h.drain(t)
+	if h.queuedCount() != 2 {
+		t.Fatalf("queued %d executions, want one for the list and one for the call", h.queuedCount())
+	}
+	record, err := h.runtime.Get(context.Background(), h.tenant, h.lastExecution(t))
+	if err != nil || record.Status != execution.StatusSucceeded || record.Trigger != execution.TriggerWebhook {
+		t.Fatalf("the call's execution = %s/%s (%v), want a succeeded webhook run", record.Status, record.Trigger, err)
+	}
+
+	restart := h.working(t)
+	defer restart()
+	_, unknown := h.rpc(t, h.handler, url, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"shell","arguments":{}}}`, nil)
+	if code := unknown["error"].(map[string]any)["code"]; code != float64(-32602) {
+		t.Fatalf("an unknown tool = %v, want invalid params", unknown)
+	}
+}
+
+func TestTheMCPEndpointRefusesTheSSETransportClearly(t *testing.T) {
+	h := newHarness(t)
+	active := h.activate(t, mcpDocument(map[string]any{"path": "tools"}))
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, h.url(t, active), nil)
+	request.Header.Set("Accept", "text/event-stream")
+	h.handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusMethodNotAllowed || recorder.Header().Get("Allow") != http.MethodPost ||
+		!strings.Contains(recorder.Body.String(), "Streamable HTTP") || !strings.Contains(recorder.Body.String(), "SSE transport is not supported") {
+		t.Fatalf("GET = %d %q (Allow %q), want 405 naming the transport", recorder.Code, recorder.Body, recorder.Header().Get("Allow"))
+	}
+	if h.queuedCount() != 0 {
+		t.Fatal("a GET queued an execution")
+	}
+}
+
+func TestTheMCPEndpointEnforcesBearerAndHeaderAuthentication(t *testing.T) {
+	h := newHarness(t)
+	bearer, err := h.credentials.Create(context.Background(), h.tenant, credentials.Record{
+		Name: "MCP clients", Type: "httpBearerAuth", Fields: map[string]string{"token": "s3cret-token"},
+	})
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	header, err := h.credentials.Create(context.Background(), h.tenant, credentials.Record{
+		Name: "MCP header", Type: "httpHeaderAuth", Fields: map[string]string{"name": "X-MCP-Key", "value": "k3y"},
+	})
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	ping := `{"jsonrpc":"2.0","id":1,"method":"ping"}`
+
+	bearerDocument := mcpDocument(map[string]any{"path": "bearer", "authentication": "bearerAuth"})
+	bearerDocument.Nodes[0].Credentials = map[string]string{"httpBearerAuth": bearer.ID}
+	bearerURL := h.url(t, h.activate(t, bearerDocument))
+	for name, testCase := range map[string]struct {
+		headers map[string]string
+		status  int
+	}{
+		"no token":     {status: http.StatusUnauthorized},
+		"wrong token":  {headers: map[string]string{"Authorization": "Bearer nope"}, status: http.StatusUnauthorized},
+		"basic scheme": {headers: map[string]string{"Authorization": "Basic s3cret-token"}, status: http.StatusUnauthorized},
+		"right token":  {headers: map[string]string{"Authorization": "Bearer s3cret-token"}, status: http.StatusOK},
+		"any case":     {headers: map[string]string{"Authorization": "bearer s3cret-token"}, status: http.StatusOK},
+	} {
+		if response, _ := h.rpc(t, h.handler, bearerURL, ping, testCase.headers); response.Code != testCase.status {
+			t.Errorf("bearer, %s: status = %d, want %d (%s)", name, response.Code, testCase.status, response.Body)
+		}
+	}
+
+	headerDocument := mcpDocument(map[string]any{"path": "header", "authentication": "headerAuth"})
+	headerDocument.Nodes[0].Credentials = map[string]string{"httpHeaderAuth": header.ID}
+	headerURL := h.url(t, h.activate(t, headerDocument))
+	if response, _ := h.rpc(t, h.handler, headerURL, ping, map[string]string{"X-MCP-Key": "wrong"}); response.Code != http.StatusUnauthorized {
+		t.Errorf("header, wrong value: status = %d, want 401", response.Code)
+	}
+	if response, _ := h.rpc(t, h.handler, headerURL, ping, map[string]string{"X-MCP-Key": "k3y"}); response.Code != http.StatusOK {
+		t.Errorf("header, right value: status = %d, want 200 (%s)", response.Code, response.Body)
+	}
+	if h.queuedCount() != 0 {
+		t.Fatalf("pings queued %d executions, want none", h.queuedCount())
+	}
+}
+
+func TestTheMCPEndpointKeepsTheWebhookLimits(t *testing.T) {
+	h := newHarness(t)
+	active := h.activate(t, mcpDocument(map[string]any{"path": "tools"}))
+	url := h.url(t, active)
+
+	// The harness's body limit is 512 bytes.
+	huge := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"calculator","arguments":{"expression":"` + strings.Repeat("1+", 400) + `1"}}}`
+	if response, _ := h.rpc(t, h.handler, url, huge, nil); response.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("an oversized message: status = %d, want 413", response.Code)
+	}
+
+	limited := webhook.NewHandler(h.workflows, h.runner, h.credentials, nil, webhook.DefaultLimits()).
+		WithTriggers(mcpTriggers(t)).WithRateLimiter(&tinyLimiter{})
+	ping := `{"jsonrpc":"2.0","id":1,"method":"ping"}`
+	if response, _ := h.rpc(t, limited, url, ping, nil); response.Code != http.StatusOK {
+		t.Fatalf("first ping: status = %d, want 200", response.Code)
+	}
+	if response, _ := h.rpc(t, limited, url, ping, nil); response.Code != http.StatusTooManyRequests {
+		t.Errorf("second ping: status = %d, want the tenant's webhook allowance spent (429)", response.Code)
+	}
+	if h.queuedCount() != 0 {
+		t.Fatal("a refused message queued an execution")
+	}
+}
+
+// An endpoint exists only while its workflow is active, like any webhook.
+func TestTheMCPEndpointIsGoneWhenTheWorkflowIsDeactivated(t *testing.T) {
+	h := newHarness(t)
+	active := h.activate(t, mcpDocument(map[string]any{"path": "tools"}))
+	url := h.url(t, active)
+	if _, err := h.workflows.Deactivate(context.Background(), h.tenant, active.ID); err != nil {
+		t.Fatalf("Deactivate() error = %v", err)
+	}
+	if response, _ := h.rpc(t, h.handler, url, `{"jsonrpc":"2.0","id":1,"method":"ping"}`, nil); response.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404 for an inactive workflow", response.Code)
+	}
+}
+
+func mcpTriggers(t *testing.T) *webhook.Registry {
+	t.Helper()
+	triggers := webhook.NewRegistry()
+	if err := nodes.RegisterTriggerKinds(triggers); err != nil {
+		t.Fatalf("RegisterTriggerKinds() error = %v", err)
+	}
+	return triggers
+}
+
+// In a split api+worker deployment the boundary never sees the trigger's
+// event, and answers from the answer recorded on the trigger's own run.
+func TestTheMCPEndpointAnswersFromTheRecordedAnswer(t *testing.T) {
+	h := newHarness(t)
+	active := h.activate(t, mcpDocument(map[string]any{"path": "tools"}))
+	boundary := webhook.NewHandler(h.workflows, h.runner, h.credentials, nil, webhook.Limits{MaxBodyBytes: 4096, ResponseTimeout: 5 * time.Second}).
+		WithTriggers(mcpTriggers(t))
+	stop := h.working(t)
+	defer stop()
+	_, listed := h.rpc(t, boundary, h.url(t, active), `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, nil)
+	if tools, _ := listed["result"].(map[string]any)["tools"].([]any); len(tools) != 1 {
+		t.Fatalf("tools/list = %v, want the calculator", listed)
+	}
+}
+
+// failedRunner queues a run that fails before the trigger answers.
+type failedRunner struct{}
+
+func (failedRunner) QueueWebhook(context.Context, repository.WebhookBinding, json.RawMessage) (execution.Record, error) {
+	return execution.Record{ID: "exec_failed"}, nil
+}
+
+func (failedRunner) Get(context.Context, repository.TenantScope, string) (execution.Record, error) {
+	return execution.Record{ID: "exec_failed", Status: execution.StatusFailed}, nil
+}
+
+// A workflow that fails before its trigger answers is an internal error, told
+// without the failure's own text, as a webhook's "Error in workflow" is.
+func TestTheMCPEndpointReportsAFailedWorkflowGenerically(t *testing.T) {
+	h := newHarness(t)
+	active := h.activate(t, mcpDocument(map[string]any{"path": "tools"}))
+	boundary := webhook.NewHandler(h.workflows, failedRunner{}, h.credentials, nil, webhook.DefaultLimits()).WithTriggers(mcpTriggers(t))
+	_, failed := h.rpc(t, boundary, h.url(t, active), `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, nil)
+	errorObject, _ := failed["error"].(map[string]any)
+	if errorObject["code"] != float64(-32603) || errorObject["message"] != "the workflow failed before it answered" {
+		t.Fatalf("tools/list = %v, want the generic internal error", failed)
+	}
+}

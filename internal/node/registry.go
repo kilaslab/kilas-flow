@@ -4,6 +4,7 @@ package node
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -560,6 +561,7 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		LoopEntry:          definition.LoopEntry,
 		WholeBatch:         definition.WholeBatch,
 		ErrorAsMessage:     definition.ErrorAsMessage,
+		AttachmentRoot:     attachmentRoot(definition),
 		Inputs:             append([]workflow.Port(nil), definition.Inputs...),
 		Outputs:            append([]workflow.Port(nil), definition.Outputs...),
 		RequiredParameters: requiredParameters(definition.Parameters),
@@ -576,6 +578,20 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		Validate:             definition.Validate,
 		WebhookPathParameter: webhookPathParameter(definition),
 	}, true
+}
+
+// attachmentRoot reports a trigger whose inputs all take attachments, which
+// the compiler counts as a root; see workflow.NodeDefinition.AttachmentRoot.
+func attachmentRoot(definition Definition) bool {
+	if len(definition.Inputs) == 0 || !slices.Contains(definition.Group, GroupTrigger) {
+		return false
+	}
+	for _, port := range definition.Inputs {
+		if port.Kind == workflow.ConnectionMain {
+			return false
+		}
+	}
+	return true
 }
 
 // requiredCredentials lists the credential types a node cannot run without.

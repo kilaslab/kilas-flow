@@ -738,6 +738,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"@n8n/n8n-nodes-langchain.lmChatXAiGrok ↔ kilasflow.chatModel",
 		"@n8n/n8n-nodes-langchain.lmOllama ↔ kilasflow.chatModel",
 		"@n8n/n8n-nodes-langchain.mcpClientTool ↔ kilasflow.mcpClientTool",
+		"@n8n/n8n-nodes-langchain.mcpTrigger ↔ kilasflow.mcpTrigger",
 		"@n8n/n8n-nodes-langchain.memoryBufferWindow ↔ kilasflow.memoryBuffer",
 		"@n8n/n8n-nodes-langchain.openAi ↔ kilasflow.openAi",
 		"@n8n/n8n-nodes-langchain.outputParserAutofixing ↔ kilasflow.outputParser",

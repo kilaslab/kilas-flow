@@ -80,6 +80,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		WikipediaToolExecutorID:          engine.ExecutorFunc(executeWikipediaTool),
 		SerpAPIToolExecutorID:            engine.ExecutorFunc(executeSerpAPITool),
 		CodeToolExecutorID:               codeToolExecutor{javaScript: javaScript},
+		MCPTriggerExecutorID:             mcpTriggerExecutor{agent: agent},
 		OutputParserExecutorID:           engine.ExecutorFunc(executeOutputParser),
 		EmbeddingsExecutorID:             NewEmbeddingsExecutor(httpPolicy, settings.vectorStore),
 		VectorStoreExecutorID:            NewVectorStoreExecutor(settings.vectorStore).WithEmbedder(NewEmbeddingsExecutor(httpPolicy, settings.vectorStore)),

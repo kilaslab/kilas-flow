@@ -5844,6 +5844,50 @@ func toolSerpAPIToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	return map[string]any{"options": options}, lossy
 }
 
+// mcpTriggerToKilas maps n8n's MCP Server Trigger.
+//
+// The path is the route label, as a Webhook's is. The authentication modes are
+// n8n's own three, and the credential each needs is re-bound like any other.
+// What does not carry is n8n's legacy transport: before version 2 the node
+// served server-sent events at <path>/sse, and this server speaks Streamable
+// HTTP alone, so a client configured for the SSE address has to be pointed at
+// the new one.
+func mcpTriggerToKilas(node Node) (map[string]any, []Unsupported) {
+	issues := make([]Unsupported, 0)
+	parameters := map[string]any{"path": strings.Trim(stringParameter(node.Parameters, "path"), "/")}
+	switch authentication := stringParameter(node.Parameters, "authentication"); authentication {
+	case "", "none":
+		parameters["authentication"] = "none"
+	case "bearerAuth", "headerAuth":
+		parameters["authentication"] = authentication
+	default:
+		// Kept, so validation refuses to activate it, rather than opened up
+		// as an unauthenticated endpoint.
+		parameters["authentication"] = authentication
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "authentication",
+			Reason: fmt.Sprintf("the MCP Server Trigger authentication mode %q is not supported; choose None, Bearer auth or Header auth", authentication),
+		})
+	}
+	if version := node.TypeVersion; version > 0 && version < 2 {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "typeVersion",
+			Reason: "this MCP Server Trigger served n8n's legacy SSE transport at <path>/sse; this server speaks " +
+				"Streamable HTTP only, at the trigger's own URL, so point MCP clients at that URL",
+		})
+	}
+	return parameters, issues
+}
+
+// mcpTriggerToN8N writes the trigger back at n8n's current version, which
+// serves Streamable HTTP as this one does.
+func mcpTriggerToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
+	return map[string]any{
+		"path":           stringParameter(node.Parameters, "path"),
+		"authentication": defaultString(stringParameter(node.Parameters, "authentication"), "none"),
+	}, nil
+}
+
 // codeToolSchemaKeys are the Code Tool's input-schema parameters, which carry
 // over under n8n's own names in both directions.
 var codeToolSchemaKeys = []string{"specifyInputSchema", "schemaType", "jsonSchemaExample", "inputSchema"}

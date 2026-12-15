@@ -165,6 +165,17 @@ type Handler interface {
 	Call(name string, arguments map[string]any) (Result, error)
 }
 
+// ToolLister is what a Handler implements when listing its tools can fail.
+//
+// The command tree's tool list is fixed metadata and cannot fail, which is
+// what Tools() says. A workflow's MCP Server Trigger lists the tools its
+// workflow builds, and building them is a run that can fail; a Handler that
+// implements this is listed through it, and its error is answered as an
+// internal error rather than as an empty list a client would take for real.
+type ToolLister interface {
+	ListTools() ([]Tool, error)
+}
+
 // Server answers MCP requests for one Handler.
 type Server struct {
 	info    Info
@@ -319,7 +330,7 @@ func (s *Server) handle(message []byte) (response, bool) {
 	case "ping":
 		return result(request.ID, struct{}{}), true
 	case "tools/list":
-		return result(request.ID, map[string]any{"tools": s.handler.Tools()}), true
+		return s.list(request.ID), true
 	case "tools/call":
 		return s.call(request), true
 	default:
@@ -329,6 +340,56 @@ func (s *Server) handle(message []byte) (response, bool) {
 
 		return failure(request.ID, CodeMethodNotFound, "method not found: "+request.Method), true
 	}
+}
+
+// list answers tools/list, through ToolLister when the handler has one.
+func (s *Server) list(id json.RawMessage) response {
+	lister, ok := s.handler.(ToolLister)
+	if !ok {
+		return result(id, map[string]any{"tools": s.handler.Tools()})
+	}
+	tools, err := lister.ListTools()
+	if err != nil {
+		return failure(id, CodeInternalError, err.Error())
+	}
+	if tools == nil {
+		// An empty list is `[]`, never `null`: a client iterates it.
+		tools = []Tool{}
+	}
+	return result(id, map[string]any{"tools": tools})
+}
+
+// Answer answers one JSON-RPC message that arrived whole, which is how the
+// Streamable HTTP transport delivers one: a POST body. answered is false for a
+// notification, which takes no answer; the HTTP transport acknowledges one
+// with 202 and no body.
+//
+// It is the stdio loop's own message handling, so a message means the same on
+// either transport.
+func (s *Server) Answer(message []byte) (answer []byte, answered bool) {
+	message = bytes.TrimSpace(message)
+	if len(message) == 0 {
+		return encode(failure(nil, CodeParseError, "parse error: the message is empty")), true
+	}
+	reply, ok := s.handle(message)
+	if !ok {
+		return nil, false
+	}
+	return encode(reply), true
+}
+
+// encode marshals one answer the way writeMessage frames it, without the
+// newline the stdio transport delimits on.
+func encode(message response) []byte {
+	var buffer bytes.Buffer
+	encoder := json.NewEncoder(&buffer)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(message); err != nil {
+		// Every value in a response is built here from JSON-safe types, so
+		// this is unreachable; answer it as what it would be.
+		return []byte(`{"jsonrpc":"2.0","error":{"code":-32603,"message":"the answer could not be encoded"}}`)
+	}
+	return bytes.TrimRight(buffer.Bytes(), "\n")
 }
 
 // initialize answers the handshake.

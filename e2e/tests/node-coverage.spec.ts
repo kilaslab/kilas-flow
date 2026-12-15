@@ -186,6 +186,10 @@ const EXCLUDED: Record<string, string> = {
 	// internal/api/events_test.go.
 	'kilasflow.hostEvent@1':
 		'needs a host to publish the event; covered in internal/hostevents and internal/api/events_test.go',
+	// The MCP Server Trigger starts only from an MCP client's request to its
+	// webhook route, which no run the suite starts can stand in for.
+	'kilasflow.mcpTrigger@1':
+		'starts only from an MCP client request; covered in internal/webhook/mcp_test.go and nodes/mcp_trigger_run_test.go',
 };
 
 interface CatalogueEntry {

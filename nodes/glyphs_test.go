@@ -24,7 +24,9 @@ var glyphVariants = map[string]string{
 	"kilasflow.httpTool":       "kilasflow.httpRequest",
 	// The Code Tool is the Code (JavaScript) node offered to an agent, run by
 	// that node's own executor.
-	"kilasflow.codeTool":               "kilasflow.jsCode",
+	"kilasflow.codeTool": "kilasflow.jsCode",
+	// The MCP Server Trigger is the MCP Client Tool's other side.
+	"kilasflow.mcpTrigger":             "kilasflow.mcpClientTool",
 	"kilasflow.gmailTrigger":           "kilasflow.gmail",
 	"kilasflow.googleDriveTrigger":     "kilasflow.googleDrive",
 	"kilasflow.googleSheetsTrigger":    "kilasflow.googleSheets",
