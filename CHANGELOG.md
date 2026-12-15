@@ -709,6 +709,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- **A timestamped HMAC-signed request to an API endpoint runs once.** The
+  same signature sent again while its timestamp is still accepted is
+  answered as a duplicate, with the first run's execution id once known, and
+  starts no run, whatever method, path or query it carries (with an empty
+  body, the address tells calls apart). If the check cannot be made the
+  request is refused with 503 rather than run; if the run could not be
+  queued, the retry runs. The record is kept in the database, so the guard
+  holds across server processes. A body-only signature names no single
+  request, so this guard does not apply to it.
+- Expired webhook delivery claims are now swept every hour. They were only
+  cleared when the same delivery id arrived again, so the table kept every
+  retried webhook it had seen.
+
 - A workspace can no longer hold more than 100 endpoint keys when several
   are created at the same moment. Creates now count the keys and insert one
   at a time per workspace on PostgreSQL.

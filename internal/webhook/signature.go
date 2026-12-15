@@ -2,6 +2,7 @@ package webhook
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/sha512"
@@ -134,7 +135,61 @@ func (handler *Handler) verifyHMACSignature(r *http.Request, fields map[string]s
 	// valid for as long as the body is, so whoever reads the run must not be
 	// able to send it again.
 	withVerifiedHeader(r, header)
+	if timestampHeader != "" {
+		// A timestamped signature names one request, so the same one again
+		// inside the window is answered as a duplicate rather than run.
+		//
+		// With a body, the digest alone names it: the body is what was signed
+		// and what the workflow should act on, and the method, path and query
+		// are not signed, so letting them into the name would let anyone
+		// holding the request replay it under "?x=1". With an empty body the
+		// digest covers only the timestamp, and two genuine calls in the same
+		// second, such as GET /users/1 and GET /users/2, share it; there the
+		// address must tell them apart, normalised so that reordering the
+		// query or escaping the path does not make a new request.
+		//
+		// The window is twice the largest tolerance a credential may set, not
+		// this one's: a timestamp is accepted that far either side of now, and
+		// a tolerance raised after the claim must not reopen the request.
+		withSignedDelivery(r, signedDeliveryID(expected, len(raw) == 0, r), 2*hmacMaxTolerance)
+	}
 	return 0, nil
+}
+
+// signedDelivery is the identifier a verified timestamped signature gives its
+// request, and how long that identifier must be remembered.
+type signedDelivery struct {
+	id     string
+	window time.Duration
+}
+
+type signedDeliveryKey struct{}
+
+func withSignedDelivery(r *http.Request, id string, window time.Duration) {
+	*r = *r.WithContext(context.WithValue(r.Context(), signedDeliveryKey{}, signedDelivery{id: id, window: window}))
+}
+
+func signedDeliveryFrom(r *http.Request) (signedDelivery, bool) {
+	delivery, ok := r.Context().Value(signedDeliveryKey{}).(signedDelivery)
+	return delivery, ok
+}
+
+// signedDeliveryID hashes the expected digest, and for an empty body the
+// request's normalised method, path and query, rather than storing the digest:
+// the claim table is readable by operators, and a stored signature is a request
+// someone could send again once its claim expires. A SHA-256 is 64 hex
+// characters whatever the algorithm, inside the column's 128.
+func signedDeliveryID(expected string, emptyBody bool, r *http.Request) string {
+	parts := []string{expected}
+	if emptyBody {
+		parts = append(parts, strings.ToUpper(r.Method), r.URL.Path, r.URL.Query().Encode())
+	}
+	sum := sha256.New()
+	for _, part := range parts {
+		sum.Write([]byte(part))
+		sum.Write([]byte{0})
+	}
+	return "hmac:" + hex.EncodeToString(sum.Sum(nil))
 }
 
 // hmacTolerance reads the credential's tolerance in whole seconds, the
