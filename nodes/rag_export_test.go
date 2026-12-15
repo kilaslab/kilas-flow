@@ -2,9 +2,11 @@ package nodes
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -33,6 +35,26 @@ func ExecuteExtractFromFileForTest(ctx context.Context, ir workflow.IRNode, inpu
 
 func CustomerPGVectorErrorForTest(table string, err error) error {
 	return customerPGVectorError(table, err)
+}
+
+// PGVectorGetManyStatementForTest is the statement a customer store's Get
+// Many runs for these parameters, built without opening a connection.
+func PGVectorGetManyStatementForTest(ir workflow.IRNode, query []float64) (string, []any, error) {
+	cfg, err := parsePGVectorTable(ir)
+	if err != nil {
+		return "", nil, err
+	}
+	return customerPGVectorSearchStatement(cfg.searchTool(int(numberValue(ir.Parameters["topK"])), engine.Request{}, sqlnode.Guard{}), query)
+}
+
+// PGVectorToolStatementForTest is the statement a retrieve-as-tool tool built
+// from a customer store's descriptor runs.
+func PGVectorToolStatementForTest(tool ai.Tool, query []float64) (string, []any, error) {
+	vector, ok := tool.(*vectorStoreTool)
+	if !ok {
+		return "", nil, fmt.Errorf("%T is not a vector store tool", tool)
+	}
+	return customerPGVectorSearchStatement(vector, query)
 }
 
 func SplitCharacterForTest(text, separator string, chunkSize, overlap int) []string {
