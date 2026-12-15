@@ -286,6 +286,17 @@ func airtableLiteral(parameters map[string]any, key string) string {
 	return value
 }
 
+// airtableExpression is a value an item resolves: the expression object, or
+// text in n8n's spelling of one.
+func airtableExpression(value any) bool {
+	if property.ExpressionMarker(value) {
+		return true
+	}
+	text, ok := value.(string)
+	text = strings.TrimSpace(text)
+	return ok && (strings.HasPrefix(text, "=") || strings.Contains(text, "{{"))
+}
+
 func validateAirtable(n workflow.Node) error {
 	if authentication := airtableLiteral(n.Parameters, "authentication"); authentication != "" && authentication != AirtableCredentialType {
 		return airtableAuthenticationRefusal(authentication)
@@ -309,7 +320,8 @@ func validateAirtable(n workflow.Node) error {
 		}
 	}
 	if options, _ := n.Parameters["options"].(map[string]any); options != nil {
-		if download, present := options["downloadFields"]; present && len(stringList(download)) > 0 {
+		// An expression is judged when it resolves, by the executor.
+		if download, present := options["downloadFields"]; present && !airtableExpression(download) && len(stringList(download)) > 0 {
 			return fmt.Errorf("options.downloadFields is not supported: this node does not download attachments; " +
 				"each attachment's url is in the record, for an HTTP Request node to fetch")
 		}

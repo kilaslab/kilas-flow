@@ -385,29 +385,50 @@ the base, table and column pickers.
   Beside id* puts the fields next to `id` and `createdTime`, so a field reads as
   `$json.Name`. n8n flattened before version 2.2 and nests from 2.2, so a node
   imported at 2 or 2.1 arrives set to *Fields Beside id* and the expressions
-  after it keep reading. On export the layout chooses the version written: 2.1
-  for beside, 2.2 for under.
+  after it keep reading; so does one whose operation is an expression, since
+  it may read. On export the layout chooses the version written: 2.1 for
+  beside, 2.2 for under.
 - **Writes go ten records to a request**, Airtable's limit, across the node's
   items, and each output record is paired with the item that wrote it. When
   Airtable refuses a request for a value in it, the records are sent again one
   at a time, so only the item at fault fails: under Continue on fail it becomes
   that item's error item, with `httpCode` and Airtable's error type and message,
   and the rest are written. Without it, the node stops at that item and sends
-  nothing after it.
+  nothing after it. A 404 for a table or base Airtable cannot find fails the
+  whole request, with no record-by-record retry; only a request that addresses
+  records by ID is split on a 404, to find the missing record.
+- **Automatic mapping sends every key of the item**, less Ignore Fields From
+  Input, as n8n does: an `id` key is sent as a field (a table may have one),
+  except when `id` is the matching column. Add `id` to Ignore Fields From Input
+  when the items come from an Airtable read.
 - **Update and Create or Update find records by the matching columns.** `id`
-  addresses a record directly. Any other column makes Update read the table once,
-  with only those columns, and match each item against it as text (a list
-  matches a value it holds); Update All Matches writes every match, and an item
-  that matches nothing fails. Create or Update on other columns is Airtable's own
-  merge (`performUpsert`, at most three columns); when a value matches more than
-  one record, the node updates the first, or all with Update All Matches.
+  addresses a record directly, and any other matching column beside it is
+  written as a value. Any other column makes Update read the table once, with
+  the matching columns of every item, and match each item against it as text (a
+  number matches its text, a list matches a value it holds); Update All Matches
+  writes every match, and an item that matches nothing fails. An empty value
+  matches no record, so a blank in the input never updates every blank row.
+  Create or Update on other columns is Airtable's own merge (`performUpsert`, at
+  most three columns); when a value matches more than one record, the node
+  updates the first, or all with Update All Matches. On a computed column (a
+  formula or an auto number), which no write may carry, the node matches the
+  table itself, updates what matches and creates what does not. Create or Update
+  by `id` creates the record when the ID is empty, is not a record ID, or names
+  no record Airtable has; a value Airtable refuses fails the item.
 - **Search reads a hundred records a page**, following Airtable's offset, and
   stops at the limit when Return All is off. It runs once per item, as n8n's
   2.1 and 2.2 do; a node imported at 2.0, which searched once, arrives with
-  Execute Once set.
-- **A rate limit is waited out**: the node keeps five requests a second, and a
-  429 is retried three times, after the `Retry-After` Airtable sends or after 2,
-  10 and 30 seconds, before the node fails with it.
+  Execute Once set. One run reads at most 100,000 records, across its searches
+  and the table read for matching; past that it fails and says so, so narrow
+  the read with a formula, a view or a limit.
+- **Requests to a base are paced** at least 200 ms apart, Airtable's five a
+  second per base, across every Airtable node and run in the KilasFlow process;
+  other processes and other clients of the same base are not counted. A 429 is
+  retried three times, after the `Retry-After` Airtable sends (at most 60
+  seconds) or after 2, 10 and 30 seconds, and every request to the base waits
+  with it. A request still rate limited after that fails, and the run sends
+  nothing more to the base: under Continue on fail the remaining items fail at
+  once with the rate limit instead of each waiting it out again.
 - **Manual columns take their column's type.** Text set for a number, checkbox,
   list or object column is sent as that type when it reads as one plainly; a
   value that resolves to nothing is left out, and an empty value clears a

@@ -27,6 +27,11 @@ const (
 	// airtableMaxRetryAfter caps a Retry-After the node will honour, so a
 	// misbehaving answer cannot hold a run for hours.
 	airtableMaxRetryAfter = 60 * time.Second
+	// airtableMaxRecords bounds the records one run reads and keeps: a search
+	// that returns all, and the table read to match records against. It is a
+	// thousand pages of a hundred, the bound paginated reads have elsewhere
+	// (routing.MaxPages), so a table that never ends cannot exhaust memory.
+	airtableMaxRecords = 1000 * airtablePageSize
 )
 
 // AirtableExecutor runs the Airtable node's six record operations.
@@ -36,8 +41,13 @@ const (
 // per item. Writes go ten records to a request, which is Airtable's limit and
 // a tenth of the requests a per-item call would spend against its five
 // requests a second per base. Each item still gets its own outcome: a request
-// Airtable refuses as a whole is sent again one record at a time, so the item
-// at fault is the one that fails.
+// Airtable refuses for the records in it is sent again one record at a time,
+// so the item at fault is the one that fails.
+//
+// Requests to one base are spaced by a pacer the whole process shares, so
+// concurrent runs and nodes on a base keep Airtable's pace together. A request
+// still rate limited after its retries ends the run's requests to the base:
+// the rest fail at once with that error rather than each waiting it out again.
 type AirtableExecutor struct {
 	api *chatAPI
 	// sleep and now are seams so a test does not wait out a rate limit.
@@ -46,8 +56,12 @@ type AirtableExecutor struct {
 	// retryWaits are the waits before each retry of a rate-limited request
 	// that came without a Retry-After; their count bounds the retries.
 	retryWaits []time.Duration
-	// pace is the least time between two requests of one run.
+	// pace is the least time between two requests to one base.
 	pace time.Duration
+	// pacer spaces requests per base; tests give each executor its own.
+	pacer *airtablePacer
+	// maxRecords bounds the records one run reads and keeps.
+	maxRecords int
 }
 
 // NewAirtableExecutor builds the Airtable node over the egress policy. It only
@@ -66,6 +80,8 @@ func newAirtableExecutor(policy safehttp.Policy, root string) *AirtableExecutor 
 		// seconds, so the last wait is that long.
 		retryWaits: []time.Duration{2 * time.Second, 10 * time.Second, 30 * time.Second},
 		pace:       200 * time.Millisecond,
+		pacer:      airtableSharedPacer,
+		maxRecords: airtableMaxRecords,
 	}
 }
 
@@ -140,7 +156,19 @@ func (executor *AirtableExecutor) execute(ctx context.Context, ir workflow.IRNod
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
+	run.base = base
 	run.path = "/" + url.PathEscape(base) + "/" + url.PathEscape(table)
+	for index := range items {
+		if run.failed(index) {
+			continue
+		}
+		// An expression that resolves to attachment fields asks for a
+		// download this node does not do; saying so beats a silent skip.
+		if fields := airtableNames(airtableOptions(run.resolved[index])["downloadFields"]); len(fields) > 0 {
+			run.fail(index, run.itemError(index, fmt.Errorf("node %q: options.downloadFields is not supported: "+
+				"this node does not download attachments; each attachment's url is in the record", ir.Name)))
+		}
+	}
 
 	switch operation {
 	case AirtableOperationGet:
@@ -189,14 +217,20 @@ type airtableRun struct {
 	items    []workflow.Item
 	resolved []map[string]any
 	outcomes engine.ItemOutcomes
-	// path is /{base}/{table}, escaped.
+	// base is the base's ID, which the pacer counts requests by, and path
+	// is /{base}/{table}, escaped.
+	base string
 	path string
-	// last is when the previous request went out, for pacing, and sent says
-	// whether one has.
-	last time.Time
-	sent bool
-	// table is the table's records as matching reads them, fetched once.
-	table []airtableRecord
+	// limited is the rate limit a request of this run could not wait out;
+	// once set, no further request goes to the base.
+	limited *airtableError
+	// held is how many records the run has read and kept, against the
+	// executor's bound.
+	held int
+	// table is the table's records as matching reads them, fetched once,
+	// and tableErr the failure of that read, which no item can get past.
+	table    []airtableRecord
+	tableErr error
 }
 
 // fail records an item's failure, keeping the first if it fails twice.
@@ -258,9 +292,16 @@ type airtableError struct {
 	kind    string
 	message string
 	retries int
+	// unsent marks a request the run did not send because an earlier one
+	// was still rate limited after its retries.
+	unsent bool
 }
 
 func (failure *airtableError) Error() string {
+	if failure.unsent {
+		return fmt.Sprintf("node %q: %s was not sent: Airtable answered %d %s to an earlier request of this run "+
+			"after %d retries (Airtable allows five requests a second per base)", failure.node, failure.action, failure.status, failure.kind, failure.retries)
+	}
 	text := fmt.Sprintf("node %q: Airtable answered %d", failure.node, failure.status)
 	if failure.kind != "" {
 		text += " " + failure.kind
@@ -293,19 +334,30 @@ func (failure *airtableError) ItemErrorFields() map[string]any {
 }
 
 // recordScoped is a refusal that concerns the records sent rather than the
-// request as a whole, so sending them one at a time finds the one at fault.
-func (failure *airtableError) recordScoped() bool {
-	return failure.status == http.StatusUnprocessableEntity || failure.status == http.StatusNotFound
+// request as a whole, so sending them one at a time finds the one at fault. A
+// 404 says so only for a request that addresses records by ID, and only in
+// the words Airtable uses for a record: for any other request a 404 is the
+// base, the table or the token's grant, which no record of it would get past.
+func (failure *airtableError) recordScoped(byID bool) bool {
+	switch failure.status {
+	case http.StatusUnprocessableEntity:
+		return true
+	case http.StatusNotFound:
+		return byID && failure.missingRecord()
+	}
+	return false
 }
 
-// missingRecord is a refusal that says the record addressed does not exist.
+// missingRecord is a refusal that says the record addressed does not exist:
+// a 404 without a type or with the plain NOT_FOUND Airtable gives a record,
+// or one of the types that name a missing record. A table or base Airtable
+// cannot find has types of its own and is not one.
 func (failure *airtableError) missingRecord() bool {
-	if failure.status == http.StatusNotFound {
-		return true
-	}
 	switch failure.kind {
 	case "ROW_DOES_NOT_EXIST", "MODEL_ID_NOT_FOUND", "NOT_FOUND":
 		return true
+	case "":
+		return failure.status == http.StatusNotFound
 	}
 	return false
 }
@@ -353,6 +405,11 @@ func airtableFailure(node, action string, status int, contents []byte) *airtable
 // and decodes Airtable's JSON object answer.
 func (run *airtableRun) call(action, method, path string, query url.Values, body any) (map[string]any, error) {
 	executor := run.executor
+	if run.limited != nil {
+		skipped := *run.limited
+		skipped.action, skipped.unsent = action, true
+		return nil, &skipped
+	}
 	for attempt := 0; ; attempt++ {
 		if err := run.wait(); err != nil {
 			return nil, err
@@ -363,6 +420,8 @@ func (run *airtableRun) call(action, method, path string, query url.Values, body
 		}
 		if response.StatusCode == http.StatusTooManyRequests && attempt < len(executor.retryWaits) {
 			wait := airtableRetryAfter(response.Header.Get("Retry-After"), executor.retryWaits[attempt])
+			now := executor.now()
+			executor.pacer.hold(run.base, now, now.Add(wait))
 			if err := executor.sleep(run.ctx, wait); err != nil {
 				return nil, err
 			}
@@ -371,23 +430,31 @@ func (run *airtableRun) call(action, method, path string, query url.Values, body
 		if response.StatusCode < 200 || response.StatusCode > 299 {
 			failure := airtableFailure(run.ir.Name, action, response.StatusCode, contents)
 			failure.retries = attempt
+			if failure.status == http.StatusTooManyRequests {
+				run.limited = failure
+			}
 			return nil, failure
 		}
 		return executor.api.decodeObject(run.ir, contents)
 	}
 }
 
-// wait keeps requests of one run at least the pace apart.
+// wait keeps requests to the run's base at least the pace apart, counting
+// every run in the process that writes to the same base.
 func (run *airtableRun) wait() error {
 	executor := run.executor
-	if run.sent {
-		if gap := executor.pace - executor.now().Sub(run.last); gap > 0 {
-			if err := executor.sleep(run.ctx, gap); err != nil {
-				return err
-			}
-		}
+	if gap := executor.pacer.reserve(run.base, executor.now(), executor.pace); gap > 0 {
+		return executor.sleep(run.ctx, gap)
 	}
-	run.last, run.sent = executor.now(), true
+	return nil
+}
+
+// keep counts records read into memory against the run's bound.
+func (run *airtableRun) keep(count int, what string) error {
+	run.held += count
+	if run.held > run.executor.maxRecords {
+		return fmt.Errorf("node %q: %s passed %d records, the most one run of this node reads", run.ir.Name, what, run.executor.maxRecords)
+	}
 	return nil
 }
 
@@ -648,7 +715,11 @@ func (run *airtableRun) searchItem(index int) error {
 		if err != nil {
 			return err
 		}
-		for _, record := range airtableRecords(answer) {
+		records := airtableRecords(answer)
+		if err := run.keep(len(records), "the search"); err != nil {
+			return fmt.Errorf("%w; narrow it with Filter By Formula or a view, or turn off Return All and set a limit", err)
+		}
+		for _, record := range records {
 			if limit > 0 && produced >= limit {
 				return nil
 			}
@@ -717,8 +788,8 @@ type airtableWrite struct {
 // sendBatches sends writes ten at a time, a run of writes with one typecast
 // setting to a request, and hands each record Airtable answered to done, in
 // the order sent. A request refused for its records is sent again one record
-// at a time, so only the item at fault fails. Every other refusal fails the
-// items the request carried.
+// at a time, so only the item at fault fails. Every other refusal, a table or
+// base Airtable cannot find among them, fails the items the request carried.
 func (run *airtableRun) sendBatches(writes []airtableWrite, action string, send func([]airtableWrite) (map[string]any, error), done func(airtableWrite, any)) {
 	for start := 0; start < len(writes); {
 		if run.stopped() {
@@ -738,7 +809,7 @@ func (run *airtableRun) sendBatch(batch []airtableWrite, action string, send fun
 	answer, err := send(batch)
 	if err != nil {
 		var refusal *airtableError
-		if len(batch) > 1 && errors.As(err, &refusal) && refusal.recordScoped() {
+		if len(batch) > 1 && errors.As(err, &refusal) && refusal.recordScoped(batch[0].id != "") {
 			for _, write := range batch {
 				if run.stopped() {
 					return
@@ -878,11 +949,9 @@ func (run *airtableRun) create() error {
 		if run.failed(index) {
 			continue
 		}
+		// Automatic mapping sends every key of the item, id among them, as
+		// n8n does: a table may have a field named id.
 		fields := run.itemFields(index, run.mapping(index))
-		if run.mapping(index).Mode == property.MappingAuto {
-			// A record's own ID is never a field to write.
-			delete(fields, "id")
-		}
 		writes = append(writes, airtableWrite{index: index, fields: fields, typecast: run.typecast(index)})
 	}
 	run.sendBatches(writes, "create records", func(batch []airtableWrite) (map[string]any, error) {
@@ -919,12 +988,11 @@ func (run *airtableRun) itemUpdates(index int, all bool) ([]airtableWrite, error
 		return nil, fmt.Errorf("node %q: no column to match records on is set", run.ir.Name)
 	}
 	fields := run.itemFields(index, mapping)
-	for _, column := range mapping.MatchingColumns {
-		delete(fields, column)
-	}
-	delete(fields, "id")
 	typecast := run.typecast(index)
 	if matchesByID(mapping) {
+		// id is the key; any other matching column is a value to write,
+		// as it is for Create or Update by ID.
+		delete(fields, "id")
 		raw, _ := run.matchValue(index, mapping, "id")
 		id, err := airtableRecordID(raw)
 		if err != nil {
@@ -932,12 +1000,19 @@ func (run *airtableRun) itemUpdates(index int, all bool) ([]airtableWrite, error
 		}
 		return []airtableWrite{{index: index, id: id, fields: fields, typecast: typecast}}, nil
 	}
+	for _, column := range mapping.MatchingColumns {
+		delete(fields, column)
+	}
+	if mapping.Mode != property.MappingAuto {
+		// The mapper's id column addresses a record; it is never a field.
+		delete(fields, "id")
+	}
 	matched, err := run.matching(index, mapping)
 	if err != nil {
 		return nil, err
 	}
 	if len(matched) == 0 {
-		return nil, fmt.Errorf("node %q: no record matches %s", run.ir.Name, run.describeMatch(index, mapping))
+		return nil, run.noMatch(index, mapping)
 	}
 	if !all {
 		matched = matched[:1]
@@ -949,48 +1024,101 @@ func (run *airtableRun) itemUpdates(index int, all bool) ([]airtableWrite, error
 	return writes, nil
 }
 
-func (run *airtableRun) describeMatch(index int, mapping property.Mapping) string {
+// noMatch is the failure of an item no record matches, naming its values.
+func (run *airtableRun) noMatch(index int, mapping property.Mapping) error {
 	parts := make([]string, 0, len(mapping.MatchingColumns))
+	empty := false
 	for _, column := range mapping.MatchingColumns {
 		value, _ := run.matchValue(index, mapping, column)
+		if airtableEmptyMatch(value) {
+			empty = true
+			parts = append(parts, column+` = ""`)
+			continue
+		}
 		parts = append(parts, fmt.Sprintf("%s = %s", column, airtableClip(textValue(value, `""`))))
 	}
-	return strings.Join(parts, " and ")
+	err := fmt.Errorf("node %q: no record matches %s", run.ir.Name, strings.Join(parts, " and "))
+	if empty {
+		err = fmt.Errorf("%w (an empty value matches no record)", err)
+	}
+	return err
+}
+
+// matchColumns are the columns the table is read with for matching: every
+// matching column any item names, since each item resolves its own.
+func (run *airtableRun) matchColumns() []string {
+	var columns []string
+	seen := map[string]bool{"id": true}
+	for index := range run.items {
+		if run.failed(index) {
+			continue
+		}
+		for _, column := range run.mapping(index).MatchingColumns {
+			if !seen[column] {
+				seen[column] = true
+				columns = append(columns, column)
+			}
+		}
+	}
+	return columns
+}
+
+// readTable reads the table once per run, with only the matching columns.
+func (run *airtableRun) readTable() error {
+	if run.table != nil || run.tableErr != nil {
+		return run.tableErr
+	}
+	query := url.Values{}
+	for _, column := range run.matchColumns() {
+		query.Add("fields[]", column)
+	}
+	query.Set("pageSize", strconv.Itoa(airtablePageSize))
+	records := []airtableRecord{}
+	seen := map[string]bool{}
+	for {
+		answer, err := run.call("read the records to match", http.MethodGet, "", query, nil)
+		if err != nil {
+			run.tableErr = err
+			return err
+		}
+		page := airtableRecords(answer)
+		if err := run.keep(len(page), "the table read to match records"); err != nil {
+			run.tableErr = fmt.Errorf("%w; match on id instead", err)
+			return run.tableErr
+		}
+		records = append(records, page...)
+		offset, _ := answer["offset"].(string)
+		if offset == "" {
+			break
+		}
+		if err := run.nextPage(query, offset, seen); err != nil {
+			run.tableErr = err
+			return err
+		}
+	}
+	run.table = records
+	return nil
 }
 
 // matching finds the records whose matching columns hold the item's values.
-// The table is read once per run, with only the matching columns.
+// An empty value matches no record, so a blank in the input never picks out
+// every blank row of the table.
 func (run *airtableRun) matching(index int, mapping property.Mapping) ([]string, error) {
-	if run.table == nil {
-		query := url.Values{}
-		for _, column := range mapping.MatchingColumns {
-			query.Add("fields[]", column)
+	if err := run.readTable(); err != nil {
+		return nil, err
+	}
+	wants := make([]any, len(mapping.MatchingColumns))
+	for position, column := range mapping.MatchingColumns {
+		wants[position], _ = run.matchValue(index, mapping, column)
+		if airtableEmptyMatch(wants[position]) {
+			return nil, nil
 		}
-		query.Set("pageSize", strconv.Itoa(airtablePageSize))
-		records := []airtableRecord{}
-		seen := map[string]bool{}
-		for {
-			answer, err := run.call("read the records to match", http.MethodGet, "", query, nil)
-			if err != nil {
-				return nil, err
-			}
-			records = append(records, airtableRecords(answer)...)
-			offset, _ := answer["offset"].(string)
-			if offset == "" {
-				break
-			}
-			if err := run.nextPage(query, offset, seen); err != nil {
-				return nil, err
-			}
-		}
-		run.table = records
 	}
 	var matched []string
 	for _, record := range run.table {
 		all := true
-		for _, column := range mapping.MatchingColumns {
-			want, _ := run.matchValue(index, mapping, column)
-			if !airtableValuesMatch(record.Fields[column], want) {
+		for position, column := range mapping.MatchingColumns {
+			if !airtableValuesMatch(record.Fields[column], wants[position]) {
 				all = false
 				break
 			}
@@ -1002,10 +1130,25 @@ func (run *airtableRun) matching(index int, mapping property.Mapping) ([]string,
 	return matched, nil
 }
 
+// airtableEmptyMatch is a value to match on that holds nothing: absent, null,
+// empty text or an empty list.
+func airtableEmptyMatch(value any) bool {
+	switch typed := value.(type) {
+	case nil:
+		return true
+	case string:
+		return typed == ""
+	case []any:
+		return len(typed) == 0
+	}
+	return false
+}
+
 // airtableValuesMatch compares a record's value with an item's: as text, so
 // the number 5 matches the text "5"; a list matches a value it holds, or a
-// list with the same members in the same order. Airtable leaves an empty
-// field out of a record, so an absent field matches an empty value.
+// list with the same members in the same order. Airtable leaves an empty field
+// out of a record, so an absent field reads as empty and matches only an
+// empty value, which matching never asks for.
 func airtableValuesMatch(have, want any) bool {
 	if list, ok := have.([]any); ok {
 		if wanted, ok := want.([]any); ok {
@@ -1048,10 +1191,9 @@ func (run *airtableRun) update() error {
 		all := boolValue(airtableOptions(run.resolved[index])["updateAllMatches"])
 		updates, err := run.itemUpdates(index, all)
 		if err != nil {
-			var refusal *airtableError
-			if errors.As(err, &refusal) && !strings.HasPrefix(refusal.action, "update") {
+			if run.tableErr != nil {
 				// The table could not be read: no item can match.
-				return err
+				return run.tableErr
 			}
 			run.fail(index, run.itemError(index, err))
 			continue
@@ -1067,6 +1209,7 @@ func (run *airtableRun) update() error {
 func (run *airtableRun) upsert() error {
 	var byID, created, merged []airtableWrite
 	var mergeOn []string
+	var local []int
 	for index := range run.items {
 		if run.failed(index) {
 			continue
@@ -1081,20 +1224,24 @@ func (run *airtableRun) upsert() error {
 		if matchesByID(mapping) {
 			raw, _ := run.matchValue(index, mapping, "id")
 			delete(fields, "id")
-			if strings.TrimSpace(textValue(raw, "")) == "" {
-				// No ID yet: the record is new.
-				created = append(created, airtableWrite{index: index, fields: fields, typecast: typecast})
-				continue
-			}
 			id, err := airtableRecordID(raw)
 			if err != nil {
-				run.fail(index, run.itemError(index, fmt.Errorf("node %q: %w", run.ir.Name, err)))
+				// No ID, or text that is not one, addresses no record: the
+				// record is new, as n8n creates it when Airtable refuses the
+				// ID.
+				created = append(created, airtableWrite{index: index, fields: fields, typecast: typecast})
 				continue
 			}
 			byID = append(byID, airtableWrite{index: index, id: id, fields: fields, typecast: typecast})
 			continue
 		}
-		if mapping.Mode == property.MappingAuto {
+		if len(airtableComputedColumns(mapping)) > 0 {
+			// Airtable fills a computed column itself, so no write may carry
+			// it and its merge cannot work: match it here instead.
+			local = append(local, index)
+			continue
+		}
+		if mapping.Mode != property.MappingAuto {
 			delete(fields, "id")
 		}
 		// The merge columns are one setting of the request, so items that
@@ -1124,6 +1271,24 @@ func (run *airtableRun) upsert() error {
 		}
 	})
 	created = append(created, missing...)
+
+	// On a computed column: update what matches, create what does not.
+	var updates []airtableWrite
+	for _, index := range local {
+		if run.stopped() {
+			return nil
+		}
+		writes, create, err := run.localUpsert(index)
+		if err != nil {
+			run.fail(index, run.itemError(index, err))
+			continue
+		}
+		if create != nil {
+			created = append(created, *create)
+			continue
+		}
+		updates = append(updates, writes...)
+	}
 	run.sendBatches(created, "create records", func(batch []airtableWrite) (map[string]any, error) {
 		return run.call("create records", http.MethodPost, "", nil, writeBody(batch, false))
 	}, run.emitRecord)
@@ -1148,10 +1313,6 @@ func (run *airtableRun) upsert() error {
 			run.emitRecord(write, answered)
 		}
 	})
-	if len(ambiguous) == 0 {
-		return nil
-	}
-	var updates []airtableWrite
 	for _, index := range ambiguous {
 		if run.stopped() {
 			return nil
@@ -1168,4 +1329,47 @@ func (run *airtableRun) upsert() error {
 		return run.call("update records", http.MethodPatch, "", nil, writeBody(batch, true))
 	}, run.emitRecord)
 	return nil
+}
+
+// airtableComputedColumns are the matching columns the mapper's schema marks
+// read-only: a formula or an auto number, which Airtable fills in itself.
+func airtableComputedColumns(mapping property.Mapping) []string {
+	readOnly := map[string]bool{}
+	for _, field := range mapping.Schema {
+		if field.ReadOnly && field.ID != "id" {
+			readOnly[field.ID] = true
+		}
+	}
+	var computed []string
+	for _, column := range mapping.MatchingColumns {
+		if readOnly[column] {
+			computed = append(computed, column)
+		}
+	}
+	return computed
+}
+
+// localUpsert is Create or Update on a computed column: the records whose
+// matching columns hold the item's values are updated, and when none does the
+// record is created, without the computed columns, which only Airtable sets.
+func (run *airtableRun) localUpsert(index int) ([]airtableWrite, *airtableWrite, error) {
+	mapping := run.mapping(index)
+	all := boolValue(airtableOptions(run.resolved[index])["updateAllMatches"])
+	writes, err := run.itemUpdates(index, all)
+	if err == nil {
+		return writes, nil, nil
+	}
+	// Once the table is read, the one way itemUpdates fails is that no
+	// record matches.
+	if run.tableErr != nil {
+		return nil, nil, run.tableErr
+	}
+	fields := run.itemFields(index, mapping)
+	for _, column := range airtableComputedColumns(mapping) {
+		delete(fields, column)
+	}
+	if mapping.Mode != property.MappingAuto {
+		delete(fields, "id")
+	}
+	return nil, &airtableWrite{index: index, fields: fields, typecast: run.typecast(index)}, nil
 }

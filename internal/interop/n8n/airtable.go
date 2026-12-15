@@ -330,13 +330,12 @@ func airtableQuote(value any) string {
 
 // airtableExportVersion settles the version a node is written at by how it
 // shapes a read record: n8n flattens before 2.2 and nests from 2.2, so the
-// version, not a parameter, carries the choice back.
+// version, not a parameter, carries the choice back. The stored layout decides
+// for any node that may read: a read operation, or an operation given as an
+// expression, which the import set to the layout of the version it came from.
 func airtableExportVersion(node workflow.Node, version float64) float64 {
-	operation, _ := node.Parameters["operation"].(string)
-	if operation == "" {
-		operation = "get"
-	}
-	if !airtableReadOperations[operation] {
+	operation, literal := airtableOperationLiteral(node.Parameters["operation"])
+	if literal && !airtableReadOperations[operation] {
 		return version
 	}
 	layout, _ := node.Parameters["outputLayout"].(string)
@@ -347,6 +346,23 @@ func airtableExportVersion(node workflow.Node, version float64) float64 {
 		return version
 	}
 	return 2.2
+}
+
+// airtableOperationLiteral reads the operation when it is fixed text: absent
+// is n8n's default, get; an expression object or expression text is not
+// literal, since each item resolves its own.
+func airtableOperationLiteral(value any) (string, bool) {
+	if value == nil {
+		return "get", true
+	}
+	text, ok := value.(string)
+	if !ok || strings.HasPrefix(strings.TrimSpace(text), "=") || isExpressionText(text) {
+		return "", false
+	}
+	if text = strings.TrimSpace(text); text == "" {
+		return "get", true
+	}
+	return text, true
 }
 
 // airtableToN8N writes the native node in n8n's version 2 shape.

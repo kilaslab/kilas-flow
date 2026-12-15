@@ -154,7 +154,7 @@
           "convertFieldsToString": false
         },
         "options": {
-          "ignoreFields": "createdTime,Status,Touches"
+          "ignoreFields": "id,createdTime,Status,Touches"
         }
       },
       "credentials": {

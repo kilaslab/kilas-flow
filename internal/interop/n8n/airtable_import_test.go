@@ -370,3 +370,41 @@ func TestAirtableExportWritesTheVersionItsLayoutNeeds(t *testing.T) {
 		}
 	}
 }
+
+// An operation given as an expression may read, so the import set it to the
+// layout of the version it came from, and the export follows that layout,
+// whichever way the expression is stored.
+func TestAirtableAnExpressionOperationKeepsItsLayoutAcrossARoundTrip(t *testing.T) {
+	t.Parallel()
+	imported := importFixture(t, sheetsWorkflow(
+		airtableNodeJSON("Flat", 2.1, `"operation":"={{ $json.op }}"`),
+		airtableNodeJSON("Nested", 2.2, `"operation":"={{ $json.op }}"`),
+	))
+	document := imported.Document
+	if layout := nodeByName(document, "Flat").Parameters["outputLayout"]; layout != "flattened" {
+		t.Fatalf("Flat imported with layout %v, want flattened", layout)
+	}
+	// Authored here: the operation as expression text, the layout flattened.
+	document.Nodes = append(document.Nodes, workflow.Node{
+		ID: "native", Name: "Native", Type: n8n.AirtableNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"operation": "={{ $json.op }}", "outputLayout": "flattened",
+			"base":  map[string]any{"__rl": true, "mode": "id", "value": "appTESTBASE000001"},
+			"table": map[string]any{"__rl": true, "mode": "id", "value": "Contacts"}},
+	})
+	exported, err := n8n.Export(document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	for name, version := range map[string]float64{"Flat": 2.1, "Nested": 2.2, "Native": 2.1} {
+		if node := exportedNode(t, exported.Document, name); node.TypeVersion != version {
+			t.Errorf("%s exported at %v, want %v", name, node.TypeVersion, version)
+		}
+	}
+	encoded, _ := json.Marshal(exported.Document)
+	again := importFixture(t, string(encoded))
+	for name, want := range map[string]any{"Flat": "flattened", "Nested": nil, "Native": "flattened"} {
+		if layout := nodeByName(again.Document, name).Parameters["outputLayout"]; layout != want {
+			t.Errorf("%s came back with layout %v, want %v", name, layout, want)
+		}
+	}
+}

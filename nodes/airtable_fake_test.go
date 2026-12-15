@@ -367,6 +367,12 @@ func (fake *fakeAirtable) upsert(table *fakeTable, call airtableCall) (int, any)
 	plans := make([]plan, 0, len(records))
 	for _, entry := range records {
 		fields := fieldsOf(entry)
+		for _, column := range merge {
+			if _, present := fields[column]; !present {
+				return http.StatusUnprocessableEntity, airtableRefusal("INVALID_REQUEST_UNKNOWN",
+					fmt.Sprintf("Field %q is in fieldsToMergeOn but missing from a record's fields", column))
+			}
+		}
 		var found []*fakeRecord
 		for _, record := range table.records {
 			all := true

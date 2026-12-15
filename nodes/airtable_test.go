@@ -102,7 +102,7 @@ func TestAirtableCreateSendsTenRecordsARequestInItemOrder(t *testing.T) {
 	harness := newAirtableHarness(t)
 	fields := make([]map[string]any, 23)
 	for index := range fields {
-		fields[index] = map[string]any{"Name": fmt.Sprintf("n%02d", index), "Age": float64(index), "skip": "x", "id": "stale"}
+		fields[index] = map[string]any{"Name": fmt.Sprintf("n%02d", index), "Age": float64(index), "skip": "x"}
 	}
 	output, err := harness.run(airtableParameters("create", map[string]any{
 		"columns": airtableAutoColumns(),
@@ -124,7 +124,7 @@ func TestAirtableCreateSendsTenRecordsARequestInItemOrder(t *testing.T) {
 		sizes = append(sizes, len(call.records()))
 		for _, record := range call.records() {
 			if names := fieldNames(fieldsOf(record)); !reflect.DeepEqual(names, []string{"Age", "Name"}) {
-				t.Errorf("a record sent %v, want Age and Name without the ignored field or the id", names)
+				t.Errorf("a record sent %v, want Age and Name without the ignored field", names)
 			}
 		}
 	}

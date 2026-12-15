@@ -31,11 +31,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   access token credential (`airtableTokenApi`, held to `api.airtable.com`).
   Writes go ten records a request with each record paired to its item, a
   refused batch is retried record by record so only the item at fault fails,
-  search follows Airtable's page offsets up to a limit, and a 429 is waited out
-  a bounded number of times. The base, table and column pickers read the base's
-  schema. n8n's Airtable node imports from versions 1, 2, 2.1 and 2.2; an API
-  key, OAuth2, the base resource and attachment downloads import as blocking
-  with advice.
+  search follows Airtable's page offsets up to a limit and a run reads at most
+  100,000 records, requests to a base are paced across every run in the
+  process, and a 429 is waited out a bounded number of times, after which the
+  run sends nothing more to that base. The base, table and column pickers
+  read the base's schema. n8n's Airtable node imports from versions 1, 2, 2.1
+  and 2.2; an API key, OAuth2, the base resource and attachment downloads
+  import as blocking with advice.
 - **n8n imports name the local credential to attach.** A Gemini, Mistral,
   Groq, DeepSeek or xAI chat model now says to attach an HTTP Bearer Auth
   credential holding the same API key (each provider's OpenAI-compatible

@@ -28,6 +28,9 @@ func (recorded *AirtableWaits) All() []time.Duration {
 func NewAirtableExecutorAt(policy safehttp.Policy, root string) (*AirtableExecutor, *AirtableWaits) {
 	executor := NewAirtableExecutor(policy)
 	executor.api.root = strings.TrimRight(root, "/")
+	// Each test's executor paces on its own, so parallel tests on the fake's
+	// one base do not wait for each other.
+	executor.pacer = newAirtablePacer(airtablePacerBases)
 	recorded := &AirtableWaits{}
 	var clock time.Time
 	executor.now = func() time.Time {
@@ -44,3 +47,7 @@ func NewAirtableExecutorAt(policy safehttp.Policy, root string) (*AirtableExecut
 	}
 	return executor, recorded
 }
+
+// SetMaxRecords lowers the bound on the records one run reads, so a test of it
+// needs only a few pages.
+func (executor *AirtableExecutor) SetMaxRecords(limit int) { executor.maxRecords = limit }
