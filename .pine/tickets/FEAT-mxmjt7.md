@@ -124,7 +124,7 @@ See each finding's suggested fix above.
 
 # Notes
 
-- 2026-12-15: UXE-14 client half shipped (`web/src/lib/workflow-editor/required-parameters.ts`): a shown, required parameter that is absent, null or blank marks the node's badge and accessible name and outlines the field. Same visibility port and stored-value rule as the compiler; checked against all 108 registered node types with picker defaults (no badge where the server accepts the node). Still open for AC1: the server reports a missing field twice when the node's own validator re-checks it (`requires parameter "url"` and `configuration is invalid: url is required`); de-duplicating in the compiler changes the messages of ten tool nodes the e2e suite pins, so it wants its own change.
+- 2026-12-15: UXE-14 client half shipped (`web/src/lib/workflow-editor/required-parameters.ts`): a shown, required parameter with no default (or a multi-value list) that is absent, null or blank marks the node's badge and accessible name and outlines the field. Same visibility port and stored-value rule as the compiler; checked against all 108 registered node types with picker defaults, and against nodes that store nothing (imports, API), where a field with a default is left alone as `visibleRequiredParameters` does. Still open for AC1: the server reports a missing field twice when the node's own validator re-checks it (`requires parameter "url"` and `configuration is invalid: url is required`); de-duplicating in the compiler changes the messages of ten tool nodes the e2e suite pins, so it wants its own change.
 
 # Related Files
 

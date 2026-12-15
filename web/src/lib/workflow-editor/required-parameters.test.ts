@@ -75,11 +75,17 @@ describe('missingRequiredParameters', () => {
 		expect(keys(missingRequiredParameters(node({ method: { mode: 'expression', value: '{{ "POST" }}' }, url: 'x' }), http))).toEqual(['body']);
 	});
 
-	it('reads the stored value as the server does, so an absent field with a default is still empty', () => {
-		// method defaults to GET for visibility, but the compiler checks what is
-		// stored, and an imported node that never stored it is refused.
-		expect(keys(missingRequiredParameters(node({ url: 'x' }), http))).toEqual(['method']);
-		expect(keys(missingRequiredParameters(node(undefined), http))).toEqual(['method', 'url', 'headers', 'retries', 'follow']);
+	it('leaves a field with a default alone, since the node runs on that default', () => {
+		// An imported or API-made node stores only what differs from the
+		// defaults, and the compiler accepts it: only url has none.
+		expect(keys(missingRequiredParameters(node({ url: 'x' }), http))).toEqual([]);
+		expect(keys(missingRequiredParameters(node(undefined), http))).toEqual(['url']);
+	});
+
+	it('still asks for a list of values even when it defaults to an empty one', () => {
+		const list: Definition = { ...http, type: 'test.list', parameters: [property('fields', { kind: 'fixedCollection', required: true, default: [], typeOptions: { multipleValues: true } })] };
+		expect(keys(missingRequiredParameters(node(undefined, { type: 'test.list' }), list))).toEqual(['fields']);
+		expect(keys(missingRequiredParameters(node(undefined, { type: 'test.list', parameters: { fields: [] } }), list))).toEqual([]);
 	});
 
 	it('never flags notices, collections, numbers or booleans that hold a value', () => {

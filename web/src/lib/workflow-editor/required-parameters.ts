@@ -31,7 +31,17 @@ export function missingRequiredParameters(node: WorkflowNode, definition: Defini
 	const stored = node.parameters ?? {};
 	const shown = withDefaults(properties, stored);
 	const typeVersion = String(node.typeVersion ?? '');
-	return properties.filter((property) => property.required && property.kind !== 'notice' && propertyVisible(property, shown, typeVersion) && isEmpty(stored[property.key]));
+	return properties.filter(
+		(property) =>
+			property.required &&
+			property.kind !== 'notice' &&
+			// The compiler asks only for a required field with no default of its
+			// own (or one that holds a list); one with a default runs on that
+			// default when nothing is stored, as an imported or API-made node does.
+			(property.default == null || property.typeOptions?.multipleValues === true) &&
+			propertyVisible(property, shown, typeVersion) &&
+			isEmpty(stored[property.key])
+	);
 }
 
 /** Whether a stored parameter value is empty for a required field. */

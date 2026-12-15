@@ -28,9 +28,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   path) gets the error badge on the canvas at once, its accessible name says
   which field, and the field itself is outlined with a line saying it is
   required. Before, nothing showed until a run or activation was refused.
-  Disabled and pinned nodes are not marked, since they never run; only
-  absent, null or blank values count, so a value the server would accept is
-  never flagged.
+  Disabled and pinned nodes are not marked, since they never run. Like the
+  server, only a required field with no default of its own (or a list) is
+  asked for, so an imported node that leaves defaults out is not flagged;
+  blank text counts as empty.
 
 - **Follow one item through a node.** In the node view and the run inspector,
   hovering a row in the Input or Output table marks the row on the other side

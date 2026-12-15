@@ -33,6 +33,7 @@
 		savedNode = null,
 		active = false,
 		upstreamNodeNames = [],
+		pinned = false,
 		onChange,
 		onRename,
 		onCredentialChange,
@@ -54,6 +55,8 @@
 		active?: boolean;
 		/** Names of the nodes that run before this one, for `$('Name')` completions. */
 		upstreamNodeNames?: string[];
+		/** Whether the node's output is pinned, which is what it emits instead of running. */
+		pinned?: boolean;
 		onChange: (scope: PropertyScope, key: string, value: unknown) => void;
 		/** Renames the node and rewrites the expressions that address it. */
 		onRename?: (name: string) => void;
@@ -276,7 +279,7 @@
 	);
 	// The required parameters this node shows and leaves empty, which the
 	// canvas marks with its badge; the field says so under itself.
-	const missingKeys = $derived(new Set(missingRequiredParameters(node, definition).map((property) => property.key)));
+	const missingKeys = $derived(new Set(pinned ? [] : missingRequiredParameters(node, definition).map((property) => property.key)));
 </script>
 
 <section aria-label={m.properties_panel_aria({ name: node.name })} class="flex h-full min-h-0 flex-col bg-card">

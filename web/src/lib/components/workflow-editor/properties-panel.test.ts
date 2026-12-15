@@ -72,6 +72,7 @@ function html(options: {
 	savedNode?: Node | null;
 	active?: boolean;
 	readOnly?: boolean;
+	pinned?: boolean;
 	definition?: Definition;
 	credentials?: CredentialResource[];
 	credentialsLoaded?: boolean;
@@ -92,6 +93,7 @@ function html(options: {
 				savedNode: options.savedNode === undefined ? node : options.savedNode,
 				active: options.active ?? false,
 				readOnly: options.readOnly ?? false,
+				pinned: options.pinned ?? false,
 				onChange() {}
 			}
 		}
@@ -368,5 +370,12 @@ describe('a required field left empty', () => {
 	it('says nothing on a disabled node, which never runs', () => {
 		const disabled = { ...webhookNode(''), disabled: true };
 		expect(html({ client: seededClient(), node: disabled, savedNode: disabled })).not.toContain('property-required-empty');
+	});
+
+	it('says nothing on a pinned node, which emits its pin instead of running', () => {
+		const empty = webhookNode('');
+		const markup = html({ client: seededClient(), node: empty, savedNode: empty, pinned: true });
+		expect(markup).not.toContain('property-required-empty');
+		expect(markup).not.toContain('aria-invalid="');
 	});
 });
