@@ -702,6 +702,9 @@ func RegisterAll(registry *Registry) error {
 		googleDocsOAuthType(GoogleDocsOAuthType, "Google Docs OAuth2",
 			"Connects to Google Docs. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file"),
+		// n8n's Outlook type, signed in through the Microsoft identity platform
+		// with the same Connect popup as the Google types.
+		microsoftOutlookOAuthType(),
 		// The chat-ops types (FEAT-wzfz3d), under n8n's own IDs and field keys so
 		// an imported workflow asks for a credential of exactly the name it was
 		// authored against. Each is confined to its vendor's API host by

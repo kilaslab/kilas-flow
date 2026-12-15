@@ -119,6 +119,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		WhatsAppExecutorID:               NewWhatsAppExecutor(httpPolicy),
 		WhatsAppTriggerExecutorID:        WhatsAppTriggerExecutor{},
 		WordPressExecutorID:              NewWordPressExecutor(httpPolicy),
+		MicrosoftOutlookExecutorID:       NewMicrosoftOutlookExecutor(httpPolicy),
 		FacebookGraphAPIExecutorID:       NewFacebookGraphAPIExecutor(httpPolicy),
 		RssFeedReadTriggerExecutorID:     RSSFeedTriggerExecutor{},
 		MCPClientToolExecutorID:          NewMCPClientToolExecutor(httpPolicy),

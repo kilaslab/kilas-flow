@@ -102,7 +102,9 @@
 		'googleSheetsOAuth2Api',
 		'googleSheetsTriggerOAuth2Api',
 		'googleCalendarOAuth2Api',
-		'googleDocsOAuth2Api'
+		'googleDocsOAuth2Api',
+		// Connected through the same popup, with Microsoft's sign-in.
+		'microsoftOutlookOAuth2Api'
 	]);
 	const GOOGLE_HIDDEN_FIELDS = new Set(['access_token', 'refresh_token', 'expiry', 'account']);
 

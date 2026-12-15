@@ -130,7 +130,7 @@ func IsGoogleOAuth(typeID string) bool {
 // store kept that record cannot say, so it is read from the token expiry
 // Connect writes beside the tokens, which is not secret.
 func OAuthConnected(record Record) (connected, isOAuth bool) {
-	if !IsGoogleOAuth(record.Type) {
+	if !IsConnectOAuth(record.Type) {
 		return false, false
 	}
 	if record.SetSecrets == nil {
@@ -365,7 +365,7 @@ func MergeGoogleToken(fields, token map[string]string) map[string]string {
 
 func postGoogleToken(client *http.Client, tokenURL string, values url.Values) (map[string]string, error) {
 	if client == nil {
-		return nil, fmt.Errorf("google token http client is not configured")
+		return nil, fmt.Errorf("oauth token http client is not configured")
 	}
 	if strings.TrimSpace(tokenURL) == "" {
 		tokenURL = googleTokenURL
@@ -378,27 +378,27 @@ func postGoogleToken(client *http.Client, tokenURL string, values url.Values) (m
 		safehttp.WithCredentialScope(context.Background(), safehttp.CredentialScope{Unbounded: true}),
 		http.MethodPost, tokenURL, strings.NewReader(values.Encode()))
 	if err != nil {
-		return nil, fmt.Errorf("google token request could not be built")
+		return nil, fmt.Errorf("oauth token request could not be built")
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	response, err := client.Do(request)
 	if err != nil {
-		return nil, fmt.Errorf("google token request: %w", err)
+		return nil, fmt.Errorf("oauth token request: %w", err)
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if err != nil {
-		return nil, fmt.Errorf("google token response: %w", err)
+		return nil, fmt.Errorf("oauth token response: %w", err)
 	}
 	if response.StatusCode >= 300 {
-		return nil, fmt.Errorf("google token request failed with status %d: %.200s", response.StatusCode, strings.TrimSpace(string(body)))
+		return nil, fmt.Errorf("oauth token request failed with status %d: %.200s", response.StatusCode, strings.TrimSpace(string(body)))
 	}
 	var decoded googleTokenResponse
 	if err := json.Unmarshal(body, &decoded); err != nil {
-		return nil, fmt.Errorf("google token response is not JSON: %w", err)
+		return nil, fmt.Errorf("oauth token response is not JSON: %w", err)
 	}
 	if strings.TrimSpace(decoded.AccessToken) == "" {
-		return nil, fmt.Errorf("google did not return an access token")
+		return nil, fmt.Errorf("the token endpoint returned no access token")
 	}
 	fields := map[string]string{
 		"access_token": decoded.AccessToken,
@@ -534,7 +534,7 @@ func OAuthAccount(record Record) string {
 // sign-in made through another client says nothing about this one. stored is
 // the payload before the update.
 func ForgetStaleGoogleAccount(typeID string, stored, merged map[string]string) {
-	if !IsGoogleOAuth(typeID) {
+	if !IsConnectOAuth(typeID) {
 		return
 	}
 	if _, recorded := merged[GoogleAccountField]; !recorded {

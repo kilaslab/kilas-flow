@@ -11,7 +11,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 )
 
-// RefreshingCredentialStore refreshes Google OAuth access tokens on Resolve
+// RefreshingCredentialStore refreshes Google and Microsoft OAuth access tokens on Resolve
 // when they are close to expiry. List and Get never see plaintext and never
 // refresh.
 type RefreshingCredentialStore struct {
@@ -21,6 +21,9 @@ type RefreshingCredentialStore struct {
 	platformClientID     string
 	platformClientSecret string
 	locks                sync.Map
+	// MicrosoftTokenURL replaces the Microsoft identity platform's token
+	// endpoint in tests; nil in production.
+	MicrosoftTokenURL func(tenant string) string
 }
 
 // NewRefreshingCredentialStore wraps an inner store. A nil inner is returned
@@ -44,7 +47,7 @@ func (store *RefreshingCredentialStore) Resolve(ctx context.Context, tenant Tena
 	if err != nil {
 		return credentials.Record{}, nil, err
 	}
-	if !credentials.IsGoogleOAuth(record.Type) || !credentials.TokenNeedsRefresh(fields, time.Now().UTC()) {
+	if !credentials.IsConnectOAuth(record.Type) || !credentials.TokenNeedsRefresh(fields, time.Now().UTC()) {
 		return record, fields, nil
 	}
 
@@ -62,22 +65,35 @@ func (store *RefreshingCredentialStore) Resolve(ctx context.Context, tenant Tena
 
 	clientID := strings.TrimSpace(fields["clientId"])
 	clientSecret := strings.TrimSpace(fields["clientSecret"])
-	if clientID == "" {
-		clientID = strings.TrimSpace(store.platformClientID)
-	}
-	if clientSecret == "" {
-		clientSecret = strings.TrimSpace(store.platformClientSecret)
+	tokenURL := store.tokenURL
+	provider := "google"
+	if credentials.IsMicrosoftOAuth(record.Type) {
+		// A Microsoft credential always names its own app: there is no
+		// platform client for it, and its token endpoint is its tenant's.
+		provider = "microsoft"
+		tenant, valid := credentials.MicrosoftTenant(fields)
+		if !valid {
+			return credentials.Record{}, nil, fmt.Errorf("microsoft credential %q names a tenant that is not one: fix it and connect it again", record.Name)
+		}
+		tokenURL = store.microsoftTokenURL(tenant)
+	} else {
+		if clientID == "" {
+			clientID = strings.TrimSpace(store.platformClientID)
+		}
+		if clientSecret == "" {
+			clientSecret = strings.TrimSpace(store.platformClientSecret)
+		}
 	}
 	refreshToken := strings.TrimSpace(fields["refresh_token"])
 	if clientID == "" || clientSecret == "" || refreshToken == "" {
-		return credentials.Record{}, nil, fmt.Errorf("google credential %q cannot refresh: connect it again", record.Name)
+		return credentials.Record{}, nil, fmt.Errorf("%s credential %q cannot refresh: connect it again", provider, record.Name)
 	}
 	if store.client == nil {
 		return credentials.Record{}, nil, fmt.Errorf("oauth http client is not configured")
 	}
-	token, err := credentials.RefreshGoogleToken(store.client, store.tokenURL, clientID, clientSecret, refreshToken)
+	token, err := credentials.RefreshGoogleToken(store.client, tokenURL, clientID, clientSecret, refreshToken)
 	if err != nil {
-		return credentials.Record{}, nil, fmt.Errorf("refresh google token: %w", err)
+		return credentials.Record{}, nil, fmt.Errorf("refresh %s token: %w", provider, err)
 	}
 	merged := credentials.MergeGoogleToken(fields, token)
 	// Only what Google returned is written. Update merges it over the stored
@@ -91,6 +107,14 @@ func (store *RefreshingCredentialStore) Resolve(ctx context.Context, tenant Tena
 		return credentials.Record{}, nil, fmt.Errorf("store refreshed google token: %w", err)
 	}
 	return updated, merged, nil
+}
+
+// microsoftTokenURL is a tenant's token endpoint, or the stand-in a test set.
+func (store *RefreshingCredentialStore) microsoftTokenURL(tenant string) string {
+	if store.MicrosoftTokenURL != nil {
+		return store.MicrosoftTokenURL(tenant)
+	}
+	return credentials.MicrosoftTokenURL(tenant)
 }
 
 func (store *RefreshingCredentialStore) lockFor(credentialID string) *sync.Mutex {

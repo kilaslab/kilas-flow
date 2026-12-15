@@ -38,6 +38,8 @@ type fakeGoogle struct {
 	// with; identityAuth is the Authorization header the last one carried.
 	identityStatus atomic.Int32
 	identityAuth   atomic.Value
+	// tokenPath is the path the last code exchange was sent to.
+	tokenPath atomic.Value
 }
 
 // identityURL is where the fake answers "which account is this token's?", in
@@ -59,6 +61,7 @@ func newFakeGoogle(t *testing.T) *fakeGoogle {
 			_, _ = w.Write([]byte(`{"user":{"emailAddress":"ada@example.test"}}`))
 			return
 		}
+		fake.tokenPath.Store(r.URL.Path)
 		if err := r.ParseForm(); err != nil {
 			t.Errorf("ParseForm: %v", err)
 		}
@@ -106,6 +109,8 @@ func oauthAPI(t *testing.T, publicURL string, fake *fakeGoogle) (http.Handler, *
 		OAuthHTTP:       fake.server.Client(),
 		// Without this the account call would go to Google itself.
 		OAuthIdentityURL: fake.identityURL(),
+		// Microsoft's token endpoint is the same fake, under the tenant.
+		MicrosoftTokenURL: func(tenant string) string { return fake.server.URL + "/" + tenant + "/oauth2/v2.0/token" },
 	})
 }
 
@@ -235,8 +240,9 @@ func TestGoogleConnectPopupExchangesACodeAndNeverListsTheToken(t *testing.T) {
 	}
 	// The catalogue shows the redirect URL Connect sends, for the OAuth types
 	// only, so what an owner registers with Google is what Google is given.
-	if got := oauthRedirectURLs(t, handler, "flow.internal:8080"); len(got) != 6 || got[credentials.GoogleDriveOAuthType] != query.Get("redirect_uri") {
-		t.Fatalf("catalogue redirect URLs = %v, want %q on the six Google types alone", got, query.Get("redirect_uri"))
+	if got := oauthRedirectURLs(t, handler, "flow.internal:8080"); len(got) != 7 || got[credentials.GoogleDriveOAuthType] != query.Get("redirect_uri") ||
+		got[credentials.MicrosoftOutlookOAuthType] != query.Get("redirect_uri") {
+		t.Fatalf("catalogue redirect URLs = %v, want %q on the six Google types and the Outlook type alone", got, query.Get("redirect_uri"))
 	}
 	if query.Get("code_challenge") == "" || query.Get("code_challenge_method") != "S256" {
 		t.Fatalf("authorize URL = %s, want an S256 PKCE challenge", start.authorize)

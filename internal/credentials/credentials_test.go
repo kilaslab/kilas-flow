@@ -575,6 +575,10 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	// A WordPress site and its application password, under n8n's ID and
 	// fields, without n8n's switch that skips certificate checks.
 	want["wordpressApi"] = []string{"url", "username", "password"}
+	// An Outlook mailbox through Microsoft Graph, under n8n's ID; connected
+	// with the same popup as the Google types.
+	want["microsoftOutlookOAuth2Api"] = []string{"clientId", "clientSecret", "tenantId", "access_token", "refresh_token",
+		"expiry", "scope", "useShared", "userPrincipalName", "account"}
 
 	registry := credentials.NewRegistry()
 	if err := credentials.RegisterAll(registry); err != nil {

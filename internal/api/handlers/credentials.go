@@ -120,6 +120,7 @@ type Credentials struct {
 	oauthHTTP          *http.Client
 	oauthTokenURL      string
 	oauthIdentityURL   string
+	microsoftTokenURL  func(tenant string) string
 	googleClientID     string
 	googleClientSecret string
 	// oauthStates records used Connect states so each callback runs once. Set
@@ -300,7 +301,7 @@ func (handler *Credentials) ListTypes(_ context.Context, input *credentialTypeLi
 			DefaultDomains: definition.DefaultDomains, DefaultDomainsFrom: definition.DefaultDomainsFrom,
 			Testable: testable(definition.ID),
 		}
-		if credentials.IsGoogleOAuth(definition.ID) {
+		if credentials.IsConnectOAuth(definition.ID) {
 			// Built by the function StartOAuth sends to Google with, from the
 			// same two headers, so what the form shows is what is sent.
 			resource.OAuthRedirectURL = handler.oauthRedirectURL(input.Proto, input.Host, input.TLS)
@@ -390,7 +391,7 @@ func rejectSQLiteScope(credentialType string, domains []string) error {
 // the value it was shown, which then keeps what is stored, and a typed one
 // would let anyone label a credential with an account it is not signed in as.
 func dropConnectedAccount(credentialType string, fields map[string]string) {
-	if credentials.IsGoogleOAuth(credentialType) {
+	if credentials.IsConnectOAuth(credentialType) {
 		delete(fields, credentials.GoogleAccountField)
 	}
 }

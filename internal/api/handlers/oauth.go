@@ -152,11 +152,11 @@ func (handler *Credentials) StartOAuth(ctx context.Context, input *oauthStartInp
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	if !credentials.IsGoogleOAuth(record.Type) {
+	if !credentials.IsConnectOAuth(record.Type) {
 		return nil, huma.Error422UnprocessableEntity("this credential type does not use Google OAuth")
 	}
 
-	clientID, _, err := handler.googleClient(record.Type, fields)
+	clientID, _, err := handler.oauthClient(record.Type, fields)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
@@ -164,7 +164,7 @@ func (handler *Credentials) StartOAuth(ctx context.Context, input *oauthStartInp
 	if scope == "" {
 		// The type's own default, not a guess between Gmail and Drive: a
 		// Sheets credential saved without a scope must not ask for Drive.
-		scope = credentials.GoogleDefaultScope(record.Type)
+		scope = credentials.ConnectDefaultScope(record.Type)
 	}
 	redirect := handler.oauthRedirectURL(input.Proto, input.Host, input.TLS)
 	origin := strings.TrimSpace(input.Origin)
@@ -190,7 +190,7 @@ func (handler *Credentials) StartOAuth(ctx context.Context, input *oauthStartInp
 	return &oauthStartOutput{
 		SetCookie: oauthNonceCookie(redirect, nonceHash, nonce, int(credentials.OAuthStateTTL.Seconds())),
 		Body: oauthStartResource{
-			AuthorizeURL: credentials.GoogleAuthorizeURL(clientID, redirect, scope, state, challenge),
+			AuthorizeURL: authorizeURL(record.Type, fields, clientID, redirect, scope, state, challenge),
 		},
 	}, nil
 }
@@ -225,6 +225,52 @@ func oauthNonceCookieName(nonceHash string) string {
 		nonceHash = nonceHash[:16]
 	}
 	return oauthNonceCookiePrefix + nonceHash
+}
+
+// authorizeURL is the provider's consent URL for a credential type.
+func authorizeURL(typeID string, fields map[string]string, clientID, redirect, scope, state, challenge string) string {
+	if credentials.IsMicrosoftOAuth(typeID) {
+		tenant, _ := credentials.MicrosoftTenant(fields)
+		return credentials.MicrosoftAuthorizeURL(tenant, clientID, redirect, scope, state, challenge)
+	}
+	return credentials.GoogleAuthorizeURL(clientID, redirect, scope, state, challenge)
+}
+
+// oauthClient is the OAuth client a credential connects through. A Microsoft
+// credential names its own app registration and a valid tenant; there is no
+// platform client for Microsoft.
+func (handler *Credentials) oauthClient(typeID string, fields map[string]string) (clientID, clientSecret string, err error) {
+	if !credentials.IsMicrosoftOAuth(typeID) {
+		return handler.googleClient(typeID, fields)
+	}
+	clientID = strings.TrimSpace(fields["clientId"])
+	clientSecret = strings.TrimSpace(fields["clientSecret"])
+	if clientID == "" || clientSecret == "" {
+		return "", "", fmt.Errorf("set the client id and secret of your Microsoft Entra app registration on this credential")
+	}
+	if _, valid := credentials.MicrosoftTenant(fields); !valid {
+		return "", "", fmt.Errorf("the tenant must be common, organizations, consumers, a directory ID or a domain name")
+	}
+	return clientID, clientSecret, nil
+}
+
+// tokenURL is where a credential type's code is exchanged.
+func (handler *Credentials) tokenURL(typeID string, fields map[string]string) string {
+	if credentials.IsMicrosoftOAuth(typeID) {
+		tenant, _ := credentials.MicrosoftTenant(fields)
+		if handler.microsoftTokenURL != nil {
+			return handler.microsoftTokenURL(tenant)
+		}
+		return credentials.MicrosoftTokenURL(tenant)
+	}
+	return handler.oauthTokenURL
+}
+
+// WithMicrosoftTokenURL replaces the Microsoft identity platform's token
+// endpoint, for tests.
+func (handler *Credentials) WithMicrosoftTokenURL(endpoint func(tenant string) string) *Credentials {
+	handler.microsoftTokenURL = endpoint
+	return handler
 }
 
 func (handler *Credentials) googleClient(typeID string, fields map[string]string) (clientID, clientSecret string, err error) {
@@ -325,13 +371,13 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 			writeOAuthResult(w, false, "credential not found", state.Origin)
 			return
 		}
-		clientID, clientSecret, err := handler.googleClient(record.Type, fields)
+		clientID, clientSecret, err := handler.oauthClient(record.Type, fields)
 		if err != nil {
 			writeOAuthResult(w, false, err.Error(), state.Origin)
 			return
 		}
 		verifier := credentials.PKCEVerifier(handler.oauthSigningKey, nonce)
-		token, err := credentials.ExchangeGoogleCode(handler.oauthHTTP, handler.oauthTokenURL, clientID, clientSecret, redirect, code, verifier)
+		token, err := credentials.ExchangeGoogleCode(handler.oauthHTTP, handler.tokenURL(record.Type, fields), clientID, clientSecret, redirect, code, verifier)
 		if err != nil {
 			writeOAuthResult(w, false, err.Error(), state.Origin)
 			return
@@ -341,7 +387,10 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 		// it, so a failed call does not fail the connection; it is always
 		// written, empty included, so a reconnect as another account never
 		// keeps the previous one's address.
-		account, err := credentials.FetchGoogleAccount(r.Context(), handler.oauthHTTP, record.Type, handler.oauthIdentityURL, token["access_token"])
+		account, err := "", error(nil)
+		if credentials.IsGoogleOAuth(record.Type) {
+			account, err = credentials.FetchGoogleAccount(r.Context(), handler.oauthHTTP, record.Type, handler.oauthIdentityURL, token["access_token"])
+		}
 		if err != nil {
 			slog.WarnContext(r.Context(), "reading the connected Google account failed",
 				slog.String("credential", record.ID), slog.String("error", err.Error()))
@@ -405,9 +454,9 @@ func oauthResultText(ok bool, detail string) string {
 		return "Connected. You can close this window."
 	}
 	if strings.TrimSpace(detail) == "" {
-		return "Google authorization failed. You can close this window."
+		return "Authorization failed. You can close this window."
 	}
-	return "Google authorization failed: " + detail
+	return "Authorization failed: " + detail
 }
 
 func jsonString(value string) string {
