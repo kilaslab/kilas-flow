@@ -63,6 +63,11 @@ type verifiedEndpointKey struct {
 
 func withEndpointKey(r *http.Request, key repository.EndpointKey, header string) {
 	*r = *r.WithContext(context.WithValue(r.Context(), endpointKeyContext{}, verifiedEndpointKey{key: key, header: header}))
+	// The request log reads the trace, not r: r here may be serveBinding's
+	// copy, which the request the log holds never sees.
+	if trace, ok := r.Context().Value(endpointTraceContext{}).(*endpointTrace); ok {
+		trace.keyPrefix = key.Prefix
+	}
 }
 
 func endpointKeyFrom(r *http.Request) (verifiedEndpointKey, bool) {

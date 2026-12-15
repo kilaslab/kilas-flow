@@ -348,11 +348,17 @@ func (b *builder) idSchema() string {
 	})
 }
 
-// bodySchema describes a row as a caller writes it: every user column,
-// nullable, none required, nothing else. A PATCH must name at least one.
+// bodySchema describes a row as a caller writes it: every user column a row
+// write may set, nullable, none required, nothing else. A PATCH must name at
+// least one. A file column is left out: its cell is written by uploading to
+// it, and the engine refuses a row write that names it, so the endpoint
+// answers such a field 400 rather than running a write that cannot succeed.
 func (b *builder) bodySchema(partial bool) string {
 	properties := map[string]any{}
 	for _, column := range b.plan.table.Columns {
+		if column.Type == datastore.ColumnFile {
+			continue
+		}
 		properties[column.Name] = columnSchema(column)
 	}
 	schema := map[string]any{

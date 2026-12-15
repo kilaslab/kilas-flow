@@ -91,6 +91,12 @@ const (
 	ResponseModeImmediate = "immediate"
 	ResponseModeLastNode  = "lastNode"
 	ResponseModeNode      = "responseNode"
+	// ResponseModeStreaming answers with a server-sent event stream of the
+	// text AI nodes generate, then the run's result. API Endpoint only: n8n's
+	// Webhook has a mode of the same name with another wire format, and an
+	// imported n8n webhook is refused rather than answered in a format its
+	// callers do not read.
+	ResponseModeStreaming = "streaming"
 )
 
 // Response data shapes the body the lastNode mode returns, using n8n's names.

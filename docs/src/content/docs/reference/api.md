@@ -17,7 +17,7 @@ When the two disagree, compare versions: every page here states the server versi
 
 ## Operations
 
-111 operations, all under `/api/v1`, in 17 groups. Paths, HTTP methods, and operation ids are stable — see [API contract and stability](/reference/api-contract/).
+114 operations, all under `/api/v1`, in 17 groups. Paths, HTTP methods, and operation ids are stable — see [API contract and stability](/reference/api-contract/).
 
 | Group | Operations | Contents |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ When the two disagree, compare versions: every page here states the server versi
 | [Notifications](/reference/api/notifications/) | 1 | The signed outbound notifications a tenant receives, and their delivery log. |
 | [Host events](/reference/api/host-events/) | 1 | The recommended host → workflow path: publish one event, every active workflow listening for it runs. |
 | [Node types](/reference/api/nodes/) | 5 | The node catalogue, icons, load-options, load-schema, and the expression grammar. |
-| [Datastores](/reference/api/datastores/) | 22 | Tenant-owned row stores: tables, columns, rows, CSV export, and CSV, JSON or NDJSON import, in the request or as a job. |
+| [Datastores](/reference/api/datastores/) | 25 | Tenant-owned row stores: tables, columns, rows, files in file columns, CSV export, and CSV, JSON or NDJSON import, in the request or as a job. |
 | [Tenants and accounts](/reference/api/tenants/) | 12 | Operator surface: tenants, their users, and keys minted for another tenant. |
 | [Interop](/reference/api/interop/) | 3 | Import and export workflows across formats. |
 | [Embed](/reference/api/embed/) | 1 | Mint an embed session: one workflow, one datastore or one workspace folder, a scope list, one origin. |

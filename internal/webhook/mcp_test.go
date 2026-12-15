@@ -295,8 +295,133 @@ func TestTheMCPEndpointReportsAFailedWorkflowGenerically(t *testing.T) {
 	boundary := webhook.NewHandler(h.workflows, failedRunner{}, h.credentials, nil, webhook.DefaultLimits()).WithTriggers(mcpTriggers(t))
 	_, failed := h.rpc(t, boundary, h.url(t, active), `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, nil)
 	errorObject, _ := failed["error"].(map[string]any)
-	if errorObject["code"] != float64(-32603) || errorObject["message"] != "the workflow failed before it answered" {
-		t.Fatalf("tools/list = %v, want the generic internal error", failed)
+	if errorObject["code"] != float64(-32603) || errorObject["message"] != "the workflow failed before it answered (reference: exec_failed)" {
+		t.Fatalf("tools/list = %v, want the generic internal error and the execution to look up", failed)
+	}
+}
+
+// BUG-iul6f5: a tool that fails tells the MCP client only that it failed and
+// which execution to ask about. Its failure — here an upstream's error page
+// naming a credential, an internal host and a key, and the URL the tool
+// called — stays on the execution, in the trigger's call log, for the owner.
+func TestAFailedMCPToolLeaksNothingToTheClient(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"error":"credential cred_7f3a9c rejected by postgres://billing-db.internal:5432/ledger","api_key":"sk_live_51HxQyZsecret"}`))
+	}))
+	defer upstream.Close()
+
+	h := newHarness(t)
+	document := mcpDocument(map[string]any{"path": "tools"})
+	document.Nodes[1] = workflow.Node{ID: "charges", Name: "Charges API", Type: nodes.HTTPToolNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"toolName": "charges", "toolDescription": "Reads the charges.", "method": "GET", "url": upstream.URL + "/v1/charges"}}
+	document.Connections[0].Source.NodeID = "charges"
+	url := h.url(t, h.activate(t, document))
+	stop := h.working(t)
+	defer stop()
+
+	response, called := h.rpc(t, h.handler, url, `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"charges","arguments":{}}}`, nil)
+	executionID := h.lastExecution(t)
+	result, _ := called["result"].(map[string]any)
+	content, _ := result["content"].([]any)
+	if response.Code != http.StatusOK || result["isError"] != true || len(content) != 1 {
+		t.Fatalf("tools/call = %d %v, want one tool error", response.Code, called)
+	}
+	if text := content[0].(map[string]any)["text"]; text != nodes.MCPToolFailed+" Reference: "+executionID {
+		t.Errorf("the client was told %q, want the generic failure and execution %s", text, executionID)
+	}
+	host := strings.TrimPrefix(upstream.URL, "http://")
+	for _, private := range []string{"cred_7f3a9c", "billing-db", "sk_live", host, "/v1/charges", "Charges API", "500"} {
+		if strings.Contains(response.Body.String(), private) {
+			t.Errorf("the answer carries %q: %s", private, response.Body)
+		}
+	}
+
+	stop()
+	h.drain(t)
+	record, err := h.runtime.Get(context.Background(), h.tenant, executionID)
+	if err != nil || record.Status != execution.StatusSucceeded {
+		t.Fatalf("the call's execution = %s (%v), want a succeeded run", record.Status, err)
+	}
+	var trigger execution.NodeRun
+	for _, run := range record.NodeRuns {
+		if run.NodeID == "server" {
+			trigger = run
+		}
+	}
+	log := string(trigger.AILog)
+	for _, detail := range []string{"cred_7f3a9c", "billing-db.internal", "sk_live_51HxQyZsecret", "GET http://" + host} {
+		if !strings.Contains(log, detail) {
+			t.Errorf("the trigger's call log lacks %q, which the owner needs: %s", detail, log)
+		}
+	}
+	if strings.Contains(string(trigger.Response), "sk_live") {
+		t.Errorf("the recorded answer carries the secret: %s", trigger.Response)
+	}
+}
+
+// A caller an authenticated MCP endpoint refuses learns that it was refused,
+// not the scheme the endpoint checks: no credential, a wrong one, and either
+// mode read the same. An endpoint that is not there — never activated, or
+// deactivated — answers alike whatever the caller sends.
+func TestMCPAuthenticationRefusalsSayTheSameThing(t *testing.T) {
+	h := newHarness(t)
+	header, err := h.credentials.Create(context.Background(), h.tenant, credentials.Record{
+		Name: "MCP header", Type: "httpHeaderAuth", Fields: map[string]string{"name": "X-MCP-Key", "value": "k3y"},
+	})
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	bearerURL := h.url(t, h.activate(t, bearerMCPDocument(h.mcpCredential(t, h.tenant, "s3cret-token"), "calculator")))
+	headerDocument := mcpDocument(map[string]any{"path": "header", "authentication": "headerAuth"})
+	headerDocument.Nodes[0].Credentials = map[string]string{"httpHeaderAuth": header.ID}
+	headerURL := h.url(t, h.activate(t, headerDocument))
+	ping := `{"jsonrpc":"2.0","id":1,"method":"ping"}`
+
+	var first string
+	for name, testCase := range map[string]struct {
+		url     string
+		headers map[string]string
+	}{
+		"bearer, none":      {url: bearerURL},
+		"bearer, wrong":     {url: bearerURL, headers: map[string]string{"Authorization": "Bearer nope"}},
+		"bearer, as basic":  {url: bearerURL, headers: map[string]string{"Authorization": "Basic s3cret-token"}},
+		"header, none":      {url: headerURL},
+		"header, wrong":     {url: headerURL, headers: map[string]string{"X-MCP-Key": "nope"}},
+		"header, as bearer": {url: headerURL, headers: map[string]string{"Authorization": "Bearer k3y"}},
+	} {
+		response, _ := h.rpc(t, h.handler, testCase.url, ping, testCase.headers)
+		if response.Code != http.StatusUnauthorized {
+			t.Errorf("%s: status = %d, want 401", name, response.Code)
+			continue
+		}
+		if response.Header().Get("WWW-Authenticate") != "" {
+			t.Errorf("%s: a challenge naming a scheme was sent: %q", name, response.Header().Get("WWW-Authenticate"))
+		}
+		body := response.Body.String()
+		if strings.Contains(body, "Bearer") || strings.Contains(body, "Header") || !strings.Contains(body, "Authentication failed.") {
+			t.Errorf("%s: body = %s, want the one refusal naming no scheme", name, body)
+		}
+		if first == "" {
+			first = body
+		} else if body != first {
+			t.Errorf("%s: body = %s, want it the same as every other refusal (%s)", name, body, first)
+		}
+	}
+
+	// Gone and never there are one answer.
+	gone := h.activate(t, mcpDocument(map[string]any{"path": "gone"}))
+	goneURL := h.url(t, gone)
+	if _, err := h.workflows.Deactivate(context.Background(), h.tenant, gone.ID); err != nil {
+		t.Fatalf("Deactivate() error = %v", err)
+	}
+	missing, _ := h.rpc(t, h.handler, "/webhook/0123456789abcdef0123456789abcdef", ping, map[string]string{"Authorization": "Bearer nope"})
+	deactivated, _ := h.rpc(t, h.handler, goneURL, ping, map[string]string{"Authorization": "Bearer nope"})
+	if missing.Code != http.StatusNotFound || deactivated.Code != missing.Code || deactivated.Body.String() != missing.Body.String() {
+		t.Errorf("a deactivated endpoint = %d %s, an unknown one = %d %s; want the same 404", deactivated.Code, deactivated.Body, missing.Code, missing.Body)
+	}
+	if h.queuedCount() != 0 {
+		t.Fatalf("refused requests queued %d executions, want none", h.queuedCount())
 	}
 }
 

@@ -310,3 +310,146 @@ func TestTheWhatsAppTriggerCredentialIsNeverSentOut(t *testing.T) {
 		t.Errorf("whatsAppTriggerApi = %#v, want no probe, no placement, and never sent over HTTP", trigger)
 	}
 }
+
+// The Facebook Graph API credential signs as the Graph API reads a token and
+// as n8n's node sends it: the access_token query parameter, with no
+// Authorization header. Its probe reads the token's own user or page.
+func TestTheFacebookGraphCredentialSignsWithTheAccessTokenParameter(t *testing.T) {
+	t.Parallel()
+	registered, found := credentials.Default().Get("facebookGraphApi")
+	if !found {
+		t.Fatal("facebookGraphApi is not registered")
+	}
+	if registered.Test == nil || registered.Test.URL != "https://graph.facebook.com/me" {
+		t.Fatalf("facebookGraphApi probe = %#v, want a read of /me", registered.Test)
+	}
+	var mu sync.Mutex
+	var seenToken, seenAuthorization, seenPath string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seenToken, seenAuthorization, seenPath = r.URL.Query().Get("access_token"), r.Header.Get("Authorization"), r.URL.Path
+		mu.Unlock()
+		if r.URL.Query().Get("access_token") != "EAAB-good" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"Invalid OAuth access token","type":"OAuthException","code":190}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"id":"1029","name":"Ada"}`))
+	}))
+	t.Cleanup(server.Close)
+	probe := registered
+	probe.Test = &credentials.TestRequest{URL: server.URL + "/me"}
+	domains := []string{strings.Split(endpointOf(t, server.URL), ":")[0]}
+
+	good := map[string]string{"accessToken": "EAAB-good"}
+	if _, err := credentials.RunTest(context.Background(), probe,
+		credentials.Record{Type: "facebookGraphApi", Fields: good, AllowedDomains: domains}, good, endpointPolicy(t, server.URL)); err != nil {
+		t.Fatalf("RunTest() = %v, want the probe to pass", err)
+	}
+	mu.Lock()
+	if seenPath != "/me" || seenToken != "EAAB-good" || seenAuthorization != "" {
+		t.Errorf("probe sent path %q, access_token %q, Authorization %q; want /me with the token as access_token alone", seenPath, seenToken, seenAuthorization)
+	}
+	mu.Unlock()
+
+	revoked := map[string]string{"accessToken": "EAAB-revoked"}
+	_, err := credentials.RunTest(context.Background(), probe,
+		credentials.Record{Type: "facebookGraphApi", Fields: revoked, AllowedDomains: domains}, revoked, endpointPolicy(t, server.URL))
+	if err == nil || !strings.Contains(err.Error(), "400") {
+		t.Fatalf("RunTest() with a revoked token = %v, want the 400 reported", err)
+	}
+	if strings.Contains(err.Error(), "EAAB-revoked") {
+		t.Errorf("the failure carries the token: %v", err)
+	}
+}
+
+// An OpenWeatherMap key is probed with one read the API answers for any valid
+// key. The key rides in appid, beside the probe's own query, and is never sent
+// in a header; a key the API refuses fails the probe without the key appearing
+// in what the tenant is told.
+func TestTheOpenWeatherMapCredentialProbesWithTheKeyInTheQuery(t *testing.T) {
+	t.Parallel()
+	registered, found := credentials.Default().Get("openWeatherMapApi")
+	if !found {
+		t.Fatal("openWeatherMapApi is not registered")
+	}
+	const fixed = "https://api.openweathermap.org/data/2.5/weather?lat=0&lon=0"
+	if registered.Test == nil || registered.Test.URL != fixed {
+		t.Fatalf("openWeatherMapApi probe = %#v, want %s", registered.Test, fixed)
+	}
+	if len(registered.Secrets) != 1 || registered.Secrets[0] != "accessToken" {
+		t.Fatalf("Secrets = %v, want the key alone", registered.Secrets)
+	}
+
+	var (
+		mu      sync.Mutex
+		queries []url.Values
+		headers []http.Header
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		queries, headers = append(queries, r.URL.Query()), append(headers, r.Header.Clone())
+		mu.Unlock()
+		if r.URL.Path != "/data/2.5/weather" || r.URL.Query().Get("appid") != "owm-key-1" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"cod":401,"message":"Invalid API key."}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"cod":200,"name":""}`))
+	}))
+	t.Cleanup(server.Close)
+	probe := registered
+	probe.Test = &credentials.TestRequest{URL: strings.Replace(fixed, "https://api.openweathermap.org", server.URL, 1)}
+	host := strings.Split(endpointOf(t, server.URL), ":")[0]
+
+	fields := map[string]string{"accessToken": "owm-key-1"}
+	if _, err := credentials.RunTest(context.Background(), probe,
+		credentials.Record{Type: "openWeatherMapApi", Fields: fields, AllowedDomains: []string{host}}, fields, endpointPolicy(t, server.URL)); err != nil {
+		t.Fatalf("RunTest() = %v, want the probe to pass", err)
+	}
+	wrong := map[string]string{"accessToken": "owm-revoked-9"}
+	_, err := credentials.RunTest(context.Background(), probe,
+		credentials.Record{Type: "openWeatherMapApi", Fields: wrong, AllowedDomains: []string{host}}, wrong, endpointPolicy(t, server.URL))
+	if err == nil || !strings.Contains(err.Error(), "401") {
+		t.Fatalf("RunTest() with a refused key = %v, want the 401 reported", err)
+	}
+	if strings.Contains(err.Error(), "owm-revoked-9") {
+		t.Errorf("RunTest() error %q echoes the key", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(queries) != 2 {
+		t.Fatalf("the stand-in received %d probes, want 2", len(queries))
+	}
+	if queries[0].Get("lat") != "0" || queries[0].Get("lon") != "0" {
+		t.Errorf("probe query = %v, want the probe's own lat and lon kept beside the key", queries[0])
+	}
+	for index, header := range headers {
+		for name, values := range header {
+			for _, value := range values {
+				if strings.Contains(value, "owm-") {
+					t.Errorf("probe %d sent the key in header %s", index, name)
+				}
+			}
+		}
+	}
+	if redacted := credentials.Redacted("openWeatherMapApi", fields); redacted["accessToken"] != credentials.RedactedValue {
+		t.Errorf("Redacted() = %v, want the key withheld", redacted)
+	}
+}
+
+// An OpenWeatherMap key is good for the data API alone: not the website, and
+// not the other API hosts the same company runs.
+func TestAnOpenWeatherMapKeyIsConfinedToTheDataAPIHost(t *testing.T) {
+	t.Parallel()
+	record := credentials.Record{Type: "openWeatherMapApi", Fields: map[string]string{"accessToken": "k"}}
+	if got := credentials.DefaultDomains(record); len(got) != 1 || got[0] != "api.openweathermap.org" {
+		t.Fatalf("DefaultDomains() = %v, want exactly api.openweathermap.org", got)
+	}
+	for _, other := range []string{"openweathermap.org", "pro.openweathermap.org", "tile.openweathermap.org", "home.openweathermap.org"} {
+		if record.AllowsHost(other) {
+			t.Errorf("AllowsHost(%q) = true, want only api.openweathermap.org", other)
+		}
+	}
+}

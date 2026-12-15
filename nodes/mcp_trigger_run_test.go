@@ -6,6 +6,7 @@ package nodes_test
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -56,6 +57,14 @@ func mcpServerWorkflow(t *testing.T) workflow.IR {
 // what the trigger answered.
 func askMCP(t *testing.T, ir workflow.IR, request webhook.MCPRequest) webhook.MCPAnswer {
 	t.Helper()
+	answer, _ := askMCPRun(t, ir, request, "")
+	return answer
+}
+
+// askMCPRun is askMCP as the execution executionID, returning the trigger's
+// own run as well, which is the owner's record of the call.
+func askMCPRun(t *testing.T, ir workflow.IR, request webhook.MCPRequest, executionID string) (webhook.MCPAnswer, engine.NodeRun) {
+	t.Helper()
 	executors := engine.NewRegistry()
 	if err := nodes.RegisterExecutors(executors, safehttp.DefaultPolicy(), sqlnode.Guard{}, ai.NewLoopRuntime(), nil, nil); err != nil {
 		t.Fatalf("RegisterExecutors() error = %v", err)
@@ -65,6 +74,7 @@ func askMCP(t *testing.T, ir workflow.IR, request webhook.MCPRequest) webhook.MC
 	_ = json.Unmarshal(encoded, &asked)
 	result, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{
 		TriggerNodeID: "mcp", Input: workflow.Item{JSON: map[string]any{webhook.MCPRequestKey: asked}},
+		Execution: engine.ExecutionContext{ID: executionID},
 	})
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
@@ -84,10 +94,23 @@ func askMCP(t *testing.T, ir workflow.IR, request webhook.MCPRequest) webhook.MC
 		if err := json.Unmarshal([]byte(response.Body), &answer); err != nil {
 			t.Fatalf("the answer is not an MCP answer: %v: %s", err, response.Body)
 		}
-		return answer
+		return answer, run
 	}
 	t.Fatal("the trigger did not run")
-	return webhook.MCPAnswer{}
+	return webhook.MCPAnswer{}, engine.NodeRun{}
+}
+
+// toolCalls reads the tool calls a trigger run logged.
+func toolCalls(t *testing.T, run engine.NodeRun) []ai.CallEntry {
+	t.Helper()
+	if len(run.AILog) == 0 {
+		t.Fatal("the trigger's run has no AI call log")
+	}
+	var log ai.CallLog
+	if err := json.Unmarshal(run.AILog, &log); err != nil {
+		t.Fatalf("the call log does not decode: %v: %s", err, run.AILog)
+	}
+	return log.Entries
 }
 
 func TestTheMCPTriggerListsItsAttachedTools(t *testing.T) {
@@ -112,13 +135,18 @@ func TestTheMCPTriggerCallsAToolThroughTheAgentsExecutor(t *testing.T) {
 	}
 
 	// The HTTP tool goes through the outbound policy an agent's does, so a
-	// client cannot use the server to reach a loopback address.
-	refused := askMCP(t, ir, webhook.MCPRequest{Method: webhook.MCPMethodCall, Name: "internal_api"})
+	// client cannot use the server to reach a loopback address. The refusal
+	// names that address, so the client is told only that the tool failed,
+	// and the owner finds the refusal on the run.
+	refused, run := askMCPRun(t, ir, webhook.MCPRequest{Method: webhook.MCPMethodCall, Name: "internal_api"}, "exec_policy")
 	if refused.Result == nil || !refused.Result.IsError {
 		t.Fatalf("internal_api = %#v, want the outbound policy's refusal as a failed tool", refused.Result)
 	}
-	if text := refused.Result.Content[0].Text; !strings.Contains(text, "not allowed") || strings.Contains(text, "secret") {
-		t.Errorf("internal_api refusal = %q, want the policy's refusal without the path", text)
+	if text := refused.Result.Content[0].Text; text != nodes.MCPToolFailed+" Reference: exec_policy" {
+		t.Errorf("internal_api refusal = %q, want only the generic failure and its reference", text)
+	}
+	if calls := toolCalls(t, run); len(calls) != 1 || calls[0].Status != ai.CallFailed || !strings.Contains(calls[0].Error, "not allowed") {
+		t.Errorf("the run's call log = %#v, want the policy's refusal kept for the owner", calls)
 	}
 
 	unknown := askMCP(t, ir, webhook.MCPRequest{Method: webhook.MCPMethodCall, Name: "rm_rf"})
@@ -222,7 +250,98 @@ func TestTheMCPTriggerHandsACodeToolItsCallersInputAsData(t *testing.T) {
 
 	throwing := codeToolServer(t, map[string]any{"jsCode": "throw new Error('no such order')"})
 	failed := askMCP(t, throwing, webhook.MCPRequest{Method: webhook.MCPMethodCall, Name: "code", Arguments: map[string]any{"query": "x"}})
-	if failed.Result == nil || !failed.Result.IsError || !strings.Contains(failed.Result.Content[0].Text, "no such order") {
-		t.Fatalf("a throwing tool = %#v, want its error as a tool error", failed.Result)
+	if failed.Result == nil || !failed.Result.IsError || failed.Result.Content[0].Text != nodes.MCPToolFailed {
+		t.Fatalf("a throwing tool = %#v, want a tool error saying only that it failed", failed.Result)
+	}
+}
+
+// BUG-iul6f5: a tool's failure text is the owner's, not the caller's. A
+// failure carrying a credential id, an internal URL and a secret reaches the
+// MCP client as the generic failure and the execution's id, and the run keeps
+// all of it in its call log.
+func TestAFailedMCPToolTellsTheCallerNothingInternal(t *testing.T) {
+	leak := "credential cred_7f3a9c for http://billing.internal:8080/v1/charges was refused: api_key=sk_live_51HxQyZsecret"
+	ir := codeToolServer(t, map[string]any{"jsCode": "throw new Error(" + strconv.Quote(leak) + ")"})
+	answer, run := askMCPRun(t, ir, webhook.MCPRequest{Method: webhook.MCPMethodCall, Name: "code", Arguments: map[string]any{"query": "refund"}}, "exec_42")
+	if answer.Result == nil || !answer.Result.IsError || len(answer.Result.Content) != 1 {
+		t.Fatalf("answer = %#v, want one tool error", answer.Result)
+	}
+	if text := answer.Result.Content[0].Text; text != "The tool failed. Reference: exec_42" {
+		t.Errorf("the client was told %q, want the generic failure and its reference", text)
+	}
+	encoded, _ := json.Marshal(answer)
+	for _, private := range []string{"cred_7f3a9c", "billing.internal", "sk_live", "Code Tool", "refused"} {
+		if strings.Contains(string(encoded), private) {
+			t.Errorf("the answer carries %q: %s", private, encoded)
+		}
+	}
+	// The stored response is the answer the client read, so it is clean too.
+	if strings.Contains(string(run.Response), "sk_live") {
+		t.Errorf("the recorded response carries the secret: %s", run.Response)
+	}
+
+	calls := toolCalls(t, run)
+	if len(calls) != 1 {
+		t.Fatalf("the run logged %d tool calls, want 1: %#v", len(calls), calls)
+	}
+	call := calls[0]
+	if call.Kind != ai.CallTool || call.Name != "code" || call.Source != "Code Tool" || call.Status != ai.CallFailed {
+		t.Errorf("logged call = %#v, want the failed call of the Code Tool", call)
+	}
+	if !strings.Contains(call.Error, leak) {
+		t.Errorf("logged error = %q, want the whole failure kept for the owner", call.Error)
+	}
+	if !strings.Contains(string(call.Input), "refund") {
+		t.Errorf("logged input = %s, want the caller's arguments", call.Input)
+	}
+}
+
+// What a tool answers is its author's message to the caller, and reaches the
+// caller as it is: that, not a failure, is how a tool tells a caller why it
+// cannot help. It is logged as a completed call.
+func TestAnMCPToolsOwnAnswerReachesTheCallerUnchanged(t *testing.T) {
+	ir := codeToolServer(t, map[string]any{"jsCode": "return 'No order matches ' + query + '.'"})
+	answer, run := askMCPRun(t, ir, webhook.MCPRequest{Method: webhook.MCPMethodCall, Name: "code", Arguments: map[string]any{"query": "A-17"}}, "exec_7")
+	if answer.Result == nil || answer.Result.IsError || answer.Result.Content[0].Text != "No order matches A-17." {
+		t.Fatalf("answer = %#v, want the tool's own text", answer.Result)
+	}
+	if calls := toolCalls(t, run); len(calls) != 1 || calls[0].Status != ai.CallCompleted || calls[0].Output != "No order matches A-17." {
+		t.Errorf("the run's call log = %#v, want the completed call and its answer", calls)
+	}
+}
+
+// Arguments that break the published schema are checked by the trigger, and
+// the caller is told how they break it in terms of that schema alone, never
+// in the words of the tool's own check.
+func TestMCPArgumentErrorsSayOnlyWhatTheSchemaPublishes(t *testing.T) {
+	ir := codeToolServer(t, map[string]any{
+		"jsCode": "return String(query.count)", "specifyInputSchema": true, "schemaType": "manual",
+		"inputSchema": `{"type":"object","properties":{"count":{"type":"number"},"mode":{"type":"string","enum":["fast","safe"]}},"required":["count"]}`,
+	})
+	for name, testCase := range map[string]struct {
+		arguments map[string]any
+		want      string
+	}{
+		"wrong type":    {arguments: map[string]any{"count": "21"}, want: "arguments.count: want number, got string"},
+		"missing":       {arguments: map[string]any{}, want: "count"},
+		"not an option": {arguments: map[string]any{"count": 1, "mode": "reckless"}, want: "arguments.mode"},
+	} {
+		answer, run := askMCPRun(t, ir, webhook.MCPRequest{Method: webhook.MCPMethodCall, Name: "code", Arguments: testCase.arguments}, "exec_args")
+		if answer.Result == nil || !answer.Result.IsError {
+			t.Errorf("%s: answer = %#v, want a tool error", name, answer.Result)
+			continue
+		}
+		text := answer.Result.Content[0].Text
+		if !strings.HasPrefix(text, "The arguments do not match the tool's input schema: ") || !strings.Contains(text, testCase.want) {
+			t.Errorf("%s: told %q, want the schema mismatch naming %q", name, text, testCase.want)
+		}
+		// The trigger's own check, not the tool's: the tool's message is
+		// worded differently and is never reached.
+		if strings.Contains(text, "Code Tool") || strings.Contains(text, "tool \"code\"") {
+			t.Errorf("%s: told %q, which is the tool's own wording", name, text)
+		}
+		if calls := toolCalls(t, run); len(calls) != 1 || calls[0].Status != ai.CallFailed {
+			t.Errorf("%s: call log = %#v, want the refused call", name, calls)
+		}
 	}
 }

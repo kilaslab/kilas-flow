@@ -201,8 +201,22 @@ func TestPurgeRemovesOneTenantAndLeavesTheOtherIntact(t *testing.T) {
 			if result.DatastoreTables != 1 {
 				t.Errorf("DatastoreTables = %d, want the 1 table the tenant owned", result.DatastoreTables)
 			}
-			if result.Binaries.Executions != 1 || result.Binaries.Files != 1 || result.Binaries.Bytes != int64(len(purged.binaryBody)) {
-				t.Errorf("Binaries = %+v, want 1 execution, 1 file and %d bytes", result.Binaries, len(purged.binaryBody))
+			// The data table's file is counted with the payloads, and its
+			// directory is not an execution.
+			if want := int64(len(purged.binaryBody) + len(purged.fileBody)); result.Binaries.Executions != 1 || result.Binaries.Files != 2 || result.Binaries.Bytes != want {
+				t.Errorf("Binaries = %+v, want 1 execution, 2 files and %d bytes", result.Binaries, want)
+			}
+			if ids, err := env.files.DatastoreFileIDs(purgedID, purged.dsID); err != nil || len(ids) != 0 {
+				t.Errorf("the purged tenant's data table files = (%v, %v), want none", ids, err)
+			}
+			file, _, err := env.engine.OpenFile(ctx, keptID, kept.dsID, kept.dsRowID, "scan")
+			if err != nil {
+				t.Fatalf("OpenFile(surviving file) error = %v", err)
+			}
+			fileBytes, _ := io.ReadAll(file)
+			_ = file.Close()
+			if string(fileBytes) != kept.fileBody {
+				t.Errorf("the surviving data table file = %q, want %q", fileBytes, kept.fileBody)
 			}
 
 			// A retry converges to nothing at all, and reports every covered
@@ -270,8 +284,9 @@ func TestPurgeHonoursTheTablePrefix(t *testing.T) {
 	if result.Removed["vector_collections"] != 1 {
 		t.Errorf("Removed[vector_collections] = %d, want the 1 prefixed catalogue row the purge deleted by name", result.Removed["vector_collections"])
 	}
-	if result.Removed["datastore_columns"] != 1 {
-		t.Errorf("Removed[datastore_columns] = %d, want 1", result.Removed["datastore_columns"])
+	// The seeded table's string column and its file column.
+	if result.Removed["datastore_columns"] != 2 {
+		t.Errorf("Removed[datastore_columns] = %d, want 2", result.Removed["datastore_columns"])
 	}
 	if db.Migrator().HasTable(seed.dsTable) {
 		t.Errorf("the purged tenant's physical table %s survived", seed.dsTable)

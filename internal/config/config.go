@@ -87,6 +87,9 @@ type Server struct {
 	// lease released. 0 cancels in-flight runs at once without waiting for
 	// them to settle: one still unwritten when the process exits keeps its
 	// lease until it expires and is then reclaimed, as after a crash.
+	// A webhook that holds its caller until the workflow answers keeps waiting
+	// through the drain, stopping a quarter of the window (at most one second)
+	// before it ends; a caller whose run has not answered by then gets 503.
 	// Env: KILASFLOW_SERVER_SHUTDOWN_TIMEOUT. Default: 15s.
 	ShutdownTimeout time.Duration `koanf:"shutdown_timeout"`
 
@@ -183,6 +186,12 @@ type Datastore struct {
 	// booleans and dates bind fixed-width and are exempt.
 	// Env: KILASFLOW_DATASTORE_MAX_VALUE_BYTES. Default: 1048576.
 	MaxValueBytes int `koanf:"max_value_bytes"`
+	// MaxFileBytes bounds one file uploaded to a data table's file column.
+	// binary.max_bytes bounds it too: the smaller of the two applies. File
+	// columns need binary storage (binary.root); without it they cannot be
+	// created.
+	// Env: KILASFLOW_DATASTORE_MAX_FILE_BYTES. Default: 10485760 (10 MiB).
+	MaxFileBytes int64 `koanf:"max_file_bytes"`
 }
 
 // MaxTablePrefixLength caps Database.TablePrefix so that the longest table,
@@ -1190,6 +1199,7 @@ func Default() Config {
 			MaxColumnsPerDatastore: 100,
 			MaxRowsPerDatastore:    100_000,
 			MaxValueBytes:          1 << 20,
+			MaxFileBytes:           10 << 20,
 		},
 		Security: Security{
 			EncryptionKeyEnv:          "KILASFLOW_ENCRYPTION_KEY",
@@ -1804,6 +1814,9 @@ func (c Config) Validate() error {
 	}
 	if c.Datastore.MaxValueBytes <= 0 {
 		return fmt.Errorf("datastore.max_value_bytes %d must be positive", c.Datastore.MaxValueBytes)
+	}
+	if c.Datastore.MaxFileBytes <= 0 {
+		return fmt.Errorf("datastore.max_file_bytes %d must be positive", c.Datastore.MaxFileBytes)
 	}
 
 	// A negative budget is not a smaller budget: it would evict every artifact
