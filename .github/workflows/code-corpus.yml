@@ -13,12 +13,23 @@ name: Code corpus drift
 #
 # An API that cannot be reached is an outage, not drift: the job warns and
 # passes, and next week's run tries again.
+#
+# Re-pinning needs api.n8n.io, which a developer sandbox may not reach. Run
+# this workflow by hand with `repin: true` and the re-pin job does it on a
+# runner: `--update`, `make js-corpus-baseline`, then pushes the new
+# MANIFEST.json and baseline to a `chore/code-corpus-repin-<run id>` branch for
+# a person to open as a pull request. It never touches main.
 
 on:
   schedule:
     # Weekly, off the hour, clear of the capstone's Monday 05:23 slot.
     - cron: '41 6 * * 3'
   workflow_dispatch:
+    inputs:
+      repin:
+        description: 'Re-rank the templates, re-pin MANIFEST.json, regenerate the baseline and push it to a branch'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -30,6 +41,7 @@ concurrency:
 jobs:
   drift:
     name: Code corpus pins and baseline
+    if: ${{ !inputs.repin }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,3 +64,43 @@ jobs:
       - name: Hold the runtime to the baseline
         if: steps.sync.outputs.fetched == 'true'
         run: make js-corpus-check
+
+  repin:
+    name: Re-pin the Code corpus to a branch
+    if: ${{ inputs.repin }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Re-rank and re-pin
+        run: scripts/code-corpus-sync.sh --update
+
+      - name: Regenerate the baseline
+        run: make js-corpus-baseline
+
+      - name: Push the re-pin to a branch
+        env:
+          BRANCH: chore/code-corpus-repin-${{ github.run_id }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add internal/jsrun/corpus/MANIFEST.json internal/jsrun/corpus/BASELINE.md internal/jsrun/corpus/baseline.json
+          if git diff --cached --quiet; then
+            echo "::notice::the corpus is already pinned to today's ranking; nothing to push"
+            exit 0
+          fi
+          git checkout -b "$BRANCH"
+          git commit -m "chore(corpus): re-pin the Code-node corpus to today's n8n.io ranking" \
+            -m "Ran scripts/code-corpus-sync.sh --update and make js-corpus-baseline in workflow run ${{ github.run_id }}."
+          git push origin "$BRANCH"
+          {
+            echo "## Re-pin pushed"
+            echo
+            echo "Branch \`$BRANCH\`. Open it as a pull request and read BASELINE.md's diff before merging."
+          } >> "$GITHUB_STEP_SUMMARY"
