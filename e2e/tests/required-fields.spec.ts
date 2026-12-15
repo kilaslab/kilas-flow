@@ -44,7 +44,8 @@ test('an empty required field marks its node and itself until it is filled in', 
 	await httpNode(page).click();
 	const panel = page.getByRole('region', { name: 'Call API properties' });
 	await expect(panel).toBeVisible();
-	const url = panel.getByLabel('URL', { exact: true });
+	// The label also shows a required star, hidden from the accessible name.
+	const url = panel.getByRole('textbox', { name: 'URL', exact: true });
 	await expect(url).toHaveAttribute('aria-invalid', 'true');
 	await expect(panel.getByTestId('property-required-empty')).toHaveCount(1);
 	await expect(panel.getByTestId('property-required-empty')).toHaveText('Required. The node can’t run until this is filled in.');
