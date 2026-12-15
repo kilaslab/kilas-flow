@@ -762,6 +762,57 @@ func TestMCPPositionalArgumentsCannotBeFlags(t *testing.T) {
 			}
 		})
 	}
+
+	// The same over HTTP, where the caller is whoever holds the token.
+	t.Run("over HTTP", func(t *testing.T) {
+		overHTTP := startMCPHTTP(t, srv.URL)
+		for _, id := range []string{"--url=" + elsewhere.URL, "--token-file=" + secret, "--yes"} {
+			api.reset()
+			answer := overHTTP.call("credential_delete", map[string]any{"credential_id": id})
+			if doc := envelope(t, answer.text); envelopeFailure(doc) != confirmationCode {
+				t.Fatalf("credential_delete %q over HTTP = %s, want the guard's refusal", id, answer.text)
+			}
+			answer = overHTTP.call("workflow_get", map[string]any{"workflow_id": id})
+			if strings.Contains(answer.text, outsideSentinel) {
+				t.Fatalf("the answer carries the file %q named: %s", id, answer.text)
+			}
+			if _, requests := other.received(""); requests != 0 {
+				t.Fatalf("the call reached the URL %q named", id)
+			}
+			if sent, _ := api.received(outsideSentinel); sent {
+				t.Fatalf("the file %q named reached the API", id)
+			}
+		}
+	})
+
+	// Several positionals, each after its own "--": every one reaches the
+	// verb in its place, "--" itself included, and none is a flag.
+	t.Run("every positional of a three-argument verb", func(t *testing.T) {
+		api.reset()
+		answer := session.call("datastore_columns_rename", map[string]any{
+			"datastore_id": "--url=" + elsewhere.URL, "column_name": "--", "new_column_name": "--token-file=" + secret,
+			"confirm": true,
+		})
+		if answer.isError {
+			t.Fatalf("datastore_columns_rename = %s", answer.text)
+		}
+		if _, requests := other.received(""); requests != 0 {
+			t.Fatal("the call reached the URL its argument named")
+		}
+		api.mu.Lock()
+		defer api.mu.Unlock()
+		want := apiPrefix + "/datastores/--url=" + elsewhere.URL + "/columns/--"
+		var puts []recordedCall
+		for _, call := range api.calls {
+			if call.Method == http.MethodPut {
+				puts = append(puts, call)
+			}
+		}
+		if len(puts) != 1 || puts[0].Path != want ||
+			!strings.Contains(puts[0].Body, `"--token-file=`+secret+`"`) || strings.Contains(puts[0].Body, outsideSentinel) {
+			t.Fatalf("datastore_columns_rename sent %+v, want one PUT of %s naming the new column as given", api.calls, want)
+		}
+	})
 }
 
 // spyFiles refuses every path, as deniedFiles does, and remembers each one.
