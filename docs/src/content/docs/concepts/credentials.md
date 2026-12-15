@@ -116,7 +116,7 @@ the type:
 | `anthropicApi` | the host of the credential's own **Base URL** — `api.anthropic.com` by default, or the gateway you set |
 | `azureOpenAiApi` | `*.openai.azure.com` and `*.cognitiveservices.azure.com`; a custom endpoint elsewhere needs its host listed |
 | `googleGeminiApi` | `generativelanguage.googleapis.com` only |
-| `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api`, `googleCalendarOAuth2Api`, `googleDocsOAuth2Api` | the Google API and sign-in hosts |
+| `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api`, `googleCalendarOAuth2Api`, `googleDocsOAuth2Api`, `googleApi` | the Google API and sign-in hosts |
 | `telegramApi` | the host of the credential's own **Base URL** — `api.telegram.org` by default, or your local Bot API server |
 | `wahaApi` | the host of the credential's own **Base URL** |
 | `wordpressApi` | the host of the credential's own **Site URL** |
@@ -124,6 +124,7 @@ the type:
 | `discordBotApi` | `discord.com` only |
 | `discordWebhookApi` | `discord.com` and `discordapp.com` |
 | `whatsAppApi` | `graph.facebook.com` only |
+| `airtableTokenApi` | `api.airtable.com` only |
 | `facebookGraphApi` | `graph.facebook.com` and `graph-video.facebook.com` |
 | `serpApi` | `serpapi.com` only |
 | `qdrantApi` | the host of the credential's own **Qdrant URL** — your Qdrant server or Qdrant Cloud cluster |
@@ -209,7 +210,9 @@ trigger lifecycle requests and the community-node sidecar all bind the same
 scope. Two operator-held secrets get the rule a credential with no domains gets
 — the request stays on its first host and never steps down to `http`: the Vault
 token on external-secret reads, and the client secret and refresh token a
-Google OAuth token exchange or refresh posts.
+Google OAuth token exchange or refresh posts. A Google service account's signed
+assertion is in the same position: it is posted only to Google's fixed token
+endpoint, which no credential field can change.
 
 That single shared implementation is deliberate. The check used to live beside
 one node, and the comment on it now says why it moved: with two callers, a second
@@ -415,7 +418,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-36 credential types ship.
+37 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -459,6 +462,8 @@ those are not in this table.
 | `gmailOAuth2` | Gmail, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsOAuth2Api` | the Google Sheets node, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsTriggerOAuth2Api` | the Google Sheets Trigger, signed in with OAuth2 under its own credential type, as n8n keeps it; same client ID and secret rules |
+| `googleApi` | a Google service account, for the Google Sheets node and trigger (Authentication: Service Account): the account's email, its private key and, for domain-wide delegation, the Workspace user to act as. See [Google service accounts](#google-service-accounts) |
+| `airtableTokenApi` | the Airtable node: a personal access token, sent as a bearer token; its test reads `GET https://api.airtable.com/v0/meta/whoami` |
 | `googleCalendarOAuth2Api` | the Google Calendar node and Google Calendar Trigger, signed in with OAuth2 (scope `calendar`); same client ID and secret rules |
 | `googleDocsOAuth2Api` | the Google Docs node, signed in with OAuth2 (scopes `documents` and `drive.file`); same client ID and secret rules |
 
@@ -753,6 +758,48 @@ verify the requests arriving at it, which it never sends, nor one on a disabled
 node, which never runs. See
 [what a session may actually do](/concepts/tenancy-and-embedding/#credentials-in-a-confined-callers-document).
 
+## Google service accounts
+
+A `googleApi` credential signs in as a Google Cloud service account instead of
+as a person. Its field keys are n8n's: **Service account email** (`email`), **Private
+key** (`privateKey`, secret) and the optional **Impersonate a user**
+(`delegatedEmail`). The private key may be pasted as the PEM block, with its line
+breaks written as `\n` the way the JSON key file holds them, or as the whole
+JSON key file, in which case the email is read from it when the field is empty.
+PKCS#8 (`BEGIN PRIVATE KEY`, what Google issues) and PKCS#1
+(`BEGIN RSA PRIVATE KEY`) RSA keys are accepted; an encrypted key is refused. A
+refusal never repeats the key.
+
+Nothing is stored but those fields. Each time a node needs Google, the server
+signs a short JWT with the key (RS256: `iss` the account, `scope` the scopes the
+node needs, `aud` Google's token endpoint, an hour's `exp`, and `sub` only when a
+user is impersonated) and exchanges it at `https://oauth2.googleapis.com/token`
+for an access token. That address is fixed in the server, not read from the
+credential. The exchange goes through `outbound.allowed_hosts` and the private
+network guard like any other request, so an instance that does not admit
+`oauth2.googleapis.com` refuses it.
+
+The token is kept in memory, in the process that minted it, until two minutes
+before it expires. A cached token is found by a hash of the key's own bytes
+together with the account, the scopes and the impersonated user, so only a
+caller holding the same private key can reach it: two tenants cannot share one,
+and a rotated key mints a new token. A token Google issues for two minutes or
+less is used once and not kept. Concurrent runs that need the same token wait
+for one exchange instead of each making their own.
+
+The scopes are the least each call needs: `spreadsheets` for the Google Sheets
+node and its pickers, `spreadsheets.readonly` for the trigger and its pickers, and
+`drive.metadata.readonly` to list spreadsheets in the picker. They are decided
+by the node, never by the credential. With domain-wide delegation the Workspace
+admin must authorize the client ID for each scope used. A service account sees
+only the spreadsheets shared with its address unless it impersonates a user.
+
+A service account is not a generic credential: the HTTP Request node and the
+other Google nodes refuse it, because its token is minted per node and scope.
+Its test mints a token and asks the Sheets API for a spreadsheet that does not
+exist. A `404` means Google accepted the token; a `403` usually means the Sheets
+API is not enabled in the account's Cloud project.
+
 ## Source
 
 `internal/credentials/credentials.go` (`Split`, `Cipher`, `AllowsHost`,
@@ -761,6 +808,8 @@ node, which never runs. See
 (`undeclaredCredentials`), `internal/credentials/registry.go` (`Placement`,
 `Authentication`, `ApplyAuthentication`, `RunTest`),
 `internal/credentials/builtin.go` (the built-in types, including Google Drive, Gmail and Google Sheets OAuth2),
+`internal/credentials/serviceaccount.go` (the `googleApi` type, its key parsing,
+the JWT bearer exchange and the token cache),
 `internal/nodepack/credentialtypes.go` (a pack's `credentialTypes`: the
 declaration, its checks and its registration) and `internal/nodepack/loaddir.go`
 (the two-pass load that registers them before any pack installs),

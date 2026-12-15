@@ -9,16 +9,18 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**36 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**37 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
+| [`airtableTokenApi`](#airtabletokenapi) | Airtable Personal Access Token | `accessToken` | yes |
 | [`anthropicApi`](#anthropicapi) | Anthropic | `apiKey`, `url` | yes |
 | [`azureOpenAiApi`](#azureopenaiapi) | Azure OpenAI | `apiKey`, `resourceName`, `apiVersion`, `endpoint` | yes |
 | [`discordBotApi`](#discordbotapi) | Discord Bot | `botToken` | yes |
 | [`discordWebhookApi`](#discordwebhookapi) | Discord Webhook | `webhookUri` | yes |
 | [`facebookGraphApi`](#facebookgraphapi) | Facebook Graph API | `accessToken` | yes |
 | [`gmailOAuth2`](#gmailoauth2) | Gmail OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
+| [`googleApi`](#googleapi) | Google Service Account | `email`, `privateKey`, `delegatedEmail` | yes |
 | [`googleCalendarOAuth2Api`](#googlecalendaroauth2api) | Google Calendar OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleDocsOAuth2Api`](#googledocsoauth2api) | Google Docs OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleDriveOAuth2Api`](#googledriveoauth2api) | Google Drive OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
@@ -38,7 +40,6 @@ sidebar:
 | [`openRouterApi`](#openrouterapi) | OpenRouter | `apiKey` | yes |
 | [`openWeatherMapApi`](#openweathermapapi) | OpenWeatherMap | `accessToken` | yes |
 | [`postgres`](#postgres) | PostgreSQL | `host`, `port`, `database`, `user`, `password`, `sslMode` | yes |
-| [`qdrantApi`](#qdrantapi) | Qdrant | `apiKey`, `qdrantUrl` | yes |
 | [`redis`](#redis) | Redis | `password`, `user`, `host`, `port`, `database`, `ssl`, `disableTlsVerification` | yes |
 | [`serpApi`](#serpapi) | SerpAPI | `apiKey` | yes |
 | [`slackApi`](#slackapi) | Slack | `accessToken`, `signatureSecret` | yes |
@@ -49,6 +50,18 @@ sidebar:
 | [`whatsAppApi`](#whatsappapi) | WhatsApp Business Cloud | `accessToken`, `businessAccountId` | yes |
 | [`whatsAppTriggerApi`](#whatsapptriggerapi) | WhatsApp Trigger | `clientId`, `clientSecret`, `verifyToken` | no |
 | [`wordpressApi`](#wordpressapi) | WordPress | `url`, `username`, `password` | yes |
+
+## airtableTokenApi
+
+An Airtable personal access token, sent as a bearer token to Airtable's REST API.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `accessToken` | yes | yes | — | Create one at airtable.com/create/tokens with the data.records:read and data.records:write scopes (and schema.bases:read for the base, table and column pickers), and grant it the bases the workflow uses. |
+
+An empty allowed-domains list means **`api.airtable.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
 ## anthropicApi
 
@@ -127,6 +140,20 @@ Connects to Gmail. Client ID and secret can be from your Google Cloud project or
 | `expiry` | no | no | — | RFC3339 timestamp written by Connect. |
 | `scope` | no | no | `https://www.googleapis.com/auth/gmail.modify` |  |
 | `account` | no | no | — | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
+
+An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## googleApi
+
+Signs in to Google as a service account, with its email address and private key. Share each spreadsheet with the account's address, or let it act as a Workspace user through domain-wide delegation.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `email` | yes | no | — | The account's address, in the form name@project.iam.gserviceaccount.com: client_email in its JSON key file. |
+| `privateKey` | yes | yes | — | The PEM key that starts -----BEGIN PRIVATE KEY-----: private_key in the JSON key file. It may be pasted with its line breaks written as \n, as the file holds it, or as the whole JSON key file. |
+| `delegatedEmail` | no | no | — | Optional. A Workspace user's address for the account to act as, through domain-wide delegation. Leave it empty to act as the service account itself. |
 
 An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
 
@@ -414,19 +441,6 @@ Connects to a PostgreSQL database you own.
 | `sslMode` | no | no | `verify-full` | verify-full (the default) checks the server's certificate and host name; verify-ca checks the certificate only; require encrypts without checking either; disable sends everything in the clear. |
 
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
-
-The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
-
-## qdrantApi
-
-A Qdrant instance, for the Qdrant vector store: its URL and, when the instance has one, its API key. The id and fields are n8n's, so an imported node asks for the same credential.
-
-| Field | Required | Secret | Default | Description |
-| --- | --- | --- | --- | --- |
-| `apiKey` | no | yes | — | The instance's API key. Leave it empty for a Qdrant that runs without one. |
-| `qdrantUrl` | yes | no | — | Where the instance's REST API is, for example https://xyz.eu-central-1-0.aws.cloud.qdrant.io:6333 or http://localhost:6333. |
-
-An empty allowed-domains list means **the host of `qdrantUrl`** for this type — the address its owner set.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 

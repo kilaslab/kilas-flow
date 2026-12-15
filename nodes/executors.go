@@ -103,6 +103,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		GmailTriggerExecutorID:           GmailTriggerExecutor{},
 		GoogleSheetsExecutorID:           NewGoogleSheetsExecutor(httpPolicy),
 		GoogleSheetsTriggerExecutorID:    GoogleSheetsTriggerExecutor{},
+		AirtableExecutorID:               NewAirtableExecutor(httpPolicy),
 		GoogleCalendarExecutorID:         NewGoogleCalendarExecutor(httpPolicy),
 		GoogleCalendarTriggerExecutorID:  GoogleCalendarTriggerExecutor{},
 		GoogleDocsExecutorID:             NewGoogleDocsExecutor(httpPolicy),

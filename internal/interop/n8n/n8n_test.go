@@ -767,6 +767,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"@n8n/n8n-nodes-langchain.vectorStorePGVector ↔ kilasflow.vectorStorePGVector",
 		"@n8n/n8n-nodes-langchain.vectorStoreQdrant ↔ kilasflow.vectorStoreQdrant",
 		"n8n-nodes-base.aggregate ↔ kilasflow.aggregate",
+		"n8n-nodes-base.airtable ↔ kilasflow.airtable",
 		"n8n-nodes-base.code ↔ kilasflow.foreignCode",
 		"n8n-nodes-base.code ↔ kilasflow.jsCode",
 		"n8n-nodes-base.compareDatasets ↔ kilasflow.compareDatasets",

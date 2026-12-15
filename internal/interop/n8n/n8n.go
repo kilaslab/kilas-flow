@@ -213,6 +213,15 @@ type mapping struct {
 	// at the version that publishes it instead of one that cannot represent it.
 	// Zero means the pin applies.
 	minimumExportVersion func(node workflow.Node) float64
+	// exportVersionFor settles the written typeVersion, in either direction,
+	// for a node whose configuration only some of its versions express: an
+	// Airtable read flattens its records before 2.2 and nests them from 2.2,
+	// so the layout chosen decides the version. Nil leaves the version alone.
+	exportVersionFor func(node workflow.Node, version float64) float64
+	// importSettings adds node settings an import needs beyond the ones n8n
+	// wrote: an n8n version that ran an operation once for the whole input
+	// imports with executeOnce. Nil adds none.
+	importSettings func(node Node) map[string]any
 	// versionFor names the version written for a node whose parameters
 	// record which of n8n's versions it behaves as, and replaces the pin and
 	// the published-version rules when it is set.
@@ -798,6 +807,16 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.googleSheetsTrigger", kilasType: GoogleSheetsTriggerNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: googleSheetsTriggerToKilas, toN8N: googleSheetsTriggerToN8N,
+	},
+	// Airtable. Version 2 and its revisions cross as they are; version 1 is
+	// rewritten onto the version 2 names and goes back out at 2.2. A read's
+	// record layout is a version difference in n8n, so it decides the
+	// version written.
+	{
+		n8nType: "n8n-nodes-base.airtable", kilasType: AirtableNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 2.2, publishedVersions: airtablePublishedVersions,
+		toKilas: airtableToKilas, toN8N: airtableToN8N,
+		exportVersionFor: airtableExportVersion, importSettings: airtableSettings,
 	},
 	// Google Calendar, its trigger and Google Docs (FEAT-2m24nh), on the native
 	// nodes that read n8n's own parameter names; see googleworkspace.go. The
@@ -1676,7 +1695,13 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 		// capsule and returns it on export, so reporting these there would say
 		// something was lost when it was preserved.
 		unsupported = append(unsupported, nodeIssues(name, id, node)...)
-		if settings := errorHandlingSettings(node); len(settings) > 0 {
+		settings := errorHandlingSettings(node)
+		if entry.importSettings != nil {
+			for key, value := range entry.importSettings(node) {
+				settings[key] = value
+			}
+		}
+		if len(settings) > 0 {
 			converted.Settings = settings
 		}
 		converted.Settings = withNotes(converted.Settings, node)
@@ -3035,7 +3060,11 @@ func exportVersion(entry mapping, node workflow.Node) float64 {
 	if entry.versionFor != nil {
 		return raiseVersion(entry, node, entry.versionFor(node))
 	}
-	return raiseVersion(entry, node, pinnedVersion(entry, node))
+	version := raiseVersion(entry, node, pinnedVersion(entry, node))
+	if entry.exportVersionFor != nil {
+		version = entry.exportVersionFor(node, version)
+	}
+	return version
 }
 
 // pinnedVersion is the version the mapping's own rules choose.

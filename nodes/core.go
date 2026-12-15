@@ -97,6 +97,8 @@ func RegisterAll(registry *node.Registry) error {
 		gmailTrigger(),
 		googleSheetsNode(),
 		googleSheetsTrigger(),
+		// Airtable, under n8n's parameter names so an import runs unchanged.
+		airtableNode(),
 		googleCalendarNode(),
 		googleCalendarTrigger(),
 		googleDocsNode(),

@@ -620,6 +620,10 @@ func RegisterAll(registry *Registry) error {
 		googleSheetsOAuthType(GoogleSheetsTriggerOAuthType, "Google Sheets Trigger OAuth2",
 			"Connects the Google Sheets Trigger. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly"),
+		// n8n's service-account type, which its Google nodes share. Here the
+		// Google Sheets node and its trigger accept it; the scopes are each
+		// call's own, not the credential's.
+		googleServiceAccountType(),
 		// n8n's Calendar and Docs types (FEAT-2m24nh), under the IDs an imported
 		// workflow names. Calendar asks for the calendar scope, which covers
 		// events, free/busy and the calendar list the Test button reads. Docs
@@ -760,6 +764,26 @@ func RegisterAll(registry *Registry) error {
 			// It verifies requests arriving here and is never placed on an
 			// outbound one, so there is nothing to probe and nowhere to re-point.
 			NeverSentOverHTTP: true,
+		},
+		{
+			// n8n's ID and field key, so an imported Airtable node asks for a
+			// credential of the name it was authored against.
+			ID: "airtableTokenApi", DisplayName: "Airtable Personal Access Token",
+			Description: "An Airtable personal access token, sent as a bearer token to Airtable's REST API.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "accessToken", Label: "Access token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "Create one at airtable.com/create/tokens with the data.records:read and data.records:write scopes " +
+						"(and schema.bases:read for the base, table and column pickers), and grant it the bases the workflow uses.",
+				},
+			},
+			Secrets:      []string{"accessToken"},
+			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ accessToken }}"},
+			// whoami needs no scope at all, so it checks the token and nothing
+			// the token may legitimately lack.
+			Test:           &TestRequest{URL: "https://api.airtable.com/v0/meta/whoami"},
+			DefaultDomains: []string{"api.airtable.com"},
 		},
 		{
 			ID: "sqlite", DisplayName: "SQLite file",

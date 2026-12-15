@@ -461,14 +461,30 @@ the workspace's [endpoint keys](#api-keys).
 Every route checks its request before the workflow runs. The body schema is
 built from the table's columns: each column is optional and nullable in its
 type, anything else is refused, so a caller cannot write `id`, `createdAt` or
-`updatedAt`, and a `PATCH` must name at least one column. A date column takes
-`2026-12-31` or an ISO 8601 date-time. Ids are integers from 1. A refused request gets the `400` problem document described under
+`updatedAt`, and a `PATCH` must name at least one column. Each column takes
+what the data table stores in it:
+
+| Column type | Body takes |
+| --- | --- |
+| string | a string |
+| number | a number |
+| integer | a whole number (`2` or `2.0`, not `2.5`) within ±(2^53−1) |
+| decimal | a decimal string such as `"12.50"`, or a number; read back as a string (`"12.5"`), so send a string to keep every digit |
+| boolean | `true` or `false` |
+| date | `2026-12-31` or an ISO 8601 date-time |
+| dateOnly | a calendar day, `2026-12-31` |
+| options | one of the column's options |
+| json | any JSON value |
+| reference | the id of a row in the referenced table, an integer from 1 |
+| file | nothing: a file column is written by uploading to it, so the body schema leaves it out |
+
+Ids are integers from 1. A refused request gets the `400` problem document described under
 [Request validation](#request-validation).
 
 A write the table refuses answers `409` with a fixed sentence. That is mostly
 a value a unique column already holds, but any refused write lands there, such
-as a date the calendar does not have (`2026-02-30`) or a column renamed after
-the API was made. The sentence is fixed because the engine's own message
+as a date the calendar does not have (`2026-02-30`), a reference to a row the
+other table does not hold, or a column renamed after the API was made. The sentence is fixed because the engine's own message
 names the node and the column, and a caller does not need either. Not-found and conflict
 answers are `application/problem+json` and never repeat the table's name.
 

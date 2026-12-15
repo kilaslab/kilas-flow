@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '#lib/api/http.js';
 import type { CredentialResource, Definition } from '#lib/api/generated/models/index.js';
 
-import { credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, probeCredentials } from './credentials';
+import { credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, loaderCredentialId, probeCredentials } from './credentials';
 
 function definition(): Definition {
 	return {
@@ -37,6 +37,53 @@ describe('credentialTypesFor', () => {
 
 	it('lists everything when no parameters are given', () => {
 		expect(credentialTypesFor(definition())).toEqual(['httpBasicAuth', 'httpHeaderAuth', 'openAiApi']);
+	});
+});
+
+function sheets(): Definition {
+	return {
+		...definition(),
+		type: 'kilasflow.googleSheets',
+		parameters: [
+			{
+				key: 'authentication',
+				label: 'Authentication',
+				kind: 'options',
+				default: 'oAuth2',
+				options: [
+					{ label: 'Service Account', value: 'serviceAccount' },
+					{ label: 'OAuth2 (recommended)', value: 'oAuth2' }
+				]
+			}
+		] as Definition['parameters'],
+		credentials: [
+			{ type: 'googleSheetsOAuth2Api', required: true, visibleWhen: [{ key: 'authentication', equals: 'oAuth2' }] },
+			{ type: 'googleApi', required: true, visibleWhen: [{ key: 'authentication', equals: 'serviceAccount' }] }
+		]
+	};
+}
+
+describe('credentialTypesFor with an Authentication default', () => {
+	it('reads an unstored Authentication as its default, as an imported node has none', () => {
+		expect(credentialTypesFor(sheets(), {})).toEqual(['googleSheetsOAuth2Api']);
+	});
+
+	it('offers the service account once Authentication says so', () => {
+		expect(credentialTypesFor(sheets(), { authentication: 'serviceAccount' })).toEqual(['googleApi']);
+	});
+});
+
+describe('loaderCredentialId', () => {
+	const both = { googleSheetsOAuth2Api: 'cred_oauth', googleApi: 'cred_robot' };
+
+	it('reads with the credential of the Authentication the node is set to', () => {
+		expect(loaderCredentialId(sheets(), { authentication: 'serviceAccount' }, both)).toBe('cred_robot');
+		expect(loaderCredentialId(sheets(), {}, both)).toBe('cred_oauth');
+	});
+
+	it('falls back to whatever is attached, and to nothing', () => {
+		expect(loaderCredentialId(sheets(), { authentication: 'serviceAccount' }, { googleSheetsOAuth2Api: 'cred_oauth' })).toBe('cred_oauth');
+		expect(loaderCredentialId(sheets(), {}, undefined)).toBeUndefined();
 	});
 });
 
