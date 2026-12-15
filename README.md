@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at 32917a5a479fec751e7cd27fbe4bd217875c4e57.
+Captured by the Showcase workflow from main at 2fb63cdead9e2fa2404abac9859a53632fa6567f.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -128,4 +128,12 @@ The capture's own output is in [capture.log](./capture.log).
 ## 31-endpoint-keys
 
 ![31-endpoint-keys](./31-endpoint-keys.png)
+
+## 33-import-report
+
+![33-import-report](./33-import-report.png)
+
+## 34-replace-unsupported
+
+![34-replace-unsupported](./34-replace-unsupported.png)
 
