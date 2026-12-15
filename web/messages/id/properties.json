@@ -154,5 +154,6 @@
 	"properties_notes_in_flow": "Tampilkan catatan di alur",
 	"properties_notes_in_flow_hint": "Menampilkan catatan di bawah node pada kanvas.",
 	"properties_auth_type": "Autentikasi",
-	"properties_auth_type_hint": "Pilih cara langkah ini masuk, lalu kredensial tersimpan yang dipakai."
+	"properties_auth_type_hint": "Pilih cara langkah ini masuk, lalu kredensial tersimpan yang dipakai.",
+	"properties_required_empty": "Wajib diisi. Node belum bisa jalan sebelum kolom ini terisi."
 }

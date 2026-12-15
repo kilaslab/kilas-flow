@@ -33,7 +33,9 @@ const CHAIN_DOCUMENT = {
 const CANVAS = '[data-testid="workflow-canvas"]';
 
 function tile(page: Page, name: string): Locator {
-	return page.locator(`${CANVAS} .svelte-flow__node[aria-label="${name}"]`);
+	// A node's accessible name is its name, then ": " and its issue when it has
+	// one: the HTTP Request seeded here has no URL, and says so.
+	return page.locator(`${CANVAS} .svelte-flow__node:is([aria-label="${name}"], [aria-label^="${name}: "])`);
 }
 
 function wire(page: Page, from: string, to: string): Locator {

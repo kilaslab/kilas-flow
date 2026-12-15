@@ -95,7 +95,8 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		ownerKey = '',
 		upstreamNodeNames = [],
 		upstreamFieldPaths = [],
-		resolvedValues = []
+		resolvedValues = [],
+		missing = false
 	}: {
 		property: PropertyDefinition;
 		value: unknown;
@@ -123,6 +124,8 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		upstreamFieldPaths?: string[];
 		/** Server-resolved values of this template per item, when the host has them. */
 		resolvedValues?: string[];
+		/** A required field the node shows and leaves empty: outlined, with a line saying so. */
+		missing?: boolean;
 	} = $props();
 
 	// Every free-text control can carry an expression; only a checkbox and a
@@ -1260,9 +1263,9 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	<!-- Multi-line is a different element, not an attribute: rows has no
 	     meaning on an input, and an input strips the newlines of a value
 	     that arrived multi-line. -->
-	<textarea id={`property-${fieldID}`} value={stringValue} rows={Math.max(typeOptions.rows ?? 3, stringValue.split('\n').length)} class="h-7 rounded-md border border-input bg-background px-2 py-1 text-xs" ondrop={dropMapping} oninput={(event) => onChange(event.currentTarget.value)}></textarea>
+	<textarea id={`property-${fieldID}`} value={stringValue} rows={Math.max(typeOptions.rows ?? 3, stringValue.split('\n').length)} aria-invalid={missing || undefined} aria-describedby={missing ? `property-${fieldID}-required` : undefined} class="h-7 rounded-md border border-input bg-background px-2 py-1 text-xs aria-invalid:border-destructive" ondrop={dropMapping} oninput={(event) => onChange(event.currentTarget.value)}></textarea>
 	{:else if RENDERED.has(property.kind)}
-		<input id={`property-${fieldID}`} value={stringValue} type={typeOptions.password ? 'password' : 'text'} class="h-7 rounded-md border border-input bg-background px-2 text-xs" ondrop={dropMapping} oninput={(event) => onChange(event.currentTarget.value)} />
+		<input id={`property-${fieldID}`} value={stringValue} type={typeOptions.password ? 'password' : 'text'} aria-invalid={missing || undefined} aria-describedby={missing ? `property-${fieldID}-required` : undefined} class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive" ondrop={dropMapping} oninput={(event) => onChange(event.currentTarget.value)} />
 	{:else}
 		<!-- A kind this build does not know. Degrading to a named read-only JSON
 		     view is what stops a newer pack's field rendering as nothing at all,
@@ -1274,5 +1277,8 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			</p>
 			<pre class="overflow-x-auto rounded bg-muted/40 px-1 py-1 font-mono text-[0.6875rem]">{stringValue}</pre>
 		</div>
+	{/if}
+	{#if missing}
+		<p id={`property-${fieldID}-required`} data-testid="property-required-empty" class="text-[0.6875rem] leading-4 text-destructive">{m.properties_required_empty()}</p>
 	{/if}
 </div>
