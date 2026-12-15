@@ -66,6 +66,14 @@ const defaultChatMemoryWindow = 5
 // record nobody can open.
 const managerReadCeiling = 10000
 
+// maxChatMemoryWindow bounds contextWindowLength, in interactions. The
+// parameter may be an expression over the incoming item, so without a bound
+// whoever calls the workflow's webhook would choose how many rows of the
+// customer's database or Redis list this server buffers per turn, past the
+// deployment's SQL row ceiling. Two messages per interaction keeps the read
+// at the manager's own ceiling.
+const maxChatMemoryWindow = managerReadCeiling / 2
+
 // memorySessionParameters are the session-key fields every memory shares, in
 // n8n's names, so a key travels across an import unchanged.
 func memorySessionParameters() []node.PropertyDefinition {
@@ -89,7 +97,7 @@ func memorySessionParameters() []node.PropertyDefinition {
 func contextWindowParameter() node.PropertyDefinition {
 	return node.PropertyDefinition{
 		Key: "contextWindowLength", Label: "Context window length", Kind: node.PropertyNumber, Default: float64(defaultChatMemoryWindow),
-		Description: "How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. Older messages stay stored.",
+		Description: "How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. At most 5000. Older messages stay stored.",
 	}
 }
 
@@ -97,7 +105,7 @@ func memoryPostgresChatNode() node.Definition {
 	parameters := append(memorySessionParameters(),
 		node.PropertyDefinition{
 			Key: "tableName", Label: "Table name", Kind: node.PropertyString, Default: DefaultChatHistoryTable,
-			Description: "Created with n8n's shape (id serial, session_id, message jsonb) if it does not exist, so n8n and this server can share it.",
+			Description: "Created with n8n's shape (id serial, session_id, message jsonb) if it does not exist, so n8n and this server can share it. Read in lower case, as PostgreSQL reads the unquoted name n8n uses.",
 		},
 		contextWindowParameter(),
 	)
@@ -381,8 +389,10 @@ func (sources memorySources) bind(owner string, descriptor map[string]any, item 
 	}
 	session.SessionID = key
 	window := defaultChatMemoryWindow
-	if length := int(numberValue(resolved["contextWindowLength"])); length > 0 {
-		window = length
+	// Compared as a number before it becomes an int: a huge float converts
+	// to an undefined int, and doubled below it can overflow.
+	if length := numberValue(resolved["contextWindowLength"]); length >= 1 {
+		window = int(min(length, maxChatMemoryWindow))
 	}
 	// n8n counts interactions, a human and an AI turn each, and so do these
 	// nodes, which keep n8n's parameter.
@@ -398,6 +408,11 @@ func (sources memorySources) bind(owner string, descriptor map[string]any, item 
 		if err := validateSQLIdentifier(table, "tableName"); err != nil {
 			return memoryBinding{}, false, fmt.Errorf("memory node %q: %w", memoryNode, err)
 		}
+		// LangChain writes the name unquoted, so PostgreSQL folds it to lower
+		// case; quoted as written, "Chat_Histories" would be a second table
+		// beside the chat_histories n8n fills. Folding here and quoting below
+		// names the table n8n names.
+		table = strings.ToLower(table)
 		return memoryBinding{
 			memory:  &postgresChatMemory{request: request, credentialID: credentialID, table: table, guard: sources.sqlGuard},
 			session: session, policy: policy,
@@ -414,6 +429,17 @@ func (sources memorySources) bind(owner string, descriptor map[string]any, item 
 	default:
 		return memoryBinding{}, false, fmt.Errorf("memory node %q names a memory backend %q this server does not have", memoryNode, backend)
 	}
+}
+
+// chatHistoryReadLimit is how many stored messages one read of an external
+// chat history may return: the window asked for, n8n's default when none was,
+// and never more than the manager's ceiling.
+func chatHistoryReadLimit(retention ai.Retention) int {
+	limit := retention.MaxMessages
+	if limit <= 0 {
+		limit = defaultChatMemoryWindow * 2
+	}
+	return min(limit, managerReadCeiling)
 }
 
 // storedChatMessage is a message as LangChain serialises it into a chat
@@ -528,10 +554,7 @@ func (memory *postgresChatMemory) Load(ctx context.Context, session ai.SessionKe
 // LoadWithPolicy reads the newest MaxMessages messages, oldest first. Age is
 // not a bound here: n8n's memory has none, and the table is the customer's.
 func (memory *postgresChatMemory) LoadWithPolicy(ctx context.Context, session ai.SessionKey, retention ai.Retention) ([]ai.Message, error) {
-	limit := retention.MaxMessages
-	if limit <= 0 {
-		limit = defaultChatMemoryWindow * 2
-	}
+	limit := chatHistoryReadLimit(retention)
 	connection, err := memory.open(ctx)
 	if err != nil {
 		return nil, err
@@ -658,10 +681,7 @@ func (memory *redisChatMemory) Load(ctx context.Context, session ai.SessionKey) 
 // LoadWithPolicy reads the newest MaxMessages entries, which LPUSH put at the
 // head of the list, and returns them oldest first.
 func (memory *redisChatMemory) LoadWithPolicy(ctx context.Context, session ai.SessionKey, retention ai.Retention) ([]ai.Message, error) {
-	limit := retention.MaxMessages
-	if limit <= 0 {
-		limit = defaultChatMemoryWindow * 2
-	}
+	limit := chatHistoryReadLimit(retention)
 	client, err := memory.dial(ctx)
 	if err != nil {
 		return nil, err

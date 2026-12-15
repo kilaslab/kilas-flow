@@ -391,6 +391,35 @@ func TestRedisChatMemoryWindowsTheHistory(t *testing.T) {
 	}
 }
 
+// TestRedisChatMemoryReadsNoMoreThanTheCeiling: a window far beyond any
+// conversation still asks Redis for at most the ceiling's worth of entries, so
+// the size of one read is the deployment's decision, not the document's.
+func TestRedisChatMemoryReadsNoMoreThanTheCeiling(t *testing.T) {
+	t.Parallel()
+
+	server := redistest.Start(t)
+	server.Put("chat-1", []string{`{"type":"ai","data":{"content":"a1"}}`, `{"type":"human","data":{"content":"q1"}}`})
+	descriptor := redisChatDescriptor(t, map[string]any{
+		"sessionIdType": "customKey", "sessionKey": "chat-1", "contextWindowLength": float64(1e12),
+	})
+	received, err := runAgentWithMemory(t, localPolicy(), descriptor, redisChatCredentials(server), "next")
+	if err != nil {
+		t.Fatalf("agent error = %v", err)
+	}
+	if got := providerMessages(t, received); len(got) < 3 || !reflect.DeepEqual(got[len(got)-3:], []string{"user:q1", "assistant:a1", "user:next"}) {
+		t.Fatalf("provider messages = %#v, want the stored exchange before the prompt", got)
+	}
+	var ranges [][]string
+	for _, command := range server.Commands() {
+		if len(command) > 0 && strings.EqualFold(command[0], "LRANGE") {
+			ranges = append(ranges, command)
+		}
+	}
+	if want := [][]string{{"LRANGE", "chat-1", "0", "9999"}}; !reflect.DeepEqual(ranges, want) {
+		t.Fatalf("LRANGE commands = %v, want %v", ranges, want)
+	}
+}
+
 // TestRedisChatMemoryKeepsTheOutboundGuard: the customer's Redis is reached
 // through the same policy as the Redis node, so a private address that is
 // not listed is refused before a byte is sent.
