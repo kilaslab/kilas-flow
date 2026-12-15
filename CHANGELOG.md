@@ -30,10 +30,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   may read the execution, embed sessions included. Only those safe types are
   served inline; HTML, SVG and any other type arrive as an
   `application/octet-stream` attachment with `nosniff` and a sandboxing
-  content policy, so a stored file never runs in the editor. A file an
-  Execute step run carried over from the run before it is read from that run;
-  files from pinned data are listed without View or Download, since no run
-  stored them. The SDK reads one with `getExecutionBinary`.
+  content policy, so a stored file never runs in the editor. Files from
+  pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
 - **Follow one item through a node.** In the node view and the run inspector,
   hovering a row in the Input or Output table marks the row on the other side

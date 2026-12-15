@@ -51,11 +51,6 @@ var textCharsets = map[string]bool{
 	"utf-16": true, "utf-16le": true, "utf-16be": true,
 }
 
-// maxReuseHops bounds the walk back through the runs a partial run reused
-// outputs from. Each hop is one execution read; a chain longer than this is
-// answered as not held rather than followed.
-const maxReuseHops = 8
-
 // binaryContentPolicy forbids everything a document could do if a browser
 // rendered the response anyway: no scripts, no requests, no plugins, and a
 // sandbox that gives it an origin of its own.
@@ -77,8 +72,7 @@ func (handler *Executions) registerBinary(api huma.API) {
 			"held to the same tenant and workflow ownership as reading the execution. Raster images, PDF, plain " +
 			"text, CSV and JSON answer inline with their own type; every other type answers as " +
 			"application/octet-stream with an attachment disposition, and download=true asks for the attachment " +
-			"whatever the type. A file a partial run reused from an earlier run of the workflow is read from that " +
-			"run. A reference the execution's items do not carry answers 404, and so does one whose contents the " +
+			"whatever the type. A reference the execution's items do not carry answers 404, and so does one whose contents the " +
 			"server no longer holds (or never held for this run: pinned data, a sub-workflow's file).",
 		Tags: []string{"Executions"},
 		Responses: map[string]*huma.Response{
@@ -114,7 +108,7 @@ func (handler *Executions) Binary(ctx context.Context, input *executionBinaryInp
 	if !found {
 		return nil, huma.Error404NotFound("the execution has no file with this id")
 	}
-	body, stored, err := handler.openBinary(ctx, record, reference.ID)
+	body, stored, err := handler.openBinary(record, reference.ID)
 	if errors.Is(err, binary.ErrNotFound) {
 		return nil, huma.Error404NotFound("this execution holds no contents for the file: they were removed, " +
 			"or the file came from pinned data or a sub-workflow's run")
@@ -138,36 +132,13 @@ func (handler *Executions) Binary(ctx context.Context, input *executionBinaryInp
 	}, nil
 }
 
-// openBinary reads a file's contents for an execution.
-//
-// A file a node made in this run is held under this execution. A partial run
-// ("Execute step") does not run the nodes it reuses: their earlier output,
-// file references included, is fed again, and the bytes stay where the run
-// that made them stored them. So a file not held here is looked for along the
-// runs this one reused from, each read with the caller's tenant, held to the
-// same workflow and ownership, and required to carry the reference itself.
-func (handler *Executions) openBinary(ctx context.Context, record execution.Record, id string) (io.ReadCloser, workflow.BinaryRef, error) {
-	current := record
-	for hop := 0; ; hop++ {
-		body, stored, err := handler.binaries.Get(binary.Scope{TenantID: current.TenantID, ExecutionID: current.ID}, id)
-		if !errors.Is(err, binary.ErrNotFound) || current.ReusedExecutionID == "" || hop >= maxReuseHops {
-			return body, stored, err
-		}
-		previous, err := handler.controller.Get(ctx, handler.tenants.Resolve(ctx), current.ReusedExecutionID)
-		if errors.Is(err, repository.ErrNotFound) {
-			return nil, workflow.BinaryRef{}, binary.ErrNotFound
-		}
-		if err != nil {
-			return nil, workflow.BinaryRef{}, err
-		}
-		if previous.TenantID != record.TenantID || previous.WorkflowID != record.WorkflowID || handler.ownsExecution(ctx, previous) != nil {
-			return nil, workflow.BinaryRef{}, binary.ErrNotFound
-		}
-		if _, carried := findBinaryReference(previous, id); !carried {
-			return nil, workflow.BinaryRef{}, binary.ErrNotFound
-		}
-		current = previous
-	}
+// openBinary reads a file's contents as this execution stored them. Every
+// file a run's items carry was stored by that run: a partial run ("Execute
+// step") never reuses an output that holds a file, it runs that node again
+// (see reusableOutputs in internal/engine), so there is no earlier run to
+// read from.
+func (handler *Executions) openBinary(record execution.Record, id string) (io.ReadCloser, workflow.BinaryRef, error) {
+	return handler.binaries.Get(binary.Scope{TenantID: record.TenantID, ExecutionID: record.ID}, id)
 }
 
 // executionLookupProblem is the answer for an execution that could not be

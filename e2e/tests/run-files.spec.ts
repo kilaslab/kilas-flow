@@ -99,7 +99,7 @@ test('a run’s files open with View and save with Download; HTML only downloads
 	expect(missing.status).toBe(404);
 });
 
-test('a file a step run reused from the last run still opens from the step’s own run', async ({ page, server }) => {
+test('Execute step runs a node that made files again, and the files open from the step’s own run', async ({ page, server }) => {
 	const document = {
 		...DOCUMENT,
 		name: 'Run files reused',
@@ -120,11 +120,19 @@ test('a file a step run reused from the last run still opens from the step’s o
 	await page.getByTestId('toolbar-run').click();
 	await expect(pass.locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
 
-	// Execute step runs Pass on alone and feeds it Make files' output from the
-	// run before, so the file it passes on was stored by that earlier run.
+	// Execute step reuses what is above a step only when it holds no file, since
+	// a file belongs to the run that stored it. So Make files runs again in the
+	// step's run, and the file Pass on hands on is that run's own.
 	await pass.click();
 	await page.getByRole('button', { name: 'Execute step Pass on' }).click();
-	await expect(canvas(page).locator('.svelte-flow__node[data-id="files"] [data-run-status]')).toHaveAttribute('data-run-status', 'reused');
+	const executions = async () =>
+		(await fetch(`${server.baseURL}/api/v1/executions?workflowId=${workflow.id}`).then((response) => response.json())).items as { id: string; status: string }[];
+	await expect.poll(async () => (await executions()).map((run) => run.status)).toEqual(['succeeded', 'succeeded']);
+	const [step] = await executions();
+	const stepRun = await fetch(`${server.baseURL}/api/v1/executions/${step!.id}`).then((response) => response.json());
+	const statuses = Object.fromEntries((stepRun.nodeRuns as { nodeId: string; status: string }[]).map((run) => [run.nodeId, run.status]));
+	expect(statuses).toMatchObject({ files: 'succeeded', pass: 'succeeded' });
+	await expect(canvas(page).locator('.svelte-flow__node[data-id="files"] [data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
 	await expect(pass.locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
 
 	const lastRun = page.getByRole('region', { name: 'Last run of Pass on' });

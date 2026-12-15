@@ -21,23 +21,18 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
-// binaryController answers one execution and any earlier ones a test adds,
-// or not found for any other id.
+// binaryController answers one execution, or not found for any other id.
 type binaryController struct {
-	record  execution.Record
-	earlier map[string]execution.Record
+	record execution.Record
 }
 
 func (controller *binaryController) Wake() {}
 
 func (controller *binaryController) Get(_ context.Context, _ repository.TenantScope, id string) (execution.Record, error) {
-	if id == controller.record.ID {
-		return controller.record, nil
+	if id != controller.record.ID {
+		return execution.Record{}, repository.ErrNotFound
 	}
-	if record, found := controller.earlier[id]; found {
-		return record, nil
-	}
-	return execution.Record{}, repository.ErrNotFound
+	return controller.record, nil
 }
 
 func (controller *binaryController) Cancel(context.Context, repository.TenantScope, string) (execution.Record, error) {
@@ -335,106 +330,6 @@ func TestATextFileKeepsADeclaredCharsetFromTheList(t *testing.T) {
 			t.Errorf("binaryContentType(%q) = %q, %v; want %q, inline", declared, got, inline, want)
 		}
 	}
-}
-
-// putIn stores contents under another execution's scope, the way the run that
-// made a file stores it.
-func (world *binaryWorld) putIn(t *testing.T, executionID, name, contents string) workflow.BinaryRef {
-	t.Helper()
-	reference, err := world.store.Put(binary.Scope{TenantID: "t1", ExecutionID: executionID}, name, "text/plain", strings.NewReader(contents))
-	if err != nil {
-		t.Fatalf("Put() error = %v", err)
-	}
-	reference.FileName, reference.MediaType = name, "text/plain"
-	return reference
-}
-
-// earlierRun is a run of the same workflow whose node output carries the
-// references, reused (or not) from yet another run.
-func (world *binaryWorld) earlierRun(t *testing.T, id, workflowID, reusedFrom string, references ...workflow.BinaryRef) {
-	t.Helper()
-	items := make([]workflow.Item, 0, len(references))
-	for _, reference := range references {
-		items = append(items, workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": reference}})
-	}
-	encoded, err := json.Marshal([][]workflow.Item{items})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if world.controller.earlier == nil {
-		world.controller.earlier = map[string]execution.Record{}
-	}
-	world.controller.earlier[id] = execution.Record{
-		ID: id, TenantID: "t1", WorkflowID: workflowID, Status: execution.StatusSucceeded, ReusedExecutionID: reusedFrom,
-		NodeRuns: []execution.NodeRun{{NodeID: "make", Status: execution.StatusSucceeded, Output: encoded}},
-	}
-}
-
-// "Execute step" reuses the outputs of the run it builds on without running
-// those nodes, so their files stay where that run stored them. They are still
-// this execution's files to read, through the run it reused, however many
-// partial runs deep.
-func TestAFileAPartialRunReusedIsReadFromTheRunThatMadeIt(t *testing.T) {
-	world := newBinaryWorld(t)
-	reference := world.putIn(t, "exec-0", "made-earlier.txt", "from the first run")
-	world.earlierRun(t, "exec-0", "wf-1", "", reference)
-	world.earlierRun(t, "exec-mid", "wf-1", "exec-0", reference)
-	world.record.ReusedExecutionID = "exec-mid"
-	world.output(t, reference)
-
-	recorder, err := world.get(context.Background(), t, executionBinaryInput{ID: "exec-1", BinaryID: reference.ID})
-	if err != nil {
-		t.Fatalf("Binary() error = %v", err)
-	}
-	if got := recorder.Body.String(); got != "from the first run" {
-		t.Errorf("body = %q, want the first run's bytes", got)
-	}
-}
-
-// The walk back is held to what reading those runs directly would allow: the
-// same workflow, a run that carries the reference itself, a run that still
-// exists, and a bounded number of hops.
-func TestTheWalkBackThroughReusedRunsStaysWithinTheWorkflow(t *testing.T) {
-	t.Run("another workflow's run", func(t *testing.T) {
-		world := newBinaryWorld(t)
-		reference := world.putIn(t, "exec-0", "theirs.txt", "not yours")
-		world.earlierRun(t, "exec-0", "wf-other", "", reference)
-		world.record.ReusedExecutionID = "exec-0"
-		world.output(t, reference)
-		if _, err := world.get(context.Background(), t, executionBinaryInput{ID: "exec-1", BinaryID: reference.ID}); binaryStatus(err) != http.StatusNotFound {
-			t.Errorf("err = %v, want 404", err)
-		}
-	})
-	t.Run("a run that does not carry the reference", func(t *testing.T) {
-		world := newBinaryWorld(t)
-		reference := world.putIn(t, "exec-0", "unrelated.txt", "x")
-		world.earlierRun(t, "exec-0", "wf-1", "")
-		world.record.ReusedExecutionID = "exec-0"
-		world.output(t, reference)
-		if _, err := world.get(context.Background(), t, executionBinaryInput{ID: "exec-1", BinaryID: reference.ID}); binaryStatus(err) != http.StatusNotFound {
-			t.Errorf("err = %v, want 404", err)
-		}
-	})
-	t.Run("a run that is gone", func(t *testing.T) {
-		world := newBinaryWorld(t)
-		reference := world.putIn(t, "exec-0", "orphan.txt", "x")
-		world.record.ReusedExecutionID = "exec-0"
-		world.output(t, reference)
-		if _, err := world.get(context.Background(), t, executionBinaryInput{ID: "exec-1", BinaryID: reference.ID}); binaryStatus(err) != http.StatusNotFound {
-			t.Errorf("err = %v, want 404", err)
-		}
-	})
-	t.Run("a cycle ends", func(t *testing.T) {
-		world := newBinaryWorld(t)
-		reference := world.putIn(t, "exec-nowhere", "lost.txt", "x")
-		world.earlierRun(t, "exec-a", "wf-1", "exec-b", reference)
-		world.earlierRun(t, "exec-b", "wf-1", "exec-a", reference)
-		world.record.ReusedExecutionID = "exec-a"
-		world.output(t, reference)
-		if _, err := world.get(context.Background(), t, executionBinaryInput{ID: "exec-1", BinaryID: reference.ID}); binaryStatus(err) != http.StatusNotFound {
-			t.Errorf("err = %v, want 404", err)
-		}
-	})
 }
 
 // failingStore holds nothing it can read: every Get fails for a reason other
