@@ -9,16 +9,19 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**36 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**40 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
+| [`airtableTokenApi`](#airtabletokenapi) | Airtable Personal Access Token | `accessToken` | yes |
 | [`anthropicApi`](#anthropicapi) | Anthropic | `apiKey`, `url` | yes |
 | [`azureOpenAiApi`](#azureopenaiapi) | Azure OpenAI | `apiKey`, `resourceName`, `apiVersion`, `endpoint` | yes |
+| [`cohereApi`](#cohereapi) | Cohere | `apiKey`, `url` | yes |
 | [`discordBotApi`](#discordbotapi) | Discord Bot | `botToken` | yes |
 | [`discordWebhookApi`](#discordwebhookapi) | Discord Webhook | `webhookUri` | yes |
 | [`facebookGraphApi`](#facebookgraphapi) | Facebook Graph API | `accessToken` | yes |
 | [`gmailOAuth2`](#gmailoauth2) | Gmail OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
+| [`googleApi`](#googleapi) | Google Service Account | `email`, `privateKey`, `delegatedEmail` | yes |
 | [`googleCalendarOAuth2Api`](#googlecalendaroauth2api) | Google Calendar OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleDocsOAuth2Api`](#googledocsoauth2api) | Google Docs OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleDriveOAuth2Api`](#googledriveoauth2api) | Google Drive OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
@@ -31,8 +34,10 @@ sidebar:
 | [`httpCustomAuth`](#httpcustomauth) | HTTP Custom Auth | `json` | no |
 | [`httpHeaderAuth`](#httpheaderauth) | HTTP Header Auth | `name`, `value` | no |
 | [`httpQueryAuth`](#httpqueryauth) | HTTP Query Auth | `name`, `value` | no |
+| [`huggingFaceApi`](#huggingfaceapi) | Hugging Face | `apiKey` | yes |
 | [`imap`](#imap) | IMAP | `user`, `password`, `host`, `port`, `secure`, `allowUnauthorizedCerts` | yes |
 | [`jwtAuth`](#jwtauth) | JWT Auth | `keyType`, `secret`, `publicKey`, `privateKey`, `algorithm` | no |
+| [`mistralCloudApi`](#mistralcloudapi) | Mistral Cloud | `apiKey` | yes |
 | [`mysql`](#mysql) | MySQL | `host`, `port`, `database`, `user`, `password`, `tls` | yes |
 | [`openAiApi`](#openaiapi) | OpenAI | `apiKey`, `url` | yes |
 | [`openRouterApi`](#openrouterapi) | OpenRouter | `apiKey` | yes |
@@ -43,12 +48,23 @@ sidebar:
 | [`slackApi`](#slackapi) | Slack | `accessToken`, `signatureSecret` | yes |
 | [`smtp`](#smtp) | SMTP | `user`, `password`, `host`, `port`, `secure`, `disableStartTls` | yes |
 | [`sqlite`](#sqlite) | SQLite file | `path` | yes |
-| [`supabaseApi`](#supabaseapi) | Supabase | `host`, `serviceRole` | yes |
 | [`telegramApi`](#telegramapi) | Telegram | `accessToken`, `baseUrl` | yes |
 | [`wahaApi`](#wahaapi) | WAHA | `baseUrl`, `apiKey` | no |
 | [`whatsAppApi`](#whatsappapi) | WhatsApp Business Cloud | `accessToken`, `businessAccountId` | yes |
 | [`whatsAppTriggerApi`](#whatsapptriggerapi) | WhatsApp Trigger | `clientId`, `clientSecret`, `verifyToken` | no |
 | [`wordpressApi`](#wordpressapi) | WordPress | `url`, `username`, `password` | yes |
+
+## airtableTokenApi
+
+An Airtable personal access token, sent as a bearer token to Airtable's REST API.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `accessToken` | yes | yes | — | Create one at airtable.com/create/tokens with the data.records:read and data.records:write scopes (and schema.bases:read for the base, table and column pickers), and grant it the bases the workflow uses. |
+
+An empty allowed-domains list means **`api.airtable.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
 ## anthropicApi
 
@@ -75,6 +91,19 @@ An Azure OpenAI resource's key, name and API version, for the Azure OpenAI Chat 
 | `endpoint` | no | no | — | Leave it empty to use https://<resource name>.openai.azure.com. A custom endpoint outside the default domains needs Allowed domains set to its host. |
 
 An empty allowed-domains list means **`*.openai.azure.com`, `*.cognitiveservices.azure.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## cohereApi
+
+A Cohere API key, for the Embeddings Cohere node.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `apiKey` | yes | yes | — | A key from dashboard.cohere.com, under API keys. |
+| `url` | no | no | `https://api.cohere.com` | Leave it as it is for Cohere. Set it only to reach Cohere's API through a gateway or a proxy. |
+
+An empty allowed-domains list means **the host of `url`** for this type — the address its owner set.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
@@ -127,6 +156,20 @@ Connects to Gmail. Client ID and secret can be from your Google Cloud project or
 | `expiry` | no | no | — | RFC3339 timestamp written by Connect. |
 | `scope` | no | no | `https://www.googleapis.com/auth/gmail.modify` |  |
 | `account` | no | no | — | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
+
+An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## googleApi
+
+Signs in to Google as a service account, with its email address and private key. Share each spreadsheet with the account's address, or let it act as a Workspace user through domain-wide delegation.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `email` | yes | no | — | The account's address, in the form name@project.iam.gserviceaccount.com: client_email in its JSON key file. |
+| `privateKey` | yes | yes | — | The PEM key that starts -----BEGIN PRIVATE KEY-----: private_key in the JSON key file. It may be pasted with its line breaks written as \n, as the file holds it, or as the whole JSON key file. |
+| `delegatedEmail` | no | no | — | Optional. A Workspace user's address for the account to act as, through domain-wide delegation. Leave it empty to act as the service account itself. |
 
 An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
 
@@ -313,6 +356,18 @@ An empty allowed-domains list means **any host** for this type: scope it before 
 
 This type answers `untestable` on the test endpoints — there is no probe that proves it.
 
+## huggingFaceApi
+
+A Hugging Face access token, for the Embeddings Hugging Face Inference node.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `apiKey` | yes | yes | — | A token from huggingface.co/settings/tokens, in the form hf_…, allowed to make calls to Inference Providers. |
+
+An empty allowed-domains list means **`huggingface.co`, `router.huggingface.co`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
 ## imap
 
 Reads a mailbox over IMAP. The field keys are n8n's own, so an imported workflow's credential shape survives the mapping.
@@ -345,6 +400,18 @@ Holds the key that verifies incoming JSON Web Tokens.
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
 
 This type answers `untestable` on the test endpoints — there is no probe that proves it.
+
+## mistralCloudApi
+
+A Mistral AI API key, for the Embeddings Mistral Cloud node.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `apiKey` | yes | yes | — | A key from console.mistral.ai, under API Keys. |
+
+An empty allowed-domains list means **`api.mistral.ai`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
 ## mysql
 
@@ -486,19 +553,6 @@ Opens a SQLite file in this tenant's own directory on the server. The file is cr
 | `path` | yes | no | — | Path relative to this tenant's SQLite directory, for example orders.db or reports/q1.db. Absolute paths and .. are refused. |
 
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
-
-The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
-
-## supabaseApi
-
-A Supabase project's address and its service role or secret key, for the Supabase Vector Store.
-
-| Field | Required | Secret | Default | Description |
-| --- | --- | --- | --- | --- |
-| `host` | yes | no | — | The project URL from the API settings, for example https://abcdefghijklm.supabase.co. |
-| `serviceRole` | yes | yes | — | The legacy service_role key or a secret key (sb_secret_…). It bypasses row-level security, so it is only ever sent to the host above. |
-
-An empty allowed-domains list means **the host of `host`** for this type — the address its owner set.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 

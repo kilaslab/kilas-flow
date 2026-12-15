@@ -16,9 +16,12 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -27,6 +30,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 )
 
 // ResumePrefix is the HTTP prefix the per-execution resume URLs live under.
@@ -37,13 +41,16 @@ const ResumePrefix = engine.ResumePrefix
 type ResumeService interface {
 	WaitInfo(ctx context.Context, callerTenant, token string) (repository.Wait, error)
 	ResumeApproval(ctx context.Context, callerTenant, token string, decision engine.ApprovalDecision, viaEmbed bool) (repository.Wait, execution.Record, error)
-	ResumeCall(ctx context.Context, callerTenant, token string, output json.RawMessage, viaEmbed bool) (repository.Wait, execution.Record, error)
+	ResumeCall(ctx context.Context, callerTenant, token string, call engine.WebhookCall, viaEmbed bool) (repository.Wait, execution.Record, error)
 }
 
 // Resume answers the per-execution resume URLs.
 type Resume struct {
 	service ResumeService
 	tenants TenantResolver
+	// maxBodyBytes bounds what one call may post. A call to the resume URL is
+	// a webhook call, so it takes the Webhook trigger's own limit.
+	maxBodyBytes int64
 }
 
 // NewResume constructs the resume handler. A nil service leaves the prefix
@@ -52,7 +59,16 @@ func NewResume(service ResumeService, tenants TenantResolver) *Resume {
 	if tenants == nil {
 		tenants = defaultTenantResolver{}
 	}
-	return &Resume{service: service, tenants: tenants}
+	return &Resume{service: service, tenants: tenants, maxBodyBytes: webhook.DefaultLimits().MaxBodyBytes}
+}
+
+// WithMaxBodyBytes sets the largest body a resume call may post; a value
+// below one keeps the Webhook trigger's default.
+func (handler *Resume) WithMaxBodyBytes(limit int64) *Resume {
+	if limit > 0 {
+		handler.maxBodyBytes = limit
+	}
+	return handler
 }
 
 // Handler routes GET (info for the approval page) and POST (resume) under
@@ -150,10 +166,20 @@ func (handler *Resume) resume(writer http.ResponseWriter, request *http.Request,
 		return
 	}
 	tenant := handler.tenants.Resolve(ctx).ID
+	raw, err := io.ReadAll(io.LimitReader(request.Body, handler.maxBodyBytes+1))
+	if err != nil {
+		writeResumeProblem(writer, http.StatusBadRequest, "wait.bad_request", "the request body could not be read")
+		return
+	}
+	if int64(len(raw)) > handler.maxBodyBytes {
+		writeResumeProblem(writer, http.StatusRequestEntityTooLarge, "wait.too_large",
+			fmt.Sprintf("the request body exceeds the %d byte limit", handler.maxBodyBytes))
+		return
+	}
 	if wait.Mode == "" || wait.Mode == engine.WaitModeApproval {
 		var decision resumeDecision
-		if request.ContentLength != 0 {
-			if err := json.NewDecoder(request.Body).Decode(&decision); err != nil {
+		if len(bytes.TrimSpace(raw)) != 0 {
+			if err := json.Unmarshal(raw, &decision); err != nil {
 				writeResumeProblem(writer, http.StatusBadRequest, "wait.bad_request", "approval resume wants {approved, decidedBy?, note?}")
 				return
 			}
@@ -171,21 +197,37 @@ func (handler *Resume) resume(writer http.ResponseWriter, request *http.Request,
 		writeResumeJSON(writer, http.StatusOK, resumeAcceptedResource{ExecutionID: record.ID, Status: string(record.Status)})
 		return
 	}
-	var output json.RawMessage
-	if request.ContentLength != 0 {
-		var raw json.RawMessage
-		if err := json.NewDecoder(request.Body).Decode(&raw); err != nil {
-			writeResumeProblem(writer, http.StatusBadRequest, "wait.bad_request", "resume wants the suspending node's output")
-			return
-		}
-		output = raw
-	}
-	_, record, err := handler.service.ResumeCall(ctx, tenant, token, output, viaEmbed)
+	// Any other wait is resumed by a webhook call, and the call — whatever it
+	// posted — is what the run continues with: one item of headers, params,
+	// query and body, as n8n's Wait emits. The body is decoded as a Webhook
+	// trigger decodes it and never read as items, so `{"ok":1}`, `[1,2]`, `7`,
+	// a form and an empty body all resume.
+	_, record, err := handler.service.ResumeCall(ctx, tenant, token, engine.WebhookCall{
+		Headers: resumeCallHeaders(request),
+		Query:   webhook.RequestQuery(request),
+		Body:    webhook.DecodeBody(raw, request.Header.Get("Content-Type")),
+	}, viaEmbed)
 	if err != nil {
 		writeResumeRefusal(writer, err)
 		return
 	}
 	writeResumeJSON(writer, http.StatusOK, resumeAcceptedResource{ExecutionID: record.ID, Status: string(record.Status)})
+}
+
+// resumeCallHeaders is a resume call's headers as its item carries them,
+// with the ones that authenticate to this server withheld. On this surface
+// Authorization and Cookie are a KilasFlow API key or a dashboard session,
+// not something the caller meant for the workflow, and the item is run data
+// any later node can read. Their presence is kept, as the Webhook trigger
+// keeps a verified secret's.
+func resumeCallHeaders(request *http.Request) map[string]any {
+	headers := webhook.RequestHeaders(request)
+	for _, name := range []string{"authorization", "proxy-authorization", "cookie"} {
+		if _, present := headers[name]; present {
+			headers[name] = execution.RedactedValue
+		}
+	}
+	return headers
 }
 
 // refuseFormPageWait answers a wait that serves a hosted form page, which is
@@ -209,8 +251,9 @@ func refuseFormPageWait(writer http.ResponseWriter, wait repository.Wait) bool {
 }
 
 // writeResumeRefusal maps the durable-wait refusal vocabulary onto distinct
-// HTTP statuses: unknown (404), already-answered (409), expired (410) and
-// embed-denied (403). Anything else is a server fault, never a refusal.
+// HTTP statuses: unknown (404), already-answered (409), expired (410),
+// embed-denied (403) and an output that cannot become items (400). Anything
+// else is a server fault, never a refusal.
 func writeResumeRefusal(writer http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, repository.ErrWaitNotFound) || errors.Is(err, engine.ErrWaitNotFound):
@@ -221,8 +264,10 @@ func writeResumeRefusal(writer http.ResponseWriter, err error) {
 		writeResumeProblem(writer, http.StatusGone, "wait.expired", engine.ErrWaitExpired.Error())
 	case errors.Is(err, engine.ErrWaitEmbedDenied):
 		writeResumeProblem(writer, http.StatusForbidden, "wait.embed_denied", engine.ErrWaitEmbedDenied.Error())
+	case errors.Is(err, engine.ErrWaitBadOutput):
+		writeResumeProblem(writer, http.StatusBadRequest, "wait.bad_request", engine.ErrWaitBadOutput.Error())
 	default:
-		writeResumeProblem(writer, http.StatusInternalServerError, "wait.failed", "approval resume failed")
+		writeResumeProblem(writer, http.StatusInternalServerError, "wait.failed", "the wait could not be resumed")
 	}
 }
 

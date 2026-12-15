@@ -125,7 +125,8 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 
 	// The resume prefix answers the same way: per-execution resume URLs keyed
 	// by an opaque single-use token, never modelled as webhook bindings.
-	resumeHandler := handlers.NewResume(deps.ResumeService, deps.Tenants).Handler()
+	resumeHandler := handlers.NewResume(deps.ResumeService, deps.Tenants).
+		WithMaxBodyBytes(deps.Config.Webhook.MaxBodyBytes).Handler()
 	router.Handle(handlers.ResumePrefix, resumeHandler)
 	router.Handle(handlers.ResumePrefix+"/*", resumeHandler)
 

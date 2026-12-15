@@ -64,6 +64,12 @@ type NodeDefinition struct {
 	// a credential compiles, activates, and fails at its first outbound call
 	// with an error about a URL rather than about a missing credential.
 	RequiredCredentials []string
+	// RequiredCredentialsFor narrows RequiredCredentials to the ones a node's
+	// own configuration asks for, when a requirement is shown only for some
+	// parameter values: a node with an Authentication choice needs the
+	// credential of the mode it is set to, not one of every mode. Nil means
+	// RequiredCredentials applies as it stands.
+	RequiredCredentialsFor func(parameters map[string]any, typeVersion TypeVersion) []string
 	// CredentialTypes are every credential type the node declares, required or
 	// optional. A node may attach nothing else: the runtime resolves whatever
 	// is attached and checks it only against the key it sits under, so an
@@ -367,7 +373,11 @@ func Compile(document Document, catalog Catalog) (IR, error) {
 				})
 			}
 		}
-		for _, credentialType := range definition.RequiredCredentials {
+		requiredCredentials := definition.RequiredCredentials
+		if definition.RequiredCredentialsFor != nil {
+			requiredCredentials = definition.RequiredCredentialsFor(node.Parameters, node.TypeVersion)
+		}
+		for _, credentialType := range requiredCredentials {
 			if attached, _ := node.Credentials[credentialType]; strings.TrimSpace(attached) == "" {
 				issues.add(ValidationError{
 					Code: ErrorRequiredConfig, Path: fmt.Sprintf("/nodes/%d/credentials/%s", index, credentialType),
@@ -835,23 +845,24 @@ func reaches(forward map[string][]string, from, to string) bool {
 
 func cloneNodeDefinition(definition NodeDefinition) NodeDefinition {
 	return NodeDefinition{
-		Type:                definition.Type,
-		Version:             definition.Version,
-		LoopEntry:           definition.LoopEntry,
-		ReentryPoint:        definition.ReentryPoint,
-		WholeBatch:          definition.WholeBatch,
-		ErrorAsMessage:      definition.ErrorAsMessage,
-		AttachmentRoot:      definition.AttachmentRoot,
-		Inputs:              append([]Port(nil), definition.Inputs...),
-		Outputs:             append([]Port(nil), definition.Outputs...),
-		RequiredParameters:  append([]string(nil), definition.RequiredParameters...),
-		RequiredFor:         definition.RequiredFor,
-		PortsFor:            definition.PortsFor,
-		RequiredInputsFor:   definition.RequiredInputsFor,
-		RequiredCredentials: append([]string(nil), definition.RequiredCredentials...),
-		CredentialTypes:     append([]string(nil), definition.CredentialTypes...),
-		ExecutorID:          definition.ExecutorID,
-		Validate:            definition.Validate,
+		Type:                   definition.Type,
+		Version:                definition.Version,
+		LoopEntry:              definition.LoopEntry,
+		ReentryPoint:           definition.ReentryPoint,
+		WholeBatch:             definition.WholeBatch,
+		ErrorAsMessage:         definition.ErrorAsMessage,
+		AttachmentRoot:         definition.AttachmentRoot,
+		Inputs:                 append([]Port(nil), definition.Inputs...),
+		Outputs:                append([]Port(nil), definition.Outputs...),
+		RequiredParameters:     append([]string(nil), definition.RequiredParameters...),
+		RequiredFor:            definition.RequiredFor,
+		PortsFor:               definition.PortsFor,
+		RequiredInputsFor:      definition.RequiredInputsFor,
+		RequiredCredentials:    append([]string(nil), definition.RequiredCredentials...),
+		RequiredCredentialsFor: definition.RequiredCredentialsFor,
+		CredentialTypes:        append([]string(nil), definition.CredentialTypes...),
+		ExecutorID:             definition.ExecutorID,
+		Validate:               definition.Validate,
 	}
 }
 

@@ -1,0 +1,180 @@
+{
+  "_source": "hand-authored KilasFlow fixture. Shaped like the Airtable steps common in n8n's most-viewed templates (version 2.1 search, update by id, create, upsert on a column). Not an n8n.io export.",
+  "name": "Airtable steps shaped like the common templates",
+  "nodes": [
+    {
+      "id": "a17ab1e0-0000-4000-8000-000000000001",
+      "name": "When clicking Test workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "parameters": {}
+    },
+    {
+      "id": "a17ab1e0-0000-4000-8000-000000000002",
+      "name": "Find open leads",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [220, 0],
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "appTESTBASE000001",
+          "mode": "list",
+          "cachedResultName": "CRM (placeholder)",
+          "cachedResultUrl": "https://airtable.com/appTESTBASE000001"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblTESTTABLE00001",
+          "mode": "list",
+          "cachedResultName": "Contacts",
+          "cachedResultUrl": "https://airtable.com/appTESTBASE000001/tblTESTTABLE00001"
+        },
+        "filterByFormula": "{Status}='open'",
+        "options": {}
+      },
+      "credentials": {
+        "airtableTokenApi": { "id": "placeholder-1", "name": "Airtable Personal Access Token account" }
+      }
+    },
+    {
+      "id": "a17ab1e0-0000-4000-8000-000000000003",
+      "name": "Mark contacted",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [440, -100],
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appTESTBASE000001",
+          "mode": "list",
+          "cachedResultName": "CRM (placeholder)",
+          "cachedResultUrl": "https://airtable.com/appTESTBASE000001"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblTESTTABLE00001",
+          "mode": "list",
+          "cachedResultName": "Contacts",
+          "cachedResultUrl": "https://airtable.com/appTESTBASE000001/tblTESTTABLE00001"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.id }}",
+            "Status": "contacted",
+            "Touches": "={{ $json.Touches + 1 }}"
+          },
+          "matchingColumns": ["id"],
+          "schema": [
+            { "id": "id", "displayName": "id", "required": false, "defaultMatch": true, "display": true, "type": "string", "readOnly": true, "removed": false },
+            { "id": "Name", "displayName": "Name", "required": false, "defaultMatch": false, "canBeUsedToMatch": true, "display": true, "type": "string", "readOnly": false, "removed": true },
+            { "id": "Status", "displayName": "Status", "required": false, "defaultMatch": false, "canBeUsedToMatch": true, "display": true, "type": "options", "options": [{ "name": "open", "value": "open" }, { "name": "contacted", "value": "contacted" }], "readOnly": false, "removed": false },
+            { "id": "Touches", "displayName": "Touches", "required": false, "defaultMatch": false, "canBeUsedToMatch": true, "display": true, "type": "number", "readOnly": false, "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "credentials": {
+        "airtableTokenApi": { "id": "placeholder-1", "name": "Airtable Personal Access Token account" }
+      }
+    },
+    {
+      "id": "a17ab1e0-0000-4000-8000-000000000004",
+      "name": "Log activity",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [660, -100],
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "https://airtable.com/appTESTBASE000001/tblACTIVITY000001/viwTESTVIEW000001",
+          "mode": "url"
+        },
+        "table": {
+          "__rl": true,
+          "value": "https://airtable.com/appTESTBASE000001/tblACTIVITY000001/viwTESTVIEW000001",
+          "mode": "url"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Lead": "={{ $json.fields.Name }}",
+            "Note": "=Marked contacted after {{ $json.fields.Touches }} touches"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "Lead", "displayName": "Lead", "required": false, "defaultMatch": false, "canBeUsedToMatch": true, "display": true, "type": "string", "readOnly": false, "removed": false },
+            { "id": "Note", "displayName": "Note", "required": false, "defaultMatch": false, "canBeUsedToMatch": true, "display": true, "type": "string", "readOnly": false, "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": { "id": "placeholder-1", "name": "Airtable Personal Access Token account" }
+      }
+    },
+    {
+      "id": "a17ab1e0-0000-4000-8000-000000000005",
+      "name": "Sync summary",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [440, 100],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "operation": "upsert",
+        "base": {
+          "__rl": true,
+          "value": "appTESTBASE000001",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "Summary",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": ["Email"],
+          "schema": [
+            { "id": "Email", "displayName": "Email", "required": false, "defaultMatch": false, "canBeUsedToMatch": true, "display": true, "type": "string", "readOnly": false, "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "ignoreFields": "id,createdTime,Status,Touches"
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": { "id": "placeholder-1", "name": "Airtable Personal Access Token account" }
+      }
+    }
+  ],
+  "connections": {
+    "When clicking Test workflow": {
+      "main": [[{ "node": "Find open leads", "type": "main", "index": 0 }]]
+    },
+    "Find open leads": {
+      "main": [[
+        { "node": "Mark contacted", "type": "main", "index": 0 },
+        { "node": "Sync summary", "type": "main", "index": 0 }
+      ]]
+    },
+    "Mark contacted": {
+      "main": [[{ "node": "Log activity", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {}
+}

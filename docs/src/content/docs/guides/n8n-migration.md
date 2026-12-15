@@ -294,6 +294,7 @@ for records that need to persist.
 | `n8n-nodes-base.slack` | `kilasflow.slack` |
 | `n8n-nodes-base.discord` | `kilasflow.discord` |
 | `n8n-nodes-base.whatsApp` | `kilasflow.whatsApp` |
+| `n8n-nodes-base.airtable` | `kilasflow.airtable` |
 | `n8n-nodes-base.wordpress` | `kilasflow.wordpress` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
@@ -588,6 +589,86 @@ item: the change's value with its `field` beside it. The message status option
 is not applied, so status updates arrive with the `messages` field; filter them
 with an If node.
 
+**Airtable** imports with the parameter names of n8n's version 2 node (2, 2.1
+and 2.2), so the base and table locators, the columns mapper and the options
+cross as they were written. It runs the six record operations: Create, Create or
+Update (`upsert`), Update, Delete (`deleteRecord`), Get and Search. It signs in
+with an **Airtable Personal Access Token** credential (`airtableTokenApi`, field
+`accessToken`), which is held to `api.airtable.com`; create the token with the
+`data.records:read` and `data.records:write` scopes, and `schema.bases:read` for
+the base, table and column pickers.
+
+- **Records come out one per item.** Create, Update and Create or Update give
+  Airtable's own record, `{id, createdTime, fields}`, so a field reads as
+  `$json.fields.Name`; Delete gives `{id, deleted}`. Get and Search have an
+  **Output Layout**: *Fields Under fields* is that same shape, and *Fields
+  Beside id* puts the fields next to `id` and `createdTime`, so a field reads as
+  `$json.Name`. n8n flattened before version 2.2 and nests from 2.2, so a node
+  imported at 2 or 2.1 arrives set to *Fields Beside id* and the expressions
+  after it keep reading; so does one whose operation is an expression, since
+  it may read. On export the layout chooses the version written: 2.1 for
+  beside, 2.2 for under.
+- **Writes go ten records to a request**, Airtable's limit, across the node's
+  items, and each output record is paired with the item that wrote it. When
+  Airtable refuses a request for a value in it, the records are sent again one
+  at a time, so only the item at fault fails: under Continue on fail it becomes
+  that item's error item, with `httpCode` and Airtable's error type and message,
+  and the rest are written. Without it, the node stops at that item and sends
+  nothing after it. A 404 for a table or base Airtable cannot find fails the
+  whole request, with no record-by-record retry; only a request that addresses
+  records by ID is split on a 404, to find the missing record.
+- **Automatic mapping sends every key of the item**, less Ignore Fields From
+  Input, as n8n does: an `id` key is sent as a field (a table may have one),
+  except when `id` is the matching column. Add `id` to Ignore Fields From Input
+  when the items come from an Airtable read.
+- **Update and Create or Update find records by the matching columns.** `id`
+  addresses a record directly, and any other matching column beside it is
+  written as a value. Any other column makes Update read the table once, with
+  the matching columns of every item, and match each item against it as text (a
+  number matches its text, a list matches a value it holds); Update All Matches
+  writes every match, and an item that matches nothing fails. An empty value
+  matches no record, so a blank in the input never updates every blank row.
+  Create or Update on other columns is Airtable's own merge (`performUpsert`, at
+  most three columns); when a value matches more than one record, the node
+  updates the first, or all with Update All Matches. On a computed column (a
+  formula or an auto number), which no write may carry, the node matches the
+  table itself, updates what matches and creates what does not. Create or Update
+  by `id` creates the record when the ID is empty, is not a record ID, or names
+  no record Airtable has; a value Airtable refuses fails the item.
+- **Search reads a hundred records a page**, following Airtable's offset, and
+  stops at the limit when Return All is off. It runs once per item, as n8n's
+  2.1 and 2.2 do; a node imported at 2.0, which searched once, arrives with
+  Execute Once set. One run reads at most 100,000 records, across its searches
+  and the table read for matching; past that it fails and says so, so narrow
+  the read with a formula, a view or a limit.
+- **Requests to a base are paced** at least 200 ms apart, Airtable's five a
+  second per base, across every Airtable node and run in the KilasFlow process;
+  other processes and other clients of the same base are not counted. A 429 is
+  retried three times, after the `Retry-After` Airtable sends (at most 60
+  seconds) or after 2, 10 and 30 seconds, and every request to the base waits
+  with it. A request still rate limited after that fails, and the run sends
+  nothing more to the base: under Continue on fail the remaining items fail at
+  once with the rate limit instead of each waiting it out again.
+- **Manual columns take their column's type.** Text set for a number, checkbox,
+  list or object column is sent as that type when it reads as one plainly; a
+  value that resolves to nothing is left out, and an empty value clears a
+  number, checkbox, list or object column. Typecast hands the rest to Airtable.
+
+What imports as an issue to resolve, rather than silently:
+
+| From n8n | Import |
+| --- | --- |
+| Version 1 (`append`, `update`, `list`, `read`, `delete`) | Rewritten onto the version 2 names, nested records. *All fields* becomes automatic mapping and a field list becomes manual columns reading the item's field of that name. Version 1's `list` arrives with Execute Once set, as it searched once. |
+| Version 1 `update` sending all fields, with an ID other than the item's own `id` | Blocking: automatic mapping takes the record ID from the item's `id` field. |
+| Version 1 `bulkSize` | Dropped: the node always sends ten. |
+| An API key (`airtableApi`, version 1's default) | Blocking: Airtable retired API keys. Create a personal access token. |
+| OAuth2 (`airtableOAuth2Api`) | Blocking: attach a personal access token credential instead. |
+| The Base resource (list bases, get a schema) | Blocking. |
+| Downloading attachments (`downloadFields`, `downloadAttachments`) | Blocking: each attachment's `url` is in the record, for an HTTP Request node to fetch. |
+
+The Airtable Tool form for an AI Agent and the Airtable Trigger are not mapped
+and import as placeholders.
+
 **WordPress** (version 1) imports with n8n's own parameter names, so a post or
 page node runs as written: the title, the Additional Fields and Update Fields,
 the options and the expressions inside them cross unchanged, and the defaults
@@ -669,6 +750,10 @@ site's admin), sent as HTTP basic auth and held to the site URL's host.
 | `@n8n/n8n-nodes-langchain.textSplitterCharacterTextSplitter` | `kilasflow.characterTextSplitter` |
 | `@n8n/n8n-nodes-langchain.textSplitterTokenSplitter` | `kilasflow.tokenTextSplitter` (tokens estimated) |
 | `@n8n/n8n-nodes-langchain.embeddingsGoogleGemini` | `kilasflow.embeddings` (import only) |
+| `@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi` | `kilasflow.embeddingsAzureOpenAi` |
+| `@n8n/n8n-nodes-langchain.embeddingsCohere` | `kilasflow.embeddingsCohere` |
+| `@n8n/n8n-nodes-langchain.embeddingsMistralCloud` | `kilasflow.embeddingsMistralCloud` |
+| `@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference` | `kilasflow.embeddingsHuggingFaceInference` (Hugging Face's own inference only) |
 | `@n8n/n8n-nodes-langchain.toolVectorStore` | `kilasflow.vectorStoreTool` |
 | `@n8n/n8n-nodes-langchain.toolCode` | `kilasflow.codeTool` |
 
@@ -812,6 +897,28 @@ Gemini's OpenAI-compatible API,
 `models/` prefix removed. n8n keeps the key in a `googlePalmApi` credential;
 here the same key is a `googleGeminiApi` credential, which the import says to
 attach.
+
+Embeddings Azure OpenAI, Cohere, Mistral Cloud and Hugging Face Inference import
+onto native nodes of the same names, each calling its provider's own embeddings
+API, and export back unchanged. Their parameters and credentials keep n8n's
+names: `model` (the deployment name on Azure) or `modelName`, and the
+`azureOpenAiApi`, `cohereApi`, `mistralCloudApi` and `huggingFaceApi`
+credentials. A node that names no model gets n8n's default written out, with a
+note, because vectors from another model would not match the ones a store
+already holds; Azure has no default and its deployment is required. The options
+that carry are Azure's `batchSize`, `stripNewLines`, `timeout` (seconds; -1 is 60
+seconds here) and `dimensions`, Mistral's `batchSize` and `stripNewLines`, and
+Hugging Face's `endpointUrl` and `provider`; any other option is named as
+dropped. Cohere embeds stored text as `search_document` and a search as
+`search_query`, which n8n's node does not distinguish. Two things import as
+blocking: an Azure node that signed in with Microsoft Entra ID (only the API key
+is implemented), and a Hugging Face node whose `provider` is a third-party
+inference provider (only Hugging Face's own `hf-inference`, or `auto`, which
+means it, serves feature extraction here). A Hugging Face model that answers one
+vector per token rather than one per text fails when it runs, naming a
+sentence-embedding model to choose instead. Embeddings
+AWS Bedrock and Google Vertex are not implemented: both sign with cloud
+credentials (SigV4, a service account) rather than an API key.
 
 The Anthropic Chat Model imports onto a native node that speaks Anthropic's
 Messages API, tool use and thinking included, with an `anthropicApi` credential.

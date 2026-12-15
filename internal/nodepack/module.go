@@ -351,5 +351,9 @@ func checkModuleCredential(fail func(path, format string, args ...any), path, id
 	}
 	if credentialType.Authenticate == nil {
 		fail(path, "credential type %q does not sign an HTTP request, so a module cannot use it: a module's only way out is an authenticated request", id)
+		return
+	}
+	if !credentialType.SignsAnyRequest() {
+		fail(path, "credential type %q signs in only for the built-in nodes that support it, so a module cannot use it", id)
 	}
 }

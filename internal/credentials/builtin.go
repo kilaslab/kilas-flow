@@ -451,6 +451,72 @@ func RegisterAll(registry *Registry) error {
 			// the key cannot be aimed anywhere else unless its owner says so.
 			DefaultDomains: []string{"*.openai.azure.com", "*.cognitiveservices.azure.com"},
 		},
+		// The embeddings providers that do not speak OpenAI's protocol, under
+		// n8n's IDs and field keys, so an imported Embeddings Cohere, Mistral
+		// Cloud or Hugging Face Inference node asks for a type of exactly
+		// that name.
+		{
+			ID: "cohereApi", DisplayName: "Cohere",
+			Description: "A Cohere API key, for the Embeddings Cohere node.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "apiKey", Label: "API key", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A key from dashboard.cohere.com, under API keys.",
+				},
+				{
+					// n8n's key is `url`. api.cohere.ai, n8n's default, still
+					// answers; api.cohere.com is the address Cohere documents.
+					Key: "url", Label: "Base URL", Kind: property.KindString,
+					Default:     "https://api.cohere.com",
+					Description: "Leave it as it is for Cohere. Set it only to reach Cohere's API through a gateway or a proxy.",
+				},
+			},
+			Secrets:      []string{"apiKey"},
+			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ apiKey }}"},
+			// The model catalogue, one entry: free, and 401 for a key Cohere
+			// does not know.
+			Test: &TestRequest{URL: "{{ url }}/v1/models?page_size=1"},
+			// The key goes where the base URL says: api.cohere.com when the
+			// field is left alone, the gateway the owner named otherwise.
+			DefaultDomainsFrom: "url",
+		},
+		{
+			ID: "mistralCloudApi", DisplayName: "Mistral Cloud",
+			Description: "A Mistral AI API key, for the Embeddings Mistral Cloud node.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "apiKey", Label: "API key", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A key from console.mistral.ai, under API Keys.",
+				},
+			},
+			Secrets:      []string{"apiKey"},
+			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ apiKey }}"},
+			// The model catalogue, which refuses a key Mistral does not know.
+			Test:           &TestRequest{URL: "https://api.mistral.ai/v1/models"},
+			DefaultDomains: []string{"api.mistral.ai"},
+		},
+		{
+			ID: "huggingFaceApi", DisplayName: "Hugging Face",
+			Description: "A Hugging Face access token, for the Embeddings Hugging Face Inference node.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "apiKey", Label: "Access token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A token from huggingface.co/settings/tokens, in the form hf_…, allowed to make calls to Inference Providers.",
+				},
+			},
+			Secrets:      []string{"apiKey"},
+			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ apiKey }}"},
+			// whoami answers 401 for a token Hugging Face does not know.
+			Test: &TestRequest{URL: "https://huggingface.co/api/whoami-v2"},
+			// The Hub and its inference router only. Anyone can run a dedicated
+			// Inference Endpoint under *.endpoints.huggingface.cloud, so a
+			// custom endpoint URL needs the owner to add its host to Allowed
+			// domains, or a workflow author could send the token to their own.
+			DefaultDomains: []string{"huggingface.co", "router.huggingface.co"},
+		},
 		{
 			ID: "serpApi", DisplayName: "SerpAPI",
 			Description: "A SerpAPI key, for the SerpAPI tool's Google searches. The id and field are n8n's, so an imported node asks for the same credential.",
@@ -624,6 +690,10 @@ func RegisterAll(registry *Registry) error {
 		googleSheetsOAuthType(GoogleSheetsTriggerOAuthType, "Google Sheets Trigger OAuth2",
 			"Connects the Google Sheets Trigger. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly"),
+		// n8n's service-account type, which its Google nodes share. Here the
+		// Google Sheets node and its trigger accept it; the scopes are each
+		// call's own, not the credential's.
+		googleServiceAccountType(),
 		// n8n's Calendar and Docs types (FEAT-2m24nh), under the IDs an imported
 		// workflow names. Calendar asks for the calendar scope, which covers
 		// events, free/busy and the calendar list the Test button reads. Docs
@@ -764,6 +834,26 @@ func RegisterAll(registry *Registry) error {
 			// It verifies requests arriving here and is never placed on an
 			// outbound one, so there is nothing to probe and nowhere to re-point.
 			NeverSentOverHTTP: true,
+		},
+		{
+			// n8n's ID and field key, so an imported Airtable node asks for a
+			// credential of the name it was authored against.
+			ID: "airtableTokenApi", DisplayName: "Airtable Personal Access Token",
+			Description: "An Airtable personal access token, sent as a bearer token to Airtable's REST API.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "accessToken", Label: "Access token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "Create one at airtable.com/create/tokens with the data.records:read and data.records:write scopes " +
+						"(and schema.bases:read for the base, table and column pickers), and grant it the bases the workflow uses.",
+				},
+			},
+			Secrets:      []string{"accessToken"},
+			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ accessToken }}"},
+			// whoami needs no scope at all, so it checks the token and nothing
+			// the token may legitimately lack.
+			Test:           &TestRequest{URL: "https://api.airtable.com/v0/meta/whoami"},
+			DefaultDomains: []string{"api.airtable.com"},
 		},
 		{
 			ID: "sqlite", DisplayName: "SQLite file",

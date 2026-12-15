@@ -35,6 +35,12 @@ kilasflow node describe kilasflow.vectorStoreTool
   embeddings endpoint and accepts an `openAiApi`, `openRouterApi` or
   `httpBearerAuth` credential, referenced by id. Its `baseUrl` points at a
   compatible server, under the same egress rules as a chat model (see MODELS.md).
+  For a provider with an API of its own, use its node instead, wired the same
+  way under the store: `kilasflow.embeddingsAzureOpenAi` (`azureOpenAiApi`;
+  `model` is the deployment name), `kilasflow.embeddingsCohere` (`cohereApi`;
+  `modelName`), `kilasflow.embeddingsMistralCloud` (`mistralCloudApi`; `model`)
+  or `kilasflow.embeddingsHuggingFaceInference` (`huggingFaceApi`; `modelName`).
+  Each is a sub-node only, with no `mode`, and needs its credential.
 - **A collection name.** The vector store's `collection` groups the chunks that
   belong together; a query reads one collection.
 
