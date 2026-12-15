@@ -26,6 +26,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **A workflow's Executions tab lists its runs beside the run picked.**
+  The tab used to open the workspace-wide executions page filtered to the
+  workflow, and reading another run meant a trip to its page and back. It
+  now opens `/app/workflows/{id}/executions`: the workflow's runs on the
+  left, newest first, each with its start time, status, duration and a
+  status-coloured edge, and the picked run on the right with its canvas,
+  Stop, Retry, Delete and Debug in editor. The run on screen is in the URL
+  (`?execution=`), a newer run joins the list without taking the pane, a
+  status filter narrows the list, a retry opens the new run and a delete
+  moves to the next older one. The workspace list filtered to one workflow
+  links the view. A clean reimplementation inspired by n8n's UX.
 - **An unsupported node from an import can be replaced in place.** Its
   panel used to list the importer's capsule (original type, version and the
   whole original node) as fields that could be edited, which changed what an
