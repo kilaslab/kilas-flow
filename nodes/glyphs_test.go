@@ -25,6 +25,7 @@ var glyphVariants = map[string]string{
 	"kilasflow.gmailTrigger":           "kilasflow.gmail",
 	"kilasflow.googleDriveTrigger":     "kilasflow.googleDrive",
 	"kilasflow.googleSheetsTrigger":    "kilasflow.googleSheets",
+	"kilasflow.googleCalendarTrigger":  "kilasflow.googleCalendar",
 	"kilasflow.telegramTrigger":        "pack.telegram",
 	"kilasflow.executeWorkflowTrigger": "kilasflow.executeWorkflow",
 	"kilasflow.workflowTool":           "kilasflow.executeWorkflow",

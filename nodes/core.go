@@ -79,6 +79,9 @@ func RegisterAll(registry *node.Registry) error {
 		gmailTrigger(),
 		googleSheetsNode(),
 		googleSheetsTrigger(),
+		googleCalendarNode(),
+		googleCalendarTrigger(),
+		googleDocsNode(),
 		// The email pair: Send Email over SMTP and the IMAP trigger on the
 		// leased poll framework. n8n's names, so an import maps by type.
 		emailSendNode(),
