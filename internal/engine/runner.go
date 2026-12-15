@@ -97,6 +97,10 @@ type ExecutionContext struct {
 	// ApprovalURL is the human page for the same token
 	// ($execution.approvalUrl). Empty alongside ResumeURL.
 	ApprovalURL string
+	// ResumeFormURL is the hosted form page for the same token
+	// ($execution.resumeFormUrl): where a Wait set to resume on a form, or a
+	// Form node's next page, is filled in. Empty alongside ResumeURL.
+	ResumeFormURL string
 	// ParentID is the execution that called this one, for a sub-workflow run.
 	ParentID string
 	// Stack is the workflow IDs already on the call chain, outermost first,
@@ -1302,6 +1306,7 @@ func snapshotCheckpoint(nodeID, mode string, input workflow.NodeInput, attempt i
 func suspendWithCheckpoint(suspended *SuspendError, nodeID string, input workflow.NodeInput, attempt int, state *runState, request *Request, partial *PartialOutput) (*SuspendError, error) {
 	checkpoint := snapshotCheckpoint(nodeID, suspended.Mode, input, attempt, state, request)
 	checkpoint.Partial = partial
+	checkpoint.Page = suspended.Page
 	raw, err := marshalCheckpoint(checkpoint)
 	if err != nil {
 		return nil, err

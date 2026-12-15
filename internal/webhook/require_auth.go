@@ -68,7 +68,13 @@ func (handler *Handler) authenticates(r *http.Request, binding repository.Webhoo
 func (handler *Handler) refuseUnauthenticated(w http.ResponseWriter, binding repository.WebhookBinding) {
 	handler.logger.Warn("a delivery was refused because webhook.require_auth is set and this trigger does not authenticate its callers",
 		"route", binding.Route, "tenant", binding.TenantID, "workflow", binding.WorkflowID, "node", binding.NodeID)
+	// The fix names the modes this trigger offers: an MCP Server Trigger has
+	// no basic or JWT auth, and pointing its author at them is a dead end.
+	modes := "Basic auth, Header auth or JWT auth"
+	if handler.triggers.Lookup(binding.NodeType).MCP {
+		modes = "Bearer auth or Header auth"
+	}
 	problem(w, http.StatusForbidden, "This deployment requires webhook authentication (webhook.require_auth) and workflow "+
-		binding.WorkflowID+" does not authenticate this trigger. Set the trigger node's Authentication to Basic auth, "+
-		"Header auth or JWT auth and attach a credential, then activate the workflow again.")
+		binding.WorkflowID+" does not authenticate this trigger. Set the trigger node's Authentication to "+modes+
+		" and attach a credential, then activate the workflow again.")
 }

@@ -34,3 +34,33 @@ func ExecuteExtractFromFileForTest(ctx context.Context, ir workflow.IRNode, inpu
 func CustomerPGVectorErrorForTest(table string, err error) error {
 	return customerPGVectorError(table, err)
 }
+
+func SplitCharacterForTest(text, separator string, chunkSize, overlap int) []string {
+	return splitCharacter(text, separator, chunkSize, overlap)
+}
+
+func SplitTokensForTest(text string, chunkSize, overlap int) []string {
+	return splitTokens(text, chunkSize, overlap)
+}
+
+func EstimateTokensForTest(text string) []string {
+	return estimateTokens(text)
+}
+
+func ExecuteCharacterTextSplitterForTest(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	return executeCharacterTextSplitter(ctx, ir, input, request)
+}
+
+func ExecuteTokenTextSplitterForTest(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	return executeTokenTextSplitter(ctx, ir, input, request)
+}
+
+// MergeRunePiecesForTest is the generic merge over one piece per character,
+// which the separator-less fast path must match.
+func MergeRunePiecesForTest(text string, chunkSize, overlap int) []string {
+	pieces := make([]string, 0, len(text))
+	for _, character := range text {
+		pieces = append(pieces, string(character))
+	}
+	return mergePieces(pieces, "", chunkSize, overlap)
+}

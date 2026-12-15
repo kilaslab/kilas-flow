@@ -506,7 +506,7 @@ func memoryNode() node.Definition {
 			},
 			{
 				Key: "maxMessages", Label: "Maximum messages", Kind: node.PropertyNumber, Default: 40,
-				Description: "How many messages of the conversation are kept. A question and its answer are two messages; the window is trimmed to whole exchanges, so it never begins in the middle of one.",
+				Description: "How many messages of the conversation are kept. A question and its answer are two messages; the window is trimmed to whole exchanges, so it never begins in the middle of one. The deployment also bounds how many messages a tenant keeps across all its conversations, and past that bound forgets the least recently active conversations first.",
 			},
 			{Key: "maxAgeMinutes", Label: "Maximum age (minutes)", Kind: node.PropertyNumber, Default: 1440},
 		},
@@ -1200,6 +1200,10 @@ type AgentExecutor struct {
 	// serpAPIEndpoint is the search endpoint the SerpAPI tool calls. Empty
 	// means DefaultSerpAPIEndpoint.
 	serpAPIEndpoint string
+	// javaScript is the Code (JavaScript) node's executor, which Code Tools
+	// run on, so a tool gets that node's runtime, limits and egress policy.
+	// Nil means the shipped defaults (see codeToolFrom).
+	javaScript *JSCodeExecutor
 }
 
 // modelBackend binds a deployment's outbound policy for model calls. Both the
@@ -3444,6 +3448,8 @@ func (executor *AgentExecutor) toolFrom(ctx context.Context, ir workflow.IRNode,
 		return executor.wikipediaToolFrom(ir, descriptor)
 	case toolKindSerpAPI:
 		return executor.serpAPIToolFrom(ir, descriptor, request)
+	case toolKindCode:
+		return executor.codeToolFrom(ir, descriptor, request)
 	case toolKindDatastore:
 		return executor.datastoreToolFrom(ir, descriptor, request)
 	case toolKindVectorStore:

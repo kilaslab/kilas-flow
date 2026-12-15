@@ -74,6 +74,15 @@ describe('groupDiagnostics', () => {
 		expect(groups[0].versions).toEqual([]);
 	});
 
+	it('keeps no version for a row that names no type, so the report never says v0', () => {
+		const groups = groupDiagnostics([
+			{ severity: 'lossy', nodeId: 'x', nodeName: 'CheckCommand', typeVersion: 0, reason: 'expression rewritten' },
+			{ severity: 'lossy', nodeId: 'y', nodeName: 'Other', type: '', typeVersion: 0, reason: 'expression rewritten' }
+		]);
+		expect(groups).toHaveLength(1);
+		expect(groups[0].versions).toEqual([]);
+	});
+
 	it('keeps a row that has a name but no id', () => {
 		const groups = groupDiagnostics([
 			{ severity: 'lossy', nodeName: 'Merge', reason: 'r' },

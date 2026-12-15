@@ -31,6 +31,7 @@ var batchShapedNodes = map[string]string{
 	nodes.ChainSummarizationNodeType: "answers once for the whole batch in its together mode",
 	nodes.HTMLNodeType:               "the table operation folds every item into one table",
 	nodes.ConvertToFileNodeType:      "csv, xlsx and json write one file from every item",
+	nodes.FormNodeType:               "shows one page for the whole batch, filled in once",
 	nodes.MemoryManagerNodeType:      "reads or edits one conversation once per batch",
 }
 
@@ -52,7 +53,8 @@ var perItemNodes = map[string]bool{
 	nodes.EditImageNodeType: true,
 	nodes.RedisNodeType:     true,
 	nodes.SlackNodeType:     true, nodes.DiscordNodeType: true, nodes.WhatsAppNodeType: true,
-	nodes.WordPressNodeType: true,
+	nodes.WordPressNodeType:      true,
+	nodes.GoogleCalendarNodeType: true, nodes.GoogleDocsNodeType: true,
 }
 
 // Every native node the runner could split into one-item calls is classified,
