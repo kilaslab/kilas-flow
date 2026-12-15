@@ -541,14 +541,15 @@ func itemTexts(value any, texts []string) []string {
 // records each chunk as made from that item, so a change of item starts the
 // next summary. Documents with no lineage at all are one summary, which is
 // what a loader that is not tied to items hands over.
+//
+// A blank document still opens its item's summary, so an item whose
+// documents are all blank is refused like an item with no text, rather than
+// dropped from the output without a word.
 func documentJobs(documents []workflow.Item) []summaryJob {
 	jobs := make([]summaryJob, 0)
 	last := ""
 	for _, document := range documents {
 		text := documentText(document.JSON, "pageContent")
-		if strings.TrimSpace(text) == "" {
-			continue
-		}
 		source := documentSource(document.Paired)
 		key := originKey(source)
 		if len(jobs) == 0 || key != last {
@@ -560,7 +561,9 @@ func documentJobs(documents []workflow.Item) []summaryJob {
 			jobs = append(jobs, summaryJob{item: workflow.Item{JSON: document.JSON}, paired: paired})
 			last = key
 		}
-		jobs[len(jobs)-1].texts = append(jobs[len(jobs)-1].texts, text)
+		if strings.TrimSpace(text) != "" {
+			jobs[len(jobs)-1].texts = append(jobs[len(jobs)-1].texts, text)
+		}
 	}
 	return jobs
 }
@@ -642,6 +645,10 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 			}
 		}
 		if len(chunks) == 0 {
+			if mode == SummaryInputDocuments {
+				return nil, fmt.Errorf("node %q: item %d has no text to summarize: every document the loader handed "+
+					"over for it is blank; check the loader's text field", ir.Name, index+1)
+			}
 			return nil, fmt.Errorf("node %q: item %d has no text to summarize; set textToSummarize or give the item a text value", ir.Name, index+1)
 		}
 		if len(chunks) > settings.maxChunks {

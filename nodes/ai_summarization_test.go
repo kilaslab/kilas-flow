@@ -388,7 +388,9 @@ func TestSummarizationV2EmptyInput(t *testing.T) {
 	if len(provider.calls()) != 0 {
 		t.Fatalf("calls = %d, want none", len(provider.calls()))
 	}
-	// A document port with nothing on it is no items either.
+	// A document port with nothing on it is no items either, as no items on
+	// main is: the loader had nothing to read (the runner hands the chain an
+	// empty port when the loader's upstream delivered no items).
 	output, err = runSummaryV2(t, map[string]any{"operationMode": nodes.SummaryInputDocuments}, provider.server.URL,
 		engine.Request{}, workflow.NodeInput{"document": {}})
 	if err != nil || len(output[0]) != 0 || len(provider.calls()) != 0 {
@@ -682,5 +684,40 @@ func TestSummarizationV2WritesTextAndOutputText(t *testing.T) {
 				t.Errorf("%s/%s: output = %#v, want %#v", method, key, got, want)
 			}
 		}
+	}
+}
+
+// In document-loader mode an item whose documents are all blank is refused,
+// as an item with no text is on main, rather than dropped from the output.
+func TestSummarizationV2RefusesALoadedItemWithNoText(t *testing.T) {
+	t.Parallel()
+
+	origin := func(index int) *workflow.PairedItem {
+		return &workflow.PairedItem{SourceNodeID: "upstream", SourcePort: "main", ItemIndex: index}
+	}
+	document := func(text string, from int) workflow.Item {
+		return workflow.Item{JSON: map[string]any{"pageContent": text, "text": text, "metadata": map[string]any{}}, Paired: origin(from)}
+	}
+	parameters := map[string]any{"operationMode": nodes.SummaryInputDocuments, "summarizationMethod": nodes.SummaryMethodStuff}
+
+	provider := startSummaryProvider(t, "first")
+	_, err := runSummaryV2(t, parameters, provider.server.URL, engine.Request{}, workflow.NodeInput{"document": {
+		document("chunk one", 0), document("   ", 1), document("", 1),
+	}})
+	if err == nil || !strings.Contains(err.Error(), "item 2 has no text to summarize") ||
+		!strings.Contains(err.Error(), "loader") {
+		t.Fatalf("Execute() = %v, want the second loaded item refused for having no text", err)
+	}
+	if calls := provider.calls(); len(calls) != 1 {
+		t.Fatalf("calls = %d, want only the first item's", len(calls))
+	}
+
+	// A blank chunk beside text is no reason to refuse: the text is summarized.
+	mixed := startSummaryProvider(t, "ok")
+	output, err := runSummaryV2(t, parameters, mixed.server.URL, engine.Request{}, workflow.NodeInput{"document": {
+		document("chunk one", 0), document("  ", 0),
+	}})
+	if err != nil || len(output[0]) != 1 {
+		t.Fatalf("Execute() = %#v, %v, want one summary", output, err)
 	}
 }

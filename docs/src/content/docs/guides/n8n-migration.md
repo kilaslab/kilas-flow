@@ -858,7 +858,9 @@ it was saved at, and writes one summary per item as n8n's does:
   item's JSON lists them). "Use Document Loader" reads the documents the Default
   Data Loader hands over: the items move onto the loader on import, as they do
   for an insert-mode vector store, and each item the loader read gets its own
-  summary. n8n's version 1 always read a loader and lands on this mode. Binary
+  summary. An item whose documents are all blank fails the node, as an item
+  with no text does in JSON mode; no items at all (nothing reached the loader)
+  writes no summaries. n8n's version 1 always read a loader and lands on this mode. Binary
   input imports as a blocking placeholder: extract the text first.
 - **Chunking.** Simple splits with the node's own Characters Per Chunk and
   Overlap (1000 and 200 by default) at paragraphs, then lines, then words;
