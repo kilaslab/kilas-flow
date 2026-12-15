@@ -1035,6 +1035,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **A condition row's values can be expressions.** In the If and Filter
+  editors (and a trigger's "Only run when"), typing `{{ $json.total }}` into a
+  condition's left or right value saved it as plain text, so the run compared
+  the literal `{{ $json.total }}` with the other side and "is greater than
+  100" never matched. Typing `{{` (or a lone `=`, or pasting n8n's `={{ … }}`) into a
+  condition value now turns it into an expression, as in every other field,
+  and each value has its own Fixed/Expression switch; a stored expression
+  shows as its template rather than `[object Object]`. It is saved in the same
+  shape the n8n importer writes, so an editor-made If and an imported one run
+  and export alike. A value already saved as text stays text: switch it to
+  Expression to have it evaluated.
 - **A Wait set to resume "On webhook call" resumes on any body.** Posting an
   ordinary JSON body such as `{"ok":1}` to `$execution.resumeUrl` answered
   `500 wait.failed "approval resume failed"`; only an empty body or the
