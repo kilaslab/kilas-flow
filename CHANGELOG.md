@@ -187,6 +187,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   re-importing after export, and is seeded from the fixtures and test cases
   already in the repository; `make test` runs every seed. CONTRIBUTING.md
   says how to fuzz one.
+- Fuzz tests for API endpoint paths: a parsed pattern reads back unchanged
+  from its stored spelling, a request path never splits into a segment that
+  changes its shape, and two patterns that both match a request are always
+  reported as overlapping, the check that stops an embed session taking over
+  another workflow's route.
 - An execution-queue load test for PostgreSQL. `make load-test` (with
   `KILASFLOW_LOADTEST_ADMIN_DSN` naming a throwaway server) measures completed
   executions per second, queue wait percentiles, fairness between a noisy
