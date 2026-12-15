@@ -481,3 +481,56 @@ func TestALoaderTransportErrorDoesNotCarryAQueryCredential(t *testing.T) {
 		t.Errorf("error = %q, want the path and query withheld", err)
 	}
 }
+
+// TestAnOptionalCredentialLoadsUnsignedWhenNoneIsAttached is the local-model
+// case: an OpenAI-compatible endpoint such as Ollama's /v1 authenticates
+// nobody, the node runs without a credential, and its model list has to load
+// the same way. A loader whose credential is not optional still asks for one,
+// and an attached credential is still applied.
+func TestAnOptionalCredentialLoadsUnsignedWhenNoneIsAttached(t *testing.T) {
+	var seenAuthorization []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenAuthorization = append(seenAuthorization, r.Header.Get("Authorization"))
+		_, _ = w.Write([]byte(`{"data":[{"id":"llama3.2"}]}`))
+	}))
+	defer server.Close()
+
+	loader := property.OptionsLoader{
+		Source: property.LoaderHTTP, Method: http.MethodGet, BaseURLParameter: "baseUrl", Endpoint: "/models",
+		CredentialType: "httpBearerAuth", ItemsPath: "data", ValueField: "id", DependsOn: []string{"baseUrl"},
+	}
+	scope := loadoptions.Scope{TenantID: "t1", Dependencies: map[string]string{"baseUrl": server.URL + "/v1"}}
+
+	required := loadoptions.NewResolver(openPolicy(server.URL), time.Minute)
+	result, err := required.Load(context.Background(), loader, scope, "", nil)
+	if err != nil || result.Reason == "" || len(seenAuthorization) != 0 {
+		t.Fatalf("required credential: result = %#v, err = %v, requests = %d; want a reason and no request",
+			result, err, len(seenAuthorization))
+	}
+
+	loader.CredentialOptional = true
+	optional := loadoptions.NewResolver(openPolicy(server.URL), time.Minute)
+	result, err = optional.Load(context.Background(), loader, scope, "", nil)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if len(result.Options) != 1 || result.Options[0].Value != "llama3.2" {
+		t.Errorf("options = %#v, want the endpoint's list", result.Options)
+	}
+	if len(seenAuthorization) != 1 || seenAuthorization[0] != "" {
+		t.Errorf("Authorization = %q, want an unsigned request", seenAuthorization)
+	}
+
+	parsed, _ := url.Parse(server.URL)
+	credential := &fakeCredentials{
+		id:     "cred_1",
+		record: credentials.Record{ID: "cred_1", Type: "httpBearerAuth", AllowedDomains: []string{parsed.Hostname()}},
+		fields: map[string]string{"token": "tok"},
+	}
+	if _, err := optional.Load(context.Background(), loader, scope, "cred_1", credential); err != nil {
+		t.Fatalf("Load() with a credential error = %v", err)
+	}
+	if len(seenAuthorization) != 2 || seenAuthorization[1] != "Bearer tok" {
+		t.Errorf("Authorization = %q, want the attached credential applied", seenAuthorization)
+	}
+}

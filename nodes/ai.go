@@ -147,6 +147,9 @@ var modelAPIKeyFields = map[string]string{
 	BearerCredentialType:     "token",
 	OpenAICredentialType:     "apiKey",
 	OpenRouterCredentialType: "apiKey",
+	// The two providers with adapters of their own (ai_native_models.go).
+	AnthropicCredentialType:   "apiKey",
+	AzureOpenAICredentialType: "apiKey",
 	// Google's own credential ID, registered for the Gemini app node and
 	// usable by any model consumer the same way the other provider keys are.
 	GoogleGeminiCredentialType: "apiKey",
@@ -416,9 +419,13 @@ func chatModelNode() node.Definition {
 					BaseURLParameter: "baseUrl",
 					Endpoint:         "/models",
 					CredentialType:   "httpBearerAuth",
-					ItemsPath:        "data",
-					ValueField:       "id",
-					LabelTemplate:    "{{ id }}",
+					// The node runs without a credential against an endpoint
+					// that needs none, a local Ollama's /v1 among them, so its
+					// model list loads without one too.
+					CredentialOptional: true,
+					ItemsPath:          "data",
+					ValueField:         "id",
+					LabelTemplate:      "{{ id }}",
 					// Changing the base URL means a different catalogue, so the
 					// list is discarded rather than kept from the last one.
 					DependsOn: []string{"baseUrl"},
@@ -941,7 +948,8 @@ func executeProviderChatModel(provider chatModelProvider) engine.ExecutorFunc {
 // credentialBaseURLFields names the field a provider credential keeps its own
 // base URL in: n8n's `url` on openAiApi. A type that is absent carries none.
 var credentialBaseURLFields = map[string]string{
-	OpenAICredentialType: "url",
+	OpenAICredentialType:    "url",
+	AnthropicCredentialType: "url",
 }
 
 // providerBaseURL is where a provider chat model sends its calls: the node's
@@ -1310,16 +1318,10 @@ func (backend *modelBackend) resolveModel(ctx context.Context, nodeName string, 
 	if value, present := descriptor[ModelOptionMaxRetries]; present && value != nil {
 		maxRetries = positiveInt(numberValue(value))
 	}
-	model := ai.NewOpenAICompatible(backend.client, baseURL, apiKey)
-	if credentialID != "" {
-		// The host check above covers the base URL; the scope carries the
-		// same bound through every redirect the call meets, holds a
-		// credential that names no domains to this host, and refuses a step
-		// down to plain http, where the key would travel in the clear.
-		model.WithCredentialScope(secret.RedirectScope())
-	}
 	return resolvedModel{
-		model:   model,
+		// The adapter the credential's provider speaks, bound to the
+		// credential's scope (see chatModelFor).
+		model:   chatModelFor(backend, descriptor, secret, credentialID != "", baseURL, apiKey),
 		name:    textValue(descriptor["model"], "gpt-4o-mini"),
 		timeout: timeout,
 		stream:  boolValue(descriptor["stream"]),
@@ -1433,7 +1435,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	if !found {
-		return nil, fmt.Errorf("node %q: connect an OpenAI Chat Model to the model port", ir.Name)
+		return nil, fmt.Errorf("node %q: connect a chat model to the model port", ir.Name)
 	}
 	memoryDescriptor, hasMemory, err := soleDescriptor(input["memory"], "memory")
 	if err != nil {

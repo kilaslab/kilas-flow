@@ -10,6 +10,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -29,6 +30,13 @@ type OpenAICompatible struct {
 	// scope is the credential's redirect bound, carried on every request's
 	// context. Nil for a model called with no credential.
 	scope *safehttp.CredentialScope
+	// completionsURL replaces baseURL + "/chat/completions" for an endpoint
+	// that addresses the model in its path rather than in the body: Azure
+	// OpenAI's /openai/deployments/{deployment}/chat/completions?api-version=…
+	completionsURL string
+	// keyHeader, when set, carries the key in that header as it is instead
+	// of in an Authorization bearer header: Azure OpenAI reads `api-key`.
+	keyHeader string
 }
 
 var _ ChatModel = (*OpenAICompatible)(nil)
@@ -47,6 +55,41 @@ func NewOpenAICompatible(client *http.Client, baseURL, apiKey string) *OpenAICom
 		baseURL = "https://api.openai.com/v1"
 	}
 	return &OpenAICompatible{client: client, baseURL: baseURL, apiKey: apiKey}
+}
+
+// DefaultAzureOpenAIAPIVersion is the api-version an Azure OpenAI call sends
+// when its credential names none: n8n's own default for the credential.
+const DefaultAzureOpenAIAPIVersion = "2025-03-01-preview"
+
+// AzureOpenAIEndpoint is the resource endpoint an Azure OpenAI credential
+// addresses: its own endpoint when it names one, else the resource's default
+// host. Empty when it names neither.
+func AzureOpenAIEndpoint(resourceName, endpoint string) string {
+	if endpoint = strings.TrimRight(strings.TrimSpace(endpoint), "/"); endpoint != "" {
+		return endpoint
+	}
+	if resourceName = strings.TrimSpace(resourceName); resourceName != "" {
+		return "https://" + resourceName + ".openai.azure.com"
+	}
+	return ""
+}
+
+// NewAzureOpenAI builds the adapter for one Azure OpenAI deployment.
+//
+// Azure speaks the chat-completions protocol unchanged, so this is the same
+// adapter with two differences: the deployment is named in the path, with the
+// API version in the query, and the key travels in an `api-key` header. The
+// body's model field still goes out, and Azure ignores it.
+func NewAzureOpenAI(client *http.Client, endpoint, deployment, apiVersion, apiKey string) *OpenAICompatible {
+	endpoint = strings.TrimRight(strings.TrimSpace(endpoint), "/")
+	if apiVersion = strings.TrimSpace(apiVersion); apiVersion == "" {
+		apiVersion = DefaultAzureOpenAIAPIVersion
+	}
+	model := NewOpenAICompatible(client, endpoint, apiKey)
+	model.completionsURL = endpoint + "/openai/deployments/" + url.PathEscape(strings.TrimSpace(deployment)) +
+		"/chat/completions?api-version=" + url.QueryEscape(apiVersion)
+	model.keyHeader = "api-key"
+	return model
 }
 
 // WithCredentialScope binds the key's credential scope to every request the
@@ -90,7 +133,7 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 	}
 	defer response.Body.Close()
 	if response.StatusCode >= 400 {
-		return ModelResponse{}, model.statusError(response)
+		return ModelResponse{}, modelStatusError(response)
 	}
 
 	var content, reasoning strings.Builder
@@ -184,7 +227,7 @@ func (model *OpenAICompatible) send(ctx context.Context, request ModelRequest, s
 	}
 	defer response.Body.Close()
 	if response.StatusCode >= 400 {
-		return nil, model.statusError(response)
+		return nil, modelStatusError(response)
 	}
 	var buffer bytes.Buffer
 	if _, err := buffer.ReadFrom(response.Body); err != nil {
@@ -233,7 +276,28 @@ func (model *OpenAICompatible) post(ctx context.Context, request ModelRequest, s
 	if err != nil {
 		return nil, fmt.Errorf("encode model request: %w", err)
 	}
+	target := model.completionsURL
+	if target == "" {
+		target = model.baseURL + "/chat/completions"
+	}
+	return sendModelRequest(ctx, model.client, model.scope, request, stream, target, encoded, func(httpRequest *http.Request) {
+		if model.apiKey == "" {
+			return
+		}
+		if model.keyHeader != "" {
+			httpRequest.Header.Set(model.keyHeader, model.apiKey)
+			return
+		}
+		httpRequest.Header.Set("Authorization", "Bearer "+model.apiKey)
+	})
+}
 
+// sendModelRequest posts one encoded model request with the rules every
+// adapter shares: a deadline per attempt (an idle one for a stream), the
+// credential's redirect scope on the context, retries with backoff on a
+// refusal worth retrying, and a transport error with the URL redacted.
+// authenticate sets the adapter's own key headers on every attempt.
+func sendModelRequest(ctx context.Context, client *http.Client, scope *safehttp.CredentialScope, request ModelRequest, stream bool, target string, encoded []byte, authenticate func(*http.Request)) (*http.Response, error) {
 	// Retrying happens here rather than around Complete or Stream because this
 	// is the last point at which nothing has been consumed yet: a stream that
 	// has already emitted chunks to the caller cannot be replayed, and a
@@ -272,23 +336,23 @@ func (model *OpenAICompatible) post(ctx context.Context, request ModelRequest, s
 				attemptCtx, cancel = context.WithTimeout(ctx, request.Timeout)
 			}
 		}
-		if model.scope != nil {
-			attemptCtx = safehttp.WithCredentialScope(attemptCtx, *model.scope)
+		if scope != nil {
+			attemptCtx = safehttp.WithCredentialScope(attemptCtx, *scope)
 		}
-		httpRequest, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, model.baseURL+"/chat/completions", bytes.NewReader(encoded))
+		httpRequest, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, target, bytes.NewReader(encoded))
 		if err != nil {
 			cancel()
 			return nil, fmt.Errorf("build model request: %w", err)
 		}
 		httpRequest.Header.Set("Content-Type", "application/json")
-		if model.apiKey != "" {
-			httpRequest.Header.Set("Authorization", "Bearer "+model.apiKey)
+		if authenticate != nil {
+			authenticate(httpRequest)
 		}
 		if stream {
 			httpRequest.Header.Set("Accept", "text/event-stream")
 		}
 
-		response, err := model.client.Do(httpRequest)
+		response, err := client.Do(httpRequest)
 		if err != nil {
 			cancel()
 			// The transport error prints the URL, which a provider's base URL
@@ -316,7 +380,7 @@ func (model *OpenAICompatible) post(ctx context.Context, request ModelRequest, s
 			// The body is drained and closed rather than abandoned so the
 			// connection returns to the pool instead of being torn down on
 			// every retry.
-			lastErr = model.statusError(response)
+			lastErr = modelStatusError(response)
 			retryAfter := response.Header.Get("Retry-After")
 			response.Body.Close()
 			cancel()
@@ -414,9 +478,9 @@ func retryableStatus(status int) bool {
 	return status == http.StatusTooManyRequests || status >= 500
 }
 
-// statusError reports a provider failure without echoing the request, which
-// would carry the conversation and the API key header.
-func (model *OpenAICompatible) statusError(response *http.Response) error {
+// modelStatusError reports a provider failure without echoing the request,
+// which would carry the conversation and the API key header.
+func modelStatusError(response *http.Response) error {
 	var buffer bytes.Buffer
 	_, _ = buffer.ReadFrom(response.Body)
 	detail := strings.TrimSpace(buffer.String())

@@ -951,6 +951,7 @@ export interface PropertyGroup {
 
 export interface OptionsLoader {
   baseUrlParameter?: string;
+  credentialOptional?: boolean;
   credentialType?: string;
   /** @nullable */
   dependsOn?: string[] | null;

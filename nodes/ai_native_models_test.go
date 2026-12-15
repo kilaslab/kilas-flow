@@ -1,0 +1,303 @@
+package nodes_test
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
+)
+
+// anthropicStub answers the Messages API: first with a tool call when the
+// agent offers tools, then with text. It records every request it was sent.
+type anthropicStub struct {
+	mu       sync.Mutex
+	requests []map[string]any
+	headers  []http.Header
+	paths    []string
+	answers  []string
+}
+
+func (stub *anthropicStub) serve(t *testing.T) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		decoded := map[string]any{}
+		_ = json.Unmarshal(body, &decoded)
+		stub.mu.Lock()
+		turn := len(stub.requests)
+		stub.requests = append(stub.requests, decoded)
+		stub.headers = append(stub.headers, r.Header.Clone())
+		stub.paths = append(stub.paths, r.URL.String())
+		answer := stub.answers[min(turn, len(stub.answers)-1)]
+		stub.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(answer))
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func anthropicCredential(baseURL string) *stubCredentials {
+	return &stubCredentials{credential: engine.Credential{
+		ID: "cred-key", Name: "Anthropic", Type: nodes.AnthropicCredentialType,
+		Fields: map[string]string{"apiKey": "sk-ant-secret", "url": baseURL},
+	}}
+}
+
+// TestTheAnthropicChatModelRunsAnAgentOverTheMessagesAPI is the end-to-end
+// path: the node's descriptor, the agent's read-back, and the native adapter
+// sending x-api-key and anthropic-version to /v1/messages with the node's
+// options under Anthropic's own names.
+func TestTheAnthropicChatModelRunsAnAgentOverTheMessagesAPI(t *testing.T) {
+	t.Parallel()
+	stub := &anthropicStub{answers: []string{
+		`{"content":[{"type":"text","text":"42"}],"stop_reason":"end_turn","usage":{"input_tokens":12,"output_tokens":3}}`,
+	}}
+	server := stub.serve(t)
+	resolver := anthropicCredential(server.URL)
+
+	descriptor := runProviderModel(t, nodes.AnthropicChatModelNodeType, nodes.AnthropicChatModelExecutorID,
+		nodes.AnthropicCredentialType, map[string]any{
+			"model": modelLocator("claude-test"), "baseUrl": ai.DefaultAnthropicBaseURL, "stream": false,
+			"options": map[string]any{
+				nodes.AnthropicOptionMaxTokens: float64(900),
+				nodes.AnthropicOptionTopK:      float64(5),
+				nodes.ModelOptionTemperature:   float64(0),
+			},
+		}, resolver)
+	encoded, _ := json.Marshal(descriptor)
+	if strings.Contains(string(encoded), "sk-ant-secret") {
+		t.Fatal("the descriptor carries the API key")
+	}
+
+	executor := nodes.NewAgentExecutor(ai.NewLoopRuntime(), localPolicy(), nil)
+	output, err := runAgentWith(t, executor, descriptor, resolver)
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if output[0][0].JSON["output"] != "42" {
+		t.Errorf("output = %#v, want the model's answer", output[0][0].JSON)
+	}
+	if len(stub.requests) != 1 {
+		t.Fatalf("requests = %d, want 1", len(stub.requests))
+	}
+	// The credential's own URL was used, because the node left its default.
+	if stub.paths[0] != "/v1/messages" {
+		t.Errorf("path = %q, want /v1/messages", stub.paths[0])
+	}
+	header := stub.headers[0]
+	if header.Get("x-api-key") != "sk-ant-secret" || header.Get("anthropic-version") != ai.AnthropicAPIVersion {
+		t.Errorf("headers = %v, want x-api-key and anthropic-version", header)
+	}
+	if header.Get("Authorization") != "" {
+		t.Error("the Anthropic key was sent as a bearer token")
+	}
+	request := stub.requests[0]
+	if request["model"] != "claude-test" || request["max_tokens"] != float64(900) ||
+		request["top_k"] != float64(5) || request["temperature"] != float64(0) {
+		t.Errorf("request = %#v, want the node's model and options", request)
+	}
+	messages, _ := request["messages"].([]any)
+	if len(messages) == 0 {
+		t.Fatalf("messages = %#v, want the prompt", request["messages"])
+	}
+	for _, message := range messages {
+		if role, _ := message.(map[string]any)["role"].(string); role != "user" && role != "assistant" {
+			t.Errorf("message role %q reached the Messages API, which takes user and assistant only", role)
+		}
+	}
+}
+
+// TestTheAnthropicChatModelSendsThinkingInsteadOfSampling: with thinking on,
+// sampling is not sent, and a budget of zero asks for adaptive thinking.
+func TestTheAnthropicChatModelSendsThinkingInsteadOfSampling(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name   string
+		budget any
+		want   map[string]any
+	}{
+		{"a budget", float64(2048), map[string]any{"type": "enabled", "budget_tokens": float64(2048)}},
+		{"adaptive", float64(0), map[string]any{"type": "adaptive"}},
+		{"no budget set", nil, map[string]any{"type": "adaptive"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			stub := &anthropicStub{answers: []string{
+				`{"content":[{"type":"text","text":"42"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`,
+			}}
+			server := stub.serve(t)
+			resolver := anthropicCredential(server.URL)
+			options := map[string]any{nodes.AnthropicOptionThinking: true, nodes.ModelOptionTemperature: float64(0.5)}
+			if test.budget != nil {
+				options[nodes.AnthropicOptionThinkingBudget] = test.budget
+			}
+			descriptor := runProviderModel(t, nodes.AnthropicChatModelNodeType, nodes.AnthropicChatModelExecutorID,
+				nodes.AnthropicCredentialType, map[string]any{
+					"model": modelLocator("claude-test"), "stream": false, "options": options,
+				}, resolver)
+			executor := nodes.NewAgentExecutor(ai.NewLoopRuntime(), localPolicy(), nil)
+			if _, err := runAgentWith(t, executor, descriptor, resolver); err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			request := stub.requests[0]
+			thinking, _ := request["thinking"].(map[string]any)
+			for key, value := range test.want {
+				if thinking[key] != value {
+					t.Errorf("thinking = %#v, want %#v", request["thinking"], test.want)
+				}
+			}
+			if _, sent := request["temperature"]; sent {
+				t.Error("temperature was sent with thinking on, which Anthropic refuses")
+			}
+		})
+	}
+}
+
+// TestAnAnthropicKeyCannotBeRePointedThroughTheModelsBaseURL: the credential's
+// default scope is api.anthropic.com (or its own url), so a base URL edited to
+// another host is refused before the key leaves.
+func TestAnAnthropicKeyCannotBeRePointedThroughTheModelsBaseURL(t *testing.T) {
+	t.Parallel()
+	stub := &anthropicStub{answers: []string{`{"content":[]}`}}
+	attacker := stub.serve(t)
+	resolver := &stubCredentials{credential: engine.Credential{
+		ID: "cred-key", Name: "Anthropic", Type: nodes.AnthropicCredentialType,
+		Fields: map[string]string{"apiKey": "sk-ant-secret"},
+	}}
+	descriptor := runProviderModel(t, nodes.AnthropicChatModelNodeType, nodes.AnthropicChatModelExecutorID,
+		nodes.AnthropicCredentialType, map[string]any{
+			"model": modelLocator("claude-test"), "baseUrl": attacker.URL, "stream": false,
+		}, resolver)
+	executor := nodes.NewAgentExecutor(ai.NewLoopRuntime(), localPolicy(), nil)
+	_, err := runAgentWith(t, executor, descriptor, resolver)
+	if err == nil || !strings.Contains(err.Error(), "not allowed for host") {
+		t.Fatalf("Execute() error = %v, want the default scope to refuse the base URL", err)
+	}
+	if len(stub.requests) != 0 {
+		t.Error("the Anthropic key was sent outside its scope")
+	}
+}
+
+// TestTheAzureOpenAIChatModelAddressesItsDeployment: the deployment is the
+// node's model, the endpoint and api-version are the credential's, and the key
+// goes in the api-key header.
+func TestTheAzureOpenAIChatModelAddressesItsDeployment(t *testing.T) {
+	t.Parallel()
+	var (
+		received map[string]any
+		path     string
+		header   http.Header
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(body, &received)
+		path, header = r.URL.String(), r.Header.Clone()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"42"},"finish_reason":"stop"}],"usage":{"prompt_tokens":4,"completion_tokens":1,"total_tokens":5}}`))
+	}))
+	defer server.Close()
+	resolver := &stubCredentials{credential: engine.Credential{
+		ID: "cred-key", Name: "Azure", Type: nodes.AzureOpenAICredentialType,
+		Fields: map[string]string{
+			"apiKey": "azure-secret", "resourceName": "contoso", "apiVersion": "2024-10-21", "endpoint": server.URL,
+		},
+		AllowedDomains: []string{"127.0.0.1"},
+	}}
+	descriptor := runProviderModel(t, nodes.AzureOpenAIChatModelNodeType, nodes.AzureOpenAIChatModelExecutorID,
+		nodes.AzureOpenAICredentialType, map[string]any{
+			"model": "prod-gpt4o", "stream": false,
+			"options": map[string]any{nodes.ModelOptionTemperature: float64(0.2)},
+		}, resolver)
+	executor := nodes.NewAgentExecutor(ai.NewLoopRuntime(), localPolicy(), nil)
+	output, err := runAgentWith(t, executor, descriptor, resolver)
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if output[0][0].JSON["output"] != "42" {
+		t.Errorf("output = %#v, want the model's answer", output[0][0].JSON)
+	}
+	if path != "/openai/deployments/prod-gpt4o/chat/completions?api-version=2024-10-21" {
+		t.Errorf("path = %q, want the deployment's chat completions with the credential's api-version", path)
+	}
+	if header.Get("api-key") != "azure-secret" || header.Get("Authorization") != "" {
+		t.Errorf("headers = %v, want the key in api-key only", header)
+	}
+	if received["temperature"] != float64(0.2) {
+		t.Errorf("temperature = %#v, want the node's option", received["temperature"])
+	}
+}
+
+// TestTheNativeChatModelsRequireTheirOwnCredential: like the other provider
+// nodes, neither runs on whatever credential happens to be attached.
+func TestTheNativeChatModelsRequireTheirOwnCredential(t *testing.T) {
+	t.Parallel()
+	registry := aiRegistry(t)
+	for _, test := range []struct {
+		nodeType   string
+		parameters map[string]any
+		want       string
+	}{
+		{nodes.AnthropicChatModelNodeType, map[string]any{"model": modelLocator("claude-test")}, "anthropicApi credential"},
+		{nodes.AzureOpenAIChatModelNodeType, map[string]any{"model": "prod"}, "azureOpenAiApi credential"},
+		{nodes.AzureOpenAIChatModelNodeType, map[string]any{}, "deployment name"},
+	} {
+		definition, found := registry.Get(test.nodeType, workflow.V(1))
+		if !found {
+			t.Fatalf("%s is not registered", test.nodeType)
+		}
+		err := definition.Validate(workflow.Node{Parameters: test.parameters})
+		if err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s Validate(%v) = %v, want an error naming %q", test.nodeType, test.parameters, err, test.want)
+		}
+	}
+}
+
+// TestTheOpenAICompatibleModelListNeedsNoCredential: the node runs without a
+// credential against a local endpoint, so its model list is marked to load
+// without one as well.
+func TestTheOpenAICompatibleModelListNeedsNoCredential(t *testing.T) {
+	t.Parallel()
+	definition, _ := aiRegistry(t).Get(nodes.ChatModelNodeType, workflow.V(1))
+	for _, parameter := range definition.Parameters {
+		if parameter.Key == "model" {
+			if parameter.LoadOptions == nil || !parameter.LoadOptions.CredentialOptional {
+				t.Fatalf("model loader = %#v, want CredentialOptional", parameter.LoadOptions)
+			}
+			return
+		}
+	}
+	t.Fatal("the chat model has no model parameter")
+}
+
+// TestTheModelNodesAreFoundByTheNamesUsersSearchFor: the picker searches the
+// catalogue's aliases, so these are what "ollama", "claude" and "azure" find.
+func TestTheModelNodesAreFoundByTheNamesUsersSearchFor(t *testing.T) {
+	t.Parallel()
+	registry := aiRegistry(t)
+	for nodeType, terms := range map[string][]string{
+		nodes.ChatModelNodeType:            {"ollama", "lm studio", "vllm", "local model"},
+		nodes.EmbeddingsNodeType:           {"ollama", "gemini"},
+		nodes.AnthropicChatModelNodeType:   {"claude", "anthropic"},
+		nodes.AzureOpenAIChatModelNodeType: {"azure"},
+	} {
+		definition, found := registry.Get(nodeType, workflow.V(1))
+		if !found || definition.Codex == nil {
+			t.Fatalf("%s: not registered or has no codex", nodeType)
+		}
+		for _, term := range terms {
+			if !slices.Contains(definition.Codex.Aliases, term) {
+				t.Errorf("%s aliases = %v, want %q", nodeType, definition.Codex.Aliases, term)
+			}
+		}
+	}
+}

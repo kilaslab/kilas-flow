@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **100 distinct node types** across **107 type-and-version pairs**: 96 types (101 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **102 distinct node types** across **109 type-and-version pairs**: 98 types (103 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -64,6 +64,8 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.informationExtractor`](#kilasflowinformationextractor) | Information Extractor | 1 | AI | builtin | — |
 | [`kilasflow.jsCode`](#kilasflowjscode) | Code (JavaScript) | 1 | Core | builtin | — |
 | [`kilasflow.limit`](#kilasflowlimit) | Limit | 1 | Flow | builtin | — |
+| [`kilasflow.lmChatAnthropic`](#kilasflowlmchatanthropic) | Anthropic Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatAnthropic` |
+| [`kilasflow.lmChatAzureOpenAi`](#kilasflowlmchatazureopenai) | Azure OpenAI Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` |
 | [`kilasflow.lmChatOpenAi`](#kilasflowlmchatopenai) | OpenAI Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOpenAi` |
 | [`kilasflow.lmChatOpenRouter`](#kilasflowlmchatopenrouter) | OpenRouter Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` |
 | [`kilasflow.loop`](#kilasflowloop) | Loop Over Items | 1 | Flow | builtin | — |
@@ -713,7 +715,7 @@ Parameters:
 
 ## kilasflow.embeddings
 
-Turns text into vectors through an OpenAI-compatible embeddings API. Attach it to a Vector Store, or use it as a step to embed each item's text.
+Turns text into vectors through an OpenAI-compatible embeddings API: OpenAI, OpenRouter, Gemini, or a local Ollama. Attach it to a Vector Store, or use it as a step to embed each item's text.
 
 | | |
 | --- | --- |
@@ -722,7 +724,7 @@ Turns text into vectors through an OpenAI-compatible embeddings API. Attach it t
 | Versions | `1` |
 | Inputs | `main` (main) |
 | Outputs | `main` (main), `embedding` (ai_embedding) |
-| Credentials | `openAiApi`, `openRouterApi`, `httpBearerAuth` |
+| Credentials | `openAiApi`, `openRouterApi`, `googleGeminiApi`, `httpBearerAuth` |
 | n8n equivalent | — |
 
 Parameters:
@@ -730,7 +732,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `model` | string | yes | `text-embedding-3-small` | The embeddings model to call, for example text-embedding-3-small. |
-| `baseUrl` | string | no | `https://api.openai.com/v1` | Change this only to reach the provider through a gateway or a proxy. Any OpenAI-compatible /embeddings endpoint works. |
+| `baseUrl` | string | no | `https://api.openai.com/v1` | Any OpenAI-compatible /embeddings endpoint: http://localhost:11434/v1 for a local Ollama (no credential needed), https://generativelanguage.googleapis.com/v1beta/openai for Gemini. |
 | `timeout` | number | no | `60000` | How long one embeddings call may take before it fails. |
 
 ## kilasflow.errorTrigger
@@ -1391,6 +1393,68 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `maxItems` | number | no | `1` | How many items to keep. |
 | `keep` | options | no | `firstItems` |  Options: `firstItems`, `lastItems`. |
+
+## kilasflow.lmChatAnthropic
+
+Supplies a Claude model from Anthropic to an AI Agent.
+
+| | |
+| --- | --- |
+| Display name | Anthropic Chat Model |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `model` (ai_languageModel) |
+| Credentials | `anthropicApi` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatAnthropic` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `notice` | notice | no | — | A chat model is configuration for an agent rather than a step of its own. Wire its Model output into an agent's Chat Model input. |
+| `model` | resourceLocator | yes | `{"__rl":true,"mode":"list","value":"claude-opus-5-5"}` | Choose from Anthropic's catalogue, or type a model name. Modes: `list`, `id`. |
+| `baseUrl` | string | no | `https://api.anthropic.com` | Change this only to reach Anthropic through a gateway or a proxy. The credential's own URL is used when this is left as it is. |
+| `stream` | boolean | no | `true` |  |
+| `options` | collection | no | — | An option you do not add is not sent, so Anthropic applies its own default. The newest Claude models refuse Temperature, Top K and Top P; leave them out for those. |
+| `options.maxTokensToSample` | number | no | `4096` | How many tokens the answer may run to, thinking included. Anthropic requires a bound, so a node that sets none sends 4096. |
+| `options.maxRetries` | number | no | `2` | How many times a rate-limited, overloaded or failed request is sent again. |
+| `options.temperature` | number | no | `0.7` | Lower is less random. Not sent while thinking is on, which Anthropic refuses. |
+| `options.thinking` | boolean | no | `false` | Let the model think before it answers. Its thinking is kept across the agent's tool calls, as Anthropic requires. |
+| `options.thinkingBudget` | number | no | `1024` | How many tokens the model may think for. 0 lets the model decide (adaptive thinking), which the newest models require. |
+| `options.timeout` | number | no | `60000` | How long one model request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
+| `options.topK` | number | no | `-1` | Sample only from the K likeliest tokens. -1 leaves it to the model. |
+| `options.topP` | number | no | `1` | Nucleus sampling. Alter this or the temperature, not both. |
+
+## kilasflow.lmChatAzureOpenAi
+
+Supplies a model deployed in Azure OpenAI to an AI Agent.
+
+| | |
+| --- | --- |
+| Display name | Azure OpenAI Chat Model |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `model` (ai_languageModel) |
+| Credentials | `azureOpenAiApi` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `notice` | notice | no | — | A chat model is configuration for an agent rather than a step of its own. Wire its Model output into an agent's Chat Model input. |
+| `model` | string | yes | — | The name of the deployment in your Azure OpenAI resource, as Deployments in Azure AI Foundry lists it, such as gpt-4o-mini. |
+| `stream` | boolean | no | `true` |  |
+| `options` | collection | no | — | An option you do not add is not sent, so the provider applies its own default. |
+| `options.frequencyPenalty` | number | no | `0` | Positive values discourage the model from repeating a line it has already produced. |
+| `options.maxTokens` | number | no | `-1` | How many tokens the completion may run to. -1 leaves it to the model. |
+| `options.maxRetries` | number | no | `2` | How many times a rate-limited or failed request is sent again. |
+| `options.presencePenalty` | number | no | `0` | Positive values push the model towards topics it has not raised yet. |
+| `options.temperature` | number | no | `0.7` | Lower is less random. Zero is as close to deterministic as the model gets, and is sent as zero rather than treated as unset. |
+| `options.timeout` | number | no | `60000` | How long one model request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
+| `options.topP` | number | no | `1` | Nucleus sampling. Alter this or the temperature, not both. |
 
 ## kilasflow.lmChatOpenAi
 

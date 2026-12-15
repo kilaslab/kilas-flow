@@ -23,6 +23,34 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Anthropic Chat Model (`kilasflow.lmChatAnthropic`) and an `anthropicApi`
+  credential type: a native adapter for Anthropic's Messages API rather than
+  its OpenAI-compatible endpoint. The system prompt goes top-level, the agent's
+  tool calls and results travel as `tool_use` and `tool_result` blocks, output
+  streams as the OpenAI model's does, and thinking (a token budget, or
+  adaptive when the budget is 0) is kept across tool turns as Anthropic
+  requires. Input and output tokens reach the AI call log like OpenAI's. The
+  key is sent as `x-api-key` with `anthropic-version` and is held to
+  `api.anthropic.com`, or the gateway the credential names. n8n's
+  `lmChatAnthropic` imports onto it with its options, and exports at 1.3.
+- Azure OpenAI Chat Model (`kilasflow.lmChatAzureOpenAi`) and an
+  `azureOpenAiApi` credential type (API key, resource name, API version,
+  optional endpoint): the node's model is the deployment name, the call goes
+  to the resource's `/openai/deployments/{deployment}/chat/completions` with
+  the key in `api-key`, and the rest is the OpenAI-compatible adapter. n8n's
+  `lmChatAzureOpenAi` imports and exports; Entra ID sign-in is not
+  implemented and is reported on import.
+- n8n's Embeddings Google Gemini imports onto the Embeddings node, pointed at
+  Gemini's OpenAI-compatible API, and the Embeddings node accepts a
+  `googleGeminiApi` credential.
+- A local model needs no fake token anywhere: the Embeddings node runs with no
+  credential, as the OpenAI-compatible chat model already did, and that chat
+  model's model list loads from `/models` without one (a new
+  `credentialOptional` flag on an HTTP options loader). n8n's `ollamaApi`
+  credential, which holds only an address, imports as a note rather than a
+  blocking credential issue. Searching "lm studio", "vllm" or "self-hosted"
+  finds the OpenAI-compatible chat model, and "ollama" or "gemini" the
+  Embeddings node.
 - SerpAPI Tool (`kilasflow.serpApiTool`) and a `serpApi` credential type: an
   AI Agent searches Google through serpapi.com and gets back the answer
   LangChain's SerpAPI tool would pick (answer box, then the specialised result
