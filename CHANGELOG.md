@@ -176,6 +176,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- The editor canvas has one filled button: Execute workflow, now at the
+  bottom centre on every screen size (it was phone-only). The toolbar's Add
+  step and Execute became outlined, with their shortcuts in the tooltip, and
+  toasts sit above the canvas button. The canvas grid dots use the
+  `--kf-grid-dot` token at 1.5 px, so the grid reads in both themes.
 - The node picker opens as a full-height panel on the right edge of the
   editor, with a visible title, instead of a centred box over a blurred
   canvas, so the canvas stays in view while you choose the next step.
