@@ -283,6 +283,9 @@ func TestGoogleCalendarCreateBuildsTheRecurrenceRule(t *testing.T) {
 		{"n8n's capitalised daily", map[string]any{"repeatFrecuency": "Daily", "repeatHowManyTimes": "3"}, "RRULE:FREQ=DAILY;COUNT=3"},
 		// The end date is read in the workflow's zone and written in UTC.
 		{"an end date", map[string]any{"repeatFrecuency": "monthly", "repeatUntil": "2027-06-01T08:00:00"}, "RRULE:FREQ=MONTHLY;UNTIL=20270601T010000Z"},
+		// With the event's own zone set, the end date is read in that zone,
+		// as its start is: 08:00 summer time in Amsterdam is 06:00 UTC.
+		{"an end date in the event's zone", map[string]any{"repeatFrecuency": "weekly", "repeatUntil": "2027-06-01T08:00:00", "timezone": "Europe/Amsterdam"}, "RRULE:FREQ=WEEKLY;UNTIL=20270601T060000Z"},
 		{"a rule as written", map[string]any{"rrule": "FREQ=YEARLY;BYMONTH=3", "repeatFrecuency": "weekly"}, "RRULE:FREQ=YEARLY;BYMONTH=3"},
 		{"a rule with its prefix", map[string]any{"rrule": "RRULE:FREQ=DAILY;INTERVAL=2"}, "RRULE:FREQ=DAILY;INTERVAL=2"},
 	}
@@ -558,10 +561,139 @@ func TestGoogleCalendarGetAllStopsAServerThatNeverStopsPaging(t *testing.T) {
 	fake := newFakeCalendar(t, func(calendarRequest) (int, any) {
 		return http.StatusOK, map[string]any{"items": []any{}, "nextPageToken": "again"}
 	})
+	// Return All has no answer to give short of every event, so ten empty
+	// pages in a row with yet another to follow is an error.
 	_, err := fake.run(calendarParams("event", "getAll", map[string]any{"returnAll": true}))
-	wantError(t, err, `node "Calendar"`, "more pages after 50")
+	wantError(t, err, `node "Calendar"`, "10 pages in a row with no events")
+	if calls := fake.calls(); len(calls) != 10 {
+		t.Errorf("requests = %d, want the loop stopped after 10 empty pages", len(calls))
+	}
+
+	// A limit is at most so many events, so the same server answers nothing.
+	output, err := fake.run(calendarParams("event", "getAll", map[string]any{"limit": 5}))
+	if err != nil {
+		t.Fatalf("Execute() with a limit error = %v", err)
+	}
+	if len(output[0]) != 0 {
+		t.Errorf("output = %v, want no items", outputJSON(output))
+	}
+	if calls := fake.calls(); len(calls) != 20 {
+		t.Errorf("requests = %d, want 10 more for the limited listing", len(calls))
+	}
+}
+
+// shortPages answers one event a page, as Google may, and ends after last
+// pages (never, when last is negative). Every eighth page is empty, which a
+// guard against empty pages must not count once events arrive again.
+func shortPages(last int) func(calendarRequest) (int, any) {
+	return func(request calendarRequest) (int, any) {
+		page, _ := strconv.Atoi(strings.TrimPrefix(request.Query.Get("pageToken"), "p"))
+		items := []any{map[string]any{"id": fmt.Sprintf("e%d", page)}}
+		if page%8 == 7 {
+			items = []any{}
+		}
+		answer := map[string]any{"items": items}
+		if last < 0 || page < last {
+			answer["nextPageToken"] = fmt.Sprintf("p%d", page+1)
+		}
+		return http.StatusOK, answer
+	}
+}
+
+func TestGoogleCalendarGetAllReturnAllFollowsShortPagesToTheEnd(t *testing.T) {
+	fake := newFakeCalendar(t, shortPages(119))
+	output, err := fake.run(calendarParams("event", "getAll", map[string]any{"returnAll": true}))
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	// 120 pages, of which 15 are empty: far past any count of pages, and
+	// every event read.
+	if got := len(output[0]); got != 105 {
+		t.Errorf("events = %d, want 105", got)
+	}
+	if calls := fake.calls(); len(calls) != 120 {
+		t.Errorf("requests = %d, want all 120 pages read", len(calls))
+	}
+}
+
+func TestGoogleCalendarGetAllWithALimitReturnsWhatShortPagesGave(t *testing.T) {
+	fake := newFakeCalendar(t, shortPages(-1))
+	output, err := fake.run(calendarParams("event", "getAll", map[string]any{"limit": 100}))
+	if err != nil {
+		t.Fatalf("Execute() error = %v, want the events read by the page bound", err)
+	}
+	// 50 pages, 6 of them empty.
+	if got := len(output[0]); got != 44 {
+		t.Errorf("events = %d, want the 44 read in 50 pages", got)
+	}
 	if calls := fake.calls(); len(calls) != 50 {
-		t.Errorf("requests = %d, want the loop stopped at 50", len(calls))
+		t.Errorf("requests = %d, want the listing stopped at 50 pages", len(calls))
+	}
+}
+
+func TestGoogleCalendarGetAllTreatsAnEmptyBoundAsNone(t *testing.T) {
+	fake := newFakeCalendar(t, nil)
+	// An n8n export keeps a bound its author cleared as an empty string.
+	_, err := fake.run(calendarParams("event", "getAll", map[string]any{"timeMin": "", "timeMax": " "}))
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if query := fake.only().Query; query.Has("timeMin") || query.Has("timeMax") {
+		t.Errorf("query = %v, want no window", query)
+	}
+}
+
+func TestGoogleCalendarGetAllReadsTheWindowInTheListingsTimeZone(t *testing.T) {
+	fake := newFakeCalendar(t, nil)
+	_, err := fake.run(calendarParams("event", "getAll", map[string]any{
+		"timeMin": "2026-12-01T00:00:00",
+		"timeMax": "2026-12-08T00:00:00+07:00",
+		"options": map[string]any{
+			"timeZone":   sheetsLocator("id", "Europe/Amsterdam"),
+			"updatedMin": "2026-11-01T12:00:00",
+		},
+	}))
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	query := fake.only().Query
+	// The listing's own zone, not the workflow's Asia/Jakarta; a time with
+	// an offset keeps it.
+	for key, want := range map[string]string{
+		"timeMin":    "2026-12-01T00:00:00+01:00",
+		"timeMax":    "2026-12-08T00:00:00+07:00",
+		"updatedMin": "2026-11-01T12:00:00+01:00",
+		"timeZone":   "Europe/Amsterdam",
+	} {
+		if got := query.Get(key); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+
+	_, err = fake.run(calendarParams("event", "getAll", map[string]any{
+		"timeMin": "2026-12-01T00:00:00",
+		"options": map[string]any{"timeZone": sheetsLocator("id", "Mars/Olympus")},
+	}))
+	wantError(t, err, `node "Calendar"`, "Mars/Olympus")
+	if calls := fake.calls(); len(calls) != 1 {
+		t.Errorf("requests = %v, want the second listing never sent", calls)
+	}
+}
+
+func TestGoogleCalendarGetAllRefusesToOrderSeriesByStartTime(t *testing.T) {
+	fake := newFakeCalendar(t, nil)
+	_, err := fake.run(calendarParams("event", "getAll", map[string]any{
+		"options": map[string]any{"orderBy": "startTime", "singleEvents": false},
+	}))
+	wantError(t, err, `node "Calendar"`, "Order By Start Time needs One Item per Occurrence")
+	if calls := fake.calls(); len(calls) != 0 {
+		t.Errorf("requests = %v, want none sent: Google answers this with a 400", calls)
+	}
+	// Ordering by update time needs no expansion.
+	if _, err := fake.run(calendarParams("event", "getAll", map[string]any{
+		"options": map[string]any{"orderBy": "updated", "singleEvents": false},
+	})); err != nil {
+		t.Errorf("orderBy updated: Execute() error = %v", err)
 	}
 }
 
@@ -697,6 +829,71 @@ func TestGoogleCalendarUpdateReplacesAttendeesWithoutReadingThem(t *testing.T) {
 		t.Errorf("request = %s, want only the patch", request)
 	}
 	wantJSON(t, "attendees", request.Body["attendees"], `[{"email": "citra@example.com"}]`)
+}
+
+func TestGoogleCalendarUpdateFlattensAttendeesAnExpressionListed(t *testing.T) {
+	fake := newFakeCalendar(t, nil)
+	// An expression that resolves to a list arrives as a list in the list.
+	_, err := fake.run(calendarParams("event", "update", map[string]any{
+		"eventId": "evt-1",
+		"updateFields": map[string]any{"attendeesUi": map[string]any{"values": map[string]any{
+			"mode": "replace", "attendees": []any{[]any{"ana@example.com", "budi@example.com, citra@example.com"}, "dewi@example.com"},
+		}}},
+	}))
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	wantJSON(t, "attendees", fake.only().Body["attendees"], `[
+		{"email": "ana@example.com"}, {"email": "budi@example.com"}, {"email": "citra@example.com"}, {"email": "dewi@example.com"}
+	]`)
+}
+
+func TestGoogleCalendarUpdateNeverWipesAttendeesItCouldNotRead(t *testing.T) {
+	cases := map[string]struct {
+		attendees any
+		want      string
+	}{
+		"a number":                   {[]any{"ana@example.com", float64(42)}, "a number"},
+		"an object":                  {[]any{[]any{map[string]any{"email": "ana@example.com"}}}, "an object"},
+		"a true/false value":         {[]any{true}, "a true/false value"},
+		"a null inside the list":     {[]any{nil}, "empty (null)"},
+		"no list at all":             {nil, "empty (null)"},
+		"entries holding no address": {[]any{"", " , "}, "no email address"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			fake := newFakeCalendar(t, nil)
+			_, err := fake.run(calendarParams("event", "update", map[string]any{
+				"eventId": "evt-1",
+				"updateFields": map[string]any{"sendUpdates": "all", "attendeesUi": map[string]any{"values": map[string]any{
+					"mode": "replace", "attendees": tc.attendees,
+				}}},
+			}))
+			wantError(t, err, `node "Calendar"`, tc.want)
+			if calls := fake.calls(); len(calls) != 0 {
+				t.Errorf("requests = %v, want nothing sent", calls)
+			}
+		})
+	}
+
+	// A list that resolved to no entries is a deliberate empty list.
+	fake := newFakeCalendar(t, nil)
+	if _, err := fake.run(calendarParams("event", "update", map[string]any{
+		"eventId": "evt-1",
+		"updateFields": map[string]any{"attendeesUi": map[string]any{"values": map[string]any{
+			"mode": "replace", "attendees": []any{[]any{}},
+		}}},
+	})); err != nil {
+		t.Fatalf("an empty list: Execute() error = %v", err)
+	}
+	wantJSON(t, "attendees", fake.only().Body["attendees"], `[]`)
+
+	// Creating an event reads its attendees the same way.
+	_, err := fake.run(calendarParams("event", "create", map[string]any{
+		"start": "2026-12-20T09:00:00", "end": "2026-12-20T10:00:00",
+		"additionalFields": map[string]any{"attendees": []any{float64(7)}},
+	}))
+	wantError(t, err, `node "Calendar"`, "a number")
 }
 
 func TestGoogleCalendarUpdateOfTheWholeSeriesPatchesTheRecurringEvent(t *testing.T) {
@@ -963,5 +1160,24 @@ func TestGoogleCalendarDefinitionValidatesTheSelection(t *testing.T) {
 	}
 	if err := tool.Validate(workflow.Node{Parameters: map[string]any{"toolDescription": "Lists events.", "operation": "getAll"}}); err == nil || !strings.Contains(err.Error(), "calendar is required") {
 		t.Errorf("tool without a calendar Validate() = %v, want the calendar asked for", err)
+	}
+}
+
+func TestGoogleCalendarOrderByNamesTheOptionItNeedsByItsLabel(t *testing.T) {
+	full, found := aiRegistry(t).Get(nodes.GoogleCalendarNodeType, workflow.V(1))
+	if !found {
+		t.Fatal("the Google Calendar node is not registered")
+	}
+	labels, descriptions := map[string]string{}, map[string]string{}
+	for _, parameter := range full.Parameters {
+		if parameter.Key != "options" {
+			continue
+		}
+		for _, field := range parameter.Fields {
+			labels[field.Key], descriptions[field.Key] = field.Label, field.Description
+		}
+	}
+	if label := labels["singleEvents"]; label == "" || !strings.Contains(descriptions["orderBy"], label) {
+		t.Errorf("orderBy description = %q, want it to name the option by its label %q", descriptions["orderBy"], label)
 	}
 }

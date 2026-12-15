@@ -716,6 +716,8 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.googleCalendar", kilasType: "kilasflow.googleCalendar", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.3, publishedVersions: googleCalendarPublishedVersions,
 		toKilas: googleCalendarToKilas, toN8N: googleCalendarToN8N,
+		// A calendar ID with a percent sign needs 1.4, which uses it as written.
+		minimumExportVersion: googleCalendarMinimumExportVersion,
 	},
 	// Google Sheets and its trigger. The action node imports at the version it
 	// was authored at and goes back out at it; 4.7 is the pin because it is the

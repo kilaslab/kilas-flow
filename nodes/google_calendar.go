@@ -41,9 +41,15 @@ const (
 	// more events than this is refused with a reason rather than read into
 	// memory, and rather than cut short without a word.
 	calendarReturnAllCeiling = 10000
-	// calendarMaxPages bounds the page loop against a server that keeps
-	// answering with a next-page token and no events.
+	// calendarMaxPages bounds the page loop of a listing with a limit. Google
+	// may answer with short pages, so reaching it is not an error: what was
+	// read by then is returned.
 	calendarMaxPages = 50
+	// calendarMaxEmptyPages bounds the page loop against a server that keeps
+	// answering with a next-page token and no events. Only pages in a row
+	// count: a page with events in it is progress, and Return All is bounded
+	// by calendarReturnAllCeiling however short the pages are.
+	calendarMaxEmptyPages = 10
 )
 
 var calendarAPIRoot = googleCalendarAPIBase
@@ -258,7 +264,7 @@ func googleCalendarNode() node.Definition {
 					{Key: "maxAttendees", Label: "Max Attendees", Kind: node.PropertyNumber, Description: "Get and Get Many: how many attendees each event carries."},
 					{
 						Key: "orderBy", Label: "Order By", Kind: node.PropertyOptions,
-						Description: "Get Many. Start Time needs Expand Events.",
+						Description: "Get Many. Start Time needs One Item per Occurrence on; Google refuses to order whole series by start.",
 						Options:     []node.PropertyOption{{Label: "Start Time", Value: "startTime"}, {Label: "Updated", Value: "updated"}},
 					},
 					{
@@ -497,20 +503,34 @@ func (executor *GoogleCalendarExecutor) list(ctx context.Context, call calendarC
 		want = int(limit)
 	}
 
+	// A time without an offset is read in the listing's own time zone when
+	// one is set, and in the workflow's otherwise.
+	zone := call.zone
+	if name := locatorValue(options["timeZone"]); name != "" {
+		location, err := datetime.Zone(name)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: options.timeZone: %w", call.ir.Name, err)
+		}
+		zone = location
+	}
 	query := url.Values{}
 	for _, key := range []string{"timeMin", "timeMax"} {
-		if instant, set, err := calendarOptionalTime(call, parameters[key], key); err != nil {
+		if instant, set, err := calendarOptionalTime(call, zone, parameters[key], key); err != nil {
 			return nil, err
 		} else if set {
 			query.Set(key, instant.Format(time.RFC3339))
 		}
 	}
-	if instant, set, err := calendarOptionalTime(call, options["updatedMin"], "options.updatedMin"); err != nil {
+	if instant, set, err := calendarOptionalTime(call, zone, options["updatedMin"], "options.updatedMin"); err != nil {
 		return nil, err
 	} else if set {
 		query.Set("updatedMin", instant.Format(time.RFC3339))
 	}
-	query.Set("singleEvents", strconv.FormatBool(calendarBool(options["singleEvents"], true)))
+	singleEvents := calendarBool(options["singleEvents"], true)
+	if !singleEvents && strings.TrimSpace(textValue(options["orderBy"], "")) == "startTime" {
+		return nil, fmt.Errorf("node %q: Order By Start Time needs One Item per Occurrence on; Google refuses to order whole series by start time", call.ir.Name)
+	}
+	query.Set("singleEvents", strconv.FormatBool(singleEvents))
 	query.Set("timeZone", calendarZoneOption(options, "timeZone", call.zoneName))
 	for option, name := range map[string]string{"query": "q", "orderBy": "orderBy", "iCalUID": "iCalUID"} {
 		if text := strings.TrimSpace(textValue(options[option], "")); text != "" {
@@ -528,9 +548,11 @@ func (executor *GoogleCalendarExecutor) list(ctx context.Context, call calendarC
 
 	events := make([]map[string]any, 0)
 	pageToken := ""
+	emptyPages := 0
 	for page := 0; ; page++ {
-		if page == calendarMaxPages {
-			return nil, fmt.Errorf("node %q: google calendar kept answering with more pages after %d; narrow the time window", call.ir.Name, calendarMaxPages)
+		if !returnAll && page == calendarMaxPages {
+			// A limit asks for at most so many events, so fewer is an answer.
+			return events, nil
 		}
 		pageQuery := url.Values{}
 		for key, values := range query {
@@ -555,6 +577,11 @@ func (executor *GoogleCalendarExecutor) list(ctx context.Context, call calendarC
 			return nil, err
 		}
 		events = append(events, listed.Items...)
+		if len(listed.Items) == 0 {
+			emptyPages++
+		} else {
+			emptyPages = 0
+		}
 		if returnAll && len(events) > want {
 			return nil, fmt.Errorf("node %q: more than %d events match, which is as many as Return All reads; narrow the time window or set a limit", call.ir.Name, calendarReturnAllCeiling)
 		}
@@ -563,6 +590,12 @@ func (executor *GoogleCalendarExecutor) list(ctx context.Context, call calendarC
 		}
 		if listed.NextPageToken == "" {
 			return events, nil
+		}
+		if emptyPages == calendarMaxEmptyPages {
+			if !returnAll {
+				return events, nil
+			}
+			return nil, fmt.Errorf("node %q: google calendar answered %d pages in a row with no events and another page to follow; narrow the time window or set a limit", call.ir.Name, calendarMaxEmptyPages)
 		}
 		pageToken = listed.NextPageToken
 	}
@@ -601,9 +634,18 @@ func (executor *GoogleCalendarExecutor) update(ctx context.Context, call calenda
 		return nil, err
 	}
 	if attendeesUI := mapValue(mapValue(fields["attendeesUi"])["values"]); attendeesUI != nil {
-		added := calendarAttendees(attendeesUI["attendees"])
+		replace := textValue(attendeesUI["mode"], "add") == "replace"
+		if replace && attendeesUI["attendees"] == nil {
+			// Nothing to replace them with is a value that did not resolve,
+			// not a wish to remove every guest.
+			return nil, fmt.Errorf("node %q: replacing the attendees needs the new list; it is empty (null)", call.ir.Name)
+		}
+		added, err := calendarAttendees(call.ir, attendeesUI["attendees"])
+		if err != nil {
+			return nil, err
+		}
 		attendees := make([]any, 0, len(added))
-		if textValue(attendeesUI["mode"], "add") != "replace" {
+		if !replace {
 			var current map[string]any
 			if err := executor.google.json(ctx, call.request, call.ir, GoogleCalendarCredentialType, http.MethodGet, eventURL(eventID), nil, nil, &current); err != nil {
 				return nil, err
@@ -642,7 +684,7 @@ func (executor *GoogleCalendarExecutor) availability(ctx context.Context, call c
 	options := mapValue(parameters["options"])
 	bounds := map[string]string{}
 	for _, key := range []string{"timeMin", "timeMax"} {
-		instant, set, err := calendarOptionalTime(call, parameters[key], key)
+		instant, set, err := calendarOptionalTime(call, call.zone, parameters[key], key)
 		if err != nil {
 			return nil, err
 		}
@@ -755,7 +797,11 @@ func calendarEventBody(call calendarCall, fields map[string]any, start, end any,
 		}
 	}
 	if raw, present := fields["attendees"]; present {
-		body["attendees"] = calendarMergeAttendees(nil, calendarAttendees(raw))
+		addresses, err := calendarAttendees(call.ir, raw)
+		if err != nil {
+			return nil, nil, err
+		}
+		body["attendees"] = calendarMergeAttendees(nil, addresses)
 	}
 	if updates := strings.TrimSpace(textValue(fields["sendUpdates"], "")); updates != "" {
 		query.Set("sendUpdates", updates)
@@ -810,7 +856,8 @@ func calendarRecurrence(call calendarCall, fields map[string]any, zone *time.Loc
 	}
 	parts := []string{"FREQ=" + frequency}
 	_, hasCount := fields["repeatHowManyTimes"]
-	until, hasUntil, err := calendarOptionalTime(call, fields["repeatUntil"], "repeatUntil")
+	// The end date is read in the event's own zone, the one its start is.
+	until, hasUntil, err := calendarOptionalTime(call, zone, fields["repeatUntil"], "repeatUntil")
 	if err != nil {
 		return "", err
 	}
@@ -825,7 +872,7 @@ func calendarRecurrence(call calendarCall, fields map[string]any, zone *time.Loc
 		parts = append(parts, "COUNT="+strconv.Itoa(count))
 	}
 	if hasUntil {
-		parts = append(parts, "UNTIL="+until.In(zone).UTC().Format("20060102T150405Z"))
+		parts = append(parts, "UNTIL="+until.UTC().Format("20060102T150405Z"))
 	}
 	return "RRULE:" + strings.Join(parts, ";"), nil
 }
@@ -856,31 +903,67 @@ func calendarReminders(call calendarCall, body map[string]any, creating bool) er
 	return nil
 }
 
-// calendarAttendees reads attendee addresses from a comma-separated string or
-// a list of them.
-func calendarAttendees(raw any) []string {
-	var entries []string
-	switch typed := raw.(type) {
-	case string:
-		entries = []string{typed}
-	case []any:
-		for _, entry := range typed {
-			if text, ok := entry.(string); ok {
-				entries = append(entries, text)
+// calendarAttendees reads attendee addresses from a string of them separated
+// by commas, or from a list of such strings at any depth: an expression that
+// resolves to a list arrives as a list inside the list. Any other entry is
+// refused rather than skipped, and so are entries that hold no address at
+// all, so a value that could not be read never turns into an empty guest
+// list. An empty list is read as no addresses.
+func calendarAttendees(ir workflow.IRNode, raw any) ([]string, error) {
+	addresses := make([]string, 0)
+	texts := 0
+	var read func(value any, nested bool) error
+	read = func(value any, nested bool) error {
+		switch typed := value.(type) {
+		case nil:
+			if nested {
+				return fmt.Errorf("node %q: an attendee entry is empty (null); give each attendee as an email address", ir.Name)
 			}
-		}
-	case []string:
-		entries = typed
-	}
-	addresses := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		for _, address := range strings.Split(entry, ",") {
-			if trimmed := strings.TrimSpace(address); trimmed != "" {
-				addresses = append(addresses, trimmed)
+		case string:
+			texts++
+			for _, address := range strings.Split(typed, ",") {
+				if trimmed := strings.TrimSpace(address); trimmed != "" {
+					addresses = append(addresses, trimmed)
+				}
 			}
+		case []string:
+			for _, entry := range typed {
+				if err := read(entry, true); err != nil {
+					return err
+				}
+			}
+		case []any:
+			for _, entry := range typed {
+				if err := read(entry, true); err != nil {
+					return err
+				}
+			}
+		default:
+			return fmt.Errorf("node %q: an attendee entry is %s, not an email address; give each attendee as text, several separated by commas", ir.Name, calendarKindOf(value))
 		}
+		return nil
 	}
-	return addresses
+	if err := read(raw, false); err != nil {
+		return nil, err
+	}
+	if texts > 0 && len(addresses) == 0 {
+		return nil, fmt.Errorf("node %q: the attendees hold no email address", ir.Name)
+	}
+	return addresses, nil
+}
+
+// calendarKindOf names a JSON value's kind for an error message.
+func calendarKindOf(value any) string {
+	switch value.(type) {
+	case bool:
+		return "a true/false value"
+	case map[string]any:
+		return "an object"
+	case float64, float32, int, int64, int32, uint, uint64, uint32:
+		return "a number"
+	default:
+		return fmt.Sprintf("a %T", value)
+	}
 }
 
 // calendarMergeAttendees appends addresses to an attendee list, skipping one
@@ -913,12 +996,13 @@ func calendarZoneOption(options map[string]any, key, fallback string) string {
 	return fallback
 }
 
-// calendarOptionalTime reads a time that may be unset.
-func calendarOptionalTime(call calendarCall, value any, name string) (time.Time, bool, error) {
+// calendarOptionalTime reads a time that may be unset, one without an offset
+// in the zone given. A blank value, an empty string included, is unset.
+func calendarOptionalTime(call calendarCall, zone *time.Location, value any, name string) (time.Time, bool, error) {
 	if calendarBlank(value) {
 		return time.Time{}, false, nil
 	}
-	instant, err := datetime.Parse(value, call.zone)
+	instant, err := datetime.Parse(value, zone)
 	if err != nil {
 		return time.Time{}, false, fmt.Errorf("node %q: %s: %w", call.ir.Name, name, err)
 	}

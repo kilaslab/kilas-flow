@@ -18,7 +18,9 @@ const (
 )
 
 // googleCalendarPublishedVersions are the versions whose parameters the
-// export writes: version 1.3's shape, which 1.4 reads unchanged.
+// export writes: version 1.3's shape, which 1.4 reads unchanged. The one
+// thing 1.4 does differently is use the calendar ID of an event operation as
+// written, where 1.3 decoded percent escapes in it first.
 var googleCalendarPublishedVersions = []float64{1.3, 1.4}
 
 // The n8n window defaults of version 1.3, which an export leaves out of the
@@ -104,7 +106,20 @@ func googleCalendarToKilas(node Node) (map[string]any, []Unsupported) {
 		return parameters, issues
 	}
 
-	parameters["calendar"] = calendarLocatorToKilas(node.Parameters["calendar"], version)
+	// n8n's availability check decodes the calendar ID at every version; the
+	// event operations do before 1.4.
+	decodeVersion := version
+	if operation == "availability" {
+		decodeVersion = calendarAlwaysDecoded
+	}
+	parameters["calendar"] = calendarLocatorToKilas(node.Parameters["calendar"], decodeVersion)
+	if calendarIDDecoded(decodeVersion) && calendarLocatorIsExpression(node.Parameters["calendar"]) {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "calendar",
+			Reason: "n8n decoded percent escapes (such as %40 for @) in the calendar ID this expression gives, at this " +
+				"version and operation; this server's node uses the ID as written, so an encoded ID names another calendar",
+		})
+	}
 	if options, isMap := parameters["options"].(map[string]any); isMap {
 		// The zone pickers are locators too; this node names a zone by its name.
 		for _, key := range []string{"timeZone", "timezone"} {
@@ -115,12 +130,18 @@ func googleCalendarToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 
 	defaultWindow := version == 0 || version >= calendarWindowVersion
+	if !defaultWindow {
+		// Before 1.3 n8n had no Modify setting and ignored one left in the
+		// file: an update changed the event named.
+		delete(parameters, "modifyTarget")
+	}
 	switch operation {
 	case "create":
 		if defaultWindow {
 			setCalendarDefault(parameters, "start", calendarDefaultNow)
 			setCalendarDefault(parameters, "end", calendarDefaultHourAhead)
 		}
+		issues = append(issues, calendarGuestFlagIssues(parameters, "additionalFields")...)
 		issues = append(issues, calendarCollectionIssues(parameters, "additionalFields", calendarCreateFields)...)
 	case "update":
 		updateFields, _ := parameters["updateFields"].(map[string]any)
@@ -135,6 +156,8 @@ func googleCalendarToKilas(node Node) (map[string]any, []Unsupported) {
 			copied["attendeesUi"] = map[string]any{"values": map[string]any{"mode": "replace", "attendees": legacy}}
 			parameters["updateFields"] = copied
 		}
+		issues = append(issues, calendarGuestFlagIssues(parameters, "updateFields")...)
+		issues = append(issues, calendarOneSidedAllDayIssues(parameters)...)
 		issues = append(issues, calendarCollectionIssues(parameters, "updateFields", calendarUpdateFields)...)
 	case "getAll":
 		options := calendarOptionsCopy(parameters)
@@ -155,6 +178,11 @@ func googleCalendarToKilas(node Node) (map[string]any, []Unsupported) {
 				options["singleEvents"] = true
 			case "first":
 				options["singleEvents"] = false
+				issues = append(issues, Unsupported{
+					Severity: SeverityLossy, Field: "options.recurringEventHandling",
+					Reason: "n8n also left out a recurring series created before After or after Before; this server's node lists " +
+						"every series with an event in the window, whenever it was created",
+				})
 			default:
 				issues = append(issues, Unsupported{
 					Severity: SeverityBlocking, Field: "options.recurringEventHandling",
@@ -173,6 +201,7 @@ func googleCalendarToKilas(node Node) (map[string]any, []Unsupported) {
 				// Before 1.3 n8n listed each series once unless told to expand.
 				options["singleEvents"] = false
 			}
+			issues = append(issues, calendarNextOccurrenceIssue())
 		}
 		if _, present := options["fields"]; present {
 			delete(options, "fields")
@@ -186,7 +215,13 @@ func googleCalendarToKilas(node Node) (map[string]any, []Unsupported) {
 		issues = append(issues, calendarCollectionIssues(parameters, "options", calendarOptions["getAll"])...)
 	case "get":
 		options := calendarOptionsCopy(parameters)
-		if next, _ := options["returnNextInstance"].(bool); next {
+		next, _ := options["returnNextInstance"].(bool)
+		// Before 1.3 n8n had no such option and ignored one left in the file.
+		next = next && defaultWindow
+		if !next {
+			issues = append(issues, calendarNextOccurrenceIssue())
+		}
+		if next {
 			issues = append(issues, Unsupported{
 				Severity: SeverityBlocking, Field: "options.returnNextInstance",
 				Reason: "this node returned the next occurrence of a recurring event instead of the event itself, which this " +
@@ -197,6 +232,16 @@ func googleCalendarToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["options"] = options
 		issues = append(issues, calendarCollectionIssues(parameters, "options", calendarOptions["get"])...)
 	case "delete":
+		options := calendarOptionsCopy(parameters)
+		if _, present := options["sendUpdates"]; present {
+			delete(options, "sendUpdates")
+			issues = append(issues, Unsupported{
+				Severity: SeverityDropped, Field: "options.sendUpdates",
+				Reason: "n8n's Google Calendar never sent this setting with a delete, so Google decided who was emailed; it was not " +
+					"carried, so this server's node deletes the same way. Set Send Updates again here to choose who is emailed",
+			})
+		}
+		parameters["options"] = options
 		issues = append(issues, calendarCollectionIssues(parameters, "options", calendarOptions["delete"])...)
 	case "availability":
 		if defaultWindow {
@@ -223,8 +268,8 @@ func calendarOperationSupported(resource, operation string) bool {
 
 // calendarLocatorToKilas reads the calendar however a version stored it (a
 // locator in any of n8n's modes, or a bare ID) as this node's By ID locator.
-// Before 1.4 n8n decoded the ID once before using it, because older versions
-// saved it encoded, so a fixed ID from those versions is decoded here.
+// Where n8n decoded the ID once before using it (calendarIDDecoded), because
+// older versions saved it encoded, a fixed ID is decoded here.
 func calendarLocatorToKilas(raw any, version float64) any {
 	locator := map[string]any{"__rl": true, "mode": "id", "value": ""}
 	switch typed := raw.(type) {
@@ -240,7 +285,7 @@ func calendarLocatorToKilas(raw any, version float64) any {
 	default:
 		return fromN8NTree(raw)
 	}
-	if text, isText := locator["value"].(string); isText && version > 0 && version < calendarRawPathIDsVersion && strings.Contains(text, "%") {
+	if text, isText := locator["value"].(string); isText && calendarIDDecoded(version) && strings.Contains(text, "%") {
 		if decoded, err := url.PathUnescape(text); err == nil {
 			locator["value"] = decoded
 		}
@@ -249,14 +294,93 @@ func calendarLocatorToKilas(raw any, version float64) any {
 }
 
 // setCalendarDefault writes n8n's default for a window bound the export left
-// out.
+// out. Only an absent key takes the default: n8n reads a bound saved as an
+// empty string as no bound at all, and so does this server's node.
 func setCalendarDefault(parameters map[string]any, key, template string) {
-	if value, present := parameters[key]; present && value != nil {
-		if text, isText := value.(string); !isText || strings.TrimSpace(text) != "" {
-			return
-		}
+	if _, present := parameters[key]; present {
+		return
 	}
 	parameters[key] = map[string]any{"mode": "expression", "value": template}
+}
+
+// calendarAlwaysDecoded stands for "decode at every version" where a version
+// is expected: n8n's availability check decodes the calendar ID whatever its
+// version.
+const calendarAlwaysDecoded = -1
+
+// calendarIDDecoded reports whether n8n decoded percent escapes in the
+// calendar ID at this version (or calendarAlwaysDecoded).
+func calendarIDDecoded(version float64) bool {
+	return version == calendarAlwaysDecoded || (version > 0 && version < calendarRawPathIDsVersion)
+}
+
+func calendarLocatorIsExpression(raw any) bool {
+	if locator, isMap := raw.(map[string]any); isMap {
+		raw = locator["value"]
+	}
+	text, isText := raw.(string)
+	return isText && strings.HasPrefix(text, "=")
+}
+
+// calendarNextOccurrenceIssue names the field n8n adds to a recurring event
+// that this server's node does not.
+func calendarNextOccurrenceIssue() Unsupported {
+	return Unsupported{
+		Severity: SeverityLossy, Field: "operation",
+		Reason: "n8n added a nextOccurrence field to each recurring event it returned here, worked out from the event's " +
+			"rule; this server's node returns events as Google sends them, so a later node reading nextOccurrence finds nothing",
+	}
+}
+
+var calendarGuestFlags = []string{"guestsCanInviteOthers", "guestsCanModify", "guestsCanSeeOtherGuests"}
+
+// calendarGuestFlagIssues drops a guest permission set to false. n8n sends
+// these only when they are on, so off left Google's default (on a new event)
+// or the event's own setting (on an update) in place; this server's node
+// would send the false.
+func calendarGuestFlagIssues(parameters map[string]any, collection string) []Unsupported {
+	fields, _ := parameters[collection].(map[string]any)
+	var issues []Unsupported
+	var kept map[string]any
+	for _, flag := range calendarGuestFlags {
+		if value, isBool := fields[flag].(bool); !isBool || value {
+			continue
+		}
+		if kept == nil {
+			kept = make(map[string]any, len(fields))
+			for key, value := range fields {
+				kept[key] = value
+			}
+		}
+		delete(kept, flag)
+		issues = append(issues, Unsupported{
+			Severity: SeverityDropped, Field: collection + "." + flag,
+			Reason: "n8n sent this permission only when it was on, so off left Google's default or the event's own " +
+				"setting in place; it was not carried, so this server's node does the same. Set it here to send it",
+		})
+	}
+	if kept != nil {
+		parameters[collection] = kept
+	}
+	return issues
+}
+
+// calendarOneSidedAllDayIssues names an all-day update that sets only one of
+// start and end. n8n ignored All Day then and sent that time as a timed one;
+// this server's node refuses the update.
+func calendarOneSidedAllDayIssues(parameters map[string]any) []Unsupported {
+	fields, _ := parameters["updateFields"].(map[string]any)
+	if allDay, _ := fields["allday"].(string); allDay != "yes" {
+		return nil
+	}
+	if isBlankText(fields["start"]) == isBlankText(fields["end"]) {
+		return nil
+	}
+	return []Unsupported{{
+		Severity: SeverityLossy, Field: "updateFields.allday",
+		Reason: "with only one of Start and End set, n8n ignored All Day and moved that time as a timed one; this server's " +
+			"node refuses an all-day update without both, so each run fails. Set both, or turn All Day off, before activating",
+	}}
 }
 
 func calendarOptionsCopy(parameters map[string]any) map[string]any {
@@ -335,31 +459,73 @@ func googleCalendarToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			copied["recurringEventHandling"] = "first"
 		}
 		parameters["options"] = copied
-		lossy = append(lossy, calendarOpenWindowLossy(node.Parameters, "a week ahead")...)
+		calendarOpenWindowToN8N(node.Parameters, parameters)
 	case "availability":
-		lossy = append(lossy, calendarOpenWindowLossy(node.Parameters, "an hour ahead")...)
+		calendarOpenWindowToN8N(node.Parameters, parameters)
+		// n8n decodes the ID here at every version, so a percent sign is
+		// written escaped to arrive as itself.
+		if locator, isMap := parameters["calendar"].(map[string]any); isMap {
+			if text, isText := locator["value"].(string); isText && !strings.HasPrefix(text, "=") {
+				locator["value"] = strings.ReplaceAll(text, "%", "%25")
+			}
+		}
+	case "delete":
+		if options, _ := node.Parameters["options"].(map[string]any); !isBlankText(options["sendUpdates"]) {
+			lossy = append(lossy, Lossy{
+				Severity: SeverityLossy, Field: "options.sendUpdates",
+				Reason: "n8n's Google Calendar does not send this setting with a delete, so Google decides who is emailed there",
+			})
+		}
+	case "create", "update":
+		collection := "additionalFields"
+		if operation == "update" {
+			collection = "updateFields"
+		}
+		fields, _ := node.Parameters[collection].(map[string]any)
+		for _, flag := range calendarGuestFlags {
+			if value, isBool := fields[flag].(bool); isBool && !value {
+				lossy = append(lossy, Lossy{
+					Severity: SeverityLossy, Field: collection + "." + flag,
+					Reason: "off is sent to Google here; n8n sends this permission only when it is on, so there off leaves " +
+						"Google's default or the event's own setting in place",
+				})
+			}
+		}
 	}
 	return parameters, lossy
 }
 
-// calendarOpenWindowLossy names a window bound left unset. Unset here means no
-// bound; n8n's version 1.3 fills an empty one with its default.
-func calendarOpenWindowLossy(parameters map[string]any, ahead string) []Lossy {
-	var lossy []Lossy
+// calendarOpenWindowToN8N writes a window bound left unset here as an empty
+// string. n8n reads a present empty bound as no bound, as this server's node
+// does, and fills only an absent one with its default.
+func calendarOpenWindowToN8N(source, parameters map[string]any) {
 	for _, key := range []string{"timeMin", "timeMax"} {
-		if !isBlankText(parameters[key]) {
-			continue
+		if isBlankText(source[key]) {
+			parameters[key] = ""
 		}
-		fallback := "now"
-		if key == "timeMax" {
-			fallback = ahead
-		}
-		lossy = append(lossy, Lossy{
-			Severity: SeverityLossy, Field: key,
-			Reason: fmt.Sprintf("unset here, so there is no bound; n8n's Google Calendar fills an empty %s with %s", key, fallback),
-		})
 	}
-	return lossy
+}
+
+// googleCalendarMinimumExportVersion raises an event operation whose calendar
+// ID holds a percent sign to 1.4, the version that uses the ID as written:
+// 1.3 would decode it into another ID. (The availability check decodes at
+// every version, and is written escaped instead.)
+func googleCalendarMinimumExportVersion(node workflow.Node) float64 {
+	operation := stringParameter(node.Parameters, "operation")
+	if operation == "availability" || (operation == "" && stringParameter(node.Parameters, "resource") == "calendar") {
+		return 0
+	}
+	value := node.Parameters["calendar"]
+	if locator, isMap := value.(map[string]any); isMap {
+		if expression.IsExpression(locator) {
+			return 0
+		}
+		value = locator["value"]
+	}
+	if text, isText := value.(string); isText && strings.Contains(text, "%") {
+		return calendarRawPathIDsVersion
+	}
+	return 0
 }
 
 // calendarLocatorToN8N writes the calendar as n8n's locator in its By ID mode.

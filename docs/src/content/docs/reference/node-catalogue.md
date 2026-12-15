@@ -1051,7 +1051,7 @@ Parameters:
 | `options` | collection | no | — |  |
 | `options.iCalUID` | string | no | — | Get Many: only the event with this iCalendar ID. |
 | `options.maxAttendees` | number | no | — | Get and Get Many: how many attendees each event carries. |
-| `options.orderBy` | options | no | — | Get Many. Start Time needs Expand Events. Options: `startTime`, `updated`. |
+| `options.orderBy` | options | no | — | Get Many. Start Time needs One Item per Occurrence on; Google refuses to order whole series by start. Options: `startTime`, `updated`. |
 | `options.outputFormat` | options | no | `availability` | Availability: whether the calendar is free, as {available}; booked slots, one item each; or Google's whole answer. Options: `availability`, `bookedSlots`, `raw`. |
 | `options.query` | string | no | — | Get Many: free-text search over the events. |
 | `options.sendUpdates` | options | no | — | Who Google emails about the change. Unset leaves it to the calendar's own setting. Options: `all`, `externalOnly`, `none`. |
@@ -1142,7 +1142,7 @@ Parameters:
 | `options` | collection | no | — |  |
 | `options.iCalUID` | string | no | — | Get Many: only the event with this iCalendar ID. |
 | `options.maxAttendees` | number | no | — | Get and Get Many: how many attendees each event carries. |
-| `options.orderBy` | options | no | — | Get Many. Start Time needs Expand Events. Options: `startTime`, `updated`. |
+| `options.orderBy` | options | no | — | Get Many. Start Time needs One Item per Occurrence on; Google refuses to order whole series by start. Options: `startTime`, `updated`. |
 | `options.outputFormat` | options | no | `availability` | Availability: whether the calendar is free, as {available}; booked slots, one item each; or Google's whole answer. Options: `availability`, `bookedSlots`, `raw`. |
 | `options.query` | string | no | — | Get Many: free-text search over the events. |
 | `options.sendUpdates` | options | no | — | Who Google emails about the change. Unset leaves it to the calendar's own setting. Options: `all`, `externalOnly`, `none`. |

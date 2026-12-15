@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -130,10 +131,13 @@ func TestACalendarCreateWithItsWindowLeftAtTheDefaultsGetsN8nsDefaults(t *testin
 func TestACalendarGetAllOfEachVersionImportsItsWindow(t *testing.T) {
 	t.Parallel()
 
+	// Before 1.3 n8n added a nextOccurrence to each recurring event; 1.3's
+	// "first" also dropped series created outside the window.
 	cases := []struct {
 		name, version, parameters string
 		timeMin, timeMax          string
 		options                   string
+		lossy                     []string
 	}{
 		{
 			// Version 1 kept the calendar as a bare string and the window in
@@ -143,6 +147,7 @@ func TestACalendarGetAllOfEachVersionImportsItsWindow(t *testing.T) {
 			  "options": {"timeMin": "2026-12-01T00:00:00", "timeMax": "={{ $json.until }}", "query": "standup"}}`,
 			timeMin: "2026-12-01T00:00:00", timeMax: "{{ $json.until }}",
 			options: `{"query": "standup", "singleEvents": false}`,
+			lossy:   []string{"operation"},
 		},
 		{
 			name: "version 1.2", version: "1.2",
@@ -150,6 +155,7 @@ func TestACalendarGetAllOfEachVersionImportsItsWindow(t *testing.T) {
 			  "options": {"timeMin": "2026-12-01T00:00:00", "singleEvents": true, "orderBy": "startTime"}}`,
 			timeMin: "2026-12-01T00:00:00",
 			options: `{"orderBy": "startTime", "singleEvents": true}`,
+			lossy:   []string{"operation"},
 		},
 		{
 			// 1.3 moved the window to the top, with defaults an export leaves
@@ -166,18 +172,38 @@ func TestACalendarGetAllOfEachVersionImportsItsWindow(t *testing.T) {
 			  "options": {"recurringEventHandling": "first", "timeZone": {"__rl": true, "mode": "list", "value": "Asia/Jakarta"}}}`,
 			timeMin: "2026-12-01T00:00:00", timeMax: "2026-12-08T00:00:00",
 			options: `{"singleEvents": false, "timeZone": {"__rl": true, "mode": "id", "value": "Asia/Jakarta"}}`,
+			lossy:   []string{"options.recurringEventHandling"},
+		},
+		{
+			// A bound the author cleared is saved as an empty string, which
+			// n8n reads as no bound; only an absent one takes the default.
+			name: "version 1.3 with a cleared bound", version: "1.3",
+			parameters: `{"operation": "getAll", "calendar": {"__rl": true, "mode": "id", "value": "primary"}, "timeMin": "", "timeMax": ""}`,
+			timeMin:    "<empty>", timeMax: "<empty>",
+			options: `{"singleEvents": true}`,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			result, calendar := importCalendar(t, tc.version, tc.parameters)
-			if issues := calendarIssues(result); len(issues) != 0 {
-				t.Fatalf("issues = %#v, want none", issues)
+			var fields []string
+			for _, issue := range calendarIssues(result) {
+				fields = append(fields, issue.Field)
+				if issue.Severity != n8n.SeverityLossy || strings.TrimSpace(issue.Reason) == "" {
+					t.Errorf("issue = %#v, want a lossy note with a reason", issue)
+				}
+			}
+			if !reflect.DeepEqual(fields, tc.lossy) {
+				t.Fatalf("issues on %v, want %v; all: %#v", fields, tc.lossy, calendarIssues(result))
 			}
 			for key, want := range map[string]string{"timeMin": tc.timeMin, "timeMax": tc.timeMax} {
 				got := calendar.Parameters[key]
 				switch {
+				case want == "<empty>":
+					if got != "" {
+						t.Errorf("%s = %#v, want the empty string kept", key, got)
+					}
 				case want == "":
 					if got != nil {
 						t.Errorf("%s = %#v, want none", key, got)
@@ -210,29 +236,201 @@ func TestACalendarUpdateOfVersion1SetsTheAttendeesOutright(t *testing.T) {
 	  "attendeesUi": {"values": {"mode": "replace", "attendees": ["ana@example.com", "budi@example.com"]}}
 	}`)
 
-	// From 1.2 the mode is the author's choice and arrives as written.
+	// From 1.2 the mode is the author's choice and arrives as written. 1.2
+	// has no Modify setting: n8n ignores one left in the file and patches the
+	// event named, so it is not carried.
 	_, later := importCalendar(t, "1.2", `{"operation": "update", "calendar": {"__rl": true, "mode": "id", "value": "primary"}, "eventId": "e1",
 	  "modifyTarget": "event",
 	  "updateFields": {"attendeesUi": {"values": {"mode": "add", "attendees": ["citra@example.com"]}}}}`)
 	sameJSON(t, "updateFields", later.Parameters["updateFields"], `{"attendeesUi": {"values": {"mode": "add", "attendees": ["citra@example.com"]}}}`)
-	if later.Parameters["modifyTarget"] != "event" {
-		t.Errorf("modifyTarget = %#v", later.Parameters["modifyTarget"])
+	if target, kept := later.Parameters["modifyTarget"]; kept {
+		t.Errorf("modifyTarget = %#v, want it dropped below 1.3", target)
 	}
+
+	// From 1.3 it is n8n's setting and is carried.
+	_, modern := importCalendar(t, "1.3", `{"operation": "update", "calendar": {"__rl": true, "mode": "id", "value": "primary"}, "eventId": "e1",
+	  "modifyTarget": "event", "updateFields": {"summary": "x"}}`)
+	if modern.Parameters["modifyTarget"] != "event" {
+		t.Errorf("modifyTarget = %#v, want event at 1.3", modern.Parameters["modifyTarget"])
+	}
+}
+
+func TestACalendarGetBelowVersion13IgnoresReturnNextInstance(t *testing.T) {
+	t.Parallel()
+
+	// 1.2 has no such option; n8n ignores it and returns the event, with its
+	// nextOccurrence, which this server's node does not add.
+	result, calendar := importCalendar(t, "1.2", `{"operation": "get", "calendar": "primary", "eventId": "e1",
+	  "options": {"returnNextInstance": true}}`)
+	if blocking := blockingApartFromCredentials(result); len(blocking) != 0 {
+		t.Errorf("blocking = %#v, want none for an option 1.2 ignores", blocking)
+	}
+	options, _ := calendar.Parameters["options"].(map[string]any)
+	if _, kept := options["returnNextInstance"]; kept {
+		t.Errorf("options = %#v, want returnNextInstance dropped", options)
+	}
+	if issue, found := issueOn(result, "operation"); !found || issue.Severity != n8n.SeverityLossy || !strings.Contains(issue.Reason, "nextOccurrence") {
+		t.Errorf("issue on operation = %+v (found %v), want the nextOccurrence note", issue, found)
+	}
+	compileImported(t, result.Document, registry(t))
+}
+
+func TestACalendarGetNamesTheNextOccurrenceN8nAdded(t *testing.T) {
+	t.Parallel()
+
+	for _, version := range []string{"1", "1.3", "1.4"} {
+		result, _ := importCalendar(t, version, `{"operation": "get", "calendar": "primary", "eventId": "e1"}`)
+		issue, found := issueOn(result, "operation")
+		if !found || issue.Severity != n8n.SeverityLossy || !strings.Contains(issue.Reason, "nextOccurrence") {
+			t.Errorf("v%s: issue on operation = %+v (found %v), want the nextOccurrence note", version, issue, found)
+		}
+	}
+	// Get Many from 1.3 lists occurrences, to which n8n adds nothing.
+	result, _ := importCalendar(t, "1.3", `{"operation": "getAll", "calendar": "primary"}`)
+	if issues := calendarIssues(result); len(issues) != 0 {
+		t.Errorf("1.3 getAll issues = %#v, want none", issues)
+	}
+}
+
+func TestACalendarDeleteDropsTheUpdatesN8nNeverSent(t *testing.T) {
+	t.Parallel()
+
+	result, calendar := importCalendar(t, "1.3", `{"operation": "delete", "calendar": "primary", "eventId": "e1",
+	  "options": {"sendUpdates": "all"}}`)
+	options, _ := calendar.Parameters["options"].(map[string]any)
+	if _, kept := options["sendUpdates"]; kept {
+		t.Errorf("options = %#v, want sendUpdates dropped so guests are not emailed where n8n emailed none", options)
+	}
+	issue, found := issueOn(result, "options.sendUpdates")
+	if !found || issue.Severity != n8n.SeverityDropped || !strings.Contains(issue.Reason, "never sent") {
+		t.Errorf("issue = %+v (found %v), want a dropped note saying n8n never sent it", issue, found)
+	}
+
+	// The other way, a delete built here that emails guests says n8n won't.
+	_, lossy := exportedCalendarNode(t, documentWithCalendar(t, map[string]any{
+		"resource": "event", "operation": "delete", "calendar": map[string]any{"__rl": true, "mode": "id", "value": "primary"},
+		"eventId": "e1", "options": map[string]any{"sendUpdates": "all"},
+	}), "Calendar")
+	if len(lossy) != 1 || lossy[0].Field != "options.sendUpdates" {
+		t.Errorf("lossy = %#v, want the send updates named", lossy)
+	}
+}
+
+func TestACalendarGuestPermissionTurnedOffIsNotSentAsN8nDidNot(t *testing.T) {
+	t.Parallel()
+
+	result, calendar := importCalendar(t, "1.3", `{"operation": "update", "calendar": "primary", "eventId": "e1",
+	  "updateFields": {"guestsCanInviteOthers": false, "guestsCanModify": true, "summary": "x"}}`)
+	sameJSON(t, "updateFields", calendar.Parameters["updateFields"], `{"guestsCanModify": true, "summary": "x"}`)
+	issue, found := issueOn(result, "updateFields.guestsCanInviteOthers")
+	if !found || issue.Severity != n8n.SeverityDropped {
+		t.Errorf("issue = %+v (found %v), want the dropped permission named", issue, found)
+	}
+
+	_, created := importCalendar(t, "1.3", `{"calendar": "primary", "additionalFields": {"guestsCanSeeOtherGuests": false}}`)
+	sameJSON(t, "additionalFields", created.Parameters["additionalFields"], `{}`)
+
+	_, lossy := exportedCalendarNode(t, documentWithCalendar(t, map[string]any{
+		"resource": "event", "operation": "create", "calendar": map[string]any{"__rl": true, "mode": "id", "value": "primary"},
+		"start": "2026-12-20T09:00:00", "end": "2026-12-20T10:00:00",
+		"additionalFields": map[string]any{"guestsCanModify": false},
+	}), "Calendar")
+	if len(lossy) != 1 || lossy[0].Field != "additionalFields.guestsCanModify" {
+		t.Errorf("lossy = %#v, want the permission sent off here named", lossy)
+	}
+}
+
+func TestACalendarAllDayUpdateWithOneSideIsNamed(t *testing.T) {
+	t.Parallel()
+
+	result, _ := importCalendar(t, "1.3", `{"operation": "update", "calendar": "primary", "eventId": "e1",
+	  "updateFields": {"allday": "yes", "start": "2026-12-24"}}`)
+	issue, found := issueOn(result, "updateFields.allday")
+	if !found || issue.Severity != n8n.SeverityLossy || !strings.Contains(issue.Reason, "both") {
+		t.Errorf("issue = %+v (found %v), want the one-sided all-day update named", issue, found)
+	}
+	both, _ := importCalendar(t, "1.3", `{"operation": "update", "calendar": "primary", "eventId": "e1",
+	  "updateFields": {"allday": "yes", "start": "2026-12-24", "end": "2026-12-26"}}`)
+	if _, found := issueOn(both, "updateFields.allday"); found {
+		t.Error("an all-day update with both sides was named")
+	}
+}
+
+// documentWithCalendar is an imported calendar workflow whose node holds the
+// parameters given, as if built here.
+func documentWithCalendar(t *testing.T, parameters map[string]any) workflow.Document {
+	t.Helper()
+	result, _ := importCalendar(t, "1.3", `{"calendar": "primary"}`)
+	for index := range result.Document.Nodes {
+		if result.Document.Nodes[index].Name == "Calendar" {
+			result.Document.Nodes[index].Parameters = parameters
+		}
+	}
+	return result.Document
 }
 
 func TestAnEncodedCalendarIDIsDecodedOnlyWhereN8nDecodedIt(t *testing.T) {
 	t.Parallel()
 
 	const encoded = "en.indonesian%23holiday%40group.v.calendar.google.com"
+	const decoded = "en.indonesian#holiday@group.v.calendar.google.com"
 	for version, want := range map[string]string{
-		"1":   "en.indonesian#holiday@group.v.calendar.google.com",
-		"1.3": "en.indonesian#holiday@group.v.calendar.google.com",
+		"1":   decoded,
+		"1.3": decoded,
 		// 1.4 uses the ID as written.
 		"1.4": encoded,
 	} {
 		_, calendar := importCalendar(t, version, fmt.Sprintf(`{"operation": "delete", "eventId": "e1",
 		  "calendar": {"__rl": true, "mode": "id", "value": %q}}`, encoded))
 		sameJSON(t, "v"+version+" calendar", calendar.Parameters["calendar"], fmt.Sprintf(`{"__rl": true, "mode": "id", "value": %q}`, want))
+	}
+
+	// The availability check decodes it at every version, 1.4 included.
+	_, availability := importCalendar(t, "1.4", fmt.Sprintf(`{"resource": "calendar", "operation": "availability",
+	  "timeMin": "2026-12-20T09:00:00", "timeMax": "2026-12-20T10:00:00",
+	  "calendar": {"__rl": true, "mode": "id", "value": %q}}`, encoded))
+	sameJSON(t, "v1.4 availability calendar", availability.Parameters["calendar"], fmt.Sprintf(`{"__rl": true, "mode": "id", "value": %q}`, decoded))
+
+	// An ID from an expression is decoded by n8n when it runs, which this
+	// server's node does not do, so it is named.
+	result, _ := importCalendar(t, "1.3", `{"operation": "delete", "eventId": "e1", "calendar": "={{ $json.calendar }}"}`)
+	if issue, found := issueOn(result, "calendar"); !found || issue.Severity != n8n.SeverityLossy {
+		t.Errorf("issue on calendar = %+v (found %v), want the runtime decoding named", issue, found)
+	}
+	result, _ = importCalendar(t, "1.4", `{"operation": "delete", "eventId": "e1", "calendar": "={{ $json.calendar }}"}`)
+	if _, found := issueOn(result, "calendar"); found {
+		t.Error("an expression calendar at 1.4 was named, where n8n uses it as written")
+	}
+}
+
+func TestACalendarIDWithAPercentSignRoundTripsExactly(t *testing.T) {
+	t.Parallel()
+
+	// A literal percent sign in an ID: n8n 1.3 would decode it into another
+	// ID, so an event operation goes out at 1.4, and the availability check,
+	// which decodes at every version, goes out escaped.
+	const id = "odd%41calendar@group.calendar.google.com"
+	for name, parameters := range map[string]map[string]any{
+		"delete":       {"resource": "event", "operation": "delete", "eventId": "e1"},
+		"availability": {"resource": "calendar", "operation": "availability", "timeMin": "2026-12-20T09:00:00", "timeMax": "2026-12-20T10:00:00"},
+	} {
+		parameters["calendar"] = map[string]any{"__rl": true, "mode": "id", "value": id}
+		exported, _ := exportedCalendarNode(t, documentWithCalendar(t, parameters), "Calendar")
+		encoded, _ := json.Marshal(exported.Parameters)
+		_, again := importCalendar(t, strconv.FormatFloat(exported.TypeVersion, 'f', -1, 64), string(encoded))
+		sameJSON(t, name+" calendar after the round trip", again.Parameters["calendar"], fmt.Sprintf(`{"__rl": true, "mode": "id", "value": %q}`, id))
+		if name == "delete" && exported.TypeVersion != 1.4 {
+			t.Errorf("delete exported at v%v, want 1.4, which uses the ID as written", exported.TypeVersion)
+		}
+	}
+
+	// Without a percent sign the pin stands.
+	exported, _ := exportedCalendarNode(t, documentWithCalendar(t, map[string]any{
+		"resource": "event", "operation": "delete", "eventId": "e1",
+		"calendar": map[string]any{"__rl": true, "mode": "id", "value": "primary"},
+	}), "Calendar")
+	if exported.TypeVersion != 1.3 {
+		t.Errorf("exported at v%v, want 1.3", exported.TypeVersion)
 	}
 }
 
@@ -363,8 +561,8 @@ func TestACalendarRoundTripsThroughN8nsVersion13(t *testing.T) {
 			if !reflect.DeepEqual(first.Parameters, calendar.Parameters) {
 				t.Errorf("re-imported parameters =\n  %#v\nwant\n  %#v", calendar.Parameters, first.Parameters)
 			}
-			if issues := calendarIssues(again); len(issues) != 0 {
-				t.Errorf("issues on re-import = %#v", issues)
+			if before, after := calendarIssues(result), calendarIssues(again); !reflect.DeepEqual(before, after) {
+				t.Errorf("issues on re-import = %#v, want the first import's %#v", after, before)
 			}
 		})
 	}
@@ -390,11 +588,12 @@ func TestAnOlderCalendarExportsInVersion13sShape(t *testing.T) {
 	}`)
 }
 
-func TestAnOpenCalendarWindowIsNamedOnExport(t *testing.T) {
+func TestAnOpenCalendarWindowExportsAsAnEmptyBound(t *testing.T) {
 	t.Parallel()
 
-	// A node built here may leave the window open; n8n would fill it with its
-	// defaults instead, so the export says what changes.
+	// A node built here may leave the window open. n8n fills only an absent
+	// bound with its default and reads an empty one as no bound, so the export
+	// writes the empty string and the window stays open in n8n too.
 	result, _ := importCalendar(t, "1.3", `{"operation": "getAll", "calendar": "primary", "timeMin": "2026-12-01T00:00:00", "timeMax": "2026-12-08T00:00:00"}`)
 	for index := range result.Document.Nodes {
 		if result.Document.Nodes[index].Name == "Calendar" {
@@ -402,13 +601,18 @@ func TestAnOpenCalendarWindowIsNamedOnExport(t *testing.T) {
 			result.Document.Nodes[index].Parameters["timeMin"] = "  "
 		}
 	}
-	_, lossy := exportedCalendarNode(t, result.Document, "Calendar")
-	named := map[string]string{}
-	for _, issue := range lossy {
-		named[issue.Field] = issue.Reason
+	exported, lossy := exportedCalendarNode(t, result.Document, "Calendar")
+	if len(lossy) != 0 {
+		t.Errorf("lossy = %#v, want none: the open window is written as n8n reads one", lossy)
 	}
-	if !strings.Contains(named["timeMin"], "now") || !strings.Contains(named["timeMax"], "a week ahead") {
-		t.Errorf("lossy = %#v, want both open bounds named with n8n's fill", lossy)
+	if exported.Parameters["timeMin"] != "" || exported.Parameters["timeMax"] != "" {
+		t.Errorf("timeMin/timeMax = %#v/%#v, want both written as the empty string", exported.Parameters["timeMin"], exported.Parameters["timeMax"])
+	}
+	// And back in, the bounds stay open rather than taking n8n's defaults.
+	encoded, _ := json.Marshal(exported.Parameters)
+	_, again := importCalendar(t, "1.3", string(encoded))
+	if again.Parameters["timeMin"] != "" || again.Parameters["timeMax"] != "" {
+		t.Errorf("re-imported timeMin/timeMax = %#v/%#v, want both still open", again.Parameters["timeMin"], again.Parameters["timeMax"])
 	}
 }
 
