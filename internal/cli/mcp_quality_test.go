@@ -150,6 +150,38 @@ func TestMCPToolNamesUseOneSeparator(t *testing.T) {
 	}
 }
 
+// A client still configured with a name from before the rename is told the
+// name the tool has now, and the call is not run under the old one; a name
+// that never existed is still an unknown tool.
+func TestMCPAnOldToolNameIsAnsweredWithItsNewOne(t *testing.T) {
+	srv, api := mcpStub(t, map[string]http.HandlerFunc{})
+	session := startMCPServe(t, srv.URL)
+	session.initialize()
+
+	for old, renamed := range map[string]string{
+		"workflow_get-version":    "workflow_get_version",
+		"workflow_publish-events": "workflow_publish_events",
+	} {
+		answer := session.request("tools/call", map[string]any{"name": old, "arguments": map[string]any{"workflow_id": "wf_1"}})
+		failure, _ := answer["error"].(map[string]any)
+		if failure == nil {
+			t.Fatalf("%s was answered as a tool: %v", old, answer)
+		}
+		if message, _ := failure["message"].(string); !strings.Contains(message, renamed) {
+			t.Errorf("%s refusal = %q, want it to name %s", old, message, renamed)
+		}
+	}
+	if len(api.calls) != 0 {
+		t.Errorf("an old tool name reached the API: %+v", api.calls)
+	}
+
+	answer := session.request("tools/call", map[string]any{"name": "workflow_get-nothing", "arguments": map[string]any{}})
+	failure, _ := answer["error"].(map[string]any)
+	if message, _ := failure["message"].(string); failure == nil || strings.Contains(message, "now called") {
+		t.Errorf("an unknown name = %v, want the plain unknown-tool answer", answer)
+	}
+}
+
 // Every positional argument has a description of what it is and where to find
 // one, not of the command line it would have been typed on.
 func TestMCPArgumentsHaveRealDescriptions(t *testing.T) {

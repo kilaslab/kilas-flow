@@ -219,11 +219,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the tenant with the fewest runs in progress, so one tenant's burst no longer
   holds every worker while others wait.
 - The web editor builds on SvelteKit 3.1, TypeScript 6 and Vitest 5.
-- `--skills-used` is only accepted by verbs that write to the server; a read
-  given it fails with an unknown flag instead of dropping the value.
-- MCP tool names use underscores throughout: `workflow_get-version` is now
-  `workflow_get_version` and `workflow_publish-events` is
-  `workflow_publish_events`.
+- **Breaking:** `--skills-used` is only accepted by verbs that write to the
+  server; a read given it fails with an unknown flag (exit 2) instead of
+  dropping the value. To upgrade, drop the flag from read commands in scripts
+  and agent prompts; nothing was ever recorded for them.
+- **Breaking:** MCP tool names use underscores throughout:
+  `workflow_get-version` is now `workflow_get_version` and
+  `workflow_publish-events` is `workflow_publish_events`; no other tool
+  changes name. To upgrade, rename them wherever a client lists tools by name —
+  an auto-approve or allow list, an MCP Client Tool's Tools to expose or Tools
+  to hide, a prompt. A call to an old name is refused with invalid params
+  naming the new one, rather than run.
 
 ### Fixed
 

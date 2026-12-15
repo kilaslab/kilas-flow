@@ -258,6 +258,14 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 		if reason, withheld := h.catalogue.withheld[name]; withheld {
 			return mcp.Result{}, mcp.BadParamsf("%s is not an MCP tool: %s", name, reason)
 		}
+		// A name from before tool names lost their hyphens
+		// (`workflow_get-version`) is answered with the name it has now, so a
+		// client configured with the old one learns what to change instead of
+		// being told the tool does not exist. The renamed tool is not run: an
+		// old name stays refused, so no caller relies on it.
+		if renamed, exists := h.catalogue.byName[mcpToolName(name)]; exists {
+			return mcp.Result{}, mcp.BadParamsf("%s is now called %s: MCP tool names use underscores only", name, renamed.name)
+		}
 
 		return mcp.Result{}, mcp.ErrUnknownTool
 	}
