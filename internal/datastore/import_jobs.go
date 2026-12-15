@@ -69,7 +69,7 @@ func (err *ImportJobsBusyError) Error() string {
 	return fmt.Sprintf("datastore: %d imports are already queued or running, at the maximum %d; wait for one to finish", err.Active, err.Limit)
 }
 
-// importJobModel is one row of datastore_import_jobs (migration 000047).
+// importJobModel is one row of datastore_import_jobs (migration 000049).
 type importJobModel struct {
 	ID          string `gorm:"primaryKey;size:64"`
 	TenantID    string `gorm:"not null;size:64"`

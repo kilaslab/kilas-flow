@@ -35,7 +35,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   most 8 across every tenant (`429` past either), a file holding more records
   than the table's row ceiling is refused with `422` while it is read, a job
   whose server stopped reads failed, and finished jobs are kept for 7 days. Reading a job takes `datastore:write`, the scope the import takes.
-  Migration 000047 adds the `datastore_import_jobs` table.
+  Migration 000049 adds the `datastore_import_jobs` table.
 
 - Condition groups on the Data table node and its agent tool: *Condition
   Groups* nests any/all groups up to four levels, compiling into the same
@@ -57,7 +57,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the line. The API, SDK types, CSV import and export, the Data table node's
   column mapper, the data table agent tool and the dashboard's Add column
   dialog all know the new types. Existing columns keep their types; migration
-  000046 adds the constraint columns to the catalogue.
+  000048 adds the constraint columns to the catalogue.
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
