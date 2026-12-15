@@ -98,6 +98,60 @@ func TestCompileRequiresADeclaredCredential(t *testing.T) {
 	}
 }
 
+// A definition that narrows its required credentials by a node's parameters
+// is asked of the narrowed set only: the credential of the mode the node is
+// set to, not one of every mode.
+func TestCompileAsksOnlyForTheCredentialsANodesConfigurationNeeds(t *testing.T) {
+	t.Parallel()
+
+	catalog := stubCatalog{definitions: map[string]workflow.NodeDefinition{
+		"test.trigger": {
+			Type: "test.trigger", Version: workflow.V(1),
+			Outputs: []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}},
+		},
+		"test.modes": {
+			Type: "test.modes", Version: workflow.V(1),
+			Inputs:              []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}},
+			Outputs:             []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}},
+			RequiredCredentials: []string{"keyApi", "oauthApi"},
+			RequiredCredentialsFor: func(parameters map[string]any, _ workflow.TypeVersion) []string {
+				if parameters["mode"] == "key" {
+					return []string{"keyApi"}
+				}
+				return []string{"oauthApi"}
+			},
+		},
+	}}
+	document := func(mode string, credentials map[string]string) workflow.Document {
+		return workflow.Document{
+			SchemaVersion: workflow.CurrentSchemaVersion,
+			ID:            "wf_modes", Name: "Modes",
+			Nodes: []workflow.Node{
+				{ID: "trigger", Name: "Trigger", Type: "test.trigger", TypeVersion: workflow.V(1)},
+				{ID: "node", Name: "Node", Type: "test.modes", TypeVersion: workflow.V(1),
+					Parameters: map[string]any{"mode": mode}, Credentials: credentials},
+			},
+			Connections: []workflow.Connection{{
+				ID: "c1", Kind: workflow.ConnectionMain,
+				Source: workflow.Endpoint{NodeID: "trigger", Port: "main"},
+				Target: workflow.Endpoint{NodeID: "node", Port: "main"},
+			}},
+			Settings: map[string]any{},
+		}
+	}
+
+	if _, err := workflow.Compile(document("key", map[string]string{"keyApi": "cred-1"}), catalog); err != nil {
+		t.Errorf("Compile(key mode, key credential) = %v, want accepted", err)
+	}
+	if _, err := workflow.Compile(document("oauth", map[string]string{"oauthApi": "cred-1"}), catalog); err != nil {
+		t.Errorf("Compile(oauth mode, oauth credential) = %v, want accepted", err)
+	}
+	if _, err := workflow.Compile(document("key", map[string]string{"oauthApi": "cred-1"}), catalog); err == nil ||
+		!strings.Contains(err.Error(), "requires a keyApi credential") {
+		t.Errorf("Compile(key mode, oauth credential) = %v, want the key credential asked for", err)
+	}
+}
+
 // A node may only carry a credential of a type it declares.
 //
 // The runtime resolves whatever a node attaches and checks the credential

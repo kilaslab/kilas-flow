@@ -107,6 +107,19 @@ func TestAModulePackRefusesADatabaseCredentialType(t *testing.T) {
 	}
 }
 
+// A Google service account signs in only for the built-in nodes that mint a
+// token for their own scopes, so a module pack cannot name it: the host could
+// never sign the pack's request with it.
+func TestAModulePackRefusesAGoogleServiceAccount(t *testing.T) {
+	pack := modulePack(t, []byte("bytes"), func(pack *Pack) {
+		pack.Module.Credentials = []ModuleCredential{{Type: "googleApi"}}
+	})
+	issues := checkModule(pack, defaultCredentialLookup)
+	if len(issues) != 1 || !strings.Contains(issues[0].Message, "only for the built-in nodes") {
+		t.Fatalf("issues = %+v, want one refusal naming the built-in nodes", issues)
+	}
+}
+
 // Limits above the ceiling are refused, and the refusal says which bound.
 func TestAModulePackRefusesLimitsAboveTheCeiling(t *testing.T) {
 	pack := modulePack(t, []byte("bytes"), func(pack *Pack) {

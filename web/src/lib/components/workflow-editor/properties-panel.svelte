@@ -12,7 +12,7 @@
 	import type { CredentialResource, CredentialTypeResource, Definition, Node, PropertyDefinition, WebhookRouteResource } from '#lib/api/generated/models/index.js';
 	import type { PropertyScope } from '#lib/workflow-editor/document.js';
 	import { nodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
-	import { credentialGone, credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, probeCredentials, requiresCredential } from '#lib/workflow-editor/credentials.js';
+	import { credentialGone, credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, loaderCredentialId, probeCredentials, requiresCredential } from '#lib/workflow-editor/credentials.js';
 	import { API_ENDPOINT_NODE_TYPE, savedNodeBinds, webhookAddress } from '#lib/workflow-editor/webhook-address.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -280,7 +280,7 @@
 			// the property, because "from list" searches and "by ID" does not.
 			mode,
 			parameters: node.parameters ?? {},
-			credentialId: Object.values(node.credentials ?? {})[0]
+			credentialId: loaderCredentialId(definition, (node.parameters ?? {}) as Record<string, unknown>, node.credentials)
 		});
 		if (response.status !== 200) return { options: [], reason: m.properties_error_options_unavailable() };
 		return { options: response.data.options ?? [], reason: response.data.reason ?? '' };
@@ -293,7 +293,7 @@
 			version: String(node.typeVersion ?? ''),
 			property: property.key,
 			parameters: node.parameters ?? {},
-			credentialId: Object.values(node.credentials ?? {})[0]
+			credentialId: loaderCredentialId(definition, (node.parameters ?? {}) as Record<string, unknown>, node.credentials)
 		});
 		if (response.status !== 200) return { fields: [], reason: m.properties_error_columns_unavailable() };
 		return { fields: response.data.fields ?? [], reason: response.data.reason ?? '' };

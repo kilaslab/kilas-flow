@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
@@ -28,6 +29,37 @@ const (
 
 	googleSheetsAPIBase = "https://sheets.googleapis.com/v4"
 )
+
+// The Authentication values, n8n's own: the action node's OAuth2 is oAuth2,
+// the trigger's is triggerOAuth2, and both spell a service account
+// serviceAccount.
+const (
+	SheetsAuthOAuth2         = "oAuth2"
+	SheetsAuthTriggerOAuth2  = "triggerOAuth2"
+	SheetsAuthServiceAccount = "serviceAccount"
+)
+
+// sheetsCredentials are the credential each Authentication choice asks for:
+// the node's OAuth2 type, or a Google service account.
+func sheetsCredentials(oauthType, oauthValue string) []node.CredentialRequirement {
+	return []node.CredentialRequirement{
+		{Type: oauthType, Required: true, VisibleWhen: []node.VisibilityCondition{{Key: "authentication", Equals: oauthValue}}},
+		{Type: credentials.GoogleServiceAccountType, Required: true, VisibleWhen: []node.VisibilityCondition{{Key: "authentication", Equals: SheetsAuthServiceAccount}}},
+	}
+}
+
+// sheetsAuthentication is the Authentication picker, in n8n's order.
+func sheetsAuthentication(oauthValue string) node.PropertyDefinition {
+	return node.PropertyDefinition{
+		Key: "authentication", Label: "Authentication", Kind: node.PropertyOptions, Default: oauthValue,
+		Options: []node.PropertyOption{
+			{Label: "Service Account", Value: SheetsAuthServiceAccount},
+			{Label: "OAuth2 (recommended)", Value: oauthValue},
+		},
+		Description: "OAuth2 acts as the Google account you connect. A service account acts as itself, " +
+			"on the spreadsheets shared with its address, or as a Workspace user through domain-wide delegation.",
+	}
+}
 
 // sheetsAPIRoot is a variable only so a test can aim it at a stub.
 var sheetsAPIRoot = googleSheetsAPIBase
@@ -118,7 +150,7 @@ func googleSheetsNode() node.Definition {
 		Type:        GoogleSheetsNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Google Sheets",
-		Description: "Reads, appends, updates, deletes and clears rows of a Google Sheets tab. Spreadsheets are addressed by ID or link; service-account sign-in and creating spreadsheets are not supported.",
+		Description: "Reads, appends, updates, deletes and clears rows of a Google Sheets tab, signed in with OAuth2 or a Google service account. Creating spreadsheets is not supported.",
 		Category:    "Files",
 		Group:       []node.NodeGroup{node.GroupOutput},
 		Icon:        &node.NodeIcon{Light: "builtin:sheet"},
@@ -126,12 +158,9 @@ func googleSheetsNode() node.Definition {
 		Subtitle:    "{{ $parameter.operation }}",
 		Inputs:      mainInput(),
 		Outputs:     mainOutput(),
-		Credentials: []node.CredentialRequirement{{Type: GoogleSheetsCredentialType, Required: true}},
+		Credentials: sheetsCredentials(GoogleSheetsCredentialType, SheetsAuthOAuth2),
 		Parameters: []node.PropertyDefinition{
-			{
-				Key: "authentication", Label: "Authentication", Kind: node.PropertyOptions, Default: "oAuth2",
-				Options: []node.PropertyOption{{Label: "OAuth2 (recommended)", Value: "oAuth2"}},
-			},
+			sheetsAuthentication(SheetsAuthOAuth2),
 			{
 				Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: "sheet",
 				Options: []node.PropertyOption{{Label: "Sheet Within Document", Value: "sheet"}},
@@ -382,12 +411,9 @@ func googleSheetsTrigger() node.Definition {
 		IconColor:   "#0f9d58",
 		Subtitle:    "{{ $parameter.event }}",
 		Outputs:     mainOutput(),
-		Credentials: []node.CredentialRequirement{{Type: GoogleSheetsTriggerCredentialType, Required: true}},
+		Credentials: sheetsCredentials(GoogleSheetsTriggerCredentialType, SheetsAuthTriggerOAuth2),
 		Parameters: []node.PropertyDefinition{
-			{
-				Key: "authentication", Label: "Authentication", Kind: node.PropertyOptions, Default: "triggerOAuth2",
-				Options: []node.PropertyOption{{Label: "OAuth2 (recommended)", Value: "triggerOAuth2"}},
-			},
+			sheetsAuthentication(SheetsAuthTriggerOAuth2),
 			sheetsDocumentLocator(GoogleSheetsTriggerCredentialType),
 			sheetsSheetLocator(GoogleSheetsTriggerCredentialType),
 			{
@@ -469,9 +495,10 @@ func sheetsLiteral(parameters map[string]any, key string) string {
 }
 
 func validateGoogleSheetsConfiguration(n workflow.Node) error {
-	if authentication := sheetsLiteral(n.Parameters, "authentication"); authentication != "" && authentication != "oAuth2" {
-		return fmt.Errorf("authentication %q is not supported: Google Sheets signs in with an OAuth2 credential, "+
-			"so connect one and set Authentication to OAuth2", authentication)
+	if authentication := sheetsLiteral(n.Parameters, "authentication"); authentication != "" &&
+		authentication != SheetsAuthOAuth2 && authentication != SheetsAuthServiceAccount {
+		return fmt.Errorf("authentication %q is not supported: Google Sheets signs in with OAuth2 (oAuth2) "+
+			"or a service account (serviceAccount)", authentication)
 	}
 	if resource := sheetsLiteral(n.Parameters, "resource"); resource != "" && resource != "sheet" {
 		return fmt.Errorf("resource %q is not supported: this node works on the rows of a sheet, not on spreadsheets themselves", resource)
@@ -505,8 +532,10 @@ func validateGoogleSheetsConfiguration(n workflow.Node) error {
 }
 
 func validateGoogleSheetsTriggerConfiguration(n workflow.Node) error {
-	if authentication := sheetsLiteral(n.Parameters, "authentication"); authentication != "" && authentication != "triggerOAuth2" {
-		return fmt.Errorf("authentication %q is not supported: the Google Sheets Trigger signs in with an OAuth2 credential", authentication)
+	if authentication := sheetsLiteral(n.Parameters, "authentication"); authentication != "" &&
+		authentication != SheetsAuthTriggerOAuth2 && authentication != SheetsAuthServiceAccount {
+		return fmt.Errorf("authentication %q is not supported: the Google Sheets Trigger signs in with OAuth2 (triggerOAuth2) "+
+			"or a service account (serviceAccount)", authentication)
 	}
 	switch event := sheetsLiteral(n.Parameters, "event"); event {
 	case "", SheetsEventRowAdded, SheetsEventRowUpdate, SheetsEventAnyUpdate:

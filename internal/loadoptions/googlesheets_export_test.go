@@ -14,6 +14,15 @@ func SetGoogleSheetsBasesForTest(drive, sheets string) func() {
 	return func() { googleDriveBase, googleSheetsBase = previousDrive, previousSheets }
 }
 
+// SetGoogleServiceAccountTokenURLForTest aims the service-account exchange of
+// the Sheets loaders registered afterwards at a stub, and returns the function
+// that puts Google's own endpoint back.
+func SetGoogleServiceAccountTokenURLForTest(tokenURL string) func() {
+	previous := googleServiceAccountTokenURL
+	googleServiceAccountTokenURL = tokenURL
+	return func() { googleServiceAccountTokenURL = previous }
+}
+
 // SetAirtableMetaBaseForTest aims the Airtable loaders at a stub and returns
 // the function that puts the real address back.
 func SetAirtableMetaBaseForTest(base string) func() {
