@@ -671,6 +671,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- A webhook XML body nested more than 1,000 elements deep is kept as text, as
+  a JSON body too deep to parse already is. Decoded, a body past about 10,000
+  levels became an item JSON cannot encode, so the delivery could not be
+  stored as a run.
 - **Import n8n reads a template download as it is saved.** n8n's template
   site wraps a workflow in the template's own record, and the importer
   refused that file as a workflow with no nodes. The dialog takes the

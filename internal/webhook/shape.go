@@ -441,6 +441,9 @@ func parseXML(raw []byte) (map[string]any, error) {
 		}
 		switch typed := token.(type) {
 		case xml.StartElement:
+			if len(stack) > maxXMLDepth {
+				return nil, fmt.Errorf("XML body nests elements more than %d deep", maxXMLDepth)
+			}
 			node := &xmlNode{name: typed.Name.Local, children: map[string][]*xmlNode{}}
 			for _, attribute := range typed.Attr {
 				if node.attributes == nil {
@@ -469,6 +472,15 @@ func parseXML(raw []byte) (map[string]any, error) {
 	}
 	return root.object(), nil
 }
+
+// maxXMLDepth bounds how deeply a decoded XML body's elements nest.
+//
+// Each element becomes one level of the item, and encoding/json refuses a value
+// nested past 10,000 levels, so a deeper body decoded to an item the execution
+// could not store. A JSON body that deep already fails json.Valid and is kept
+// as text; past this depth an XML body is kept as text the same way. No SOAP
+// envelope or callback comes near it.
+const maxXMLDepth = 1000
 
 // xmlNode is one element of a decoded document.
 type xmlNode struct {

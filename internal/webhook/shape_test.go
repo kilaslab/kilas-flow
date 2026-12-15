@@ -381,3 +381,33 @@ func TestAnUnregisteredTriggerKeepsTheEnvelope(t *testing.T) {
 		t.Error("an unregistered trigger must not verify anything")
 	}
 }
+
+// An XML body nested past what the execution store can encode is kept as text,
+// the way a JSON body that deep is. Decoded, 20,000 nested elements were an
+// item json.Marshal refuses ("exceeded max depth"), so the delivery could not
+// become a run.
+func TestDeeplyNestedXMLBodyIsKeptAsText(t *testing.T) {
+	t.Parallel()
+
+	nested := func(depth int) string {
+		return strings.Repeat("<a>", depth) + "x" + strings.Repeat("</a>", depth)
+	}
+	deep := delivery(t, nested(20_000), "application/xml", repository.WebhookBinding{Path: "p"})
+	if text, ok := deep.Body.(string); !ok || text != nested(20_000) {
+		t.Fatalf("body = %T, want the XML kept as text", deep.Body)
+	}
+	for _, shape := range []webhook.Shape{webhook.ShapeEnvelope, webhook.ShapeN8NCore, webhook.ShapeBodyAsItem} {
+		if _, err := json.Marshal(shape.Apply(deep)); err != nil {
+			t.Fatalf("%s item does not encode: %v", shape, err)
+		}
+	}
+
+	// Within the bound an XML body is still an object.
+	shallow := delivery(t, nested(1000), "application/xml", repository.WebhookBinding{Path: "p"})
+	if _, ok := shallow.Body.(map[string]any); !ok {
+		t.Fatalf("1000-deep body = %T, want an object", shallow.Body)
+	}
+	if _, err := json.Marshal(shallow.Body); err != nil {
+		t.Fatalf("1000-deep body does not encode: %v", err)
+	}
+}
