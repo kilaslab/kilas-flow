@@ -2,6 +2,7 @@
 	import type { Component } from 'svelte';
 	import { page } from '$app/state';
 	import Activity from '@lucide/svelte/icons/activity';
+	import Braces from '@lucide/svelte/icons/braces';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import Database from '@lucide/svelte/icons/database';
 	import GitBranch from '@lucide/svelte/icons/git-branch';
@@ -26,6 +27,7 @@
 		schedules: CalendarClock,
 		credentials: KeyRound,
 		datastores: Database,
+		endpoints: Braces,
 		settings: Settings
 	};
 

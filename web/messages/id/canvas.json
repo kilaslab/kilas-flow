@@ -39,6 +39,7 @@
 	"canvas_expression_unknown_root": "{name} bukan root yang tersedia. Gunakan {roots}.",
 	"canvas_expression_unknown_root_bare": "{name} bukan root yang tersedia.",
 	"canvas_expression_unknown_function": "{name}() tidak tersedia dalam ekspresi. Server akan menolak ekspresi ini.",
+	"canvas_expression_unknown_node": "Tidak ada node bernama \"{name}\" di workflow ini, jadi ekspresi ini gagal saat dijalankan.",
 	"canvas_unavailable_node_description": "Versi node tersimpan ini tidak tersedia di registri saat ini. Konfigurasinya akan dipertahankan.",
 	"canvas_diff_added": "Ditambahkan",
 	"canvas_diff_removed": "Dihapus",

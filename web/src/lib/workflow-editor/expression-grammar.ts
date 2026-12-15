@@ -91,3 +91,192 @@ export function validateExpressionShape(text: string): string | null {
 	}
 	return null;
 }
+
+/**
+ * The node names a template reads through `$('Name')`, `$items('Name')` and
+ * `$node['Name']`, in any quote style, inside its `{{ }}` parts only.
+ *
+ * The scan follows the evaluator's own reading rather than a pattern over the
+ * raw text: a `{{ }}` part ends where the server's `closingBraces` says it
+ * does (a `}}` inside a string or an object does not end it), a `$('X')`
+ * written inside a string literal is text, not a reference, and a quoted name
+ * is decoded with the server's escapes, so `'Café'` reads as `Café`. A
+ * name built at run time, such as `$('Row ' + n)` or a template with `${…}`,
+ * is not a literal and is left alone.
+ */
+export function referencedNodeNames(text: string): string[] {
+	const names: string[] = [];
+	for (const body of expressionBodies(text)) collectReferences(body, names);
+	return names;
+}
+
+/** The text of each `{{ }}` part, ended where the evaluator ends it. */
+function expressionBodies(text: string): string[] {
+	const bodies: string[] = [];
+	let from = 0;
+	for (;;) {
+		const open = text.indexOf('{{', from);
+		if (open < 0) return bodies;
+		const close = closingBraces(text, open + 2);
+		if (close < 0) return bodies;
+		bodies.push(text.slice(open + 2, close));
+		from = close + 2;
+	}
+}
+
+/** Port of the server's `closingBraces`: the index of the `}}` that ends a body. */
+function closingBraces(text: string, start: number): number {
+	let depth = 0;
+	for (let index = start; index < text.length; index++) {
+		const char = text[index];
+		if (char === "'" || char === '"' || char === '`') {
+			const end = skipLiteral(text, index);
+			if (end < 0) return -1;
+			index = end;
+		} else if (char === '{') {
+			depth++;
+		} else if (char === '}') {
+			if (depth === 0) {
+				if (text[index + 1] === '}') return index;
+				continue;
+			}
+			depth--;
+		}
+	}
+	return -1;
+}
+
+/** Port of the server's `skipLiteral`: the index of a literal's closing quote. */
+function skipLiteral(text: string, start: number): number {
+	const quote = text[start];
+	for (let index = start + 1; index < text.length; index++) {
+		const char = text[index];
+		if (char === '\\') {
+			index++;
+		} else if (char === quote) {
+			return index;
+		} else if (quote === '`' && char === '$' && text[index + 1] === '{') {
+			const end = skipInterpolation(text, index + 1);
+			if (end < 0) return -1;
+			index = end;
+		}
+	}
+	return -1;
+}
+
+function skipInterpolation(text: string, open: number): number {
+	let depth = 0;
+	for (let index = open; index < text.length; index++) {
+		const char = text[index];
+		if (char === "'" || char === '"' || char === '`') {
+			const end = skipLiteral(text, index);
+			if (end < 0) return -1;
+			index = end;
+		} else if (char === '{') {
+			depth++;
+		} else if (char === '}') {
+			depth--;
+			if (depth === 0) return index;
+		}
+	}
+	return -1;
+}
+
+const REFERENCE_CALL = /\$(?:items)?\(\s*/y;
+const REFERENCE_INDEX = /\$node\[\s*/y;
+
+/** Adds every literal node name one body reads, skipping text inside strings. */
+function collectReferences(body: string, names: string[]): void {
+	for (let index = 0; index < body.length; index++) {
+		const char = body[index];
+		if (char === "'" || char === '"' || char === '`') {
+			const end = skipLiteral(body, index);
+			if (end < 0) return;
+			index = end;
+			continue;
+		}
+		if (char !== '$' || /[\w$]/.test(body[index - 1] ?? '')) continue;
+		for (const [form, after] of [
+			[REFERENCE_CALL, /\s*[),]/y],
+			[REFERENCE_INDEX, /\s*\]/y]
+		] as const) {
+			form.lastIndex = index;
+			if (!form.test(body)) continue;
+			const quoteAt = form.lastIndex;
+			if (!["'", '"', '`'].includes(body[quoteAt])) break;
+			const close = skipLiteral(body, quoteAt);
+			if (close < 0) return;
+			after.lastIndex = close + 1;
+			const raw = body.slice(quoteAt + 1, close);
+			const dynamic = body[quoteAt] === '`' && raw.includes('${');
+			if (!dynamic && after.test(body)) {
+				const name = decodeEscapes(raw);
+				if (name !== null) names.push(name);
+			}
+			index = close;
+			break;
+		}
+	}
+}
+
+/**
+ * Decodes a literal's escapes the way the server's `scanEscape` does, or null
+ * when one is malformed (the server rejects the template, so the shape is the
+ * problem to report, not the name).
+ */
+function decodeEscapes(raw: string): string | null {
+	let decoded = '';
+	for (let index = 0; index < raw.length; index++) {
+		const char = raw[index];
+		if (char !== '\\') {
+			decoded += char;
+			continue;
+		}
+		const escape = raw[index + 1];
+		if (escape === undefined) return null;
+		const simple: Record<string, string> = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', '0': '\0' };
+		if (escape in simple) {
+			decoded += simple[escape];
+			index += 1;
+		} else if (escape === 'u' && raw[index + 2] === '{') {
+			const end = raw.indexOf('}', index + 3);
+			const code = end < 0 ? NaN : parseHex(raw.slice(index + 3, end));
+			if (Number.isNaN(code) || code > 0x10ffff) return null;
+			decoded += String.fromCodePoint(code);
+			index = end;
+		} else if (escape === 'u' || escape === 'x') {
+			const width = escape === 'u' ? 4 : 2;
+			const code = parseHex(raw.slice(index + 2, index + 2 + width));
+			if (Number.isNaN(code) || index + 2 + width > raw.length) return null;
+			decoded += String.fromCodePoint(code);
+			index += 1 + width;
+		} else {
+			const codePoint = raw.codePointAt(index + 1)!;
+			const piece = String.fromCodePoint(codePoint);
+			decoded += piece;
+			index += piece.length;
+		}
+	}
+	return decoded;
+}
+
+function parseHex(digits: string): number {
+	return /^[0-9a-fA-F]+$/.test(digits) ? parseInt(digits, 16) : NaN;
+}
+
+/**
+ * The first node a template reads that the workflow does not have, or null.
+ *
+ * Only a name missing from the whole workflow is flagged. A node that exists
+ * but runs on another branch, or feeds an agent this node is a tool of, can
+ * still have output when this node runs, so whether it ran is the server's to
+ * say. An empty list means the names are not known here, and says nothing.
+ */
+export function unknownNodeReference(text: string, workflowNodeNames: readonly string[]): string | null {
+	if (workflowNodeNames.length === 0) return null;
+	const known = new Set(workflowNodeNames);
+	for (const name of referencedNodeNames(text)) {
+		if (!known.has(name)) return name;
+	}
+	return null;
+}

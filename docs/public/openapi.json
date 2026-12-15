@@ -2428,11 +2428,110 @@
         ],
         "type": "object"
       },
+      "EndpointRequestListResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/EndpointRequestListResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EndpointRequestResource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next": {
+            "description": "Pass as before for the next, older page; null on the last page",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "type": "object"
+      },
+      "EndpointRequestResource": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When the request arrived",
+            "format": "date-time",
+            "type": "string"
+          },
+          "durationMs": {
+            "description": "Time to answer, in milliseconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "executionId": {
+            "description": "The run the request started, empty when it was answered before one was queued",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "keyPrefix": {
+            "description": "Public prefix of the endpoint key the caller used, empty when none was checked",
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "pattern": {
+            "description": "The route it matched, not the path the caller sent",
+            "type": "string"
+          },
+          "status": {
+            "description": "The status the caller got; 499 means the caller went away before the answer",
+            "format": "int64",
+            "type": "integer"
+          },
+          "workflowId": {
+            "type": "string"
+          },
+          "workflowVersionId": {
+            "description": "The published version that served the request",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "method",
+          "pattern",
+          "status",
+          "durationMs",
+          "keyPrefix",
+          "executionId",
+          "workflowId",
+          "workflowVersionId",
+          "nodeId"
+        ],
+        "type": "object"
+      },
       "EndpointResource": {
         "additionalProperties": false,
         "properties": {
           "authentication": {
-            "description": "How callers authenticate: none, basicAuth, headerAuth, jwtAuth or apiKey",
+            "description": "How callers authenticate: none, basicAuth, headerAuth, jwtAuth, hmacAuth or apiKey",
             "type": "string"
           },
           "method": {
@@ -2482,6 +2581,117 @@
           "workflowId",
           "nodeId",
           "url"
+        ],
+        "type": "object"
+      },
+      "EndpointStatsListResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/EndpointStatsListResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "description": "One row for each route called in the window, ordered by pattern then method",
+            "items": {
+              "$ref": "#/components/schemas/EndpointStatsResource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "sampled": {
+            "description": "True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are always exact",
+            "type": "boolean"
+          },
+          "since": {
+            "description": "Start of the window",
+            "format": "date-time",
+            "type": "string"
+          },
+          "window": {
+            "enum": [
+              "1h",
+              "24h",
+              "7d"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "window",
+          "since",
+          "sampled",
+          "items"
+        ],
+        "type": "object"
+      },
+      "EndpointStatsResource": {
+        "additionalProperties": false,
+        "properties": {
+          "clientErrors": {
+            "description": "Requests answered with a 4xx status",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastAt": {
+            "description": "When the route last answered",
+            "format": "date-time",
+            "type": "string"
+          },
+          "method": {
+            "description": "The request method, as the caller sent it (HEAD is its own row)",
+            "type": "string"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "p50Ms": {
+            "description": "Median time to answer, in milliseconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "p95Ms": {
+            "description": "95th percentile time to answer, in milliseconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pattern": {
+            "description": "The route's path pattern with the version, as in /v1/users/:id",
+            "type": "string"
+          },
+          "requests": {
+            "description": "Requests answered in the window, refused ones included",
+            "format": "int64",
+            "type": "integer"
+          },
+          "serverErrors": {
+            "description": "Requests answered with a 5xx status",
+            "format": "int64",
+            "type": "integer"
+          },
+          "workflowId": {
+            "description": "The workflow that answered the route's latest request",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "pattern",
+          "workflowId",
+          "nodeId",
+          "requests",
+          "clientErrors",
+          "serverErrors",
+          "p50Ms",
+          "p95Ms",
+          "lastAt"
         ],
         "type": "object"
       },
@@ -9744,6 +9954,153 @@
           }
         },
         "summary": "Get the workspace's API as an OpenAPI document",
+        "tags": [
+          "Endpoints"
+        ]
+      }
+    },
+    "/api/v1/endpoints/requests": {
+      "get": {
+        "description": "Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days.",
+        "operationId": "list-endpoint-requests",
+        "parameters": [
+          {
+            "description": "Only this request method",
+            "explode": false,
+            "in": "query",
+            "name": "method",
+            "schema": {
+              "description": "Only this request method",
+              "maxLength": 16,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this route, as its pattern: /v1/users/:id",
+            "explode": false,
+            "in": "query",
+            "name": "pattern",
+            "schema": {
+              "description": "Only this route, as its pattern: /v1/users/:id",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only requests answered below 400, with a 4xx, or with a 5xx",
+            "explode": false,
+            "in": "query",
+            "name": "outcome",
+            "schema": {
+              "description": "Only requests answered below 400, with a 4xx, or with a 5xx",
+              "enum": [
+                "success",
+                "clientError",
+                "serverError"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only requests older than this id",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "Only requests older than this id",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Requests to return",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Requests to return",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointRequestListResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List requests API endpoints answered",
+        "tags": [
+          "Endpoints"
+        ]
+      }
+    },
+    "/api/v1/endpoints/stats": {
+      "get": {
+        "description": "Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted.",
+        "operationId": "get-endpoint-stats",
+        "parameters": [
+          {
+            "description": "How far back to count",
+            "explode": false,
+            "in": "query",
+            "name": "window",
+            "schema": {
+              "default": "24h",
+              "description": "How far back to count",
+              "enum": [
+                "1h",
+                "24h",
+                "7d"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointStatsListResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get each API endpoint's request stats",
         "tags": [
           "Endpoints"
         ]
