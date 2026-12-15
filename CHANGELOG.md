@@ -329,6 +329,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **Typing `{{` turns a text field into an expression everywhere.** A plain
+  field, a Set row and a key-value row now follow one rule: typing `{{`
+  switches to Expression with the closing braces added and the caret left
+  between them, and a lone `=` in an empty field opens an empty expression
+  (a pasted `={{ … }}` drops the `=`). A multi-line Set or key-value value
+  stays multi-line once it is an expression. A field that already held a literal `{{`
+  while Fixed stays Fixed when edited, which is how such text is kept.
+  Before, only Set and key-value rows switched, and any edit to a row that
+  held `{{` flipped it. A Set row now puts its name beside a type select that
+  reads in full ("String", not "stri") and the Fixed/Expression switch beside
+  the value it changes, and a yes/no field reads On or Off instead of
+  Enabled or Disabled.
 - A step's credential picker can make a new credential in place: its list
   ends with "New … credential", and the "no credential yet" hint opens the
   same form over the canvas with the type already chosen. The saved
