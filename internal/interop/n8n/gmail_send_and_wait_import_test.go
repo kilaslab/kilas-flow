@@ -132,3 +132,27 @@ func TestGmailSendAndWaitImportRefusesWhatTheNodeCannotDo(t *testing.T) {
 		t.Errorf("a send and wait as an agent's tool imported with no blocking issue: %#v", asTool.Unsupported)
 	}
 }
+
+// The trigger's Simplify and attachment options are read by this server's
+// trigger under n8n's names, and go back out as they came.
+func TestGmailTriggerCarriesSimplifyAndAttachmentOptions(t *testing.T) {
+	t.Parallel()
+
+	fixture := `{"name":"Inbox","nodes":[{"id":"a","name":"Gmail Trigger","type":"n8n-nodes-base.gmailTrigger","typeVersion":1.2,
+	  "position":[0,0],"parameters":{"pollTimes":{"item":[{"mode":"everyMinute"}]},"simple":false,"filters":{},
+	  "options":{"downloadAttachments":true,"dataPropertyAttachmentsPrefixName":"file_"}}}],"connections":{}}`
+	result := importFixture(t, fixture)
+	for _, issue := range result.Unsupported {
+		t.Errorf("import reported %s %s: %s", issue.Severity, issue.Field, issue.Reason)
+	}
+	trigger := nodeByName(result.Document, "Gmail Trigger")
+	options, _ := trigger.Parameters["options"].(map[string]any)
+	if trigger.Parameters["simple"] != false || options["downloadAttachments"] != true || options["dataPropertyAttachmentsPrefixName"] != "file_" {
+		t.Errorf("parameters = %#v", trigger.Parameters)
+	}
+	for _, node := range exportFixture(t, result.Document).Nodes {
+		if node.Name == "Gmail Trigger" && (node.Parameters["simple"] != false || !reflect.DeepEqual(node.Parameters["options"], options)) {
+			t.Errorf("exported = %#v", node.Parameters)
+		}
+	}
+}

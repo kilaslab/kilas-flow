@@ -174,7 +174,8 @@ func gmailTrigger() node.Definition {
 		Type:        GmailTriggerNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Gmail Trigger",
-		Description: "Starts a workflow when a new email arrives in Gmail. Each email starts the workflow once.",
+		Description: "Starts a workflow when a new email arrives in Gmail. Each email starts the workflow once, " +
+			"with the whole message: simplified, or Gmail's own message when Simplify is off.",
 		Category:    "Triggers",
 		Group:       []node.NodeGroup{node.GroupTrigger},
 		Icon:        &node.NodeIcon{Light: "builtin:mail"},
@@ -182,9 +183,18 @@ func gmailTrigger() node.Definition {
 		Outputs:     mainOutput(),
 		Credentials: []node.CredentialRequirement{{Type: GmailCredentialType, Required: true}},
 		Parameters: []node.PropertyDefinition{
-			{Key: "simple", Label: "Simplify", Kind: node.PropertyBoolean, Default: true},
+			{
+				Key: "simple", Label: "Simplify", Kind: node.PropertyBoolean, Default: true,
+				Description: "On: the message's id, threadId, labels, headers, subject, text and html. " +
+					"Off: the whole message as Gmail returns it, with its payload and every part.",
+			},
 			{Key: "filters", Label: "Filters", Kind: node.PropertyCollection},
 			{Key: "q", Label: "Search", Kind: node.PropertyString},
+			{
+				Key: "options", Label: "Options", Kind: node.PropertyCollection,
+				Description: "downloadAttachments (each attachment as a binary property when the run starts), " +
+					"dataPropertyAttachmentsPrefixName (default attachment_).",
+			},
 			{Key: "pollTimes", Label: "Poll Times", Kind: node.PropertyCollection},
 		},
 		SharedSettings: sharedSettings(),
@@ -534,13 +544,45 @@ func gmailQuery(ir workflow.IRNode) string {
 	return strings.Join(parts, " ")
 }
 
-// GmailTriggerExecutor emits the polled message on a manual run.
-type GmailTriggerExecutor struct{}
+// GmailTriggerExecutor emits the polled message the run started with, with
+// its attachments as binary properties when the options ask for them.
+type GmailTriggerExecutor struct {
+	gmail *GmailExecutor
+}
 
-func (GmailTriggerExecutor) Execute(_ context.Context, _ workflow.IRNode, _ workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+// NewGmailTriggerExecutor builds the Gmail trigger's executor.
+func NewGmailTriggerExecutor(policy safehttp.Policy) GmailTriggerExecutor {
+	return GmailTriggerExecutor{gmail: NewGmailExecutor(policy)}
+}
+
+func (executor GmailTriggerExecutor) Execute(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	item := request.Input
 	if item.JSON == nil {
 		item.JSON = map[string]any{}
+	}
+	// Attachments are fetched here rather than by the poll: a poll queues
+	// JSON, and only a run has a binary store to keep files in. A manual run
+	// carries no polled message, so there is nothing to fetch.
+	messageID := strings.TrimSpace(textValue(item.JSON["id"], ""))
+	if options := gmailOptions(ir); boolValue(options["downloadAttachments"]) && messageID != "" && executor.gmail != nil {
+		raw, err := executor.gmail.fetchRawMessage(ctx, ir, request, messageID)
+		if err != nil {
+			return nil, err
+		}
+		binaries, err := executor.gmail.downloadAttachments(ctx, ir, request, raw, options)
+		if err != nil {
+			return nil, err
+		}
+		if len(binaries) > 0 {
+			merged := make(map[string]workflow.BinaryRef, len(item.Binary)+len(binaries))
+			for key, reference := range item.Binary {
+				merged[key] = reference
+			}
+			for key, reference := range binaries {
+				merged[key] = reference
+			}
+			item.Binary = merged
+		}
 	}
 	return workflow.NodeOutput{{item}}, nil
 }
@@ -626,9 +668,13 @@ func (pollerHandler *GmailPoller) pollHistory(ctx context.Context, claim poller.
 			if _, already := seen[id]; already {
 				continue
 			}
-			items = append(items, workflow.Item{JSON: map[string]any{
-				"id": id, "threadId": textValue(message["threadId"], ""),
-			}})
+			produced, found, err := pollerHandler.messageItem(ctx, claim, ir, id)
+			if err != nil {
+				return nil, "", err
+			}
+			if found {
+				items = append(items, produced)
+			}
 			nextSeen = append(nextSeen, id)
 			seen[id] = struct{}{}
 		}
@@ -656,7 +702,13 @@ func (pollerHandler *GmailPoller) pollListed(ctx context.Context, claim poller.C
 		if _, already := seen[message.ID]; already {
 			continue
 		}
-		items = append(items, workflow.Item{JSON: map[string]any{"id": message.ID, "threadId": message.ThreadID}})
+		produced, found, err := pollerHandler.messageItem(ctx, claim, ir, message.ID)
+		if err != nil {
+			return nil, claim.Cursor.Cursor, err
+		}
+		if found {
+			items = append(items, produced)
+		}
 		nextSeen = append(nextSeen, message.ID)
 		seen[message.ID] = struct{}{}
 	}
@@ -665,6 +717,26 @@ func (pollerHandler *GmailPoller) pollListed(ctx context.Context, claim poller.C
 	}
 	encoded, _ := json.Marshal(gmailPollCursor{HistoryID: cursor.HistoryID, Seen: nextSeen})
 	return items, string(encoded), nil
+}
+
+// messageItem fetches one new message whole and shapes it as the Gmail
+// node's Get does: simplified by default, Gmail's own message when simple is
+// off. A message deleted between the listing and the fetch reports not found
+// and is skipped; any other failure fails the tick, which keeps its cursor so
+// the next tick tries again.
+func (pollerHandler *GmailPoller) messageItem(ctx context.Context, claim poller.Claim, ir workflow.IRNode, id string) (workflow.Item, bool, error) {
+	fetcher := GmailExecutor{google: pollerHandler.google}
+	raw, err := fetcher.fetchRawMessage(ctx, ir, claim.Request, id)
+	if err != nil {
+		if googleAPIStatus(err, 404) {
+			return workflow.Item{}, false, nil
+		}
+		return workflow.Item{}, false, err
+	}
+	if gmailSimple(ir.Parameters) {
+		return workflow.Item{JSON: simplifyGmailMessage(raw)}, true, nil
+	}
+	return workflow.Item{JSON: raw}, true, nil
 }
 
 type gmailListedMessage struct {
