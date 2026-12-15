@@ -6,6 +6,7 @@
 	import RunDataPane from '#lib/components/workflow-editor/run-data-pane.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { PairedHover } from '#lib/workflow-editor/paired-hover.svelte.js';
+	import { filesHeldBy } from '#lib/workflow-editor/binary-file.js';
 	import { binaryAttachments, errorDetail, errorTitle, executionDurationMs, formatBytes, formatDuration, formatTimestamp, prettyJSON } from '#lib/workflow-editor/execution.js';
 
 	/**
@@ -32,6 +33,7 @@
 	// The list says what an attachment *is* — name, type, size — and fetches
 	// no bytes until View or Download asks for them.
 	const attachments = $derived(binaryAttachments(run?.output));
+	const fetchFrom = $derived(filesHeldBy(executionId, run?.status));
 
 	// Hovering a table row on one side marks the same item on the other.
 	const hover = new PairedHover();
@@ -74,9 +76,9 @@
 								{attachment.reference.mediaType || m.executions_unknown_media_type()} · {formatBytes(attachment.reference.size)} · {m.executions_attachment_item({ index: attachment.item + 1 })}
 							</p>
 						</div>
-						{#if executionId}
+						{#if fetchFrom}
 							<BinaryFileActions
-								{executionId}
+								executionId={fetchFrom}
 								binaryId={attachment.reference.id}
 								fileName={attachment.reference.fileName}
 								mediaType={attachment.reference.mediaType}
@@ -86,7 +88,7 @@
 					</li>
 				{/each}
 			</ul>
-			{#if executionId}<p class="mt-2 text-xs text-muted-foreground">{m.executions_contents_server_held()}</p>{/if}
+			{#if fetchFrom}<p class="mt-2 text-xs text-muted-foreground">{m.executions_contents_server_held()}</p>{/if}
 		</div>
 	{/if}
 	<p class="text-xs text-muted-foreground">

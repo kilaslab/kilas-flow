@@ -60,8 +60,8 @@ describe('a run with attachments', () => {
 		output: [[{ json: {}, binary: { data: { id: 'bin_1', fileName: 'notes.txt', mediaType: 'text/plain', size: 12 } } }]]
 	} satisfies ExecutionNodeRunResource;
 
-	function runData(executionId: string | null): string {
-		return render(NodeRunData, { props: { run, nodeKey: 'code', executionId } }).body.replace(/<!--.*?-->/g, '');
+	function runData(executionId: string | null, status = 'success'): string {
+		return render(NodeRunData, { props: { run: { ...run, status }, nodeKey: 'code', executionId } }).body.replace(/<!--.*?-->/g, '');
 	}
 
 	it('lets each attachment be viewed and downloaded when the execution is known', () => {
@@ -74,6 +74,13 @@ describe('a run with attachments', () => {
 
 	it('only lists attachments when it is not', () => {
 		const markup = runData(null);
+
+		expect(markup).toContain('notes.txt');
+		expect(markup).not.toContain('binary-file-actions');
+	});
+
+	it('only lists the files of a pinned node, which this run never held', () => {
+		const markup = runData('exec_1', 'pinned');
 
 		expect(markup).toContain('notes.txt');
 		expect(markup).not.toContain('binary-file-actions');

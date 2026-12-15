@@ -67,8 +67,7 @@ test('a run’s files open with View and save with Download; HTML only downloads
 	expect(saved.suggestedFilename()).toBe('data.json');
 	await page.keyboard.press('Escape');
 
-	// HTML is never offered for viewing; it is only saved, with its bytes intact,
-	// and nothing in it runs in the editor.
+	// HTML is never offered for viewing; it is only saved, with its bytes intact.
 	await expect(lastRun.getByRole('button', { name: 'View page.html' })).toHaveCount(0);
 	const download = page.waitForEvent('download');
 	await lastRun.getByRole('button', { name: 'Download page.html' }).click();
@@ -78,7 +77,9 @@ test('a run’s files open with View and save with Download; HTML only downloads
 	const chunks: Buffer[] = [];
 	for await (const chunk of stream) chunks.push(chunk as Buffer);
 	expect(Buffer.concat(chunks).toString('utf8')).toBe('<script>window.ranFromFile = 1</script>');
-	expect(await page.evaluate(() => (window as unknown as { ranFromFile?: number }).ranFromFile)).toBeUndefined();
+	// Saving opened nothing: the editor is still where it was, in the one tab.
+	await expect(page).toHaveURL(new RegExp(`/app/workflows/${workflow.id}$`));
+	expect(page.context().pages()).toHaveLength(1);
 
 	// The server itself refuses to serve that file as anything a browser runs.
 	const list = await fetch(`${server.baseURL}/api/v1/executions?workflowId=${workflow.id}&limit=1`).then((response) => response.json());
@@ -96,4 +97,40 @@ test('a run’s files open with View and save with Download; HTML only downloads
 	// A file id the execution never held answers 404.
 	const missing = await fetch(`${server.baseURL}/api/v1/executions/${executionId}/binary/not-a-file`);
 	expect(missing.status).toBe(404);
+});
+
+test('a file a step run reused from the last run still opens from the step’s own run', async ({ page, server }) => {
+	const document = {
+		...DOCUMENT,
+		name: 'Run files reused',
+		nodes: [
+			...DOCUMENT.nodes,
+			{ id: 'pass', name: 'Pass on', type: 'kilasflow.noOp', typeVersion: 1, position: { x: 480, y: 0 } }
+		],
+		connections: [
+			...DOCUMENT.connections,
+			{ id: 'c2', kind: 'main', source: { nodeId: 'files', port: 'main' }, target: { nodeId: 'pass', port: 'main' } }
+		]
+	};
+	const workflow = await createWorkflow(server.baseURL, document);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	const pass = canvas(page).locator('.svelte-flow__node[data-id="pass"]');
+	await expect(pass).toBeVisible();
+
+	await page.getByTestId('toolbar-run').click();
+	await expect(pass.locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
+
+	// Execute step runs Pass on alone and feeds it Make files' output from the
+	// run before, so the file it passes on was stored by that earlier run.
+	await pass.click();
+	await page.getByRole('button', { name: 'Execute step Pass on' }).click();
+	await expect(canvas(page).locator('.svelte-flow__node[data-id="files"] [data-run-status]')).toHaveAttribute('data-run-status', 'reused');
+	await expect(pass.locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
+
+	const lastRun = page.getByRole('region', { name: 'Last run of Pass on' });
+	await expect(lastRun).toBeVisible();
+	await lastRun.getByRole('button', { name: 'View notes.txt' }).click();
+	const dialog = page.getByTestId('binary-file-dialog');
+	await expect(dialog.getByTestId('binary-file-text')).toHaveText('hello files');
+	await expect(dialog.getByText('could not be loaded', { exact: false })).toHaveCount(0);
 });

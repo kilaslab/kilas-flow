@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Download from '@lucide/svelte/icons/download';
 	import Eye from '@lucide/svelte/icons/eye';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	import { message } from '#lib/api/http.js';
@@ -10,11 +10,11 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import {
 		PREVIEW_TEXT_LIMIT,
-		type PreviewKind,
+		type Preview,
 		downloadName,
 		fetchExecutionBinary,
+		loadPreview,
 		previewKind,
-		previewText,
 		saveBlob
 	} from '#lib/workflow-editor/binary-file.js';
 	import { formatBytes } from '#lib/workflow-editor/execution.js';
@@ -45,20 +45,21 @@
 	const name = $derived(downloadName(fileName, property));
 	const viewable = $derived(previewKind(mediaType) !== null);
 
-	type Preview =
-		| { state: 'loading' }
-		| { state: 'failed'; detail: string }
-		| { state: 'none' }
-		| { state: 'media'; kind: 'image' | 'pdf'; url: string }
-		| { state: 'text'; text: string; truncated: boolean };
-
 	let open = $state(false);
 	let preview = $state.raw<Preview>({ state: 'loading' });
 	let downloading = $state(false);
-	// Bumped on every open, so a slow fetch from an earlier open cannot
-	// overwrite what a later one shows.
-	let generation = 0;
+	// The fetch for the open dialog, aborted when the dialog closes, another
+	// open starts, or the component goes; a fetch that lost its place never
+	// writes into the preview.
+	let pending: AbortController | null = null;
+	// The image or PDF on show. Kept until the next open or the component
+	// goes, so the dialog's closing animation still has something to draw.
 	let objectURL: string | null = null;
+
+	function stop() {
+		pending?.abort();
+		pending = null;
+	}
 
 	function release() {
 		if (objectURL) URL.revokeObjectURL(objectURL);
@@ -66,26 +67,22 @@
 	}
 
 	async function view() {
-		const mine = ++generation;
+		stop();
 		release();
+		const mine = new AbortController();
+		pending = mine;
 		preview = { state: 'loading' };
 		open = true;
 		try {
-			const blob = await fetchExecutionBinary(executionId, binaryId);
-			if (mine !== generation) return;
-			const kind: PreviewKind | null = previewKind(blob.type);
-			if (kind === 'image' || kind === 'pdf') {
-				objectURL = URL.createObjectURL(blob);
-				preview = { state: 'media', kind, url: objectURL };
-			} else if (kind === 'text' || kind === 'json') {
-				const shown = await previewText(blob, kind);
-				if (mine !== generation) return;
-				preview = { state: 'text', ...shown };
-			} else {
-				preview = { state: 'none' };
-			}
+			const blob = await fetchExecutionBinary(executionId, binaryId, false, mine.signal);
+			if (mine.signal.aborted) return;
+			const shown = await loadPreview(blob, (bytes) => (objectURL = URL.createObjectURL(bytes)));
+			if (mine.signal.aborted) return;
+			preview = shown;
 		} catch (error) {
-			if (mine === generation) preview = { state: 'failed', detail: message(error) };
+			if (!mine.signal.aborted) preview = { state: 'failed', detail: message(error) };
+		} finally {
+			if (pending === mine) pending = null;
 		}
 	}
 
@@ -101,14 +98,25 @@
 		}
 	}
 
+	// Closing stops a fetch still on its way.
 	$effect(() => {
-		if (open) return;
-		// Closing drops the bytes and stops any fetch still on its way.
-		generation += 1;
-		release();
+		if (!open) untrack(stop);
 	});
 
-	onDestroy(release);
+	// The same row can be handed another file (a later run of the node): what
+	// the dialog shows belongs to the file it was opened for, so it closes.
+	$effect(() => {
+		void binaryId;
+		void executionId;
+		untrack(() => {
+			open = false;
+		});
+	});
+
+	onDestroy(() => {
+		stop();
+		release();
+	});
 </script>
 
 <div class="flex shrink-0 items-center gap-1" data-testid="binary-file-actions">

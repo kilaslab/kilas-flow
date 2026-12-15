@@ -4,9 +4,13 @@ import { ApiError } from '#lib/api/http.js';
 
 import {
 	PREVIEW_TEXT_LIMIT,
+	SAVE_URL_LIFETIME_MS,
+	charsetOf,
 	downloadName,
 	executionBinaryPath,
 	fetchExecutionBinary,
+	filesHeldBy,
+	loadPreview,
 	mediaTypeEssence,
 	previewKind,
 	previewText,
@@ -16,6 +20,21 @@ import {
 afterEach(() => {
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
+});
+
+describe('filesHeldBy', () => {
+	it('fetches a run’s files from its execution', () => {
+		expect(filesHeldBy('exec-1', 'succeeded')).toBe('exec-1');
+		expect(filesHeldBy('exec-1', 'reused')).toBe('exec-1');
+		expect(filesHeldBy('exec-1', undefined)).toBe('exec-1');
+	});
+
+	it('fetches nothing for a pinned run or without an execution', () => {
+		expect(filesHeldBy('exec-1', 'pinned')).toBeNull();
+		expect(filesHeldBy(null, 'succeeded')).toBeNull();
+		expect(filesHeldBy('', 'succeeded')).toBeNull();
+		expect(filesHeldBy(undefined, undefined)).toBeNull();
+	});
 });
 
 describe('previewKind', () => {
@@ -142,6 +161,62 @@ describe('previewText', () => {
 	});
 });
 
+describe('charset', () => {
+	it('reads the charset the server named', () => {
+		expect(charsetOf('text/plain;charset=ISO-8859-1')).toBe('iso-8859-1');
+		expect(charsetOf('text/plain; charset="windows-1252"')).toBe('windows-1252');
+		expect(charsetOf('text/plain')).toBeUndefined();
+		expect(charsetOf(undefined)).toBeUndefined();
+	});
+
+	it('decodes a Latin-1 file in Latin-1, not as broken UTF-8', async () => {
+		// "café" in ISO-8859-1: é is the single byte 0xE9.
+		const blob = new Blob([new Uint8Array([0x63, 0x61, 0x66, 0xe9])], { type: 'text/plain;charset=iso-8859-1' });
+		expect((await previewText(blob, 'text')).text).toBe('café');
+	});
+
+	it('decodes UTF-16 the server named', async () => {
+		const blob = new Blob([new Uint8Array([0x68, 0x00, 0x69, 0x00])], { type: 'text/plain;charset=utf-16le' });
+		expect((await previewText(blob, 'text')).text).toBe('hi');
+	});
+
+	it('falls back to UTF-8 for a charset the browser does not know', async () => {
+		const blob = new Blob(['caf\u00e9'], { type: 'text/plain;charset=x-made-up' });
+		expect((await previewText(blob, 'text')).text).toBe('café');
+	});
+});
+
+describe('loadPreview', () => {
+	it('goes by the type the server answered, not the one the item declared', async () => {
+		const objectURL = vi.fn(() => 'blob:x');
+		// Declared image/png on the item, but the server refused to serve it inline.
+		const preview = await loadPreview(new Blob([new Uint8Array([0x89, 0x50])], { type: 'application/octet-stream' }), objectURL);
+		expect(preview).toEqual({ state: 'none' });
+		expect(objectURL).not.toHaveBeenCalled();
+	});
+
+	it('shows nothing for HTML even if it reached the browser', async () => {
+		const objectURL = vi.fn(() => 'blob:x');
+		expect(await loadPreview(new Blob(['<script></script>'], { type: 'text/html' }), objectURL)).toEqual({ state: 'none' });
+		expect(objectURL).not.toHaveBeenCalled();
+	});
+
+	it('gives an image and a PDF an object URL', async () => {
+		const image = new Blob(['x'], { type: 'image/png' });
+		const objectURL = vi.fn(() => 'blob:image');
+		expect(await loadPreview(image, objectURL)).toEqual({ state: 'media', kind: 'image', url: 'blob:image' });
+		expect(objectURL).toHaveBeenCalledWith(image);
+		expect(await loadPreview(new Blob(['%PDF'], { type: 'application/pdf' }), () => 'blob:pdf')).toEqual({ state: 'media', kind: 'pdf', url: 'blob:pdf' });
+	});
+
+	it('reads text and JSON as text, with no object URL', async () => {
+		const objectURL = vi.fn(() => 'blob:x');
+		expect(await loadPreview(new Blob(['a'], { type: 'text/plain;charset=utf-8' }), objectURL)).toEqual({ state: 'text', text: 'a', truncated: false });
+		expect(await loadPreview(new Blob(['[1]'], { type: 'application/json' }), objectURL)).toEqual({ state: 'text', text: '[\n  1\n]', truncated: false });
+		expect(objectURL).not.toHaveBeenCalled();
+	});
+});
+
 describe('downloadName', () => {
 	it('keeps the file its own name', () => {
 		expect(downloadName('report.pdf', 'data')).toBe('report.pdf');
@@ -185,7 +260,9 @@ describe('saveBlob', () => {
 		expect(anchor.click).toHaveBeenCalledOnce();
 		expect(anchor.remove).toHaveBeenCalledOnce();
 		expect(revoke).not.toHaveBeenCalled();
-		vi.runAllTimers();
+		vi.advanceTimersByTime(SAVE_URL_LIFETIME_MS - 1);
+		expect(revoke).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
 		expect(revoke).toHaveBeenCalledWith('blob:kilasflow/1');
 		vi.useRealTimers();
 	});

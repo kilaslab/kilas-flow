@@ -14,6 +14,9 @@ import { apiDownload } from '#lib/api/http.js';
 
 export type PreviewKind = 'image' | 'pdf' | 'text' | 'json';
 
+/** How long a save link's object URL lives after the click. */
+export const SAVE_URL_LIFETIME_MS = 10_000;
+
 /** The largest text a preview draws. A bigger file shows its start, marked as cut. */
 export const PREVIEW_TEXT_LIMIT = 256_000;
 
@@ -36,15 +39,44 @@ export function previewKind(mediaType: string | null | undefined): PreviewKind |
 }
 
 /** The same-origin API path for one of an execution's files. */
+/**
+ * The execution whose store holds the files a node run lists, or null when no
+ * run stored them. A pinned node replays references its pin recorded from some
+ * other run, so its files are only listed, never fetched from this execution.
+ */
+export function filesHeldBy(executionId: string | null | undefined, runStatus: string | null | undefined): string | null {
+	if (!executionId || runStatus === 'pinned') return null;
+	return executionId;
+}
+
 export function executionBinaryPath(executionId: string, binaryId: string, download = false): string {
 	const path = `/api/v1/executions/${encodeURIComponent(executionId)}/binary/${encodeURIComponent(binaryId)}`;
 	return download ? `${path}?download=true` : path;
 }
 
 /** Fetches a file's bytes with the session's own credentials (and the embed token, when embedded). */
-export async function fetchExecutionBinary(executionId: string, binaryId: string, download = false): Promise<Blob> {
-	const { data } = await apiDownload(executionBinaryPath(executionId, binaryId, download), { Accept: '*/*' });
+export async function fetchExecutionBinary(executionId: string, binaryId: string, download = false, signal?: AbortSignal): Promise<Blob> {
+	const { data } = await apiDownload(executionBinaryPath(executionId, binaryId, download), { Accept: '*/*' }, signal);
 	return data;
+}
+
+/** The `charset` parameter of a media type, lower-cased, or undefined. */
+export function charsetOf(mediaType: string | null | undefined): string | undefined {
+	const match = /;\s*charset\s*=\s*"?([^";\s]+)"?/i.exec(mediaType ?? '');
+	return match?.[1]?.toLowerCase();
+}
+
+/** Decodes bytes in the charset the server named, or as UTF-8 when it named none the browser knows. */
+function decode(bytes: ArrayBuffer, charset: string | undefined): string {
+	if (charset) {
+		try {
+			return new TextDecoder(charset).decode(bytes);
+		} catch {
+			// An unknown label: the server only sends ones it allows, so this
+			// is a browser that lacks one. UTF-8 is the honest fallback.
+		}
+	}
+	return new TextDecoder().decode(bytes);
 }
 
 export interface PreviewText {
@@ -61,7 +93,8 @@ export interface PreviewText {
  */
 export async function previewText(blob: Blob, kind: 'text' | 'json'): Promise<PreviewText> {
 	const truncated = blob.size > PREVIEW_TEXT_LIMIT;
-	const text = await (truncated ? blob.slice(0, PREVIEW_TEXT_LIMIT) : blob).text();
+	const bytes = await (truncated ? blob.slice(0, PREVIEW_TEXT_LIMIT) : blob).arrayBuffer();
+	const text = decode(bytes, charsetOf(blob.type));
 	if (kind === 'json' && !truncated) {
 		try {
 			return { text: JSON.stringify(JSON.parse(text), null, 2), truncated };
@@ -70,6 +103,27 @@ export async function previewText(blob: Blob, kind: 'text' | 'json'): Promise<Pr
 		}
 	}
 	return { text, truncated };
+}
+
+/** What the preview dialog shows for a file the server answered. */
+export type Preview =
+	| { state: 'loading' }
+	| { state: 'failed'; detail: string }
+	| { state: 'none' }
+	| { state: 'media'; kind: 'image' | 'pdf'; url: string }
+	| { state: 'text'; text: string; truncated: boolean };
+
+/**
+ * The preview for bytes the server answered, decided by the type it answered
+ * with rather than the one the item declared: a file stored as `image/png`
+ * that the server sent as `application/octet-stream` shows nothing. An image
+ * or PDF gets an object URL from `objectURL`, which the caller revokes.
+ */
+export async function loadPreview(blob: Blob, objectURL: (blob: Blob) => string = (value) => URL.createObjectURL(value)): Promise<Preview> {
+	const kind = previewKind(blob.type);
+	if (kind === 'image' || kind === 'pdf') return { state: 'media', kind, url: objectURL(blob) };
+	if (kind === 'text' || kind === 'json') return { state: 'text', ...(await previewText(blob, kind)) };
+	return { state: 'none' };
 }
 
 /** The name a saved file gets: its own, else the property it sits under, else a fallback. */
@@ -97,8 +151,8 @@ export function saveBlob(blob: Blob, name: string, doc: Document = document): vo
 		anchor.click();
 		anchor.remove();
 	} finally {
-		// The click starts the save synchronously; a later tick is enough for
-		// every browser to have read the URL before it goes.
-		setTimeout(() => URL.revokeObjectURL(url), 0);
+		// The click starts the save, but some browsers read the URL a little
+		// later; a few seconds is safe everywhere and frees the bytes soon.
+		setTimeout(() => URL.revokeObjectURL(url), SAVE_URL_LIFETIME_MS);
 	}
 }

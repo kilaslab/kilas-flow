@@ -37,11 +37,24 @@ var inlineMediaTypes = map[string]string{
 	"image/webp":       "image/webp",
 	"image/avif":       "image/avif",
 	"application/pdf":  "application/pdf",
-	"text/plain":       "text/plain; charset=utf-8",
-	"text/csv":         "text/plain; charset=utf-8",
-	"text/markdown":    "text/plain; charset=utf-8",
+	"text/plain":       "text/plain",
+	"text/csv":         "text/plain",
+	"text/markdown":    "text/plain",
 	"application/json": "application/json",
 }
+
+// textCharsets are the declared charsets a text file keeps when it is sent.
+// Any other, or none, is sent as UTF-8: a charset is only repeated when a
+// browser decodes it as text and nothing else.
+var textCharsets = map[string]bool{
+	"utf-8": true, "us-ascii": true, "iso-8859-1": true, "windows-1252": true,
+	"utf-16": true, "utf-16le": true, "utf-16be": true,
+}
+
+// maxReuseHops bounds the walk back through the runs a partial run reused
+// outputs from. Each hop is one execution read; a chain longer than this is
+// answered as not held rather than followed.
+const maxReuseHops = 8
 
 // binaryContentPolicy forbids everything a document could do if a browser
 // rendered the response anyway: no scripts, no requests, no plugins, and a
@@ -64,8 +77,9 @@ func (handler *Executions) registerBinary(api huma.API) {
 			"held to the same tenant and workflow ownership as reading the execution. Raster images, PDF, plain " +
 			"text, CSV and JSON answer inline with their own type; every other type answers as " +
 			"application/octet-stream with an attachment disposition, and download=true asks for the attachment " +
-			"whatever the type. A reference the execution's items do not carry answers 404, and so does one whose " +
-			"contents the server no longer holds.",
+			"whatever the type. A file a partial run reused from an earlier run of the workflow is read from that " +
+			"run. A reference the execution's items do not carry answers 404, and so does one whose contents the " +
+			"server no longer holds (or never held for this run: pinned data, a sub-workflow's file).",
 		Tags: []string{"Executions"},
 		Responses: map[string]*huma.Response{
 			"200": {
@@ -100,9 +114,10 @@ func (handler *Executions) Binary(ctx context.Context, input *executionBinaryInp
 	if !found {
 		return nil, huma.Error404NotFound("the execution has no file with this id")
 	}
-	body, stored, err := handler.binaries.Get(binary.Scope{TenantID: record.TenantID, ExecutionID: record.ID}, reference.ID)
+	body, stored, err := handler.openBinary(ctx, record, reference.ID)
 	if errors.Is(err, binary.ErrNotFound) {
-		return nil, huma.Error404NotFound("the file's contents are no longer held")
+		return nil, huma.Error404NotFound("this execution holds no contents for the file: they were removed, " +
+			"or the file came from pinned data or a sub-workflow's run")
 	}
 	if err != nil {
 		return nil, serverProblem(ctx, "binary lookup failed", err)
@@ -117,10 +132,42 @@ func (handler *Executions) Binary(ctx context.Context, input *executionBinaryInp
 			stream.SetHeader("Content-Length", strconv.FormatInt(stored.Size, 10))
 			stream.SetHeader("X-Content-Type-Options", "nosniff")
 			stream.SetHeader("Content-Security-Policy", binaryContentPolicy)
-			stream.SetHeader("Cache-Control", "private, no-cache")
+			stream.SetHeader("Cache-Control", "private, no-store")
 			_, _ = io.Copy(stream.BodyWriter(), body)
 		},
 	}, nil
+}
+
+// openBinary reads a file's contents for an execution.
+//
+// A file a node made in this run is held under this execution. A partial run
+// ("Execute step") does not run the nodes it reuses: their earlier output,
+// file references included, is fed again, and the bytes stay where the run
+// that made them stored them. So a file not held here is looked for along the
+// runs this one reused from, each read with the caller's tenant, held to the
+// same workflow and ownership, and required to carry the reference itself.
+func (handler *Executions) openBinary(ctx context.Context, record execution.Record, id string) (io.ReadCloser, workflow.BinaryRef, error) {
+	current := record
+	for hop := 0; ; hop++ {
+		body, stored, err := handler.binaries.Get(binary.Scope{TenantID: current.TenantID, ExecutionID: current.ID}, id)
+		if !errors.Is(err, binary.ErrNotFound) || current.ReusedExecutionID == "" || hop >= maxReuseHops {
+			return body, stored, err
+		}
+		previous, err := handler.controller.Get(ctx, handler.tenants.Resolve(ctx), current.ReusedExecutionID)
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil, workflow.BinaryRef{}, binary.ErrNotFound
+		}
+		if err != nil {
+			return nil, workflow.BinaryRef{}, err
+		}
+		if previous.TenantID != record.TenantID || previous.WorkflowID != record.WorkflowID || handler.ownsExecution(ctx, previous) != nil {
+			return nil, workflow.BinaryRef{}, binary.ErrNotFound
+		}
+		if _, carried := findBinaryReference(previous, id); !carried {
+			return nil, workflow.BinaryRef{}, binary.ErrNotFound
+		}
+		current = previous
+	}
 }
 
 // executionLookupProblem is the answer for an execution that could not be
@@ -134,7 +181,8 @@ func executionLookupProblem(ctx context.Context, err error) error {
 
 // findBinaryReference looks for a reference on any item a node of the
 // execution read or wrote. Inputs are searched as well as outputs because a
-// pinned or replayed input can carry a file no output in this record names.
+// node's input can carry a file no output in this record names: the trigger
+// input a run was started with, for one.
 func findBinaryReference(record execution.Record, id string) (workflow.BinaryRef, bool) {
 	for _, run := range record.NodeRuns {
 		var outputs [][]workflow.Item
@@ -172,11 +220,18 @@ func referenceAmong(items []workflow.Item, id string) (workflow.BinaryRef, bool)
 // be shown in place. The type on the item came from whoever made the file, so
 // only its essence is read and only an allowlisted essence is repeated.
 func binaryContentType(declared string) (string, bool) {
-	essence, _, err := mime.ParseMediaType(declared)
+	essence, params, err := mime.ParseMediaType(declared)
 	if err != nil {
 		return "application/octet-stream", false
 	}
 	if sent, ok := inlineMediaTypes[strings.ToLower(essence)]; ok {
+		if sent == "text/plain" {
+			charset := strings.ToLower(strings.TrimSpace(params["charset"]))
+			if !textCharsets[charset] {
+				charset = "utf-8"
+			}
+			return sent + "; charset=" + charset, true
+		}
 		return sent, true
 	}
 	return "application/octet-stream", false
