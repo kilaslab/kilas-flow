@@ -265,6 +265,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- `outbound.allowed_hosts` now bounds the Send Email and Email Trigger (IMAP)
+  nodes as well. Their SMTP and IMAP dials applied the private-address guard
+  but not the host list, so a tenant could point a mail credential at any
+  public host on a deployment that restricts outbound hosts.
 - A scoped key bound to one workflow, or an embed session, can no longer
   retry or cancel a sub-workflow run its own workflow started. It can still
   read that run, but a retry started the other workflow as a top-level run
