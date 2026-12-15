@@ -238,6 +238,7 @@ for records that need to persist.
 | `n8n-nodes-base.postgres` | `kilasflow.postgres` |
 | `n8n-nodes-base.mySql` | `kilasflow.mysql` |
 | `n8n-nodes-base.redis` | `kilasflow.redis` |
+| `n8n-nodes-base.openWeatherMap` | `kilasflow.openWeatherMap` |
 | `n8n-nodes-base.telegram` | `pack.telegram` |
 | `n8n-nodes-base.slack` | `kilasflow.slack` |
 | `n8n-nodes-base.discord` | `kilasflow.discord` |
@@ -310,6 +311,37 @@ imports as a placeholder.
 - **Info** drops the section headings and keeps a value after its first colon
   whole. A plain decimal becomes a number and a version such as `7.2.4` stays
   text.
+
+**OpenWeatherMap** imports from versions 1 and 1.1 with n8n's parameter names
+and n8n's defaults, so a node that sets only a city, as most templates do, reads
+the current weather in metric units by city name here too, and goes back out
+with the same parameters at the version it came from. It runs both operations,
+Current Weather and 5 Day Forecast, in metric, imperial or standard
+(Scientific) units, for a place named by city name, city ID, coordinates or zip
+code, with an optional language. Each input item gives one output item holding
+the API's JSON answer as it came; a forecast stays one item with its `list`. It
+signs in with an **OpenWeatherMap** credential (`openWeatherMapApi`, field
+`accessToken`), whose key is sent as the `appid` query parameter and is held to
+`api.openweathermap.org`.
+
+- **The address is fixed.** The node calls `api.openweathermap.org/data/2.5`.
+  n8n 1.1 lets the credential name another base URL, such as an AI gateway; the
+  credential here has no such field, so a node that relied on one reaches
+  OpenWeatherMap directly.
+- **A place that is not one fails before the call.** An empty city name or zip
+  code, a coordinate that is not a number or is out of range, and a city ID that
+  is not a positive whole number fail the item with the reason; n8n would send
+  them and get a 400 back.
+- **A refusal fails the item** with the status and OpenWeatherMap's own message,
+  such as `404 … city not found`, and never with the key. Under Continue on
+  fail the item becomes an error item and the others are read.
+- **An expression for the operation is worked out per item.** n8n reads the
+  operation once, from the first item; the import notes the difference.
+- **A parameter the node does not know** is dropped and named, and an operation,
+  format or location selection outside the lists above imports as blocking.
+
+The OpenWeatherMap Tool form for an AI Agent is not mapped and imports as a
+placeholder.
 
 **Slack, Discord and WhatsApp Business Cloud** import with n8n's own parameter
 names, so a node these cover runs as it was written: the channel and user

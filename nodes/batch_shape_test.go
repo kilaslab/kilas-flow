@@ -52,6 +52,7 @@ var perItemNodes = map[string]bool{
 	nodes.EditImageNodeType: true,
 	nodes.RedisNodeType:     true,
 	nodes.SlackNodeType:     true, nodes.DiscordNodeType: true, nodes.WhatsAppNodeType: true,
+	nodes.OpenWeatherMapNodeType: true,
 }
 
 // Every native node the runner could split into one-item calls is classified,

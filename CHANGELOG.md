@@ -37,6 +37,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   output stays an error output). The
   status line says how many wires it could not keep, and one Undo brings the
   placeholder back.
+- **OpenWeatherMap node.** `kilasflow.openWeatherMap` reads the current
+  weather or the five-day forecast for a place named by city name, city ID,
+  coordinates or zip code, in metric, imperial or standard units and an
+  optional language, one answer per item, with an OpenWeatherMap API key
+  credential (`openWeatherMapApi`, sent as `appid` and held to
+  `api.openweathermap.org`). An empty or malformed place fails its item before
+  any call, and a refusal fails the item with the API's message and never the
+  key. n8n's OpenWeatherMap node imports from versions 1 and 1.1 with n8n's
+  defaults for what the file leaves out and exports back unchanged; an
+  operation, format or location the node does not run imports as blocking,
+  and a parameter it does not read is dropped and named.
 - **n8n Google Sheets steps from versions 1 and 2 import.** Older templates
   name the spreadsheet by its ID and the tab and cells with one A1 range;
   the importer now rewrites that shape onto the native node: the tab from

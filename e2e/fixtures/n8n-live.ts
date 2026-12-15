@@ -213,6 +213,9 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	// Redis dials a Redis server through the outbound guard, which no HTTP stub
 	// can stand in for; unit-covered against an in-process server.
 	'kilasflow.redis@1': 'needs a live Redis server; unit-covered in nodes/redis_test.go and internal/redisclient',
+	// OpenWeatherMap calls one fixed vendor address, which no stub here stands
+	// in for.
+	'kilasflow.openWeatherMap@1': 'calls the OpenWeatherMap API; unit-covered against a stub in nodes/openweathermap_test.go',
 	// The chat-ops nodes call Slack, Discord and Meta, and their triggers accept
 	// only requests those vendors signed; no stub here stands in for either.
 	'kilasflow.slack@2': 'calls the Slack Web API; unit-covered against a stub in nodes/chatops_test.go',

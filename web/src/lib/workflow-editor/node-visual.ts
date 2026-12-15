@@ -17,6 +17,7 @@ import CircleHelp from '@lucide/svelte/icons/circle-help';
 import ClipboardList from '@lucide/svelte/icons/clipboard-list';
 import Clock from '@lucide/svelte/icons/clock';
 import Cloud from '@lucide/svelte/icons/cloud';
+import CloudSun from '@lucide/svelte/icons/cloud-sun';
 import Code from '@lucide/svelte/icons/code';
 import CodeXml from '@lucide/svelte/icons/code-xml';
 import CopyMinus from '@lucide/svelte/icons/copy-minus';
@@ -216,6 +217,7 @@ const GLYPHS: Record<string, Component> = {
 	calculator: Calculator,
 	clock: Clock,
 	cloud: Cloud,
+	'cloud-sun': CloudSun,
 	code: Code,
 	'code-xml': CodeXml,
 	'copy-minus': CopyMinus,

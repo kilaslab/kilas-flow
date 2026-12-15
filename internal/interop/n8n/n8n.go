@@ -827,6 +827,13 @@ var mappings = []mapping{
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: rssFeedReadTriggerToKilas, toN8N: packToN8N,
 	},
+	// OpenWeatherMap. Both versions share one parameter shape, which the
+	// native node reads under n8n's keys and defaults.
+	{
+		n8nType: "n8n-nodes-base.openWeatherMap", kilasType: "kilasflow.openWeatherMap", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: openWeatherMapPublishedVersions,
+		toKilas: openWeatherMapToKilas, toN8N: openWeatherMapToN8N,
+	},
 	// The OpenAI-compatible providers. Each publishes an endpoint that speaks
 	// OpenAI's protocol, so the native node is the same one in every case and
 	// only the base URL differs.

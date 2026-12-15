@@ -99,6 +99,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		EmailReadImapExecutorID:          EmailReadImapTriggerExecutor{},
 		RedisExecutorID:                  NewRedisExecutor(httpPolicy),
 		RssFeedReadExecutorID:            NewRSSFeedReadExecutor(httpPolicy),
+		OpenWeatherMapExecutorID:         NewOpenWeatherMapExecutor(httpPolicy),
 		SlackExecutorID:                  NewSlackExecutor(httpPolicy),
 		SlackTriggerExecutorID:           SlackTriggerExecutor{},
 		DiscordExecutorID:                NewDiscordExecutor(httpPolicy),
