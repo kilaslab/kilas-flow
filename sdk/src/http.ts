@@ -145,6 +145,12 @@ export class Transport {
 			 * so existing callers are unaffected.
 			 */
 			contentType?: string;
+			/**
+			 * Resolves the body as a Blob whatever its type. A file a node
+			 * produced is bytes, and reading it as text would corrupt anything
+			 * that is not UTF-8.
+			 */
+			blob?: boolean;
 		} = {}
 	): Promise<T> {
 		const headers = new Headers(this.#headers);
@@ -168,6 +174,7 @@ export class Transport {
 
 		if (response.status === 204) return undefined as T;
 		if (!response.ok) throw await problemFrom(response);
+		if (options.blob) return (await response.blob()) as T;
 		if (response.headers.get('Content-Type')?.includes('json') === false) {
 			return (await response.text()) as T;
 		}
