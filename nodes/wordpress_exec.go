@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -36,12 +37,19 @@ const (
 // instance's egress policy, to the host the credential's site URL names.
 type WordPressExecutor struct {
 	policy safehttp.Policy
-	client *http.Client
+	// client follows a read's redirects within the policy and the
+	// credential's scope. stopping never follows one: it is the same client,
+	// on the same policy-checked transport, with the redirect handed back.
+	client   *http.Client
+	stopping *http.Client
 }
 
 // NewWordPressExecutor builds the WordPress node over the egress policy.
 func NewWordPressExecutor(policy safehttp.Policy) *WordPressExecutor {
-	return &WordPressExecutor{policy: policy, client: safehttp.NewClient(policy)}
+	client := safehttp.NewClient(policy)
+	stopping := *client
+	stopping.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &WordPressExecutor{policy: policy, client: client, stopping: &stopping}
 }
 
 // wordPressSite is one site as an item's requests see it: where its REST API
@@ -193,11 +201,26 @@ func wordPressAPIBase(raw string) (*url.URL, error) {
 		return nil, errors.New("must not carry a user name or password: put those in the credential's own fields")
 	case parsed.RawQuery != "" || parsed.Fragment != "":
 		return nil, errors.New("must be the address WordPress is installed at, with no query or fragment")
+	case parsed.Scheme == "http" && !wordPressLoopback(parsed.Hostname()):
+		// Basic auth puts the application password on every request, so over
+		// plain HTTP it crosses the network readable by anyone on the path.
+		return nil, errors.New("must start with https://: over http:// the application password would cross the network unencrypted (http:// is accepted only for a site on this machine, such as localhost)")
 	}
 	base := *parsed
 	base.Path = strings.TrimRight(parsed.Path, "/") + wordPressAPIPath
 	base.RawPath = ""
 	return &base, nil
+}
+
+// wordPressLoopback reports a host that never leaves this machine: localhost,
+// a name under .localhost, or a loopback address.
+func wordPressLoopback(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // wordPressObjectID reads the ID of the post or page an operation acts on.
@@ -218,8 +241,8 @@ func wordPressShow(value any) string {
 	if text == "" {
 		return "nothing"
 	}
-	if len(text) > 60 {
-		text = text[:60] + "…"
+	if cut := truncateUTF8(text, 60); cut != text {
+		text = cut + "…"
 	}
 	return strconv.Quote(text)
 }
@@ -353,6 +376,12 @@ func wordPressBody(ir workflow.IRNode, resource string, fields map[string]any, u
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %s must be a whole number, got %s", ir.Name, key, wordPressShow(value))
 		}
+		// An author, a parent page and a featured image are named by ID, and
+		// WordPress numbers from 1. A menu order is a position, and may be
+		// zero or below.
+		if present && number < 1 && key != "menuOrder" {
+			return nil, fmt.Errorf("node %q: %s must be an ID, a whole number of at least 1, got %s", ir.Name, key, wordPressShow(value))
+		}
 		if present {
 			body[name] = number
 		}
@@ -380,9 +409,10 @@ func wordPressBody(ir workflow.IRNode, resource string, fields map[string]any, u
 			}
 		}
 	}
-	// The template is sent once its collection holds anything; the switch
-	// beside it only chose how the editor asked for it.
-	if chosen := mapValue(fields[templateKey]); len(chosen) > 0 {
+	// The template is sent whenever its collection is there, even empty, as
+	// n8n's node sends it: an empty template is WordPress's way back to the
+	// theme's default. The switch beside it only chose how the editor asked.
+	if chosen, isMap := fields[templateKey].(map[string]any); isMap {
 		body["template"] = textValue(mapValue(chosen["values"])["template"], "")
 	}
 	return body, nil
@@ -442,6 +472,9 @@ func (executor *WordPressExecutor) list(ctx context.Context, ir workflow.IRNode,
 			number, _, err := wordPressInteger(options[key])
 			if err != nil {
 				return nil, fmt.Errorf("node %q: options.%s must be a whole number, got %s", ir.Name, key, wordPressShow(options[key]))
+			}
+			if key == "parent" && number < 1 {
+				return nil, fmt.Errorf("node %q: options.parent must be a page ID, a whole number of at least 1, got %s", ir.Name, wordPressShow(options[key]))
 			}
 			query.Set(name, strconv.FormatInt(number, 10))
 		}
@@ -584,7 +617,15 @@ func (executor *WordPressExecutor) call(ctx context.Context, ir workflow.IRNode,
 	if err := credentials.Apply(httpRequest, site.credential.Type, site.credential.Fields); err != nil {
 		return nil, nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	response, err := executor.client.Do(httpRequest)
+	// A read may follow the site's redirects. A write may not: Go repeats a
+	// POST or a DELETE answered 301 or 302 as a GET, which reads the post and
+	// reports the update or the delete as done when nothing changed.
+	client := executor.client
+	writes := method != http.MethodGet && method != http.MethodHead
+	if writes {
+		client = executor.stopping
+	}
+	response, err := client.Do(httpRequest)
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: the WordPress site could not be reached: %w", ir.Name, safehttp.RedactError(err))
 	}
@@ -596,7 +637,35 @@ func (executor *WordPressExecutor) call(ctx context.Context, ir workflow.IRNode,
 	if truncated {
 		return nil, response, fmt.Errorf("node %q: the WordPress answer exceeds the configured size limit", ir.Name)
 	}
+	if writes && response.StatusCode >= 300 && response.StatusCode < 400 {
+		if location := response.Header.Get("Location"); location != "" {
+			return nil, response, executor.redirected(ir, request, site, method, httpRequest.URL, response.StatusCode, location)
+		}
+	}
 	return contents, response, nil
+}
+
+// redirected explains a write the site answered with a redirect, which is
+// not followed. Most often the site URL names the host without the www the
+// site moved to, or the wrong directory, so the message names where
+// the site pointed and, when that is the REST API, the site URL to set. The
+// query, the fragment and any user name are left out of what it shows, and
+// the application password is scrubbed from the rest.
+func (executor *WordPressExecutor) redirected(ir workflow.IRNode, request engine.Request, site wordPressSite, method string, from *url.URL, status int, location string) error {
+	message := fmt.Sprintf("node %q: WordPress answered %s with %d, a redirect; the request was not sent again to the new address, because following a redirect can turn a write into a read that changes nothing", ir.Name, method, status)
+	target, err := from.Parse(strings.TrimSpace(location))
+	if err != nil || (target.Scheme != "http" && target.Scheme != "https") || target.Host == "" {
+		return errors.New(message + "; the site pointed to an address that could not be read")
+	}
+	shown := url.URL{Scheme: target.Scheme, Host: target.Host, Path: target.Path}
+	message += "; the site pointed to " + shown.String()
+	if index := strings.Index(target.Path, "/wp-json/"); index >= 0 {
+		suggestion := url.URL{Scheme: target.Scheme, Host: target.Host, Path: target.Path[:index]}
+		message += ": set the WordPress credential's site URL to " + suggestion.String()
+	} else {
+		message += ": set the WordPress credential's site URL to the address WordPress answers at"
+	}
+	return errors.New(site.scrub(request.Scrub(message)))
 }
 
 // statusError describes a refused request by WordPress's own code and
@@ -617,8 +686,8 @@ func (executor *WordPressExecutor) statusError(ir workflow.IRNode, request engin
 		detail = strings.Join(strings.Fields(string(contents)), " ")
 	}
 	detail = site.scrub(request.Scrub(detail))
-	if len(detail) > 300 {
-		detail = detail[:300] + "…"
+	if cut := truncateUTF8(detail, 300); cut != detail {
+		detail = cut + "…"
 	}
 	message := fmt.Sprintf("node %q: WordPress answered %d to %s", ir.Name, response.StatusCode, action)
 	if response.StatusCode == http.StatusUnauthorized && detail == "" {

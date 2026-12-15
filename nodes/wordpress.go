@@ -110,7 +110,7 @@ func wordPressTemplateField(key string, resources []string) node.PropertyDefinit
 				},
 				{
 					Key: "template", Label: "Template", Kind: node.PropertyString, Default: "",
-					Description: "The theme file to show it with. Empty is the theme's standard template; Elementor's are " +
+					Description: "The theme file to show it with. Once this collection is added the template is always sent, and empty puts back the theme's standard template; Elementor's are " +
 						"elementor_canvas, elementor_header_footer and elementor_theme.",
 				},
 			},
@@ -125,7 +125,7 @@ func wordPressWriteFields(update bool) []node.PropertyDefinition {
 	fields := []node.PropertyDefinition{
 		{
 			Key: "authorId", Label: "Author ID", Kind: node.PropertyString,
-			Description: "The ID of the WordPress user to credit.",
+			Description: "The ID of the WordPress user to credit, a whole number of at least 1.",
 		},
 	}
 	if update {
@@ -134,7 +134,7 @@ func wordPressWriteFields(update bool) []node.PropertyDefinition {
 	fields = append(fields,
 		node.PropertyDefinition{
 			Key: "parent", Label: "Parent ID", Kind: node.PropertyNumber,
-			Description: "The ID of the page this one sits under.", DisplayOptions: wordPressShown(wordPressPageOnly),
+			Description: "The ID of the page this one sits under, a whole number of at least 1.", DisplayOptions: wordPressShown(wordPressPageOnly),
 		},
 		node.PropertyDefinition{Key: "content", Label: "Content", Kind: node.PropertyString, Default: "", TypeOptions: &node.TypeOptions{Rows: 5}},
 		node.PropertyDefinition{
@@ -169,12 +169,14 @@ func wordPressWriteFields(update bool) []node.PropertyDefinition {
 			DisplayOptions: wordPressShown(wordPressPostOnly),
 		},
 		node.PropertyDefinition{
-			Key: "categories", Label: "Category IDs", Kind: node.PropertyMultiOptions,
-			Description: "The IDs of the categories to file it under, as a list or comma-separated.", DisplayOptions: wordPressShown(wordPressPostOnly),
+			Key: "categories", Label: "Category IDs", Kind: node.PropertyString, Default: "",
+			Description:    "The IDs of the categories to file it under, separated by commas, or an expression that gives them as a list or as comma-separated text.",
+			DisplayOptions: wordPressShown(wordPressPostOnly),
 		},
 		node.PropertyDefinition{
-			Key: "tags", Label: "Tag IDs", Kind: node.PropertyMultiOptions,
-			Description: "The IDs of the tags to give it, as a list or comma-separated.", DisplayOptions: wordPressShown(wordPressPostOnly),
+			Key: "tags", Label: "Tag IDs", Kind: node.PropertyString, Default: "",
+			Description:    "The IDs of the tags to give it, separated by commas, or an expression that gives them as a list or as comma-separated text.",
+			DisplayOptions: wordPressShown(wordPressPostOnly),
 		},
 		wordPressTemplateField("postTemplate", wordPressPostOnly),
 		wordPressTemplateField("pageTemplate", wordPressPageOnly),
@@ -184,7 +186,7 @@ func wordPressWriteFields(update bool) []node.PropertyDefinition {
 		},
 		node.PropertyDefinition{
 			Key: "featuredMediaId", Label: "Featured Media ID", Kind: node.PropertyNumber,
-			Description: "The ID of the media item to feature.", DisplayOptions: wordPressShown(wordPressPageOnly),
+			Description: "The ID of the media item to feature, a whole number of at least 1.", DisplayOptions: wordPressShown(wordPressPageOnly),
 		},
 	)
 	return fields
@@ -215,24 +217,24 @@ func wordPressOptionFields() []node.PropertyDefinition {
 			Description: "Only those published before this date.", DisplayOptions: wordPressShown(nil, listing),
 		},
 		{
-			Key: "author", Label: "Author IDs", Kind: node.PropertyMultiOptions,
-			Description: "Only those by these users.", DisplayOptions: wordPressShown(nil, listing),
+			Key: "author", Label: "Author IDs", Kind: node.PropertyString, Default: "",
+			Description: "Only those by these users: their IDs, separated by commas, or an expression that gives them.", DisplayOptions: wordPressShown(nil, listing),
 		},
 		{
-			Key: "categories", Label: "Category IDs", Kind: node.PropertyMultiOptions,
-			Description: "Only posts in these categories.", DisplayOptions: wordPressShown(wordPressPostOnly, listing),
+			Key: "categories", Label: "Category IDs", Kind: node.PropertyString, Default: "",
+			Description: "Only posts in these categories: their IDs, separated by commas, or an expression that gives them.", DisplayOptions: wordPressShown(wordPressPostOnly, listing),
 		},
 		{
-			Key: "excludedCategories", Label: "Exclude Category IDs", Kind: node.PropertyMultiOptions,
-			Description: "Leave out posts in these categories.", DisplayOptions: wordPressShown(wordPressPostOnly, listing),
+			Key: "excludedCategories", Label: "Exclude Category IDs", Kind: node.PropertyString, Default: "",
+			Description: "Leave out posts in these categories: their IDs, separated by commas, or an expression that gives them.", DisplayOptions: wordPressShown(wordPressPostOnly, listing),
 		},
 		{
-			Key: "tags", Label: "Tag IDs", Kind: node.PropertyMultiOptions,
-			Description: "Only posts with these tags.", DisplayOptions: wordPressShown(wordPressPostOnly, listing),
+			Key: "tags", Label: "Tag IDs", Kind: node.PropertyString, Default: "",
+			Description: "Only posts with these tags: their IDs, separated by commas, or an expression that gives them.", DisplayOptions: wordPressShown(wordPressPostOnly, listing),
 		},
 		{
-			Key: "excludedTags", Label: "Exclude Tag IDs", Kind: node.PropertyMultiOptions,
-			Description: "Leave out posts with these tags.", DisplayOptions: wordPressShown(wordPressPostOnly, listing),
+			Key: "excludedTags", Label: "Exclude Tag IDs", Kind: node.PropertyString, Default: "",
+			Description: "Leave out posts with these tags: their IDs, separated by commas, or an expression that gives them.", DisplayOptions: wordPressShown(wordPressPostOnly, listing),
 		},
 		{
 			Key: "sticky", Label: "Sticky", Kind: node.PropertyBoolean, Default: false,
@@ -244,7 +246,7 @@ func wordPressOptionFields() []node.PropertyDefinition {
 		},
 		{
 			Key: "parent", Label: "Parent ID", Kind: node.PropertyNumber,
-			Description: "Only pages under this page.", DisplayOptions: wordPressShown(wordPressPageOnly, listing),
+			Description: "Only pages under this page: its ID, a whole number of at least 1.", DisplayOptions: wordPressShown(wordPressPageOnly, listing),
 		},
 		{
 			Key: "page", Label: "Page", Kind: node.PropertyNumber, Default: 1,

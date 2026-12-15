@@ -289,7 +289,8 @@ func RegisterAll(registry *Registry) error {
 				{
 					Key: "url", Label: "Site URL", Kind: property.KindString, Required: true,
 					Description: "The address WordPress is installed at, such as https://example.com or https://example.com/blog. " +
-						"The REST API is read under it, at /wp-json/wp/v2.",
+						"The REST API is read under it, at /wp-json/wp/v2. Use https://: the WordPress node refuses http://, " +
+						"which would send the application password unencrypted, except for a site on this machine (localhost).",
 				},
 				{
 					Key: "username", Label: "Username", Kind: property.KindString, Required: true,

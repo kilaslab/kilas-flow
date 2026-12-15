@@ -2886,8 +2886,8 @@ Parameters:
 | `postId` | string | yes | — |  |
 | `pageId` | string | yes | — |  |
 | `additionalFields` | collection | no | — |  |
-| `additionalFields.authorId` | string | no | — | The ID of the WordPress user to credit. |
-| `additionalFields.parent` | number | no | — | The ID of the page this one sits under. |
+| `additionalFields.authorId` | string | no | — | The ID of the WordPress user to credit, a whole number of at least 1. |
+| `additionalFields.parent` | number | no | — | The ID of the page this one sits under, a whole number of at least 1. |
 | `additionalFields.content` | string | no | — |  |
 | `additionalFields.slug` | string | no | — | The name in its address, unique among its kind. |
 | `additionalFields.password` | string | no | — | A password readers must give to see the content. Not the credential's password. |
@@ -2897,16 +2897,16 @@ Parameters:
 | `additionalFields.pingStatus` | options | no | `open` |  Options: `open`, `closed`. |
 | `additionalFields.format` | options | no | `standard` |  Options: `aside`, `audio`, `chat`, `gallery`, `image`, `link`, `quote`, `standard`, `status`, `video`. |
 | `additionalFields.sticky` | boolean | no | `false` | Keep the post at the top of the front page. Only true is sent, so this cannot unstick a post. |
-| `additionalFields.categories` | multiOptions | no | — | The IDs of the categories to file it under, as a list or comma-separated. |
-| `additionalFields.tags` | multiOptions | no | — | The IDs of the tags to give it, as a list or comma-separated. |
+| `additionalFields.categories` | string | no | — | The IDs of the categories to file it under, separated by commas, or an expression that gives them as a list or as comma-separated text. |
+| `additionalFields.tags` | string | no | — | The IDs of the tags to give it, separated by commas, or an expression that gives them as a list or as comma-separated text. |
 | `additionalFields.postTemplate` | fixedCollection | no | — |  |
 | `additionalFields.pageTemplate` | fixedCollection | no | — |  |
 | `additionalFields.menuOrder` | number | no | `0` | Where the page sits among its siblings. |
-| `additionalFields.featuredMediaId` | number | no | — | The ID of the media item to feature. |
+| `additionalFields.featuredMediaId` | number | no | — | The ID of the media item to feature, a whole number of at least 1. |
 | `updateFields` | collection | no | — |  |
-| `updateFields.authorId` | string | no | — | The ID of the WordPress user to credit. |
+| `updateFields.authorId` | string | no | — | The ID of the WordPress user to credit, a whole number of at least 1. |
 | `updateFields.title` | string | no | — |  |
-| `updateFields.parent` | number | no | — | The ID of the page this one sits under. |
+| `updateFields.parent` | number | no | — | The ID of the page this one sits under, a whole number of at least 1. |
 | `updateFields.content` | string | no | — |  |
 | `updateFields.slug` | string | no | — | The name in its address, unique among its kind. |
 | `updateFields.password` | string | no | — | A password readers must give to see the content. Not the credential's password. |
@@ -2916,12 +2916,12 @@ Parameters:
 | `updateFields.pingStatus` | options | no | `open` |  Options: `open`, `closed`. |
 | `updateFields.format` | options | no | `standard` |  Options: `aside`, `audio`, `chat`, `gallery`, `image`, `link`, `quote`, `standard`, `status`, `video`. |
 | `updateFields.sticky` | boolean | no | `false` | Keep the post at the top of the front page. Only true is sent, so this cannot unstick a post. |
-| `updateFields.categories` | multiOptions | no | — | The IDs of the categories to file it under, as a list or comma-separated. |
-| `updateFields.tags` | multiOptions | no | — | The IDs of the tags to give it, as a list or comma-separated. |
+| `updateFields.categories` | string | no | — | The IDs of the categories to file it under, separated by commas, or an expression that gives them as a list or as comma-separated text. |
+| `updateFields.tags` | string | no | — | The IDs of the tags to give it, separated by commas, or an expression that gives them as a list or as comma-separated text. |
 | `updateFields.postTemplate` | fixedCollection | no | — |  |
 | `updateFields.pageTemplate` | fixedCollection | no | — |  |
 | `updateFields.menuOrder` | number | no | `0` | Where the page sits among its siblings. |
-| `updateFields.featuredMediaId` | number | no | — | The ID of the media item to feature. |
+| `updateFields.featuredMediaId` | number | no | — | The ID of the media item to feature, a whole number of at least 1. |
 | `returnAll` | boolean | no | `false` | Read every match, a hundred to a request, instead of stopping at the limit. |
 | `limit` | number | no | `5` | The most to return. |
 | `options` | collection | no | — |  |
@@ -2929,14 +2929,14 @@ Parameters:
 | `options.context` | options | no | `view` | Which of its fields WordPress returns. Edit needs a user allowed to edit it. Options: `view`, `embed`, `edit`. |
 | `options.after` | dateTime | no | — | Only those published after this date. |
 | `options.before` | dateTime | no | — | Only those published before this date. |
-| `options.author` | multiOptions | no | — | Only those by these users. |
-| `options.categories` | multiOptions | no | — | Only posts in these categories. |
-| `options.excludedCategories` | multiOptions | no | — | Leave out posts in these categories. |
-| `options.tags` | multiOptions | no | — | Only posts with these tags. |
-| `options.excludedTags` | multiOptions | no | — | Leave out posts with these tags. |
+| `options.author` | string | no | — | Only those by these users: their IDs, separated by commas, or an expression that gives them. |
+| `options.categories` | string | no | — | Only posts in these categories: their IDs, separated by commas, or an expression that gives them. |
+| `options.excludedCategories` | string | no | — | Leave out posts in these categories: their IDs, separated by commas, or an expression that gives them. |
+| `options.tags` | string | no | — | Only posts with these tags: their IDs, separated by commas, or an expression that gives them. |
+| `options.excludedTags` | string | no | — | Leave out posts with these tags: their IDs, separated by commas, or an expression that gives them. |
 | `options.sticky` | boolean | no | `false` | Only sticky posts. |
 | `options.menuOrder` | number | no | `0` | Only pages with this menu order. |
-| `options.parent` | number | no | — | Only pages under this page. |
+| `options.parent` | number | no | — | Only pages under this page: its ID, a whole number of at least 1. |
 | `options.page` | number | no | `1` | Which page of results to start from when not returning all. |
 | `options.order` | options | no | `desc` |  Options: `asc`, `desc`. |
 | `options.orderBy` | options | no | `id` |  Options: `author`, `date`, `id`, `include`, `include_slugs`, `modified`, `parent`, `relevance`, `slug`, `title`. |

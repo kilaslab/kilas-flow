@@ -86,7 +86,7 @@ func TestWordPressShapesImportRunnableAndRoundTrip(t *testing.T) {
 			parameters: `{"title":"={{ $json.t }}","additionalFields":{"authorId":"={{ $json.author }}","categories":[3,9],"commentStatus":"open",` +
 				`"content":"c","postTemplate":{"values":{"elementor":false}},"slug":"s","status":"draft","sticky":false}}`,
 			want: map[string]any{"additionalFields": map[string]any{
-				"authorId": map[string]any{"mode": "expression", "value": "{{ $json.author }}"}, "categories": []any{3.0, 9.0},
+				"authorId": map[string]any{"mode": "expression", "value": "{{ $json.author }}"}, "categories": "3, 9",
 				"commentStatus": "open", "content": "c", "postTemplate": map[string]any{"values": map[string]any{"elementor": false}},
 				"slug": "s", "status": "draft", "sticky": false,
 			}},
@@ -216,7 +216,10 @@ func TestWordPressRefusesWhatTheNodeDoesNotDo(t *testing.T) {
 		{`{"authType":"oAuth2","title":"x"}`, "signs in with oAuth2"},
 		{`{"authType":"={{ $json.how }}","title":"x"}`, "signs in with an expression"},
 		{`{"allowUnauthorizedCerts":true,"title":"x"}`, "certificate check"},
+		{`{"allowUnauthorizedCerts":"true","title":"x"}`, "certificate check"},
+		{`{"allowUnauthorizedCerts":"={{ $json.insecure }}","title":"x"}`, "certificate check"},
 		{`{"operation":"get","postId":"1","options":{"allowUnauthorizedCerts":true}}`, "certificate check"},
+		{`{"operation":"get","postId":"1","options":{"allowUnauthorizedCerts":" TRUE "}}`, "certificate check"},
 		{`{"resource":"comment"}`, "comment resource"},
 		{`{"operation":"publish","postId":"1"}`, "runs post: publish"},
 		{`{"title":"x","additionalFields":{"excerpt":"short"}}`, "sets excerpt"},
@@ -270,6 +273,141 @@ func TestWordPressDropsWhatItDoesNotRead(t *testing.T) {
 	}
 	if len(dropped) != 1 || dropped[0].Field != "customHeader" {
 		t.Errorf("dropped = %+v, want customHeader alone", dropped)
+	}
+}
+
+// The switch left on as text says nothing either.
+func TestWordPressDropsACertificateSwitchLeftOnAsText(t *testing.T) {
+	t.Parallel()
+	imported, result := importNode(t, wordPressN8NType, 1, `{"allowUnauthorizedCerts":"false","title":"x","options":{"allowUnauthorizedCerts":"False"}}`)
+	if imported.Type != nodes.WordPressNodeType || len(blockingFor(result, "Legacy")) > 0 {
+		t.Fatalf("imported as %s with %+v", imported.Type, blockingFor(result, "Legacy"))
+	}
+	if _, kept := imported.Parameters["allowUnauthorizedCerts"]; kept {
+		t.Error("allowUnauthorizedCerts was carried")
+	}
+	if options, _ := imported.Parameters["options"].(map[string]any); len(options) != 0 {
+		t.Errorf("options = %#v, want the certificate switch gone", options)
+	}
+}
+
+// n8n's picker saves category, tag and author IDs as a list; the native
+// fields are text, so a list of IDs imports as "3, 9", runs, and goes back
+// out as the list it was. An expression crosses as an expression, an empty
+// list as empty text and back, and a list that is not whole numbers as it is.
+func TestWordPressIDListsImportAsTextAndExportAsLists(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		parameters, collection string
+		want                   map[string]any
+	}{
+		{
+			`{"operation":"getAll","options":{"author":[2],"categories":[3,9],"excludedCategories":[],"tags":"={{ $json.tags }}","excludedTags":[11,12,13]}}`,
+			"options",
+			map[string]any{"author": "2", "categories": "3, 9", "excludedCategories": "", "tags": map[string]any{"mode": "expression", "value": "{{ $json.tags }}"}, "excludedTags": "11, 12, 13"},
+		},
+		{
+			`{"operation":"update","postId":"4","updateFields":{"categories":[5],"tags":[6,7]}}`,
+			"updateFields",
+			map[string]any{"categories": "5", "tags": "6, 7"},
+		},
+		{
+			`{"resource":"page","operation":"getAll","options":{"author":[1,8]}}`,
+			"options",
+			map[string]any{"author": "1, 8"},
+		},
+		{
+			`{"title":"x","additionalFields":{"categories":["3","9"],"tags":[1.5]}}`,
+			"additionalFields",
+			map[string]any{"categories": []any{"3", "9"}, "tags": []any{1.5}},
+		},
+	} {
+		imported, result := importNode(t, wordPressN8NType, 1, test.parameters)
+		if imported.Type != nodes.WordPressNodeType || len(blockingFor(result, "Legacy")) > 0 {
+			t.Errorf("%s: imported as %s with %+v", test.parameters, imported.Type, blockingFor(result, "Legacy"))
+			continue
+		}
+		if got := imported.Parameters[test.collection]; !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%s: %s = %#v\nwant %#v", test.parameters, test.collection, got, test.want)
+		}
+		if exported := exportedLegacyNode(t, result); !reflect.DeepEqual(exported.Parameters, decodeParameters(t, test.parameters)) {
+			t.Errorf("%s: exported as %#v", test.parameters, exported.Parameters)
+		}
+	}
+	// Built here, the text goes out as n8n's list.
+	document := workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf", Name: "Built here", Settings: map[string]any{},
+		Nodes: []workflow.Node{{
+			ID: "wp", Name: "List", Type: nodes.WordPressNodeType, TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"resource": "post", "operation": "getAll", "returnAll": true,
+				"options": map[string]any{"categories": " 4,5 ", "tags": "news"}},
+		}},
+		Connections: []workflow.Connection{},
+	}
+	exported, err := n8n.Export(document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	want := map[string]any{"operation": "getAll", "returnAll": true, "options": map[string]any{"categories": []any{4.0, 5.0}, "tags": "news"}}
+	if got := exported.Document.Nodes[0].Parameters; !reflect.DeepEqual(got, want) {
+		t.Errorf("exported %#v\nwant %#v", got, want)
+	}
+}
+
+// n8n's WordPress node runs a post delete, but its editor offers Delete for
+// pages only, so the export says the operation will not show there. A page
+// delete goes out with nothing to say.
+func TestWordPressExportSaysN8NsEditorHasNoPostDelete(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		parameters map[string]any
+		lossy      bool
+	}{
+		{map[string]any{"resource": "post", "operation": "delete", "postId": "4"}, true},
+		{map[string]any{"operation": "delete", "postId": "4"}, true},
+		{map[string]any{"resource": "page", "operation": "delete", "pageId": "4"}, false},
+		{map[string]any{"resource": "post", "operation": "get", "postId": "4"}, false},
+		{map[string]any{"resource": "post", "operation": map[string]any{"mode": "expression", "value": "{{ $json.op }}"}, "postId": "4"}, false},
+	} {
+		document := workflow.Document{
+			SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf", Name: "Built here", Settings: map[string]any{},
+			Nodes:       []workflow.Node{{ID: "wp", Name: "Remove", Type: nodes.WordPressNodeType, TypeVersion: workflow.V(1), Parameters: test.parameters}},
+			Connections: []workflow.Connection{},
+		}
+		exported, err := n8n.Export(document, registry(t))
+		if err != nil {
+			t.Fatalf("Export() error = %v", err)
+		}
+		var issues []n8n.ExportIssue
+		for _, issue := range exported.Lossy {
+			if issue.NodeName == "Remove" {
+				issues = append(issues, issue)
+			}
+		}
+		switch {
+		case test.lossy && (len(issues) != 1 || issues[0].Severity != n8n.SeverityLossy || issues[0].Field != "operation" || !strings.Contains(issues[0].Reason, "pages only")):
+			t.Errorf("%v: export issues = %+v, want one lossy note on the operation", test.parameters, issues)
+		case !test.lossy && len(issues) != 0:
+			t.Errorf("%v: export issues = %+v, want none", test.parameters, issues)
+		}
+		if got := exported.Document.Nodes[0].Parameters["operation"]; test.lossy && got != "delete" {
+			t.Errorf("%v: exported operation %v, want delete kept", test.parameters, got)
+		}
+	}
+}
+
+// n8n's agent-tool form of the node has no native counterpart yet, so it
+// arrives as the blocking placeholder and goes back out as it came.
+func TestWordPressToolImportsAsAPlaceholder(t *testing.T) {
+	t.Parallel()
+	parameters := `{"operation":"get","postId":"1"}`
+	imported, result := importNode(t, "n8n-nodes-base.wordpressTool", 1, parameters)
+	if imported.Type != n8n.UnsupportedNodeType || len(blockingFor(result, "Legacy")) != 1 {
+		t.Fatalf("imported as %s with %+v, want the placeholder", imported.Type, blockingFor(result, "Legacy"))
+	}
+	if exported := exportedLegacyNode(t, result); exported.Type != "n8n-nodes-base.wordpressTool" ||
+		!reflect.DeepEqual(exported.Parameters, decodeParameters(t, parameters)) {
+		t.Errorf("exported as %s %#v", exported.Type, exported.Parameters)
 	}
 }
 

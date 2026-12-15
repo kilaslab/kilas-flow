@@ -441,7 +441,7 @@ those are not in this table.
 | `discordBotApi` | Discord, as a bot: the application's bot token |
 | `discordWebhookApi` | Discord, through one channel's webhook: the webhook URL, which is the whole secret |
 | `whatsAppApi` | WhatsApp Business Cloud: a Meta access token and the business account ID |
-| `wordpressApi` | the WordPress node: the site's URL, a username and an application password, sent as HTTP basic auth; its test reads `GET {url}/wp-json/wp/v2/users/me`. n8n's switch to skip certificate checks is not a field, so a credential carrying it is refused |
+| `wordpressApi` | the WordPress node: the site's URL, a username and an application password, sent as HTTP basic auth; its test reads `GET {url}/wp-json/wp/v2/users/me`. The node refuses an `http://` site URL, which would send the password unencrypted, unless the site is on this machine (`localhost` or a loopback address). n8n's switch to skip certificate checks is not a field, so a credential carrying it is refused |
 | `whatsAppTriggerApi` | the WhatsApp Trigger's checks on Meta's requests: the app secret that signs each delivery and the verify token of the callback handshake; never sent anywhere, so it has no test |
 | `openAiApi` | OpenAI |
 | `googleGeminiApi` | Google Gemini (the OpenAI-compatible `generativelanguage.googleapis.com/v1beta/openai` endpoint) |

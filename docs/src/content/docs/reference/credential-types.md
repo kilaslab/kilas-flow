@@ -483,7 +483,7 @@ A WordPress site's address and an application password, sent as HTTP basic auth 
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
-| `url` | yes | no | — | The address WordPress is installed at, such as https://example.com or https://example.com/blog. The REST API is read under it, at /wp-json/wp/v2. |
+| `url` | yes | no | — | The address WordPress is installed at, such as https://example.com or https://example.com/blog. The REST API is read under it, at /wp-json/wp/v2. Use https://: the WordPress node refuses http://, which would send the application password unencrypted, except for a site on this machine (localhost). |
 | `username` | yes | no | — | The WordPress user the application password belongs to. |
 | `password` | yes | yes | — | An application password from that user's profile page (Users, Profile, Application Passwords), not the password used to log in. |
 

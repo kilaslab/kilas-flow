@@ -2,6 +2,8 @@ package n8n
 
 import (
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -69,12 +71,90 @@ var (
 // wordPressInsecure reports a switch to skip certificate checks, where a hand
 // written or older export put n8n's credential field on the node itself.
 func wordPressInsecure(node Node) bool {
-	if skip, _ := node.Parameters["allowUnauthorizedCerts"].(bool); skip {
-		return true
-	}
 	options, _ := node.Parameters["options"].(map[string]any)
-	skip, _ := options["allowUnauthorizedCerts"].(bool)
-	return skip
+	return wordPressSkipsCertificates(node.Parameters["allowUnauthorizedCerts"]) ||
+		wordPressSkipsCertificates(options["allowUnauthorizedCerts"])
+}
+
+// wordPressSkipsCertificates reads the switch as n8n could hold it. Only an
+// absent switch, false, or the text "false" or nothing leaves the checks on;
+// true, "true", an expression or anything else might switch them off when
+// it runs, so it is read as switching them off.
+func wordPressSkipsCertificates(value any) bool {
+	switch typed := value.(type) {
+	case nil:
+		return false
+	case bool:
+		return typed
+	case string:
+		text := strings.TrimSpace(typed)
+		return text != "" && !strings.EqualFold(text, "false")
+	}
+	return true
+}
+
+// wordPressIDLists are the fields n8n keeps as a list of IDs picked from the
+// site, and the native node as text with the IDs separated by commas.
+var wordPressIDLists = map[string]bool{"categories": true, "tags": true, "author": true, "excludedCategories": true, "excludedTags": true}
+
+// wordPressCollections are the collections those fields sit in.
+var wordPressCollections = []string{"additionalFields", "updateFields", "options"}
+
+// wordPressIDListsToText writes a list of IDs as the text the native node's
+// field holds, "3, 9" for [3, 9]. Only a list of whole numbers, the shape
+// n8n's picker saves, is rewritten, so the export can give it back exactly;
+// anything else is left as it is, and the node reads a list as well.
+func wordPressIDListsToText(parameters map[string]any) {
+	for _, collection := range wordPressCollections {
+		fields, _ := parameters[collection].(map[string]any)
+		for key, value := range fields {
+			list, isList := value.([]any)
+			if !wordPressIDLists[key] || !isList {
+				continue
+			}
+			parts := make([]string, 0, len(list))
+			for _, entry := range list {
+				number, isNumber := entry.(float64)
+				if !isNumber || number != math.Trunc(number) || math.Abs(number) > 1<<53 {
+					parts = nil
+					break
+				}
+				parts = append(parts, strconv.FormatFloat(number, 'f', -1, 64))
+			}
+			if parts != nil || len(list) == 0 {
+				fields[key] = strings.Join(parts, ", ")
+			}
+		}
+	}
+}
+
+// wordPressIDListsToLists turns that text back into the list n8n saves, for
+// text that is IDs separated by commas or nothing at all. An expression and
+// any other text are left as they are.
+func wordPressIDListsToLists(parameters map[string]any) {
+	for _, collection := range wordPressCollections {
+		fields, _ := parameters[collection].(map[string]any)
+		for key, value := range fields {
+			text, isText := value.(string)
+			if !wordPressIDLists[key] || !isText || strings.HasPrefix(text, "=") {
+				continue
+			}
+			list := make([]any, 0)
+			if strings.TrimSpace(text) != "" {
+				for _, part := range strings.Split(text, ",") {
+					number, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
+					if err != nil || number > 1<<53 || number < -(1<<53) {
+						list = nil
+						break
+					}
+					list = append(list, float64(number))
+				}
+			}
+			if list != nil {
+				fields[key] = list
+			}
+		}
+	}
 }
 
 // refuseUnsupportedWordPress names what the native node does not do. The user
@@ -136,7 +216,8 @@ func wordPressToKilas(node Node) (map[string]any, []Unsupported) {
 		value := node.Parameters[key]
 		switch {
 		case key == "allowUnauthorizedCerts":
-			// Only false reaches here: true is refused. Certificates are
+			// Only a switch that leaves the checks on reaches here (false,
+			// "false" or nothing); anything else is refused. Certificates are
 			// always checked, so the switch has nothing to say.
 			continue
 		case !wordPressTopLevel[key]:
@@ -151,6 +232,7 @@ func wordPressToKilas(node Node) (map[string]any, []Unsupported) {
 	if options, isMap := parameters["options"].(map[string]any); isMap {
 		delete(options, "allowUnauthorizedCerts")
 	}
+	wordPressIDListsToText(parameters)
 	if _, present := parameters["resource"]; !present {
 		parameters["resource"] = wordPressDefaultResource
 	}
@@ -202,7 +284,18 @@ func wordPressToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if wordPressIsDefaultLimit(parameters["limit"]) {
 		delete(parameters, "limit")
 	}
-	return parameters, nil
+	wordPressIDListsToLists(parameters)
+	var lossy []Lossy
+	if operation, _ := node.Parameters["operation"].(string); operation == "delete" {
+		if resource, present := node.Parameters["resource"]; !present || resource == wordPressDefaultResource {
+			lossy = append(lossy, Lossy{
+				Severity: SeverityLossy, Field: "operation",
+				Reason: "n8n's WordPress node lists Delete for pages only: its editor does not offer it for a post, " +
+					"so the post delete is written as it is but n8n's editor will not show it among a post's operations",
+			})
+		}
+	}
+	return parameters, lossy
 }
 
 func wordPressIsDefaultLimit(value any) bool {

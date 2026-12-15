@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -290,20 +291,59 @@ func TestWordPressCreatesAPostPerItemUnderTheSitePath(t *testing.T) {
 }
 
 // A field left at nothing is not sent, as n8n's node leaves it out: no empty
-// content, no false sticky, no zero author, no empty term list, no template.
+// content, no false sticky, no zero author, no empty term list.
 func TestWordPressSendsOnlyTheFieldsThatHoldSomething(t *testing.T) {
 	t.Parallel()
 	site := newFakeWordPress(t, "")
 	if _, err := runWordPress(t, site, site.URL, map[string]any{
 		"title": "Hello",
 		"additionalFields": map[string]any{
-			"content": "", "sticky": false, "authorId": "", "categories": []any{}, "tags": "", "postTemplate": map[string]any{},
+			"content": "", "sticky": false, "authorId": "", "categories": []any{}, "tags": "",
+			"parent": 0.0, "featuredMediaId": 0.0,
 		},
 	}, oneItem()); err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
 	if body := site.received()[0].Body; !reflect.DeepEqual(body, map[string]any{"title": "Hello"}) {
 		t.Errorf("body = %#v, want the title alone", body)
+	}
+}
+
+// A template collection that is there is sent, even with nothing in it, as
+// n8n's node sends it: an empty template puts the theme's default back on an
+// update. An absent collection sends no template.
+func TestWordPressSendsAnEmptyTemplateCollectionAsTheThemeDefault(t *testing.T) {
+	t.Parallel()
+	site := newFakeWordPress(t, "")
+	site.seed("posts", 2)
+	site.seed("pages", 2)
+	for index, test := range []struct {
+		parameters map[string]any
+		want       map[string]any
+	}{
+		{
+			map[string]any{"operation": "update", "postId": "1", "updateFields": map[string]any{"postTemplate": map[string]any{}}},
+			map[string]any{"template": ""},
+		},
+		{
+			map[string]any{"operation": "update", "postId": "2", "updateFields": map[string]any{"postTemplate": map[string]any{"values": map[string]any{"elementor": false}}}},
+			map[string]any{"template": ""},
+		},
+		{
+			map[string]any{"resource": "page", "title": "About", "additionalFields": map[string]any{"pageTemplate": map[string]any{}}},
+			map[string]any{"title": "About", "template": ""},
+		},
+		{
+			map[string]any{"operation": "update", "postId": "1", "updateFields": map[string]any{"status": "draft"}},
+			map[string]any{"status": "draft"},
+		},
+	} {
+		if _, err := runWordPress(t, site, site.URL, test.parameters, oneItem()); err != nil {
+			t.Fatalf("case %d: Execute() error = %v", index, err)
+		}
+		if body := site.received()[index].Body; !reflect.DeepEqual(body, test.want) {
+			t.Errorf("case %d: body = %#v, want %#v", index, body, test.want)
+		}
 	}
 }
 
@@ -614,6 +654,15 @@ func TestWordPressCallsOnlyThroughTheEgressPolicyAndTheCredentialScope(t *testin
 			t.Errorf("site URL %q: error = %v, want it refused", bad, err)
 		}
 	}
+	// Basic auth over plain HTTP would put the application password on the
+	// network in the clear, so http:// is for a site on this machine only.
+	for _, clear := range []string{"http://example.test", "http://192.168.1.5/blog", "http://wordpress:8080", "http://localhost.example.test"} {
+		_, err := nodes.NewWordPressExecutor(site.policy(t)).Execute(context.Background(), wpIR(map[string]any{"title": "x"}),
+			oneItem(), engine.Request{Credentials: wpCredentials(clear)})
+		if err == nil || !strings.Contains(err.Error(), "unencrypted") {
+			t.Errorf("site URL %q: error = %v, want plain HTTP refused", clear, err)
+		}
+	}
 	if calls := site.received(); len(calls) != 0 {
 		t.Errorf("the site received %d calls, want none", len(calls))
 	}
@@ -751,5 +800,183 @@ func TestWordPressImportedWorkflowRunsAndContinuesPastAFailedItem(t *testing.T) 
 	sort.Float64s(read)
 	if failed != 1 || !reflect.DeepEqual(read, []float64{1, 3}) {
 		t.Errorf("read %v with %d failures, want posts 1 and 3 and one failure", read, failed)
+	}
+}
+
+// A write the site answers with a redirect is not followed: Go would repeat a
+// POST or a DELETE answered 301 or 302 as a GET, which reads the post and
+// reports the update or delete as done. The item fails, naming the status and
+// where the site pointed, with the site URL to set when that is the REST API,
+// and nothing from the query or the password. A read still follows.
+func TestWordPressDoesNotFollowARedirectOnAWrite(t *testing.T) {
+	t.Parallel()
+	compact := strings.ReplaceAll(wpPassword, " ", "")
+	site := newFakeWordPress(t, "/new")
+	site.seed("posts", 6)
+	moves := map[string]struct {
+		status   int
+		location string
+	}{
+		http.MethodPost + " /wp-json/wp/v2/posts":     {http.StatusFound, "/new/wp-json/wp/v2/posts?ticket=abc"},
+		http.MethodPost + " /wp-json/wp/v2/posts/5":   {http.StatusMovedPermanently, "/new/wp-json/wp/v2/posts/5"},
+		http.MethodDelete + " /wp-json/wp/v2/posts/4": {http.StatusTemporaryRedirect, "https://moved.example.test/" + compact + "/landing?key=" + compact + "#top"},
+		http.MethodGet + " /wp-json/wp/v2/posts/2":    {http.StatusMovedPermanently, "/new/wp-json/wp/v2/posts/2"},
+	}
+	site.override = func(w http.ResponseWriter, call wpCall) bool {
+		move, found := moves[call.Method+" "+call.Path]
+		if !found {
+			return false
+		}
+		w.Header().Set("Location", move.location)
+		w.WriteHeader(move.status)
+		return true
+	}
+	for _, test := range []struct {
+		name       string
+		parameters map[string]any
+		want       []string
+	}{
+		{"create", map[string]any{"title": "Hello"}, []string{"POST with 302", "pointed to " + site.URL + "/new/wp-json/wp/v2/posts", "site URL to " + site.URL + "/new"}},
+		{"update", map[string]any{"operation": "update", "postId": "5", "updateFields": map[string]any{"content": "edited"}}, []string{"POST with 301", "site URL to " + site.URL + "/new"}},
+		{"delete", map[string]any{"operation": "delete", "postId": "4", "options": map[string]any{"force": true}}, []string{"DELETE with 307", "pointed to https://moved.example.test/[redacted]/landing:", "the address WordPress answers at"}},
+	} {
+		before := len(site.received())
+		_, err := runWordPress(t, site, site.URL, test.parameters, oneItem())
+		if err == nil {
+			t.Errorf("%s: a redirected write succeeded", test.name)
+			continue
+		}
+		for _, want := range test.want {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: error = %v, want it to name %q", test.name, err, want)
+			}
+		}
+		for _, leak := range []string{"ticket", "key=", "#top", compact, wpPassword} {
+			if strings.Contains(err.Error(), leak) {
+				t.Errorf("%s: error carries %q: %v", test.name, leak, err)
+			}
+		}
+		if calls := site.received()[before:]; len(calls) != 1 {
+			t.Errorf("%s: the site received %d calls, want the one write and no follow-up: %+v", test.name, len(calls), calls)
+		}
+	}
+	site.mu.Lock()
+	five, four := site.posts["posts"][4], len(site.posts["posts"])
+	site.mu.Unlock()
+	if five["content"] != nil || four != 6 {
+		t.Errorf("a redirected write changed the site: post 5 = %#v, %d posts", five, four)
+	}
+
+	items, err := runWordPress(t, site, site.URL, map[string]any{"operation": "get", "postId": "2"}, oneItem())
+	if err != nil {
+		t.Fatalf("a redirected read failed: %v", err)
+	}
+	if len(items) != 1 || items[0].JSON["id"] != 2.0 {
+		t.Errorf("a redirected read gave %#v, want post 2 from the new address", items)
+	}
+	if last := site.received()[len(site.received())-1]; last.Method != http.MethodGet || last.Path != "/new/wp-json/wp/v2/posts/2" {
+		t.Errorf("the read was followed to %s %s", last.Method, last.Path)
+	}
+}
+
+// An author, a parent page and a featured image are IDs, and WordPress
+// numbers from 1: zero given as text, or a negative, fails the item before
+// any request. A menu order is a position and may be zero or below.
+func TestWordPressRefusesAnIDBelowOne(t *testing.T) {
+	t.Parallel()
+	site := newFakeWordPress(t, "")
+	for _, test := range []struct {
+		parameters map[string]any
+		want       string
+	}{
+		{map[string]any{"title": "x", "additionalFields": map[string]any{"authorId": "0"}}, "authorId must be an ID"},
+		{map[string]any{"title": "x", "additionalFields": map[string]any{"authorId": -2.0}}, "authorId must be an ID"},
+		{map[string]any{"operation": "update", "postId": "1", "updateFields": map[string]any{"authorId": "-1"}}, "authorId must be an ID"},
+		{map[string]any{"resource": "page", "title": "x", "additionalFields": map[string]any{"parent": -1.0}}, "parent must be an ID"},
+		{map[string]any{"resource": "page", "title": "x", "additionalFields": map[string]any{"parent": "0"}}, "parent must be an ID"},
+		{map[string]any{"resource": "page", "operation": "update", "pageId": "1", "updateFields": map[string]any{"featuredMediaId": "-5"}}, "featuredMediaId must be an ID"},
+		{map[string]any{"resource": "page", "operation": "getAll", "options": map[string]any{"parent": -3.0}}, "options.parent must be a page ID"},
+		{map[string]any{"resource": "page", "operation": "getAll", "options": map[string]any{"parent": "0"}}, "options.parent must be a page ID"},
+	} {
+		_, err := runWordPress(t, site, site.URL, test.parameters, oneItem())
+		if err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), "at least 1") {
+			t.Errorf("%v: error = %v, want %q", test.parameters, err, test.want)
+		}
+	}
+	if calls := site.received(); len(calls) != 0 {
+		t.Fatalf("the site received %d calls, want none", len(calls))
+	}
+	if _, err := runWordPress(t, site, site.URL, map[string]any{
+		"resource": "page", "title": "First", "additionalFields": map[string]any{"menuOrder": -1.0, "parent": 1.0, "featuredMediaId": "1", "authorId": 1.0},
+	}, oneItem()); err != nil {
+		t.Fatalf("a negative menu order and IDs of 1 were refused: %v", err)
+	}
+	want := map[string]any{"title": "First", "menu_order": -1.0, "parent": 1.0, "featured_media": 1.0, "author": 1.0}
+	if body := site.received()[0].Body; !reflect.DeepEqual(body, want) {
+		t.Errorf("body = %#v, want %#v", body, want)
+	}
+}
+
+// The ID list fields are text in the editor: IDs separated by commas, or an
+// expression that gives a list or such text. n8n's picker had no list to
+// offer here, so a multi-option box would have been empty.
+func TestWordPressIDListsAreTextFields(t *testing.T) {
+	t.Parallel()
+	registry := node.NewRegistry()
+	if err := nodes.RegisterAll(registry); err != nil {
+		t.Fatal(err)
+	}
+	definition, _ := registry.Get(nodes.WordPressNodeType, workflow.V(1))
+	found := 0
+	for _, parameter := range definition.Parameters {
+		for _, field := range parameter.Fields {
+			switch field.Key {
+			case "categories", "tags", "author", "excludedCategories", "excludedTags":
+				found++
+				if field.Kind != node.PropertyString || !strings.Contains(field.Description, "commas") {
+					t.Errorf("%s.%s is %s (%q), want text that takes comma-separated IDs", parameter.Key, field.Key, field.Kind, field.Description)
+				}
+			}
+		}
+	}
+	if found != 9 {
+		t.Errorf("found %d ID list fields, want 9 (categories and tags in both write collections, five listing options)", found)
+	}
+
+	site := newFakeWordPress(t, "")
+	site.seed("posts", 1)
+	if _, err := runWordPress(t, site, site.URL, map[string]any{
+		"operation": "update", "postId": "1",
+		"updateFields": map[string]any{"categories": "3, 7", "tags": wpExpr("{{ $json.tags }}")},
+	}, workflow.NodeInput{"main": {{JSON: map[string]any{"tags": []any{4, 5}}}}}); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if body := site.received()[0].Body; !reflect.DeepEqual(body, map[string]any{"categories": []any{3.0, 7.0}, "tags": []any{4.0, 5.0}}) {
+		t.Errorf("body = %#v", body)
+	}
+	if _, err := runWordPress(t, site, site.URL, map[string]any{
+		"operation": "getAll", "options": map[string]any{"author": "2, 3", "excludedCategories": wpExpr("{{ '8,9' }}"), "tags": "x"},
+	}, oneItem()); err == nil || !strings.Contains(err.Error(), "options.tags must be IDs") {
+		t.Errorf("a tag list of text gave %v, want it refused", err)
+	}
+}
+
+// An error message is cut without splitting a character, however long the
+// site's answer or the ID it quotes.
+func TestWordPressCutsErrorTextOnACharacter(t *testing.T) {
+	t.Parallel()
+	site := newFakeWordPress(t, "")
+	site.override = func(w http.ResponseWriter, _ wpCall) bool {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, "x"+strings.Repeat("é", 400))
+		return true
+	}
+	_, err := runWordPress(t, site, site.URL, map[string]any{"title": "x"}, oneItem())
+	if err == nil || !utf8.ValidString(err.Error()) || !strings.HasSuffix(err.Error(), "é…") {
+		t.Errorf("error = %q, want valid UTF-8 cut on a character", err)
+	}
+	_, err = runWordPress(t, site, site.URL, map[string]any{"operation": "get", "postId": "x" + strings.Repeat("ü", 80)}, oneItem())
+	if err == nil || !utf8.ValidString(err.Error()) || !strings.Contains(err.Error(), "ü…") {
+		t.Errorf("error = %q, want valid UTF-8 cut on a character", err)
 	}
 }
