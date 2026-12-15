@@ -136,8 +136,11 @@ Five behaviours make this work:
   except a webhook whose caller waits for the workflow's answer. That one
   keeps waiting for its run, inside `server.shutdown_timeout` less a
   margin of a quarter of the window (at most one second), and answers with
-  the run's result or, when the window runs out first, a `503`. It never
-  answers an empty `200`.
+  the run's result or, when the window runs out first or the shutdown
+  interrupted the run, a `503`. It never answers an empty `200`. A process
+  that also runs the workers interrupts its own in-flight runs at the
+  signal (above), so the run's own answer reaches a held caller mainly when
+  a separate worker process runs it.
 
 What breaks it:
 

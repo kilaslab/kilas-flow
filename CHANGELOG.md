@@ -477,7 +477,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   real answer if it finishes in time. It stops waiting a quarter of
   `server.shutdown_timeout` (at most one second) before the window ends and
   answers `503` with a problem body and no `Retry-After`, because the run may
-  still finish and an automatic retry would run it twice. A caller that hangs
+  still finish and an automatic retry would run it twice. A run the shutdown
+  itself interrupts (settled `cancelled`) is answered the same `503`, not the
+  generic `500` of a workflow that failed. A caller that hangs
   up is still never written to, and event streams are still released at
   the signal.
 - **n8n agents and chains with the output-format switch on and no parser

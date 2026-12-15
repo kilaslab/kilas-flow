@@ -340,3 +340,75 @@ func TestAHeldWebhookStillAnswers504AtItsResponseTimeout(t *testing.T) {
 		t.Fatalf("status = %d, want the response timeout's 504 (body: %q)", got.response.StatusCode, got.body)
 	}
 }
+
+// The worker that runs the delivery is stopped by the same signal: on a
+// SIGTERM the engine interrupts its in-flight run and settles it as cancelled.
+// That terminal record is the server stopping, not the workflow failing, so
+// the held caller gets the shutdown's 503 — never the generic 500 a failed run
+// answers, which a sender reads as "the workflow broke" and retries.
+func TestAHeldWebhookWhoseRunTheShutdownCancelsIsAnswered503NotAWorkflowError(t *testing.T) {
+	entered := make(chan struct{}, 1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		entered <- struct{}{}
+		<-r.Context().Done()
+	}))
+	t.Cleanup(upstream.Close)
+
+	h := newHarness(t)
+	active := h.activate(t, webhookDocument("Cancelled by shutdown", map[string]any{
+		"path": "cancelled", "httpMethod": http.MethodPost, "responseMode": "lastNode",
+	}, workflow.Node{
+		ID: "call", Name: "Slow call", Type: "kilasflow.httpRequest", TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"method": "GET", "url": upstream.URL + "/slow"},
+	}))
+	server := h.stoppable(t, webhook.Limits{MaxBodyBytes: 512, ResponseTimeout: 30 * time.Second})
+
+	executionID, answers := server.post(t, context.Background(), h.url(t, active))
+
+	// The worker, mid-run in the slow node when the signal arrives.
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	defer stopWorker()
+	worked := make(chan error, 1)
+	go func() {
+		_, err := h.runtime.RunOnce(workerCtx)
+		worked <- err
+	}()
+	select {
+	case <-entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the run never reached its slow node")
+	}
+
+	server.stop(30 * time.Second)
+	server.stillWaiting(t, "at the shutdown signal, before its run had settled")
+	stopWorker()
+	select {
+	case err := <-worked:
+		if err != nil {
+			t.Fatalf("RunOnce() error = %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the interrupted run never settled")
+	}
+
+	got := awaitAnswer(t, answers)
+	record, err := h.runtime.Get(context.Background(), h.tenant, executionID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if record.Status != execution.StatusCancelled {
+		t.Fatalf("execution status = %s, want the run the shutdown interrupted settled as cancelled", record.Status)
+	}
+	if got.response.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d %q, want the shutdown's 503 for a run the shutdown cancelled", got.response.StatusCode, got.body)
+	}
+	if contentType := got.response.Header.Get("Content-Type"); contentType != "application/problem+json" {
+		t.Errorf("Content-Type = %q, want a problem body", contentType)
+	}
+	if !strings.Contains(got.body, "shutting down") {
+		t.Errorf("body = %q, want it to say the server is shutting down", got.body)
+	}
+	if retry := got.response.Header.Get("Retry-After"); retry != "" {
+		t.Errorf("Retry-After = %q, want none", retry)
+	}
+}

@@ -108,7 +108,8 @@ above. A run that has not finished within `webhook.response_timeout` (30 s) gets
 queued at all is **500**, with the cause logged rather than returned. A server
 shutdown does not cut the caller off: it keeps waiting for the run inside
 `server.shutdown_timeout`, and gets **503** with no `Retry-After` if the run has
-not answered just before that window closes. The run may still finish, so a
+not answered just before that window closes, or the shutdown interrupted it
+(settled `cancelled`). The run may still finish, or may have run part-way, so a
 retry without a delivery ID can run the workflow twice.
 
 ## 5. Authentication on the way in

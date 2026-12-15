@@ -1138,6 +1138,21 @@ func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, bi
 				problem(w, http.StatusInternalServerError, "The execution could not be read.")
 				return
 			}
+			if held && finished.Status == execution.StatusCancelled {
+				// On a SIGTERM the engine interrupts its in-flight run and
+				// settles it as cancelled, so a run that ended cancelled while
+				// its caller was held is, almost always, this shutdown and not
+				// the workflow failing. The generic 500 would tell the sender
+				// the workflow broke, which most senders retry — the second
+				// run this 503 exists to avoid. A Respond node that answered
+				// before the interruption did answer, and still wins.
+				if response, found := findResponse(finished.NodeRuns); found {
+					writeResponse(w, response)
+				} else {
+					problem(w, http.StatusServiceUnavailable, shutdownCancelledDetail)
+				}
+				return
+			}
 			handler.respondFromExecution(w, binding, finished)
 			return
 		}
@@ -1160,6 +1175,12 @@ func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, bi
 // outcome first is the honest instruction.
 const shutdownDetail = "The server is shutting down and the workflow did not answer before it had to stop waiting. " +
 	"The delivery was accepted and its execution may still finish: check its outcome before sending it again."
+
+// shutdownCancelledDetail is the 503 a held caller gets when the shutdown
+// interrupted the run before it answered. No Retry-After, for the same reason
+// as shutdownDetail: the nodes before the interruption have already run.
+const shutdownCancelledDetail = "The server is shutting down and stopped the workflow before it answered. " +
+	"The delivery was accepted and part of the workflow may already have run: check its execution before sending it again."
 
 // executionStatus reads just the status, through the cheap reader when the
 // runner offers one.

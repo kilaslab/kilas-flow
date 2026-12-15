@@ -212,8 +212,9 @@ Use a real `authentication` mode in production. `none` only keeps the example sh
   going. Only the synchronous answer is abandoned. If the server shuts down
   while the caller waits, the caller keeps waiting for the run inside
   `server.shutdown_timeout`, and gets `503` with no `Retry-After` if the run has
-  not answered when that window is about to close. The run may still finish,
-  so check its outcome before you send the delivery again.
+  not answered when that window is about to close, or the shutdown interrupted
+  it. The run may still finish, or may have run part-way, so check its outcome
+  before you send the delivery again.
 - **Rate.** Each tenant has a webhook allowance of `ratelimit.webhook_per_minute`
   (600 by default). Over it, the caller gets `429` with `Retry-After`, before any
   execution exists.

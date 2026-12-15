@@ -98,7 +98,8 @@ down. Event streams and other requests are released at the signal, but a held
 webhook keeps waiting through `server.shutdown_timeout`, and gets the run's real
 answer if the run finishes in time. It stops waiting a quarter of that window
 (at most one second) before the window ends. If the run has not answered by
-then, the caller gets `503` with a problem body. A caller that hangs up is never
+then, or the shutdown interrupted it (it settles `cancelled`), the caller gets
+`503` with a problem body rather than the generic `500` of a failed run. A caller that hangs up is never
 answered. The `503` carries no `Retry-After`, because the delivery was accepted
 and its run may still finish: a sender that retried on its own would run the
 workflow a second time unless it sets a delivery ID.
