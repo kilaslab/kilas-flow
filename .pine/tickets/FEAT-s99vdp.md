@@ -140,7 +140,7 @@ NG-18 in `findings/node-gap.md` asks for a replacement-hint table in `placeholde
 - [ ] Every translator and connection issue carries the source type and version (no "v0")
 - [ ] The Code placeholder panel shows the node's stored `replacement` text
 - [ ] The unsupported-node panel is a read-only summary: the original type and version, why it can't run, a replacement hint (a table shared with the importer), and a "Replace node" action. The capsule can't be edited
-- [ ] A wrapped template body (`{"workflow":{…}}`) is accepted by the UI import
+- [x] A wrapped template body (`{"workflow":{…}}`) is accepted by the UI import
 
 # Implementation Plan
 
@@ -149,6 +149,11 @@ See each finding's suggested fix above.
 # Notes
 
 Related tickets: FEAT-0556ck, FEAT-8qyfh1
+
+AC7: the import dialog unwraps a template record (`{id,name,workflow}`) and
+the API response around it (`{workflow:{…}}`) when the value has no `nodes`
+of its own, and uses the template's title as the name unless one is typed.
+The importer endpoint itself is unchanged.
 
 # Related Files
 

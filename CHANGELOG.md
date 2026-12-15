@@ -581,6 +581,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **Import n8n reads a template download as it is saved.** n8n's template
+  site wraps a workflow in the template's own record, and the importer
+  refused that file as a workflow with no nodes. The dialog takes the
+  workflow out of the envelope, and the template's title becomes the
+  workflow's name unless one is typed.
 - **The API Endpoint and Webhook panels ask only for the credential the
   chosen Authentication mode uses.** They used to offer every credential type
   at once, so an endpoint set to API key or None still showed a credential
