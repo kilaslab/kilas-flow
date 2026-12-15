@@ -44,6 +44,7 @@ sidebar:
 | [`openRouterApi`](#openrouterapi) | OpenRouter | `apiKey` | yes |
 | [`openWeatherMapApi`](#openweathermapapi) | OpenWeatherMap | `accessToken` | yes |
 | [`postgres`](#postgres) | PostgreSQL | `host`, `port`, `database`, `user`, `password`, `sslMode` | yes |
+| [`qdrantApi`](#qdrantapi) | Qdrant | `apiKey`, `qdrantUrl` | yes |
 | [`redis`](#redis) | Redis | `password`, `user`, `host`, `port`, `database`, `ssl`, `disableTlsVerification` | yes |
 | [`serpApi`](#serpapi) | SerpAPI | `apiKey` | yes |
 | [`slackApi`](#slackapi) | Slack | `accessToken`, `signatureSecret` | yes |
@@ -504,6 +505,19 @@ Connects to a PostgreSQL database you own.
 | `sslMode` | no | no | `verify-full` | verify-full (the default) checks the server's certificate and host name; verify-ca checks the certificate only; require encrypts without checking either; disable sends everything in the clear. |
 
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## qdrantApi
+
+A Qdrant instance, for the Qdrant vector store: its URL and, when the instance has one, its API key. The id and fields are n8n's, so an imported node asks for the same credential.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `apiKey` | no | yes | — | The instance's API key. Leave it empty for a Qdrant that runs without one. |
+| `qdrantUrl` | yes | no | — | Where the instance's REST API is, for example https://xyz.eu-central-1-0.aws.cloud.qdrant.io:6333 or http://localhost:6333. |
+
+An empty allowed-domains list means **the host of `qdrantUrl`** for this type — the address its owner set.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 

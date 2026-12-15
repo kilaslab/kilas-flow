@@ -941,6 +941,10 @@ func run(args []string) error {
 		sharedKeyLimits = rateLimitStore
 	}
 	webhookHandler.WithEndpointKeys(endpointKeys, sharedKeyLimits)
+	// A Respond to Webhook node that answers with a file publishes only its
+	// reference; the boundary streams the contents from the store the run
+	// wrote them to, the same one the execution file download reads.
+	webhookHandler.WithBinaries(binaries)
 	// The endpoint request log: one row per request an API endpoint answered,
 	// written in batches off the request path. Run outlives the shutdown
 	// signal: Close, deferred here, runs after the server has answered its

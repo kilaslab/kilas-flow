@@ -327,21 +327,36 @@ func (store *GORMExecutionStore) ResumeWait(ctx context.Context, callerTenant, t
 		}
 		consumed := now.UTC()
 		output := append([]byte(nil), resumeOutput...)
-		if err := tx.Model(&executionWaitModel{}).Where("id = ? AND consumed_at IS NULL", wait.ID).
+		// The reads above saw the wait unconsumed, but on PostgreSQL another
+		// answer can commit between them and this write; the condition then
+		// matches nothing. Only the call whose write took the wait resumes
+		// it, and every other call is told it was already answered, rather
+		// than both recording an answer and only one being used.
+		consume := tx.Model(&executionWaitModel{}).Where("id = ? AND consumed_at IS NULL", wait.ID).
 			Updates(map[string]any{
 				"consumed_at": &consumed, "outcome": WaitOutcomeResumed,
 				"resume_output": output, "resume_token": "", "updated_at": consumed,
-			}).Error; err != nil {
-			return fmt.Errorf("consume suspended wait: %w", err)
+			})
+		if consume.Error != nil {
+			return fmt.Errorf("consume suspended wait: %w", consume.Error)
 		}
-		if err := tx.Model(&executionModel{}).
+		if consume.RowsAffected != 1 {
+			return ErrWaitConsumed
+		}
+		requeue := tx.Model(&executionModel{}).
 			Where("tenant_id = ? AND id = ? AND status = ?", wait.TenantID, wait.ExecutionID, string(execution.StatusWaiting)).
 			Updates(map[string]any{
 				"status":           string(execution.StatusQueued),
 				"lease_owner":      "",
 				"lease_expires_at": nil,
-			}).Error; err != nil {
-			return fmt.Errorf("re-queue waiting execution: %w", err)
+			})
+		if requeue.Error != nil {
+			return fmt.Errorf("re-queue waiting execution: %w", requeue.Error)
+		}
+		if requeue.RowsAffected != 1 {
+			// The execution left waiting (cancelled, or settled by the
+			// sweeper) after it was read: nothing is left to resume.
+			return ErrWaitConsumed
 		}
 		wait.ConsumedAt = &consumed
 		wait.Outcome = WaitOutcomeResumed
@@ -409,12 +424,17 @@ func (store *GORMExecutionStore) SettleExpiredWait(ctx context.Context, waitID u
 		consumed := now.UTC()
 		if resolution.Requeue {
 			output := append([]byte(nil), resolution.ResumeOutput...)
-			if err := tx.Model(&executionWaitModel{}).Where("id = ? AND consumed_at IS NULL", wait.ID).
+			consume := tx.Model(&executionWaitModel{}).Where("id = ? AND consumed_at IS NULL", wait.ID).
 				Updates(map[string]any{
 					"consumed_at": &consumed, "outcome": WaitOutcomeResumed,
 					"resume_output": output, "resume_token": "", "updated_at": consumed,
-				}).Error; err != nil {
-				return fmt.Errorf("consume expired timer wait: %w", err)
+				})
+			if consume.Error != nil {
+				return fmt.Errorf("consume expired timer wait: %w", consume.Error)
+			}
+			if consume.RowsAffected != 1 {
+				// An answer took the wait after it was read.
+				return ErrWaitConsumed
 			}
 			if err := tx.Model(&executionModel{}).
 				Where("tenant_id = ? AND id = ? AND status = ?", wait.TenantID, wait.ExecutionID, string(execution.StatusWaiting)).
@@ -446,12 +466,17 @@ func (store *GORMExecutionStore) SettleExpiredWait(ctx context.Context, waitID u
 			return fmt.Errorf("wait expiry error: %w", err)
 		}
 		finished := now.UTC()
-		if err := tx.Model(&executionWaitModel{}).Where("id = ? AND consumed_at IS NULL", wait.ID).
+		expire := tx.Model(&executionWaitModel{}).Where("id = ? AND consumed_at IS NULL", wait.ID).
 			Updates(map[string]any{
 				"consumed_at": &consumed, "outcome": WaitOutcomeExpired,
 				"resume_token": "", "updated_at": consumed,
-			}).Error; err != nil {
-			return fmt.Errorf("consume expired wait: %w", err)
+			})
+		if expire.Error != nil {
+			return fmt.Errorf("consume expired wait: %w", expire.Error)
+		}
+		if expire.RowsAffected != 1 {
+			// An answer took the wait after it was read: it is not failed.
+			return ErrWaitConsumed
 		}
 		failed := tx.Model(&executionModel{}).
 			Where("tenant_id = ? AND id = ? AND status = ?", wait.TenantID, wait.ExecutionID, string(execution.StatusWaiting)).

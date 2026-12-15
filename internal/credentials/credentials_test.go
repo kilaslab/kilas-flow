@@ -558,6 +558,8 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 		"grantType", "authUrl", "accessTokenUrl", "clientId", "clientSecret", "scope",
 		"authQueryParameters", "authentication", "access_token", "refresh_token", "expiry",
 	}
+	// The Qdrant vector store's instance (FEAT-bvyc0b), under n8n's ID and fields.
+	want["qdrantApi"] = []string{"apiKey", "qdrantUrl"}
 	// The OpenWeatherMap node's key, under n8n's ID and field.
 	want["openWeatherMapApi"] = []string{"accessToken"}
 	// The Google Calendar and Google Docs types (FEAT-2m24nh), under n8n's IDs.

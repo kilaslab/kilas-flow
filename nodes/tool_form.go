@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -92,6 +93,21 @@ var toolForms = []toolForm{
 			"You choose the spreadsheet, the tab and the columns; the model only fills in values.",
 		structuralKeys: sheetsToolStructuralKeys,
 		validate:       validateGoogleSheetsTool,
+	},
+	{
+		toolType: GoogleCalendarToolNodeType, baseType: GoogleCalendarNodeType, baseVersion: workflow.V(1),
+		displayName: "Google Calendar Tool",
+		description: "Lets an AI Agent create, read, list, update and delete Google Calendar events and check a calendar's " +
+			"availability through the Google Calendar node. You choose the operation; the model fills in the event's details.",
+		structuralKeys: calendarToolStructuralKeys,
+		validate:       validateGoogleCalendarTool,
+	},
+	{
+		toolType: GoogleDocsToolNodeType, baseType: GoogleDocsNodeType, baseVersion: workflow.V(1),
+		displayName: "Google Docs Tool",
+		description: "Lets an AI Agent create, read and edit Google Docs documents through the Google Docs node. " +
+			"You choose the operation and each edit's kind; the model only fills in the text.",
+		validate: validateGoogleDocsTool,
 	},
 	{
 		toolType: RssFeedReadToolNodeType, baseType: RssFeedReadNodeType, baseVersion: workflow.V(1),
@@ -216,24 +232,68 @@ func validateToolForm(form toolForm, base workflow.ConfigValidator) workflow.Con
 // Filling plain text would splice the model's words into the parameter, which
 // is exactly what a structural key or SQL must never take.
 func checkToolFormParameters(form toolForm, parameters map[string]any) error {
+	if refusals := toolFormRefusalList(form, parameters); len(refusals) > 0 {
+		return refusals[0]
+	}
+	return nil
+}
+
+// toolFormRefusalList is every refusal checkToolFormParameters could give,
+// in order: the form's own rule, the author-only keys, then $fromAI in plain
+// text. A key the form's own rule already refused, or one under it, is not
+// refused twice.
+func toolFormRefusalList(form toolForm, parameters map[string]any) []error {
+	var refusals []error
 	if form.validate != nil {
-		if err := form.validate(workflow.Node{Parameters: parameters}); err != nil {
-			return err
+		refusals = append(refusals, splitRefusals(form.validate(workflow.Node{Parameters: parameters}))...)
+	}
+	alreadyRefused := func(key string) bool {
+		for _, err := range refusals {
+			var refusal *ToolFormParameterError
+			if errors.As(err, &refusal) && (refusal.Key == key || strings.HasPrefix(refusal.Key, key+".") || strings.HasPrefix(refusal.Key, key+"[")) {
+				return true
+			}
 		}
+		return false
 	}
 	for _, key := range append([]string{"resource", "operation"}, form.structuralKeys...) {
-		if value, present := parameters[key]; present && authorChoiceIsOpen(value) {
-			return fmt.Errorf("%s decides what kind of call this tool makes, so the workflow author sets it: "+
-				"it cannot call $fromAI, be an expression or hold {{ }}", key)
+		if value, present := parameters[key]; present && authorChoiceIsOpen(value) && !alreadyRefused(key) {
+			refusals = append(refusals, &ToolFormParameterError{Key: key, Reason: fmt.Sprintf("%s decides what kind of call this tool makes, "+
+				"so the workflow author sets it: it cannot call $fromAI, be an expression or hold {{ }}", key)})
 		}
 	}
 	for _, key := range sortedParameterKeys(parameters) {
-		if holdsFromAIText(parameters[key]) {
-			return fmt.Errorf("%s calls $fromAI in plain text. A tool form takes the model's values through an "+
-				"expression only, so write it as {{ $fromAI('key', 'what it is') }}", key)
+		value := parameters[key]
+		if !holdsFromAIText(value) || alreadyRefused(key) {
+			continue
 		}
+		reason := fmt.Sprintf("%s calls $fromAI in plain text. A tool form takes the model's values through an "+
+			"expression only, so write it as {{ $fromAI('key', 'what it is') }}", key)
+		switch value.(type) {
+		case map[string]any, []any:
+			// Inside an object, text (its {{ }} included) is stored and sent
+			// as text: only the expression marker is read as an expression.
+			reason = fmt.Sprintf("%s calls $fromAI in plain text inside it. A tool form takes the model's values through "+
+				"an expression only, and inside an object only the expression marker is one: write that value as %s", key, toolFormMarkerHint)
+		}
+		refusals = append(refusals, &ToolFormParameterError{Key: key, Reason: reason})
 	}
-	return nil
+	return refusals
+}
+
+// splitRefusals is each refusal an error joins, or the error itself.
+func splitRefusals(err error) []error {
+	if err == nil {
+		return nil
+	}
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		var refusals []error
+		for _, nested := range joined.Unwrap() {
+			refusals = append(refusals, splitRefusals(nested)...)
+		}
+		return refusals
+	}
+	return []error{err}
 }
 
 // authorChoiceIsOpen reports whether a value, at any depth, is or holds an
