@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at 77208f81f959796b7f4ecc97cf76477641aefbdf.
+Captured by the Showcase workflow from main at fc8ce395e9405deca8553c4271c33559ce736ecf.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -116,4 +116,8 @@ The capture's own output is in [capture.log](./capture.log).
 ## 28-node-picker
 
 ![28-node-picker](./28-node-picker.png)
+
+## 29-api-monitoring
+
+![29-api-monitoring](./29-api-monitoring.png)
 
