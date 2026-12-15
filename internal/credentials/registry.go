@@ -104,6 +104,13 @@ type TestRequest struct {
 	// refused credential and says so in the body, as Slack's Web API does with
 	// `ok`. Only that one verdict is read; the rest of the body is discarded.
 	ExpectJSONTrue string `json:"expectJsonTrue,omitempty"`
+	// FallbackURL, a template like URL on the same host, is probed instead
+	// when URL answers 401 or 403, and its answer is the verdict. It is for a
+	// service with two kinds of credential that only one check endpoint
+	// accepts, as Cloudflare's user token check refuses an account-owned
+	// token. A credential neither endpoint accepts still fails. Built-in
+	// types only.
+	FallbackURL string `json:"-"`
 }
 
 // Type is one registered credential type.
@@ -606,12 +613,47 @@ func RunTest(ctx context.Context, credentialType Type, record Record, fields map
 	if target == "" {
 		return "", fmt.Errorf("this credential type's test has no URL")
 	}
+	status, body, err := runTestRequest(ctx, credentialType, record, fields, policy, target)
+	if err != nil {
+		return "", err
+	}
+	if fallback := credentialType.Test.FallbackURL; fallback != "" &&
+		(status == http.StatusUnauthorized || status == http.StatusForbidden) {
+		if status, body, err = runTestRequest(ctx, credentialType, record, fields, policy, expandURL(fallback, fields)); err != nil {
+			return "", err
+		}
+	}
+	if status == http.StatusForbidden && credentialType.Test.ForbiddenNote != "" {
+		return credentialType.Test.ForbiddenNote, nil
+	}
+	limit := credentialType.Test.ExpectStatusBelow
+	if limit == 0 {
+		limit = 400
+	}
+	if status >= limit {
+		return "", fmt.Errorf("the service answered %d", status)
+	}
+	if field := credentialType.Test.ExpectJSONTrue; field != "" {
+		var answer map[string]any
+		if err := json.Unmarshal(body, &answer); err != nil {
+			return "", fmt.Errorf("the service answered %d with a body that is not the JSON this test reads", status)
+		}
+		if accepted, _ := answer[field].(bool); !accepted {
+			return "", fmt.Errorf("the service answered %d and did not accept the credential", status)
+		}
+	}
+	return fmt.Sprintf("the service answered %d", status), nil
+}
+
+// runTestRequest sends one probe of a credential test to target and answers
+// its status and drained body.
+func runTestRequest(ctx context.Context, credentialType Type, record Record, fields map[string]string, policy safehttp.Policy, target string) (int, []byte, error) {
 	parsed, err := url.Parse(target)
 	if err != nil {
-		return "", fmt.Errorf("the test URL is not a valid URL")
+		return 0, nil, fmt.Errorf("the test URL is not a valid URL")
 	}
 	if !record.AllowsHost(parsed.Hostname()) {
-		return "", fmt.Errorf("this credential is not allowed to reach %s", parsed.Hostname())
+		return 0, nil, fmt.Errorf("this credential is not allowed to reach %s", parsed.Hostname())
 	}
 	// The deployment's own bound comes first and is named, as it is for a
 	// node: the tenant typed this URL, and "could not be reached" would send
@@ -619,7 +661,7 @@ func RunTest(ctx context.Context, credentialType Type, record Record, fields map
 	// checks every request again, so this is the readable copy of the rule,
 	// not the only one.
 	if err := policy.CheckURL(parsed); err != nil {
-		return "", fmt.Errorf("the test URL is not allowed by this deployment's outbound policy: %w", err)
+		return 0, nil, fmt.Errorf("the test URL is not allowed by this deployment's outbound policy: %w", err)
 	}
 
 	method := strings.ToUpper(credentialType.Test.Method)
@@ -638,42 +680,22 @@ func RunTest(ctx context.Context, credentialType Type, record Record, fields map
 		method, target, nil,
 	)
 	if err != nil {
-		return "", fmt.Errorf("the test request could not be built")
+		return 0, nil, fmt.Errorf("the test request could not be built")
 	}
 	if credentialType.Authenticate != nil {
 		if err := ApplyAuthentication(request, credentialType, fields); err != nil {
-			return "", err
+			return 0, nil, err
 		}
 	}
 
 	response, err := safehttp.NewClient(policy).Do(request)
 	if err != nil {
-		return "", fmt.Errorf("the service could not be reached")
+		return 0, nil, fmt.Errorf("the service could not be reached")
 	}
 	defer response.Body.Close()
 	// The body is drained and discarded rather than returned: returning it
 	// would turn pass/fail into a general-purpose fetch. The one thing read
-	// from it is the verdict field a type names, further down.
+	// from it is the verdict field a type names, in RunTest.
 	body, _, _ := policy.ReadBody(response.Body)
-
-	if response.StatusCode == http.StatusForbidden && credentialType.Test.ForbiddenNote != "" {
-		return credentialType.Test.ForbiddenNote, nil
-	}
-	limit := credentialType.Test.ExpectStatusBelow
-	if limit == 0 {
-		limit = 400
-	}
-	if response.StatusCode >= limit {
-		return "", fmt.Errorf("the service answered %d", response.StatusCode)
-	}
-	if field := credentialType.Test.ExpectJSONTrue; field != "" {
-		var answer map[string]any
-		if err := json.Unmarshal(body, &answer); err != nil {
-			return "", fmt.Errorf("the service answered %d with a body that is not the JSON this test reads", response.StatusCode)
-		}
-		if accepted, _ := answer[field].(bool); !accepted {
-			return "", fmt.Errorf("the service answered %d and did not accept the credential", response.StatusCode)
-		}
-	}
-	return fmt.Sprintf("the service answered %d", response.StatusCode), nil
+	return response.StatusCode, body, nil
 }

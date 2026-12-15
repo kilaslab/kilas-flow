@@ -111,7 +111,7 @@ A Cloudflare API token, sent as a bearer token to Cloudflare's v4 API.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
-| `apiToken` | yes | yes | — | A user API token from My Profile, API Tokens, with the permissions the workflow's calls need. The legacy Global API Key is not a token and does not work here. |
+| `apiToken` | yes | yes | — | A user API token (My Profile, API Tokens) or an account-owned token (Manage Account, API Tokens), with the permissions the workflow's calls need. The legacy Global API Key is not a token and does not work here. |
 
 An empty allowed-domains list means **`api.cloudflare.com`** for this type.
 

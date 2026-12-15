@@ -255,3 +255,59 @@ func TestTheServiceCredentialTestsProbeTheirOwnHost(t *testing.T) {
 		}
 	}
 }
+
+// Cloudflare's token check answers only for a user token, so an account-owned
+// token is judged by the account list instead; a token neither accepts fails.
+func TestACloudflareTestAcceptsUserAndAccountOwnedTokens(t *testing.T) {
+	t.Parallel()
+	cloudflare, _ := credentials.Default().Get("cloudflareApi")
+	const vendor = "https://api.cloudflare.com"
+	if cloudflare.Test.URL != vendor+"/client/v4/user/tokens/verify" || cloudflare.Test.FallbackURL != vendor+"/client/v4/accounts?per_page=1" {
+		t.Fatalf("cloudflareApi probe = %+v", cloudflare.Test)
+	}
+	var mu sync.Mutex
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.RequestURI())
+		mu.Unlock()
+		token := r.Header.Get("Authorization")
+		switch {
+		case r.URL.Path == "/client/v4/user/tokens/verify" && token == "Bearer user-token":
+			_, _ = w.Write([]byte(`{"success":true}`))
+		case r.URL.Path == "/client/v4/user/tokens/verify":
+			w.WriteHeader(http.StatusUnauthorized)
+		case r.URL.Path == "/client/v4/accounts" && (token == "Bearer user-token" || token == "Bearer account-token"):
+			_, _ = w.Write([]byte(`{"success":true,"result":[]}`))
+		default:
+			w.WriteHeader(http.StatusForbidden)
+		}
+	}))
+	t.Cleanup(server.Close)
+	// The same probes, pointed at the stand-in server.
+	local := cloudflare
+	test := *cloudflare.Test
+	test.URL = strings.Replace(test.URL, vendor, server.URL, 1)
+	test.FallbackURL = strings.Replace(test.FallbackURL, vendor, server.URL, 1)
+	local.Test = &test
+	probe := func(token string) ([]string, error) {
+		mu.Lock()
+		paths = nil
+		mu.Unlock()
+		fields := map[string]string{"apiToken": token}
+		record := credentials.Record{Type: "cloudflareApi", Fields: fields, AllowedDomains: []string{"127.0.0.1"}}
+		_, err := credentials.RunTest(context.Background(), local, record, fields, endpointPolicy(t, server.URL))
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), paths...), err
+	}
+	if got, err := probe("user-token"); err != nil || len(got) != 1 {
+		t.Errorf("user token: requests %v, error %v; want one passing token check", got, err)
+	}
+	if got, err := probe("account-token"); err != nil || len(got) != 2 || got[1] != "/client/v4/accounts?per_page=1" {
+		t.Errorf("account-owned token: requests %v, error %v; want the token check then a passing account list", got, err)
+	}
+	if got, err := probe("unknown-token"); err == nil || len(got) != 2 {
+		t.Errorf("unknown token: requests %v, error %v; want both probes tried and a failure", got, err)
+	}
+}

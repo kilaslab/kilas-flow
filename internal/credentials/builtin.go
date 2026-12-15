@@ -737,14 +737,19 @@ func RegisterAll(registry *Registry) error {
 				{
 					Key: "apiToken", Label: "API token", Kind: property.KindString, Required: true,
 					TypeOptions: &property.TypeOptions{Password: true},
-					Description: "A user API token from My Profile, API Tokens, with the permissions the workflow's calls need. The legacy Global API Key is not a token and does not work here.",
+					Description: "A user API token (My Profile, API Tokens) or an account-owned token (Manage Account, API Tokens), with the permissions the workflow's calls need. The legacy Global API Key is not a token and does not work here.",
 				},
 			},
 			Secrets:      []string{"apiToken"},
 			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ apiToken }}"},
 			// Cloudflare's own token check: it needs no permission and changes
-			// nothing.
-			Test:           &TestRequest{URL: "https://api.cloudflare.com/client/v4/user/tokens/verify"},
+			// nothing, but it answers only for a user token. An account-owned
+			// token is refused there, so a 401 or 403 falls back to listing
+			// one account, which either kind of token may read.
+			Test: &TestRequest{
+				URL:         "https://api.cloudflare.com/client/v4/user/tokens/verify",
+				FallbackURL: "https://api.cloudflare.com/client/v4/accounts?per_page=1",
+			},
 			DefaultDomains: []string{"api.cloudflare.com"},
 			HTTPSOnly:      true,
 		},
