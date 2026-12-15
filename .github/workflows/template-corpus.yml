@@ -91,6 +91,14 @@ jobs:
         if: ${{ !inputs.repin }}
         run: scripts/template-corpus-sync.sh --lenient
 
+      - name: Explain blockers
+        env:
+          EXPLAIN: "@n8n/n8n-nodes-langchain.agent,@n8n/n8n-nodes-langchain.chainLlm,n8n-nodes-base.wait,n8n-nodes-base.executeWorkflow,n8n-nodes-base.respondToWebhook,n8n-nodes-base.merge,n8n-nodes-base.splitInBatches,n8n-nodes-base.form,n8n-nodes-base.httpRequest,n8n-nodes-base.googleSheets,n8n-nodes-base.airtable,n8n-nodes-base.code"
+        run: go test ./internal/interop/n8n/templates -run TestExplainBlockers -count=1 -v | grep -A4 EXPLAIN || true
+
+      - name: Stop before pushing anything
+        run: exit 1
+
       - name: Regenerate the baseline
         run: make templates-baseline
 
