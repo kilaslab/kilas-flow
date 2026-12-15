@@ -40,6 +40,26 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   n8n's `respondWith: binary` (automatic or a named `inputFieldName`) now
   imports instead of blocking, and exports back; `jwt` still blocks.
 
+- **Embeddings from Azure OpenAI, Cohere, Mistral and Hugging Face.** Four
+  embeddings sub-nodes call their provider's own API, where the Embeddings
+  node only spoke OpenAI's `/embeddings`: Embeddings Azure OpenAI (a
+  deployment on your resource, the key in `api-key`), Embeddings Cohere
+  (`/v2/embed`, 96 texts a call, stored text as `search_document` and a
+  search as `search_query`), Embeddings Mistral Cloud and Embeddings Hugging
+  Face Inference (a model's feature-extraction pipeline, or an Inference
+  Endpoint of your own, once its host is in the credential's Allowed
+  domains). Each batches its texts (Mistral also by length, under its token
+  limit), honours the model it names with n8n's default when it names none,
+  and reports a provider's refusal with its status and message, never the
+  key. A new Cohere node starts on `embed-english-v3.0`: Cohere retired the
+  v2 embed models, n8n's default among them, on 2026-04-04, so an imported
+  node on one is blocked until it names a v3 model. Three credential types
+  arrive under n8n's IDs and fields, `cohereApi`, `mistralCloudApi` and
+  `huggingFaceApi`, each scoped to its provider by default; Azure uses the
+  existing `azureOpenAiApi`. n8n's `embeddingsAzureOpenAi`,
+  `embeddingsCohere`, `embeddingsMistralCloud` and
+  `embeddingsHuggingFaceInference` import onto them and export back
+  unchanged.
 - **Google Sheets signs in with a service account.** The Google Sheets node
   and trigger have a second Authentication choice, Service Account, backed by
   a new `googleApi` credential type (Google Service Account): the account's
@@ -946,6 +966,29 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **A Wait set to resume "On webhook call" resumes on any body.** Posting an
+  ordinary JSON body such as `{"ok":1}` to `$execution.resumeUrl` answered
+  `500 wait.failed "approval resume failed"`; only an empty body or the
+  engine's own `[[{"json":…}]]` shape resumed. The call is now a webhook call:
+  any JSON value, a form, text or no body resumes, and the Wait passes on one
+  item of `{headers, params, query, body}`, as n8n's Wait does. A body shaped
+  like items stays a body. The call takes `webhook.max_body_bytes` (`413`
+  past it), `Authorization` and `Cookie` reach the item as `[redacted]`, and
+  an output that cannot be stored answers `400` rather than `500`. A caller
+  that posted the `[[{"json":…}]]` shape, or an empty body that used to
+  resume with one empty item, now finds its payload under `body` of the one
+  item, so read `$json.body` after the Wait.
+- **A generated REST API writes every data table column type.** The API
+  builder gave integer, decimal, dateOnly, options, json and reference
+  columns a string-or-null body schema, so an integer column could not be
+  written at all: a number was refused 400 and a string 409. Each column now
+  gets the schema of what the table takes (integer: a whole number within
+  ±(2^53−1); decimal: a decimal string or a number; dateOnly: a `date`;
+  options: one of its options; json: any value; reference: a row id from 1),
+  so a bad value is a 400 naming the field rather than the table's 409, and
+  the published OpenAPI document shows the same schemas. Every column stays
+  optional and nullable. An API made before this keeps its old schemas: make
+  it again, or edit its body schemas.
 - **An imported n8n PGVector store keeps its column names and distance
   strategy.** `options.columnNames` now sets the node's ID, Embedding,
   Content and Metadata columns, where a template with custom columns used to

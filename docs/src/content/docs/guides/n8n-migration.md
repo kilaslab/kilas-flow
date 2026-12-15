@@ -766,6 +766,10 @@ site's admin), sent as HTTP basic auth and held to the site URL's host.
 | `@n8n/n8n-nodes-langchain.textSplitterCharacterTextSplitter` | `kilasflow.characterTextSplitter` |
 | `@n8n/n8n-nodes-langchain.textSplitterTokenSplitter` | `kilasflow.tokenTextSplitter` (tokens estimated) |
 | `@n8n/n8n-nodes-langchain.embeddingsGoogleGemini` | `kilasflow.embeddings` (import only) |
+| `@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi` | `kilasflow.embeddingsAzureOpenAi` |
+| `@n8n/n8n-nodes-langchain.embeddingsCohere` | `kilasflow.embeddingsCohere` |
+| `@n8n/n8n-nodes-langchain.embeddingsMistralCloud` | `kilasflow.embeddingsMistralCloud` |
+| `@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference` | `kilasflow.embeddingsHuggingFaceInference` (Hugging Face's own inference only) |
 | `@n8n/n8n-nodes-langchain.toolVectorStore` | `kilasflow.vectorStoreTool` |
 | `@n8n/n8n-nodes-langchain.toolCode` | `kilasflow.codeTool` |
 
@@ -882,6 +886,28 @@ Gemini's OpenAI-compatible API,
 `models/` prefix removed. n8n keeps the key in a `googlePalmApi` credential;
 here the same key is a `googleGeminiApi` credential, which the import says to
 attach.
+
+Embeddings Azure OpenAI, Cohere, Mistral Cloud and Hugging Face Inference import
+onto native nodes of the same names, each calling its provider's own embeddings
+API, and export back unchanged. Their parameters and credentials keep n8n's
+names: `model` (the deployment name on Azure) or `modelName`, and the
+`azureOpenAiApi`, `cohereApi`, `mistralCloudApi` and `huggingFaceApi`
+credentials. A node that names no model gets n8n's default written out, with a
+note, because vectors from another model would not match the ones a store
+already holds; Azure has no default and its deployment is required. The options
+that carry are Azure's `batchSize`, `stripNewLines`, `timeout` (seconds; -1 is 60
+seconds here) and `dimensions`, Mistral's `batchSize` and `stripNewLines`, and
+Hugging Face's `endpointUrl` and `provider`; any other option is named as
+dropped. Cohere embeds stored text as `search_document` and a search as
+`search_query`, which n8n's node does not distinguish. Two things import as
+blocking: an Azure node that signed in with Microsoft Entra ID (only the API key
+is implemented), and a Hugging Face node whose `provider` is a third-party
+inference provider (only Hugging Face's own `hf-inference`, or `auto`, which
+means it, serves feature extraction here). A Hugging Face model that answers one
+vector per token rather than one per text fails when it runs, naming a
+sentence-embedding model to choose instead. Embeddings
+AWS Bedrock and Google Vertex are not implemented: both sign with cloud
+credentials (SigV4, a service account) rather than an API key.
 
 The Anthropic Chat Model imports onto a native node that speaks Anthropic's
 Messages API, tool use and thinking included, with an `anthropicApi` credential.

@@ -1172,15 +1172,7 @@ func (handler *Handler) readDelivery(r *http.Request, binding repository.Webhook
 	// Header names are lower-cased, which is what n8n's item carries and what
 	// an imported workflow's own `$json.headers['x-api-key']` check is written
 	// against — Go's canonical case made every such check miss.
-	headers := make(map[string]any, len(r.Header)+1)
-	for key, values := range r.Header {
-		if len(values) > 0 {
-			headers[strings.ToLower(key)] = values[0]
-		}
-	}
-	if r.Host != "" {
-		headers["host"] = r.Host
-	}
+	headers := RequestHeaders(r)
 	// The one exception to keeping the caller's headers verbatim: the header
 	// this trigger's header auth just verified is the shared secret itself,
 	// and its name is whatever the credential says — X-Hook-Pass as readily as
@@ -1196,22 +1188,7 @@ func (handler *Handler) readDelivery(r *http.Request, binding repository.Webhook
 
 	caller := redactEndpointKey(r, headers)
 
-	query := make(map[string]any, len(r.URL.Query()))
-	for key, values := range r.URL.Query() {
-		switch len(values) {
-		case 0:
-		case 1:
-			query[key] = values[0]
-		default:
-			// A repeated query key is a list, which is what n8n's parser
-			// produces and what `$json.query.tag` expects.
-			list := make([]any, 0, len(values))
-			for _, value := range values {
-				list = append(list, value)
-			}
-			query[key] = list
-		}
-	}
+	query := RequestQuery(r)
 
 	contentType := r.Header.Get("Content-Type")
 	return Delivery{
@@ -2106,4 +2083,50 @@ func (handler *Handler) admitQueue(w http.ResponseWriter, r *http.Request, bindi
 	w.Header().Set("Retry-After", "30")
 	problem(w, http.StatusTooManyRequests, "Too many runs are waiting for this workspace. Try again later.")
 	return false
+}
+
+// RequestHeaders is a request's headers as an item carries them: one value
+// per name, the name lower-cased, plus `host`. Header names are lower-cased
+// because that is what n8n's item carries and what an imported workflow's own
+// `$json.headers['x-api-key']` check is written against — Go's canonical case
+// made every such check miss.
+func RequestHeaders(r *http.Request) map[string]any {
+	headers := make(map[string]any, len(r.Header)+1)
+	for key, values := range r.Header {
+		if len(values) > 0 {
+			headers[strings.ToLower(key)] = values[0]
+		}
+	}
+	if r.Host != "" {
+		headers["host"] = r.Host
+	}
+	return headers
+}
+
+// RequestQuery is a request's query as an item carries it.
+func RequestQuery(r *http.Request) map[string]any {
+	query := make(map[string]any, len(r.URL.Query()))
+	for key, values := range r.URL.Query() {
+		switch len(values) {
+		case 0:
+		case 1:
+			query[key] = values[0]
+		default:
+			// A repeated query key is a list, which is what n8n's parser
+			// produces and what `$json.query.tag` expects.
+			list := make([]any, 0, len(values))
+			for _, value := range values {
+				list = append(list, value)
+			}
+			query[key] = list
+		}
+	}
+	return query
+}
+
+// DecodeBody decodes a request body the way a Webhook trigger does: JSON to
+// its value, a form to its fields, XML to an object, text to a string and
+// anything else to its bytes. An empty body is nil.
+func DecodeBody(raw []byte, contentType string) any {
+	return decodeBody(raw, contentType)
 }
