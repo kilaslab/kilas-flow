@@ -110,6 +110,13 @@ func datastoreNode() node.Definition {
 			{
 				Key: "dataTableId", Label: "Data table", Kind: node.PropertyResourceLocator, Required: true,
 				Description: "Which data table this acts on.",
+				// Creating a table and listing the tables act on no one table, so
+				// the field is neither shown nor required there: the validator
+				// never asked for it, and a required field it does not need would
+				// refuse every such node with nothing chosen.
+				DisplayOptions: node.Visibility{Hide: []node.Condition{{
+					Key: "operation", Values: []any{DatastoreOperationCreateTable, DatastoreOperationListTables},
+				}}},
 				Modes: []node.PropertyMode{
 					{
 						Name: "list", Label: "From list", Kind: node.PropertyOptions, Placeholder: "Choose…",

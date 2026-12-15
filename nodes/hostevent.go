@@ -51,10 +51,14 @@ func hostEventTrigger() node.Definition {
 		},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: hostEventParameterKey, Label: "Events", Kind: node.PropertyMultiOptions, Required: true,
+				// Not required: a trigger listening for no event is inert, not
+				// broken (hostevents.Extract skips it), and an active workflow
+				// whose list was emptied has always been allowed to stay so.
+				Key: hostEventParameterKey, Label: "Events", Kind: node.PropertyMultiOptions,
 				Description: "The host event types this workflow starts for. The list is offered by the node packs " +
 					"this server carries that declare a host event catalogue — the host's own product pack is the " +
-					"usual author — and every active workflow listening for a published type runs when it is published.",
+					"usual author — and every active workflow listening for a published type runs when it is published. " +
+					"Left empty, the workflow starts for no event.",
 				LoadOptions: &node.OptionsLoader{
 					Source: property.LoaderInternal, Name: HostEventEventsLoader,
 				},
