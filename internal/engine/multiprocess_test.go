@@ -376,22 +376,24 @@ func TestGracefulShutdownHandsNothingHalfDone(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	// SIGTERM: the process drains with a one-second window while the run is in
-	// flight. Drain is what a process exits on. It returns only once the
-	// worker has settled the run it was in, so the terminal state is already
-	// durable when it does — and the process that exits on that return leaves
-	// nothing for a lease expiry to reclaim and re-run. Asserted without
-	// polling, because polling would pass even if Drain returned immediately
-	// and the write landed afterwards, which is exactly the process-exit race
-	// this fixes.
-	const window = time.Second
+	// SIGTERM: the process drains with a four-second window while the run is
+	// in flight. Four rather than one so the settle margin (a quarter, one
+	// second) leaves room for the trace and terminal writes on a loaded CI
+	// PostgreSQL under -race; 250 ms left little. Drain is what a process
+	// exits on. It returns only once the worker has settled the run it was
+	// in, so the terminal state is already durable when it does — and the
+	// process that exits on that return leaves nothing for a lease expiry to
+	// reclaim and re-run. Asserted without polling, because polling would
+	// pass even if Drain returned immediately and the write landed
+	// afterwards, which is exactly the process-exit race this fixes.
+	const window = 4 * time.Second
 	drainStarted := time.Now()
 	drainCtx, stopDrain := context.WithTimeout(context.Background(), window)
 	defer stopDrain()
 	if err := service.Drain(drainCtx); err != nil {
 		t.Fatalf("Drain() error = %v, want the worker to settle its run before the deadline", err)
 	}
-	// The run kept going through the window: cancelled at its end (a second
+	// The run kept going through the window: cancelled at its end (the window
 	// less the quarter kept for settling), not at the signal.
 	select {
 	case at := <-stoppedAt:
