@@ -187,6 +187,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   re-importing after export, and is seeded from the fixtures and test cases
   already in the repository; `make test` runs every seed. CONTRIBUTING.md
   says how to fuzz one.
+- Fuzz tests for API endpoint paths: a parsed pattern reads back unchanged
+  from its stored spelling, a request path never splits into a segment that
+  changes its shape, and two patterns that both match a request are always
+  reported as overlapping, the check that stops an embed session taking over
+  another workflow's route.
 - An execution-queue load test for PostgreSQL. `make load-test` (with
   `KILASFLOW_LOADTEST_ADMIN_DSN` naming a throwaway server) measures completed
   executions per second, queue wait percentiles, fairness between a noisy
@@ -583,6 +588,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   general advice) was stored with the node and only shown in the import
   report. The panel now shows the stored text, and falls back to the
   description only when there is none.
+- **The API Endpoint and Webhook panels ask only for the credential the
+  chosen Authentication mode uses.** They used to offer every credential type
+  at once, so an endpoint set to API key or None still showed a credential
+  picker that did nothing. The Form Trigger gets the same fix, and an API
+  endpoint's address is now labelled *Endpoint URL*.
 - **Imported n8n transcriptions ask whisper-1 and keep their language.** n8n
   stores no model on a transcription and keeps the spoken language among its
   options; the import now writes `whisper-1` and carries the language, where
@@ -684,6 +694,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- A workspace can no longer hold more than 100 endpoint keys when several
+  are created at the same moment. Creates now count the keys and insert one
+  at a time per workspace on PostgreSQL.
 - An embed session with `workflow:activate` or `workflow:publish` can no longer
   activate an API endpoint the router would choose over another workflow's for
   some request. A literal route such as `GET /v1/users/me` beside another
