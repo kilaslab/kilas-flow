@@ -433,6 +433,10 @@ type Request struct {
 	// alongside NodeOutputs rather than replacing it, so an expression written
 	// either way resolves.
 	NodeItems map[string]expression.NodeItem
+	// lineage is the run's recorded outputs, which `$('X').item` walks back
+	// through item by item (see lineageView). The runner sets it; a request
+	// built anywhere else has none and pairs by origin alone, as before.
+	lineage *lineageView
 	// NodeBranches is, by name, the output of each earlier node that the node
 	// being executed is connected to, which `$('Name').all()`, `.first()` and
 	// `.last()` read when not told another: n8n's default. A node missing
@@ -774,6 +778,7 @@ func (runner *Runner) Run(ctx context.Context, ir workflow.IR, request Request) 
 	// run.
 	request.Workflow = workflowContextFor(ir, request.Workflow)
 	state := newRunState(graph, &request)
+	request.lineage = state.lineageView(graph)
 	suspended, err := runner.runLoop(ctx, graph, &request, state)
 	if err != nil {
 		return *state.result, err
@@ -954,7 +959,7 @@ func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error
 	}
 	sort.Strings(ready)
 	nodeID := ready[0]
-	input, err := nodeInput(graph.incoming[nodeID], state.completed)
+	input, err := nodeInput(graph.incoming[nodeID], state.completed, state.runs)
 	if err != nil {
 		return pendingInvocation{}, false, fmt.Errorf("build node %q input: %w", nodeID, err)
 	}
@@ -1196,7 +1201,8 @@ func (state *runState) push(graph preparedGraph, node workflow.IRNode, output wo
 			ordered = append(ordered, entry)
 		}
 		if len(items) > 0 {
-			entry.input[edge.Target.Port] = append(entry.input[edge.Target.Port], cloneItems(items)...)
+			entry.input[edge.Target.Port] = append(entry.input[edge.Target.Port],
+				deliveredItems(edge, len(state.runs[node.ID])-1, items)...)
 			entry.skipped = false
 		}
 	}
@@ -1352,6 +1358,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 		result:     &Result{NodeRuns: make([]NodeRun, 0, len(graph.nodes)), Output: make(map[string]workflow.NodeOutput)},
 	}
 	ensureRequestMaps(&request, graph)
+	request.lineage = state.lineageView(graph)
 	state.result.StaticData = request.StaticData
 	for id, output := range checkpoint.Completed {
 		state.completed[id] = output
@@ -1561,7 +1568,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	// trace row is marked, because a node that never ran must not read as one
 	// that did.
 	if node.Pinned != nil {
-		state.complete(graph, node, invocation.input, pinnedOutput(node, node.Pinned), NodeRun{
+		state.complete(graph, node, invocation.input, withoutHops(pinnedOutput(node, node.Pinned)), NodeRun{
 			NodeID: node.ID, Input: cloneInput(invocation.input), Pinned: true,
 		}, request)
 		return nil, nil
@@ -1569,7 +1576,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	// Nor is a node a partial run reuses: the output it produced in the run
 	// this one builds on is fed again, and the row says so.
 	if output, reused := request.reused(node.ID); reused {
-		state.complete(graph, node, invocation.input, cloneOutput(output), NodeRun{
+		state.complete(graph, node, invocation.input, withoutHops(cloneOutput(output)), NodeRun{
 			NodeID: node.ID, Input: cloneInput(invocation.input), Reused: true,
 		}, request)
 		return nil, nil
@@ -1922,6 +1929,26 @@ func passThrough(node workflow.IRNode, input workflow.NodeInput) workflow.NodeOu
 	return output
 }
 
+// withoutHops drops the hops (PairedItem.From) of items that come from
+// outside this run — a pinned node's recorded items, or the output a partial
+// run reuses from an earlier execution. A hop names a run of this execution by
+// number, and the same number in another execution is another item; walked
+// here, it would pair with whatever this run happens to hold there. The
+// output is the caller's own copy, so it is changed in place.
+func withoutHops(output workflow.NodeOutput) workflow.NodeOutput {
+	for _, port := range output {
+		for index := range port {
+			if port[index].Paired == nil || port[index].Paired.From == nil {
+				continue
+			}
+			paired := *port[index].Paired
+			paired.From = nil
+			port[index].Paired = &paired
+		}
+	}
+	return output
+}
+
 // pinnedOutput is what a pinned node emits: its pinned items on the first
 // output, nothing on the others — the same shape passThrough gives a disabled
 // node, so every downstream delivery sees a whole output either way.
@@ -2266,16 +2293,50 @@ func dependenciesComplete(edges []workflow.IREdge, completed map[string]workflow
 	return true
 }
 
-func nodeInput(edges []workflow.IREdge, completed map[string]workflow.NodeOutput) (workflow.NodeInput, error) {
+// nodeInput collects a convergence node's input from what each source last
+// produced. A source's completed output is always its latest recorded run, so
+// that is the run each delivered item names.
+func nodeInput(edges []workflow.IREdge, completed map[string]workflow.NodeOutput, runs map[string][]workflow.NodeOutput) (workflow.NodeInput, error) {
 	input := make(workflow.NodeInput)
 	for _, edge := range edges {
 		output := completed[edge.Source.NodeID]
 		if edge.SourceOutputIndex < 0 || edge.SourceOutputIndex >= len(output) {
 			return nil, fmt.Errorf("source node %q did not return output port %q", edge.Source.NodeID, edge.Source.Port)
 		}
-		input[edge.Target.Port] = append(input[edge.Target.Port], cloneItems(output[edge.SourceOutputIndex])...)
+		input[edge.Target.Port] = append(input[edge.Target.Port],
+			deliveredItems(edge, len(runs[edge.Source.NodeID])-1, output[edge.SourceOutputIndex])...)
 	}
 	return input, nil
+}
+
+// deliveredItems is items as one edge delivers them from run run of its
+// source: copies, each recording on its PairedItem the exact item of that run
+// and output it is (From). Delivery is the one moment the runner knows that
+// address for certain — which node, which output, which run, which position —
+// and nothing an executor does later can know it again: IF, Filter, Merge and
+// a loop hand items on with the lineage they arrived with, and a branch the
+// stack holds behind a loop is delivered from a run that is no longer the
+// latest by the time it runs. Recording it here is what lets `$('X').item`
+// walk back through those nodes to the item it descends from instead of
+// guessing from a position.
+//
+// An item with no PairedItem is left without one: there is nothing it could
+// be paired through, and inventing a stamp for it would change how the
+// routing executors treat it.
+func deliveredItems(edge workflow.IREdge, run int, items []workflow.Item) []workflow.Item {
+	cloned := cloneItems(items)
+	for index := range cloned {
+		// cloneItem gave each copy a PairedItem of its own, so setting its
+		// hop changes no other item's.
+		if cloned[index].Paired == nil {
+			continue
+		}
+		cloned[index].Paired.From = []workflow.ItemRef{{
+			NodeID: edge.Source.NodeID, Port: edge.Source.Port, Output: edge.SourceOutputIndex,
+			Run: run, Index: index,
+		}}
+	}
+	return cloned
 }
 
 // clock reads the time a trace row is stamped with, in UTC as the store keeps
@@ -2318,6 +2379,9 @@ func cloneRequest(request Request) Request {
 		NodeOutputs: make(map[string]map[string]any, len(request.NodeOutputs)),
 		NodeItems:   make(map[string]expression.NodeItem, len(request.NodeItems)),
 		NodeState:   make(map[string]map[string]any, len(request.NodeState)),
+		// Shared, not copied: the runner only appends runs between
+		// invocations, and a walk reads runs that are already recorded.
+		lineage: request.lineage,
 	}
 	for key, value := range request.Env {
 		cloned.Env[key] = value
@@ -2676,7 +2740,10 @@ func (state *runState) stampProvenance(node workflow.IRNode, edges []workflow.IR
 			oneToOne = len(incoming) == len(output[portIndex])
 		}
 		for itemIndex := range output[portIndex] {
-			if output[portIndex][itemIndex].Paired != nil {
+			if paired := output[portIndex][itemIndex].Paired; paired != nil {
+				if joined(paired) {
+					output[portIndex][itemIndex].Paired = state.joinedStamp(node, itemIndex, paired)
+				}
 				continue // The executor knew better.
 			}
 			var from *workflow.Item
@@ -2708,7 +2775,15 @@ func (state *runState) stampPerItem(node workflow.IRNode, sources []workflow.IRE
 			if added[offset].Paired != nil {
 				continue // The executor knew better.
 			}
-			added[offset].Paired = state.lineageOf(node, sources, before[portIndex]+offset, from)
+			stamp := state.lineageOf(node, sources, before[portIndex]+offset, from)
+			// Several items from one: their origin is lost like any other
+			// count change, but the invocation was given this item alone, so
+			// each of them was made from it — the hop n8n records for a node
+			// run item by item.
+			if from == nil && item.Paired != nil && stamp.From == nil {
+				stamp.From = item.Paired.From
+			}
+			added[offset].Paired = stamp
 		}
 	}
 }
@@ -2717,6 +2792,21 @@ func (state *runState) stampPerItem(node workflow.IRNode, sources []workflow.IRE
 // at index of its own port, made from the incoming item from, or from nil when
 // no single incoming item made it.
 func (state *runState) lineageOf(node workflow.IRNode, sources []workflow.IREdge, index int, from *workflow.Item) *workflow.PairedItem {
+	stamp := state.originOf(node, sources, index, from)
+	// Whatever the origin says, an item made from one incoming item took one
+	// exact hop from it, which is what `$('X').item` walks. An inherited
+	// origin already carries it; a pointer or a lost stamp is new and is
+	// given it here, so a count the origin lost upstream does not also lose
+	// the hop.
+	if from != nil && from.Paired != nil && stamp.From == nil {
+		stamp.From = from.Paired.From
+	}
+	return stamp
+}
+
+// originOf is the origin half of lineageOf: what the item descends from, by
+// the flat origin the expression layer compares.
+func (state *runState) originOf(node workflow.IRNode, sources []workflow.IREdge, index int, from *workflow.Item) *workflow.PairedItem {
 	runIndex := len(state.runs[node.ID])
 	// A trigger has no input to descend from, so its items originate here
 	// rather than having lost anything.
@@ -2740,6 +2830,25 @@ func (state *runState) lineageOf(node workflow.IRNode, sources []workflow.IREdge
 	// The incoming item's lineage was lost further upstream and nothing on it
 	// names the item of the node that delivered it, so this item's is lost too.
 	return &workflow.PairedItem{SourceNodeID: node.ID, RunIndex: runIndex, ItemIndex: index, Lost: true}
+}
+
+// joined reports an item an executor combined from several (Merge by
+// position, by fields, or every combination): it knows which items went into
+// it, and says so with their hops, but no single one of them is the origin it
+// descends from, so it names no node and leaves the stamp to the runner.
+func joined(paired *workflow.PairedItem) bool {
+	return paired.Lost && paired.SourceNodeID == "" && len(paired.From) > 0
+}
+
+// joinedStamp completes a joined item's stamp the way lineageOf stamps any
+// item whose origin is lost — this node, run and position — keeping the hops
+// the executor recorded, so the next node can still point at this item and a
+// walk can still follow each item it was made from.
+func (state *runState) joinedStamp(node workflow.IRNode, index int, paired *workflow.PairedItem) *workflow.PairedItem {
+	return &workflow.PairedItem{
+		SourceNodeID: node.ID, RunIndex: len(state.runs[node.ID]), ItemIndex: index, Lost: true,
+		From: paired.From,
+	}
 }
 
 // maxLineageDepth bounds how many origins one item's lineage holds: its own
@@ -2791,6 +2900,9 @@ func anchorFanOuts(node workflow.IRNode, output workflow.NodeOutput, runIndex in
 			port[itemIndex].Paired = &workflow.PairedItem{
 				SourceNodeID: node.ID, SourcePort: portName, RunIndex: runIndex, ItemIndex: itemIndex,
 				Parent: boundedLineage(port[itemIndex].Paired, maxLineageDepth-1),
+				// The item is a new origin, but it was still made from the
+				// item it was made from.
+				From: port[itemIndex].Paired.From,
 			}
 		}
 	}
@@ -2978,20 +3090,26 @@ func nodeItemFor(node workflow.IRNode, output workflow.NodeOutput, runIndex int)
 // runner's live view of the run and must not carry one item's pairing into the
 // next item's evaluation.
 func PairNodeItems(items map[string]expression.NodeItem, current workflow.Item, itemIndex int) map[string]expression.NodeItem {
+	return pairNodeItems(nil, items, current, itemIndex)
+}
+
+// pairNodeItems is PairNodeItems with the run's recorded outputs to walk, which
+// the runner's own requests have and a stored trace does not.
+func pairNodeItems(view *lineageView, items map[string]expression.NodeItem, current workflow.Item, itemIndex int) map[string]expression.NodeItem {
 	if len(items) == 0 {
 		return items
 	}
 	key := originKeyOf(current.Paired)
 	paired := make(map[string]expression.NodeItem, len(items))
 	for name, item := range items {
-		paired[name] = pairNodeItem(name, item, key, current.Paired, itemIndex)
+		paired[name] = pairNodeItem(view, name, item, key, current.Paired, itemIndex)
 	}
 	return paired
 }
 
-func pairNodeItem(name string, item expression.NodeItem, key string, origin *workflow.PairedItem, itemIndex int) expression.NodeItem {
+func pairNodeItem(view *lineageView, name string, item expression.NodeItem, key string, origin *workflow.PairedItem, itemIndex int) expression.NodeItem {
 	item.Paired, item.LineageReason = nil, ""
-	index, reason := pairIndex(name, item, key, origin, itemIndex)
+	index, reason := pairIndex(view, name, item, key, origin, itemIndex)
 	if index < 0 {
 		item.LineageReason = reason
 		return item
@@ -3006,10 +3124,24 @@ func pairNodeItem(name string, item expression.NodeItem, key string, origin *wor
 // the JavaScript Code node pairs `$('X').item` by exactly the rules an
 // expression does.
 func PairedIndex(name string, item expression.NodeItem, current workflow.Item, itemIndex int) (int, string) {
-	return pairIndex(name, item, originKeyOf(current.Paired), current.Paired, itemIndex)
+	return pairIndex(nil, name, item, originKeyOf(current.Paired), current.Paired, itemIndex)
 }
 
-func pairIndex(name string, item expression.NodeItem, key string, origin *workflow.PairedItem, itemIndex int) (int, string) {
+// PairedIndex is the package function of the same name, answered with the
+// run's recorded outputs to walk when the request is the runner's own, so a
+// Code node pairs through IF, Merge or a loop exactly as an expression does.
+func (request Request) PairedIndex(name string, item expression.NodeItem, current workflow.Item, itemIndex int) (int, string) {
+	return pairIndex(request.lineage, name, item, originKeyOf(current.Paired), current.Paired, itemIndex)
+}
+
+func pairIndex(view *lineageView, name string, item expression.NodeItem, key string, origin *workflow.PairedItem, itemIndex int) (int, string) {
+	// The exact answer first: the item's recorded hops, walked back to the
+	// referenced node. When the walk settles it — an item of that node, or a
+	// reason there is none — nothing weaker is consulted, because every rule
+	// below can name an item the walk has just shown is not the one.
+	if index, reason, decided := view.pair(name, item, origin); decided {
+		return index, reason
+	}
 	if position, named := namedItemPosition(item, origin); named {
 		return position, ""
 	}

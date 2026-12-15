@@ -181,11 +181,12 @@
   "workflows_export_empty_note": "Tidak ada yang hilang — setiap node dan koneksi di alur kerja ini punya padanan n8n.",
   "workflows_diagnostics_caption": "Diagnostik impor {heading}",
   "workflows_diagnostics_label": "Diagnostik {heading}",
-  "workflows_column_severity": "Tingkat",
   "workflows_column_node": "Node",
   "workflows_column_source_type": "Tipe sumber",
   "workflows_column_field": "Bidang",
-  "workflows_column_what_happened": "Apa yang terjadi",
+  "workflows_diagnostic_node_count": "{count} node:",
+  "workflows_diagnostic_more_nodes": "+{count} lainnya",
+  "workflows_diagnostic_open_node": "Tampilkan {name} di kanvas",
   "workflows_import_issues": [
     {
       "declarations": [

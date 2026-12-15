@@ -84,6 +84,10 @@ type WebhookRepository interface {
 	ClaimDelivery(ctx context.Context, tenantID, route, deliveryID, executionID string, window time.Duration) (string, bool, error)
 	// RecordDeliveryExecution attaches the queued execution to that claim.
 	RecordDeliveryExecution(ctx context.Context, tenantID, route, deliveryID, executionID string) error
+	// ReleaseDelivery drops a claim whose execution could not be queued, so
+	// the sender's retry runs instead of being answered as a duplicate of
+	// nothing.
+	ReleaseDelivery(ctx context.Context, tenantID, route, deliveryID string) error
 }
 
 var _ WebhookRepository = (*GORMWorkflowStore)(nil)
@@ -264,11 +268,18 @@ type EndpointConflictError struct {
 	Method  string
 	Pattern string
 	// WorkflowID is the workflow already answering. Empty when the row
-	// disappeared before it could be named.
+	// disappeared before it could be named, and always empty for an overlap.
 	WorkflowID string
+	// Overlap is set when the pattern would be chosen over one another
+	// workflow serves for some request, and the activation was made under
+	// WithoutEndpointOverlap.
+	Overlap bool
 }
 
 func (e *EndpointConflictError) Error() string {
+	if e.Overlap {
+		return fmt.Sprintf("endpoint %s %s would take requests another workflow already serves", e.Method, e.Pattern)
+	}
 	if e.WorkflowID == "" {
 		return fmt.Sprintf("endpoint %s %s is already served by another workflow", e.Method, e.Pattern)
 	}
@@ -296,6 +307,10 @@ func endpointOwner(tx *gorm.DB, tenantID, method, key string) (string, bool) {
 // consistent: there is no window in which a workflow is active but unroutable,
 // or routable but inactive.
 func syncWebhookBindings(tx *gorm.DB, tenantID, workflowID, versionID string, triggers []WebhookTrigger) error {
+	guard, err := newEndpointOverlapGuard(tx, tenantID, workflowID)
+	if err != nil {
+		return err
+	}
 	if err := tx.Where("tenant_id = ? AND workflow_id = ?", tenantID, workflowID).Delete(&webhookBindingModel{}).Error; err != nil {
 		return fmt.Errorf("clear webhook bindings: %w", err)
 	}
@@ -324,6 +339,9 @@ func syncWebhookBindings(tx *gorm.DB, tenantID, workflowID, versionID string, tr
 			binding.APIVersion = trigger.Endpoint.Version
 			binding.APIPattern = trigger.Endpoint.Pattern
 			binding.APIKey = trigger.Endpoint.Key
+			if err := guard.check(trigger.Method, trigger.Endpoint); err != nil {
+				return err
+			}
 			// Checked before the insert rather than read off the unique
 			// violation: the index on (method, route) can refuse the same
 			// insert, and the two conflicts need different messages. The index
@@ -555,6 +573,59 @@ func (store *GORMWorkflowStore) RecordDeliveryExecution(ctx context.Context, ten
 	return store.db.WithContext(ctx).Model(&webhookDeliveryModel{}).
 		Where("tenant_id = ? AND route = ? AND delivery_id = ?", tenantID, route, deliveryID).
 		Update("execution_id", executionID).Error
+}
+
+// ReleaseDelivery drops a claim that never got an execution. It deletes only
+// a row still without one, scoped by tenant, so it cannot undo a claim another
+// request has since completed or reach another tenant's row.
+func (store *GORMWorkflowStore) ReleaseDelivery(ctx context.Context, tenantID, route, deliveryID string) error {
+	if route == "" || deliveryID == "" {
+		return nil
+	}
+	if tenantID == "" {
+		return ErrTenantRequired
+	}
+	return store.db.WithContext(ctx).
+		Where("tenant_id = ? AND route = ? AND delivery_id = ? AND execution_id = ?", tenantID, route, deliveryID, "").
+		Delete(&webhookDeliveryModel{}).Error
+}
+
+// PruneExpiredDeliveries deletes delivery claims that expired before now, at
+// most batch rows per statement, and returns how many went. A claim is only
+// cleared by its own identifier arriving again, and most never do, so without
+// this the table would keep every delivery it ever saw.
+func (store *GORMWorkflowStore) PruneExpiredDeliveries(ctx context.Context, now time.Time, batch int) (int64, error) {
+	if batch <= 0 {
+		batch = 1000
+	}
+	cutoff := now.UTC()
+	var total int64
+	for {
+		if err := ctx.Err(); err != nil {
+			return total, err
+		}
+		var ids []uint
+		if err := store.db.WithContext(ctx).Model(&webhookDeliveryModel{}).
+			Where("expires_at < ?", cutoff).
+			Order("expires_at ASC, id ASC").
+			Limit(batch).
+			Pluck("id", &ids).Error; err != nil {
+			return total, fmt.Errorf("read expired deliveries: %w", err)
+		}
+		if len(ids) == 0 {
+			return total, nil
+		}
+		result := store.db.WithContext(ctx).
+			Where("id IN ? AND expires_at < ?", ids, cutoff).
+			Delete(&webhookDeliveryModel{})
+		if result.Error != nil {
+			return total, fmt.Errorf("delete expired deliveries: %w", result.Error)
+		}
+		total += result.RowsAffected
+		if len(ids) < batch {
+			return total, nil
+		}
+	}
 }
 
 // EnsureWebhookRoutes mints the public routes for a workflow's webhook triggers
