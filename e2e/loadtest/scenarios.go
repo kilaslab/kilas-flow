@@ -87,6 +87,19 @@ func breakingPointScenario() Scenario {
 	return scenario
 }
 
+// queueBoundScenario floods one tenant far past the queue's capacity with a
+// per-tenant queue bound of 1,000, beside a tenant at a steady 5/s: the
+// flood's queue should stop near the bound with the excess answered 429,
+// and the calm tenant should be neither refused nor delayed by it.
+func queueBoundScenario() Scenario {
+	scenario := base("queue-bound", "execution.max_queued_per_tenant=1000: one tenant at 600/s for 20 s, one at 5/s, light, 10 workers", "light", 10,
+		steady("flood", 1, 600, 20*time.Second), steady("calm", 1, 5, 20*time.Second))
+	scenario.MaxQueuedPerTenant = 1000
+	scenario.Warmup = 0
+	scenario.Drain = 60 * time.Second
+	return scenario
+}
+
 var suites = map[string]func() []Scenario{
 	// smoke proves the harness end to end in about two minutes.
 	"smoke": func() []Scenario {
@@ -102,11 +115,12 @@ var suites = map[string]func() []Scenario{
 	"fairness":       fairnessScenarios,
 	"ratelimit":      func() []Scenario { return []Scenario{rateLimitScenario()} },
 	"breaking-point": func() []Scenario { return []Scenario{breakingPointScenario()} },
+	"queue-bound":    func() []Scenario { return []Scenario{queueBoundScenario()} },
 	// full is everything above but smoke: about half an hour.
 	"full": func() []Scenario {
 		all := throughputScenarios()
 		all = append(all, fairnessScenarios()...)
-		all = append(all, rateLimitScenario(), breakingPointScenario())
+		all = append(all, rateLimitScenario(), breakingPointScenario(), queueBoundScenario())
 		return all
 	},
 }

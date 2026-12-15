@@ -359,6 +359,9 @@ func newPurgeEnv(t *testing.T, db *database.DB, prefix string) *purgeEnv {
 	if err != nil {
 		t.Fatalf("NewEngine() error = %v", err)
 	}
+	// Data table files share the payload store, under the tenant's own
+	// directory but outside any execution's.
+	engine.SetFileStorage(files, 1<<10, nil)
 	return &purgeEnv{
 		t: t, db: db, prefix: prefix,
 		vectorDocs: existingVectorDocuments(t, db, prefix),
@@ -441,6 +444,7 @@ type tenantSeed struct {
 	binaryScope       binary.Scope
 	binaryID          string
 	binaryBody        string
+	fileBody          string
 	session           ai.SessionKey
 }
 
@@ -627,6 +631,16 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 		env.t.Fatalf("Insert(datastore %s) error = %v", id, err)
 	}
 	seed.dsRowID = row["id"].(int64)
+	// A file in a file column of that row: kept under the tenant's
+	// directory, outside every execution's, so only the purge removes it.
+	if err := env.engine.AddColumn(ctx, id, store.ID, datastore.ColumnInput{Name: "scan", Type: "file"}); err != nil {
+		env.t.Fatalf("AddColumn(file %s) error = %v", id, err)
+	}
+	seed.fileBody = "%PDF-1.7\n" + id + "\n%%EOF\n"
+	if _, err := env.engine.PutFile(ctx, id, store.ID, seed.dsRowID, "scan",
+		datastore.FileUpload{Name: "scan.pdf", Body: strings.NewReader(seed.fileBody)}); err != nil {
+		env.t.Fatalf("PutFile(%s) error = %v", id, err)
+	}
 	// An import job record of that table, the way an asynchronous import
 	// leaves one behind once it has finished.
 	job, err := env.engine.CreateImportJob(ctx, id, store.ID, datastore.ImportJobSpec{Format: "csv", Records: 1})

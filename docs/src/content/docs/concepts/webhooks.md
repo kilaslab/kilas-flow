@@ -87,11 +87,20 @@ found" rather than being detected and then deliberately disguised.
 | Request body | 1 MiB | `webhook.max_body_bytes` |
 | Response wait | 30 s | `webhook.response_timeout` |
 | Duplicate-delivery window | 5 minutes | not configurable |
+| Runs waiting per tenant | 10,000 | `execution.max_queued_per_tenant` |
 
 An oversized body is `413`, not a truncated read — though so is any other failure
 to read the delivery, since the handler maps every error from that step to the
 same status. A workflow that does not finish inside the response timeout gets
 `504`; the execution keeps running, only the synchronous answer is abandoned.
+
+When the tenant already has as many runs waiting for a worker as
+`execution.max_queued_per_tenant` allows, a delivery is `429` with
+`Retry-After: 30` and nothing is queued. The check comes before the delivery
+identifier is claimed, so the sender's retry of the same delivery runs once
+the backlog drains instead of being answered as a duplicate. An MCP Server
+Trigger refuses a tool list or tool call the same way and still answers the
+handshake. Polling triggers, Telegram's included, are never refused.
 
 A caller held for the workflow's answer is not cut off when the server shuts
 down. Event streams and other requests are released at the signal, but a held
@@ -526,10 +535,30 @@ What runs:
   client makes auditable; n8n records only calls, and listing here costs one
   short execution too.
 - A tool that runs and fails is answered as a tool error (`isError: true`)
-  with its message, as an agent's model would see it. An unknown tool is
-  JSON-RPC invalid params. A workflow that fails before answering, or does not
-  answer within `webhook.response_timeout`, is an internal error with a generic
-  message that names no node.
+  that says only `The tool failed. Reference: <execution id>`. The tool's own
+  failure is written for the workflow's owner, not for whoever holds the
+  endpoint: an HTTP tool's names the host it called and repeats the upstream's
+  error body, an outbound-policy refusal names the internal address it
+  refused, and a credential, database or sub-workflow failure names what it
+  could not reach. The full failure, with the caller's arguments, is kept in
+  the execution's AI call log on the trigger's run, scrubbed of the run's
+  resolved secrets like an agent's, so the owner looks it up by the reference.
+  n8n's trigger hands the failure text to the client; this one does not.
+- What a tool **answers** reaches the caller unchanged, so a tool that means to
+  tell its caller something (a Code Tool returning `"No order matches
+  A-17."`) says it in its answer rather than by failing.
+- Arguments are checked against the input schema `tools/list` published before
+  the tool runs. Arguments that do not fit are a tool error naming the
+  mismatch in that schema's terms (`arguments.count: want number, got
+  string`), never in the tool's own words. An unknown tool is JSON-RPC invalid
+  params, and a malformed message is a parse or invalid-request error.
+- A workflow that fails before answering, or does not answer within
+  `webhook.response_timeout`, is an internal error with a generic message that
+  names no node, followed by `(reference: <execution id>)`.
+- A caller an authenticated endpoint refuses gets `401` with `Authentication
+  failed.`, whether it sent no credential or a wrong one and whichever mode
+  the trigger uses. A route that is not active answers `404` exactly as one
+  that never existed.
 
 The answer travels the way a Respond to Webhook node's does, so a split
 api+worker deployment answers from the answer recorded on the trigger's run.

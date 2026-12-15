@@ -49,15 +49,16 @@ func (executor *VectorStoreExecutor) executeRetrieve(ir workflow.IRNode, collect
 // columns and the postgres credential's id, never its secret.
 func (executor *VectorStorePGVectorExecutor) sourceFields(ir workflow.IRNode, cfg pgvectorTableConfig, input workflow.NodeInput) map[string]any {
 	fields := map[string]any{
-		"nodeName":        ir.Name,
-		"backend":         "postgres",
-		"collection":      cfg.collection,
-		"tableName":       cfg.table,
-		"idColumn":        cfg.id,
-		"contentColumn":   cfg.content,
-		"metadataColumn":  cfg.metadata,
-		"embeddingColumn": cfg.embedding,
-		"credentialId":    cfg.credentialID,
+		"nodeName":         ir.Name,
+		"backend":          "postgres",
+		"collection":       cfg.collection,
+		"tableName":        cfg.table,
+		"idColumn":         cfg.id,
+		"contentColumn":    cfg.content,
+		"metadataColumn":   cfg.metadata,
+		"embeddingColumn":  cfg.embedding,
+		"credentialId":     cfg.credentialID,
+		"distanceStrategy": cfg.distanceStrategy,
 	}
 	if embeddings := embeddingsDescriptorOf(input["embedding"]); embeddings != nil {
 		fields["embeddings"] = embeddings

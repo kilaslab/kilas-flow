@@ -46,6 +46,60 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `embeddingsCohere`, `embeddingsMistralCloud` and
   `embeddingsHuggingFaceInference` import onto them and export back
   unchanged.
+- **A loop may pass through a Wait, so a poll runs.** Ask a service, and while
+  the answer is not ready, wait and ask again: the most common loop in n8n
+  templates was refused as a cycle because it does not close onto Loop Over
+  Items. The compiler now accepts any cycle that runs through a Wait, with the
+  back edge drawn onto the Wait or onto the node before it, and the n8n import
+  no longer reports such a loop as blocking. A cycle that skips the Wait is
+  still refused, and so is a poll with a Merge on it, which would stop at the
+  Merge on its second pass. Each pass runs the Wait again; a timed pause
+  suspends the run to storage, so a slow poll holds no worker. Nothing counts
+  batches here, so a poll may go round at most 100 times in one execution
+  (afresh for each batch of a Loop Over Items around it, and with a disabled
+  Wait counted too) and the next pass fails the run with a message pointing at
+  a Schedule Trigger. A Wait that only throttles a Loop Over Items is not
+  counted. The Wait's deadline is now read from the run's clock rather than
+  the wall clock.
+- **WordPress node.** `kilasflow.wordpress` creates, gets, lists, updates and
+  deletes a site's posts and pages through its REST API (`/wp-json/wp/v2`,
+  under a subdirectory install too), signing in with a new `wordpressApi`
+  credential: the site URL, a username and an application password, sent as
+  basic auth and held to the site URL's host. Get Many pages through
+  `X-WP-TotalPages` for Return All and asks for no more than a limit needs;
+  an ID that is not a whole number of at least 1 fails before any request
+  (a menu order may be zero or below), and a refusal names WordPress's code
+  and message with the password scrubbed from it. A create, update or delete
+  that the site answers with a redirect is not sent on, since following it
+  would turn the write into a read and report a change that never happened:
+  the item fails naming where the site pointed and the site URL to set. The
+  site URL must be `https://` unless the site is on this machine. Category,
+  tag and author IDs are text fields that take comma-separated IDs or an
+  expression, and a Template collection that is there is always sent, an
+  empty one putting back the theme's default, as n8n does. n8n's WordPress
+  node (version 1) imports with its defaults written down and exports back as
+  it came, its picked ID lists becoming comma-separated text and lists again;
+  OAuth2, the User resource, a field the node does not send, a switch that
+  skips or may skip certificate checks (true, "true" or an expression) and
+  the agent-tool form import as blocking, a create with no title blocks
+  until one is set, and a post delete exports with a note that n8n's editor
+  lists Delete for pages only.
+- **Facebook Graph API node.** `kilasflow.facebookGraphApi` sends a GET,
+  POST or DELETE to a Graph API node and edge, or to the API's root for a
+  batch, on `graph.facebook.com` or `graph-video.facebook.com`, with the fields
+  to return for a GET, query parameters as a list or as JSON, and for POST an
+  item's binary file as a multipart upload streamed from the binary store, up
+  to 25 MiB. It signs in with an access token credential (`facebookGraphApi`,
+  held to those two hosts) sent as `access_token`, runs once per item, refuses
+  `.` and `..` path segments, and fails an item with Graph's error (its codes
+  as numbers) on a status outside 2xx. The token never reaches the workflow:
+  it is taken out of a list's paging links and hidden anywhere else in an
+  answer or an error. n8n's Facebook Graph API node imports from versions 1
+  and 1.1, keeping each version's reading of a `%` in the path, and exports
+  back at the version whose reading the node has; OAuth2 and
+  `allowUnauthorizedCerts` import as blocking, and Continue on fail as lossy,
+  because the error fields sit under the error item's `error` object rather
+  than at the top of the item.
 - **The node picker offers a vector store for the role it plays in a slot.**
   The "+" under an AI Agent's Tools slot now lists Postgres PGVector Store
   and Vector Store as "(as tool)", and the "+" under a Vector Store Tool's
@@ -68,6 +122,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the same name uses another wire format and stays refused. The Basic LLM
   Chain now batches its streamed tokens a few times a second, as the Agent
   already did, instead of one event per token.
+- **A streaming endpoint keeps its text when the API and the workers run
+  apart.** With separate API and worker processes on PostgreSQL, the API
+  process used to hear only that an AI node produced text, not the text, so
+  its callers got `done` alone. A delta's text now crosses on the
+  live-event LISTEN/NOTIFY channel (split across notifications when long,
+  kept in order), and the stream waits for the run's last deltas before it
+  sends the result. If the worker dies mid-run and another worker recovers
+  the run, the stream sends a `reset` event before the text starts again, so
+  a caller does not show half an answer followed by the whole one. The
+  `execution.started` event of a recovered run now carries
+  `{"recovered":true}` on every live feed.
 - **A workflow's Executions tab lists its runs beside the run picked.**
   The tab used to open the workspace-wide executions page filtered to the
   workflow, and reading another run meant a trip to its page and back. It
@@ -158,6 +223,31 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `application/octet-stream` attachment with `nosniff` and a sandboxing
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
+
+- File columns in data tables. A `file` column holds one uploaded file per
+  row in the tenant's binary storage, outside every execution's reach and
+  untouched by execution pruning; rows, the Data table node, the agent tool
+  and exports carry its metadata (`id`, `name`, `size`, `mimeType`,
+  `sha256`), never the bytes. `PUT`, `GET` and `DELETE`
+  `/datastores/{id}/rows/{rowId}/files/{column}` upload (replacing any file
+  the cell held), download and clear a cell, with `datastore:write`,
+  `datastore:read` and `datastore:write`; a datastore embed session reaches
+  only its own table's files. Downloads are always attachments with an RFC
+  6266 filename, `nosniff` and a sandboxing content policy, and HTML, SVG,
+  XML and script are served as `application/octet-stream`. A file's type is
+  read from its bytes; a column's optional `accept` list (media types or
+  `type/*` ranges, which never admit active content) refuses other types
+  with 415, and `datastore.max_file_bytes` (`KILASFLOW_DATASTORE_MAX_FILE_BYTES`,
+  10 MiB by default, never above `binary.max_bytes`) refuses larger files
+  with 413. A file is deleted with its row, the table's rows, the column,
+  the table, a replaced or cleared cell, and the tenant, only after the
+  change commits. A row write or an import cannot fill a file cell (422),
+  file columns filter only on `isEmpty`/`isNotEmpty`, and adding one on a
+  server without binary storage is refused naming `binary.root`. The
+  dashboard grid shows the file's name with download, upload and remove
+  buttons. Migration 000050 adds the `accept_types` column. Reading a cell
+  into a workflow item's binary data, and writing one from it, is not
+  supported yet.
 
 - Google Calendar (`kilasflow.googleCalendar`), Google Calendar Trigger
   (`kilasflow.googleCalendarTrigger`) and Google Docs (`kilasflow.googleDocs`)
@@ -830,6 +920,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **An imported n8n PGVector store keeps its column names and distance
+  strategy.** `options.columnNames` now sets the node's ID, Embedding,
+  Content and Metadata columns, where a template with custom columns used to
+  run against the default ones, and `options.distanceStrategy` (cosine,
+  inner product, Euclidean) now picks the pgvector operator a search ranks
+  and scores by, where every search used to rank by cosine. A strategy
+  outside those three is refused rather than run as cosine. n8n's load mode
+  imports as Get Many with its prompt as the query, and export writes the
+  columns and strategy back under `options` and Get Many's query as load's
+  prompt. n8n's collection table is carried but not honoured, and the
+  import report now says so.
+- **`docker compose down` lets runs finish.** The server drains for
+  `server.shutdown_timeout` (15 s) on SIGTERM, but Docker's stop grace is 10 s,
+  so stopping or upgrading the Compose stack killed it mid-drain and its runs
+  waited for their leases to expire. `compose.yaml` now sets
+  `stop_grace_period: 20s`, and a test keeps it above the default timeout.
 - **A webhook waiting for its workflow's answer no longer gets an empty
   `200` when the server shuts down.** A trigger in `lastNode` or
   `responseNode` mode (and an API endpoint that answers from the graph) used
@@ -1035,6 +1141,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- A tenant's webhook deliveries can no longer grow the shared execution
+  queue without bound. Once a tenant has `execution.max_queued_per_tenant`
+  runs waiting (default 10,000), its next delivery answers `429` with
+  `Retry-After: 30` and nothing is queued. An MCP Server Trigger answers a
+  tool list or tool call the same way. Schedules, polls (Telegram's
+  included) and runs started from the editor or the API are not refused. Against a 600/s flood with the
+  bound at 1,000, the queue stayed near 1,000, the quiet tenant beside it
+  was never refused, and the backlog finished 3 s after the flood instead of
+  31 s. The load test gains a `queue-bound` scenario.
+- MCP Server Trigger: a tool that fails tells the MCP client only `The tool
+  failed. Reference: <execution id>`. Its own failure text, which can name
+  credentials, internal hosts and addresses an outbound refusal blocked, and
+  repeat an upstream's error body, used to be sent to whoever held the
+  endpoint's URL; it is now kept in the execution's AI call log on the
+  trigger's run. A tool's answer still reaches the caller unchanged, arguments
+  are checked against the published input schema and refused in its terms, a
+  workflow failure or timeout names the execution too, and a refused
+  credential is `401 Authentication failed.` whichever mode the trigger uses.
 - An error from a model provider, an MCP server, Slack, Discord, WhatsApp
   or the OpenAI media endpoints no longer keeps part of a secret it echoed.
   The error quotes up to 500 bytes of the service's answer, and the answer

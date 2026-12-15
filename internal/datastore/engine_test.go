@@ -116,7 +116,7 @@ func testDrivers() []testDriver {
 					}
 				}
 				if db.Migrator().HasTable("schema_migrations") {
-					if err := db.Exec(`DELETE FROM "schema_migrations" WHERE name IN ('datastores', 'datastore_columns_tenant', 'datastore_unique_names', 'datastore_unique_columns', 'datastore_column_types', 'datastore_import_jobs')`).Error; err != nil {
+					if err := db.Exec(`DELETE FROM "schema_migrations" WHERE name IN ('datastores', 'datastore_columns_tenant', 'datastore_unique_names', 'datastore_unique_columns', 'datastore_column_types', 'datastore_import_jobs', 'datastore_file_columns')`).Error; err != nil {
 						t.Fatalf("re-arm the datastore migrations: %v", err)
 					}
 				}

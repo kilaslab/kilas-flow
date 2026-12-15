@@ -3548,26 +3548,27 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 	embeddings, _ := descriptor["embeddings"].(map[string]any)
 	filter, _ := descriptor["metadataFilter"].(map[string]any)
 	return &vectorStoreTool{
-		name:            name,
-		description:     textValue(descriptor["description"], ""),
-		nodeName:        nodeName,
-		agentNode:       ir.Name,
-		tenant:          strings.TrimSpace(request.Execution.TenantID),
-		collection:      textValue(descriptor["collection"], ""),
-		backend:         textValue(descriptor["backend"], "internal"),
-		topK:            topK,
-		filter:          filter,
-		embeddings:      embeddings,
-		request:         request,
-		store:           executor.vectors,
-		embedder:        executor.embedder,
-		sqlGuard:        executor.sqlGuard,
-		tableName:       textValue(descriptor["tableName"], ""),
-		idColumn:        textValue(descriptor["idColumn"], "id"),
-		contentColumn:   textValue(descriptor["contentColumn"], "text"),
-		metadataColumn:  textValue(descriptor["metadataColumn"], "metadata"),
-		embeddingColumn: textValue(descriptor["embeddingColumn"], "embedding"),
-		credentialID:    textValue(descriptor["credentialId"], ""),
+		name:             name,
+		description:      textValue(descriptor["description"], ""),
+		nodeName:         nodeName,
+		agentNode:        ir.Name,
+		tenant:           strings.TrimSpace(request.Execution.TenantID),
+		collection:       textValue(descriptor["collection"], ""),
+		backend:          textValue(descriptor["backend"], "internal"),
+		topK:             topK,
+		filter:           filter,
+		embeddings:       embeddings,
+		request:          request,
+		store:            executor.vectors,
+		embedder:         executor.embedder,
+		sqlGuard:         executor.sqlGuard,
+		tableName:        textValue(descriptor["tableName"], ""),
+		idColumn:         textValue(descriptor["idColumn"], "id"),
+		contentColumn:    textValue(descriptor["contentColumn"], "text"),
+		metadataColumn:   textValue(descriptor["metadataColumn"], "metadata"),
+		embeddingColumn:  textValue(descriptor["embeddingColumn"], "embedding"),
+		credentialID:     textValue(descriptor["credentialId"], ""),
+		distanceStrategy: textValue(descriptor["distanceStrategy"], ""),
 	}, nil
 }
 
@@ -3580,6 +3581,8 @@ type vectorStoreTool struct {
 	embedder                                                                          *EmbeddingsExecutor
 	sqlGuard                                                                          sqlnode.Guard
 	tableName, idColumn, contentColumn, metadataColumn, embeddingColumn, credentialID string
+	// distanceStrategy is the customer PGVector store's; empty is cosine.
+	distanceStrategy string
 }
 
 func (tool *vectorStoreTool) Definition() ai.ToolDefinition {

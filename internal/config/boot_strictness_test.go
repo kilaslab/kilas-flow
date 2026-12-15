@@ -440,10 +440,14 @@ func TestExecutionSchedulingKeysAreReachableAndValidated(t *testing.T) {
 	if cfg.Execution.DefaultTimezone != "" {
 		t.Errorf("DefaultTimezone = %q, want empty (UTC)", cfg.Execution.DefaultTimezone)
 	}
+	if cfg.Execution.MaxQueuedPerTenant != 10000 {
+		t.Errorf("MaxQueuedPerTenant = %d, want 10000", cfg.Execution.MaxQueuedPerTenant)
+	}
 
 	t.Setenv("KILASFLOW_EXECUTION_WAIT_SWEEP_INTERVAL", "3s")
 	t.Setenv("KILASFLOW_EXECUTION_MAX_TIMEOUT", "45m")
 	t.Setenv("KILASFLOW_EXECUTION_DEFAULT_TIMEZONE", "Asia/Jakarta")
+	t.Setenv("KILASFLOW_EXECUTION_MAX_QUEUED_PER_TENANT", "0")
 	cfg, err = Load(path)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
@@ -453,6 +457,14 @@ func TestExecutionSchedulingKeysAreReachableAndValidated(t *testing.T) {
 	}
 	if cfg.Execution.DefaultTimezone != "Asia/Jakarta" {
 		t.Errorf("DefaultTimezone = %q, want the environment's zone", cfg.Execution.DefaultTimezone)
+	}
+	if cfg.Execution.MaxQueuedPerTenant != 0 {
+		t.Errorf("MaxQueuedPerTenant = %d, want 0 from the environment (the bound off)", cfg.Execution.MaxQueuedPerTenant)
+	}
+	negative := Default()
+	negative.Execution.MaxQueuedPerTenant = -1
+	if err := negative.Validate(); err == nil {
+		t.Fatal("a negative per-tenant queue bound was accepted")
 	}
 
 	// A zone nothing can load is refused at boot rather than silently

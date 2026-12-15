@@ -7,7 +7,7 @@ labels:
     - parity
 parent: EPIC-8rbys7
 created: "2026-09-21T12:03:36Z"
-updated: "2026-12-15T12:00:00Z"
+updated: "2026-12-15T16:00:00Z"
 ---
 
 # Description
@@ -37,6 +37,12 @@ OCR, Pinecone, Q&A Chain retriever and tenant `CREATE EXTENSION` stay out of sco
 - `options.collection` (n8n's separate collection table) and `options.distanceStrategy` (cosine, innerProduct, euclidean) are carried but not honoured: the customer-PG path filters on `metadata.collection` and always orders by cosine.
 - A natively authored Get Many exports `mode: getMany`, which n8n does not know (its value is `load`); and `load`'s `prompt` is not read as `query`.
 
+**PGVector import fidelity done (2026-12-15), branch fix/pgvector-import-fidelity:** item (4) of the "Left" list below.
+- Column names: `options.columnNames.values` lifts onto `idColumn`/`embeddingColumn`/`contentColumn`/`metadataColumn` (absent keys keep the shared defaults); export writes all four back under `options.columnNames.values` and leaves none of them at the top level.
+- Distance strategy: a new `distanceStrategy` parameter (cosine, innerProduct, euclidean; default cosine), lifted from and exported back to `options.distanceStrategy` (not on insert, whose n8n options lack it). Get Many, retrieve and retrieve-as-tool rank and score by `<=>`, `<#>` or `<->`; an unknown value is refused by Validate and at run time.
+- load imports as getMany with `prompt` as `query`; Get Many exports as `load` with `query` as `prompt`.
+- Not done: `options.collection` (n8n's collection table, joined on `collection_id`) is still carried but not honoured. Honouring it means resolving or creating the collection row on insert and joining on `collection_id` on every search, against a schema LangChain creates with DDL this node will not run; it is reported as a lossy import note on `options.collection` when `useCollection` is set, and the migration guide says so. The collection option's member names (`useCollection`, `collectionName`, `collectionTableName`) are not yet in testdata/n8n_cluster_nodes.json; record them there next time the reference is read.
+
 Re-parented (2026-10-09) from EPIC-hkypt5 to the parity backlog EPIC-8rbys7: it is a low-priority list of remaining Drive/Gmail/RAG surface, to be split into its own tickets when someone needs an area, and it no longer holds the RAG-templates epic open.
 
 **Progress (2026-12-15), branch feat/gmail-drive-parity:** the first four criteria shipped.
@@ -44,7 +50,7 @@ Re-parented (2026-10-09) from EPIC-hkypt5 to the parity backlog EPIC-8rbys7: it 
 - Drive: every call sends supportsAllDrives (and includeItemsFromAllDrives when listing); search takes a shared drive (corpora=drive, driveId) and a folder inside it; create/upload/copy/move write into a shared drive root; a Shared Drive resource (create, get, getAll, update, delete). The trigger watches My Drive or a shared drive, and has every n8n event: specific file updated, file created/updated in a folder or the whole drive, folder created/updated, watched folder updated. File events no longer fire for folders (changelog notes it).
 - Splitters: kilasflow.characterTextSplitter (separator, chunkSize, chunkOverlap) and kilasflow.tokenTextSplitter (chunkSize, chunkOverlap), mapped to n8n's textSplitterCharacterTextSplitter and textSplitterTokenSplitter. The token splitter counts tokens with a regex pre-tokenizer estimate (word, number and punctuation pieces, long pieces counted per 4 characters), not cl100k_base ranks, so chunk boundaries will differ from n8n's; imports carry a lossy note on chunkSize and the migration guide says so. The tokenizer licence decision in the note above is still open: once a vendored cl100k_base (with LICENSE and PROVENANCE.md) or an offline Go module is approved, swap estimateTokens/splitTokens in nodes/rag_splitters.go.
 
-Left, and best split into their own tickets: (1) Vector Store rerank and retrieve-for-chain, and the Supabase store; (2) non-OpenAI-compatible embeddings (Cohere, HuggingFace, Bedrock, Vertex; Gemini and Azure are being covered elsewhere, check before starting); (3) the exact cl100k_base token counting above; (4) the PGVector import leftovers listed above; (5) Gmail sendAndWait and a Gmail trigger that emits full messages rather than id/threadId. Once those exist, this umbrella can close.
+Left, and best split into their own tickets: (1) Vector Store rerank and retrieve-for-chain, and the Supabase store; (2) non-OpenAI-compatible embeddings (Cohere, HuggingFace, Bedrock, Vertex; Gemini and Azure are being covered elsewhere, check before starting); (3) the exact cl100k_base token counting above; (4) ~~the PGVector import leftovers listed above~~ done 2026-12-15 except the collection table; (5) Gmail sendAndWait and a Gmail trigger that emits full messages rather than id/threadId. Once those exist, this umbrella can close.
 
 **Progress (2026-12-15), branch feat/embeddings-providers:** native embeddings for the API-key providers of the "not OpenAI-compatible" criterion.
 - Already on main before this branch: Embeddings Google Gemini imports onto kilasflow.embeddings through Gemini's OpenAI-compatible endpoint (FEAT-ppnetz), import only; Ollama the same way.

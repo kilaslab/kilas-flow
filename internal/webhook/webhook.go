@@ -467,6 +467,11 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	if handler.refuseEnded(w, released, binding.TenantID) {
 		return
 	}
+	// A tenant at its queue bound is refused before anything is claimed, so
+	// the sender's retry is a first attempt once the backlog drains.
+	if !handler.admitQueue(w, r, binding) {
+		return
+	}
 	// The claim and the queue are one step: a claim with no execution behind
 	// it swallows every retry of the delivery as a duplicate for the whole
 	// delivery window, so the delivery is lost. They used to run on the
@@ -684,7 +689,15 @@ func (handler *Handler) admit(w http.ResponseWriter, r *http.Request, binding re
 		if status == http.StatusUnauthorized && authentication == AuthAPIKey {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="api"`)
 		}
-		problem(w, status, err.Error())
+		message := err.Error()
+		if status == http.StatusUnauthorized && handler.triggers.Lookup(binding.NodeType).MCP {
+			// An MCP client is told its credential was refused, not which
+			// scheme the endpoint checks: the owner who handed out the token
+			// told its holder that, and nobody else needs it. A missing and a
+			// wrong credential read the same.
+			message = mcpAuthenticationFailed
+		}
+		problem(w, status, message)
 		return false
 	}
 	return true
@@ -1941,3 +1954,38 @@ func (handler *Handler) answerDuplicate(w http.ResponseWriter, r *http.Request, 
 // queue an execution against a binding, so it needs the same seam the inbound
 // boundary uses rather than a second path into the runtime.
 func (handler *Handler) QueueRunner() Runner { return handler.runner }
+
+// queueAdmitter bounds how many runs one tenant's deliveries may queue
+// (execution.max_queued_per_tenant). The engine service implements it; a
+// runner that does not is never refused.
+type queueAdmitter interface {
+	AdmitWebhook(ctx context.Context, tenantID string) error
+}
+
+// admitQueue answers 429 with Retry-After and reports false when the binding's
+// tenant already has as many runs queued as the deployment allows. It runs
+// before a delivery id is claimed, so a refused delivery leaves nothing to
+// release and its retry is a first attempt. A count that fails admits the
+// delivery: queueing it is what would surface a database fault, as before.
+func (handler *Handler) admitQueue(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
+	admitter, ok := handler.runner.(queueAdmitter)
+	if !ok {
+		return true
+	}
+	err := admitter.AdmitWebhook(r.Context(), binding.TenantID)
+	if err == nil {
+		return true
+	}
+	if !errors.Is(err, execution.ErrTenantQueueFull) {
+		handler.logger.Warn("a tenant's queue could not be counted; the delivery is admitted",
+			"route", binding.Route, "error", err)
+		return true
+	}
+	// The bound doing its job under a flood: counted in the refused metric,
+	// not logged once per delivery. The backlog drains at the workers' pace,
+	// so a sender that waits this long usually finds room.
+	handler.count(binding.TenantID, metrics.WebhookRefused)
+	w.Header().Set("Retry-After", "30")
+	problem(w, http.StatusTooManyRequests, "Too many runs are waiting for this workspace. Try again later.")
+	return false
+}
