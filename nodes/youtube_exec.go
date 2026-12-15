@@ -36,6 +36,14 @@ const (
 	// youTubeUploadStalls is how many chunks in a row may be answered with no
 	// progress before the upload gives up.
 	youTubeUploadStalls = 5
+	// youTubeUploadRetries is how many times in a row an upload asks its
+	// session where it stands after a server error or a dropped connection
+	// before it gives up. With the backoff below that is about a minute.
+	youTubeUploadRetries = 6
+	// youTubeUploadBackoff and youTubeUploadBackoffCap are the first wait
+	// before a retry and the longest; each wait doubles the one before.
+	youTubeUploadBackoff    = time.Second
+	youTubeUploadBackoffCap = 30 * time.Second
 )
 
 var (
@@ -48,7 +56,37 @@ var (
 	// chunk but the last, and small enough that a chunk is sent well inside
 	// the egress policy's per-request timeout. A test makes it smaller.
 	youTubeUploadChunk = 4 << 20
+	// youTubeSleep waits before an upload retry, or until the run is
+	// stopped. A variable only so a test can record the waits instead.
+	youTubeSleep = func(ctx context.Context, wait time.Duration) error {
+		timer := time.NewTimer(wait)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-timer.C:
+			return nil
+		}
+	}
 )
+
+// youTubeBackoff is the wait before the given retry, counted from 1:
+// doubling from youTubeUploadBackoff, never more than youTubeUploadBackoffCap.
+func youTubeBackoff(retry int) time.Duration {
+	wait := youTubeUploadBackoff
+	for ; retry > 1 && wait < youTubeUploadBackoffCap; retry-- {
+		wait *= 2
+	}
+	return min(wait, youTubeUploadBackoffCap)
+}
+
+// youTubeTransportError is an upload request that got no whole answer: the
+// connection failed or dropped. The session may still have the bytes, so the
+// upload asks it where it stands rather than failing.
+type youTubeTransportError struct{ err error }
+
+func (failure youTubeTransportError) Error() string { return failure.err.Error() }
+func (failure youTubeTransportError) Unwrap() error { return failure.err }
 
 var youTubeAPI = googleService{name: "YouTube", credentialType: YouTubeCredentialType}
 
@@ -919,7 +957,9 @@ func (run youTubeRun) openUploadSession(query url.Values, metadata map[string]an
 
 // sendChunks sends the file to the session a chunk at a time and answers the
 // video YouTube created. A chunk YouTube keeps only part of is sent again from
-// where it stopped.
+// where it stopped, after a wait that grows while YouTube keeps nothing. A
+// chunk met with a server error or a dropped connection is not lost: the
+// session is asked how much it has, and the upload goes on from there.
 func (run youTubeRun) sendChunks(session *url.URL, file youTubeVideoFile) (map[string]any, error) {
 	buffer := make([]byte, youTubeUploadChunk)
 	var offset int64
@@ -940,16 +980,23 @@ func (run youTubeRun) sendChunks(session *url.URL, file youTubeVideoFile) (map[s
 			header.Set("Content-Type", file.mediaType)
 			header.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, offset+int64(read)-1, file.size))
 			status, answer, contents, err := run.send(http.MethodPut, session, header, bytes.NewReader(buffer[sent:read]), int64(read-sent))
+			if run.retryable(status, err) {
+				received, video, err := run.resume(session, file, start, status, contents, err)
+				if err != nil || video != nil {
+					return video, err
+				}
+				if received < offset || received > offset+int64(read) {
+					return nil, run.errorf("after a failed request YouTube's upload session has %d bytes of the video, not a count within the chunk at bytes %d-%d; the upload was stopped", received, offset, offset+int64(read)-1)
+				}
+				sent = int(received - offset)
+				continue
+			}
 			if err != nil {
 				return nil, err
 			}
 			switch {
 			case status == http.StatusOK || status == http.StatusCreated:
-				var video map[string]any
-				if err := json.Unmarshal(contents, &video); err != nil || video == nil {
-					return nil, run.errorf("YouTube finished the upload but its answer is not the video: %s", truncateUTF8(strings.TrimSpace(string(contents)), 200))
-				}
-				return video, nil
+				return run.uploadedVideo(contents)
 			case status == http.StatusPermanentRedirect:
 				received, err := youTubeReceived(answer.Get("Range"))
 				if err != nil || received < offset || received > offset+int64(read) {
@@ -959,6 +1006,9 @@ func (run youTubeRun) sendChunks(session *url.URL, file youTubeVideoFile) (map[s
 					stalls++
 					if stalls >= youTubeUploadStalls {
 						return nil, run.errorf("YouTube kept none of the video after byte %d in %d tries; the upload was stopped", start, stalls)
+					}
+					if err := youTubeSleep(run.ctx, youTubeBackoff(stalls)); err != nil {
+						return nil, run.errorf("the upload was stopped: %w", err)
 					}
 				} else {
 					stalls = 0
@@ -971,6 +1021,74 @@ func (run youTubeRun) sendChunks(session *url.URL, file youTubeVideoFile) (map[s
 		offset += int64(read)
 	}
 	return nil, run.errorf("YouTube took all %d bytes of the video without finishing the upload", file.size)
+}
+
+// retryable is a request worth resuming after: one that got no whole answer
+// while the run is still going, or a server error YouTube asks clients to
+// retry.
+func (run youTubeRun) retryable(status int, err error) bool {
+	if err != nil {
+		var transport youTubeTransportError
+		return errors.As(err, &transport) && run.ctx.Err() == nil
+	}
+	switch status {
+	case http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	}
+	return false
+}
+
+// resume asks the upload session how much of the video it has after a
+// failed request, with a growing wait before each ask, up to
+// youTubeUploadRetries asks in a row. It answers the byte count to go on
+// from, or the video when YouTube already has all of it.
+func (run youTubeRun) resume(session *url.URL, file youTubeVideoFile, at int64, status int, contents []byte, failure error) (int64, map[string]any, error) {
+	for retry := 1; ; retry++ {
+		if retry > youTubeUploadRetries {
+			var last string
+			if failure != nil {
+				last = failure.Error()
+			} else {
+				last = youTubeAPI.refusal(run.ir, "videos.insert (sending the video)", status, contents).Error()
+			}
+			return 0, nil, run.errorf("the upload failed %d times in a row near byte %d of %d and was stopped; the last failure: %s", retry, at, file.size, last)
+		}
+		if err := youTubeSleep(run.ctx, youTubeBackoff(retry)); err != nil {
+			return 0, nil, run.errorf("the upload was stopped: %w", err)
+		}
+		header := http.Header{}
+		header.Set("Content-Range", fmt.Sprintf("bytes */%d", file.size))
+		var answer http.Header
+		status, answer, contents, failure = run.send(http.MethodPut, session, header, http.NoBody, 0)
+		if run.retryable(status, failure) {
+			continue
+		}
+		if failure != nil {
+			return 0, nil, failure
+		}
+		switch status {
+		case http.StatusOK, http.StatusCreated:
+			video, err := run.uploadedVideo(contents)
+			return 0, video, err
+		case http.StatusPermanentRedirect:
+			received, err := youTubeReceived(answer.Get("Range"))
+			if err != nil {
+				return 0, nil, run.errorf("YouTube's upload session does not say how much of the video it has (Range %q)", answer.Get("Range"))
+			}
+			return received, nil, nil
+		default:
+			return 0, nil, youTubeAPI.refusal(run.ir, "videos.insert (resuming the upload)", status, contents)
+		}
+	}
+}
+
+// uploadedVideo reads the video a finished upload answers.
+func (run youTubeRun) uploadedVideo(contents []byte) (map[string]any, error) {
+	var video map[string]any
+	if err := json.Unmarshal(contents, &video); err != nil || video == nil {
+		return nil, run.errorf("YouTube finished the upload but its answer is not the video: %s", truncateUTF8(strings.TrimSpace(string(contents)), 200))
+	}
+	return video, nil
 }
 
 // youTubeReceived reads a resumable upload's Range answer, "bytes=0-N", as
@@ -1016,12 +1134,12 @@ func (run youTubeRun) send(method string, target *url.URL, header http.Header, b
 	}
 	response, err := run.executor.stopping.Do(httpRequest)
 	if err != nil {
-		return 0, nil, nil, run.errorf("YouTube could not be reached: %w", safehttp.RedactError(err))
+		return 0, nil, nil, youTubeTransportError{run.errorf("YouTube could not be reached: %w", safehttp.RedactError(err))}
 	}
 	contents, truncated, err := google.policy.ReadBody(response.Body)
 	_ = response.Body.Close()
 	if err != nil {
-		return 0, nil, nil, run.errorf("read YouTube's answer: %w", err)
+		return 0, nil, nil, youTubeTransportError{run.errorf("read YouTube's answer: %w", err)}
 	}
 	if truncated {
 		return 0, nil, nil, run.errorf("YouTube's answer exceeds the configured size limit")

@@ -379,7 +379,11 @@ threads with this credential needs `youtube.force-ssl` added to its scope.
 - **Rate and Delete send the ID in the query,** where YouTube reads it.
 - **Upload reads the item's binary field from the run's binary store** and
   sends it with YouTube's resumable upload in 4 MiB pieces, resending what
-  YouTube did not keep. A run with no binary store, or an item without the
+  YouTube did not keep. After a server error (500, 502, 503 or 504) or a
+  dropped connection it asks the upload session how much it has and goes on
+  from there, waiting 1 second before the first ask and doubling up to 30
+  seconds; six failed asks in a row stop the upload, and so do five pieces in
+  a row that YouTube keeps none of. A run with no binary store, or an item without the
   field, fails the item with its name. A file the binary store holds without
   its size is read into memory to learn it, up to 32 MiB; a larger one fails
   the item before anything is sent. The output is the video, with `uploadId`

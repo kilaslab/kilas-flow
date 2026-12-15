@@ -33,8 +33,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `youTubeOAuth2Api` Google OAuth2 credential (n8n's type name). Listings page
   through `nextPageToken` for limits above 50 and Return All; an upload sends
   an item's binary field from the run's binary store with YouTube's resumable
-  upload, resending what YouTube did not keep, and refuses a session on another
-  host. Updates send only the parts they have something for, and a video
+  upload, resending what YouTube did not keep and resuming from what the
+  session has after a server error or dropped connection (with capped
+  exponential backoff and a bounded number of retries), and refuses a session
+  on another host. Updates send only the parts they have something for, and a video
   update that sets a status field reads the video first and keeps the status
   settings it does not name, so its privacy is never reset. n8n's YouTube node
   (version 1) imports onto it with n8n's defaults written down and exports back

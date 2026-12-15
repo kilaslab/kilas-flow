@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -34,6 +35,9 @@ type fakeYouTube struct {
 	mu       sync.Mutex
 	requests []youTubeRequest
 	routes   map[string]func(youTubeRequest) youTubeAnswer
+	// sleeps are the waits the node asked for before an upload retry; the
+	// fake answers them at once.
+	sleeps []time.Duration
 }
 
 type youTubeRequest struct {
@@ -58,6 +62,8 @@ type youTubeAnswer struct {
 	status int
 	header map[string]string
 	body   any
+	// drop closes the connection without an answer.
+	drop bool
 }
 
 func answerJSON(status int, body any) youTubeAnswer { return youTubeAnswer{status: status, body: body} }
@@ -68,7 +74,18 @@ func newFakeYouTube(t *testing.T) *fakeYouTube {
 	fake.server = httptest.NewServer(http.HandlerFunc(fake.serve))
 	t.Cleanup(fake.server.Close)
 	t.Cleanup(nodes.SetYouTubeAPIRootsForTest(fake.server.URL+"/youtube/v3", fake.server.URL+"/upload/youtube/v3", 8))
+	t.Cleanup(nodes.SetYouTubeSleepForTest(func(wait time.Duration) {
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		fake.sleeps = append(fake.sleeps, wait)
+	}))
 	return fake
+}
+
+func (fake *fakeYouTube) waits() []time.Duration {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	return append([]time.Duration{}, fake.sleeps...)
 }
 
 func (fake *fakeYouTube) on(route string, answer func(youTubeRequest) youTubeAnswer) {
@@ -90,6 +107,9 @@ func (fake *fakeYouTube) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer := handler(request)
+	if answer.drop {
+		panic(http.ErrAbortHandler)
+	}
 	for key, value := range answer.header {
 		w.Header().Set(key, value)
 	}
@@ -589,6 +609,23 @@ type uploadSession struct {
 	received bytes.Buffer
 	location string
 	keep     func(start, end int64) int64
+	// fault, when set, is asked first about every PUT by its Content-Range. A
+	// non-zero answer fails the request with it after the session keeps kept
+	// bytes of the chunk; a drop answer closes the connection.
+	fault func(contentRange string) (failure youTubeAnswer, kept int)
+}
+
+// state answers a session asked where it stands: 308 with the bytes it has,
+// or the video once it has them all.
+func (session *uploadSession) state(total int64) youTubeAnswer {
+	if int64(session.received.Len()) == total {
+		return answerJSON(http.StatusOK, map[string]any{"kind": "youtube#video", "id": "vid9", "status": map[string]any{"uploadStatus": "uploaded"}})
+	}
+	header := map[string]string{}
+	if session.received.Len() > 0 {
+		header["Range"] = fmt.Sprintf("bytes=0-%d", session.received.Len()-1)
+	}
+	return youTubeAnswer{status: http.StatusPermanentRedirect, header: header}
 }
 
 func (fake *fakeYouTube) acceptUploads(t *testing.T, session *uploadSession) {
@@ -602,8 +639,21 @@ func (fake *fakeYouTube) acceptUploads(t *testing.T, session *uploadSession) {
 	fake.on("PUT /upload/youtube/v3/videos", func(request youTubeRequest) youTubeAnswer {
 		session.mu.Lock()
 		defer session.mu.Unlock()
+		contentRange := request.Header.Get("Content-Range")
+		if session.fault != nil {
+			if failure, partial := session.fault(contentRange); failure.status != 0 || failure.drop {
+				session.received.Write(request.Body[:partial])
+				return failure
+			}
+		}
 		var start, end, total int64
-		if _, err := fmt.Sscanf(request.Header.Get("Content-Range"), "bytes %d-%d/%d", &start, &end, &total); err != nil {
+		if _, err := fmt.Sscanf(contentRange, "bytes */%d", &total); err == nil {
+			if len(request.Body) != 0 {
+				t.Errorf("a status query carried %d bytes", len(request.Body))
+			}
+			return session.state(total)
+		}
+		if _, err := fmt.Sscanf(contentRange, "bytes %d-%d/%d", &start, &end, &total); err != nil {
 			t.Errorf("Content-Range %q: %v", request.Header.Get("Content-Range"), err)
 			return youTubeAnswer{status: http.StatusBadRequest}
 		}
@@ -615,14 +665,7 @@ func (fake *fakeYouTube) acceptUploads(t *testing.T, session *uploadSession) {
 			kept = session.keep(start, end)
 		}
 		session.received.Write(request.Body[:kept-start])
-		if kept == total {
-			return answerJSON(http.StatusOK, map[string]any{"kind": "youtube#video", "id": "vid9", "status": map[string]any{"uploadStatus": "uploaded"}})
-		}
-		header := map[string]string{}
-		if kept > 0 {
-			header["Range"] = fmt.Sprintf("bytes=0-%d", kept-1)
-		}
-		return youTubeAnswer{status: http.StatusPermanentRedirect, header: header}
+		return session.state(total)
 	})
 }
 
@@ -740,6 +783,98 @@ func TestYouTubeUploadStopsWhenYouTubeKeepsNothing(t *testing.T) {
 	}
 	if chunks := len(fake.recorded()) - 1; chunks != 5 {
 		t.Errorf("%d chunk requests, want 5 before giving up", chunks)
+	}
+	// Each resend waits twice as long as the one before.
+	if want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second}; !reflect.DeepEqual(fake.waits(), want) {
+		t.Errorf("waits = %v, want %v", fake.waits(), want)
+	}
+}
+
+// uploadRanges lists the Content-Range of every upload request after the
+// session's.
+func uploadRanges(fake *fakeYouTube) []string {
+	var ranges []string
+	for _, call := range fake.recorded()[1:] {
+		ranges = append(ranges, call.Header.Get("Content-Range"))
+	}
+	return ranges
+}
+
+// A server error or a dropped connection mid-upload does not lose the
+// upload: the session is asked how much it has, after a wait, and the video
+// goes on from there, byte for byte.
+func TestYouTubeUploadResumesAfterAServerErrorOrADroppedConnection(t *testing.T) {
+	fake := newFakeYouTube(t)
+	failed := map[string]bool{}
+	session := &uploadSession{fault: func(contentRange string) (youTubeAnswer, int) {
+		if failed[contentRange] {
+			return youTubeAnswer{}, 0
+		}
+		failed[contentRange] = true
+		switch contentRange {
+		case "bytes 8-15/20": // YouTube keeps 3 bytes of the chunk, then fails
+			return answerJSON(http.StatusServiceUnavailable, map[string]any{"error": map[string]any{"code": 503, "message": "Backend Error"}}), 3
+		case "bytes 16-19/20": // the connection drops before anything is kept
+			return youTubeAnswer{drop: true}, 0
+		}
+		return youTubeAnswer{}, 0
+	}}
+	fake.acceptUploads(t, session)
+	store := binaryStore(t)
+	video := []byte("0123456789abcdefghij")
+	items, err := fake.runWith(t, fake.request(store), map[string]any{
+		"resource": "video", "operation": "upload", "title": "Resume", "binaryProperty": "clip",
+	}, videoItem(t, store, video))
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if !bytes.Equal(session.received.Bytes(), video) || items[0].JSON["uploadId"] != "vid9" {
+		t.Fatalf("received %q, items %#v", session.received.Bytes(), items)
+	}
+	want := []string{"bytes 0-7/20", "bytes 8-15/20", "bytes */20", "bytes 11-15/20", "bytes 16-19/20", "bytes */20", "bytes 16-19/20"}
+	if got := uploadRanges(fake); !reflect.DeepEqual(got, want) {
+		t.Fatalf("ranges = %v, want %v", got, want)
+	}
+	// Each failure is the first in a row, so each waits the first backoff.
+	if want := []time.Duration{time.Second, time.Second}; !reflect.DeepEqual(fake.waits(), want) {
+		t.Errorf("waits = %v, want %v", fake.waits(), want)
+	}
+}
+
+// Server errors that do not stop end the upload after a bounded number of
+// asks, each waiting longer, up to a cap; a refusal that is not a server
+// error ends it at once.
+func TestYouTubeUploadStopsAfterRepeatedServerErrors(t *testing.T) {
+	fake := newFakeYouTube(t)
+	fake.acceptUploads(t, &uploadSession{fault: func(string) (youTubeAnswer, int) {
+		return answerJSON(http.StatusServiceUnavailable, map[string]any{"error": map[string]any{"code": 503, "message": "Backend Error"}}), 0
+	}})
+	store := binaryStore(t)
+	parameters := map[string]any{"resource": "video", "operation": "upload", "title": "Down", "binaryProperty": "clip"}
+	_, err := fake.runWith(t, fake.request(store), parameters, videoItem(t, store, []byte("0123456789")))
+	if err == nil || !strings.Contains(err.Error(), "failed 7 times in a row") || !strings.Contains(err.Error(), "Backend Error") {
+		t.Fatalf("error = %v", err)
+	}
+	want := []string{"bytes 0-7/10", "bytes */10", "bytes */10", "bytes */10", "bytes */10", "bytes */10", "bytes */10"}
+	if got := uploadRanges(fake); !reflect.DeepEqual(got, want) {
+		t.Errorf("ranges = %v, want the chunk and six asks", got)
+	}
+	if want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second, 30 * time.Second}; !reflect.DeepEqual(fake.waits(), want) {
+		t.Errorf("waits = %v, want %v", fake.waits(), want)
+	}
+
+	// A session that answers the ask with a refusal stops the upload there.
+	fake = newFakeYouTube(t)
+	fake.acceptUploads(t, &uploadSession{fault: func(contentRange string) (youTubeAnswer, int) {
+		if contentRange == "bytes */10" {
+			return answerJSON(http.StatusNotFound, map[string]any{"error": map[string]any{"code": 404, "message": "Upload session expired"}}), 0
+		}
+		return youTubeAnswer{drop: true}, 0
+	}})
+	_, err = fake.runWith(t, fake.request(store), parameters, videoItem(t, store, []byte("0123456789")))
+	var refusal *nodes.GoogleAPIError
+	if !errors.As(err, &refusal) || refusal.Status != http.StatusNotFound || len(fake.recorded()) != 3 {
+		t.Fatalf("error = %v after %d requests", err, len(fake.recorded()))
 	}
 }
 
