@@ -176,6 +176,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- A workflow is turned on and off with one switch: in its row on the
+  Workflows page (in place of the Activate/Deactivate button) and in the
+  editor's header, beside the word Active or Inactive (in place of the power
+  icon).
 - The node picker opens as a full-height panel on the right edge of the
   editor, with a visible title, instead of a centred box over a blurred
   canvas, so the canvas stays in view while you choose the next step.
