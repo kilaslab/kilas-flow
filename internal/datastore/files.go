@@ -563,19 +563,6 @@ func (e *Engine) removeTableFiles(tenantID, dsID string) {
 	}
 }
 
-// fileIDsOf collects the file ids the given rows' file cells name.
-func fileIDsOf(rows []Row, cols []ColumnDef) []string {
-	var ids []string
-	for _, row := range rows {
-		for _, col := range cols {
-			if meta, ok := FileMetaOf(row[col.Name]); ok {
-				ids = append(ids, meta.ID)
-			}
-		}
-	}
-	return ids
-}
-
 // deleteReleasingFiles runs a DELETE and answers how many rows it removed and
 // the ids of the files their cells named. A table with no file column runs
 // the statement as it is. One with file columns appends RETURNING for them,
