@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at 113b3d06595b0bd81f8c52c82a75c5b96e39bae6.
+Captured by the Showcase workflow from main at 03ef140c0a8bef51ef9f2bcb995e1749eda4502b.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -69,19 +69,39 @@ The capture's own output is in [capture.log](./capture.log).
 
 ![16-api-endpoint-canvas](./16-api-endpoint-canvas.png)
 
+## 16-node-view-paired-items
+
+![16-node-view-paired-items](./16-node-view-paired-items.png)
+
 ## 17-api-endpoint-settings
 
 ![17-api-endpoint-settings](./17-api-endpoint-settings.png)
+
+## 17-run-file-view
+
+![17-run-file-view](./17-run-file-view.png)
 
 ## 18-api-requests
 
 ![18-api-requests](./18-api-requests.png)
 
+## 18-required-field
+
+![18-required-field](./18-required-field.png)
+
 ## 19-api-reference
 
 ![19-api-reference](./19-api-reference.png)
 
+## 19-condition-operators
+
+![19-condition-operators](./19-condition-operators.png)
+
 ## 20-api-reference-operation
 
 ![20-api-reference-operation](./20-api-reference-operation.png)
+
+## 20-webhook-path
+
+![20-webhook-path](./20-webhook-path.png)
 

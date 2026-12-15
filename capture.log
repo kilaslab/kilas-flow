@@ -4,20 +4,25 @@ cd e2e && pnpm test:showcase
 > playwright test -c playwright.showcase.config.ts
 
 
-Running 14 tests using 2 workers
+Running 19 tests using 2 workers
 
-[1/14] showcase/api-endpoints.spec.ts:27:1 › 16 an API endpoint in the editor
-[2/14] showcase/api-endpoints.spec.ts:38:1 › 18 requests against a published API, and its reference
-[3/14] showcase/tour.spec.ts:115:1 › 01 workflows list
-[4/14] showcase/tour.spec.ts:123:1 › 02 editor with an AI agent
-[5/14] showcase/tour.spec.ts:130:1 › 03 editor after a run, node detail open
-[6/14] showcase/tour.spec.ts:141:1 › 05 executions list and one run
-[7/14] showcase/tour.spec.ts:155:1 › 07 credentials
-[8/14] showcase/tour.spec.ts:162:1 › 08 editor embedded in a host page
-[9/14] showcase/tour.spec.ts:176:1 › 09 overview
-[10/14] showcase/tour.spec.ts:189:1 › 10 a run on the canvas with Last run, then stale badges after an edit
-[11/14] showcase/tour.spec.ts:207:1 › 12 Last run in the narrow node dialog
-[12/14] showcase/tour.spec.ts:222:1 › 13 a webhook run asks for a sample request
-[13/14] showcase/tour.spec.ts:254:1 › 14 a data table sorted by a column
-[14/14] showcase/tour.spec.ts:276:1 › 15 run history embedded in a host page
-  14 passed (46.2s)
+[1/19] showcase/api-endpoints.spec.ts:27:1 › 16 an API endpoint in the editor
+[2/19] showcase/api-endpoints.spec.ts:38:1 › 18 requests against a published API, and its reference
+[3/19] showcase/tour.spec.ts:115:1 › 01 workflows list
+[4/19] showcase/tour.spec.ts:123:1 › 02 editor with an AI agent
+[5/19] showcase/tour.spec.ts:130:1 › 03 editor after a run, node detail open
+[6/19] showcase/tour.spec.ts:141:1 › 05 executions list and one run
+[7/19] showcase/tour.spec.ts:155:1 › 07 credentials
+[8/19] showcase/tour.spec.ts:162:1 › 08 editor embedded in a host page
+[9/19] showcase/tour.spec.ts:176:1 › 09 overview
+[10/19] showcase/tour.spec.ts:189:1 › 10 a run on the canvas with Last run, then stale badges after an edit
+[11/19] showcase/tour.spec.ts:207:1 › 12 Last run in the narrow node dialog
+[12/19] showcase/tour.spec.ts:222:1 › 13 a webhook run asks for a sample request
+[13/19] showcase/tour.spec.ts:254:1 › 14 a data table sorted by a column
+[14/19] showcase/tour.spec.ts:276:1 › 15 run history embedded in a host page
+[15/19] showcase/tour.spec.ts:328:1 › 16 the node view with an item marked across the node
+[16/19] showcase/tour.spec.ts:345:1 › 17 a file from a run, viewed in the editor
+[17/19] showcase/tour.spec.ts:373:1 › 18 a required field marked while editing
+[18/19] showcase/tour.spec.ts:391:1 › 19 condition operators that follow each row’s type
+[19/19] showcase/tour.spec.ts:429:1 › 20 a new webhook with a path of its own
+  19 passed (36.9s)
