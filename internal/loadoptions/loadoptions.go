@@ -227,7 +227,11 @@ func (resolver *Resolver) loadHTTP(
 	}
 
 	policy := resolver.policy
-	if loader.CredentialType != "" {
+	// An optional credential that is not attached sends the request unsigned:
+	// the endpoint needs none, and the node that runs against it does not
+	// either. Nothing is looked up ambiently.
+	unsigned := loader.CredentialOptional && credentialID == ""
+	if loader.CredentialType != "" && !unsigned {
 		if credentialID == "" || resolve == nil {
 			return Result{Reason: "attach a credential to load this field's options"}, nil
 		}

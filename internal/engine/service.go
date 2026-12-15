@@ -184,6 +184,10 @@ type ServiceDeps struct {
 	// WARN and any other terminal status at INFO, so this chooses which lines
 	// appear, not what level they carry. Wired from log.execution_level.
 	ExecutionLogLevel string
+	// UnsavedGrace is how long a finished run its workflow's save settings say
+	// not to keep stays readable before it is deleted (see applySaving).
+	// Non-positive takes DefaultUnsavedGrace.
+	UnsavedGrace time.Duration
 }
 
 // Service claims queued execution records and persists their deterministic
@@ -228,6 +232,8 @@ type Service struct {
 	// capacity is the worker pool size Start was given, for the metrics
 	// gauge that reports it. Zero until Start runs.
 	capacity int
+	// unsavedGrace is ServiceDeps.UnsavedGrace with its default applied.
+	unsavedGrace time.Duration
 }
 
 func NewService(deps ServiceDeps) (*Service, error) {
@@ -256,6 +262,10 @@ func NewService(deps ServiceDeps) (*Service, error) {
 	if sweepInterval <= 0 {
 		sweepInterval = time.Minute
 	}
+	unsavedGrace := deps.UnsavedGrace
+	if unsavedGrace <= 0 {
+		unsavedGrace = DefaultUnsavedGrace
+	}
 	service := &Service{
 		metrics:                deps.Metrics,
 		log:                    logger,
@@ -283,6 +293,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		errorTriggerType:       deps.ErrorTriggerType,
 		active:                 make(map[string]context.CancelFunc),
 		wake:                   make(chan struct{}, 1),
+		unsavedGrace:           unsavedGrace,
 	}
 	service.watchCrashSettlements()
 	return service, nil
@@ -358,6 +369,7 @@ func (service *Service) runOnce(ctx context.Context, workerID string) (bool, err
 			return true, err
 		}
 		service.logTerminal(ctx, recovered, document.Name)
+		service.applySaving(ctx, recovered, &document)
 		return true, nil
 	}
 	// A re-queued wait carries its checkpoint beside the execution row. Fresh
@@ -416,7 +428,7 @@ func (service *Service) runOnce(ctx context.Context, workerID string) (bool, err
 	// runs instead of appearing all at once when it ends. The writer is best
 	// effort by design — the terminal flush below writes the same rows from the
 	// result in memory — so a failure here costs a live update, never a trace.
-	trace := service.newTraceWriter(runCtx, tenant, record, nodeTypes, seqBase)
+	trace := service.newTraceWriter(runCtx, tenant, record, document, nodeTypes, seqBase)
 	var result Result
 	var runErr error
 	if resumeState != nil {
@@ -455,7 +467,7 @@ func (service *Service) runOnce(ctx context.Context, workerID string) (bool, err
 	}
 	rows, err := service.traceRows(record, nodeTypes, seqBase, result.NodeRuns)
 	if err != nil {
-		return service.failPersist(persistCtx, tenant, record, document.Name, err)
+		return service.failPersist(persistCtx, tenant, record, &document, err)
 	}
 	// One transaction for the whole trace. Written row by row this was a
 	// round trip per node inside the window where the lease had to survive,
@@ -470,14 +482,14 @@ func (service *Service) runOnce(ctx context.Context, workerID string) (bool, err
 	}
 	created, err := service.executions.CreateNodeRuns(persistCtx, tenant, runs)
 	if err != nil {
-		return service.failPersist(persistCtx, tenant, record, document.Name, fmt.Errorf("persist execution trace: %w", err))
+		return service.failPersist(persistCtx, tenant, record, &document, fmt.Errorf("persist execution trace: %w", err))
 	}
 	// Only the rows this write added are announced: a row the live writer
 	// already persisted — and already published — comes back as a duplicate and
 	// stays silent, so one node is never published twice. Keyed by sequence,
 	// because a repaired run index is not the index the row arrived with.
 	for _, row := range created {
-		if event, known := announce[row.Sequence]; known {
+		if event, known := announce[row.Sequence]; known && !trace.announced(row.Sequence) {
 			service.publish(event)
 		}
 	}
@@ -511,6 +523,10 @@ func (service *Service) runOnce(ctx context.Context, workerID string) (bool, err
 		if updated.Status == execution.StatusFailed {
 			service.runErrorWorkflow(persistCtx, tenant, record, document, result, code, runErr)
 		}
+		// Last, after every in-process reader of the result has had it: the
+		// live event above, the error workflow (which ran inline, from the
+		// result in memory) and the usage the terminal write metered.
+		service.applySaving(persistCtx, updated, &document)
 		return true, nil
 	}
 	output, err := json.Marshal(result.Output)
@@ -519,7 +535,7 @@ func (service *Service) runOnce(ctx context.Context, workerID string) (bool, err
 		// channel — and the result cannot be persisted. Terminal, like a failed
 		// trace write: left running it would be reclaimed and the whole graph
 		// run again, side effects included, to fail at the same marshal.
-		return service.failPersist(persistCtx, tenant, record, document.Name, fmt.Errorf("marshal execution output: %w", err))
+		return service.failPersist(persistCtx, tenant, record, &document, fmt.Errorf("marshal execution output: %w", err))
 	}
 	record.Status = execution.StatusSucceeded
 	record.Output = output
@@ -533,6 +549,7 @@ func (service *Service) runOnce(ctx context.Context, workerID string) (bool, err
 	// nothing.
 	service.saveStaticData(persistCtx, updated, result.StaticData)
 	service.settled(persistCtx, updated, document.Name, updated.Output)
+	service.applySaving(persistCtx, updated, &document)
 	return true, nil
 }
 
@@ -760,6 +777,16 @@ func (service *Service) runTimes(run NodeRun) (time.Time, *time.Time) {
 // published twice, while a row it could not persist (a cancelled run context, a
 // transient database error) is simply written once by the flush. A failure here
 // therefore costs a live update, never the trace.
+//
+// A workflow whose settings say saveExecutionProgress: false (FEAT-5xp08w)
+// gets a writer that publishes each row without persisting it: the live view
+// still follows the run from the events, and the rows reach storage once, in
+// the terminal flush or in the suspend that parks the run on a wait — the
+// checkpoint a resume needs is never optional. Persisting cannot be turned off
+// where another process reads the rows: with the PostgreSQL relay configured,
+// an event crosses processes as identifiers only and the browser's server and
+// a webhook boundary answering from a Respond to Webhook node both read the
+// row it names, so there the setting is honoured as "always save progress".
 type traceWriter struct {
 	service   *Service
 	ctx       context.Context
@@ -767,14 +794,19 @@ type traceWriter struct {
 	record    execution.Record
 	nodeTypes map[string]string
 	seqBase   int
+	// persist writes each row as it arrives; false only publishes it.
+	persist   bool
 	mu        sync.Mutex
 	written   map[int]bool
+	published map[int]bool
 }
 
-func (service *Service) newTraceWriter(ctx context.Context, tenant repository.TenantScope, record execution.Record, nodeTypes map[string]string, seqBase int) *traceWriter {
+func (service *Service) newTraceWriter(ctx context.Context, tenant repository.TenantScope, record execution.Record, document workflow.Document, nodeTypes map[string]string, seqBase int) *traceWriter {
+	persist := workflow.ReadExecutionSaving(document.Settings).Progress || service.relaySend != nil
 	return &traceWriter{
 		service: service, ctx: ctx, tenant: tenant, record: record,
-		nodeTypes: nodeTypes, seqBase: seqBase, written: make(map[int]bool),
+		nodeTypes: nodeTypes, seqBase: seqBase, persist: persist,
+		written: make(map[int]bool), published: make(map[int]bool),
 	}
 }
 
@@ -796,12 +828,17 @@ func (writer *traceWriter) sink(index int, run NodeRun) {
 		writer.service.log.Debug("live progress row could not be rendered", "execution", writer.record.ID, "node", run.NodeID, "error", err)
 		return
 	}
-	if _, err := writer.service.executions.CreateNodeRun(writer.ctx, writer.tenant, rows[0].run); err != nil {
-		writer.service.log.Debug("live progress row could not be persisted", "execution", writer.record.ID, "node", run.NodeID, "error", err)
-		return
+	if writer.persist {
+		if _, err := writer.service.executions.CreateNodeRun(writer.ctx, writer.tenant, rows[0].run); err != nil {
+			writer.service.log.Debug("live progress row could not be persisted", "execution", writer.record.ID, "node", run.NodeID, "error", err)
+			return
+		}
 	}
 	writer.mu.Lock()
-	writer.written[rows[0].run.Sequence] = true
+	if writer.persist {
+		writer.written[rows[0].run.Sequence] = true
+	}
+	writer.published[rows[0].run.Sequence] = true
 	writer.mu.Unlock()
 	writer.service.publish(rows[0].event)
 }
@@ -836,6 +873,19 @@ func (writer *traceWriter) wrote(sequence int) bool {
 	return writer.written[sequence]
 }
 
+// announced reports whether the live writer already published the event for
+// one sequence. It differs from wrote only when progress is not persisted:
+// the row is then written later, by the flush or the suspend, and must not be
+// announced a second time when it is.
+func (writer *traceWriter) announced(sequence int) bool {
+	if writer == nil {
+		return false
+	}
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	return writer.published[sequence]
+}
+
 // failPersist settles an execution whose trace could not be written.
 //
 // Leaving it running is what made a broken trace expensive instead of visible:
@@ -844,7 +894,7 @@ func (writer *traceWriter) wrote(sequence int) bool {
 // — only to fail at the same write. That is how one collision on a run index
 // became a workflow that never stopped running (BUG-hfhzq6). Terminal, with the
 // reason on the record, is the same failure reported once.
-func (service *Service) failPersist(ctx context.Context, tenant repository.TenantScope, record execution.Record, workflowName string, cause error) (bool, error) {
+func (service *Service) failPersist(ctx context.Context, tenant repository.TenantScope, record execution.Record, document *workflow.Document, cause error) (bool, error) {
 	now := time.Now().UTC()
 	record.Status = execution.StatusFailed
 	record.Output = json.RawMessage("null")
@@ -857,7 +907,8 @@ func (service *Service) failPersist(ctx context.Context, tenant repository.Tenan
 		// is the one worth reporting.
 		return true, cause
 	}
-	service.settled(ctx, updated, workflowName, updated.Error)
+	service.settled(ctx, updated, document.Name, updated.Error)
+	service.applySaving(ctx, updated, document)
 	return true, cause
 }
 
@@ -1237,7 +1288,14 @@ func (service *Service) Cancel(ctx context.Context, tenant repository.TenantScop
 		}
 		// Queued work is cancelled without ever being claimed, so no worker
 		// will publish a terminal event for it.
-		service.announce(ctx, record, "", nil, beforeErr != nil || before != execution.StatusCancelled)
+		firstTime := beforeErr != nil || before != execution.StatusCancelled
+		service.announce(ctx, record, "", nil, firstTime)
+		// A queued or waiting run this call ended: no worker settles it, so
+		// its save settings are applied here. A repeated cancel of a run that
+		// was already cancelled marks nothing twice.
+		if firstTime {
+			service.applySaving(ctx, record, nil)
+		}
 	}
 	return record, nil
 }
@@ -1514,7 +1572,7 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	// Like runOnce's terminal writes: the caller's context may already be
 	// cancelled (shutdown, or the parent's own cancellation), and the child's
 	// record must still settle rather than stay running with a held lease.
-	if err := service.persistChild(context.WithoutCancel(ctx), tenant, record, document.Name, result, runErr); err != nil {
+	if err := service.persistChild(context.WithoutCancel(ctx), tenant, record, &document, result, runErr); err != nil {
 		return WorkflowCallResult{}, err
 	}
 	if runErr != nil {
@@ -1545,7 +1603,7 @@ func checkCallStack(stack []string, target string) error {
 }
 
 // persistChild writes the child's node runs and its terminal state.
-func (service *Service) persistChild(ctx context.Context, tenant repository.TenantScope, record execution.Record, workflowName string, result Result, runErr error) error {
+func (service *Service) persistChild(ctx context.Context, tenant repository.TenantScope, record execution.Record, document *workflow.Document, result Result, runErr error) error {
 	// One transaction, like the top-level trace: a sub-workflow is a whole
 	// execution and its child lease has to survive its trace write too.
 	rows := make([]execution.NodeRun, 0, len(result.NodeRuns))
@@ -1590,7 +1648,7 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 		// time to fail at the same write. The cause is returned either way, so
 		// the node that called it fails with the same reason.
 		cause := fmt.Errorf("persist sub-workflow trace: %w", err)
-		_, _ = service.failPersist(ctx, tenant, record, workflowName, cause)
+		_, _ = service.failPersist(ctx, tenant, record, document, cause)
 		return cause
 	}
 
@@ -1617,7 +1675,12 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 		return err
 	}
 	service.saveStaticData(ctx, updated, result.StaticData)
-	service.settled(ctx, updated, workflowName, updated.Output)
+	service.settled(ctx, updated, document.Name, updated.Output)
+	// The child's own settings decide whether it is kept, as n8n's do for a
+	// sub-workflow run. Marking it costs the caller nothing: the parent holds
+	// the child's items in memory (the return below), not in this row, and the
+	// row stays readable for the grace period either way.
+	service.applySaving(ctx, updated, document)
 	return nil
 }
 

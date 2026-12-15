@@ -75,6 +75,7 @@ function html(options: {
 	definition?: Definition;
 	credentials?: CredentialResource[];
 	credentialsLoaded?: boolean;
+	onCreateCredential?: (typeID: string) => void;
 }): string {
 	const node = options.node ?? webhookNode('orders');
 	const rendered = render(Harness, {
@@ -86,6 +87,7 @@ function html(options: {
 				credentials: options.credentials ?? [],
 				credentialsLoaded: options.credentialsLoaded ?? true,
 				onCredentialChange() {},
+				onCreateCredential: options.onCreateCredential,
 				workflowID: WORKFLOW,
 				savedNode: options.savedNode === undefined ? node : options.savedNode,
 				active: options.active ?? false,
@@ -294,5 +296,49 @@ describe('which credentials the panel asks the server about', () => {
 		html({ client, definition: both, node: shared, credentials: [LISTED] });
 
 		expect(probedKeys(client)).toEqual([credentialPresenceKey(['cred_far'])]);
+	});
+});
+
+describe('a node that can sign in more than one way', () => {
+	const MULTI: Definition = { ...HTTP_DEFINITION, credentials: [{ type: 'httpBasicAuth' }, { type: 'httpHeaderAuth' }] };
+	const bare: Node = { ...httpNode(''), credentials: {} };
+
+	it('asks for the way first and shows no credential picker until one is chosen', () => {
+		const markup = html({ client: probed({}), definition: MULTI, node: bare, credentials: [LISTED] });
+		expect(markup).toMatch(/<select[^>]*data-testid="credential-auth-type"/);
+		expect(markup).not.toMatch(/id="credential-httpBasicAuth"/);
+		expect(markup).not.toMatch(/id="credential-httpHeaderAuth"/);
+	});
+
+	it('shows only the attached way', () => {
+		const markup = html({ client: probed({ cred_live: 'present' }), definition: MULTI, node: httpNode('cred_live'), credentials: [LISTED] });
+		expect(markup).toMatch(/id="credential-httpHeaderAuth"/);
+		expect(markup).not.toMatch(/id="credential-httpBasicAuth"/);
+	});
+
+	it('keeps a single-way node as it was, with no way to choose', () => {
+		const markup = html({ client: probed({ cred_live: 'present' }), definition: HTTP_DEFINITION, node: httpNode('cred_live'), credentials: [LISTED] });
+		expect(markup).not.toMatch(/data-testid="credential-auth-type"/);
+		expect(markup).toMatch(/id="credential-httpHeaderAuth"/);
+	});
+});
+
+describe('making a credential from the picker', () => {
+	it('offers a new credential of the type when the host can make one', () => {
+		const markup = html({ client: probed({ cred_live: 'present' }), definition: HTTP_DEFINITION, node: httpNode('cred_live'), credentials: [LISTED], onCreateCredential() {} });
+		expect(markup).toMatch(/data-testid="credential-new-option"/);
+	});
+
+	it('turns the empty hint into a button that makes one here', () => {
+		const markup = html({ client: probed({}), definition: HTTP_DEFINITION, node: httpNode(''), credentials: [], onCreateCredential() {} });
+		expect(markup).toMatch(/data-testid="credential-create-here"/);
+		expect(markup).not.toContain('add one under Credentials');
+	});
+
+	it('keeps pointing at the Credentials page when the host cannot make one', () => {
+		const markup = html({ client: probed({}), definition: HTTP_DEFINITION, node: httpNode(''), credentials: [] });
+		expect(markup).not.toMatch(/data-testid="credential-new-option"/);
+		expect(markup).not.toMatch(/data-testid="credential-create-here"/);
+		expect(markup).toContain('add one under Credentials');
 	});
 });

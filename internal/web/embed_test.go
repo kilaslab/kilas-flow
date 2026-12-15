@@ -412,18 +412,22 @@ func TestHandlerFramesTheEmbedRouteOnlyForAllowlistedOrigins(t *testing.T) {
 	handler := newHandler(spaTree(), placeholderHTML,
 		WithFrameAncestors([]string{"https://host.example", "HTTPS://Partner.Example/"}))
 
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/embed/wf_1", nil))
+	// The editor and the data table grid (FEAT-9ep5pw) share the route
+	// family, so they share the framing policy.
+	for _, route := range []string{"/embed/wf_1", "/embed/datastores/datastore_1"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, route, nil))
 
-	want := "frame-ancestors 'self' https://host.example https://partner.example"
-	if got := rec.Header().Get("Content-Security-Policy"); got != want {
-		t.Errorf("Content-Security-Policy = %q, want %q", got, want)
-	}
-	if got := rec.Header().Get("X-Frame-Options"); got != "" {
-		t.Errorf("X-Frame-Options = %q, want the header omitted on the embed route", got)
-	}
-	if got := rec.Header().Get("Content-Security-Policy"); strings.Contains(got, "evil.example") {
-		t.Errorf("a disallowed origin reached the policy: %q", got)
+		want := "frame-ancestors 'self' https://host.example https://partner.example"
+		if got := rec.Header().Get("Content-Security-Policy"); got != want {
+			t.Errorf("%s: Content-Security-Policy = %q, want %q", route, got, want)
+		}
+		if got := rec.Header().Get("X-Frame-Options"); got != "" {
+			t.Errorf("%s: X-Frame-Options = %q, want the header omitted on the embed route", route, got)
+		}
+		if got := rec.Header().Get("Content-Security-Policy"); strings.Contains(got, "evil.example") {
+			t.Errorf("%s: a disallowed origin reached the policy: %q", route, got)
+		}
 	}
 }
 

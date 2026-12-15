@@ -96,6 +96,9 @@ func (service *Service) watchCrashSettlements() {
 	}
 	store.OnCrashSettled(func(record execution.Record) {
 		service.logTerminal(context.Background(), record, "")
+		// A crashed run is a failed one, and its workflow's save settings
+		// decide whether it is kept like any other failure's.
+		service.applySaving(context.Background(), record, nil)
 	})
 }
 
