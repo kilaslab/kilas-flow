@@ -56,8 +56,10 @@ control would make every generated pack guess which one this server speaks.
 is refused at registration:
 `password` masks a field, `rows` makes a string multi-line, `minValue` and
 `maxValue` bound a number, `numberPrecision` fixes its decimals,
-`multipleValues` makes the property a list, and `multipleValueButtonText` labels
-the add button.
+`multipleValues` makes the property a list, `multipleValueButtonText` labels
+the add button, and `operations` narrows a `conditions` field to the
+operations its reader runs (a SQL node's WHERE lists only the comparisons it
+builds).
 
 `multipleValues` is the one flag to carry across exactly: the property's
 `default` then describes **one element**, not the collection. A property with

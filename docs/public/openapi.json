@@ -5974,6 +5974,15 @@
             "format": "int64",
             "type": "integer"
           },
+          "operations": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "password": {
             "type": "boolean"
           },
