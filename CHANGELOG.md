@@ -34,6 +34,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   pages up to its limit (500 at most) and applies n8n's received-after,
   received-before and spam/trash filters. n8n's Gmail nodes on these
   resources and operations now import and export instead of blocking.
+- Google Shared Drives. The Google Drive node and trigger name
+  `supportsAllDrives` on every call and include shared drives' items in every
+  listing; a search, create, upload, copy or move takes a shared drive
+  (`driveId`, or a search's `filter.driveId`) and `corpora`, and a search
+  reads n8n's `searchMethod` and `filter` (folder, files or folders,
+  trashed). The new Shared Drive resource creates, gets, lists, updates and
+  deletes shared drives. The Drive Trigger runs n8n's other events: folder
+  created and updated, a specific file updated, the watched folder itself
+  updated, and changes anywhere in a drive, with an optional file type.
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
@@ -187,6 +196,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- The Google Drive Trigger's File Created and File Updated events no longer
+  fire for folders, as in n8n; Folder Created and Folder Updated do. File
+  Created now pages on the file's creation time.
 - A workflow is turned on and off with one switch: in its row on the
   Workflows page (in place of the Activate/Deactivate button) and in the
   editor's header, beside the word Active or Inactive (in place of the power

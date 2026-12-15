@@ -246,6 +246,8 @@ for records that need to persist.
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-base.gmail` | `kilasflow.gmail` (messages, threads, drafts, labels) |
 | `n8n-nodes-base.gmailTrigger` | `kilasflow.gmailTrigger` |
+| `n8n-nodes-base.googleDrive` | `kilasflow.googleDrive` (files, folders, shared drives) |
+| `n8n-nodes-base.googleDriveTrigger` | `kilasflow.googleDriveTrigger` |
 
 **Gmail carries every resource of n8n's version 2 but Send and Wait.** Messages
 get, list, send, reply, add and remove labels, mark read or unread and delete;
@@ -261,6 +263,19 @@ original's thread. One Get Many returns at most 500 results, Return All
 included. KilasFlow appends no attribution line, so a send or reply exports with
 `appendAttribution: false`. An option the node does not read (a draft's
 `format`, for one) is reported as **dropped**.
+
+**Google Drive works in shared drives.** Every Drive call says it supports
+shared drives, and every listing includes their items. A search whose
+`filter.driveId` (or the node's `driveId`) names a shared drive searches that
+drive alone (`corpora=drive`); otherwise `corpora`, when set, is passed as
+written. A create, upload or copy into a shared drive whose folder is `root`
+lands in the drive's root. n8n's Shared Drive resource runs create, get, list,
+update and deleteDrive. The Drive Trigger reads `triggerOn` and runs every n8n
+event: file and folder created or updated in a folder or anywhere in a drive
+(`driveToWatch` for a shared drive), a specific file updated, and
+`watchFolderUpdated`, the watched folder itself changing. `options.fileType`
+narrows the file events to one MIME type. A File Updated trigger no longer
+fires for folders, which have their own events.
 
 **The HTTP Request node's output is n8n's, not a KilasFlow envelope.** This is
 the one mapping where the *shape* a migrated workflow reads changed, so it is the

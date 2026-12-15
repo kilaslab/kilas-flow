@@ -22,8 +22,9 @@ const (
 )
 
 var (
-	driveAPIRoot = googleDriveAPIBase
-	gmailAPIRoot = gmailAPIBase
+	driveAPIRoot       = googleDriveAPIBase
+	driveUploadAPIRoot = "https://www.googleapis.com/upload/drive/v3"
+	gmailAPIRoot       = gmailAPIBase
 )
 
 // GoogleClient calls Google APIs through the instance egress policy and the

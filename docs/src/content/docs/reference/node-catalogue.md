@@ -989,7 +989,7 @@ Parameters:
 
 ## kilasflow.googleDrive
 
-Searches, downloads, moves and manages files in Google Drive. Shared drives are not supported yet.
+Searches, downloads, moves and manages files in Google Drive, My Drive and shared drives, and manages shared drives.
 
 | | |
 | --- | --- |
@@ -1005,18 +1005,24 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `resource` | options | no | `file` |  Options: `file`, `folder`, `fileFolder`. |
-| `operation` | options | no | `search` |  Options: `search`, `download`, `move`, `copy`, `create`, `createFromText`, `delete`, `share`, `update`, `upload`. |
+| `resource` | options | no | `file` |  Options: `file`, `folder`, `fileFolder`, `drive`. |
+| `operation` | options | no | `search` |  Options: `search`, `download`, `move`, `copy`, `create`, `createFromText`, `delete`, `share`, `update`, `upload`, `get`, `list`, …. |
 | `fileId` | string | no | — |  |
 | `folderId` | string | no | — |  |
+| `driveId` | string | no | — | A shared drive's ID. Empty, root or My Drive work in My Drive. |
+| `corpora` | options | no | — | Which files a search covers. A shared drive in Drive searches that drive alone. Options: `user`, `domain`, `drive`, `allDrives`. |
+| `searchMethod` | options | no | — |  Options: `query`, `name`. |
 | `queryString` | string | no | — |  |
+| `filter` | collection | no | — | driveId, folderId, whatToSearch (files, folders or all) and includeTrashed, as n8n names them. |
 | `name` | string | no | — |  |
 | `content` | string | no | — |  |
 | `binaryPropertyName` | string | no | `data` |  |
+| `returnAll` | boolean | no | `false` |  |
+| `limit` | number | no | `100` |  |
 
 ## kilasflow.googleDriveTrigger
 
-Starts a workflow when a file in a Google Drive folder is created or updated. Shared drives are not supported yet.
+Starts a workflow when a file or folder in Google Drive is created or updated, in My Drive or a shared drive.
 
 | | |
 | --- | --- |
@@ -1032,8 +1038,12 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `event` | options | no | `fileUpdated` |  Options: `fileCreated`, `fileUpdated`. |
+| `triggerOn` | options | no | `specificFolder` |  Options: `specificFile`, `specificFolder`, `anyFileFolder`. |
+| `event` | options | no | `fileUpdated` |  Options: `fileCreated`, `fileUpdated`, `folderCreated`, `folderUpdated`, `watchFolderUpdated`. |
+| `fileToWatch` | string | no | — |  |
 | `folderToWatch` | string | no | — |  |
+| `driveToWatch` | string | no | — | A shared drive's ID; empty or My Drive watches My Drive. |
+| `options` | collection | no | — | fileType: a MIME type to watch, or all. |
 | `pollTimes` | collection | no | — |  |
 
 ## kilasflow.googleGemini

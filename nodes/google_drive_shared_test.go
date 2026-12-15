@@ -1,0 +1,261 @@
+package nodes_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/poller"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
+)
+
+type driveCall struct {
+	method, path string
+	query        url.Values
+	body         map[string]any
+}
+
+// fakeDrive answers Drive (…/drive/v3) and its upload endpoint
+// (…/upload/drive/v3) from a table keyed by method and path.
+type fakeDrive struct {
+	server *httptest.Server
+	mu     sync.Mutex
+	calls  []driveCall
+}
+
+func newFakeDrive(t *testing.T, routes map[string]string) *fakeDrive {
+	t.Helper()
+	fake := &fakeDrive{}
+	fake.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if contents, _ := io.ReadAll(r.Body); len(bytes.TrimSpace(contents)) > 0 {
+			_ = json.Unmarshal(contents, &body)
+		}
+		fake.mu.Lock()
+		fake.calls = append(fake.calls, driveCall{method: r.Method, path: r.URL.Path, query: r.URL.Query(), body: body})
+		fake.mu.Unlock()
+		answer, found := routes[r.Method+" "+r.URL.Path]
+		if !found {
+			t.Errorf("unexpected Drive call %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, answer)
+	}))
+	t.Cleanup(fake.server.Close)
+	t.Cleanup(nodes.SetGoogleAPIRootsForTest(fake.server.URL+"/drive/v3", ""))
+	return fake
+}
+
+func (fake *fakeDrive) run(t *testing.T, parameters map[string]any, item workflow.Item, binaries engine.BinaryStore) workflow.NodeOutput {
+	t.Helper()
+	executor := nodes.NewGoogleDriveExecutor(allowing(fake.server))
+	ir := workflow.IRNode{
+		ID: "drive", Name: "Drive", Type: nodes.GoogleDriveNodeType, TypeVersion: workflow.V(1),
+		Parameters: parameters, Credentials: map[string]string{nodes.GoogleDriveCredentialType: "cred"},
+	}
+	request := secretRequest(fake.server, nodes.GoogleDriveCredentialType)
+	request.Binaries = binaries
+	output, err := executor.Execute(context.Background(), ir, workflow.NodeInput{"main": {item}}, request)
+	if err != nil {
+		t.Fatalf("Execute(%v) error = %v", parameters, err)
+	}
+	return output
+}
+
+func (fake *fakeDrive) poll(t *testing.T, parameters map[string]any, cursor string) ([]workflow.Item, string) {
+	t.Helper()
+	handler := nodes.NewGoogleDrivePoller(allowing(fake.server))
+	items, next, err := handler.Poll(context.Background(), poller.Claim{
+		Cursor: repository.PollCursor{Cursor: cursor},
+		Node: workflow.Node{
+			ID: "trigger", Name: "Drive Trigger", Type: nodes.GoogleDriveTriggerNodeType, TypeVersion: workflow.V(1),
+			Parameters: parameters, Credentials: map[string]string{nodes.GoogleDriveCredentialType: "cred"},
+		},
+		Request: secretRequest(fake.server, nodes.GoogleDriveCredentialType),
+		Now:     time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC),
+	})
+	if err != nil {
+		t.Fatalf("Poll() error = %v", err)
+	}
+	return items, next
+}
+
+func (fake *fakeDrive) lastCall(t *testing.T) driveCall {
+	t.Helper()
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.calls) == 0 {
+		t.Fatal("Drive was not called")
+	}
+	return fake.calls[len(fake.calls)-1]
+}
+
+// Every call names supportsAllDrives, or Drive answers a shared drive's
+// file as not found.
+func (fake *fakeDrive) everyCallSupportsAllDrives(t *testing.T) {
+	t.Helper()
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	for _, call := range fake.calls {
+		if strings.Contains(call.path, "/drives") {
+			continue
+		}
+		if call.query.Get("supportsAllDrives") != "true" {
+			t.Errorf("%s %s did not name supportsAllDrives", call.method, call.path)
+		}
+	}
+}
+
+func TestGoogleDriveSearchesOneSharedDrive(t *testing.T) {
+	fake := newFakeDrive(t, map[string]string{"GET /drive/v3/files": `{"files":[{"id":"f1","driveId":"0AShared"}]}`})
+	output := fake.run(t, map[string]any{
+		"resource": "fileFolder", "operation": "search", "searchMethod": "name", "queryString": "budget",
+		"filter": map[string]any{
+			"driveId":      map[string]any{"__rl": true, "mode": "id", "value": "0AShared"},
+			"folderId":     map[string]any{"__rl": true, "mode": "list", "value": "root"},
+			"whatToSearch": "files",
+		},
+	}, workflow.Item{JSON: map[string]any{}}, nil)
+	if output[0][0].JSON["id"] != "f1" {
+		t.Fatalf("items = %#v", output[0])
+	}
+	call := fake.lastCall(t)
+	for key, want := range map[string]string{"corpora": "drive", "driveId": "0AShared", "includeItemsFromAllDrives": "true", "supportsAllDrives": "true"} {
+		if call.query.Get(key) != want {
+			t.Errorf("%s = %q, want %q", key, call.query.Get(key), want)
+		}
+	}
+	if q := call.query.Get("q"); q != "name contains 'budget' and mimeType != 'application/vnd.google-apps.folder' and trashed = false" {
+		t.Errorf("q = %q", q)
+	}
+
+	// My Drive with an explicit corpora: no drive is named, the corpora is.
+	fake.run(t, map[string]any{"operation": "search", "queryString": "trashed = false", "corpora": "allDrives",
+		"driveId": map[string]any{"__rl": true, "mode": "list", "value": "My Drive"}}, workflow.Item{JSON: map[string]any{}}, nil)
+	call = fake.lastCall(t)
+	if call.query.Get("corpora") != "allDrives" || call.query.Get("driveId") != "" || call.query.Get("q") != "trashed = false" {
+		t.Errorf("My Drive search query = %v", call.query)
+	}
+}
+
+func TestGoogleDriveWritesIntoASharedDriveRoot(t *testing.T) {
+	fake := newFakeDrive(t, map[string]string{
+		"POST /drive/v3/files":               `{"id":"new-1","name":"notes.txt"}`,
+		"PATCH /upload/drive/v3/files/new-1": `{"id":"new-1"}`,
+		"GET /drive/v3/files/new-1":          `{"id":"new-1","name":"notes.txt","mimeType":"text/plain"}`,
+		"DELETE /drive/v3/files/new-1":       ``,
+	})
+	item := workflow.Item{JSON: map[string]any{}}
+	fake.run(t, map[string]any{
+		"operation": "createFromText", "name": "notes.txt", "content": "hello",
+		"driveId":  map[string]any{"__rl": true, "mode": "id", "value": "0AShared"},
+		"folderId": map[string]any{"__rl": true, "mode": "list", "value": "root"},
+	}, item, nil)
+	var created driveCall
+	for _, call := range fake.calls {
+		if call.method == http.MethodPost && call.path == "/drive/v3/files" {
+			created = call
+		}
+	}
+	if parents, _ := created.body["parents"].([]any); len(parents) != 1 || parents[0] != "0AShared" {
+		t.Fatalf("create body = %#v, want the shared drive as parent", created.body)
+	}
+	upload := fake.lastCall(t)
+	if upload.path != "/upload/drive/v3/files/new-1" || upload.query.Get("uploadType") != "media" {
+		t.Fatalf("upload call = %#v", upload)
+	}
+	fake.run(t, map[string]any{"operation": "download", "fileId": "new-1"}, item, binaryStore(t))
+	fake.run(t, map[string]any{"operation": "delete", "fileId": "new-1"}, item, nil)
+	fake.everyCallSupportsAllDrives(t)
+}
+
+func TestGoogleDriveManagesSharedDrives(t *testing.T) {
+	fake := newFakeDrive(t, map[string]string{
+		"POST /drive/v3/drives":            `{"id":"0AShared","name":"Team"}`,
+		"GET /drive/v3/drives/0AShared":    `{"id":"0AShared","name":"Team"}`,
+		"PATCH /drive/v3/drives/0AShared":  `{"id":"0AShared","name":"Team 2"}`,
+		"DELETE /drive/v3/drives/0AShared": ``,
+		"GET /drive/v3/drives":             `{"drives":[{"id":"0AShared"},{"id":"0BOther"}]}`,
+	})
+	item := workflow.Item{JSON: map[string]any{}}
+	fake.run(t, map[string]any{"resource": "drive", "operation": "create", "name": "Team"}, item, nil)
+	if call := fake.lastCall(t); call.query.Get("requestId") == "" || call.body["name"] != "Team" {
+		t.Fatalf("create call = %#v", call)
+	}
+	driveID := map[string]any{"__rl": true, "mode": "id", "value": "0AShared"}
+	if got := fake.run(t, map[string]any{"resource": "drive", "operation": "get", "driveId": driveID}, item, nil); got[0][0].JSON["name"] != "Team" {
+		t.Fatalf("get = %#v", got[0][0].JSON)
+	}
+	fake.run(t, map[string]any{"resource": "drive", "operation": "update", "driveId": driveID, "name": "Team 2"}, item, nil)
+	if call := fake.lastCall(t); call.body["name"] != "Team 2" {
+		t.Fatalf("update body = %#v", call.body)
+	}
+	if listed := fake.run(t, map[string]any{"resource": "drive", "operation": "list"}, item, nil); len(listed[0]) != 2 {
+		t.Fatalf("list = %#v", listed[0])
+	}
+	if deleted := fake.run(t, map[string]any{"resource": "drive", "operation": "deleteDrive", "driveId": driveID}, item, nil); deleted[0][0].JSON["success"] != true {
+		t.Fatalf("deleteDrive = %#v", deleted[0][0].JSON)
+	}
+}
+
+func TestGoogleDriveTriggerEvents(t *testing.T) {
+	const later = `{"modifiedTime":"2026-12-14T00:00:00Z"}`
+	fake := newFakeDrive(t, map[string]string{
+		"GET /drive/v3/files":          `{"files":[{"id":"x1","createdTime":"2026-12-14T09:00:00Z","modifiedTime":"2026-12-14T10:00:00Z"}]}`,
+		"GET /drive/v3/files/folder-1": `{"id":"folder-1","modifiedTime":"2026-12-14T11:00:00Z"}`,
+		"GET /drive/v3/files/file-1":   `{"id":"file-1","modifiedTime":"2026-12-13T00:00:00Z"}`,
+	})
+
+	// A folder created in the watched folder pages on createdTime.
+	items, cursor := fake.poll(t, map[string]any{"triggerOn": "specificFolder", "event": "folderCreated", "folderToWatch": "inbox"}, later)
+	if len(items) != 1 || !strings.Contains(cursor, "2026-12-14T09:00:00Z") {
+		t.Fatalf("folderCreated = %#v, cursor %s", items, cursor)
+	}
+	call := fake.lastCall(t)
+	if q := call.query.Get("q"); !strings.Contains(q, "'inbox' in parents") ||
+		!strings.Contains(q, "mimeType = 'application/vnd.google-apps.folder'") || !strings.Contains(q, "createdTime > '2026-12-14T00:00:00Z'") {
+		t.Errorf("folderCreated q = %q", q)
+	}
+	if call.query.Get("orderBy") != "createdTime" {
+		t.Errorf("orderBy = %q", call.query.Get("orderBy"))
+	}
+
+	// A file updated anywhere in a shared drive, of one type.
+	fake.poll(t, map[string]any{"triggerOn": "anyFileFolder", "event": "fileUpdated", "driveToWatch": "0AShared",
+		"options": map[string]any{"fileType": "application/pdf"}}, later)
+	call = fake.lastCall(t)
+	if q := call.query.Get("q"); strings.Contains(q, "in parents") || !strings.Contains(q, "mimeType != 'application/vnd.google-apps.folder'") ||
+		!strings.Contains(q, "mimeType = 'application/pdf'") {
+		t.Errorf("anyFileFolder q = %q", q)
+	}
+	if call.query.Get("corpora") != "drive" || call.query.Get("driveId") != "0AShared" || call.query.Get("supportsAllDrives") != "true" {
+		t.Errorf("anyFileFolder scope = %v", call.query)
+	}
+
+	// The watched folder itself changed after the cursor: it fires once.
+	items, cursor = fake.poll(t, map[string]any{"triggerOn": "specificFolder", "event": "watchFolderUpdated", "folderToWatch": "folder-1"}, later)
+	if len(items) != 1 || items[0].JSON["id"] != "folder-1" {
+		t.Fatalf("watchFolderUpdated = %#v", items)
+	}
+	if again, _ := fake.poll(t, map[string]any{"triggerOn": "specificFolder", "event": "watchFolderUpdated", "folderToWatch": "folder-1"}, cursor); len(again) != 0 {
+		t.Fatalf("watchFolderUpdated fired twice: %#v", again)
+	}
+
+	// A specific file not changed since the cursor does not fire.
+	if items, _ := fake.poll(t, map[string]any{"triggerOn": "specificFile", "event": "fileUpdated", "fileToWatch": "file-1"}, later); len(items) != 0 {
+		t.Fatalf("specificFile fired for an older change: %#v", items)
+	}
+	fake.everyCallSupportsAllDrives(t)
+}
