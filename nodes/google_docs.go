@@ -152,6 +152,12 @@ func NewGoogleDocsExecutor(policy safehttp.Policy) *GoogleDocsExecutor {
 }
 
 func (executor *GoogleDocsExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	if request.FromAIArguments != nil {
+		// Run as an agent's tool form: refused before anything is sent to Google.
+		if err := refuseWorkspaceToolRun(GoogleDocsToolNodeType, ir); err != nil {
+			return nil, err
+		}
+	}
 	return workspaceItems(ctx, ir, input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
 		resource, operation := chatOperation(resolved, "document", "create")
 		var (
