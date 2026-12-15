@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -488,6 +489,52 @@ func OAuth2NeedsToken(fields map[string]string, now time.Time) bool {
 		return true
 	}
 	return !expiry.After(now.Add(2 * time.Minute))
+}
+
+// oAuth2SecretBoundURLs are the URL fields whose origin a stored client secret
+// was saved for, with the label the form shows for each. The secret is sent to
+// the token endpoint; the authorization URL is the same authorization server's
+// front door, and an edit that moves it to another server is moving the
+// credential to another provider, whose client this secret is not.
+// RequireSecretsOnNewTarget refuses an update that moves either while keeping
+// the stored secret; the tokens are dropped for the same edit by
+// ForgetStaleOAuth2Tokens.
+var oAuth2SecretBoundURLs = []struct{ key, label string }{
+	{"accessTokenUrl", "Access token URL"},
+	{"authUrl", "Authorization URL"},
+}
+
+// sameURLOrigin reports whether two absolute URLs share an origin: scheme,
+// host and port, compared case-insensitively, a trailing dot on the host
+// ignored, and an omitted port read as the scheme's default. A URL that does
+// not parse, or names no host, shares an origin with nothing, so an edit that
+// cannot be read as staying put is treated as moving.
+func sameURLOrigin(left, right string) bool {
+	a, okA := urlOrigin(left)
+	b, okB := urlOrigin(right)
+	return okA && okB && a == b
+}
+
+func urlOrigin(raw string) (string, bool) {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" {
+		return "", false
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	host := strings.TrimSuffix(strings.ToLower(parsed.Hostname()), ".")
+	if host == "" {
+		return "", false
+	}
+	port := parsed.Port()
+	if port == "" {
+		switch scheme {
+		case "https":
+			port = "443"
+		case "http":
+			port = "80"
+		}
+	}
+	return scheme + "://" + net.JoinHostPort(host, port), true
 }
 
 // oAuth2IdentityFields are the generic OAuth2 fields that decide which

@@ -9,7 +9,7 @@ labels:
     - ux
 parent: EPIC-8rbys7
 created: "2026-09-23T01:25:27Z"
-updated: "2026-09-23T01:25:27Z"
+updated: "2026-12-15T00:00:00Z"
 ---
 
 # Description
@@ -87,7 +87,7 @@ none
 - [x] Each expression field shows a live result for the current item (via the existing eval endpoint), or an inline error
 - [x] `$('` completes node names, and `$json.` completes last-run field paths
 - [ ] `workflow validate` and the canvas flag unknown `$('…')` names and parse errors, with the node and parameter
-- [ ] Error text distinguishes "no node named X" from "X did not run", names parameters by label, and names the node once
+- [x] Error text distinguishes "no node named X" from "X did not run", names parameters by label, and names the node once
 
 # Implementation Plan
 
@@ -99,6 +99,12 @@ Related tickets: FEAT-56nep4
 
 - 2026-12-15: UXD-10 editor half shipped (#197). An expression field shows a Result line for an item of the node's last run, evaluated by `POST /executions/{id}/eval` after a 250 ms pause (stale requests aborted), with item stepping and the server's reason for a broken template; `$json.` completes the fields the node received, or its parents' deciding run before it ran. `resolvedValues` was replaced by an `expressionPreview` source (items + evaluator) because the server, not the client, evaluates. The run number sent is the server's (`evaluationRunNumber` mirrors `pickRun`). Not done: rows inside Set and key/value collections don't preview; AC4 (validate/canvas flag unknown `$('…')` and parse errors) and AC5 (error wording) are still open and want a compiler change.
 - 2026-12-15: AC4 canvas half for unknown names: the editor flags a `$('Name')`, `$items('Name')` or `$node['Name']` (literal names inside `{{ }}` only) that names no node in the workflow, under the field and on the Set row that holds it (`unknownNodeReference` in expression-grammar.ts). Only "not in the workflow" is flagged: "not upstream" would misfire for tool sub-nodes, whose upstream graph runs through the agent. Still open: `workflow validate` reporting the same, parse errors with node and parameter, and AC5's runtime wording (the evaluator's context has no list of the workflow's node names, so it cannot tell "no node named X" from "X did not run" yet).
+
+## Progress (2026-12-15)
+
+- AC5 done. A `$('X')`/`$items('X')` read with no output fails with `no node named "X" in this workflow` or `node "X" did not run before this one in this execution` (the evaluator's workflow context now carries the workflow's node names). A failed expression names its parameter by label (`parameter "Fields to Set → x"`, `Headers → Authorization`, `Options → …`, `row N`) via `property.ParameterLabel`, set per invocation on the engine request; the node is named once (`execute node "Missing node": parameter …`). EOF parse errors read `expression ends where a value is expected` instead of `at ""`.
+- AC4 server half done: `workflow validate` reports parse errors and unknown names in all four forms as blocking diagnostics with the node, the parameter label and a JSON-pointer `field`; validate only, so activation and runs are unchanged. Names that exist but are not upstream are not reported. The canvas now badges the node (existing indicator) for an unclosed `{{`, an unknown root or an unknown `$('…')`/`$items('…')`/`$node['…']` name.
+- AC4 left open for one gap: the canvas does not catch a full JavaScript syntax error such as `{{ $json.path + }}` (no client-side port of the Go parser; the field's Result line shows it when the node has a run, and validate reports it). Closing it means either porting the parser or having the editor call `POST /workflows/validate` and merge its diagnostics into the canvas issues.
 
 # Related Files
 

@@ -504,6 +504,7 @@ func (tool *formTool) Invoke(ctx context.Context, arguments json.RawMessage) (st
 	// not see this one's values.
 	request := tool.request
 	request.FromAIArguments = fromAI
+	// ParameterLabel is still the agent's; holdsTemplate has it label only a template the agent holds at that path, so a tool's error keeps its stored path.
 
 	item := tool.item
 	if item.JSON == nil {

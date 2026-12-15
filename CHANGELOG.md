@@ -45,6 +45,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   written, version 1 rewritten where it reads the same); other sign-ins,
   resources, operations and options import as the placeholder with the reason
   named.
+- **Supabase Vector Store.** `kilasflow.vectorStoreSupabase` keeps
+  documents in a table of your Supabase project through its REST API: insert
+  writes rows (content, metadata, embedding) in batches of 500, and Get Many,
+  Retrieve (for a Vector Store Tool) and Retrieve as Tool (for an AI Agent)
+  search through the project's match function (`match_documents` by default),
+  with a metadata filter, a limit and the option to leave metadata out. A new
+  Supabase credential (`supabaseApi`: project URL and service role or secret
+  key) is sent only to the project's own host, on every call and redirect, and
+  a refusal fails with Supabase's message and never the key. A table or
+  function name that is not a plain identifier is refused before any call.
+  n8n's Supabase Vector Store imports from versions 1 to 1.3 and exports back;
+  update mode imports as a placeholder and the reranker is dropped and named.
 - **Summarization Chain imports from n8n and chunks long text.** Version 2 of
   `kilasflow.chainSummarization` writes one summary per item from the item's
   text values (or a text you name) or from a Default Data Loader on its
@@ -215,6 +227,33 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the agent-tool form import as blocking, a create with no title blocks
   until one is set, and a post delete exports with a note that n8n's editor
   lists Delete for pages only.
+- **GitHub node.** `kilasflow.github` works on a repository through GitHub's
+  REST API, signing in with the `githubApi` credential (a personal access
+  token, held to the credential's server host, `api.github.com` or a GitHub
+  Enterprise Server's `/api/v3`): issues (create, comment, edit, get, lock),
+  files (create, edit and delete as commits on a branch, from text or a binary
+  field; get into a binary field or as GitHub's answer, reading a file over
+  GitHub's inline limit through the raw media type; list a folder), the
+  repository (get, its license, community profile, popular paths and
+  referrers, and its issues and pull requests with filters), releases (create,
+  delete, get, get many, update), pull request reviews (create, get, get many,
+  update), a user's or an organization's repositories, and an organization
+  invitation. The owner and repository take a name, a GitHub link in any form
+  a browser shows, or an expression; a name or path part that could reach
+  another route fails before any request. Listings follow the `Link` header
+  for Return All up to 10,000 results and ask for no more than a limit needs;
+  a next-page link or a redirect to another host is not followed, so the token
+  reaches no other server, and a write answered with a 301 or 302 is not sent
+  on. A refusal names GitHub's message with the token scrubbed from it, the
+  time a used-up rate limit resets, the permission a token lacks, and for an
+  edit made stale by another push (409) or a create over an existing file
+  (422) what to do instead. n8n's GitHub node (versions 1 and 1.1) imports
+  with its defaults written down: text owners and repositories and n8n's
+  picker (list mode) become names, rows of labels and assignees lists, and the
+  node exports back at 1.1 as it came; OAuth2 imports set to Access Token with
+  a blocking issue to attach a token, a missing required field blocks until
+  it is set, and a resource, an operation or a field the node does not send
+  imports as the placeholder naming it.
 - **Facebook Graph API node.** `kilasflow.facebookGraphApi` sends a GET,
   POST or DELETE to a Graph API node and edge, or to the API's root for a
   batch, on `graph.facebook.com` or `graph-video.facebook.com`, with the fields
@@ -1104,6 +1143,28 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **`workflow validate` catches broken expressions and missing nodes.** It
+  accepted `{{ $('Nope').item.json.x }}` and `{{ $json.path + }}` as valid.
+  Every expression is now read without running it, and a template that does
+  not parse, or a `$('…')`, `$items('…')`, `$node["…"]` or `$node.…` naming a
+  node the workflow does not have, is a blocking diagnostic naming the node
+  and the field by its label, with a JSON-pointer `field` into the node's
+  parameters. A node that exists but is not upstream is not reported, and
+  neither check gates activation or a run, so an upgrade does not stop a
+  workflow that already runs. The canvas marks the node for an unclosed
+  `{{`, an unknown root or an unknown node name. The editor now also accepts
+  `$fromai(…)` and `$fromAi(…)`, the other spellings n8n uses, which it
+  flagged as unknown roots although the server runs them.
+- **A failed expression says which mistake it is, and where.** A node read by
+  `$('X')` or `$items('X')` that has no output now fails with
+  `no node named "X" in this workflow` (a typo or a deleted node) or
+  `node "X" did not run before this one in this execution` (an untaken branch
+  or a later node), where both used to read "names a node that has not
+  produced output in this run". The parameter is named as the editor labels
+  it — `parameter "Fields to Set → x"` instead of
+  `parameter "assignments": "assignments": index 0: "value"` — and a template
+  that stops after an operator reads `expression ends where a value is
+  expected` instead of `unsupported syntax at ""`.
 - **Every n8n import issue about a node names its n8n type and version.**
   Issues raised by a node's parameter translator, the connection pass and the
   graph checks carried no type, so the import report read "CheckCommand · v0"
@@ -1507,6 +1568,29 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - Template literals nest at most 32 deep inside one another's `${ }`. Each
   level was lexed again by the level inside it, so deep nesting was
   quadratic too: an 80 KB parameter took forty seconds to parse.
+- A credential's stored secrets no longer follow an edit that sends them
+  somewhere else (BUG-l4mwwi). An update keeps a secret it does not resend, so
+  anyone allowed to edit a credential could point it at a host they run and
+  receive the stored secret with the next run, credential test or token
+  request: an OpenAI or Anthropic key via its Base URL, a Telegram token via
+  its Bot API server, a WAHA key, an Azure OpenAI key via its resource name, a
+  database or mail password via its host or port, a generic `oAuth2Api`
+  credential's `client_secret` via its access token or authorization URL — or
+  any scoped credential's secret by widening `allowedDomains`, which an HTTP
+  Request node or a chat model's own Base URL then uses. An update that moves
+  one of the fields a type declares as its address to another origin (scheme,
+  host or port), or widens the scope, must now send every stored secret again
+  (or clear it), or it is refused with `422` and one error on each
+  `fields.<secret>` not sent. The fields are read from each type's declaration
+  (`defaultDomainsFrom`, its test URL, `host`/`port`/`url`/`baseUrl`), so pack
+  types are covered. A path change on the same origin, the default written
+  out, or a narrower scope needs nothing. The move clears the tokens Connect
+  stored for a Google or OAuth2 credential, which must be connected again.
+- A generic OAuth2 refresh now spends its refresh token under a lease every
+  replica sees (a row in `idempotency_keys`), not only the process's own lock,
+  so two replicas never both send a refresh token that a rotating provider
+  retires on first use; the other replica waits and uses the token the first
+  stored. A lease whose holder died expires after two minutes. No migration.
 - A scoped key bound to one workflow, or an embed session, can no longer
   retry or cancel a sub-workflow run its own workflow started. It can still
   read that run, but a retry started the other workflow as a top-level run

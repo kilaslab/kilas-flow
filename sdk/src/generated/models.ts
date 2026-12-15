@@ -2848,7 +2848,7 @@ export interface ValidateWorkflowResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
   /**
-     * What the compiler refused, stated as the import report states it: severity blocking, the node where one is named, and the reason
+     * What the compiler refused, and every expression that does not parse or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label
      * @nullable
      */
   diagnostics: ImportIssue[] | null;
@@ -4761,7 +4761,7 @@ export const getUpdateCredentialUrl = (id: string,) => {
 }
 
 /**
- * Replaces the name, and the scope and fields the request sends. A field or scope the request leaves out keeps its stored value.
+ * Replaces the name, and the scope and fields the request sends. A field or scope the request leaves out keeps its stored value. An update that moves where the stored secrets are sent must send every stored secret again in the same request (typed again, or cleared with an empty string), or it is refused with 422 and one error on each fields.<key> not sent: a stored secret is not sent where it was not saved for. It moves them when a field the type declares as its address (its defaultDomainsFrom field, url, baseUrl, host, port, or a field its test URL builds the host from; for oAuth2Api, accessTokenUrl and authUrl) points at another origin (scheme, host or port), or when allowedDomains admits a host the stored scope did not. Such a move clears the tokens Connect stored for a Google or OAuth2 credential.
  * @summary Update a credential
  */
 export const updateCredential = async (id: string,

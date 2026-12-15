@@ -91,6 +91,7 @@ func RegisterAll(registry *node.Registry) error {
 		extractFromFileNode(),
 		vectorStorePGVectorNode(),
 		vectorStoreQdrantNode(),
+		vectorStoreSupabaseNode(),
 		vectorStoreToolNode(),
 		googleDriveNode(),
 		googleDriveTrigger(),
@@ -132,6 +133,9 @@ func RegisterAll(registry *node.Registry) error {
 		// Outlook mail through Microsoft Graph, under n8n's parameter names so
 		// an import runs unchanged.
 		microsoftOutlookNode(),
+		// GitHub issues, files, releases, reviews and repositories, under
+		// n8n's parameter names so an import runs unchanged.
+		gitHubNode(),
 		// The Facebook Graph API, n8n's generic Graph request node under its
 		// own parameter names, with the access token credential n8n names.
 		facebookGraphAPINode(),

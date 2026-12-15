@@ -31,7 +31,7 @@ A body must begin with one of these.
 | `$workflow` | `.id`, `.name`, `.active` |
 | `$itemIndex`, `$runIndex`, `$vars` | the current item's position, this node's run counter, and the workflow's static variables |
 | `$now`, `$today` | the current instant, and the start of today, as dates |
-| `$fromAI` | a function: `$fromAI('name')` is a parameter an agent fills |
+| `$fromAI` | a function: `$fromAI('name')` is a parameter an agent fills; `$fromai` and `$fromAi` are the same function, as n8n accepts them |
 
 `IsCallableRoot` is the server's own answer to "is this a function": `$fromAI`,
 `$items` and `$(` are, everything else holds a value. Calling a value root, or
@@ -63,8 +63,12 @@ several and you should use `.all()`, `.first()` or `.last()`
 (docs: concepts/items-and-lineage).
 
 Naming a node that has not produced output in this run is an **error** for
-`$('Name')` and `$items('Name')`. `$node["Name"]` behaves the other way: it is a
-field read on a map, so an unknown name yields null.
+`$('Name')` and `$items('Name')`, and the message says which: `no node named
+"X" in this workflow` (a typo, a rename, a deleted node) or `node "X" did not run
+before this one in this execution` (an untaken branch, or a node downstream).
+`$node["Name"]` behaves the other way: it is a field read on a map, so an
+unknown name yields null. `kilasflow workflow validate` reports names the
+workflow does not have, in every one of these forms, before a run.
 
 ## `$input`, in both spellings
 
@@ -132,7 +136,9 @@ mistake only the author can fix.
 | --- | --- |
 | `expression root "$foo" is not supported` | the root is not on the served list |
 | `expression contains unsupported syntax at "…"` | statement-level or otherwise unparseable syntax |
-| `$('X') names a node that has not produced output in this run` | a name nothing produced under |
+| `expression ends where a value is expected` | the body stops after an operator, as in `$json.a +` |
+| `$('X'): no node named "X" in this workflow` | a typo, or a node renamed or deleted since |
+| `$('X'): node "X" did not run before this one in this execution, …` | X is on a branch this run did not take, or runs after this node |
 | `$env.FOO is not set; only variables exported as … reach a workflow` | a key outside the prefix |
 | `setZone("X") is not a known IANA zone` | an unknown zone on a date |
 
