@@ -33,13 +33,16 @@ import (
 
 // Scenario is one measured run: a deployment configuration and a load shape.
 type Scenario struct {
-	Name             string        `json:"name"`
-	Description      string        `json:"description"`
-	Workflow         string        `json:"workflow"`
-	MaxConcurrent    int           `json:"maxConcurrent"`
-	MaxOpenConns     int           `json:"maxOpenConns"` // 0 = derived by the server
-	WebhookPerMinute int           `json:"webhookPerMinute"`
-	Groups           []TenantGroup `json:"groups"`
+	Name             string `json:"name"`
+	Description      string `json:"description"`
+	Workflow         string `json:"workflow"`
+	MaxConcurrent    int    `json:"maxConcurrent"`
+	MaxOpenConns     int    `json:"maxOpenConns"` // 0 = derived by the server
+	WebhookPerMinute int    `json:"webhookPerMinute"`
+	// MaxQueuedPerTenant is execution.max_queued_per_tenant; 0 leaves the
+	// server's default.
+	MaxQueuedPerTenant int           `json:"maxQueuedPerTenant,omitempty"`
+	Groups             []TenantGroup `json:"groups"`
 	// Warmup is excluded from the steady-state window. Stages of a ramp are
 	// analysed one by one instead.
 	Warmup      time.Duration `json:"warmup"`
@@ -318,7 +321,8 @@ func RunScenario(ctx context.Context, scenario Scenario, binary, adminDSN, workD
 	instance, err := StartInstance(ctx, ServerOptions{
 		Binary: binary, AdminDSN: adminDSN, WorkDir: workDir, Scenario: scenario.Name,
 		MaxConcurrent: scenario.MaxConcurrent, MaxOpenConns: scenario.MaxOpenConns, WebhookPerMinute: scenario.WebhookPerMinute,
-		StubEndpoint: stub, PGStatStatements: statStatements, ConfigDescription: result.Server,
+		MaxQueuedPerTenant: scenario.MaxQueuedPerTenant,
+		StubEndpoint:       stub, PGStatStatements: statStatements, ConfigDescription: result.Server,
 	})
 	if err != nil {
 		return result, err

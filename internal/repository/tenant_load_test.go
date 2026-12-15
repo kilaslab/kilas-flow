@@ -41,6 +41,18 @@ func TestTheTenantLoadCountsQueuedAndInProgressRunsPerTenant(t *testing.T) {
 			t.Errorf("queued[%s] = %d, want the tenant absent once its only run was claimed", quiet.ID, count)
 		}
 
+		// QueuedFor reads one tenant's queue: claimed runs and other tenants'
+		// runs are not counted, and a tenant with nothing queued is zero.
+		for tenant, want := range map[repository.TenantScope]int64{busy: 2, quiet: 0} {
+			got, err := executions.QueuedFor(ctx, tenant)
+			if err != nil || got != want {
+				t.Errorf("QueuedFor(%s) = %d, %v; want %d", tenant.ID, got, err, want)
+			}
+		}
+		if _, err := executions.QueuedFor(ctx, repository.TenantScope{}); err == nil {
+			t.Error("QueuedFor() with no tenant must be refused")
+		}
+
 		inProgress, err := executions.InProgressByTenant(ctx)
 		if err != nil {
 			t.Fatalf("InProgressByTenant() error = %v", err)

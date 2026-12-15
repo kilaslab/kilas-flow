@@ -46,6 +46,56 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   which also lets a Discord node set to a webhook compile without a bot
   credential.
 
+- **Airtable node.** `kilasflow.airtable` creates, updates, upserts, gets,
+  searches and deletes records through Airtable's REST API with a personal
+  access token credential (`airtableTokenApi`, held to `api.airtable.com`).
+  Writes go ten records a request with each record paired to its item, a
+  refused batch is retried record by record so only the item at fault fails,
+  search follows Airtable's page offsets up to a limit and a run reads at most
+  100,000 records, requests to a base are paced across every run in the
+  process, and a 429 is waited out a bounded number of times, after which the
+  run sends nothing more to that base. The base, table and column pickers
+  read the base's schema. n8n's Airtable node imports from versions 1, 2, 2.1
+  and 2.2; an API key, OAuth2, the base resource and attachment downloads
+  import as blocking with advice.
+- **A loop may pass through a Wait, so a poll runs.** Ask a service, and while
+  the answer is not ready, wait and ask again: the most common loop in n8n
+  templates was refused as a cycle because it does not close onto Loop Over
+  Items. The compiler now accepts any cycle that runs through a Wait, with the
+  back edge drawn onto the Wait or onto the node before it, and the n8n import
+  no longer reports such a loop as blocking. A cycle that skips the Wait is
+  still refused, and so is a poll with a Merge on it, which would stop at the
+  Merge on its second pass. Each pass runs the Wait again; a timed pause
+  suspends the run to storage, so a slow poll holds no worker. Nothing counts
+  batches here, so a poll may go round at most 100 times in one execution
+  (afresh for each batch of a Loop Over Items around it, and with a disabled
+  Wait counted too) and the next pass fails the run with a message pointing at
+  a Schedule Trigger. A Wait that only throttles a Loop Over Items is not
+  counted. The Wait's deadline is now read from the run's clock rather than
+  the wall clock.
+- **WordPress node.** `kilasflow.wordpress` creates, gets, lists, updates and
+  deletes a site's posts and pages through its REST API (`/wp-json/wp/v2`,
+  under a subdirectory install too), signing in with a new `wordpressApi`
+  credential: the site URL, a username and an application password, sent as
+  basic auth and held to the site URL's host. Get Many pages through
+  `X-WP-TotalPages` for Return All and asks for no more than a limit needs;
+  an ID that is not a whole number of at least 1 fails before any request
+  (a menu order may be zero or below), and a refusal names WordPress's code
+  and message with the password scrubbed from it. A create, update or delete
+  that the site answers with a redirect is not sent on, since following it
+  would turn the write into a read and report a change that never happened:
+  the item fails naming where the site pointed and the site URL to set. The
+  site URL must be `https://` unless the site is on this machine. Category,
+  tag and author IDs are text fields that take comma-separated IDs or an
+  expression, and a Template collection that is there is always sent, an
+  empty one putting back the theme's default, as n8n does. n8n's WordPress
+  node (version 1) imports with its defaults written down and exports back as
+  it came, its picked ID lists becoming comma-separated text and lists again;
+  OAuth2, the User resource, a field the node does not send, a switch that
+  skips or may skip certificate checks (true, "true" or an expression) and
+  the agent-tool form import as blocking, a create with no title blocks
+  until one is set, and a post delete exports with a note that n8n's editor
+  lists Delete for pages only.
 - **Facebook Graph API node.** `kilasflow.facebookGraphApi` sends a GET,
   POST or DELETE to a Graph API node and edge, or to the API's root for a
   batch, on `graph.facebook.com` or `graph-video.facebook.com`, with the fields
@@ -882,6 +932,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **An imported n8n PGVector store keeps its column names and distance
+  strategy.** `options.columnNames` now sets the node's ID, Embedding,
+  Content and Metadata columns, where a template with custom columns used to
+  run against the default ones, and `options.distanceStrategy` (cosine,
+  inner product, Euclidean) now picks the pgvector operator a search ranks
+  and scores by, where every search used to rank by cosine. A strategy
+  outside those three is refused rather than run as cosine. n8n's load mode
+  imports as Get Many with its prompt as the query, and export writes the
+  columns and strategy back under `options` and Get Many's query as load's
+  prompt. n8n's collection table is carried but not honoured, and the
+  import report now says so.
+- **`docker compose down` lets runs finish.** The server drains for
+  `server.shutdown_timeout` (15 s) on SIGTERM, but Docker's stop grace is 10 s,
+  so stopping or upgrading the Compose stack killed it mid-drain and its runs
+  waited for their leases to expire. `compose.yaml` now sets
+  `stop_grace_period: 20s`, and a test keeps it above the default timeout.
 - **A webhook waiting for its workflow's answer no longer gets an empty
   `200` when the server shuts down.** A trigger in `lastNode` or
   `responseNode` mode (and an API endpoint that answers from the graph) used
@@ -1087,6 +1153,33 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- `kilasflow mcp serve --http` no longer lends the server's filesystem to
+  whoever holds the bearer token. A tool argument that names a path on the
+  server's machine — `file`, `dir`, `out`, `out_dir`, `body_file`,
+  `input_file`, an `@<file>` value of `body`, `input` or `parameters`, a pack
+  to validate, a skills target — is refused over HTTP with a message saying
+  how to send the content inline instead, and is left out of the tool list;
+  `pack_validate`, `skills_install` and `skills_check`, which have no other
+  use, are not listed, and `auth_logout` is never a tool over HTTP. An
+  operator who wants file access passes `--http-allow-paths <dir>`: paths then
+  resolve inside that one directory through `os.Root`, so `..`, an absolute
+  path elsewhere and a symbolic link that leads out are refused, and a
+  directory that holds the CLI configuration file or a token file is refused
+  at start. Over stdio nothing changes.
+- An MCP tool's positional argument can no longer be read as a flag: a
+  workflow id of `--url=…`, `--token-file=<path>`, `--config=<path>` or
+  `--yes` was parsed as the global flag, pointing the server's credential at
+  another endpoint, reading a file into it, or standing in for `confirm`. Each
+  positional now reaches the verb as the argument it is.
+- A tenant's webhook deliveries can no longer grow the shared execution
+  queue without bound. Once a tenant has `execution.max_queued_per_tenant`
+  runs waiting (default 10,000), its next delivery answers `429` with
+  `Retry-After: 30` and nothing is queued. An MCP Server Trigger answers a
+  tool list or tool call the same way. Schedules, polls (Telegram's
+  included) and runs started from the editor or the API are not refused. Against a 600/s flood with the
+  bound at 1,000, the queue stayed near 1,000, the quiet tenant beside it
+  was never refused, and the backlog finished 3 s after the flood instead of
+  31 s. The load test gains a `queue-bound` scenario.
 - MCP Server Trigger: a tool that fails tells the MCP client only `The tool
   failed. Reference: <execution id>`. Its own failure text, which can name
   credentials, internal hosts and addresses an outbound refusal blocked, and

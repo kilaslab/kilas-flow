@@ -96,6 +96,8 @@ func RegisterAll(registry *node.Registry) error {
 		gmailTrigger(),
 		googleSheetsNode(),
 		googleSheetsTrigger(),
+		// Airtable, under n8n's parameter names so an import runs unchanged.
+		airtableNode(),
 		googleCalendarNode(),
 		googleCalendarTrigger(),
 		googleDocsNode(),
@@ -122,6 +124,9 @@ func RegisterAll(registry *node.Registry) error {
 		discordNode(),
 		whatsAppNode(),
 		whatsAppTrigger(),
+		// WordPress posts and pages, under n8n's parameter names so an import
+		// runs unchanged.
+		wordPressNode(),
 		// The Facebook Graph API, n8n's generic Graph request node under its
 		// own parameter names, with the access token credential n8n names.
 		facebookGraphAPINode(),

@@ -41,6 +41,8 @@ func TestAFixedHostCredentialIsConfinedToItsServiceByDefault(t *testing.T) {
 			"webhookUri": "https://discord.com/api/webhooks/1/t",
 		}}, "discord.com"},
 		{"whatsapp", credentials.Record{Type: "whatsAppApi", Fields: map[string]string{"accessToken": "t"}}, "graph.facebook.com"},
+		// An Airtable token reaches the REST API's one host, not airtable.com.
+		{"airtable", credentials.Record{Type: "airtableTokenApi", Fields: map[string]string{"accessToken": "pat1"}}, "api.airtable.com"},
 		{"facebook graph", credentials.Record{Type: "facebookGraphApi", Fields: map[string]string{"accessToken": "t"}}, "graph.facebook.com"},
 		{"facebook graph video", credentials.Record{Type: "facebookGraphApi", Fields: map[string]string{"accessToken": "t"}}, "graph-video.facebook.com"},
 		// An OpenWeatherMap key reaches the data API's one host.
@@ -277,5 +279,21 @@ func TestAnAnthropicCredentialSignsWithTheKeyAndTheAPIVersion(t *testing.T) {
 	gateway := credentials.Record{Type: "anthropicApi", Fields: map[string]string{"apiKey": "k", "url": "https://llm-gw.example.test"}}
 	if !gateway.AllowsHost("llm-gw.example.test") || gateway.AllowsHost("api.anthropic.com") {
 		t.Errorf("EffectiveDomains() = %v, want the gateway's host only", gateway.EffectiveDomains())
+	}
+}
+
+// An Airtable token is good for the REST API alone. The web app's host, and
+// the attachment hosts a record's fields link to, are other places the token
+// has no business going.
+func TestAnAirtableTokenIsConfinedToTheRESTAPIHost(t *testing.T) {
+	t.Parallel()
+	record := credentials.Record{Type: "airtableTokenApi", Fields: map[string]string{"accessToken": "pat1"}}
+	if got := credentials.DefaultDomains(record); len(got) != 1 || got[0] != "api.airtable.com" {
+		t.Fatalf("DefaultDomains() = %v, want exactly api.airtable.com", got)
+	}
+	for _, other := range []string{"airtable.com", "www.airtable.com", "dl.airtable.com", "v5.airtableusercontent.com"} {
+		if record.AllowsHost(other) {
+			t.Errorf("AllowsHost(%q) = true, want only api.airtable.com", other)
+		}
 	}
 }

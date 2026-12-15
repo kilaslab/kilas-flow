@@ -213,6 +213,15 @@ type mapping struct {
 	// at the version that publishes it instead of one that cannot represent it.
 	// Zero means the pin applies.
 	minimumExportVersion func(node workflow.Node) float64
+	// exportVersionFor settles the written typeVersion, in either direction,
+	// for a node whose configuration only some of its versions express: an
+	// Airtable read flattens its records before 2.2 and nests them from 2.2,
+	// so the layout chosen decides the version. Nil leaves the version alone.
+	exportVersionFor func(node workflow.Node, version float64) float64
+	// importSettings adds node settings an import needs beyond the ones n8n
+	// wrote: an n8n version that ran an operation once for the whole input
+	// imports with executeOnce. Nil adds none.
+	importSettings func(node Node) map[string]any
 	// versionFor names the version written for a node whose parameters
 	// record which of n8n's versions it behaves as, and replaces the pin and
 	// the published-version rules when it is set.
@@ -792,6 +801,16 @@ var mappings = []mapping{
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: googleSheetsTriggerToKilas, toN8N: googleSheetsTriggerToN8N,
 	},
+	// Airtable. Version 2 and its revisions cross as they are; version 1 is
+	// rewritten onto the version 2 names and goes back out at 2.2. A read's
+	// record layout is a version difference in n8n, so it decides the
+	// version written.
+	{
+		n8nType: "n8n-nodes-base.airtable", kilasType: AirtableNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 2.2, publishedVersions: airtablePublishedVersions,
+		toKilas: airtableToKilas, toN8N: airtableToN8N,
+		exportVersionFor: airtableExportVersion, importSettings: airtableSettings,
+	},
 	// Google Calendar, its trigger and Google Docs (FEAT-2m24nh), on the native
 	// nodes that read n8n's own parameter names; see googleworkspace.go. The
 	// calendar node's 1.x versions share one parameter shape (1.3 moved After
@@ -870,6 +889,14 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.whatsAppTrigger", kilasType: WhatsAppTriggerNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: whatsAppTriggerToKilas, toN8N: packToN8N,
+	},
+	// WordPress posts and pages, under n8n's own parameter names. The user
+	// resource, OAuth2 and switching certificate checks off are refused by
+	// name; see wordpress.go.
+	{
+		n8nType: "n8n-nodes-base.wordpress", kilasType: WordPressNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: wordPressToKilas, toN8N: wordPressToN8N, refuseKilas: refuseUnsupportedWordPress,
 	},
 	// The Facebook Graph API node. The native node reads n8n's names, so the
 	// parameters cross as written, with the defaults an export leaves out
@@ -1661,7 +1688,13 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 		// capsule and returns it on export, so reporting these there would say
 		// something was lost when it was preserved.
 		unsupported = append(unsupported, nodeIssues(name, id, node)...)
-		if settings := errorHandlingSettings(node); len(settings) > 0 {
+		settings := errorHandlingSettings(node)
+		if entry.importSettings != nil {
+			for key, value := range entry.importSettings(node) {
+				settings[key] = value
+			}
+		}
+		if len(settings) > 0 {
 			converted.Settings = settings
 		}
 		converted.Settings = withNotes(converted.Settings, node)
@@ -1781,7 +1814,8 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 //
 // n8n runs a workflow whose nodes loop back on one another — a poll that
 // waits and asks again, a branch that returns to the If that decided it — and
-// KilasFlow refuses any loop that does not close onto a Loop Over Items node.
+// KilasFlow refuses any loop that neither closes onto a Loop Over Items node
+// nor passes through a Wait. A poll that waits runs as it did in n8n.
 // Without this the import said nothing blocking and the first run failed with
 // workflow.invalid_topology, while the migration guide promises that no
 // blocking entries means the workflow activates (BUG-gk7mf5).
@@ -1814,8 +1848,9 @@ func cycleIssues(document workflow.Document, catalog workflow.Catalog, sourceByI
 			NodeName: nameByID[cycle[0]], NodeID: cycle[0], Field: "connections",
 			Type: start.Type, TypeVersion: sourceTypeVersion(start.TypeVersion),
 			Reason: fmt.Sprintf("these nodes connect in a loop: %s. KilasFlow runs a loop only when it closes back "+
-				"onto a Loop Over Items (Split In Batches) node, so run and activate refuse this workflow until the "+
-				"loop is removed or rebuilt around Loop Over Items.", strings.Join(named, " → ")),
+				"onto a Loop Over Items (Split In Batches) node or passes through a Wait with no Merge on it, so run "+
+				"and activate refuse this workflow until the loop is removed, rebuilt around Loop Over Items, or "+
+				"given a Wait.", strings.Join(named, " → ")),
 		})
 	}
 	return issues
@@ -3018,7 +3053,11 @@ func exportVersion(entry mapping, node workflow.Node) float64 {
 	if entry.versionFor != nil {
 		return raiseVersion(entry, node, entry.versionFor(node))
 	}
-	return raiseVersion(entry, node, pinnedVersion(entry, node))
+	version := raiseVersion(entry, node, pinnedVersion(entry, node))
+	if entry.exportVersionFor != nil {
+		version = entry.exportVersionFor(node, version)
+	}
+	return version
 }
 
 // pinnedVersion is the version the mapping's own rules choose.

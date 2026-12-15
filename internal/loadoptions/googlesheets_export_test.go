@@ -22,3 +22,11 @@ func SetGoogleServiceAccountTokenURLForTest(tokenURL string) func() {
 	googleServiceAccountTokenURL = tokenURL
 	return func() { googleServiceAccountTokenURL = previous }
 }
+
+// SetAirtableMetaBaseForTest aims the Airtable loaders at a stub and returns
+// the function that puts the real address back.
+func SetAirtableMetaBaseForTest(base string) func() {
+	previous := airtableMetaBase
+	airtableMetaBase = base
+	return func() { airtableMetaBase = previous }
+}

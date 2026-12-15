@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -17,6 +19,40 @@ const (
 	VectorStorePGVectorExecutorID = "core.vectorStorePGVector"
 	VectorStorePGVectorNodeType   = "kilasflow.vectorStorePGVector"
 )
+
+// The distance strategies a customer PGVector table is searched by, under
+// n8n's own names for them so an imported store keeps its value as written.
+const (
+	PGVectorDistanceCosine       = "cosine"
+	PGVectorDistanceInnerProduct = "innerProduct"
+	PGVectorDistanceEuclidean    = "euclidean"
+)
+
+// pgvectorDistanceOperators maps each strategy onto pgvector's operator for
+// it. Every one of them is "lower is closer": <#> is the negative inner
+// product, so ascending order ranks the largest product first.
+var pgvectorDistanceOperators = map[string]string{
+	PGVectorDistanceCosine:       "<=>",
+	PGVectorDistanceInnerProduct: "<#>",
+	PGVectorDistanceEuclidean:    "<->",
+}
+
+// pgvectorDistanceOperator returns the operator for a strategy. Empty is the
+// default, cosine; anything else unknown is refused, because ranking by
+// cosine a table indexed for another distance would return different rows
+// without saying so.
+func pgvectorDistanceOperator(strategy string) (string, error) {
+	strategy = strings.TrimSpace(strategy)
+	if strategy == "" {
+		strategy = PGVectorDistanceCosine
+	}
+	operator, found := pgvectorDistanceOperators[strategy]
+	if !found {
+		return "", fmt.Errorf("distanceStrategy must be %q, %q or %q, not %q",
+			PGVectorDistanceCosine, PGVectorDistanceInnerProduct, PGVectorDistanceEuclidean, strategy)
+	}
+	return operator, nil
+}
 
 func vectorStorePGVectorNode() node.Definition {
 	return node.Definition{
@@ -64,6 +100,15 @@ func vectorStorePGVectorNode() node.Definition {
 				Key: "embeddingColumn", Label: "Embedding column", Kind: node.PropertyString, Default: "embedding",
 			},
 			{
+				Key: "distanceStrategy", Label: "Distance strategy", Kind: node.PropertyOptions, Default: PGVectorDistanceCosine,
+				Options: []node.PropertyOption{
+					{Label: "Cosine", Value: PGVectorDistanceCosine},
+					{Label: "Inner Product", Value: PGVectorDistanceInnerProduct},
+					{Label: "Euclidean", Value: PGVectorDistanceEuclidean},
+				},
+				Description: "How a search ranks rows: pgvector's <=> (cosine), <#> (negative inner product) or <-> (Euclidean). The distance reported is that operator's value, lower is closer. Match the operator class of the table's index.",
+			},
+			{
 				Key: "toolName", Label: "Tool name", Kind: node.PropertyString,
 			},
 			{
@@ -88,14 +133,24 @@ func validateVectorStorePGVector(n workflow.Node) error {
 	if strings.TrimSpace(n.Credentials["postgres"]) == "" {
 		return fmt.Errorf("a postgres credential pointing at the customer's database is required")
 	}
-	if err := validateSQLIdentifier(textValue(n.Parameters["tableName"], "documents"), "tableName"); err != nil {
-		return err
+	// A name given as an expression (an imported n8n column name can be one)
+	// is checked when it runs, once it resolves to text.
+	if table := n.Parameters["tableName"]; !expression.IsExpression(table) {
+		if err := validateSQLIdentifier(textValue(table, "documents"), "tableName"); err != nil {
+			return err
+		}
 	}
 	for _, key := range []string{"idColumn", "contentColumn", "metadataColumn", "embeddingColumn"} {
-		if raw, present := n.Parameters[key]; present && raw != nil && strings.TrimSpace(textValue(raw, "")) != "" {
+		if raw, present := n.Parameters[key]; present && raw != nil && !expression.IsExpression(raw) && strings.TrimSpace(textValue(raw, "")) != "" {
 			if err := validateSQLIdentifier(textValue(raw, ""), key); err != nil {
 				return err
 			}
+		}
+	}
+	// An expression arrives as a marker object and is checked when it runs.
+	if strategy, plain := n.Parameters["distanceStrategy"].(string); plain {
+		if _, err := pgvectorDistanceOperator(strategy); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -144,18 +199,25 @@ func (executor *VectorStorePGVectorExecutor) Execute(ctx context.Context, ir wor
 }
 
 type pgvectorTableConfig struct {
-	table, id, content, metadata, embedding, collection, credentialID string
+	table, id, content, metadata, embedding, collection, distanceStrategy, credentialID string
 }
 
 func parsePGVectorTable(ir workflow.IRNode) (pgvectorTableConfig, error) {
 	cfg := pgvectorTableConfig{
-		table:        textValue(ir.Parameters["tableName"], "documents"),
-		id:           textValue(ir.Parameters["idColumn"], "id"),
-		content:      textValue(ir.Parameters["contentColumn"], "text"),
-		metadata:     textValue(ir.Parameters["metadataColumn"], "metadata"),
-		embedding:    textValue(ir.Parameters["embeddingColumn"], "embedding"),
-		collection:   strings.TrimSpace(textValue(ir.Parameters["collection"], "")),
-		credentialID: strings.TrimSpace(ir.Credentials["postgres"]),
+		table:            textValue(ir.Parameters["tableName"], "documents"),
+		id:               textValue(ir.Parameters["idColumn"], "id"),
+		content:          textValue(ir.Parameters["contentColumn"], "text"),
+		metadata:         textValue(ir.Parameters["metadataColumn"], "metadata"),
+		embedding:        textValue(ir.Parameters["embeddingColumn"], "embedding"),
+		collection:       strings.TrimSpace(textValue(ir.Parameters["collection"], "")),
+		credentialID:     strings.TrimSpace(ir.Credentials["postgres"]),
+		distanceStrategy: strings.TrimSpace(textValue(ir.Parameters["distanceStrategy"], "")),
+	}
+	if cfg.distanceStrategy == "" {
+		cfg.distanceStrategy = PGVectorDistanceCosine
+	}
+	if _, err := pgvectorDistanceOperator(cfg.distanceStrategy); err != nil {
+		return pgvectorTableConfig{}, err
 	}
 	if cfg.table == "" {
 		cfg.table = "documents"
@@ -283,15 +345,7 @@ func (executor *VectorStorePGVectorExecutor) search(ctx context.Context, ir work
 	if err != nil {
 		return nil, err
 	}
-	tool := &vectorStoreTool{
-		tableName: cfg.table, idColumn: cfg.id, contentColumn: cfg.content,
-		metadataColumn: cfg.metadata, embeddingColumn: cfg.embedding,
-		collection: cfg.collection, credentialID: cfg.credentialID,
-		topK: int(numberValue(ir.Parameters["topK"])), request: request, sqlGuard: executor.guard,
-	}
-	if tool.topK <= 0 {
-		tool.topK = DefaultVectorTopK
-	}
+	tool := cfg.searchTool(int(numberValue(ir.Parameters["topK"])), request, executor.guard)
 	matches, err := queryCustomerPGVector(ctx, tool, vectors[0])
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -305,11 +359,26 @@ func (executor *VectorStorePGVectorExecutor) search(ctx context.Context, ir work
 	return workflow.NodeOutput{{{JSON: map[string]any{"table": cfg.table, "matches": encoded}}}}, nil
 }
 
+// searchTool is the table as Get Many searches it, through the same query the
+// retrieve-as-tool tool runs.
+func (cfg pgvectorTableConfig) searchTool(topK int, request engine.Request, guard sqlnode.Guard) *vectorStoreTool {
+	if topK <= 0 {
+		topK = DefaultVectorTopK
+	}
+	return &vectorStoreTool{
+		tableName: cfg.table, idColumn: cfg.id, contentColumn: cfg.content,
+		metadataColumn: cfg.metadata, embeddingColumn: cfg.embedding,
+		collection: cfg.collection, credentialID: cfg.credentialID, distanceStrategy: cfg.distanceStrategy,
+		topK: topK, request: request, sqlGuard: guard,
+	}
+}
+
 func queryCustomerPGVector(ctx context.Context, tool *vectorStoreTool, query []float64) ([]VectorMatch, error) {
 	if tool == nil {
 		return nil, fmt.Errorf("customer pgvector is not configured")
 	}
-	if err := validateSQLIdentifier(tool.tableName, "tableName"); err != nil {
+	statement, args, err := customerPGVectorSearchStatement(tool, query)
+	if err != nil {
 		return nil, err
 	}
 	connection, err := openCustomerPostgres(ctx, tool.request, tool.credentialID, tool.sqlGuard)
@@ -317,24 +386,6 @@ func queryCustomerPGVector(ctx context.Context, tool *vectorStoreTool, query []f
 		return nil, err
 	}
 	defer connection.Close()
-	topK := tool.topK
-	if topK <= 0 {
-		topK = DefaultVectorTopK
-	}
-	statement := fmt.Sprintf(
-		`SELECT %s, %s, %s::text, (%s <=> $1::vector) AS distance FROM %s`,
-		quote(tool.idColumn), quote(tool.contentColumn), quote(tool.metadataColumn), quote(tool.embeddingColumn), quote(tool.tableName),
-	)
-	args := []any{vectorLiteral(query)}
-	if strings.TrimSpace(tool.collection) != "" {
-		statement += ` WHERE ` + quote(tool.metadataColumn) + `->>'collection' = $2`
-		args = append(args, tool.collection)
-		statement += ` ORDER BY ` + quote(tool.embeddingColumn) + ` <=> $1::vector LIMIT $3`
-		args = append(args, topK)
-	} else {
-		statement += ` ORDER BY ` + quote(tool.embeddingColumn) + ` <=> $1::vector LIMIT $2`
-		args = append(args, topK)
-	}
 	result, err := connection.Query(ctx, statement, args, sqlnode.DefaultLimits())
 	if err != nil {
 		return nil, customerPGVectorError(tool.tableName, err)
@@ -352,6 +403,43 @@ func queryCustomerPGVector(ctx context.Context, tool *vectorStoreTool, query []f
 		matches = append(matches, match)
 	}
 	return matches, nil
+}
+
+// customerPGVectorSearchStatement builds the similarity search over a
+// customer table. The distance strategy picks one operator, used both for the
+// distance reported and for the ORDER BY, so the rows come back ranked by the
+// number they carry. Every identifier is validated and then quoted; the query
+// vector, the collection and the limit travel as placeholders.
+func customerPGVectorSearchStatement(tool *vectorStoreTool, query []float64) (string, []any, error) {
+	for _, pair := range [][2]string{
+		{"tableName", tool.tableName}, {"idColumn", tool.idColumn}, {"contentColumn", tool.contentColumn},
+		{"metadataColumn", tool.metadataColumn}, {"embeddingColumn", tool.embeddingColumn},
+	} {
+		if err := validateSQLIdentifier(pair[1], pair[0]); err != nil {
+			return "", nil, err
+		}
+	}
+	operator, err := pgvectorDistanceOperator(tool.distanceStrategy)
+	if err != nil {
+		return "", nil, err
+	}
+	topK := tool.topK
+	if topK <= 0 {
+		topK = DefaultVectorTopK
+	}
+	distance := quote(tool.embeddingColumn) + ` ` + operator + ` $1::vector`
+	statement := fmt.Sprintf(
+		`SELECT %s, %s, %s::text, (%s) AS distance FROM %s`,
+		quote(tool.idColumn), quote(tool.contentColumn), quote(tool.metadataColumn), distance, quote(tool.tableName),
+	)
+	args := []any{vectorLiteral(query)}
+	if strings.TrimSpace(tool.collection) != "" {
+		statement += ` WHERE ` + quote(tool.metadataColumn) + `->>'collection' = $2`
+		args = append(args, tool.collection)
+	}
+	args = append(args, topK)
+	statement += ` ORDER BY ` + distance + ` LIMIT $` + strconv.Itoa(len(args))
+	return statement, args, nil
 }
 
 func openCustomerPostgres(ctx context.Context, request engine.Request, credentialID string, guard sqlnode.Guard) (*sqlnode.Connection, error) {

@@ -2,10 +2,10 @@
 #
 #   docker compose -f compose.yaml -f compose.build.yaml up -d --build
 #
-# Two audiences need this. Someone working on KilasFlow wants their edits in the
-# container, and — until the first `vX.Y.Z` tag is pushed and the release
-# workflow publishes an image — everyone else needs it too, because there is
-# nothing in the registry to pull yet.
+# Someone working on KilasFlow wants their edits in the container, and anyone
+# trying a change that is on main but not yet in a release needs the same. To
+# run a release instead, set KILASFLOW_IMAGE in .env (see compose.yaml) and
+# leave this overlay out.
 #
 # It is an overlay rather than a `build:` key inside compose.yaml on purpose. A
 # compose file that carries both `image:` and `build:` builds whenever the named

@@ -278,6 +278,41 @@ func RegisterAll(registry *Registry) error {
 			DefaultDomainsFrom: "baseUrl",
 		},
 		{
+			// n8n's ID and field keys, so an imported WordPress node asks for a
+			// credential of the name it was authored against. n8n's fourth
+			// field, a switch that skips TLS certificate checks, is left out on
+			// purpose: a stored credential that names it is refused as an
+			// unknown field.
+			ID: "wordpressApi", DisplayName: "WordPress",
+			Description: "A WordPress site's address and an application password, sent as HTTP basic auth to the site's REST API.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "url", Label: "Site URL", Kind: property.KindString, Required: true,
+					Description: "The address WordPress is installed at, such as https://example.com or https://example.com/blog. " +
+						"The REST API is read under it, at /wp-json/wp/v2. Use https://: the WordPress node refuses http://, " +
+						"which would send the application password unencrypted, except for a site on this machine (localhost).",
+				},
+				{
+					Key: "username", Label: "Username", Kind: property.KindString, Required: true,
+					Description: "The WordPress user the application password belongs to.",
+				},
+				{
+					Key: "password", Label: "Application password", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "An application password from that user's profile page (Users, Profile, Application Passwords), " +
+						"not the password used to log in.",
+				},
+			},
+			Secrets:      []string{"password"},
+			Authenticate: &Authentication{Placement: PlacementBasic, User: "username", Password: "password"},
+			// The signed-in user's own record: it answers 401 to a wrong
+			// application password and changes nothing.
+			Test: &TestRequest{URL: "{{ url }}/wp-json/wp/v2/users/me"},
+			// Self-hosted, so the address is the credential's own: the site the
+			// owner named is the one host the password may go to.
+			DefaultDomainsFrom: "url",
+		},
+		{
 			ID: "openAiApi", DisplayName: "OpenAI",
 			Description: "An OpenAI API key, or the key and address of an OpenAI-compatible endpoint.",
 			Properties: []property.PropertyDefinition{
@@ -702,6 +737,26 @@ func RegisterAll(registry *Registry) error {
 			// It verifies requests arriving here and is never placed on an
 			// outbound one, so there is nothing to probe and nowhere to re-point.
 			NeverSentOverHTTP: true,
+		},
+		{
+			// n8n's ID and field key, so an imported Airtable node asks for a
+			// credential of the name it was authored against.
+			ID: "airtableTokenApi", DisplayName: "Airtable Personal Access Token",
+			Description: "An Airtable personal access token, sent as a bearer token to Airtable's REST API.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "accessToken", Label: "Access token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "Create one at airtable.com/create/tokens with the data.records:read and data.records:write scopes " +
+						"(and schema.bases:read for the base, table and column pickers), and grant it the bases the workflow uses.",
+				},
+			},
+			Secrets:      []string{"accessToken"},
+			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ accessToken }}"},
+			// whoami needs no scope at all, so it checks the token and nothing
+			// the token may legitimately lack.
+			Test:           &TestRequest{URL: "https://api.airtable.com/v0/meta/whoami"},
+			DefaultDomains: []string{"api.airtable.com"},
 		},
 		{
 			ID: "sqlite", DisplayName: "SQLite file",

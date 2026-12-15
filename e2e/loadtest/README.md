@@ -29,7 +29,7 @@ make load-test-unit                      # the schedule and percentile tests
 
 `go run ./e2e/loadtest -h` lists the flags; `-suite full -list` lists the
 scenarios. Suites: `smoke`, `throughput`, `fairness`, `ratelimit`,
-`breaking-point`, `full`. `-pg-stat-statements` records the ten statements
+`breaking-point`, `queue-bound`, `full`. `-pg-stat-statements` records the ten statements
 that took the most database time (the extension must be in
 `shared_preload_libraries`; its counters are reset cluster-wide).
 
