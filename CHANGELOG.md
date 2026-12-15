@@ -26,6 +26,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **An expression shows its result as you type.** Under an expression field
+  the editor now shows what the template gives for an item of the node's last
+  run, worked out by the server through
+  `POST /api/v1/executions/{id}/eval` a moment after typing pauses, with
+  arrows to step through the items. A broken template shows the server's
+  reason in red instead of a value; before the first run the field says to
+  run the workflow. The suggestions list now offers the `$json` fields the
+  node received (or, before it ran, the fields its parents put out).
 - **n8n imports name the local credential to attach.** A Gemini, Mistral,
   Groq, DeepSeek or xAI chat model now says to attach an HTTP Bearer Auth
   credential holding the same API key (each provider's OpenAI-compatible
