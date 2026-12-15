@@ -20,7 +20,7 @@ func authored(t *testing.T, template int, types ...string) fixture {
 		name := "Step " + string(rune('A'+index))
 		nodes = append(nodes, map[string]any{
 			"id": name, "name": name, "type": nodeType, "typeVersion": 1,
-			"position": []float64{float64(200 * (index + 1)), 0},
+			"position":   []float64{float64(200 * (index + 1)), 0},
 			"parameters": map[string]any{"resource": "thing", "operation": "get"},
 		})
 		connections[previous] = map[string]any{"main": [][]map[string]any{{{"node": name, "type": "main", "index": 0}}}}
