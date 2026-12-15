@@ -361,7 +361,8 @@ func reasonOf(issue n8n.ImportIssue) string {
 
 // unattachable returns the n8n credential types a node referenced that it
 // cannot take here: a type KilasFlow has no definition for, or one the
-// imported node does not declare. An empty result means the user only has to
+// imported node does not declare, under its own name or under a local
+// equivalent the importer names (n8n.LocalCredentialTypes). An empty result means the user only has to
 // attach a credential, which is what any template import asks of them.
 func unattachable(referenced []string, imported workflow.Node, catalog workflow.Catalog) []string {
 	if imported.Type == "" {
@@ -380,7 +381,14 @@ func unattachable(referenced []string, imported workflow.Node, catalog workflow.
 	}
 	var missing []string
 	for _, credentialType := range referenced {
-		if _, known := credentials.Default().Get(credentialType); !known || !declared[credentialType] {
+		attachable := false
+		for _, local := range n8n.LocalCredentialTypes(credentialType, imported.Type) {
+			if _, known := credentials.Default().Get(local); known && declared[local] {
+				attachable = true
+				break
+			}
+		}
+		if !attachable {
 			missing = append(missing, credentialType)
 		}
 	}

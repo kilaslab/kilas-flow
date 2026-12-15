@@ -189,6 +189,15 @@ type workflowPathInput struct {
 	ID string `path:"id" minLength:"1" doc:"Workflow identifier"`
 }
 
+// workflowWriteInput names a workflow for a write that leaves a publish event
+// rather than a revision: activation and deactivation.
+type workflowWriteInput struct {
+	ID string `path:"id" minLength:"1" doc:"Workflow identifier"`
+	// SkillsUsed is what the caller reported using to make this write,
+	// recorded on the publish event an activation or a deactivation appends.
+	SkillsUsed string `header:"X-KilasFlow-Skills-Used" doc:"Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends"`
+}
+
 type workflowVersionPathInput struct {
 	ID        string `path:"id" minLength:"1" doc:"Workflow identifier"`
 	VersionID string `path:"versionId" minLength:"1" doc:"Workflow revision identifier"`
@@ -234,6 +243,7 @@ type WorkflowPublishEventResource struct {
 	ActorLabel string    `json:"actorLabel,omitempty" doc:"The actor's email address, API key name, or the display name a host gave its embed session's user, where one is known"`
 	ActorKeyID string    `json:"actorKeyId,omitempty" doc:"Identifier of the API key that acted. Absent for a session."`
 	ActorID    string    `json:"actorId,omitempty" doc:"The host's identifier for the user an embed session acted for, as the host asserted it when minting the session. Not verified by KilasFlow. Absent for every other kind."`
+	ActorMeta  []string  `json:"actorMeta,omitempty" doc:"What the caller reported using to make the write, from the X-KilasFlow-Skills-Used header"`
 	Reason     string    `json:"reason,omitempty"`
 	CreatedAt  time.Time `json:"createdAt"`
 }
@@ -258,10 +268,10 @@ type workflowPublishEventListOutput struct {
 type publishVersionInput struct {
 	ID        string `path:"id" minLength:"1" doc:"Workflow identifier"`
 	VersionID string `path:"versionId" minLength:"1" doc:"Workflow revision identifier"`
-	// SkillsUsed is what the caller reported using to make this write. A
-	// publish writes no revision, so it is recorded on the revision a restore
-	// creates and ignored by the publish itself.
-	SkillsUsed string `header:"X-KilasFlow-Skills-Used" doc:"Comma-separated names of the skills an agent used to make this call, recorded on the revision it creates"`
+	// SkillsUsed is what the caller reported using to make this write. It is
+	// recorded on the publish event either action appends, and a restore also
+	// records it on the revision it creates.
+	SkillsUsed string `header:"X-KilasFlow-Skills-Used" doc:"Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends and on the revision a restore creates"`
 	Body       *struct {
 		Reason string `json:"reason,omitempty" maxLength:"255" doc:"Why this revision was published or restored, recorded in the audit trail"`
 	}
@@ -871,7 +881,7 @@ func (handler *Workflows) ListPublishEvents(ctx context.Context, input *workflow
 		items = append(items, WorkflowPublishEventResource{
 			WorkflowID: event.WorkflowID, VersionID: event.VersionID, Action: string(event.Action),
 			Actor: event.Actor, ActorKind: event.ActorKind, ActorLabel: event.ActorLabel, ActorKeyID: event.ActorKeyID,
-			ActorID: event.ActorID, Reason: event.Reason, CreatedAt: event.CreatedAt,
+			ActorID: event.ActorID, ActorMeta: event.ActorMeta, Reason: event.Reason, CreatedAt: event.CreatedAt,
 		})
 	}
 	return &workflowPublishEventListOutput{Body: items}, nil
@@ -969,7 +979,7 @@ func (handler *Workflows) Delete(ctx context.Context, input *workflowPathInput) 
 // held to its confinement first, the way a publish and a run are: activation
 // pins the latest revision, which may have been saved outside what the
 // session's minted confinement allows. Every other caller is unaffected.
-func (handler *Workflows) Activate(ctx context.Context, input *workflowPathInput) (*activationOutput, error) {
+func (handler *Workflows) Activate(ctx context.Context, input *workflowWriteInput) (*activationOutput, error) {
 	if err := handler.available(true); err != nil {
 		return nil, err
 	}
@@ -977,7 +987,7 @@ func (handler *Workflows) Activate(ctx context.Context, input *workflowPathInput
 		return nil, err
 	}
 	tenant := handler.tenant(ctx)
-	auditedCtx := audited(ctx, "")
+	auditedCtx := audited(ctx, input.SkillsUsed)
 	stored, err := handler.workflows.Activate(auditedCtx, tenant, input.ID, workflow.CatalogFor(handler.catalog, tenant.ID))
 	if err != nil {
 		return nil, handler.problem(ctx, err)
@@ -1039,7 +1049,7 @@ func activationResource(ctx context.Context, stored workflow.StoredWorkflow, not
 }
 
 // Deactivate is idempotent and retains the previously pinned active revision.
-func (handler *Workflows) Deactivate(ctx context.Context, input *workflowPathInput) (*workflowOutput, error) {
+func (handler *Workflows) Deactivate(ctx context.Context, input *workflowWriteInput) (*workflowOutput, error) {
 	if err := handler.available(false); err != nil {
 		return nil, err
 	}
@@ -1049,7 +1059,7 @@ func (handler *Workflows) Deactivate(ctx context.Context, input *workflowPathInp
 	if handler.triggers != nil {
 		handler.triggers.Deactivated(ctx, tenant.ID, input.ID, handler.lifecycleIDs())
 	}
-	stored, err := handler.workflows.Deactivate(audited(ctx, ""), tenant, input.ID)
+	stored, err := handler.workflows.Deactivate(audited(ctx, input.SkillsUsed), tenant, input.ID)
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
@@ -1251,13 +1261,7 @@ func (handler *Workflows) tenant(ctx context.Context) repository.TenantScope {
 // definition, and so an installation with authentication disabled records the
 // same nothing everywhere rather than a different guess per verb.
 func audited(ctx context.Context, skillsUsed string) context.Context {
-	actor := requestActor(ctx)
-	for _, name := range strings.Split(skillsUsed, ",") {
-		if trimmed := strings.TrimSpace(name); trimmed != "" {
-			actor.Meta = append(actor.Meta, trimmed)
-		}
-	}
-	return repository.WithActor(ctx, actor)
+	return repository.WithActor(ctx, reportedActor(ctx, skillsUsed))
 }
 
 func (handler *Workflows) available(needsExecution bool) error {

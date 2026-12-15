@@ -443,6 +443,14 @@ evalExpression( executionId: string, expression: string, options: { nodeId?: str
 
 Evaluates one expression against a finished execution's stored node outputs, exactly as the runtime would have evaluated it during the run.
 
+#### `getExecutionBinary`
+
+```ts
+getExecutionBinary( executionId: string, binaryId: string, options: { download?: boolean } = {}, signal?: AbortSignal ): Promise<Blob>
+```
+
+Downloads a file a node produced or received during an execution, by the id on the item's `binary` reference.
+
 #### `executionEventsUrl`
 
 ```ts
@@ -740,6 +748,30 @@ listEndpoints(signal?: AbortSignal): Promise<EndpointListResource>
 
 Lists every API Endpoint the caller's tenant has published, sorted by path and method, with the public URL each answers at.
 
+#### `getEndpointsOpenAPI`
+
+```ts
+getEndpointsOpenAPI(signal?: AbortSignal): Promise<Record<string, unknown>>
+```
+
+Returns the tenant's API as an OpenAPI 3.1 document: every endpoint, its parameters and request schemas, how callers authenticate, and the answers given before a run.
+
+#### `getEndpointStats`
+
+```ts
+getEndpointStats(params: GetEndpointStatsParams = {}, signal?: AbortSignal): Promise<EndpointStatsListResource>
+```
+
+Counts each route's requests over a window (`1h`, `24h` or `7d`, default `24h`): how many, how many got a 4xx or a 5xx, and the median and 95th percentile time to answer.
+
+#### `listEndpointRequests`
+
+```ts
+listEndpointRequests(params: ListEndpointRequestsParams = {}, signal?: AbortSignal): Promise<EndpointRequestListResource>
+```
+
+Lists requests the tenant's endpoints answered, newest first: route, status, time to answer, key prefix and run.
+
 #### `listEndpointKeys`
 
 ```ts
@@ -905,6 +937,14 @@ getDatastore(datastoreId: string, signal?: AbortSignal): Promise<DatastoreResour
 ```
 
 Reads one datastore with its live columns in definition order.
+
+#### `getDatastoreEndpointWorkflow`
+
+```ts
+getDatastoreEndpointWorkflow( datastoreId: string, params: GetDatastoreEndpointWorkflowParams = {}, signal?: AbortSignal, ): Promise<DatastoreEndpointWorkflowOutputBody>
+```
+
+Drafts a workflow that serves the datastore as a REST resource: list (keyset pages), get, create, update and delete, each an API Endpoint with a request schema built from the columns.
 
 #### `listDatastoreRows`
 

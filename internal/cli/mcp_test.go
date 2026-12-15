@@ -67,9 +67,9 @@ func TestMCPToolsAreTheCommandTree(t *testing.T) {
 	// Every verb is a tool exactly once, except the two that are this process's
 	// own server modes.
 	for _, verb := range verbs {
-		if mcpServerModes[verb.Path] {
+		if mcpServerModes[verb.Path] || mcpWithheldVerbs[verb.Path] != "" {
 			if seen[mcpToolName(verb.Path)] {
-				t.Errorf("verb %q is a server mode and must not be published as a tool", verb.Path)
+				t.Errorf("verb %q is a server mode or withheld and must not be published as a tool", verb.Path)
 			}
 
 			continue
@@ -78,8 +78,8 @@ func TestMCPToolsAreTheCommandTree(t *testing.T) {
 			t.Errorf("verb %q is registered but is not published as a tool", verb.Path)
 		}
 	}
-	if len(catalogue.descriptors) != len(verbs)-len(mcpServerModes) {
-		t.Errorf("published %d tools for %d verbs, want %d", len(catalogue.descriptors), len(verbs), len(verbs)-len(mcpServerModes))
+	if want := mcpPublishedCount(); len(catalogue.descriptors) != want {
+		t.Errorf("published %d tools for %d verbs, want %d", len(catalogue.descriptors), len(verbs), want)
 	}
 
 	for name, tool := range catalogue.byName {
@@ -87,6 +87,12 @@ func TestMCPToolsAreTheCommandTree(t *testing.T) {
 			checkMCPTool(t, tool)
 		})
 	}
+}
+
+// mcpPublishedCount is how many tools the registry should publish: every verb
+// but the server modes and the withheld ones.
+func mcpPublishedCount() int {
+	return len(registry()) - len(mcpServerModes) - len(mcpWithheldVerbs)
 }
 
 // checkMCPTool asserts one tool's schema and its mapping back to argv.
@@ -115,8 +121,15 @@ func checkMCPTool(t *testing.T, tool *mcpTool) {
 	// tool itself.
 	for property := range properties {
 		if property == mcpConfirmProperty {
-			if !tool.verb.Guarded && tool.verb.Path != apiVerbPath {
-				t.Errorf("tool %q carries confirm, but %q is neither guarded nor the escape hatch", tool.name, tool.verb.Path)
+			if !tool.verb.Guarded && tool.verb.Path != apiVerbPath && mcpLocalRefusals[tool.verb.Path] == "" {
+				t.Errorf("tool %q carries confirm, but %q is neither guarded, the escape hatch nor a local mutator", tool.name, tool.verb.Path)
+			}
+
+			continue
+		}
+		if property == mcpDocumentProperty {
+			if !tool.document {
+				t.Errorf("tool %q carries document, but %q takes no --file", tool.name, tool.verb.Path)
 			}
 
 			continue
@@ -147,14 +160,22 @@ func checkMCPTool(t *testing.T, tool *mcpTool) {
 	// A guarded tool and the escape hatch are both annotated destructive, per
 	// the MCP 2026-07-28 `annotations` shape: a client's auto-approval policy
 	// has to see the escape hatch as reaching the same operations the named
-	// tools do. Every other tool carries no annotations yet (FEAT-0hdfzd).
-	wantDestructive := tool.verb.Guarded || tool.verb.Path == apiVerbPath
+	// tools do. Every tool carries annotations (FEAT-0hdfzd), and a write
+	// states every hint rather than leaving destructiveHint to its default of
+	// true.
 	annotations := tool.descriptor().Annotations
-	switch {
-	case wantDestructive && (annotations == nil || annotations.DestructiveHint == nil || !*annotations.DestructiveHint):
+	if annotations == nil || annotations.ReadOnlyHint == nil {
+		t.Fatalf("tool %q carries no readOnlyHint: %+v", tool.name, annotations)
+	}
+	if (tool.verb.Guarded || tool.verb.Path == apiVerbPath) &&
+		(*annotations.ReadOnlyHint || annotations.DestructiveHint == nil || !*annotations.DestructiveHint) {
 		t.Errorf("tool %q is guarded or the escape hatch but is not annotated destructive: %+v", tool.name, annotations)
-	case !wantDestructive && annotations != nil:
-		t.Errorf("tool %q carries annotations %+v, want none", tool.name, annotations)
+	}
+	if !*annotations.ReadOnlyHint && (annotations.DestructiveHint == nil || annotations.IdempotentHint == nil) {
+		t.Errorf("tool %q writes but leaves a hint to the specification's default: %+v", tool.name, annotations)
+	}
+	if *annotations.ReadOnlyHint && (annotations.DestructiveHint != nil || annotations.IdempotentHint != nil) {
+		t.Errorf("tool %q reads but carries write hints: %+v", tool.name, annotations)
 	}
 
 	// A call that sets every property maps back onto the verb: the positionals
@@ -186,8 +207,8 @@ func checkMCPTool(t *testing.T, tool *mcpTool) {
 // a second call to flag.argv: that comparison is circular, because a bug in
 // flag.argv would corrupt both sides of it the same way (which is exactly how
 // the "--wait true" bug survived it). Feeding the generated argv through the
-// real FlagSet cli.go itself builds — registerGlobalFlags plus verb.Flags,
-// parsed with parseFlags — is the only check that exercises the parser an
+// real FlagSet cli.go itself builds — registerVerbFlags, parsed with
+// parseFlags — is the only check that exercises the parser an
 // agent's call actually goes through.
 func checkMCPToolArgv(t *testing.T, tool *mcpTool, boolSample bool) {
 	t.Helper()
@@ -199,14 +220,15 @@ func checkMCPToolArgv(t *testing.T, tool *mcpTool, boolSample bool) {
 	for _, flag := range tool.flags {
 		arguments[flag.property] = mcpSampleValue(flag, boolSample)
 	}
-	if tool.verb.Guarded || tool.verb.Path == apiVerbPath {
+	if tool.confirmable {
 		arguments[mcpConfirmProperty] = true
 	}
 
-	argv, err := tool.argv(arguments, nil)
+	call, err := tool.argv(arguments, nil)
 	if err != nil {
 		t.Fatalf("argv(%v): %v", arguments, err)
 	}
+	argv := call.argv
 
 	// The command line the tool builds is one the CLI's own parser resolves to
 	// the same verb, which is what makes the tool a mapping rather than a
@@ -218,10 +240,7 @@ func checkMCPToolArgv(t *testing.T, tool *mcpTool, boolSample bool) {
 
 	fs := flag.NewFlagSet(verb.Path, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	globals := registerGlobalFlags(fs)
-	if verb.Flags != nil {
-		verb.Flags(fs)
-	}
+	globals, _ := registerVerbFlags(fs, verb)
 
 	positional, err := parseFlags(fs, globals, rest)
 	if err != nil {
@@ -236,7 +255,7 @@ func checkMCPToolArgv(t *testing.T, tool *mcpTool, boolSample bool) {
 		t.Errorf("argv %v parsed to positionals %v, want %v", argv, positional, wantPositional)
 	}
 
-	if (tool.verb.Guarded || tool.verb.Path == apiVerbPath) && !globals.Yes {
+	if tool.confirmable && !globals.Yes {
 		t.Errorf("argv %v did not parse --yes", argv)
 	}
 
@@ -567,8 +586,8 @@ func TestMCPServeAnswersARealClient(t *testing.T) {
 	if len(tools) == 0 {
 		t.Fatal("tools/list published no tools")
 	}
-	if len(tools) != len(registry())-len(mcpServerModes) {
-		t.Errorf("tools/list published %d tools, want %d", len(tools), len(registry())-len(mcpServerModes))
+	if len(tools) != mcpPublishedCount() {
+		t.Errorf("tools/list published %d tools, want %d", len(tools), mcpPublishedCount())
 	}
 
 	names := make([]string, 0, len(tools))

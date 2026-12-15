@@ -35,8 +35,8 @@ type CredentialEvent struct {
 	CredentialName string
 	CredentialType string
 	Action         string
-	// Actor is who did it. Only Kind, Label and KeyID are kept; an empty
-	// actor is recorded as nobody rather than guessed.
+	// Actor is who did it. Only Kind, Label, KeyID and Meta are kept; an
+	// empty actor is recorded as nobody rather than guessed.
 	Actor     Actor
 	Detail    string
 	CreatedAt time.Time
@@ -53,6 +53,10 @@ func (store *GORMCredentialStore) RecordCredentialEvent(ctx context.Context, ten
 	if strings.TrimSpace(event.CredentialID) == "" || strings.TrimSpace(event.Action) == "" {
 		return fmt.Errorf("a credential event needs a credential and an action")
 	}
+	meta, err := encodeActorMeta(event.Actor.Meta)
+	if err != nil {
+		return err
+	}
 	model := credentialEventModel{
 		TenantID: tenant.ID, CredentialID: event.CredentialID,
 		CredentialName: truncateEventText(event.CredentialName, 255),
@@ -62,6 +66,7 @@ func (store *GORMCredentialStore) RecordCredentialEvent(ctx context.Context, ten
 		ActorLabel:     truncateEventText(event.Actor.Label, 255),
 		ActorKeyID:     truncateEventText(event.Actor.KeyID, 64),
 		Detail:         truncateEventText(event.Detail, 255),
+		ActorMeta:      meta,
 		CreatedAt:      time.Now().UTC(),
 	}
 	if err := store.db.WithContext(ctx).Create(&model).Error; err != nil {
@@ -113,7 +118,10 @@ func credentialEventFromModel(model credentialEventModel) CredentialEvent {
 	return CredentialEvent{
 		CredentialID: model.CredentialID, CredentialName: model.CredentialName,
 		CredentialType: model.CredentialType, Action: model.Action,
-		Actor:  Actor{Kind: model.ActorKind, Label: model.ActorLabel, KeyID: model.ActorKeyID},
+		Actor: Actor{
+			Kind: model.ActorKind, Label: model.ActorLabel, KeyID: model.ActorKeyID,
+			Meta: decodeActorMeta(model.ActorMeta),
+		},
 		Detail: model.Detail, CreatedAt: model.CreatedAt,
 	}
 }
