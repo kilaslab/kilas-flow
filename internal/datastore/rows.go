@@ -586,6 +586,15 @@ func (e *BatchRowError) Unwrap() error { return e.Err }
 // batch inside the same transaction, so a batch that would cross it is
 // refused before any row is written. It answers how many rows it wrote.
 func (e *Engine) InsertAll(ctx context.Context, tenantID, dsID string, rows []map[string]any) (int, error) {
+	return e.insertAll(ctx, tenantID, dsID, rows, nil)
+}
+
+// batchCommitHook runs as the last statement of a batch write's transaction,
+// with the batch's counts, so what it records commits with the rows or not
+// at all. An import job writes its success through one.
+type batchCommitHook func(tx *gorm.DB, count KeyedUpsertCount) error
+
+func (e *Engine) insertAll(ctx context.Context, tenantID, dsID string, rows []map[string]any, onCommit batchCommitHook) (int, error) {
 	_, cols, table, err := e.gatedLookup(ctx, tenantID, dsID)
 	if err != nil {
 		return 0, err
@@ -625,6 +634,9 @@ func (e *Engine) InsertAll(ctx context.Context, tenantID, dsID string, rows []ma
 			if err := tx.Exec(statement, args...).Error; err != nil {
 				return &BatchRowError{Index: index, Err: e.writeViolation(fmt.Errorf("datastore: insert row: %w", err), dsID, table, cols)}
 			}
+		}
+		if onCommit != nil {
+			return onCommit(tx, KeyedUpsertCount{Inserted: len(bound)})
 		}
 		return nil
 	})

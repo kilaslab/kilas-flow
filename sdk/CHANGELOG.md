@@ -7,6 +7,13 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: `importDatastoreRows` takes an array of row objects, sent
+  as JSON, or as NDJSON with `format: 'ndjson'`; a string is still CSV
+  unless `format` says otherwise. With `async: true` it resolves a
+  `DatastoreImportJobResource`, and the new `getDatastoreImport(datastoreId,
+  jobId)` reads the job's state, counts and per-row report. Existing calls
+  with a CSV string, `{ upsertOn }` or a bare signal are unchanged.
+
 - **Fix**: the row writes (`updateDatastoreRows`, `deleteDatastoreRows`,
   `upsertDatastoreRow`, `incrementDatastoreRows`) refused a filter whose
   conditions sit only in `groups` as empty, although the server accepts it.

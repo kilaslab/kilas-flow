@@ -264,6 +264,9 @@ func (e *Engine) Drop(ctx context.Context, tenantID, id string) error {
 		if err := tx.Where("tenant_id = ? AND datastore_id = ?", tenantID, id).Delete(&datastoreColumnModel{}).Error; err != nil {
 			return err
 		}
+		if _, err := deleteImportJobs(tx, tenantID, []string{id}); err != nil {
+			return err
+		}
 		if err := tx.Where("tenant_id = ? AND id = ?", tenantID, id).Delete(&datastoreModel{}).Error; err != nil {
 			return err
 		}

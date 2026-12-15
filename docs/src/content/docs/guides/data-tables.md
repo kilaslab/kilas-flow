@@ -1,6 +1,6 @@
 ---
 title: Data tables
-description: The column types a data table holds, the filter model every surface queries it with, the required, default, options and reference constraints, and how each type reads from a CSV file.
+description: The column types a data table holds, the filter model every surface queries it with, the required, default, options and reference constraints, how each type reads from a CSV file, and importing CSV, JSON or NDJSON in the request or as a job.
 ---
 
 A data table (a *datastore* in the API) is a table your workflows and your
@@ -160,8 +160,8 @@ drops its tables together, references included.
 
 A value that does not fit is refused before anything is written. A single-row
 write answers 422 with the column in the error's location (`body.<column>`).
-A CSV import reports every refused line with its line number, the column and
-the reason, and writes nothing.
+An import, in any format, reports every refused row with its line number, the
+column and the reason, and writes nothing.
 
 ## CSV cells by type
 
@@ -183,3 +183,70 @@ as a whole.
 An export writes each value in the spelling the import reads back, so an
 exported file re-imports to the same values: a `json` cell holds the
 document's canonical JSON text, a decimal its canonical digits.
+
+## Importing rows
+
+`POST /datastores/{id}/rows/import` reads three formats, picked by
+`Content-Type`:
+
+| `Content-Type` | The body |
+| --- | --- |
+| `text/csv` (or none) | A header row naming user columns, then one record per line. |
+| `application/json` | An array of row objects: `[{"email": "ada@example.com", "visits": 3}, ...]`. |
+| `application/x-ndjson` | One row object per line. A blank line is skipped. |
+
+Whatever the format, the rules are the same. Every row is validated before
+any is written, the rows are written in one transaction, and a file with one
+refused row writes nothing. The report lists each refused row with the line
+it starts on, the column and the reason. The row ceiling of the table,
+including a tenant plan's own ceiling, applies to the whole file.
+
+A JSON row names its own columns, matched without regard to case, so what a
+CSV header refuses for the whole file is refused for the row that does it:
+an unknown column, a system column (`id`, `createdAt`, `updatedAt`), or a
+required column left out with no default. Values arrive as their own JSON
+types and are not converted: a `string` column needs a JSON string, a
+`number` column a JSON number, a `boolean` column `true` or `false`. A
+`decimal` keeps every digit of its JSON number, and an `integer` is read as
+an integer. A `json` column takes any JSON value. `null` is no value.
+
+### Keeping an external id
+
+To migrate rows from another system, keep its id in a unique column and
+import with `upsertOn` naming that column. Each row then updates the row that
+holds its value, or is inserted when none does, so the import can be run
+again safely. Every row needs a value in that column, and a file may name
+each value once.
+
+### Large files
+
+A synchronous import takes a body of at most 5 MiB. Add `async=true` to send
+up to 16 MiB: the request checks that the body can be read, then answers
+`202` with an import job, and the rows are validated and written in the
+background.
+
+```bash
+curl -X POST "$KILASFLOW_URL/api/v1/datastores/$ID/rows/import?async=true&upsertOn=externalId" \
+  -H "Authorization: Bearer $KILASFLOW_KEY" \
+  -H "Content-Type: application/x-ndjson" \
+  --data-binary @contacts.ndjson
+```
+
+`GET /datastores/{id}/rows/import/{jobId}` reads the job:
+
+| Field | Meaning |
+| --- | --- |
+| `state` | `queued` or `running` while it is pending; `succeeded` once every row is written; `failed` when none was. |
+| `records` | The rows the file holds, refused ones included. |
+| `inserted`, `updated`, `skipped` | The counts a synchronous import reports. |
+| `failed` | The refused rows, each with its line, column and reason, as a synchronous import reports them. |
+| `error` | Why a failed job wrote nothing. |
+
+A job whose server stopped before it finished reads `failed`, with a reason
+that says so; nothing from it was written, and the file can be sent again.
+Finished jobs are kept for 7 days. A tenant may have 3 imports pending at
+once; the next is refused with `429` until one ends.
+
+An embed session or scoped key needs `datastore:write` to import, and the
+same scope to read a job: the job reports the values it refused. A session
+reads only its own table's jobs; any other reads as not found.

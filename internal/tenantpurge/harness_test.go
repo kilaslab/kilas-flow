@@ -612,6 +612,15 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 		env.t.Fatalf("Insert(datastore %s) error = %v", id, err)
 	}
 	seed.dsRowID = row["id"].(int64)
+	// An import job record of that table, the way an asynchronous import
+	// leaves one behind once it has finished.
+	job, err := env.engine.CreateImportJob(ctx, id, store.ID, datastore.ImportJobSpec{Format: "csv", Records: 1})
+	if err != nil {
+		env.t.Fatalf("CreateImportJob(datastore %s) error = %v", id, err)
+	}
+	if _, err := env.engine.RunImportJob(ctx, id, store.ID, job.ID, "", []map[string]any{{"cell": "imported-" + id}}, 0); err != nil {
+		env.t.Fatalf("RunImportJob(datastore %s) error = %v", id, err)
+	}
 
 	scope := binary.Scope{TenantID: id, ExecutionID: seed.executionID}
 	seed.binaryScope, seed.binaryBody = scope, "payload-"+id

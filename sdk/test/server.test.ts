@@ -605,6 +605,38 @@ describe('datastore CSV transfer', () => {
 		expect(report).toMatchObject({ inserted: 1, updated: 1 });
 	});
 
+	it('sends an array of rows as JSON, or as NDJSON when asked', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: { inserted: 2, skipped: 0, failed: [] } });
+		const sdk = client(fetchImpl);
+		const rows = [{ email: 'ada@example.com', score: 2 }, { email: 'bo@example.com' }];
+
+		await sdk.importDatastoreRows('datastore_1', rows);
+		await sdk.importDatastoreRows('datastore_1', rows, { format: 'ndjson' });
+		await sdk.importDatastoreRows('datastore_1', '{"email":"cy@example.com"}\n', { format: 'ndjson' });
+
+		expect(new Headers(calls[0]!.init.headers).get('Content-Type')).toBe('application/json');
+		expect(JSON.parse(calls[0]!.init.body as string)).toEqual(rows);
+		expect(new Headers(calls[1]!.init.headers).get('Content-Type')).toBe('application/x-ndjson');
+		expect(calls[1]!.init.body).toBe('{"email":"ada@example.com","score":2}\n{"email":"bo@example.com"}\n');
+		expect(calls[2]!.init.body).toBe('{"email":"cy@example.com"}\n');
+		await expect(sdk.importDatastoreRows('datastore_1', rows, { format: 'csv' })).rejects.toThrow(/json or ndjson/);
+		expect(calls).toHaveLength(3);
+	});
+
+	it('starts an async import and reads its job', async () => {
+		const job = { id: 'import_1', datastoreId: 'datastore_1', state: 'queued', format: 'csv', records: 1, inserted: 0, updated: 0, skipped: 0, failed: [], createdAt: '2026-12-15T00:00:00Z' };
+		const { calls, fetchImpl } = recordingFetch({ status: 202, body: job });
+		const sdk = client(fetchImpl);
+
+		const started = await sdk.importDatastoreRows('datastore_1', 'email\nada@example.com\n', { async: true });
+		await sdk.getDatastoreImport('datastore_1', 'import/1');
+
+		expect(new URL(calls[0]!.url).searchParams.get('async')).toBe('true');
+		expect(started.id).toBe('import_1');
+		expect(calls[1]!.init.method ?? 'GET').toBe('GET');
+		expect(new URL(calls[1]!.url).pathname).toBe('/api/v1/datastores/datastore_1/rows/import/import%2F1');
+	});
+
 	it('sends the host apiKey as a bearer token on the transfer pair', async () => {
 		const { calls, fetchImpl } = recordingFetch({ body: { inserted: 0, skipped: 0, failed: [] } });
 		const host = new KilasFlowClient({ baseUrl: 'https://flows.example', fetch: fetchImpl, apiKey: 'kfa1.acme.secret' });

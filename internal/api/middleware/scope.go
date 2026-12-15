@@ -427,6 +427,15 @@ func permits(subject subject, r *http.Request) (int, string) {
 			// update and delete, the upsert, and the CSV import all address
 			// contents under one datastore id, so the method alone decides
 			// the family: GET reads, the mutating verbs write.
+			//
+			// The one GET that is not a read is an import job's status: it
+			// reports what an import wrote and why rows were refused, values
+			// quoted, so it carries the import's own confinement. A
+			// credential that could not have started the import cannot
+			// watch one.
+			if r.Method == http.MethodGet && strings.HasPrefix(remainder, "rows/import/") {
+				return refused(subject, subject.Allows(embed.ScopeDatastoreWrite), "cannot read import jobs")
+			}
 			if r.Method == http.MethodGet {
 				return refused(subject, subject.Allows(embed.ScopeDatastoreRead), "cannot read")
 			}

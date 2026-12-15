@@ -24,6 +24,7 @@ import type {
 	CSVImportReport,
 	DatastoreColumnInput,
 	DatastoreColumnResource,
+	DatastoreImportJobResource,
 	DatastoreListOutputBody,
 	DatastoreResource,
 	Definition,
@@ -395,6 +396,26 @@ export function datastoreFilter(
  * instead of the flat triples, not beside them.
  */
 type WithFilterObject<P extends { filter?: string }> = Omit<P, 'filter'> & { filter?: Filter | string };
+
+/** The formats importDatastoreRows sends, by the media type the server reads. */
+export type DatastoreImportFormat = 'csv' | 'json' | 'ndjson';
+
+/** Options for {@link KilasFlowClient.importDatastoreRows}. */
+export interface DatastoreImportOptions {
+	/** A unique column every row carries: each row upserts on it. */
+	upsertOn?: string;
+	/** The file's format; a string defaults to csv, an array of rows to json. */
+	format?: DatastoreImportFormat;
+	/** Answer with an import job and write in the background. */
+	async?: boolean;
+	signal?: AbortSignal;
+}
+
+const importMediaTypes: Record<DatastoreImportFormat, string> = {
+	csv: 'text/csv',
+	json: 'application/json',
+	ndjson: 'application/x-ndjson'
+};
 
 function isAbortSignal(value: unknown): value is AbortSignal {
 	return typeof AbortSignal !== 'undefined' && value instanceof AbortSignal;
@@ -1697,32 +1718,79 @@ export class KilasFlowClient {
 	}
 
 	/**
-	 * Imports rows from a CSV file with a header row naming user columns.
-	 * The file posts as raw text/csv rather than base64-in-JSON. The server
-	 * validates every record before writing any row: a file with a failed
-	 * row imports nothing, and the report names each failure with its line
-	 * number. Row contents stay in the request body — never in error
-	 * messages — so a refused import cannot leak row values into logs.
+	 * Imports rows from a CSV file with a header row naming user columns, a
+	 * JSON array of row objects, or NDJSON with one row object per line. The
+	 * file posts as its own media type rather than base64-in-JSON. An array
+	 * of row objects is sent as JSON; a string is sent as CSV unless `format`
+	 * says otherwise. The server validates every record before writing any
+	 * row: a file with a failed row imports nothing, and the report names
+	 * each failure with its line number. Row contents stay in the request
+	 * body — never in error messages — so a refused import cannot leak row
+	 * values into logs.
 	 *
 	 * `upsertOn` names a unique column the file carries: each row then
 	 * updates the row holding its value there, or is inserted when none
 	 * does, and the report counts `updated` beside `inserted`. A re-run of
 	 * the same file changes rows rather than repeating them.
+	 *
+	 * `async: true` answers before any row is written, with an import job
+	 * to poll through {@link getDatastoreImport}; it is the only way to send
+	 * a file over the synchronous 5 MiB limit.
 	 */
 	importDatastoreRows(
 		datastoreId: string,
-		csv: string,
-		options: AbortSignal | { upsertOn?: string; signal?: AbortSignal } = {}
-	): Promise<CSVImportReport> {
+		file: string | readonly Record<string, unknown>[],
+		options: DatastoreImportOptions & { async: true }
+	): Promise<DatastoreImportJobResource>;
+	importDatastoreRows(
+		datastoreId: string,
+		file: string | readonly Record<string, unknown>[],
+		options?: AbortSignal | (DatastoreImportOptions & { async?: false })
+	): Promise<CSVImportReport>;
+	importDatastoreRows(
+		datastoreId: string,
+		file: string | readonly Record<string, unknown>[],
+		options: AbortSignal | DatastoreImportOptions = {}
+	): Promise<CSVImportReport | DatastoreImportJobResource> {
 		// The third argument was the signal alone before upsertOn existed, and
 		// still may be.
-		const { upsertOn, signal } = isAbortSignal(options) ? { upsertOn: undefined, signal: options } : options;
+		const { upsertOn, format, async, signal } = isAbortSignal(options)
+			? { upsertOn: undefined, format: undefined, async: undefined, signal: options }
+			: options;
+		const structured = typeof file !== 'string';
+		const chosen = format ?? (structured ? 'json' : 'csv');
+		if (structured && chosen === 'csv') {
+			// Rows as objects have no CSV spelling the server would agree with
+			// (quoting, nulls, documents), so the mismatch is refused here
+			// rather than guessed at.
+			return Promise.reject(new TypeError('importDatastoreRows: an array of row objects is sent as json or ndjson, not csv'));
+		}
+		const body = !structured
+			? file
+			: chosen === 'ndjson'
+				? file.map((row) => JSON.stringify(row)).join('\n') + '\n'
+				: JSON.stringify(file);
 		return this.#transport.request('POST', `/datastores/${encodeURIComponent(datastoreId)}/rows/import`, {
-			body: csv,
-			contentType: 'text/csv',
-			query: { upsertOn },
+			body,
+			contentType: importMediaTypes[chosen],
+			query: { upsertOn, async: async || undefined },
 			signal
 		});
+	}
+
+	/**
+	 * Reads an asynchronous import's job: `state` is `queued` or `running`
+	 * while it is pending, `succeeded` once every row is written, and
+	 * `failed` when none was — with the same per-row report in `failed` a
+	 * synchronous import would have answered with. Needs the
+	 * `datastore:write` scope an import needs.
+	 */
+	getDatastoreImport(datastoreId: string, jobId: string, signal?: AbortSignal): Promise<DatastoreImportJobResource> {
+		return this.#transport.request(
+			'GET',
+			`/datastores/${encodeURIComponent(datastoreId)}/rows/import/${encodeURIComponent(jobId)}`,
+			{ signal }
+		);
 	}
 
 	/**

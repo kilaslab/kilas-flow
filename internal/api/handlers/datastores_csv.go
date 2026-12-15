@@ -10,6 +10,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -97,18 +98,33 @@ type exportDatastoreRowsInput struct {
 
 type importDatastoreRowsInput struct {
 	ID string `path:"id" minLength:"1" doc:"Datastore identifier"`
-	// RawBody carries the file as text/csv rather than base64-in-JSON, which
-	// would inflate the payload by a third and hide the media type from the
-	// generated clients.
-	RawBody []byte `contentType:"text/csv" doc:"The CSV file: a header row naming user columns, then one record per row"`
+	// RawBody carries the file in its own media type rather than
+	// base64-in-JSON, which would inflate the payload by a third and hide
+	// the media type from the generated clients. The operation documents all
+	// three media types; Content-Type says which one this body is.
+	RawBody []byte `contentType:"text/csv" doc:"The file: CSV with a header row naming user columns, a JSON array of row objects, or NDJSON with one row object per line"`
+	// ContentType picks the reader. An absent header reads as CSV, which is
+	// what every client sent before the JSON formats existed.
+	// It is hidden from the document: OpenAPI describes Content-Type through
+	// the request body's media types, and a header parameter of that name is
+	// ignored by the generators anyway.
+	ContentType string `header:"Content-Type" hidden:"true" doc:"text/csv (the default), application/json for an array of row objects, or application/x-ndjson for one row object per line"`
 	// UpsertOn turns every row into an upsert keyed on one unique column, so
 	// a re-run of the same file, or a migration that keeps the old system's
 	// external id in a unique column, updates rows instead of repeating them.
 	UpsertOn string `query:"upsertOn" doc:"A unique column the file carries: each row updates the row holding the same value there, or is inserted when none does. Every row needs a value in it, and the file may name each value once"`
+	// Async answers before any row is written, with a job to poll. It is how
+	// a file past the synchronous size limit is imported at all.
+	Async bool `query:"async" doc:"Validate the file's shape, answer 202 with an import job, and import in the background; poll get-datastore-import for its state and per-row report. Required for a body over 5 MiB"`
 }
 
+// importDatastoreRowsOutput answers both modes: the per-row report with 200
+// when the import ran in the request, and the job with 202 when it runs in
+// the background. The two schemas are declared on the operation itself, so
+// the document keeps both even though Body is untyped here.
 type importDatastoreRowsOutput struct {
-	Body CSVImportReport
+	Status int
+	Body   any
 }
 
 // csvDecodedRow is one validated record ready for Insert, carrying its
@@ -140,15 +156,64 @@ func (handler *Datastores) registerDatastoreTransfer(api huma.API) {
 		},
 	}
 	huma.Register(api, export, handler.ExportRows)
+	registry := api.OpenAPI().Components.Schemas
+	binary := func() *huma.MediaType { return &huma.MediaType{Schema: &huma.Schema{Type: "string", Format: "binary"}} }
 	huma.Register(api, huma.Operation{
-		OperationID:  "import-datastore-rows",
-		Method:       http.MethodPost,
-		Path:         "/datastores/{id}/rows/import",
-		Summary:      "Import rows from CSV",
-		Description:  "Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number. With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does.",
-		Tags:         []string{"Datastore rows"},
-		MaxBodyBytes: csvImportMaxBodyBytes,
+		OperationID: "import-datastore-rows",
+		Method:      http.MethodPost,
+		Path:        "/datastores/{id}/rows/import",
+		Summary:     "Import rows from CSV, JSON or NDJSON",
+		Description: "Validates every record before writing any row, then writes them in one transaction: a file with a failed row imports nothing and reports each failure with its line number. " +
+			"The body is CSV (text/csv, a header row naming user columns), a JSON array of row objects (application/json) or one row object per line (application/x-ndjson). " +
+			"With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does: keep an old system's own id in a unique column to import it and re-run the import safely. " +
+			"With async=true the shape is checked in the request, which answers 202 with an import job, and the rows are validated and written in the background; get-datastore-import reads the job's state, counts and per-row report. " +
+			"A synchronous body may be 5 MiB, an asynchronous one 16 MiB.",
+		Tags:            []string{"Datastore rows"},
+		MaxBodyBytes:    importAsyncMaxBodyBytes,
+		BodyReadTimeout: importBodyReadTimeout,
+		// The application/json entry would otherwise have huma parse and
+		// validate the body as a JSON document, refusing CSV as an unknown
+		// type before the handler runs. The handler reads every format itself.
+		SkipValidateBody: true,
+		RequestBody: &huma.RequestBody{
+			Required: true,
+			Content: map[string]*huma.MediaType{
+				importMediaCSV: binary(), importMediaJSON: binary(), importMediaNDJSON: binary(),
+			},
+		},
+		Responses: map[string]*huma.Response{
+			"200": {
+				Description: "The import ran in the request: its per-row report.",
+				Content: map[string]*huma.MediaType{"application/json": {
+					Schema: registry.Schema(reflect.TypeOf(CSVImportReport{}), true, "CSVImportReport"),
+				}},
+			},
+			"202": {
+				Description: "async=true: the import job, queued. Poll get-datastore-import for its outcome.",
+				Content: map[string]*huma.MediaType{"application/json": {
+					Schema: registry.Schema(reflect.TypeOf(DatastoreImportJobResource{}), true, "DatastoreImportJobResource"),
+				}},
+			},
+			// huma adds the error response only to an operation that declares
+			// at most one response, so two successes need it named here.
+			"default": {
+				Description: "Error",
+				Content: map[string]*huma.MediaType{"application/problem+json": {
+					Schema: registry.Schema(reflect.TypeOf(huma.ErrorModel{}), true, "ErrorModel"),
+				}},
+			},
+		},
 	}, handler.ImportRows)
+	huma.Register(api, huma.Operation{
+		OperationID: "get-datastore-import",
+		Method:      http.MethodGet,
+		Path:        "/datastores/{id}/rows/import/{jobId}",
+		Summary:     "Get an import job",
+		Description: "Reads an asynchronous import's job: its state (queued, running, succeeded or failed), its counts, and the per-row report a synchronous import would have answered with. " +
+			"A job that succeeded wrote all its rows; any other job wrote none. A job whose server stopped before it finished reads failed, with a reason saying so. " +
+			"Finished jobs are kept for 7 days.",
+		Tags: []string{"Datastore rows"},
+	}, handler.GetImport)
 }
 
 // ExportRows streams the datastore's rows as CSV in id order. The header is
@@ -215,12 +280,14 @@ func (handler *Datastores) ExportRows(ctx context.Context, input *exportDatastor
 	}, nil
 }
 
-// ImportRows validates every record of an uploaded CSV file before writing
-// any row. A file with a failed row imports nothing and answers 200 with the
-// report naming each failure; only a file the header check cannot read at
-// all — undecodable, or carrying a reserved or unknown column — is a 422
-// that names the cause. A body past the byte limit never reaches here: Huma
-// refuses it with a 413 naming the limit.
+// ImportRows validates every record of an uploaded file before writing any
+// row. A file with a failed row imports nothing and answers 200 with the
+// report naming each failure; only a file the reader cannot take at all —
+// undecodable, or a CSV header carrying a reserved or unknown column — is a
+// 422 that names the cause. A body past the asynchronous ceiling never
+// reaches here: Huma refuses it with a 413 naming the limit. A synchronous
+// body past the smaller synchronous ceiling is refused here with a 413 that
+// points at async=true.
 func (handler *Datastores) ImportRows(ctx context.Context, input *importDatastoreRowsInput) (*importDatastoreRowsOutput, error) {
 	if handler.store == nil {
 		return nil, huma.Error503ServiceUnavailable("datastore storage unavailable")
@@ -228,24 +295,49 @@ func (handler *Datastores) ImportRows(ctx context.Context, input *importDatastor
 	if err := handler.ownsDatastore(ctx, input.ID); err != nil {
 		return nil, err
 	}
+	format, err := importFormatOf(input.ContentType)
+	if err != nil {
+		return nil, err
+	}
+	if !input.Async && len(input.RawBody) > csvImportMaxBodyBytes {
+		return nil, huma.Error413RequestEntityTooLarge(fmt.Sprintf(
+			"a synchronous import takes at most %d bytes; send this file with async=true, which takes up to %d", csvImportMaxBodyBytes, importAsyncMaxBodyBytes))
+	}
 	tenant := handler.tenants.Resolve(ctx).ID
 	definition, err := handler.store.GetDatastore(ctx, tenant, input.ID)
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	rows, skipped, failed, err := decodeCSVImport(input.RawBody, definition.Columns, handler.store.CurrentLimits().MaxValueBytes)
+	maxValueBytes := handler.store.CurrentLimits().MaxValueBytes
+	var rows []csvDecodedRow
+	var skipped int
+	var failed []CSVImportIssue
+	switch format {
+	case importFormatCSV:
+		rows, skipped, failed, err = decodeCSVImport(input.RawBody, definition.Columns, maxValueBytes)
+	default:
+		rows, skipped, failed, err = decodeJSONImport(input.RawBody, definition.Columns, maxValueBytes, format == importFormatNDJSON)
+	}
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
 	var key datastore.ColumnDef
 	if input.UpsertOn != "" {
-		if key, err = csvUpsertColumn(input.UpsertOn, definition.Columns, input.RawBody); err != nil {
+		if key, err = importUpsertColumn(input.UpsertOn, definition.Columns); err != nil {
 			return nil, huma.Error422UnprocessableEntity(err.Error())
+		}
+		if format == importFormatCSV {
+			if err := csvHeaderCarries(input.RawBody, key); err != nil {
+				return nil, huma.Error422UnprocessableEntity(err.Error())
+			}
 		}
 		failed = append(failed, csvUpsertKeyIssues(key, rows)...)
 	}
+	if input.Async {
+		return handler.startImport(ctx, tenant, input.ID, format, key.Name, rows, skipped, failed)
+	}
 	if len(failed) > 0 {
-		return &importDatastoreRowsOutput{Body: CSVImportReport{Failed: failed, Skipped: skipped}}, nil
+		return importReport(CSVImportReport{Failed: failed, Skipped: skipped}), nil
 	}
 	if input.UpsertOn != "" {
 		return handler.importByKey(ctx, tenant, input.ID, key, rows, skipped)
@@ -261,7 +353,15 @@ func (handler *Datastores) ImportRows(ctx context.Context, input *importDatastor
 	if err != nil {
 		return nil, csvWriteRefusal(err, rows)
 	}
-	return &importDatastoreRowsOutput{Body: CSVImportReport{Inserted: inserted, Skipped: skipped, Failed: []CSVImportIssue{}}}, nil
+	return importReport(CSVImportReport{Inserted: inserted, Skipped: skipped, Failed: []CSVImportIssue{}}), nil
+}
+
+// importReport answers a synchronous import.
+func importReport(report CSVImportReport) *importDatastoreRowsOutput {
+	if report.Failed == nil {
+		report.Failed = []CSVImportIssue{}
+	}
+	return &importDatastoreRowsOutput{Status: http.StatusOK, Body: report}
 }
 
 // importByKey upserts every validated row on the key column in one
@@ -277,52 +377,61 @@ func (handler *Datastores) importByKey(ctx context.Context, tenant, datastoreID 
 	if err != nil {
 		return nil, csvWriteRefusal(err, rows)
 	}
-	return &importDatastoreRowsOutput{Body: CSVImportReport{
+	return importReport(CSVImportReport{
 		Inserted: count.Inserted, Updated: count.Updated, Skipped: skipped, Failed: []CSVImportIssue{},
-	}}, nil
+	}), nil
 }
 
 // csvWriteRefusal turns a refused batch write into the 422 the import
 // answers: the file line of the refused row when the engine names one, and
 // in every case that nothing from the file was written.
 func csvWriteRefusal(err error, rows []csvDecodedRow) error {
-	var rowErr *datastore.BatchRowError
-	if errors.As(err, &rowErr) && rowErr.Index >= 0 && rowErr.Index < len(rows) {
-		return huma.Error422UnprocessableEntity(fmt.Sprintf(
-			"csv import refused at file line %d: %s; no rows were imported",
-			rows[rowErr.Index].line, rowErr.Err.Error()))
-	}
-	return huma.Error422UnprocessableEntity(fmt.Sprintf("csv import refused: %s; no rows were imported", err.Error()))
+	return huma.Error422UnprocessableEntity(importRefusalMessage(err, rows))
 }
 
-// csvUpsertColumn resolves upsertOn to a column that can key an upsert: it
-// must exist, be unique (otherwise one value could match many rows and the
-// import would rewrite all of them), and appear in the file's header.
-func csvUpsertColumn(name string, cols []datastore.ColumnDef, body []byte) (datastore.ColumnDef, error) {
-	var key *datastore.ColumnDef
+// importRefusalMessage says why a batch write was refused: the file line of
+// the refused row when the engine names one, and in every case that nothing
+// from the file was written.
+func importRefusalMessage(err error, rows []csvDecodedRow) string {
+	var rowErr *datastore.BatchRowError
+	if errors.As(err, &rowErr) && rowErr.Index >= 0 && rowErr.Index < len(rows) {
+		return fmt.Sprintf("import refused at file line %d: %s; no rows were imported",
+			rows[rowErr.Index].line, strings.TrimPrefix(rowErr.Err.Error(), "datastore: "))
+	}
+	return fmt.Sprintf("import refused: %s; no rows were imported", strings.TrimPrefix(err.Error(), "datastore: "))
+}
+
+// importUpsertColumn resolves upsertOn to a column that can key an upsert:
+// it must exist and be unique (otherwise one value could match many rows and
+// the import would rewrite all of them).
+func importUpsertColumn(name string, cols []datastore.ColumnDef) (datastore.ColumnDef, error) {
 	for index := range cols {
-		if strings.EqualFold(cols[index].Name, name) {
-			key = &cols[index]
-			break
+		if !strings.EqualFold(cols[index].Name, name) {
+			continue
 		}
+		if !cols[index].Unique {
+			return datastore.ColumnDef{}, fmt.Errorf("upsertOn column %q is not unique: make it unique first so each value names at most one row", cols[index].Name)
+		}
+		return cols[index], nil
 	}
-	if key == nil {
-		return datastore.ColumnDef{}, fmt.Errorf("upsertOn names unknown column %q", name)
-	}
-	if !key.Unique {
-		return datastore.ColumnDef{}, fmt.Errorf("upsertOn column %q is not unique: make it unique first so each value names at most one row", key.Name)
-	}
+	return datastore.ColumnDef{}, fmt.Errorf("upsertOn names unknown column %q", name)
+}
+
+// csvHeaderCarries refuses a CSV file whose header leaves out the upsert key:
+// every row needs its value to find the row it updates. A JSON row names its
+// columns itself, so a row without the key is reported per row instead.
+func csvHeaderCarries(body []byte, key datastore.ColumnDef) error {
 	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))
 	header, err := csv.NewReader(bytes.NewReader(body)).Read()
 	if err != nil {
-		return datastore.ColumnDef{}, fmt.Errorf("csv import cannot read the header row: %s", csvParseDetail(err))
+		return fmt.Errorf("csv import cannot read the header row: %s", csvParseDetail(err))
 	}
 	for _, cell := range header {
 		if strings.EqualFold(cell, key.Name) {
-			return *key, nil
+			return nil
 		}
 	}
-	return datastore.ColumnDef{}, fmt.Errorf("upsertOn column %q is not in the file's header: every row needs its value to find the row it updates", key.Name)
+	return fmt.Errorf("upsertOn column %q is not in the file's header: every row needs its value to find the row it updates", key.Name)
 }
 
 // csvUpsertKeyIssues refuses rows that cannot key an upsert: an empty key

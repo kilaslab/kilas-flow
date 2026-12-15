@@ -17,6 +17,8 @@ type PurgeResult struct {
 	Datastores int
 	Tables     []string
 	Columns    int
+	// ImportJobs counts the import job records removed with the tables.
+	ImportJobs int
 }
 
 // PurgeTenant drops every physical table the tenant owns and removes its
@@ -106,10 +108,21 @@ func (e *Engine) PurgeTenant(ctx context.Context, tenantID string) (PurgeResult,
 			Delete(&datastoreModel{}).Error; err != nil {
 			return fmt.Errorf("datastore: purge datastores: %w", err)
 		}
+		// Import job records go by the same rule as the columns: every job
+		// of a table the tenant no longer holds, which is each table just
+		// deleted and any record left behind by an earlier failure, while
+		// a table created during the purge keeps its jobs.
+		jobs := tx.Where("tenant_id = ? AND datastore_id NOT IN (?)",
+			tenantID, tx.Model(&datastoreModel{}).Select("id").Where("tenant_id = ?", tenantID),
+		).Delete(&importJobModel{})
+		if jobs.Error != nil {
+			return fmt.Errorf("datastore: purge import jobs: %w", jobs.Error)
+		}
 		result = PurgeResult{
 			Datastores: len(rows),
 			Tables:     tables,
 			Columns:    int(own.RowsAffected + leftover.RowsAffected),
+			ImportJobs: int(jobs.RowsAffected),
 		}
 		return nil
 	})

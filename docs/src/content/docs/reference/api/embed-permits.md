@@ -56,6 +56,7 @@ What this table cannot show is what a handler adds after the gate lets a request
 | [`POST /api/v1/datastores/{id}/rows/increment`](/reference/api/datastores/) | — | — | — | — | — | — | Allow |
 | [`DELETE /api/v1/datastores/{id}/rows`](/reference/api/datastores/) | — | — | — | — | — | — | Allow |
 | [`POST /api/v1/datastores/{id}/rows/import`](/reference/api/datastores/) | — | — | — | — | — | — | Allow |
+| [`GET /api/v1/datastores/{id}/rows/import/{jobId}`](/reference/api/datastores/) | — | — | — | — | — | — | Allow |
 | [`GET /api/v1/datastores/{id}/rows/export`](/reference/api/datastores/) | — | — | — | — | — | Allow | Allow |
 | [`POST /api/v1/workflows/convert`](/reference/api/interop/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`GET /api/v1/workflows/{id}/export`](/reference/api/interop/) | Allow | Allow | Allow | Allow | Allow | — | — |

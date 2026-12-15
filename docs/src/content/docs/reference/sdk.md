@@ -134,6 +134,22 @@ export function datastoreFilter( type: 'and' | 'or', conditions: DatastoreFilter
 
 Builds the wire filter `{type, filters: [{columnName, condition, value}]}` verbatim — the server is the authority on the shape, so the builder produces it rather than inventing a friendlier dialect.
 
+#### `DatastoreImportFormat`
+
+```ts
+export type DatastoreImportFormat = 'csv' | 'json' | 'ndjson'
+```
+
+The formats importDatastoreRows sends, by the media type the server reads.
+
+#### `DatastoreImportOptions`
+
+```ts
+export interface DatastoreImportOptions
+```
+
+Options for {@link KilasFlowClient.importDatastoreRows}.
+
 #### `CursorPage`
 
 ```ts
@@ -1013,10 +1029,30 @@ Streams the datastore's rows as RFC 4180 CSV in id order — one header row plus
 #### `importDatastoreRows`
 
 ```ts
-importDatastoreRows( datastoreId: string, csv: string, options: AbortSignal | { upsertOn?: string; signal?: AbortSignal } = {} ): Promise<CSVImportReport>
+importDatastoreRows( datastoreId: string, file: string | readonly Record<string, unknown>[], options: DatastoreImportOptions & { async: true } ): Promise<DatastoreImportJobResource>
 ```
 
-Imports rows from a CSV file with a header row naming user columns.
+Imports rows from a CSV file with a header row naming user columns, a JSON array of row objects, or NDJSON with one row object per line.
+
+#### `importDatastoreRows`
+
+```ts
+importDatastoreRows( datastoreId: string, file: string | readonly Record<string, unknown>[], options?: AbortSignal | (DatastoreImportOptions & { async?: false }) ): Promise<CSVImportReport>
+```
+
+#### `importDatastoreRows`
+
+```ts
+importDatastoreRows( datastoreId: string, file: string | readonly Record<string, unknown>[], options: AbortSignal | DatastoreImportOptions = {} ): Promise<CSVImportReport | DatastoreImportJobResource>
+```
+
+#### `getDatastoreImport`
+
+```ts
+getDatastoreImport(datastoreId: string, jobId: string, signal?: AbortSignal): Promise<DatastoreImportJobResource>
+```
+
+Reads an asynchronous import's job: `state` is `queued` or `running` while it is pending, `succeeded` once every row is written, and `failed` when none was — with the same per-row report in `failed` a synchronous import would have answered with.
 
 #### `insertDatastoreRow`
 

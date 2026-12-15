@@ -318,6 +318,10 @@ type KeyedUpsertCount struct {
 // refused row rolls the batch back and comes back as a BatchRowError naming
 // its index.
 func (e *Engine) UpsertAllOnUnique(ctx context.Context, tenantID, dsID, keyName string, rows []map[string]any) (KeyedUpsertCount, error) {
+	return e.upsertAllOnUnique(ctx, tenantID, dsID, keyName, rows, nil)
+}
+
+func (e *Engine) upsertAllOnUnique(ctx context.Context, tenantID, dsID, keyName string, rows []map[string]any, onCommit batchCommitHook) (KeyedUpsertCount, error) {
 	_, cols, table, err := e.gatedLookup(ctx, tenantID, dsID)
 	if err != nil {
 		return KeyedUpsertCount{}, err
@@ -386,6 +390,9 @@ func (e *Engine) UpsertAllOnUnique(ctx context.Context, tenantID, dsID, keyName 
 			} else {
 				count.Updated++
 			}
+		}
+		if onCommit != nil {
+			return onCommit(tx, count)
 		}
 		return nil
 	})

@@ -1,7 +1,7 @@
 ---
 id: FEAT-6r663e
 title: Bulk import that preserves external ids
-status: doing
+status: done
 priority: low
 labels:
     - saas
@@ -11,7 +11,7 @@ deps:
     - FEAT-z90r5a
 parent: EPIC-7c3ry9
 created: "2026-09-23T02:07:00Z"
-updated: "2026-12-14T22:20:00Z"
+updated: "2026-12-15T07:30:00Z"
 ---
 
 # Description
@@ -19,9 +19,9 @@ updated: "2026-12-14T22:20:00Z"
 Migrating an existing store needs JSON rows, asynchronous progress for large files, and the old external id kept on each row.
 
 # Acceptance Criteria
-- [ ] `POST /datastores/{id}/rows:import` accepts NDJSON or JSON and runs asynchronously with a status resource.
+- [x] `POST /datastores/{id}/rows:import` accepts NDJSON or JSON and runs asynchronously with a status resource.
 - [x] `upsertOn` is supported once FEAT-z90r5a lands unique columns.
-- [ ] The response is a per-row report.
+- [x] The response is a per-row report.
 
 # Implementation Plan
 
@@ -44,6 +44,14 @@ Partly done. A synchronous CSV import exists at `POST /datastores/{id}/rows/impo
 ## Progress 2026-12-14 (atomic plain import)
 
 - A plain import now writes through `Engine.InsertAll`: one transaction, the row ceiling checked for the whole batch first, a refused row rolls back the rest and the 422 names its file line. Keyed (`upsertOn`) imports go through `Engine.UpsertAllOnUnique`: the same one-statement upsert per row, all inside one transaction.
+
+## Progress (2026-12-15)
+
+- Kept the slash path the audit named: `POST /datastores/{id}/rows/import` reads `Content-Type` — `text/csv` (or none), `application/json` (an array of row objects) or `application/x-ndjson` (one per line; blank lines skipped); anything else is 415. JSON rows follow the CSV rules: every row validated first, one transaction, `upsertOn`, values taken as their own JSON types (no lookalike conversion), and refusals reported per row with the line the row starts on. A body that cannot be read as rows at all (not an array, unclosed) is a 422 before anything else.
+- `async=true` answers 202 with a job (`DatastoreImportJobResource`: id, state queued/running/succeeded/failed, format, upsertOn, records, inserted, updated, skipped, failed[], error, times) and imports in the background; `GET /datastores/{id}/rows/import/{jobId}` (`get-datastore-import`) reads it. The success is recorded inside the import's own transaction, so a job reads succeeded only if its rows are written; a pending job whose heartbeat stops reads failed (interrupted). A synchronous body stays at 5 MiB and the 413 names `async=true`; async takes up to 16 MiB.
+- Bounds: at most 3 pending jobs per tenant (429), 2 background imports written at once per process, 30-minute job deadline, finished jobs kept 7 days. The table's row ceiling, including a tenant plan's, applies as for any import.
+- Confinement: jobs are keyed by tenant and datastore; another table's or tenant's job reads 404, and an embed session reads only its own table's. The scope gate gives the job route the import's `datastore:write` (`This embed session cannot read import jobs.` otherwise); embed-permits regenerated. Tenant purge and datastore drop delete the jobs.
+- Migration 000046 (`datastore_import_jobs`, SQLite and Postgres). SDK: `importDatastoreRows` takes row arrays (`format: 'json' | 'ndjson'`) and `async: true`; new `getDatastoreImport`. Docs: data tables guide "Importing rows", embed sessions guide, regenerated API and SDK references.
 
 # Related Files
 

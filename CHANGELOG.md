@@ -23,6 +23,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Data table imports read JSON and NDJSON beside CSV, and large files import
+  as a job. `POST /datastores/{id}/rows/import` takes `application/json` (an
+  array of row objects) or `application/x-ndjson` (one per line) with the same
+  rules as CSV: every row validated first, one transaction, `upsertOn`, and a
+  report naming each refused row's line and column. `async=true` answers
+  `202` with an import job and writes in the background, taking bodies up to
+  16 MiB (a synchronous import stays at 5 MiB and says to go async past it);
+  `GET /datastores/{id}/rows/import/{jobId}` reads its state, counts and
+  per-row report. A tenant has at most 3 pending imports (`429` past that),
+  a job whose server stopped reads failed, and finished jobs are kept for 7
+  days. Reading a job takes `datastore:write`, the scope the import takes.
+  Migration 000046 adds the `datastore_import_jobs` table.
+
 - Condition groups on the Data table node and its agent tool: *Condition
   Groups* nests any/all groups up to four levels, compiling into the same
   `{type, filters, groups}` filter the API and the SDK send. A group's join,
