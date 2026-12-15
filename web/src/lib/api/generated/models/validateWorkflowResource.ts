@@ -12,7 +12,7 @@ export interface ValidateWorkflowResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
   /**
-     * What the compiler refused, stated as the import report states it: severity blocking, the node where one is named, and the reason
+     * What the compiler refused, and every expression that does not parse or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label
      * @nullable
      */
   diagnostics: ImportIssue[] | null;

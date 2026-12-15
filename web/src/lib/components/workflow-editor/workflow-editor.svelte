@@ -145,6 +145,7 @@
 	import { createPortSettler } from '#lib/workflow-editor/port-settle.js';
 	import type { CanvasShortcut } from '#lib/workflow-editor/shortcuts.js';
 	import { mergeRequiredIssues, requiredParameterIssues } from '#lib/workflow-editor/required-parameters.js';
+	import { expressionIssues } from '#lib/workflow-editor/expression-issues.js';
 	import type { CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
 	import { runOverlayViews } from '#lib/workflow-editor/event-stream.svelte.js';
 	import { nodeRunsByNode, preferredNodeRun, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
@@ -484,7 +485,11 @@
 	const requiredIssues = $derived(requiredParameterIssues(displayed, definitions));
 	const mergedIssues = $derived(mergeRequiredIssues([...saveIssues, ...hostIssues, ...historyIssues], requiredIssues, displayed, definitions));
 	const issues = $derived(mergedIssues.list);
-	const canvasIssues = $derived(mergedIssues.canvas);
+	// Expressions that fail on every item (an unclosed {{, an unknown root, a
+	// node name the workflow does not have), on the same badge and ranked
+	// below an empty required field, which stops the node first.
+	const expressionProblems = $derived(expressionIssues(displayed, definitions));
+	const canvasIssues = $derived([...expressionProblems, ...mergedIssues.canvas]);
 
 	const dirty = $derived(!workflowDocumentEquals(document, draft));
 	// Unsaved changes make Save the toolbar's primary action (see the toolbar).

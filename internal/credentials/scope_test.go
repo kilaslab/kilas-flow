@@ -47,6 +47,10 @@ func TestAFixedHostCredentialIsConfinedToItsServiceByDefault(t *testing.T) {
 		{"facebook graph video", credentials.Record{Type: "facebookGraphApi", Fields: map[string]string{"accessToken": "t"}}, "graph-video.facebook.com"},
 		// An OpenWeatherMap key reaches the data API's one host.
 		{"openweathermap", credentials.Record{Type: "openWeatherMapApi", Fields: map[string]string{"accessToken": "k"}}, "api.openweathermap.org"},
+		// A Supabase key reaches its own project's host and no other.
+		{"supabase", credentials.Record{Type: "supabaseApi", Fields: map[string]string{
+			"host": "https://abcdefghijklm.supabase.co", "serviceRole": "sb_secret_1",
+		}}, "abcdefghijklm.supabase.co"},
 		// The native model providers (FEAT-ppnetz).
 		{"anthropic", credentials.Record{Type: "anthropicApi", Fields: map[string]string{"apiKey": "sk-ant-1"}}, "api.anthropic.com"},
 		{"azure openai", credentials.Record{Type: "azureOpenAiApi", Fields: map[string]string{

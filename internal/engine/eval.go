@@ -439,6 +439,12 @@ func (revision revisionGraph) branches(nodeID string) map[string]int {
 // would report a different calendar day for part of every day.
 func (service *Service) evaluationWorkflowContext(document workflow.Document) expression.WorkflowContext {
 	context := service.workflowContext(document)
+	// The revision's own nodes, so `$('Nope')` reads as a name the workflow
+	// does not have and `$('Yes')` as a node that did not run, as in the run.
+	context.NodeNames = make([]string, 0, len(document.Nodes))
+	for _, node := range document.Nodes {
+		context.NodeNames = append(context.NodeNames, node.Name)
+	}
 	if context.Timezone != "" {
 		return context
 	}
