@@ -188,5 +188,40 @@
 	"datastores_severity_blocking": "Blocking",
 	"datastores_severity_lossy": "Lossy",
 	"datastores_severity_dropped": "Dropped",
-	"datastores_done": "Done"
+	"datastores_done": "Done",
+	"datastores_rows_of_total": [
+		{
+			"declarations": ["input count", "input total", "local totalPlural = total: plural"],
+			"selectors": ["totalPlural"],
+			"match": {
+				"totalPlural=one": "{count} of 1 row",
+				"totalPlural=other": "{count} of {total} rows"
+			}
+		}
+	],
+	"datastores_filter_toggle": "Filter",
+	"datastores_filter_toggle_active": "Filter · {count}",
+	"datastores_filter_panel_aria": "Row filters",
+	"datastores_filter_match_label": "Rows matching",
+	"datastores_filter_match_all": "all conditions",
+	"datastores_filter_match_any": "any condition",
+	"datastores_filter_column_aria": "Column of condition {index}",
+	"datastores_filter_condition_aria": "Operator of condition {index}",
+	"datastores_filter_value_aria": "Value of condition {index}",
+	"datastores_filter_remove_aria": "Remove condition {index}",
+	"datastores_filter_value_placeholder": "Value",
+	"datastores_filter_add": "Add condition",
+	"datastores_filter_apply": "Apply",
+	"datastores_filter_clear": "Clear",
+	"datastores_filter_condition_eq": "is",
+	"datastores_filter_condition_neq": "is not",
+	"datastores_filter_condition_ilike": "contains",
+	"datastores_filter_condition_like": "contains (match case)",
+	"datastores_filter_condition_gt": "greater than",
+	"datastores_filter_condition_gte": "at least",
+	"datastores_filter_condition_lt": "less than",
+	"datastores_filter_condition_lte": "at most",
+	"datastores_filter_condition_is_empty": "is empty",
+	"datastores_filter_condition_is_not_empty": "is not empty",
+	"datastores_filter_condition_unsupported": "The {column} column cannot be filtered that way."
 }

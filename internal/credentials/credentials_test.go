@@ -553,6 +553,9 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 		"grantType", "authUrl", "accessTokenUrl", "clientId", "clientSecret", "scope",
 		"authQueryParameters", "authentication", "access_token", "refresh_token", "expiry",
 	}
+	// The native model providers (FEAT-ppnetz), under n8n's IDs and fields.
+	want["anthropicApi"] = []string{"apiKey", "url"}
+	want["azureOpenAiApi"] = []string{"apiKey", "resourceName", "apiVersion", "endpoint"}
 
 	registry := credentials.NewRegistry()
 	if err := credentials.RegisterAll(registry); err != nil {

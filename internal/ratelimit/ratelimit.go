@@ -131,6 +131,13 @@ type MemoryStore struct {
 	mu      sync.Mutex
 	buckets map[string]*bucket
 	pruned  time.Time
+	// maxKeys is the ceiling on tracked buckets, maxTrackedKeys when zero.
+	maxKeys int
+	// openWhenFull admits a never-seen key once the ceiling is reached. Only
+	// for a limit that is not the last line: a per-caller limit whose
+	// tenant-wide allowance has already been spent, where refusing every new
+	// caller would hand one flood the power to lock everyone out.
+	openWhenFull bool
 }
 
 type bucket struct {
@@ -141,6 +148,13 @@ type bucket struct {
 // NewMemoryStore builds the in-process store.
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{buckets: map[string]*bucket{}}
+}
+
+// NewBoundedMemoryStore builds an in-process store that tracks at most maxKeys
+// buckets. Past that, a key it has never seen is refused, or admitted
+// untracked when openWhenFull is set.
+func NewBoundedMemoryStore(maxKeys int, openWhenFull bool) *MemoryStore {
+	return &MemoryStore{buckets: map[string]*bucket{}, maxKeys: maxKeys, openWhenFull: openWhenFull}
 }
 
 // pruneInterval is how often a pass over the bucket map is worth the work,
@@ -158,7 +172,14 @@ func (store *MemoryStore) Spend(_ context.Context, tenantID, bucketName string, 
 	key := tenantID + "\x00" + bucketName
 	held, tracked := store.buckets[key]
 	if !tracked {
-		if len(store.buckets) >= maxTrackedKeys {
+		ceiling := store.maxKeys
+		if ceiling <= 0 {
+			ceiling = maxTrackedKeys
+		}
+		if len(store.buckets) >= ceiling {
+			if store.openWhenFull {
+				return true, 0, nil
+			}
 			// Fail closed, for the same reason the login limiter does.
 			return false, waitFor(1, refillPerSecond), nil
 		}

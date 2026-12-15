@@ -9,10 +9,12 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**28 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**29 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
+| [`anthropicApi`](#anthropicapi) | Anthropic | `apiKey`, `url` | yes |
+| [`azureOpenAiApi`](#azureopenaiapi) | Azure OpenAI | `apiKey`, `resourceName`, `apiVersion`, `endpoint` | yes |
 | [`discordBotApi`](#discordbotapi) | Discord Bot | `botToken` | yes |
 | [`discordWebhookApi`](#discordwebhookapi) | Discord Webhook | `webhookUri` | yes |
 | [`gmailOAuth2`](#gmailoauth2) | Gmail OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
@@ -28,7 +30,6 @@ sidebar:
 | [`imap`](#imap) | IMAP | `user`, `password`, `host`, `port`, `secure`, `allowUnauthorizedCerts` | yes |
 | [`jwtAuth`](#jwtauth) | JWT Auth | `keyType`, `secret`, `publicKey`, `privateKey`, `algorithm` | no |
 | [`mysql`](#mysql) | MySQL | `host`, `port`, `database`, `user`, `password`, `tls` | yes |
-| [`oAuth2Api`](#oauth2api) | OAuth2 API | `grantType`, `authUrl`, `accessTokenUrl`, `clientId`, `clientSecret`, `scope`, `authQueryParameters`, `authentication`, `access_token`, `refresh_token`, `expiry` | no |
 | [`openAiApi`](#openaiapi) | OpenAI | `apiKey`, `url` | yes |
 | [`openRouterApi`](#openrouterapi) | OpenRouter | `apiKey` | yes |
 | [`postgres`](#postgres) | PostgreSQL | `host`, `port`, `database`, `user`, `password`, `sslMode` | yes |
@@ -41,6 +42,34 @@ sidebar:
 | [`wahaApi`](#wahaapi) | WAHA | `baseUrl`, `apiKey` | no |
 | [`whatsAppApi`](#whatsappapi) | WhatsApp Business Cloud | `accessToken`, `businessAccountId` | yes |
 | [`whatsAppTriggerApi`](#whatsapptriggerapi) | WhatsApp Trigger | `clientId`, `clientSecret`, `verifyToken` | no |
+
+## anthropicApi
+
+An Anthropic API key, for the Anthropic Chat Model and its native Messages API.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `apiKey` | yes | yes | — | A key from the Claude Console (platform.claude.com), in the form sk-ant-…. |
+| `url` | no | no | `https://api.anthropic.com` | Leave it empty for Anthropic. Set it to reach the Messages API through a gateway or a proxy. |
+
+An empty allowed-domains list means **the host of `url`** for this type — the address its owner set.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## azureOpenAiApi
+
+An Azure OpenAI resource's key, name and API version, for the Azure OpenAI Chat Model.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `apiKey` | yes | yes | — | One of the resource's two keys, from Keys and Endpoint in the Azure portal. |
+| `resourceName` | yes | no | — | The resource's name, the first label of https://<name>.openai.azure.com. |
+| `apiVersion` | yes | no | `2025-03-01-preview` | The api-version every call sends. |
+| `endpoint` | no | no | — | Leave it empty to use https://<resource name>.openai.azure.com. A custom endpoint outside the default domains needs Allowed domains set to its host. |
+
+An empty allowed-domains list means **`*.openai.azure.com`, `*.cognitiveservices.azure.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
 ## discordBotApi
 
@@ -262,28 +291,6 @@ Connects to a MySQL or MariaDB database you own.
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
-
-## oAuth2Api
-
-A generic OAuth2 client for any service: authorization code (with Connect), PKCE, or client credentials. The token is refreshed by the server. Set Allowed hosts to the API it is for: the type has no default scope.
-
-| Field | Required | Secret | Default | Description |
-| --- | --- | --- | --- | --- |
-| `grantType` | no | no | `authorizationCode` | Authorization Code and PKCE sign a person in with Connect; Client Credentials fetches a token with the client alone. |
-| `authUrl` | no | no | — | Where Connect sends the browser to sign in, for example https://example.com/oauth/authorize. |
-| `accessTokenUrl` | yes | no | — | The token endpoint, for example https://example.com/oauth/token. The client secret and the refresh token are sent here and nowhere else. |
-| `clientId` | yes | no | — |  |
-| `clientSecret` | no | yes | — | Required by Authorization Code and Client Credentials; optional for a PKCE public client. |
-| `scope` | no | no | — | Space-separated scopes to ask for. Leave empty for the provider's default. |
-| `authQueryParameters` | no | no | — | Extra parameters added to the authorization URL, written as a query string, for example access_type=offline&prompt=consent. They cannot replace client_id, redirect_uri, response_type, scope, state or the PKCE challenge. |
-| `authentication` | no | no | `header` | How the client ID and secret reach the token endpoint: as a Basic Authorization header, or as form fields in the body. |
-| `access_token` | no | yes | — | Filled by Connect or fetched by the server. Do not paste tokens. |
-| `refresh_token` | no | yes | — |  |
-| `expiry` | no | no | — | RFC3339 timestamp written with the token. |
-
-An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
-
-This type answers `untestable` on the test endpoints — there is no probe that proves it.
 
 ## openAiApi
 

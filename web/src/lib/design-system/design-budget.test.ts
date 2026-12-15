@@ -117,9 +117,12 @@ describe('design budget: rows, controls, one width (FEAT-npc3ge)', () => {
 		for (const index of [3, 6, 7]) {
 			expect(DASHBOARD_PAGES[index].scan.classSets.some((set) => set.element === 'li' && set.tokens.includes('min-h-(--kf-row-h-2line)'))).toBe(true);
 		}
-		// 36px dense tables: the executions list and the datastore grid.
-		for (const index of [1, 5]) {
-			expect(DASHBOARD_PAGES[index].scan.classSets.some((set) => set.tokens.includes('[&_td]:h-(--kf-row-h-table)'))).toBe(true);
+		// 36px dense tables: the executions list and the datastore grid. The
+		// grid is one component the detail page and the embed share
+		// (FEAT-9ep5pw), so its row token is read there.
+		const datastoreGrid = page('lib/datastore/datastore-grid.svelte');
+		for (const table of [DASHBOARD_PAGES[1], datastoreGrid]) {
+			expect(table.scan.classSets.some((set) => set.tokens.includes('[&_td]:h-(--kf-row-h-table)'))).toBe(true);
 		}
 		// The skeleton keeps the page's row height, so loading does not jump.
 		expect(hasToken(DASHBOARD_PAGES.slice(0, 1), 'h-(--kf-row-h)')).toBe(true);

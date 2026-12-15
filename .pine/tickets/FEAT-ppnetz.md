@@ -1,7 +1,7 @@
 ---
 id: FEAT-ppnetz
 title: 'Model providers beyond OpenAI-compatible: Anthropic, Azure OpenAI, Ollama/Gemini embeddings'
-status: todo
+status: done
 priority: medium
 labels:
     - n8n
@@ -9,7 +9,7 @@ labels:
     - ai
 parent: EPIC-8rbys7
 created: "2026-09-23T01:17:54Z"
-updated: "2026-09-23T01:17:54Z"
+updated: "2026-12-15T12:00:00Z"
 ---
 
 # Description
@@ -121,12 +121,25 @@ LEAD-5 (this audit). Note that its "requires an httpBearerAuth credential" is no
 
 
 # Acceptance Criteria
-- [ ] A native Anthropic chat model (Messages API with tool use) and an `anthropicApi` credential
-- [ ] Azure OpenAI chat model (deployment + api-version)
-- [ ] `embeddingsOllama` and Gemini embeddings map onto `kilasflow.embeddings`
-- [ ] A local Ollama needs no fake token: the credential is optional for a loopback/private base URL, or there is an Ollama preset with the model list from `/api/tags`
-- [ ] Searching "ollama" in the node picker finds the OpenAI-compatible model (alias) or a dedicated Ollama preset
-- [ ] The model list loads from `/models` (or `/api/tags`) without a credential for a credential-less endpoint, and imported n8n Ollama nodes get a non-blocking note instead of a blocking credential issue
+- [x] A native Anthropic chat model (Messages API with tool use) and an `anthropicApi` credential
+- [x] Azure OpenAI chat model (deployment + api-version)
+- [x] `embeddingsOllama` and Gemini embeddings map onto `kilasflow.embeddings`
+- [x] A local Ollama needs no fake token: the credential is optional for a loopback/private base URL, or there is an Ollama preset with the model list from `/api/tags`
+- [x] Searching "ollama" in the node picker finds the OpenAI-compatible model (alias) or a dedicated Ollama preset
+- [x] The model list loads from `/models` (or `/api/tags`) without a credential for a credential-less endpoint, and imported n8n Ollama nodes get a non-blocking note instead of a blocking credential issue
+
+# Progress (2026-12-15)
+
+All six acceptance criteria are met on branch `feat/anthropic-azure-gemini`.
+
+- **Anthropic.** `internal/ai/anthropic.go` speaks the Messages API over the existing safe HTTP client (no SDK): `x-api-key`, `anthropic-version: 2023-06-01`, top-level system prompt, `tool_use`/`tool_result` blocks, thinking (budget or adaptive, sampling dropped while thinking, thinking blocks replayed within a turn), SSE streaming, and usage recorded to the call log. New node `kilasflow.lmChatAnthropic` (`nodes/ai_native_models.go`) with a model list from `/v1/models`, and a new `anthropicApi` credential (API key + base URL, scoped to its URL's host). n8n `lmChatAnthropic` imports onto it (`model` locator, `options`) and exports back at typeVersion 1.3.
+- **Azure OpenAI.** `ai.NewAzureOpenAI` calls `/openai/deployments/{deployment}/chat/completions?api-version=...` with an `api-key` header. New node `kilasflow.lmChatAzureOpenAi` (model = deployment name) and an `azureOpenAiApi` credential (API key, resource name, API version, optional endpoint; default domains `*.openai.azure.com`, `*.cognitiveservices.azure.com`). n8n `lmChatAzureOpenAi` round-trips; Entra ID authentication is a blocking import issue. Azure embeddings were not added.
+- **Embeddings.** `embeddingsOllama` already mapped; its import note no longer asks for a bearer credential. `embeddingsGoogleGemini` imports onto `kilasflow.embeddings` with the Gemini OpenAI-compatible base URL and a `googleGeminiApi` credential (from n8n's `googlePalmApi`). The embeddings node accepts `googleGeminiApi`, and its credential is optional.
+- **No fake token.** The embeddings node now runs with no credential against an endpoint that authenticates nobody, as the chat model already did. A known keyed host (api.openai.com, openrouter.ai, generativelanguage.googleapis.com) with no credential fails with an error that asks for one.
+- **Search.** "ollama", "lm studio", "vllm", "self-hosted" and "llama" find the OpenAI-compatible chat model; "ollama" and "gemini" also find the embeddings node.
+- **Model list and import note.** `property.OptionsLoader` gained `credentialOptional`; the chat model's model list loads unsigned from `/models` when no credential is attached. Imported n8n `ollamaApi` credentials no longer produce a blocking credentials issue; the Ollama note says none is needed.
+
+Tests: `go test ./nodes/... ./internal/ai/... ./internal/interop/... ./internal/credentials/... ./internal/loadoptions/... ./scripts/... ./internal/api/...` pass, plus the generate-*-check make targets, `pnpm check` and the touched vitest files. The e2e spec lists were updated but Playwright was not run.
 
 # Implementation Plan
 

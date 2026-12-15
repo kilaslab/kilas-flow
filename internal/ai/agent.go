@@ -382,7 +382,7 @@ func appendSessionMemory(ctx context.Context, request AgentRequest, turns []Mess
 			continue
 		}
 		turn.Images = nil
-		turn.Reasoning, turn.ReasoningField = "", ""
+		turn.Reasoning, turn.ReasoningField, turn.ReasoningBlocks = "", "", nil
 		remembered = append(remembered, turn)
 	}
 	if len(remembered) == 0 {

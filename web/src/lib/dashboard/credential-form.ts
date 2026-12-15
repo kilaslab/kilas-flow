@@ -182,7 +182,14 @@ export function connectedAccount(credential: Pick<CredentialResource, 'connected
 }
 
 /** The Google credential types, which sign in through Connect with Google's own endpoints. */
-const GOOGLE_OAUTH_TYPES = new Set(['googleDriveOAuth2Api', 'gmailOAuth2', 'googleSheetsOAuth2Api', 'googleSheetsTriggerOAuth2Api']);
+const GOOGLE_OAUTH_TYPES = new Set([
+	'googleDriveOAuth2Api',
+	'gmailOAuth2',
+	'googleSheetsOAuth2Api',
+	'googleSheetsTriggerOAuth2Api',
+	'googleCalendarOAuth2Api',
+	'googleDocsOAuth2Api'
+]);
 
 /** n8n's generic OAuth2 credential, whose endpoints are its own fields. */
 export const OAUTH2_TYPE = 'oAuth2Api';

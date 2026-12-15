@@ -5658,11 +5658,16 @@ func providerModelToKilas(n8nType string) func(Node) (map[string]any, []Unsuppor
 		if len(carried) > 0 {
 			parameters["options"] = carried
 		}
+		reason := fmt.Sprintf("this model's endpoint came from an n8n credential, which does not import; "+
+			"the base URL was set to %s — point it at your deployment before running the workflow",
+			provider.baseURL)
+		if strings.Contains(provider.n8nType, "Ollama") {
+			// n8n's ollamaApi credential holds the address alone, so there
+			// is nothing to attach here: the node runs with no credential.
+			reason += ". No credential is needed: Ollama authenticates nobody"
+		}
 		return parameters, append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "credentials",
-			Reason: fmt.Sprintf("this model's endpoint came from an n8n credential, which does not import; "+
-				"the base URL was set to %s — point it at your deployment before running the workflow",
-				provider.baseURL),
+			Severity: SeverityLossy, Field: "credentials", Reason: reason,
 		})
 	}
 }
