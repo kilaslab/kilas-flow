@@ -49,6 +49,34 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   default, Gmail's own message with every part when Simplify is off, rather
   than only its id and threadId. `options.downloadAttachments` stores each
   attachment as a binary property when the run starts.
+- **Google Calendar and Google Docs tools for the AI Agent.**
+  `kilasflow.googleCalendarTool` and `kilasflow.googleDocsTool` offer the
+  Google Calendar and Google Docs nodes to an agent, running the nodes
+  themselves with their credentials. You choose the resource and the
+  operation; on a Calendar call, also whether an update changes one
+  occurrence or the whole series, the Additional Fields, Update Fields and
+  Options objects themselves, Reminders, Conference Data, whether attendees
+  are added or replaced, whether Google sends updates, whether and how the
+  event repeats (the RRULE and repeat fields), its visibility and what its
+  guests may do, and on an update the Attendees list, which replaces the
+  guests, so the model adds guests through Attendees (add or replace)
+  instead; and on a Docs update, each edit's kind, object and place, whether
+  a replacement matches case, the text a replace-all looks for and the span a
+  delete removes. The model fills the rest through `$fromAI`: the calendar,
+  the event, its times, title, description, place and the addresses invited
+  and the window a read covers, or the document, the text an insert writes, a
+  replacement's new text and the index it inserts at. A `$fromAI` or an
+  expression in one of your choices is refused when the node is validated and
+  again before anything is sent to Google. A Calendar tool call that changes
+  one occurrence (an update of an occurrence, or a delete) reads the event
+  first and refuses a recurring series' own ID, which would change every
+  occurrence. n8n's `googleCalendarTool` and `googleDocsTool` (version 2;
+  n8n's version-1 Docs node is not a tool) now import onto them and export
+  back at the version they came in; each choice left to the model imports as
+  blocking on its own field, and whatever the Calendar and Docs nodes do not
+  run imports as the placeholder with the same reason as theirs. A
+  `postgresTool` at version 1, which n8n never published as a tool, now
+  imports as blocking on its version.
 - **Embeddings from Azure OpenAI, Cohere, Mistral and Hugging Face.** Four
   embeddings sub-nodes call their provider's own API, where the Embeddings
   node only spoke OpenAI's `/embeddings`: Embeddings Azure OpenAI (a
@@ -279,6 +307,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- Qdrant Vector Store (`kilasflow.vectorStoreQdrant`) and a `qdrantApi`
+  credential type: insert (creating the collection when absent, sized to the
+  embeddings with cosine distance), Get Many, retrieve for a Vector Store Tool
+  and retrieve-as-tool for an AI Agent, all over Qdrant's REST API with no
+  client library. Payload keys default to `content` and `metadata`, and a
+  Qdrant filter narrows searches. The `api-key` header is held to the host of
+  the credential's URL and scrubbed from errors; a Qdrant on loopback or a
+  private network needs an `outbound.allowed_private_endpoints` entry. n8n's
+  `vectorStoreQdrant` imports onto it with its collection locator, payload
+  keys and search filter, and exports back.
 - File columns in data tables. A `file` column holds one uploaded file per
   row in the tenant's binary storage, outside every execution's reach and
   untouched by execution pruning; rows, the Data table node, the agent tool

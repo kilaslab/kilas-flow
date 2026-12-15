@@ -189,6 +189,31 @@ func TestAPostgresToolImportsWithItsValuesBound(t *testing.T) {
 	}
 }
 
+// n8n offers its PostgreSQL node as a tool only from version 2, so a
+// postgresTool at version 1 did not come from an n8n this server mirrors: it
+// imports as the tool form, blocked on its version.
+func TestAPostgresToolAtVersionOneIsBlockedOnItsVersion(t *testing.T) {
+	t.Parallel()
+
+	tool := func(version string) string {
+		return `{"id":"d","name":"Tool","type":"n8n-nodes-base.postgresTool","typeVersion":` + version + `,"position":[400,200],
+		  "parameters":{"descriptionType":"manual","toolDescription":"Runs a fixed query",
+		    "operation":"executeQuery","query":"SELECT 1"}}`
+	}
+	result := importFixture(t, agentWithTool(tool("1")))
+	if imported := nodeByName(result.Document, "Tool"); imported.Type != n8n.PostgresToolNodeType {
+		t.Fatalf("postgresTool imported as %q, want the tool form", imported.Type)
+	}
+	issue, found := issueOn(result, "typeVersion")
+	if !found || issue.Severity != n8n.SeverityBlocking || !strings.Contains(issue.Reason, "postgresTool version 1") {
+		t.Errorf("typeVersion issue = %+v (found %v), want a blocking unknown-version issue", issue, found)
+	}
+	current := importFixture(t, agentWithTool(tool("2.6")))
+	if issue, found := issueOn(current, "typeVersion"); found {
+		t.Errorf("version 2.6 reported: %+v", issue)
+	}
+}
+
 // n8n splices an expression in Query into the SQL text, so a postgresTool
 // whose query calls $fromAI has the model writing SQL, which this server's
 // tool never runs.

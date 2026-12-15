@@ -319,7 +319,8 @@ update action or option the node does not apply, and the `fields` option of a
 Calendar listing (dropped, and said) are the exceptions: the first two import
 as a placeholder that names them. The credentials to create are
 `googleCalendarOAuth2Api` and `googleDocsOAuth2Api`. The AI tool variants
-(`googleCalendarTool`, `googleDocsTool`) are not mapped yet.
+(`googleCalendarTool`, `googleDocsTool`) import onto the two nodes' tool forms;
+see the AI section below.
 
 A Get Many from Calendar 1.3 or later that leaves After and Before at n8n's
 defaults imports with them written down (`{{ $now }}` and a week from now, with
@@ -766,8 +767,11 @@ site's admin), sent as HTTP basic auth and held to the site URL's host.
 | `n8n-nodes-base.gmailTool` | `kilasflow.gmailTool` |
 | `n8n-nodes-base.postgresTool` | `kilasflow.postgresTool` |
 | `n8n-nodes-base.googleSheetsTool` | `kilasflow.googleSheetsTool` |
+| `n8n-nodes-base.googleCalendarTool` | `kilasflow.googleCalendarTool` |
+| `n8n-nodes-base.googleDocsTool` | `kilasflow.googleDocsTool` |
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
 | `@n8n/n8n-nodes-langchain.vectorStorePGVector` | `kilasflow.vectorStorePGVector` (modes insert, load, retrieve, retrieve-as-tool) |
+| `@n8n/n8n-nodes-langchain.vectorStoreQdrant` | `kilasflow.vectorStoreQdrant` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` | `kilasflow.vectorStore` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.embeddingsOllama` | `kilasflow.embeddings` |
 | `@n8n/n8n-nodes-langchain.documentDefaultDataLoader` | `kilasflow.documentLoader` |
@@ -854,6 +858,21 @@ and the import says so as a **lossy** diagnostic. Point such a store at a table
 that holds only that collection's rows. The node's own Collection parameter is
 a different filter, on a `metadata.collection` value, which rows n8n wrote do
 not carry.
+
+A Qdrant Vector Store imports onto the Qdrant store, which talks to your Qdrant
+server over its REST API. The collection keeps the resource locator n8n saved,
+and the content and metadata payload keys, the collection config and the search
+filter (Qdrant filter JSON) come across as they are; a store saved with no
+`mode` is in retrieve mode, as with PGVector, and n8n's `load` is Get Many.
+Insert creates the collection when it is absent, sized to the embeddings'
+dimension with cosine distance unless the collection config says otherwise. The
+store asks for a `qdrantApi` credential, the URL and optional API key n8n keeps,
+which arrives unbound like every credential: create one and attach it. The key
+goes only to the URL's host, and a Qdrant on the same host or a private network
+is refused until the operator lists its `host:port` in
+`outbound.allowed_private_endpoints`. A store in update mode imports as an
+unsupported placeholder, and a reranker is not carried. On export the store goes
+back as n8n's Qdrant Vector Store at version 1.3.
 
 A Simple Vector Store imports onto the server's own vector store, which runs on
 the default SQLite install. Its memory key becomes the collection, read from
@@ -956,7 +975,30 @@ map its columns automatically, which would write the agent's input as the row;
 a `postgresTool` that does is a **blocking** diagnostic, and the columns have to
 be mapped one by one. The Google Sheets tool follows the same rule, and it also
 does not offer the clear operation to a model: a `googleSheetsTool` that clears,
-or maps its columns automatically, is a **blocking** diagnostic.
+or maps its columns automatically, is a **blocking** diagnostic. The Google
+Calendar tool keeps its resource, its operation and, on an update, whether it
+changes one occurrence or the whole series the author's, and so is the shape of
+the call: Additional Fields, Update Fields and Options are objects the author
+writes (not one expression), as are Reminders and Conference Data, and so are
+whether attendees are added or replaced and Send Updates. So are whether and
+how the event repeats (RRULE and the repeat fields), its visibility and what its
+guests may do, so the model cannot start a series or turn one event into one;
+and on an update, the Attendees field, which replaces the guest list, is the
+author's too: the model adds guests through Attendees (add or replace) left at
+add. The calendar, the event, its times, title, description, place and the
+addresses invited and the window a read covers may all come from `$fromAI`. Because the model picks the
+event, a tool call that changes one occurrence (an update of an occurrence, or
+a delete) reads the event first and refuses a recurring series' own ID. The
+Google Docs tool keeps the shape of each edit the author's: an action's kind
+and object, where it goes, whether a replacement matches case, the text a
+replace-all looks for and the span a delete removes. The model fills only the
+document, an insert's text, a replacement's new text and the index it inserts
+at. A `$fromAI` or an expression where the author's choice belongs is a
+**blocking** diagnostic on that field, one per field, and the Calendar and Docs
+tools refuse at import whatever their nodes refuse, with the same reason. A
+`googleDocsTool` at version 1, which n8n never published, is a **blocking**
+diagnostic on its version, and so is a `postgresTool` at version 1: n8n offers
+its PostgreSQL node as a tool only from version 2.
 A tool whose base node is mapped but that has no tool form here yet (Google
 Drive's, for one) imports as a placeholder that says so.
 

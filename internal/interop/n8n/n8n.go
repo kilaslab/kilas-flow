@@ -727,6 +727,13 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-langchain.vectorStorePGVector", kilasType: VectorStorePGVectorNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.3, toKilas: vectorStorePGVectorToKilas, toN8N: vectorStorePGVectorToN8N,
 	},
+	// n8n's Qdrant store, over Qdrant's REST API. A store in update mode is
+	// held back: nothing here replaces one document by id.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.vectorStoreQdrant", kilasType: VectorStoreQdrantNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: n8nQdrantExportVersion, toKilas: vectorStoreQdrantToKilas, toN8N: vectorStoreQdrantToN8N,
+		refuseKilas: refuseQdrantUpdateMode,
+	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.toolVectorStore", kilasType: VectorStoreToolNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: toolVectorStoreToKilas, toN8N: toolVectorStoreToN8N,
@@ -1348,6 +1355,11 @@ var toolVariants = map[string]toolVariant{
 	RssFeedReadNodeType: {kilasType: RssFeedReadToolNodeType},
 	// The Google Sheets tool has the base node's versions (4 to 4.7).
 	GoogleSheetsNodeType: {kilasType: GoogleSheetsToolNodeType, toKilas: googleSheetsToolToKilas},
+	// The Google Calendar tool has its base node's versions (1 to 1.4).
+	GoogleCalendarNodeType: {kilasType: GoogleCalendarToolNodeType, toKilas: googleCalendarToolToKilas},
+	// The Google Docs tool is version 2 only: n8n's version-1 Docs node is
+	// not usable as a tool.
+	GoogleDocsNodeType: {kilasType: GoogleDocsToolNodeType, toKilas: googleDocsToolToKilas, publishedVersions: []float64{2}},
 }
 
 // toolVariantMapping derives the import mapping of an n8n <type>Tool from
@@ -1368,10 +1380,36 @@ func toolVariantMapping(nodeType string) (mapping, bool) {
 	if toKilas == nil {
 		toKilas = toolFormToKilas(base)
 	}
+	if variant.publishedVersions != nil {
+		toKilas = withToolVersionIssue(toKilas, variant.publishedVersions)
+	}
 	return mapping{
 		n8nType: nodeType, kilasType: variant.kilasType, kilasVersion: base.kilasVersion,
 		toKilas: toKilas, refuseKilas: base.refuseKilas, importOnly: true,
 	}, true
+}
+
+// withToolVersionIssue reports a tool at a version n8n never published as a
+// tool: its base node has that version, but not as an agent's tool, so the
+// workflow did not come from an n8n this server mirrors.
+func withToolVersionIssue(toKilas func(node Node) (map[string]any, []Unsupported), published []float64) func(node Node) (map[string]any, []Unsupported) {
+	return func(node Node) (map[string]any, []Unsupported) {
+		parameters, issues := toKilas(node)
+		version := sourceTypeVersion(node.TypeVersion)
+		if version.IsZero() {
+			return parameters, issues
+		}
+		for _, known := range published {
+			if known == version.Float() {
+				return parameters, issues
+			}
+		}
+		return parameters, append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "typeVersion",
+			Reason: fmt.Sprintf("this workflow uses %s version %s, which n8n does not publish as a tool. It was imported "+
+				"at that version and will not run until the node is changed.", node.Type, version),
+		})
+	}
 }
 
 // toolVariantExportMapping is the export mapping of a tool form: n8n's

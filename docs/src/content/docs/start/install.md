@@ -179,6 +179,15 @@ once, and the Euclidean and inner-product distances. Its indexes do not read
 every vector. Documents do not move between the two backends, so ingest again
 after switching.
 
+A Qdrant server you already run is the other way out. The Qdrant Vector Store
+node inserts, searches and retrieves for an agent over Qdrant's REST API, with a
+`qdrantApi` credential holding the server's URL and, for Qdrant Cloud or a
+secured server, its API key. It works on either database backend, since the
+documents live in Qdrant. A Qdrant Cloud cluster is reached like any public
+service; one on this host or a private network, such as
+`http://qdrant:6333` beside KilasFlow in Compose, is refused until its exact
+`host:port` is listed in `outbound.allowed_private_endpoints`.
+
 ## PostgreSQL instead of SQLite
 
 One command, and nothing to uncomment:
