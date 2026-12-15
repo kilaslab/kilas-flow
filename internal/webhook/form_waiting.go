@@ -101,6 +101,10 @@ func (handler *FormWaiting) clock() time.Time {
 // ServeHTTP answers GET (the page) and POST (its submission) for one token.
 func (handler *FormWaiting) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w = &sandboxedWriter{ResponseWriter: w}
+	// The token in this address is a live capability: a spent page follows
+	// to the run's next one. Nothing reached from a page — a redirect
+	// ending's destination above all — is told the address it came from.
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	if handler.waits == nil {
 		writePage(w, http.StatusServiceUnavailable, RenderFormMessage("Form unavailable", "Hosted forms are not available on this instance.", false))
 		return
@@ -212,6 +216,7 @@ func (handler *FormWaiting) submit(w http.ResponseWriter, r *http.Request, token
 		return
 	}
 	fields := SubmissionFields(decodeBody(raw, r.Header.Get("Content-Type")), handler.clock())
+	pinHiddenFields(page.Form, fields)
 	if missing := MissingRequiredFields(page.Form, fields); len(missing) > 0 {
 		writePage(w, http.StatusBadRequest, RenderFormMessage("Submission rejected",
 			"these fields are required: "+strings.Join(missing, ", "), page.Form.Attribution))
@@ -237,6 +242,23 @@ func (handler *FormWaiting) submit(w http.ResponseWriter, r *http.Request, token
 		return
 	}
 	handler.follow(w, r, wait.TenantID, wait.ExecutionID, token, handler.limits.ResponseTimeout, page.Form.Attribution)
+}
+
+// pinHiddenFields puts each hidden field's own value into a submission,
+// whatever the browser sent under its name.
+//
+// A waiting page is rendered by the run and stored with the wait, so the
+// value a hidden field carries is already known here; the copy in the page's
+// markup is only what n8n's browser round trip needs. Reading it back from
+// the post would let the person filling the form in rewrite a value the
+// workflow put there — a price, an id carried from an earlier page — which is
+// exactly what a hidden field promises they cannot do.
+func pinHiddenFields(form Form, fields map[string]any) {
+	for _, field := range form.Fields {
+		if field.Kind == formFieldHidden {
+			fields[field.Label] = field.Value
+		}
+	}
 }
 
 // follow answers a browser whose submission resumed a run, once the run stops

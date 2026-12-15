@@ -274,7 +274,10 @@ the run resolved and evaluates nothing itself.
 - **The same page model.** Every page is KilasFlow's own markup under the
   policy above, with every value escaped. A Custom HTML field is shown as its
   text only: its tags are removed and the contents of `script` and `style` are
-  dropped. A page is refused to an embed session, as `/resume` is.
+  dropped. A hidden field on a page after the first submits the value the run
+  rendered, whatever the browser posts under its name. Pages send
+  `Referrer-Policy: no-referrer`, so a redirect ending's destination is not told
+  the page's address. A page is refused to an embed session, as `/resume` is.
 
 A Wait node set to resume on a form uses the same pages: with fields of its own
 it is served at `$execution.resumeFormUrl` and the submission becomes its

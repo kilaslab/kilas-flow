@@ -108,6 +108,8 @@ typeVersion 1. What differs:
   saved, or shows the completion screen if an expression resolves to it.
 - **Hidden fields and multi-select dropdowns carry.** A hidden field's
   `fieldName` becomes its label here and goes back as `fieldName` on export.
+  On a Form page or a form Wait the submission carries the value the run
+  rendered, not whatever the browser posted back, so a person cannot change it.
 
 A Wait set to resume on a form now renders the fields it declares at
 `$execution.resumeFormUrl`, and the submission becomes its output items. A form

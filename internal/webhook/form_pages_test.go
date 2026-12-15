@@ -332,3 +332,41 @@ func TestAFormPageRefusesWhatItMustNotAnswer(t *testing.T) {
 		t.Errorf("page after the refusals = %d %s, want it still served", page.Code, page.Body)
 	}
 }
+
+// A hidden field's value is the one the run rendered, not the one the browser
+// posts back: the page is stored with its wait, so a person editing the
+// markup cannot rewrite a value the workflow put there. Every answer of the
+// surface also tells the next page nothing of the address it came from.
+func TestAFormPageKeepsItsHiddenValuesAndSendsNoReferrer(t *testing.T) {
+	h := newHarness(t)
+	site := newFormSite(t, h)
+	token, executionID := waitingFormToken(t, h, site, []any{
+		map[string]any{"fieldLabel": "Note", "requiredField": true},
+		map[string]any{"fieldType": "hiddenField", "fieldName": "Price", "fieldValue": "42"},
+	})
+	path := engine.FormWaitingPath(token)
+
+	page := site.do(t, http.MethodGet, path, nil)
+	if !strings.Contains(page.Body.String(), `type="hidden" name="Price" value="42"`) {
+		t.Fatalf("page does not carry the hidden field:\n%s", page.Body)
+	}
+	if policy := page.Header().Get("Referrer-Policy"); policy != "no-referrer" {
+		t.Errorf("GET Referrer-Policy = %q, want no-referrer", policy)
+	}
+
+	answer := site.do(t, http.MethodPost, path, url.Values{"Note": {"hello"}, "Price": {"0"}})
+	if answer.Code != http.StatusOK {
+		t.Fatalf("submission = %d %s", answer.Code, answer.Body)
+	}
+	if policy := answer.Header().Get("Referrer-Policy"); policy != "no-referrer" {
+		t.Errorf("POST Referrer-Policy = %q, want no-referrer", policy)
+	}
+	record := waitForStatus(t, h, executionID, execution.StatusSucceeded)
+	output := string(record.Output)
+	if !strings.Contains(output, `"Price":"42"`) || strings.Contains(output, `"Price":"0"`) {
+		t.Errorf("output = %s, want the hidden field's own value, not the posted one", output)
+	}
+	if !strings.Contains(output, `"Note":"hello"`) {
+		t.Errorf("output = %s, want the visible field as submitted", output)
+	}
+}

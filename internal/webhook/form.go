@@ -30,7 +30,10 @@ type FormField struct {
 	// multiselect: the submission then carries a list under the label.
 	Multiple bool `json:"multiple,omitempty"`
 	// Value is a hidden field's value, which n8n calls fieldValue: it reaches
-	// the submission without the person seeing or changing it.
+	// the submission without the person seeing it. On a page a waiting run
+	// serves it is also kept from being changed — the stored value replaces
+	// whatever is posted (pinHiddenFields); a form trigger's own first page
+	// reads it back from the post, as n8n's does.
 	Value string `json:"value,omitempty"`
 	// HTML is a Custom HTML field's content as the author wrote it. It is
 	// never served as markup: see renderField.
