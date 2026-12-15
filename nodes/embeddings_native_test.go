@@ -395,11 +395,23 @@ func TestHuggingFaceEmbeddingsCallACustomInferenceEndpoint(t *testing.T) {
 	t.Parallel()
 	provider := newEmbeddingsServer(t, huggingFaceAnswer)
 	executor := provider.executorAtRealAddress()
-	resolver := resolverFor(nodes.HuggingFaceCredentialType, map[string]string{"apiKey": "hf_secret"})
 	endpoint := "https://abc123.us-east-1.aws.endpoints.huggingface.cloud"
 	descriptor := providerDescriptor(t, nodes.HuggingFaceEmbeddingsNodeType, map[string]any{
 		"options": map[string]any{"endpointUrl": endpoint, "provider": "hf-inference"},
 	}, map[string]string{nodes.HuggingFaceCredentialType: "cred-1"})
+
+	// Anyone can run an Inference Endpoint, so the default scope does not
+	// cover one: the token stays home until the owner lists its host.
+	unlisted := resolverFor(nodes.HuggingFaceCredentialType, map[string]string{"apiKey": "hf_secret"})
+	if _, err := executor.EmbedFromDescriptor(context.Background(), "E", descriptor, engine.Request{Credentials: unlisted}, []string{"a"}); err == nil || !strings.Contains(err.Error(), "not allowed for host") {
+		t.Fatalf("EmbedFromDescriptor() error = %v, want an endpoint outside the default scope refused", err)
+	}
+	if calls := provider.recorded(); len(calls) != 0 {
+		t.Fatalf("%d requests, want the unlisted endpoint never called", len(calls))
+	}
+
+	resolver := resolverFor(nodes.HuggingFaceCredentialType, map[string]string{"apiKey": "hf_secret"},
+		"huggingface.co", "router.huggingface.co", "abc123.us-east-1.aws.endpoints.huggingface.cloud")
 	if _, err := executor.EmbedFromDescriptor(context.Background(), "E", descriptor, engine.Request{Credentials: resolver}, []string{"a"}); err != nil {
 		t.Fatalf("EmbedFromDescriptor() error = %v", err)
 	}
@@ -641,5 +653,53 @@ func TestAVectorStoreEmbedsDocumentsAndQueriesAsSuch(t *testing.T) {
 	calls := provider.recorded()
 	if len(calls) != 2 || calls[0].body["input_type"] != "search_document" || calls[1].body["input_type"] != "search_query" {
 		t.Fatalf("input types = %v, want search_document then search_query", calls)
+	}
+}
+
+// Mistral refuses a request by its total tokens, so a batch also ends before
+// its texts pass 40,000 characters, whatever the batch size asked.
+func TestMistralEmbeddingsEndABatchBeforeItGetsTooLong(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name  string
+		sizes []int
+		want  [][]int
+	}{
+		{"short texts share one request", []int{10, 10, 10}, [][]int{{10, 10, 10}}},
+		{"exactly at the limit", []int{20000, 20000, 5}, [][]int{{20000, 20000}, {5}}},
+		{"two long texts go apart", []int{25000, 25000, 25000}, [][]int{{25000}, {25000}, {25000}}},
+		{"an oversized text goes alone", []int{5, 50000, 5}, [][]int{{5}, {50000}, {5}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			provider := newEmbeddingsServer(t, openAIShapedAnswer)
+			executor := provider.executorAtRealAddress()
+			descriptor := providerDescriptor(t, nodes.MistralCloudEmbeddingsNodeType, nil,
+				map[string]string{nodes.MistralCloudCredentialType: "cred-1"})
+			resolver := resolverFor(nodes.MistralCloudCredentialType, map[string]string{"apiKey": "mi-secret"})
+			input := make([]string, len(test.sizes))
+			for index, size := range test.sizes {
+				input[index] = strings.Repeat(string(rune('a'+index)), size)
+			}
+			vectors, err := executor.EmbedFromDescriptor(context.Background(), "Embeddings", descriptor, engine.Request{Credentials: resolver}, input)
+			if err != nil {
+				t.Fatalf("EmbedFromDescriptor() error = %v", err)
+			}
+			calls := provider.recorded()
+			got := make([][]int, len(calls))
+			sent := []string{}
+			for index, call := range calls {
+				for _, text := range inputsOf(t, call, "input") {
+					got[index] = append(got[index], len(text))
+					sent = append(sent, text)
+				}
+			}
+			if !reflect.DeepEqual(got, test.want) {
+				t.Errorf("batches = %v, want %v", got, test.want)
+			}
+			if !reflect.DeepEqual(sent, input) || len(vectors) != len(input) {
+				t.Errorf("%d texts sent and %d vectors back, want all %d in order", len(sent), len(vectors), len(input))
+			}
+		})
 	}
 }

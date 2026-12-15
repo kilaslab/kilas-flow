@@ -476,10 +476,11 @@ func RegisterAll(registry *Registry) error {
 			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ apiKey }}"},
 			// whoami answers 401 for a token Hugging Face does not know.
 			Test: &TestRequest{URL: "https://huggingface.co/api/whoami-v2"},
-			// The Hub, its inference router, and the dedicated Inference
-			// Endpoints a custom endpoint URL names. Any other endpoint needs
-			// its owner to add the host to Allowed domains.
-			DefaultDomains: []string{"huggingface.co", "router.huggingface.co", "*.endpoints.huggingface.cloud"},
+			// The Hub and its inference router only. Anyone can run a dedicated
+			// Inference Endpoint under *.endpoints.huggingface.cloud, so a
+			// custom endpoint URL needs the owner to add its host to Allowed
+			// domains, or a workflow author could send the token to their own.
+			DefaultDomains: []string{"huggingface.co", "router.huggingface.co"},
 		},
 		{
 			ID: "serpApi", DisplayName: "SerpAPI",

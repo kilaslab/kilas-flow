@@ -23,7 +23,16 @@ type embeddingsProviderShape struct {
 	modelKey     string
 	defaultModel string
 	optionKeys   []string
+	// retired lists models the provider no longer serves: a node on one
+	// imports with a blocking issue, since it can only fail when it runs.
+	retired []string
 }
+
+// n8nCohereDefaultModel is what n8n's Cohere embeddings node reads an absent
+// model as. Cohere retired it, with the other v2 embed models, on 2026-04-04.
+const n8nCohereDefaultModel = "embed-english-v2.0"
+
+var cohereRetiredModels = []string{"embed-english-v2.0", "embed-english-light-v2.0", "embed-multilingual-v2.0"}
 
 var (
 	azureEmbeddingsShape = embeddingsProviderShape{
@@ -31,7 +40,8 @@ var (
 		optionKeys: []string{"batchSize", "stripNewLines", "timeout", "dimensions"},
 	}
 	cohereEmbeddingsShape = embeddingsProviderShape{
-		label: "Embeddings Cohere", modelKey: "modelName", defaultModel: nodes.DefaultCohereEmbeddingsModel,
+		label: "Embeddings Cohere", modelKey: "modelName", defaultModel: n8nCohereDefaultModel,
+		retired: cohereRetiredModels,
 	}
 	mistralEmbeddingsShape = embeddingsProviderShape{
 		label: "Embeddings Mistral Cloud", modelKey: "model", defaultModel: nodes.DefaultMistralCloudEmbeddingsModel,
@@ -63,6 +73,13 @@ func (shape embeddingsProviderShape) toKilas(node Node) (map[string]any, []Unsup
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: shape.modelKey,
 			Reason: "the node names no deployment; enter the name of the embeddings deployment in your Azure OpenAI resource before running",
+		})
+	}
+	if model, _ := parameters[shape.modelKey].(string); slices.Contains(shape.retired, strings.TrimSpace(model)) {
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: shape.modelKey,
+			Reason: fmt.Sprintf("%s is a model the provider has retired, so every call to it fails; "+
+				"pick a current model (for Cohere, a v3 embed model) and embed the stored documents again, since its vectors will not match the old ones", model),
 		})
 	}
 	options, _ := node.Parameters["options"].(map[string]any)

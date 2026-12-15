@@ -321,7 +321,7 @@ A Hugging Face access token, for the Embeddings Hugging Face Inference node.
 | --- | --- | --- | --- | --- |
 | `apiKey` | yes | yes | — | A token from huggingface.co/settings/tokens, in the form hf_…, allowed to make calls to Inference Providers. |
 
-An empty allowed-domains list means **`huggingface.co`, `router.huggingface.co`, `*.endpoints.huggingface.cloud`** for this type.
+An empty allowed-domains list means **`huggingface.co`, `router.huggingface.co`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 

@@ -33,10 +33,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   (`/v2/embed`, 96 texts a call, stored text as `search_document` and a
   search as `search_query`), Embeddings Mistral Cloud and Embeddings Hugging
   Face Inference (a model's feature-extraction pipeline, or an Inference
-  Endpoint of your own). Each batches its texts, honours the model it names
-  with n8n's default when it names none, and reports a provider's refusal
-  with its status and message, never the key. Three credential types arrive
-  under n8n's IDs and fields, `cohereApi`, `mistralCloudApi` and
+  Endpoint of your own, once its host is in the credential's Allowed
+  domains). Each batches its texts (Mistral also by length, under its token
+  limit), honours the model it names with n8n's default when it names none,
+  and reports a provider's refusal with its status and message, never the
+  key. A new Cohere node starts on `embed-english-v3.0`: Cohere retired the
+  v2 embed models, n8n's default among them, on 2026-04-04, so an imported
+  node on one is blocked until it names a v3 model. Three credential types
+  arrive under n8n's IDs and fields, `cohereApi`, `mistralCloudApi` and
   `huggingFaceApi`, each scoped to its provider by default; Azure uses the
   existing `azureOpenAiApi`. n8n's `embeddingsAzureOpenAi`,
   `embeddingsCohere`, `embeddingsMistralCloud` and

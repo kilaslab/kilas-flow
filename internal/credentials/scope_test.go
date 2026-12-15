@@ -277,8 +277,9 @@ func TestTheEmbeddingsProviderCredentialsKeepTheirKeySecretAndScoped(t *testing.
 	}{
 		{"cohereApi", []string{"api.cohere.com"}, []string{"api.cohere.ai.attacker.test", "api.mistral.ai"}},
 		{"mistralCloudApi", []string{"api.mistral.ai"}, []string{"mistral.ai.attacker.test", "api.cohere.com"}},
-		{"huggingFaceApi", []string{"huggingface.co", "router.huggingface.co", "abc123.us-east-1.aws.endpoints.huggingface.cloud"},
-			[]string{"huggingface.co.attacker.test", "endpoints.huggingface.cloud.attacker.test"}},
+		// Anyone can run an Inference Endpoint, so none is in the default scope.
+		{"huggingFaceApi", []string{"huggingface.co", "router.huggingface.co"},
+			[]string{"huggingface.co.attacker.test", "abc123.us-east-1.aws.endpoints.huggingface.cloud", "endpoints.huggingface.cloud.attacker.test"}},
 	} {
 		t.Run(test.id, func(t *testing.T) {
 			t.Parallel()

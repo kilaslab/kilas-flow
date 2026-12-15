@@ -118,7 +118,7 @@ the type:
 | `googleGeminiApi` | `generativelanguage.googleapis.com` only |
 | `cohereApi` | the host of the credential's own **Base URL** — `api.cohere.com` by default, or the gateway you set |
 | `mistralCloudApi` | `api.mistral.ai` only |
-| `huggingFaceApi` | `huggingface.co`, `router.huggingface.co` and `*.endpoints.huggingface.cloud`; an Inference Endpoint elsewhere needs its host listed |
+| `huggingFaceApi` | `huggingface.co` and `router.huggingface.co`; a dedicated Inference Endpoint needs its host listed, since anyone can run one |
 | `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api`, `googleCalendarOAuth2Api`, `googleDocsOAuth2Api` | the Google API and sign-in hosts |
 | `telegramApi` | the host of the credential's own **Base URL** — `api.telegram.org` by default, or your local Bot API server |
 | `wahaApi` | the host of the credential's own **Base URL** |

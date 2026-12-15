@@ -129,7 +129,9 @@ func TestTheEmbeddingsProvidersImportExportAndImportAgainUnchanged(t *testing.T)
 func TestAnEmbeddingsProviderWithNoModelGetsN8nsDefaultWrittenOut(t *testing.T) {
 	t.Parallel()
 	for n8nType, want := range map[string]map[string]any{
-		"@n8n/n8n-nodes-langchain.embeddingsCohere":               {"modelName": nodes.DefaultCohereEmbeddingsModel},
+		// n8n's own default, which Cohere has retired; the next test covers
+		// the blocking issue that brings.
+		"@n8n/n8n-nodes-langchain.embeddingsCohere":               {"modelName": "embed-english-v2.0"},
 		"@n8n/n8n-nodes-langchain.embeddingsMistralCloud":         {"model": nodes.DefaultMistralCloudEmbeddingsModel},
 		"@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference": {"modelName": nodes.DefaultHuggingFaceEmbeddingsModel},
 	} {
@@ -186,5 +188,37 @@ func TestEmbeddingsProviderImportsNameWhatTheyCannotCarry(t *testing.T) {
 		if _, carried := nodeByName(result.Document, "Embeddings").Parameters["authentication"]; carried {
 			t.Errorf("%s: authentication was carried onto a node that has no such parameter", test.name)
 		}
+	}
+}
+
+// Cohere retired its v2 embed models on 2026-04-04, n8n's default among them,
+// so a node on one imports blocked; a v3 model imports as it is.
+func TestACohereEmbeddingsNodeOnARetiredModelImportsBlocked(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		parameters string
+		blocked    bool
+	}{
+		{`{"options": {}}`, true},
+		{`{"modelName": "embed-english-v2.0"}`, true},
+		{`{"modelName": "embed-english-light-v2.0"}`, true},
+		{`{"modelName": " embed-multilingual-v2.0 "}`, true},
+		{`{"modelName": "embed-english-v3.0"}`, false},
+		{`{"modelName": "embed-multilingual-light-v3.0"}`, false},
+	} {
+		result := importFixture(t, storeWithEmbeddings(fmt.Sprintf(`{"id": "e", "name": "Embeddings", "type": "@n8n/n8n-nodes-langchain.embeddingsCohere", "typeVersion": 1,
+     "position": [400, 200], "parameters": %s}`, test.parameters)))
+		blocked := false
+		for _, issue := range result.Unsupported {
+			if issue.NodeName == "Embeddings" && issue.Severity == n8n.SeverityBlocking && strings.Contains(issue.Reason, "retired") {
+				blocked = true
+			}
+		}
+		if blocked != test.blocked {
+			t.Errorf("%s: blocked = %v, want %v (%+v)", test.parameters, blocked, test.blocked, result.Unsupported)
+		}
+	}
+	if nodes.DefaultCohereEmbeddingsModel != "embed-english-v3.0" {
+		t.Errorf("a new Cohere node defaults to %s, want a model Cohere still serves", nodes.DefaultCohereEmbeddingsModel)
 	}
 }

@@ -894,7 +894,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `notice` | notice | no | — | An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input. |
-| `modelName` | options | no | `embed-english-v2.0` | The Cohere embed model. Vectors from one model do not match another's, so keep the model a collection was filled with. Options: `embed-english-light-v2.0`, `embed-english-light-v3.0`, `embed-english-v2.0`, `embed-english-v3.0`, `embed-multilingual-light-v3.0`, `embed-multilingual-v2.0`, `embed-multilingual-v3.0`. |
+| `modelName` | options | no | `embed-english-v3.0` | The Cohere embed model. Vectors from one model do not match another's, so keep the model a collection was filled with. Options: `embed-english-light-v3.0`, `embed-english-v3.0`, `embed-multilingual-light-v3.0`, `embed-multilingual-v3.0`. |
 
 ## kilasflow.embeddingsHuggingFaceInference
 
@@ -917,7 +917,7 @@ Parameters:
 | `notice` | notice | no | — | An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input. |
 | `modelName` | string | no | `sentence-transformers/distilbert-base-nli-mean-tokens` | A sentence-embedding model on the Hub, such as sentence-transformers/all-MiniLM-L6-v2. |
 | `options` | collection | no | — | An option you do not add keeps n8n's default. |
-| `options.endpointUrl` | string | no | — | The URL of a dedicated Inference Endpoint to call instead of Hugging Face's shared inference. A host outside *.endpoints.huggingface.cloud needs the credential's Allowed domains set to it. |
+| `options.endpointUrl` | string | no | — | The URL of a dedicated Inference Endpoint to call instead of Hugging Face's shared inference. Its host must be in the credential's Allowed domains, which hold only Hugging Face's own inference hosts until the owner adds it. |
 | `options.provider` | options | no | `auto` | Who runs the model. Only Hugging Face's own inference (hf-inference) serves feature extraction here; auto means it. Options: `auto`, `hf-inference`. |
 
 ## kilasflow.embeddingsMistralCloud

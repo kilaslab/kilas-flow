@@ -65,7 +65,7 @@ const (
 // n8n's defaults, written by a new node and read for an imported one that
 // names no model.
 const (
-	DefaultCohereEmbeddingsModel       = "embed-english-v2.0"
+	DefaultCohereEmbeddingsModel       = "embed-english-v3.0"
 	DefaultMistralCloudEmbeddingsModel = "mistral-embed"
 	DefaultHuggingFaceEmbeddingsModel  = "sentence-transformers/distilbert-base-nli-mean-tokens"
 )
@@ -104,6 +104,10 @@ type providerEmbeddings struct {
 	// defaultBatch is what a node that sets no batch size sends.
 	maxBatch     int
 	defaultBatch int
+	// maxBatchChars, when set, also ends a batch before its texts pass this
+	// many characters, for a provider that refuses a request by its total
+	// tokens rather than its count of texts.
+	maxBatchChars int
 	// stripNewLines is true where n8n replaces line breaks with spaces
 	// before sending, which it does by default for these providers.
 	stripNewLines bool
@@ -148,7 +152,10 @@ var providerEmbeddingsTable = []providerEmbeddings{
 		description: "Turns text into vectors with Mistral AI's embeddings model. Attach it to a Vector Store.",
 		modelKey:    "model", defaultModel: DefaultMistralCloudEmbeddingsModel,
 		maxBatch: 512, defaultBatch: 512, stripNewLines: true,
-		request: mistralEmbeddingsRequest, decode: decodeOpenAIEmbeddings,
+		// Mistral refuses a request over 16,384 tokens in all; at about three
+		// characters a token, 40,000 characters stays under it.
+		maxBatchChars: 40000,
+		request:       mistralEmbeddingsRequest, decode: decodeOpenAIEmbeddings,
 	},
 	{
 		id: embeddingsProviderHuggingFace, nodeType: HuggingFaceEmbeddingsNodeType, credentialType: HuggingFaceCredentialType,
@@ -268,12 +275,9 @@ func providerEmbeddingsParameters(provider providerEmbeddings) []node.PropertyDe
 			Key: "modelName", Label: "Model", Kind: node.PropertyOptions, Default: DefaultCohereEmbeddingsModel,
 			Description: "The Cohere embed model. Vectors from one model do not match another's, so keep the model a collection was filled with.",
 			Options: []node.PropertyOption{
-				{Label: "Embed-English-Light-v2.0 (1024 Dimensions)", Value: "embed-english-light-v2.0"},
 				{Label: "Embed-English-Light-v3.0 (384 Dimensions)", Value: "embed-english-light-v3.0"},
-				{Label: "Embed-English-v2.0 (4096 Dimensions)", Value: "embed-english-v2.0"},
 				{Label: "Embed-English-v3.0 (1024 Dimensions)", Value: "embed-english-v3.0"},
 				{Label: "Embed-Multilingual-Light-v3.0 (384 Dimensions)", Value: "embed-multilingual-light-v3.0"},
-				{Label: "Embed-Multilingual-v2.0 (768 Dimensions)", Value: "embed-multilingual-v2.0"},
 				{Label: "Embed-Multilingual-v3.0 (1024 Dimensions)", Value: "embed-multilingual-v3.0"},
 			},
 		}}
@@ -301,7 +305,7 @@ func providerEmbeddingsParameters(provider providerEmbeddings) []node.PropertyDe
 				Fields: []node.PropertyDefinition{
 					{
 						Key: "endpointUrl", Label: "Custom Inference Endpoint", Kind: node.PropertyString,
-						Description: "The URL of a dedicated Inference Endpoint to call instead of Hugging Face's shared inference. A host outside *.endpoints.huggingface.cloud needs the credential's Allowed domains set to it.",
+						Description: "The URL of a dedicated Inference Endpoint to call instead of Hugging Face's shared inference. Its host must be in the credential's Allowed domains, which hold only Hugging Face's own inference hosts until the owner adds it.",
 					},
 					{
 						Key: "provider", Label: "Provider", Kind: node.PropertyOptions, Default: "auto",
@@ -454,8 +458,7 @@ func (executor *EmbeddingsExecutor) embedWithProvider(ctx context.Context, nodeN
 	scope := secret.RedirectScope()
 	ctx = safehttp.WithCredentialScope(ctx, scope)
 	vectors := make([][]float64, 0, len(prepared))
-	for start := 0; start < len(prepared); start += batchSize {
-		batch := prepared[start:min(start+batchSize, len(prepared))]
+	for _, batch := range embeddingBatches(prepared, batchSize, provider.maxBatchChars) {
 		call, err := provider.request(secret, descriptor, batch, purpose)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", nodeName, err)
@@ -708,4 +711,25 @@ func decodeHuggingFaceEmbeddings(payload []byte) ([][]float64, error) {
 			"choose a sentence-embedding model, such as one under sentence-transformers/")
 	}
 	return nil, fmt.Errorf("the answer is not an array of vectors")
+}
+
+// embeddingBatches cuts texts into batches of at most size texts and, when
+// maxChars is set, at most maxChars characters. A single text longer than
+// maxChars goes alone, so the provider reports its own limit for it.
+func embeddingBatches(texts []string, size, maxChars int) [][]string {
+	var batches [][]string
+	start, chars := 0, 0
+	for index, text := range texts {
+		length := len(text)
+		full := index-start >= size || (maxChars > 0 && index > start && chars+length > maxChars)
+		if full {
+			batches = append(batches, texts[start:index])
+			start, chars = index, 0
+		}
+		chars += length
+	}
+	if start < len(texts) {
+		batches = append(batches, texts[start:])
+	}
+	return batches
 }
