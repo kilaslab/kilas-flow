@@ -371,8 +371,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   The tile outline and the ports no longer take the node's colour: every
   tile idles in one neutral outline, ports match the edges, and a port you
   hover or drag from lights in the selection colour. Node picker rows are
-  40 px tall, and the row the keyboard is on shows a selection rule on its
-  left edge in both themes.
+  40 px tall, the row the keyboard is on shows a selection rule on its left
+  edge in both themes, and a category's heading stays in view while you
+  scroll through its rows.
 
 - **Typing `{{` turns a text field into an expression everywhere.** A plain
   field, a Set row and a key-value row now follow one rule: typing `{{`
