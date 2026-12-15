@@ -149,7 +149,7 @@ The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/te
 
 ## githubApi
 
-A GitHub personal access token, for the GitHub node and for an HTTP Request that signs with n8n's GitHub credential. The id and fields are n8n's, so an imported node asks for the same credential.
+A GitHub personal access token, for an HTTP Request that signs with n8n's GitHub credential. The id and fields are n8n's, so an imported node asks for the same credential.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |

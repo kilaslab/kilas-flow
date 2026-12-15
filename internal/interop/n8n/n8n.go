@@ -144,7 +144,11 @@ type ImportIssue struct {
 	// and truncated through a cast, so a node on version 4.2 was reported as
 	// version 4 — which is a different node with a different parameter shape,
 	// and the diagnostic pointed at the wrong one.
-	TypeVersion workflow.TypeVersion `json:"typeVersion,omitempty"`
+	//
+	// It is left out of the JSON when the issue is about no node, or the
+	// source node named no version: a zero rendered as "v0", which is no
+	// version n8n has.
+	TypeVersion workflow.TypeVersion `json:"typeVersion,omitempty,omitzero"`
 	Reason      string               `json:"reason"`
 }
 
@@ -1874,8 +1878,46 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 
 	return ImportResult{
 		Document:    document,
-		Unsupported: withDefaultSeverity(unsupported),
+		Unsupported: withDefaultSeverity(withSourceIdentity(unsupported, sourceByID, idByName)),
 	}, nil
+}
+
+// withSourceIdentity stamps the n8n type and typeVersion of the node an issue
+// is about on every issue that names one and does not already say what it is.
+//
+// The per-node translators, the connection pass and the graph checks raise
+// their issues knowing only the node's name or id. Without the type the report
+// had nothing to show but a version of zero ("CheckCommand · v0"), and a
+// reader could not tell which n8n node, at which version, the issue was about
+// (FEAT-s99vdp). Stamping it here, once, keeps the thirty-odd raising sites
+// from each having to carry the source node along.
+//
+// The node is found by id first and then by name, because a connection issue
+// often names its node without an id. An issue about no node (a workflow
+// setting, a tag, a connection from a name that is no node) stays without a
+// type and without a version, so the report shows neither. A version is only
+// filled under the type it belongs to: an issue that already names a type
+// other than its node's keeps whatever version it had.
+func withSourceIdentity(issues []ImportIssue, sourceByID map[string]Node, idByName map[string]string) []ImportIssue {
+	for index := range issues {
+		issue := &issues[index]
+		node, found := sourceByID[issue.NodeID]
+		if !found && issue.NodeName != "" {
+			if id, named := idByName[issue.NodeName]; named {
+				node, found = sourceByID[id]
+			}
+		}
+		if !found || strings.TrimSpace(node.Type) == "" {
+			continue
+		}
+		if issue.Type == "" {
+			issue.Type = node.Type
+		}
+		if issue.Type == node.Type && issue.TypeVersion.IsZero() {
+			issue.TypeVersion = sourceTypeVersion(node.TypeVersion)
+		}
+	}
+	return issues
 }
 
 // cycleIssues names each cycle run and activate will refuse.
@@ -1970,10 +2012,8 @@ func topologyIssues(document workflow.Document, catalog workflow.Catalog, source
 			Reason: reason + ". Run and activate refuse this workflow until it is fixed.",
 		}
 		if refusal.NodeID != "" {
-			// The report's type field is how a consumer finds the issue a
-			// node's own type produced (an unmapped node's placeholder). A
-			// topology refusal is about the wiring, not the node's type, so
-			// it names the node and stays off the type field.
+			// The node's n8n type and version are stamped afterwards by
+			// withSourceIdentity, like every other issue that names a node.
 			issue.NodeName, issue.NodeID = nameByID[refusal.NodeID], refusal.NodeID
 		}
 		issues = append(issues, issue)
