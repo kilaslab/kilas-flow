@@ -418,6 +418,14 @@ func permits(subject subject, r *http.Request) (int, string) {
 				return refused(subject, subject.Allows(embed.ScopeDatastoreRead), "cannot read")
 			}
 			return http.StatusForbidden, subject.Denial("cannot manage datastores")
+		case action == "endpoint-workflow":
+			// The REST API draft is written from the table's definition and
+			// saves nothing, so it reads like the definition itself. Creating
+			// the workflow it describes is a workflow write, gated there.
+			if r.Method == http.MethodGet {
+				return refused(subject, subject.Allows(embed.ScopeDatastoreRead), "cannot read")
+			}
+			return http.StatusForbidden, subject.Denial("cannot use this endpoint")
 		case action == "clear" || action == "columns":
 			// Clearing every row and editing columns reshape the table
 			// itself, not its contents.

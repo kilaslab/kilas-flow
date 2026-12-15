@@ -47,6 +47,8 @@ import type {
 	InsertRowInputBody,
 	ListAPIKeysOutputBody,
 	ListDatastoreRowsParams,
+	GetDatastoreEndpointWorkflowParams,
+	DatastoreEndpointWorkflowOutputBody,
 	CountDatastoreRowsParams,
 	RowCountOutputBody,
 	ListNotificationDeliveriesParams,
@@ -1447,6 +1449,24 @@ export class KilasFlowClient {
 	/** Reads one datastore with its live columns in definition order. */
 	getDatastore(datastoreId: string, signal?: AbortSignal): Promise<DatastoreResource> {
 		return this.#transport.request('GET', `/datastores/${encodeURIComponent(datastoreId)}`, { signal });
+	}
+
+	/**
+	 * Drafts a workflow that serves the datastore as a REST resource: list
+	 * (keyset pages), get, create, update and delete, each an API Endpoint with
+	 * a request schema built from the columns. Nothing is saved; pass
+	 * `document` to `createWorkflow` and activate it. `operations` is a
+	 * comma-separated subset of `list,get,create,update,delete`.
+	 */
+	getDatastoreEndpointWorkflow(
+		datastoreId: string,
+		params: GetDatastoreEndpointWorkflowParams = {},
+		signal?: AbortSignal,
+	): Promise<DatastoreEndpointWorkflowOutputBody> {
+		return this.#transport.request('GET', `/datastores/${encodeURIComponent(datastoreId)}/endpoint-workflow`, {
+			query: { ...params },
+			signal,
+		});
 	}
 
 	/**
