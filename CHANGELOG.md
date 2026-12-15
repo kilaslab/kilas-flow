@@ -23,6 +23,41 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Anthropic Chat Model (`kilasflow.lmChatAnthropic`) and an `anthropicApi`
+  credential type: a native adapter for Anthropic's Messages API rather than
+  its OpenAI-compatible endpoint. The system prompt goes top-level, the agent's
+  tool calls and results travel as `tool_use` and `tool_result` blocks, output
+  streams as the OpenAI model's does, and thinking (a token budget, or
+  adaptive when the budget is 0, the default the current models require) is
+  kept across tool turns as Anthropic requires. A refusal, a stream cut off
+  before its stop, and a turn whose token limit ran out inside a tool call or
+  before any text (thinking counts against it) fail the call rather than
+  reaching the next node as an empty answer or a half-written tool call. Input and output tokens reach the AI call log like OpenAI's. The
+  key is sent as `x-api-key` with `anthropic-version` and is held to
+  `api.anthropic.com`, or the gateway the credential names. n8n's
+  `lmChatAnthropic` imports onto it with its options, and exports at 1.3.
+- Azure OpenAI Chat Model (`kilasflow.lmChatAzureOpenAi`) and an
+  `azureOpenAiApi` credential type (API key, resource name, API version,
+  optional endpoint): the node's model is the deployment name, the call goes
+  to the resource's `/openai/deployments/{deployment}/chat/completions` with
+  the key in `api-key`, and the rest is the OpenAI-compatible adapter. The
+  key is held to `*.openai.azure.com` and `*.cognitiveservices.azure.com`
+  unless the credential's Allowed domains say otherwise, and a resource name
+  that is not a single host label is refused rather than spliced into the
+  host. n8n's
+  `lmChatAzureOpenAi` imports and exports; Entra ID sign-in is not
+  implemented and is reported on import.
+- n8n's Embeddings Google Gemini imports onto the Embeddings node, pointed at
+  Gemini's OpenAI-compatible API, and the Embeddings node accepts a
+  `googleGeminiApi` credential.
+- A local model needs no fake token anywhere: the Embeddings node runs with no
+  credential, as the OpenAI-compatible chat model already did, and that chat
+  model's model list loads from `/models` without one (a new
+  `credentialOptional` flag on an HTTP options loader). n8n's `ollamaApi`
+  credential, which holds only an address, imports as a note rather than a
+  blocking credential issue. Searching "lm studio", "vllm" or "self-hosted"
+  finds the OpenAI-compatible chat model, and "ollama" or "gemini" the
+  Embeddings node.
 - **Follow one item through a node.** In the node view and the run inspector,
   hovering a row in the Input or Output table marks the row on the other side
   that is the same item before or after the node: one row for a node that maps

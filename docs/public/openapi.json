@@ -4327,6 +4327,9 @@
           "baseUrlParameter": {
             "type": "string"
           },
+          "credentialOptional": {
+            "type": "boolean"
+          },
           "credentialType": {
             "type": "string"
           },
