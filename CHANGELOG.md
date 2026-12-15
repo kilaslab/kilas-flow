@@ -26,6 +26,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **Seven more credential types an HTTP Request can sign with.** n8n
+  templates that set Predefined Credential Type to `todoistApi`,
+  `googlePalmApi`, `virusTotalApi`, `supabaseApi`, `zendeskApi`, `notionApi` or
+  `cloudflareApi` now import as a credential to create instead of a blocked
+  node. Each type keeps n8n's ID and field keys, signs the way its service reads
+  the secret (Zendesk as `<email>/token` basic auth; Supabase in `apikey` and as
+  a bearer token; Notion with `Notion-Version: 2022-06-28` only when the request
+  names none; the Gemini key in `x-goog-api-key`), has a test, is held to its
+  service's host (a Supabase project's own host, a Zendesk account's own
+  subdomain) and is never sent over plain `http://` except to localhost.
 - **Summarization Chain imports from n8n and chunks long text.** Version 2 of
   `kilasflow.chainSummarization` writes one summary per item from the item's
   text values (or a text you name) or from a Default Data Loader on its

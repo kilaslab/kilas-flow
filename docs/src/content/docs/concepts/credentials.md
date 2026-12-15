@@ -192,6 +192,13 @@ the type:
 | `qdrantApi` | the host of the credential's own **Qdrant URL** — your Qdrant server or Qdrant Cloud cluster |
 | `openWeatherMapApi` | `api.openweathermap.org` only |
 | `githubApi` | the host of the credential's own **GitHub server** — `api.github.com` by default, or your GitHub Enterprise Server |
+| `todoistApi` | `api.todoist.com` only |
+| `googlePalmApi` | `generativelanguage.googleapis.com` only; another **Host** needs its host listed |
+| `virusTotalApi` | `www.virustotal.com` only |
+| `supabaseApi` | the host of the credential's own **Host** — your project's `*.supabase.co` address or your self-hosted Supabase |
+| `zendeskApi` | `<subdomain>.zendesk.com` for the credential's own **Subdomain**, never another Zendesk account; a subdomain that is not one plain label (letters, digits, inner hyphens) admits no host at all |
+| `notionApi` | `api.notion.com` only |
+| `cloudflareApi` | `api.cloudflare.com` only |
 | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api`, and any pack type with no default | any host |
 
 A type whose service lives at one address declares it, and an empty list on that
@@ -205,6 +212,12 @@ edit a workflow could point an OpenAI key at a server they run and read it off
 the wire. A type whose address is part of the credential is held to the host its
 owner set, and a workflow editor cannot edit a credential. A list you type
 always **replaces** the default rather than adding to it.
+
+A scope names hosts, not schemes. So `todoistApi`, `googlePalmApi`,
+`virusTotalApi`, `supabaseApi`, `zendeskApi`, `notionApi` and `cloudflareApi`
+also refuse to sign a request sent over plain `http://`, to any host but one on
+this machine (`localhost` or a loopback address, for a local Supabase), and the
+request is not sent: the secret would otherwise cross the network unencrypted.
 
 An OpenAI credential's **Base URL** (n8n's `url`, default
 `https://api.openai.com/v1`) is where its test goes and where an OpenAI Chat
@@ -494,7 +507,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-44 credential types ship.
+51 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -547,6 +560,13 @@ those are not in this table.
 | `googleDocsOAuth2Api` | the Google Docs node, signed in with OAuth2 (scopes `documents` and `drive.file`); same client ID and secret rules |
 | `googleAnalyticsOAuth2Api` | an HTTP Request in Predefined Credential Type mode, for the Google Analytics APIs, signed in with OAuth2 (scope `analytics.readonly`); same client ID and secret rules; its test lists one Analytics account summary |
 | `githubApi` | an HTTP Request in Predefined Credential Type mode, for GitHub's REST API: a personal access token sent as `Authorization: token …` to the **GitHub server** (`https://api.github.com` unless you run GitHub Enterprise Server); its test reads the signed-in user |
+| `todoistApi` | an HTTP Request in Predefined Credential Type mode, for Todoist: the API token, sent as a bearer token; its test lists the account's labels |
+| `googlePalmApi` | an HTTP Request in Predefined Credential Type mode, for Gemini's native REST API (n8n's *Google Gemini(PaLM)* credential): the **Host** (default `https://generativelanguage.googleapis.com`) and the API key, sent in the `x-goog-api-key` header rather than n8n's `key` query parameter, which Google reads the same way but which would put the key in the URL; its test reads one entry of `{host}/v1beta/models`. `googleGeminiApi` stays the type for the OpenAI-compatible endpoint, which takes the key as a bearer token the native endpoints refuse |
+| `virusTotalApi` | an HTTP Request in Predefined Credential Type mode, for VirusTotal's v3 API: the API key, sent in the `x-apikey` header; its test reads the popular threat categories |
+| `supabaseApi` | an HTTP Request in Predefined Credential Type mode, for a Supabase project: its **Host** and service role key, sent both as the `apikey` header and as a bearer token; its test reads `{host}/rest/v1/` |
+| `zendeskApi` | an HTTP Request in Predefined Credential Type mode, for Zendesk: the **Subdomain**, an agent's email and an API token, sent as basic auth with the user `<email>/token`; its test reads the signed-in user |
+| `notionApi` | an HTTP Request in Predefined Credential Type mode, for Notion: an internal integration secret, sent as a bearer token, with `Notion-Version: 2022-06-28` added only when the request names no version of its own; its test reads the integration's bot user |
+| `cloudflareApi` | an HTTP Request in Predefined Credential Type mode, for Cloudflare's v4 API: a user API token, sent as a bearer token; its test is Cloudflare's own token check, `GET /client/v4/user/tokens/verify` |
 | `oAuth2Api` | n8n's generic OAuth2 API, for the HTTP Request node: your own provider's authorization and token URLs, client ID and secret, scope, and grant — authorization code and PKCE through Connect, or client credentials fetched by the server (see [Generic OAuth2](#generic-oauth2)) |
 
 Three details in that table are load-bearing rather than arbitrary. `wahaApi`'s

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -73,6 +74,15 @@ type Authentication struct {
 	// User and Password name the fields basic auth draws from.
 	User     string `json:"user,omitempty"`
 	Password string `json:"password,omitempty"`
+	// DefaultHeader and DefaultHeaderValue name one header, its value a
+	// template over field keys like Value, that the credential adds only
+	// where the request does not already carry a header of that name (in
+	// any case). It is for a version header an API requires, such as
+	// Notion-Version: a request that names its own version keeps it. Kept as
+	// two strings so the descriptor stays comparable. Built-in types only; a
+	// pack cannot declare it.
+	DefaultHeader      string `json:"-"`
+	DefaultHeaderValue string `json:"-"`
 }
 
 // TestRequest is an optional probe proving a credential actually works.
@@ -145,6 +155,18 @@ type Type struct {
 	// type a pack registers without saying is treated as one that is sent —
 	// the safe reading.
 	NeverSentOverHTTP bool `json:"neverSentOverHttp,omitempty"`
+	// DefaultDomainsSuffix makes DefaultDomainsFrom name a field holding one
+	// DNS label rather than a URL: the default scope is that label followed by
+	// this suffix, as a Zendesk subdomain is the first label of
+	// <subdomain>.zendesk.com. A value that is not one plain label scopes the
+	// credential to no reachable host. Built-in types only.
+	DefaultDomainsSuffix string `json:"-"`
+	// HTTPSOnly refuses to sign a request sent over plain http, except to a
+	// host on this machine (localhost or a loopback address): the secret
+	// would otherwise cross the network readable by anyone on the path. The
+	// domain scope is a host and says nothing of the scheme, so this is the
+	// half that does. Built-in types only.
+	HTTPSOnly bool `json:"-"`
 }
 
 // Registry holds the credential types this installation supports.
@@ -264,6 +286,10 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 	if descriptor == nil {
 		return fmt.Errorf("credential type %q cannot authenticate an HTTP request", credentialType.ID)
 	}
+	if credentialType.HTTPSOnly && !strings.EqualFold(request.URL.Scheme, "https") && !loopbackHost(request.URL.Hostname()) {
+		return fmt.Errorf("a %s credential is sent only over https:// (http:// only to a host on this machine), "+
+			"so its secret never crosses the network unencrypted", credentialType.DisplayName)
+	}
 	switch descriptor.Placement {
 	case PlacementGoogleServiceAccount:
 		return fmt.Errorf("credential type %q signs in with a token minted for one node's scopes, "+
@@ -279,7 +305,13 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 		// leaving it would send the marker.
 		request.URL.Path, request.URL.RawPath = substituted, ""
 	case PlacementBasic:
-		request.SetBasicAuth(fields[descriptor.User], fields[descriptor.Password])
+		// User names a field, or is a template over fields where the user
+		// name is built, as Zendesk's `<email>/token` is.
+		user := fields[descriptor.User]
+		if strings.Contains(descriptor.User, "{{") {
+			user = expand(descriptor.User, fields)
+		}
+		request.SetBasicAuth(user, fields[descriptor.Password])
 	case PlacementBearer:
 		request.Header.Set("Authorization", "Bearer "+expand(descriptor.Value, fields))
 	case PlacementHeader:
@@ -344,7 +376,21 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 	default:
 		return fmt.Errorf("credential type %q declares unsupported placement %q", credentialType.ID, descriptor.Placement)
 	}
+	if name := descriptor.DefaultHeader; name != "" && request.Header.Get(name) == "" {
+		request.Header.Set(name, expand(descriptor.DefaultHeaderValue, fields))
+	}
 	return nil
+}
+
+// loopbackHost reports a host that never leaves this machine: localhost, a
+// name under .localhost, or a loopback address.
+func loopbackHost(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // fieldMarker is a `{{ key }}` or `{{key}}` reference in a descriptor template.

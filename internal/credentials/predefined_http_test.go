@@ -1,0 +1,237 @@
+package credentials_test
+
+import (
+	"context"
+	"encoding/base64"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/kilaslab/kilas-flow/internal/credentials"
+)
+
+// The service types an HTTP Request signs with in Predefined Credential Type
+// mode: each places its secret exactly where its service reads it, is held to
+// that service's hosts, and is never sent over plain http.
+
+func TestTheServiceCredentialsSignTheWayTheirServiceReadsThem(t *testing.T) {
+	t.Parallel()
+	basic := func(user, password string) string {
+		return "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password))
+	}
+	for _, test := range []struct {
+		id      string
+		fields  map[string]string
+		target  string
+		headers map[string]string
+	}{
+		{"todoistApi", map[string]string{"apiKey": "td-1"}, "https://api.todoist.com/api/v1/tasks",
+			map[string]string{"Authorization": "Bearer td-1"}},
+		{"googlePalmApi", map[string]string{"apiKey": "AIza-1"}, "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+			map[string]string{"X-Goog-Api-Key": "AIza-1", "Authorization": ""}},
+		{"virusTotalApi", map[string]string{"accessToken": "vt-1"}, "https://www.virustotal.com/api/v3/files/abc",
+			map[string]string{"X-Apikey": "vt-1", "Authorization": ""}},
+		{"supabaseApi", map[string]string{"host": "https://proj.supabase.co", "serviceRole": "eyJ.role"}, "https://proj.supabase.co/rest/v1/orders",
+			map[string]string{"Apikey": "eyJ.role", "Authorization": "Bearer eyJ.role"}},
+		{"zendeskApi", map[string]string{"subdomain": "acme", "email": "agent@acme.test", "apiToken": "zd-1"}, "https://acme.zendesk.com/api/v2/tickets.json",
+			map[string]string{"Authorization": basic("agent@acme.test/token", "zd-1")}},
+		{"notionApi", map[string]string{"apiKey": "ntn_1"}, "https://api.notion.com/v1/databases/x/query",
+			map[string]string{"Authorization": "Bearer ntn_1", "Notion-Version": "2022-06-28"}},
+		{"cloudflareApi", map[string]string{"apiToken": "cf-1"}, "https://api.cloudflare.com/client/v4/zones",
+			map[string]string{"Authorization": "Bearer cf-1"}},
+	} {
+		t.Run(test.id, func(t *testing.T) {
+			t.Parallel()
+			credentialType, found := credentials.Default().Get(test.id)
+			if !found || credentialType.Test == nil || !credentialType.SignsAnyRequest() {
+				t.Fatalf("%s is not registered as a signing type with a test", test.id)
+			}
+			request, err := http.NewRequest(http.MethodGet, test.target+"?page=2", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := credentials.ApplyAuthentication(request, credentialType, test.fields); err != nil {
+				t.Fatalf("ApplyAuthentication() error = %v", err)
+			}
+			for name, want := range test.headers {
+				if got := request.Header.Get(name); got != want {
+					t.Errorf("%s = %q, want %q", name, got, want)
+				}
+			}
+			// No type here puts its secret in the URL.
+			if request.URL.RawQuery != "page=2" {
+				t.Errorf("query = %q, want the request's own query untouched", request.URL.RawQuery)
+			}
+			// Every secret is declared so the API never returns it.
+			for _, secret := range credentialType.Secrets {
+				if test.fields[secret] == "" {
+					t.Errorf("secret field %q was not exercised", secret)
+				}
+			}
+			record := credentials.Record{Type: test.id, Fields: test.fields}
+			if !record.AllowsHost(request.URL.Host) {
+				t.Errorf("AllowsHost(%q) = false, want the service's own host allowed (scope %v)", request.URL.Host, record.EffectiveDomains())
+			}
+			for _, foreign := range []string{"attacker.test", request.URL.Hostname() + ".attacker.test", "evil-" + request.URL.Hostname()} {
+				if record.AllowsHost(foreign) {
+					t.Errorf("AllowsHost(%q) = true, want a foreign host refused", foreign)
+				}
+			}
+			if record.Unscoped() {
+				t.Error("Unscoped() = true, want a default scope")
+			}
+
+			// Over plain http the secret is not placed at all.
+			plain, _ := http.NewRequest(http.MethodGet, strings.Replace(test.target, "https://", "http://", 1), nil)
+			if err := credentials.ApplyAuthentication(plain, credentialType, test.fields); err == nil || !strings.Contains(err.Error(), "https://") {
+				t.Fatalf("ApplyAuthentication() over http = %v, want it refused", err)
+			}
+			if len(plain.Header) != 0 {
+				t.Errorf("a refused http request still carries %v", plain.Header)
+			}
+		})
+	}
+}
+
+// A request that names its own Notion API version keeps it, whatever case it
+// spells the header in; only a request naming none gets the default.
+func TestANotionRequestKeepsTheAPIVersionItNames(t *testing.T) {
+	t.Parallel()
+	notion, _ := credentials.Default().Get("notionApi")
+	request, _ := http.NewRequest(http.MethodPost, "https://api.notion.com/v1/pages", nil)
+	request.Header.Set("notion-version", "2025-09-03")
+	if err := credentials.ApplyAuthentication(request, notion, map[string]string{"apiKey": "ntn_1"}); err != nil {
+		t.Fatalf("ApplyAuthentication() error = %v", err)
+	}
+	if got := request.Header.Values("Notion-Version"); len(got) != 1 || got[0] != "2025-09-03" {
+		t.Errorf("Notion-Version = %v, want the request's own 2025-09-03 kept alone", got)
+	}
+}
+
+// A Zendesk token is held to its own account's subdomain, and a subdomain that
+// is not one plain label leaves it with no reachable host rather than a wider
+// one: an empty scope would mean any host.
+func TestAZendeskTokenStaysOnItsOwnSubdomain(t *testing.T) {
+	t.Parallel()
+	record := credentials.Record{Type: "zendeskApi", Fields: map[string]string{"subdomain": " Acme ", "email": "a@b.test", "apiToken": "t"}}
+	if got := credentials.DefaultDomains(record); len(got) != 1 || got[0] != "acme.zendesk.com" {
+		t.Fatalf("DefaultDomains() = %v, want acme.zendesk.com", got)
+	}
+	for _, other := range []string{"other.zendesk.com", "zendesk.com", "acme.zendesk.com.attacker.test"} {
+		if record.AllowsHost(other) {
+			t.Errorf("AllowsHost(%q) = true, want only the account's own subdomain", other)
+		}
+	}
+	for _, bad := range []string{"", "*", "a.b", "evil.test/x", "acme.zendesk.com", "-acme", "acme_1", "x y"} {
+		broken := credentials.Record{Type: "zendeskApi", Fields: map[string]string{"subdomain": bad}}
+		scope := broken.EffectiveDomains()
+		if len(scope) == 0 || broken.Unscoped() {
+			t.Errorf("subdomain %q: scope %v, want a scope that admits nothing, never an empty one", bad, scope)
+		}
+		for _, host := range []string{"acme.zendesk.com", "b.zendesk.com", "evil.test", "x.zendesk.com"} {
+			if broken.AllowsHost(host) {
+				t.Errorf("subdomain %q admits %q", bad, host)
+			}
+		}
+	}
+	// Moving the subdomain moves where the token goes, so it must be typed again.
+	before := credentials.Record{Type: "zendeskApi", Fields: map[string]string{"subdomain": "acme", "email": "a@b.test", "apiToken": "t"}}
+	after := credentials.Record{Type: "zendeskApi", Fields: map[string]string{"subdomain": "attacker", "email": "a@b.test", "apiToken": "t"}}
+	if err := credentials.RequireSecretsOnNewTarget(before, after, map[string]string{"subdomain": "attacker"}); err == nil {
+		t.Error("moving the subdomain kept the stored token")
+	}
+}
+
+// A Supabase key goes to the project host its credential names, over https,
+// or over http only to a Supabase on this machine.
+func TestASupabaseKeyStaysOnItsProjectOverHTTPS(t *testing.T) {
+	t.Parallel()
+	supabase, _ := credentials.Default().Get("supabaseApi")
+	fields := map[string]string{"host": "https://proj.supabase.co", "serviceRole": "k"}
+	record := credentials.Record{Type: "supabaseApi", Fields: fields}
+	if record.AllowsHost("other.supabase.co") || record.AllowsHost("supabase.co") {
+		t.Errorf("scope = %v, want the project's own host only", record.EffectiveDomains())
+	}
+	local, _ := http.NewRequest(http.MethodGet, "http://localhost:54321/rest/v1/orders", nil)
+	if err := credentials.ApplyAuthentication(local, supabase, map[string]string{"host": "http://localhost:54321", "serviceRole": "k"}); err != nil {
+		t.Errorf("a local Supabase over http was refused: %v", err)
+	}
+	remote, _ := http.NewRequest(http.MethodGet, "http://db.example.test/rest/v1/orders", nil)
+	if err := credentials.ApplyAuthentication(remote, supabase, map[string]string{"host": "http://db.example.test", "serviceRole": "k"}); err == nil {
+		t.Error("a remote Supabase over http was signed")
+	}
+}
+
+type headerRecorder struct {
+	mu      sync.Mutex
+	request *http.Request
+}
+
+func (recorder *headerRecorder) server(t *testing.T) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		recorder.mu.Lock()
+		recorder.request = r.Clone(context.Background())
+		recorder.mu.Unlock()
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+// The probes of the two types that name their own host reach that host with
+// the request a node would send. The rest probe fixed vendor hosts, which
+// their scope allows and nothing here can stand in for.
+func TestTheServiceCredentialTestsProbeTheirOwnHost(t *testing.T) {
+	t.Parallel()
+	t.Run("supabase", func(t *testing.T) {
+		t.Parallel()
+		recorder := &headerRecorder{}
+		server := recorder.server(t)
+		supabase, _ := credentials.Default().Get("supabaseApi")
+		fields := map[string]string{"host": server.URL + "/", "serviceRole": "role-key"}
+		if _, err := credentials.RunTest(context.Background(), supabase, credentials.Record{Type: "supabaseApi", Fields: fields}, fields, endpointPolicy(t, server.URL)); err != nil {
+			t.Fatalf("RunTest() error = %v", err)
+		}
+		got := recorder.request
+		if got.Method != http.MethodGet || got.URL.Path != "/rest/v1/" || got.Header.Get("apikey") != "role-key" || got.Header.Get("Authorization") != "Bearer role-key" {
+			t.Fatalf("probe = %s %s %v", got.Method, got.URL, got.Header)
+		}
+	})
+	t.Run("gemini native", func(t *testing.T) {
+		t.Parallel()
+		recorder := &headerRecorder{}
+		server := recorder.server(t)
+		palm, _ := credentials.Default().Get("googlePalmApi")
+		fields := map[string]string{"host": server.URL, "apiKey": "AIza-2"}
+		// Another host needs Allowed domains, as the field says.
+		if _, err := credentials.RunTest(context.Background(), palm, credentials.Record{Type: "googlePalmApi", Fields: fields}, fields, endpointPolicy(t, server.URL)); err == nil {
+			t.Fatal("RunTest() reached a host outside generativelanguage.googleapis.com with no Allowed domains")
+		}
+		if recorder.request != nil {
+			t.Fatal("the key reached a host outside its scope")
+		}
+		record := credentials.Record{Type: "googlePalmApi", Fields: fields, AllowedDomains: []string{"127.0.0.1"}}
+		if _, err := credentials.RunTest(context.Background(), palm, record, fields, endpointPolicy(t, server.URL)); err != nil {
+			t.Fatalf("RunTest() error = %v", err)
+		}
+		got := recorder.request
+		if got.URL.Path != "/v1beta/models" || got.URL.RawQuery != "pageSize=1" || got.Header.Get("x-goog-api-key") != "AIza-2" {
+			t.Fatalf("probe = %s %v", got.URL, got.Header)
+		}
+	})
+	for id, want := range map[string]string{
+		"todoistApi":    "https://api.todoist.com/api/v1/labels",
+		"virusTotalApi": "https://www.virustotal.com/api/v3/popular_threat_categories",
+		"zendeskApi":    "https://{{ subdomain }}.zendesk.com/api/v2/users/me.json",
+		"notionApi":     "https://api.notion.com/v1/users/me",
+		"cloudflareApi": "https://api.cloudflare.com/client/v4/user/tokens/verify",
+	} {
+		credentialType, _ := credentials.Default().Get(id)
+		if credentialType.Test == nil || credentialType.Test.URL != want || credentialType.Test.Method != "" {
+			t.Errorf("%s probe = %+v, want GET %s", id, credentialType.Test, want)
+		}
+	}
+}

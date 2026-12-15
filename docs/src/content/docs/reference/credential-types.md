@@ -9,13 +9,14 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**44 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**51 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
 | [`airtableTokenApi`](#airtabletokenapi) | Airtable Personal Access Token | `accessToken` | yes |
 | [`anthropicApi`](#anthropicapi) | Anthropic | `apiKey`, `url` | yes |
 | [`azureOpenAiApi`](#azureopenaiapi) | Azure OpenAI | `apiKey`, `resourceName`, `apiVersion`, `endpoint` | yes |
+| [`cloudflareApi`](#cloudflareapi) | Cloudflare | `apiToken` | yes |
 | [`cohereApi`](#cohereapi) | Cohere | `apiKey`, `url` | yes |
 | [`discordBotApi`](#discordbotapi) | Discord Bot | `botToken` | yes |
 | [`discordWebhookApi`](#discordwebhookapi) | Discord Webhook | `webhookUri` | yes |
@@ -28,6 +29,7 @@ sidebar:
 | [`googleDocsOAuth2Api`](#googledocsoauth2api) | Google Docs OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleDriveOAuth2Api`](#googledriveoauth2api) | Google Drive OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleGeminiApi`](#googlegeminiapi) | Google Gemini | `apiKey` | yes |
+| [`googlePalmApi`](#googlepalmapi) | Google Gemini (native API) | `host`, `apiKey` | yes |
 | [`googleSheetsOAuth2Api`](#googlesheetsoauth2api) | Google Sheets OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleSheetsTriggerOAuth2Api`](#googlesheetstriggeroauth2api) | Google Sheets Trigger OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`hmacAuth`](#hmacauth) | HMAC Signature | `secret`, `signatureHeader`, `algorithm`, `timestampHeader`, `tolerance` | no |
@@ -41,6 +43,7 @@ sidebar:
 | [`jwtAuth`](#jwtauth) | JWT Auth | `keyType`, `secret`, `publicKey`, `privateKey`, `algorithm` | no |
 | [`mistralCloudApi`](#mistralcloudapi) | Mistral Cloud | `apiKey` | yes |
 | [`mysql`](#mysql) | MySQL | `host`, `port`, `database`, `user`, `password`, `tls` | yes |
+| [`notionApi`](#notionapi) | Notion | `apiKey` | yes |
 | [`oAuth2Api`](#oauth2api) | OAuth2 API | `grantType`, `authUrl`, `accessTokenUrl`, `clientId`, `clientSecret`, `scope`, `authQueryParameters`, `authentication`, `access_token`, `refresh_token`, `expiry` | no |
 | [`openAiApi`](#openaiapi) | OpenAI | `apiKey`, `url` | yes |
 | [`openRouterApi`](#openrouterapi) | OpenRouter | `apiKey` | yes |
@@ -52,11 +55,15 @@ sidebar:
 | [`slackApi`](#slackapi) | Slack | `accessToken`, `signatureSecret` | yes |
 | [`smtp`](#smtp) | SMTP | `user`, `password`, `host`, `port`, `secure`, `disableStartTls` | yes |
 | [`sqlite`](#sqlite) | SQLite file | `path` | yes |
+| [`supabaseApi`](#supabaseapi) | Supabase | `host`, `serviceRole` | yes |
 | [`telegramApi`](#telegramapi) | Telegram | `accessToken`, `baseUrl` | yes |
+| [`todoistApi`](#todoistapi) | Todoist | `apiKey` | yes |
+| [`virusTotalApi`](#virustotalapi) | VirusTotal | `accessToken` | yes |
 | [`wahaApi`](#wahaapi) | WAHA | `baseUrl`, `apiKey` | no |
 | [`whatsAppApi`](#whatsappapi) | WhatsApp Business Cloud | `accessToken`, `businessAccountId` | yes |
 | [`whatsAppTriggerApi`](#whatsapptriggerapi) | WhatsApp Trigger | `clientId`, `clientSecret`, `verifyToken` | no |
 | [`wordpressApi`](#wordpressapi) | WordPress | `url`, `username`, `password` | yes |
+| [`zendeskApi`](#zendeskapi) | Zendesk | `subdomain`, `email`, `apiToken` | yes |
 
 ## airtableTokenApi
 
@@ -95,6 +102,18 @@ An Azure OpenAI resource's key, name and API version, for the Azure OpenAI Chat 
 | `endpoint` | no | no | — | Leave it empty to use https://<resource name>.openai.azure.com. A custom endpoint outside the default domains needs Allowed domains set to its host. |
 
 An empty allowed-domains list means **`*.openai.azure.com`, `*.cognitiveservices.azure.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## cloudflareApi
+
+A Cloudflare API token, sent as a bearer token to Cloudflare's v4 API.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `apiToken` | yes | yes | — | A user API token from My Profile, API Tokens, with the permissions the workflow's calls need. The legacy Global API Key is not a token and does not work here. |
+
+An empty allowed-domains list means **`api.cloudflare.com`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
@@ -271,6 +290,19 @@ A Google AI Studio API key for the Gemini models.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
+| `apiKey` | yes | yes | — | A key from Google AI Studio (aistudio.google.com), in the form AIza…. |
+
+An empty allowed-domains list means **`generativelanguage.googleapis.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## googlePalmApi
+
+A Google AI Studio API key for Gemini's native REST API (generateContent, embedContent), sent in the x-goog-api-key header.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | yes | no | `https://generativelanguage.googleapis.com` | The API's base URL. Leave it as it is; another host needs Allowed domains set to it. |
 | `apiKey` | yes | yes | — | A key from Google AI Studio (aistudio.google.com), in the form AIza…. |
 
 An empty allowed-domains list means **`generativelanguage.googleapis.com`** for this type.
@@ -466,6 +498,18 @@ An empty allowed-domains list means **any host** for this type: scope it before 
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
+## notionApi
+
+A Notion integration's secret, sent as a bearer token with a Notion-Version header.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `apiKey` | yes | yes | — | The secret of an internal integration (notion.so/my-integrations). Share each page or database the workflow uses with the integration. |
+
+An empty allowed-domains list means **`api.notion.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
 ## oAuth2Api
 
 A generic OAuth2 client for any service: authorization code (with Connect), PKCE, or client credentials. The token is refreshed by the server. Set Allowed hosts to the API it is for: the type has no default scope.
@@ -627,6 +671,19 @@ An empty allowed-domains list means **any host** for this type: scope it before 
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
+## supabaseApi
+
+A Supabase project's URL and its service role key, sent in the apikey header and as a bearer token.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | yes | no | — | The project URL, such as https://abcdefgh.supabase.co, or your self-hosted Supabase's address. Use https://: the key is never sent over http://, except to a Supabase on this machine (localhost). |
+| `serviceRole` | yes | yes | — | The service_role key from the project's API settings. It bypasses row level security, so keep it server-side. |
+
+An empty allowed-domains list means **the host of `host`** for this type — the address its owner set.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
 ## telegramApi
 
 A Telegram bot token from BotFather.
@@ -637,6 +694,30 @@ A Telegram bot token from BotFather.
 | `baseUrl` | no | no | `https://api.telegram.org` | Where the Bot API lives. Leave it empty unless you run Telegram's own local Bot API server. |
 
 An empty allowed-domains list means **the host of `baseUrl`** for this type — the address its owner set.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## todoistApi
+
+A Todoist API token, sent as a bearer token to Todoist's API.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `apiKey` | yes | yes | — | The token under Settings, Integrations, Developer in Todoist. |
+
+An empty allowed-domains list means **`api.todoist.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## virusTotalApi
+
+A VirusTotal API key, sent in the x-apikey header to the v3 API.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `accessToken` | yes | yes | — | The key on your VirusTotal profile, under API key. |
+
+An empty allowed-domains list means **`www.virustotal.com`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
@@ -691,6 +772,20 @@ A WordPress site's address and an application password, sent as HTTP basic auth 
 | `password` | yes | yes | — | An application password from that user's profile page (Users, Profile, Application Passwords), not the password used to log in. |
 
 An empty allowed-domains list means **the host of `url`** for this type — the address its owner set.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## zendeskApi
+
+A Zendesk agent's email and an API token, sent as basic auth to the account's own subdomain.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `subdomain` | yes | no | — | The first part of your Zendesk address: acme for https://acme.zendesk.com. Letters, digits and hyphens only; anything else leaves the credential with no host it may be sent to. |
+| `email` | yes | no | — | The email of the Zendesk user the token acts as. |
+| `apiToken` | yes | yes | — | A token from Admin Center, Apps and integrations, Zendesk API. |
+
+An empty allowed-domains list means **the host of `subdomain`** for this type — the address its owner set.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 

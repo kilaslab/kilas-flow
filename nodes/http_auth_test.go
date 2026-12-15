@@ -3,12 +3,14 @@ package nodes_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"io"
 	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
@@ -440,5 +442,90 @@ func TestAGitHubTokenStaysOnItsServersHost(t *testing.T) {
 	enterprise := credentials.Record{Type: "githubApi", Fields: map[string]string{"accessToken": "t", "server": "https://git.example.test/api/v3"}}
 	if !enterprise.AllowsHost("git.example.test") || enterprise.AllowsHost("api.github.com") {
 		t.Fatalf("enterprise scope = %v, want its own host only", credentials.DefaultDomains(enterprise))
+	}
+}
+
+// The service types n8n's templates sign HTTP Requests with most after GitHub
+// (todoistApi, googlePalmApi, virusTotalApi, supabaseApi, zendeskApi,
+// notionApi, cloudflareApi): the node sends exactly the headers the service
+// reads, leaves the URL's query alone, and refuses a host outside the type's
+// default scope before anything is sent.
+func TestHTTPRequestSignsWithTheServiceCredentialTypes(t *testing.T) {
+	t.Parallel()
+	basic := "Basic " + base64.StdEncoding.EncodeToString([]byte("agent@acme.test/token:zd-1"))
+	for _, test := range []struct {
+		typeID  string
+		fields  map[string]string
+		headers map[string]string
+	}{
+		{"todoistApi", map[string]string{"apiKey": "td-1"}, map[string]string{"Authorization": "Bearer td-1"}},
+		{"googlePalmApi", map[string]string{"apiKey": "AIza-1"}, map[string]string{"X-Goog-Api-Key": "AIza-1", "Authorization": ""}},
+		{"virusTotalApi", map[string]string{"accessToken": "vt-1"}, map[string]string{"X-Apikey": "vt-1", "Authorization": ""}},
+		{"supabaseApi", map[string]string{"host": "https://proj.supabase.co", "serviceRole": "role-1"},
+			map[string]string{"Apikey": "role-1", "Authorization": "Bearer role-1"}},
+		{"zendeskApi", map[string]string{"subdomain": "acme", "email": "agent@acme.test", "apiToken": "zd-1"}, map[string]string{"Authorization": basic}},
+		{"notionApi", map[string]string{"apiKey": "ntn_1"}, map[string]string{"Authorization": "Bearer ntn_1", "Notion-Version": "2022-06-28"}},
+		{"cloudflareApi", map[string]string{"apiToken": "cf-1"}, map[string]string{"Authorization": "Bearer cf-1"}},
+	} {
+		t.Run(test.typeID, func(t *testing.T) {
+			t.Parallel()
+			if !nodes.HTTPSignable(test.typeID) {
+				t.Fatalf("HTTPSignable(%q) = false", test.typeID)
+			}
+			var (
+				mu    sync.Mutex
+				seen  http.Header
+				query string
+				calls int
+			)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				seen, query = r.Header.Clone(), r.URL.RawQuery
+				calls++
+				mu.Unlock()
+				_, _ = w.Write([]byte(`{}`))
+			}))
+			defer server.Close()
+			ir := httpNode(map[string]any{
+				"method": "GET", "url": server.URL + "/v1/things?limit=5",
+				"authentication": nodes.HTTPAuthPredefined, "nodeCredentialType": test.typeID,
+			})
+			ir.Credentials = map[string]string{test.typeID: "cred-1"}
+
+			// Left at its type's default scope, the credential is refused for
+			// the test server's host, and the server never hears from it.
+			resolver := &stubCredentials{credential: engine.Credential{ID: "cred-1", Name: "Account", Type: test.typeID, Fields: test.fields}}
+			_, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), ir, workflow.NodeInput{}, engine.Request{Credentials: resolver})
+			mu.Lock()
+			refusedCalls := calls
+			mu.Unlock()
+			if err == nil || !strings.Contains(err.Error(), "not allowed for host") || refusedCalls != 0 {
+				t.Fatalf("Execute() outside the default scope = %v (calls %d), want it refused before sending", err, refusedCalls)
+			}
+
+			resolver.credential.AllowedDomains = []string{"127.0.0.1"}
+			if _, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), ir, workflow.NodeInput{}, engine.Request{Credentials: resolver}); err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			mu.Lock()
+			for name, want := range test.headers {
+				if got := seen.Get(name); got != want {
+					t.Errorf("%s = %q, want %q", name, got, want)
+				}
+			}
+			if query != "limit=5" {
+				t.Errorf("query = %q, want the node's own query alone", query)
+			}
+			mu.Unlock()
+
+			// Allowed by scope but over plain http to a host off this
+			// machine: refused, because the secret would cross unencrypted.
+			resolver.credential.AllowedDomains = []string{"api.example.test"}
+			ir.Parameters["url"] = "http://api.example.test/v1/things"
+			_, err = nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), ir, workflow.NodeInput{}, engine.Request{Credentials: resolver})
+			if err == nil || !strings.Contains(err.Error(), "only over https://") {
+				t.Fatalf("Execute() over http = %v, want it refused", err)
+			}
+		})
 	}
 }
