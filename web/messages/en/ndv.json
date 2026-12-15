@@ -25,5 +25,15 @@
   "ndv_previous_page": "Previous page",
   "ndv_next_page": "Next page",
   "ndv_page_range": "{from}–{to} of {total}",
-  "ndv_page_size": "Per page"
+  "ndv_page_size": "Per page",
+  "ndv_close": "Close node view",
+  "ndv_parameters": "Parameters",
+  "ndv_no_input_title": "No input data yet",
+  "ndv_no_input_body": "Execute the previous steps, or this step, to see what comes in here.",
+  "ndv_no_output_title": "No output data yet",
+  "ndv_no_output_body": "Execute this step to see what it returns.",
+  "ndv_drag_hint": "Drag a field from Input into a parameter to use its value.",
+  "views_aria": "Workflow views",
+  "views_editor": "Editor",
+  "views_executions": "Executions"
 }
