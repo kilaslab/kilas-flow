@@ -441,3 +441,91 @@ func TestAPairedItemWithoutHopsDecodesAsUnrecorded(t *testing.T) {
 		t.Errorf("a stamp with no hops encodes as %s, want no from field", encoded)
 	}
 }
+
+// TestDollarItemRefusesANodeTheItemCameRound covers an item that reached the
+// probe without passing the node it names, though that node does feed the
+// probe: down IF's other arm, or Merge's other input. Its hops were followed
+// to the trigger and never met the node, so it descends from none of the
+// node's items. The origin comparison used to answer anyway — with the item
+// at the same position once Sort moved the false arm's items first, and with
+// the item that shares a trigger item when both Merge inputs carry the
+// trigger's items — and both are items this one does not descend from.
+func TestDollarItemRefusesANodeTheItemCameRound(t *testing.T) {
+	catalog := testCatalog(t, startType("test.start", "Start"), stepType("test.probe", "Probe"))
+	into := func(id, source, sourcePort, target, port string) workflow.Connection {
+		return workflow.Connection{ID: id, Kind: workflow.ConnectionMain,
+			Source: workflow.Endpoint{NodeID: source, Port: sourcePort},
+			Target: workflow.Endpoint{NodeID: target, Port: port}}
+	}
+	shared := []workflow.Node{
+		{ID: "start", Name: "Start", Type: "test.start", TypeVersion: workflow.V(1)},
+		{ID: "set", Name: "Set", Type: "kilasflow.set", TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"assignments": map[string]any{"arm": "set"}}},
+		{ID: "merge", Name: "Merge", Type: "kilasflow.merge", TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"mode": "append"}},
+		// Descending, so the items that did not pass Set come first and sit
+		// at positions Set has items at.
+		{ID: "sort", Name: "Sort", Type: nodes.SortNodeType, TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"type": "simple", "sortFieldsUI": "u:desc"}},
+		{ID: "probe", Name: "Probe", Type: "test.probe", TypeVersion: workflow.V(1)},
+	}
+	tail := []workflow.Connection{
+		into("c6", "merge", "main", "sort", "main"),
+		into("c7", "sort", "main", "probe", "main"),
+	}
+	cases := []struct {
+		name        string
+		nodes       []workflow.Node
+		connections []workflow.Connection
+		want        string
+	}{{
+		name: "IF's false arm",
+		nodes: append([]workflow.Node{{ID: "if", Name: "IF", Type: "kilasflow.if", TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"conditions": []any{map[string]any{"field": "keep", "operator": "equals", "value": "yes"}}}}}, shared...),
+		connections: append([]workflow.Connection{
+			into("c1", "start", "main", "if", "main"),
+			into("c2", "if", "true", "set", "main"),
+			into("c3", "set", "main", "merge", "input1"),
+			into("c4", "if", "false", "merge", "input2"),
+		}, tail...),
+		want: "x2,x0 refused 2",
+	}, {
+		name:  "Merge's other input, from the same trigger items",
+		nodes: shared,
+		connections: append([]workflow.Connection{
+			into("c2", "start", "main", "set", "main"),
+			into("c3", "set", "main", "merge", "input1"),
+			into("c4", "start", "main", "merge", "input2"),
+		}, tail...),
+		want: "x3,x2,x1,x0 refused 4",
+	}}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			ir := compileDoc(t, catalog, workflow.Document{
+				SchemaVersion: workflow.CurrentSchemaVersion,
+				ID:            "wf_walk_came_round", Name: "An item that came round Set",
+				Nodes: testCase.nodes, Connections: testCase.connections, Settings: map[string]any{},
+			})
+			tallies := map[string]*pairingTally{}
+			executors := withExecutors(t, map[string]engine.ExecutorFunc{
+				"test.start": func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+					items := []workflow.Item{}
+					for index, keep := range []string{"yes", "no", "yes", "no"} {
+						items = append(items, workflow.Item{JSON: map[string]any{"u": fmt.Sprintf("x%d", index), "keep": keep}})
+					}
+					return workflow.NodeOutput{items}, nil
+				},
+				"test.probe": readsProbe(map[string]string{"Set": "{{ $('Set').item.json.u }}"}, func(_ string, item workflow.Item) string {
+					if item.JSON["arm"] != "set" {
+						return ""
+					}
+					return fmt.Sprint(item.JSON["u"])
+				}, tallies),
+			})
+			if _, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{Input: workflow.Item{JSON: map[string]any{}}}); err != nil {
+				t.Fatalf("Run() error = %v", err)
+			}
+			checkTallies(t, tallies, map[string]string{"Set": testCase.want})
+		})
+	}
+}

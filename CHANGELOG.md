@@ -222,7 +222,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `.item` follows those addresses back to X. A Merge item made from two items
   pairs with the one on the path from X. It still refuses when both paths
   reach X, when the item came from an earlier run of X in a loop, or when its
-  lineage was lost on the way. Executions suspended before this change have
+  lineage was lost on the way, and it now refuses an item that came round X —
+  down IF's other arm or Merge's other input — where it used to answer with
+  the item of X at the same position or sharing a trigger item. Executions suspended before this change have
   no recorded addresses and pair as before: exactly, or with a refusal, never
   by guessing.
 - The five specialised chains (Information Extractor, Text Classifier,

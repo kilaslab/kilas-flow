@@ -205,8 +205,28 @@ func (view *lineageView) pair(name string, node expression.NodeItem, current *wo
 		return positionOf(name, node, walk.ref)
 	case walk.lost:
 		return -1, fmt.Sprintf("the item being processed lost its lineage after node %q, so there is no single item to pair with", name), true
+	case !walk.untraced && view.upstreamOfAny(node.NodeID, current.From):
+		// Every path was followed to its end and none passed the node,
+		// though the node does deliver to where the item came from: the item
+		// came round it, down IF's other arm or Merge's other input. The
+		// origin comparison would still name an item of the node — one that
+		// shares a trigger item with this one, or simply the one at the same
+		// position — and that is not an item this one descends from. n8n
+		// refuses here too.
+		return -1, fmt.Sprintf("the item being processed did not pass through node %q, so no item of it is paired with this one; use .all(), .first() or .last()", name), true
 	}
 	return 0, "", false
+}
+
+// upstreamOfAny reports whether target can deliver items to the node any of
+// refs was read from.
+func (view *lineageView) upstreamOfAny(target string, refs []workflow.ItemRef) bool {
+	for _, ref := range refs {
+		if view.feeds(target, ref.NodeID) {
+			return true
+		}
+	}
+	return false
 }
 
 // positionOf is where the item ref names sits in node.Items, which holds the

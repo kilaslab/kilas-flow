@@ -185,11 +185,18 @@ other. The answer is:
 | several items of X (a Merge that combined two of them) | a refusal naming how many; choose with `.all()`, `.first()` or `.last()` |
 | one item of X, but another combined parent's path stops before X with its lineage lost | a refusal: the item may descend from more than one item of X |
 | no item of X, and the path stops before X where lineage was lost | a refusal: lineage was lost after X |
+| no item of X, every path followed to its end, though X feeds the node the item came from (IF's other arm, Merge's other input) | a refusal: the item did not pass through X |
 
 A Merge item with two parents therefore pairs with the parent on the path from
 X; when both paths reach X it refuses rather than picking one. A path that
-never passed X is not counted against it. When the walk reaches neither X nor a
-loss the older origin comparison below answers, as it did before hops existed.
+never passed X is not counted against it, but an item none of whose paths
+passed X, though X lies upstream of where it came from, is refused: it came
+round X, and any item of X the origin comparison found for it — the one
+sharing a trigger item, or the one at the same position — would be one it does
+not descend from. When the walk reaches neither X nor a loss and X is not
+upstream at all (a node on another branch), or a path ended at an item whose
+hops were not recorded, the older origin comparison below answers, as it did
+before hops existed.
 Each walk reads one address per hop, so pairing a batch of items costs no search
 of X's output per item, and a walk is bounded so a pathological graph refuses
 rather than running on.
@@ -207,12 +214,16 @@ resumed execution produces after the upgrade record hops and pair exactly.
 
 ### The origin comparison, and when it answers
 
-When an item has no hops, or its hops never reach X, `$('X').item` compares the
-item's origin with X's items, then each `Parent` in turn, as described above. A
-match that more than one item of X shares, an origin marked `Lost`, or a node
-that recorded no provenance is a refusal that names the reason. There is no
-fallback to the first item, because the first item is the right answer only when
-every node processed exactly one, and confidently wrong otherwise.
+When an item has no hops, or the walk could not settle it as above,
+`$('X').item` compares the item's origin with X's items, then each `Parent` in
+turn, as described above. An origin only one item of X shares pairs with that
+item. When several share it, or none does and every item of X records one, the
+item's own position pairs with X's item at the same position — n8n's answer for
+a same-order chain — and is refused when X has no item there. An origin marked
+`Lost`, or a node that recorded no provenance, is a refusal that names the
+reason. There is no fallback to the first item, because the first item is the
+right answer only when every node processed exactly one, and confidently wrong
+otherwise.
 
 ## Item counts and node runs
 
