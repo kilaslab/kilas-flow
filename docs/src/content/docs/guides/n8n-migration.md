@@ -353,9 +353,16 @@ the same type name as n8n's, with the scopes `youtube` and `youtube.force-ssl`.
   title without its category, so the node imports with a blocking diagnostic
   on `categoryId` and no category is made up.
 - **Only what an update holds is sent.** A video or playlist update with no
-  privacy setting sends no `status` part, and one with no recording date sends
+  status setting sends no `status` part, and one with no recording date sends
   no `recordingDetails`, so YouTube keeps what it had. n8n sends both parts
   empty, which can reset them.
+- **A video's status settings survive an update that names only some.**
+  YouTube resets every status field a `status` part leaves out, so a private
+  video updated with only Embeddable or License would turn public. When a
+  video update sets any status field, the node first reads the video's status
+  and sends its current privacy, license, embedding, statistics, made-for-kids
+  and scheduled publish time beside the change (a publish time is dropped when
+  the update makes the video other than private).
 - **Switches n8n never sent stay unsent.** n8n's video update sends Embeddable,
   Public Stats Viewable and Self-Declared Made For Kids only when they are on;
   one saved as off is left out on import rather than switching the video's

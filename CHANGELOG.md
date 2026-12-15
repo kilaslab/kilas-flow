@@ -34,7 +34,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   through `nextPageToken` for limits above 50 and Return All; an upload sends
   an item's binary field from the run's binary store with YouTube's resumable
   upload, resending what YouTube did not keep, and refuses a session on another
-  host. Updates send only the parts they have something for. n8n's YouTube node
+  host. Updates send only the parts they have something for, and a video
+  update that sets a status field reads the video first and keeps the status
+  settings it does not name, so its privacy is never reset. n8n's YouTube node
   (version 1) imports onto it with n8n's defaults written down and exports back
   in n8n's shape; channel update, banner upload and any member a collection
   does not apply import as the blocking placeholder, and a video update with no

@@ -715,9 +715,18 @@ func (run youTubeRun) videoWrite(fields map[string]any, update bool) (map[string
 	return body, parts, nil
 }
 
+// youTubeVideoStatusFields are the status fields videos.update writes. A
+// status part sent without one of them resets it to YouTube's default: a
+// private video sent without privacyStatus becomes public.
+var youTubeVideoStatusFields = []string{
+	"privacyStatus", "embeddable", "license", "publicStatsViewable", "publishAt", "selfDeclaredMadeForKids", "containsSyntheticMedia",
+}
+
 // updateVideo sends the parts the update has something for. A status or
 // recording-details part it has nothing for is left out rather than sent
-// empty, which would reset the video's privacy.
+// empty, which would reset the video's privacy. A status part it does send
+// is completed with the video's current values for the fields the update
+// does not name, read first, so changing one setting keeps the others.
 func (run youTubeRun) updateVideo() ([]map[string]any, error) {
 	id, err := run.required("videoId", "the video's ID")
 	if err != nil {
@@ -729,9 +738,51 @@ func (run youTubeRun) updateVideo() ([]map[string]any, error) {
 		return nil, err
 	}
 	body["id"] = id
+	if status, sends := body["status"].(map[string]any); sends {
+		if err := run.keepVideoStatus(id, fields, status); err != nil {
+			return nil, err
+		}
+	}
 	query := url.Values{"part": {strings.Join(parts, ",")}}
 	youTubeContentOwner(fields, query)
 	return run.written("videos.update", http.MethodPut, "/videos", query, body)
+}
+
+// keepVideoStatus reads the video's status and fills in every status field
+// the update does not set. A scheduled publishAt is not kept when the update
+// makes the video anything but private, since YouTube schedules only private
+// videos.
+func (run youTubeRun) keepVideoStatus(id string, fields map[string]any, status map[string]any) error {
+	query := url.Values{"part": {"status"}, "id": {id}}
+	youTubeContentOwner(fields, query)
+	var answer struct {
+		Items []struct {
+			Status map[string]any `json:"status"`
+		} `json:"items"`
+	}
+	if err := run.call("videos.list (reading the video's status before the update)", http.MethodGet, "/videos", query, nil, &answer); err != nil {
+		return err
+	}
+	if len(answer.Items) == 0 || answer.Items[0].Status == nil {
+		return run.errorf("video %q was not found, or its status could not be read; it was not updated, since sending its status without its current privacy would reset it", id)
+	}
+	current := answer.Items[0].Status
+	for _, key := range youTubeVideoStatusFields {
+		if _, set := status[key]; set {
+			continue
+		}
+		value, found := current[key]
+		if !found || value == nil {
+			continue
+		}
+		if key == "publishAt" {
+			if privacy, _ := status["privacyStatus"].(string); privacy != "private" && privacy != "" {
+				continue
+			}
+		}
+		status[key] = value
+	}
+	return nil
 }
 
 // --- Upload ------------------------------------------------------------------------

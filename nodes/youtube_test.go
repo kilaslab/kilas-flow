@@ -345,6 +345,13 @@ func TestYouTubeVideoSearchRefusesRelatedToVideoWithForDeveloper(t *testing.T) {
 	}
 }
 
+// videoWithStatus answers videos.list for one video with the given status.
+func videoWithStatus(status map[string]any) func(youTubeRequest) youTubeAnswer {
+	return func(youTubeRequest) youTubeAnswer {
+		return answerJSON(http.StatusOK, map[string]any{"items": []any{map[string]any{"id": "v1", "status": status}}})
+	}
+}
+
 func TestYouTubeVideoUpdateSendsOnlyThePartsItHasSomethingFor(t *testing.T) {
 	fake := newFakeYouTube(t)
 	fake.on("PUT /youtube/v3/videos", func(request youTubeRequest) youTubeAnswer {
@@ -352,6 +359,10 @@ func TestYouTubeVideoUpdateSendsOnlyThePartsItHasSomethingFor(t *testing.T) {
 		video["kind"] = "youtube#video"
 		return answerJSON(http.StatusOK, video)
 	})
+	fake.on("GET /youtube/v3/videos", videoWithStatus(map[string]any{
+		"uploadStatus": "processed", "privacyStatus": "private", "license": "youtube", "embeddable": true,
+		"publicStatsViewable": false, "madeForKids": false, "selfDeclaredMadeForKids": false,
+	}))
 
 	items, err := fake.run(t, map[string]any{
 		"resource": "video", "operation": "update", "videoId": "v1", "title": "New title", "categoryId": "22", "regionCode": "ID",
@@ -364,13 +375,17 @@ func TestYouTubeVideoUpdateSendsOnlyThePartsItHasSomethingFor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	request := fake.recorded()[0]
+	// The status part is completed with what the update does not set, read
+	// from the video first.
+	wantQuery(t, fake.recorded()[0], map[string]string{"part": "status", "id": "v1", "onBehalfOfContentOwner": "owner7"})
+	request := fake.recorded()[1]
 	wantQuery(t, request, map[string]string{"part": "snippet,status,recordingDetails", "onBehalfOfContentOwner": "owner7"})
 	wantBody(t, request, `{
 		"id": "v1",
 		"snippet": {"title": "New title", "categoryId": "22", "description": "Line one\n{{not an expression}}",
 			"tags": ["launch", "kilas", "flow"], "defaultLanguage": "id"},
-		"status": {"privacyStatus": "unlisted", "license": "creativeCommon", "embeddable": false, "publishAt": "2026-12-20T02:00:00Z"},
+		"status": {"privacyStatus": "unlisted", "license": "creativeCommon", "embeddable": false, "publishAt": "2026-12-20T02:00:00Z",
+			"publicStatsViewable": false, "selfDeclaredMadeForKids": false},
 		"recordingDetails": {"recordingDate": "2026-11-30T17:00:00Z"}
 	}`)
 	if request.Header.Get("Content-Type") != "application/json" || items[0].JSON["kind"] != "youtube#video" {
@@ -382,8 +397,8 @@ func TestYouTubeVideoUpdateSendsOnlyThePartsItHasSomethingFor(t *testing.T) {
 	if _, err := fake.run(t, map[string]any{"resource": "video", "operation": "update", "videoId": "v1", "title": "T", "categoryId": "22"}); err != nil {
 		t.Fatal(err)
 	}
-	wantQuery(t, fake.recorded()[1], map[string]string{"part": "snippet"})
-	wantBody(t, fake.recorded()[1], `{"id": "v1", "snippet": {"title": "T", "categoryId": "22"}}`)
+	wantQuery(t, fake.recorded()[2], map[string]string{"part": "snippet"})
+	wantBody(t, fake.recorded()[2], `{"id": "v1", "snippet": {"title": "T", "categoryId": "22"}}`)
 
 	for name, parameters := range map[string]map[string]any{
 		"no category": {"resource": "video", "operation": "update", "videoId": "v1", "title": "T"},
@@ -395,8 +410,63 @@ func TestYouTubeVideoUpdateSendsOnlyThePartsItHasSomethingFor(t *testing.T) {
 			t.Errorf("%s: no error", name)
 		}
 	}
-	if calls := len(fake.recorded()); calls != 2 {
-		t.Errorf("%d requests, want none for the refused updates", calls-2)
+	if calls := len(fake.recorded()); calls != 3 {
+		t.Errorf("%d requests, want none for the refused updates", calls-3)
+	}
+}
+
+// A status field set without privacyStatus would have YouTube reset the
+// video's privacy to its default: the update reads the video first and sends
+// its current privacy, and the other status settings it does not name, with
+// the change.
+func TestYouTubeVideoUpdateKeepsThePrivacyItDoesNotSet(t *testing.T) {
+	fake := newFakeYouTube(t)
+	fake.on("PUT /youtube/v3/videos", func(request youTubeRequest) youTubeAnswer { return answerJSON(http.StatusOK, request.JSON(t)) })
+	fake.on("GET /youtube/v3/videos", videoWithStatus(map[string]any{
+		"uploadStatus": "processed", "privacyStatus": "private", "license": "creativeCommon", "embeddable": true,
+		"publicStatsViewable": true, "publishAt": "2027-01-05T02:00:00Z", "madeForKids": true, "selfDeclaredMadeForKids": true,
+		"containsSyntheticMedia": false,
+	}))
+
+	if _, err := fake.run(t, map[string]any{
+		"resource": "video", "operation": "update", "videoId": "v1", "title": "T", "categoryId": "22",
+		"updateFields": map[string]any{"embeddable": false},
+	}); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	calls := fake.recorded()
+	if len(calls) != 2 || calls[0].Method != http.MethodGet || calls[1].Method != http.MethodPut {
+		t.Fatalf("requests = %d, want the video read and then the update", len(calls))
+	}
+	wantQuery(t, calls[0], map[string]string{"part": "status", "id": "v1"})
+	wantQuery(t, calls[1], map[string]string{"part": "snippet,status"})
+	wantBody(t, calls[1], `{"id": "v1", "snippet": {"title": "T", "categoryId": "22"},
+		"status": {"privacyStatus": "private", "embeddable": false, "license": "creativeCommon", "publicStatsViewable": true,
+			"publishAt": "2027-01-05T02:00:00Z", "selfDeclaredMadeForKids": true, "containsSyntheticMedia": false}}`)
+
+	// Made public, a scheduled publish time is not carried over: YouTube
+	// schedules only private videos.
+	if _, err := fake.run(t, map[string]any{
+		"resource": "video", "operation": "update", "videoId": "v1", "title": "T", "categoryId": "22",
+		"updateFields": map[string]any{"privacyStatus": "public"},
+	}); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	wantBody(t, fake.recorded()[3], `{"id": "v1", "snippet": {"title": "T", "categoryId": "22"},
+		"status": {"privacyStatus": "public", "embeddable": true, "license": "creativeCommon", "publicStatsViewable": true,
+			"selfDeclaredMadeForKids": true, "containsSyntheticMedia": false}}`)
+
+	// A video YouTube does not list is not updated.
+	fake.on("GET /youtube/v3/videos", func(youTubeRequest) youTubeAnswer { return answerJSON(http.StatusOK, map[string]any{"items": []any{}}) })
+	_, err := fake.run(t, map[string]any{
+		"resource": "video", "operation": "update", "videoId": "gone", "title": "T", "categoryId": "22",
+		"updateFields": map[string]any{"license": "youtube"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("error = %v", err)
+	}
+	if calls := len(fake.recorded()); calls != 5 {
+		t.Errorf("%d requests, want the read alone for a missing video", calls-4)
 	}
 }
 
