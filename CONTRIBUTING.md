@@ -70,6 +70,8 @@ checks only matter if your change reaches the API surface or the configuration.
 | `make sdk-package-check` | the packed SDK installs into a scratch project and typechecks under `bundler`, `node16` and `nodenext` |
 | `make sdk-example-check` | `examples/host-page` runs against the packed SDK: installed into a scratch copy outside the repository, booted against a stub KilasFlow, with raw `..%2f` probes at its static route |
 | `make sdk-release-check` | every gate a release has to pass, in one command (`sdk-check`, `sdk-test`, `sdk-build`, `sdk-version-check`, `generate-types-check`, `sdk-package-check`, `sdk-example-check`) |
+| `make flow-react-package-check`, `make flow-vue-package-check` | each component wrapper, packed with the SDK and unpacked into a scratch project, typechecks under `bundler`, `node16` and `nodenext` and imports at runtime (needs `make sdk-build`) |
+| `make flow-react-release-check`, `make flow-vue-release-check` | every gate a wrapper release has to pass (`sdk-build`, `wrappers-core-check`, the wrapper's check/test/build, its package check) |
 | `make test-e2e` | the Playwright suite, against a real binary and SPA |
 | `make test-visual` | the visual regression suite: every UI primitive in every state, both themes, against committed screenshots |
 | `make screenshots` | the product showcase: one screenshot per surface into `e2e/showcase/output/` (not a gate; CI uploads them as the `showcase-screenshots` artifact, and the Showcase workflow commits them to the `showcase-screenshots` branch on every web change to main) |
@@ -175,6 +177,64 @@ questions about the reasoning rather than the formatting.
 
 No CLA and no DCO sign-off are required. By opening a pull request you agree your
 contribution is licensed under Apache-2.0, like the rest of the repository.
+
+## Releasing
+
+For maintainers with tag rights. Pushing a tag is the only way anything is
+published (`.github/workflows/release.yml`); each tag publishes exactly one
+artefact. The full procedure, including the one-time npm setup, is
+[`sdk/RELEASING.md`](sdk/RELEASING.md); this is the short version.
+
+**The tags for v0.2.0**, pushed one at a time by name, in this order:
+
+| Tag | Publishes | Push when |
+| --- | --- | --- |
+| `v0.2.0` | the image `ghcr.io/kilaslab/kilasflow:v0.2.0` | first |
+| `sdk-v0.2.0` | `@kilaslab/flow-sdk` 0.2.0 | any time |
+| `flow-react-v0.2.0` | `@kilaslab/flow-react` 0.2.0 | after the `sdk-v0.2.0` run is green |
+| `flow-vue-v0.2.0` | `@kilaslab/flow-vue` 0.2.0 | after the `sdk-v0.2.0` run is green |
+
+The wrapper versions are independent of the SDK's; `0.2.0` above assumes you
+release them alongside it. A wrapper job refuses to publish until the SDK
+version in its commit is on npm, so a wrapper tag pushed too early fails
+without publishing; re-run that job once the SDK is out.
+
+```sh
+git switch main && git pull --ff-only
+git tag -a v0.2.0 -m "KilasFlow 0.2.0"                && git push origin v0.2.0
+git tag -a sdk-v0.2.0 -m "@kilaslab/flow-sdk 0.2.0"   && git push origin sdk-v0.2.0
+# once the sdk-v0.2.0 run is green:
+git tag -a flow-react-v0.2.0 -m "@kilaslab/flow-react 0.2.0" && git push origin flow-react-v0.2.0
+git tag -a flow-vue-v0.2.0 -m "@kilaslab/flow-vue 0.2.0"     && git push origin flow-vue-v0.2.0
+```
+
+Never `git push --tags`, and never move a published tag: fix forward.
+
+**Pre-flight**, in one release commit on `main`, before any tag:
+
+1. Versions: `sdk/package.json` `version`, `sdk/src/version.ts` `SDK_VERSION`
+   and the `@kilaslab/flow-sdk` pin in `sdk/examples/host-page/package.json`
+   together; each wrapper's `version`, and its `peerDependencies` range for
+   `@kilaslab/flow-sdk` set to admit the new SDK (`^0.2.0`).
+2. Changelogs: root `CHANGELOG.md` `[Unreleased]` moves under `[0.2.0]`;
+   `sdk/CHANGELOG.md`, `sdk-react/CHANGELOG.md` and `sdk-vue/CHANGELOG.md` move
+   their `## Unreleased` bullets under `## 0.2.0`, every bullet labelled
+   **Additive**, **Fix** or **Breaking**. A wrapper release is refused while
+   `sdk/CHANGELOG.md` still has bullets under `## Unreleased`.
+3. Gates, all green locally: `make sdk-release-check`,
+   `make flow-react-release-check`, `make flow-vue-release-check`, and the
+   release-file checks `node sdk/scripts/release.mjs facts sdk-v0.2.0`,
+   `node sdk/scripts/release.mjs facts flow-react-v0.2.0 flow-react` and
+   `node sdk/scripts/release.mjs facts flow-vue-v0.2.0 flow-vue`.
+4. `main` CI green on that commit, including e2e: the release jobs re-run the
+   package gates but not e2e.
+5. npm: the `NPM_TOKEN` bootstrap secret exists if any package is being
+   published for the first time (the wrappers' first release needs it), and
+   the tag ruleset covers `v*`, `sdk-v*`, `flow-react-v*` and `flow-vue-v*`.
+
+After publishing, verify with `npm view <package>@<version> version dist-tags`
+and `make sdk-verify-published`, then flip the "not published yet" sentences
+`sdk/RELEASING.md` lists for a first publish.
 
 ## Where to ask
 

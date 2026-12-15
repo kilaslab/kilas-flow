@@ -36,9 +36,9 @@ type OutputItem = { json?: unknown; binary?: Record<string, BinaryReference> };
  * What an item carries in place of a payload.
  *
  * The bytes live in the server's binary store, keyed by tenant, execution and
- * this id. Only this metadata ever reaches the browser, which is why the
- * inspector can show an attachment at all without the editor ever being handed
- * a multi-megabyte response it would have to decide what to do with.
+ * this id. Only this metadata comes with the run, so the inspector can list an
+ * attachment without being handed a multi-megabyte response; the bytes are
+ * fetched one file at a time when the reader asks (see `binary-file.ts`).
  */
 export type BinaryReference = {
 	id: string;
@@ -61,10 +61,8 @@ export type Attachment = {
 /**
  * Every binary reference a node run produced, flattened for display.
  *
- * The inspector shows name, type and size and nothing else: a payload never
- * leaves the store, so there is nothing here to render inline even if it wanted
- * to, and an editor that tried would be reaching for bytes the API does not
- * serve.
+ * The list itself shows name, type and size; the bytes stay on the server
+ * until View or Download fetches that one file.
  */
 export function binaryAttachments(output: unknown): Attachment[] {
 	if (!Array.isArray(output)) return [];

@@ -3057,6 +3057,11 @@ export type ListExecutionsParams = {
   cursor?: string;
 };
 
+export type GetExecutionBinaryParams = {
+  /** Answer as an attachment to save, whatever the file's type */
+  download?: boolean;
+};
+
 export type StreamExecutionEventsParams = {
   /**
    * Resume after this event ID when a header cannot be set
@@ -6107,6 +6112,67 @@ export const getExecution = async (id: string, options?: RequestInit): Promise<g
 
   const data: getExecutionResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getExecutionResponse
+}
+
+
+
+export type getExecutionBinaryResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type getExecutionBinaryResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getExecutionBinaryResponseSuccess = (getExecutionBinaryResponse200) & {
+  headers: Headers;
+};
+export type getExecutionBinaryResponseError = (getExecutionBinaryResponseDefault) & {
+  headers: Headers;
+};
+
+export type getExecutionBinaryResponse = (getExecutionBinaryResponseSuccess | getExecutionBinaryResponseError)
+
+export const getGetExecutionBinaryUrl = (id: string,
+    binaryId: string,
+    params?: GetExecutionBinaryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/executions/${id}/binary/${binaryId}?${stringifiedParams}` : `/api/v1/executions/${id}/binary/${binaryId}`
+}
+
+/**
+ * Streams the contents of one binary reference found on an item of the execution's node runs, held to the same tenant and workflow ownership as reading the execution. Raster images, PDF, plain text, CSV and JSON answer inline with their own type; every other type answers as application/octet-stream with an attachment disposition, and download=true asks for the attachment whatever the type. A reference the execution's items do not carry answers 404, and so does one whose contents the server no longer holds (or never held for this run: pinned data, a sub-workflow's file).
+ * @summary Read a file an execution stored
+ */
+export const getExecutionBinary = async (id: string,
+    binaryId: string,
+    params?: GetExecutionBinaryParams, options?: RequestInit): Promise<getExecutionBinaryResponse> => {
+
+  const res = await fetch(getGetExecutionBinaryUrl(id,binaryId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: getExecutionBinaryResponse['data'] = body as getExecutionBinaryResponse['data']
+  return { data, status: res.status, headers: res.headers } as getExecutionBinaryResponse
 }
 
 

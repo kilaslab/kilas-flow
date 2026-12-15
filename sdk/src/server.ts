@@ -937,6 +937,28 @@ export class KilasFlowClient {
 		});
 	}
 
+	/**
+	 * Downloads a file a node produced or received during an execution, by
+	 * the id on the item's `binary` reference. Resolves the bytes as a Blob
+	 * whose `type` is the media type the server answered with: a type that
+	 * is not safe to show inline (HTML, SVG, scripts) arrives as
+	 * `application/octet-stream`. `download: true` asks for an attachment
+	 * disposition; the bytes are the same. A file the execution never held,
+	 * or whose contents were already removed, answers 404.
+	 */
+	getExecutionBinary(
+		executionId: string,
+		binaryId: string,
+		options: { download?: boolean } = {},
+		signal?: AbortSignal
+	): Promise<Blob> {
+		return this.#transport.request(
+			'GET',
+			`/executions/${encodeURIComponent(executionId)}/binary/${encodeURIComponent(binaryId)}`,
+			{ query: { download: options.download }, accept: '*/*', blob: true, signal }
+		);
+	}
+
 	/** Absolute URL of an execution's live event stream. */
 	executionEventsUrl(executionId: string): string {
 		return this.#transport.url(`/executions/${encodeURIComponent(executionId)}/events`);
