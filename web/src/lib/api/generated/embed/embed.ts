@@ -127,7 +127,7 @@ export const getCreateEmbedSessionUrl = () => {
 }
 
 /**
- * Mints a short-lived token for one host origin, scoped to one workflow or one datastore. The host passes it to the iframe over postMessage.
+ * Mints a short-lived token for one host origin, scoped to one workflow, one datastore, or one workspace folder (a host metadata key=value whose workflows it may list, read, create and duplicate). The host passes it to the iframe over postMessage, or uses it from its page.
  * @summary Create an embed session
  */
 export const createEmbedSession = async (embedSessionBody: NonReadonly<EmbedSessionBody>, options?: Parameters<typeof apiFetch>[1]): Promise<createEmbedSessionResponse> => {
@@ -180,7 +180,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateEmbedSessionMutationVariables = {data: NonReadonly<EmbedSessionBody>}
 
     /**
- * Mints a short-lived token for one host origin, scoped to one workflow or one datastore. The host passes it to the iframe over postMessage.
+ * Mints a short-lived token for one host origin, scoped to one workflow, one datastore, or one workspace folder (a host metadata key=value whose workflows it may list, read, create and duplicate). The host passes it to the iframe over postMessage, or uses it from its page.
  * @summary Create an embed session
  */
 export const createCreateEmbedSession = <TError = ErrorType<ErrorModel>,

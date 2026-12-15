@@ -1189,6 +1189,9 @@ type AgentExecutor struct {
 	// wikipediaEndpoint is the MediaWiki API the Wikipedia tool calls, with
 	// %s for the language. Empty means DefaultWikipediaEndpoint.
 	wikipediaEndpoint string
+	// serpAPIEndpoint is the search endpoint the SerpAPI tool calls. Empty
+	// means DefaultSerpAPIEndpoint.
+	serpAPIEndpoint string
 }
 
 // modelBackend binds a deployment's outbound policy for model calls. Both the
@@ -3435,6 +3438,8 @@ func (executor *AgentExecutor) toolFrom(ctx context.Context, ir workflow.IRNode,
 		return executor.thinkToolFrom(ir, descriptor)
 	case toolKindWikipedia:
 		return executor.wikipediaToolFrom(ir, descriptor)
+	case toolKindSerpAPI:
+		return executor.serpAPIToolFrom(ir, descriptor, request)
 	case toolKindDatastore:
 		return executor.datastoreToolFrom(ir, descriptor, request)
 	case toolKindVectorStore:

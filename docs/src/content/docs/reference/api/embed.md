@@ -1,6 +1,6 @@
 ---
 title: Embed
-description: "Mint an embed session: one workflow or one datastore, a scope list, one origin. Generated from the live OpenAPI document."
+description: "Mint an embed session: one workflow, one datastore or one workspace folder, a scope list, one origin. Generated from the live OpenAPI document."
 sidebar:
   order: 15
 ---
@@ -9,13 +9,13 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the OpenAPI document a real binary serves at `/api/openapi.json`, not hand-written. [Which reference to trust](/reference/api/).
 
-Mint an embed session: one workflow or one datastore, a scope list, one origin.
+Mint an embed session: one workflow, one datastore or one workspace folder, a scope list, one origin.
 
 ## Create an embed session (`create-embed-session`)
 
 `POST /api/v1/embed-sessions`
 
-Mints a short-lived token for one host origin, scoped to one workflow or one datastore. The host passes it to the iframe over postMessage.
+Mints a short-lived token for one host origin, scoped to one workflow, one datastore, or one workspace folder (a host metadata key=value whose workflows it may list, read, create and duplicate). The host passes it to the iframe over postMessage, or uses it from its page.
 
 Request body: `application/json` — `EmbedSessionBody` (required)
 
@@ -26,7 +26,7 @@ Request fields:
 | `actor` | no | `Actor` | The host user this session acts for. Signed into the token and recorded as an embed actor on the revisions, publish events, and manual runs the session causes. Host-asserted: KilasFlow does not verify it. Omit it for an unnamed session. |
 | `actor.displayName` | no | `string` | The name KilasFlow shows for this user: at most 64 letters, digits, spaces, and simple punctuation, without leading or trailing spaces. |
 | `actor.id` | yes | `string` | The host's own stable identifier for its user: 1 to 128 letters, digits, and . _ - : @ \| + / =. Returned by the API to anyone who can read the workflow's history, so use an opaque identifier rather than an email address. Host-asserted, never verified. |
-| `allow` | no | `EmbedAllow` | What the session's document may reference beyond what the workflow's published revision already uses. Workflow sessions only. Each id is checked against this tenant at mint (an unknown or foreign id answers 404); "tenant" opens the whole kind and needs a tenant-wide key. Omit it to confine the session to the published revision alone. |
+| `allow` | no | `EmbedAllow` | What the session's document may reference beyond what the workflow's published revision already uses. Workflow and workspace sessions only; a workspace session's creates are held to it. Each id is checked against this tenant at mint (an unknown or foreign id answers 404); "tenant" opens the whole kind and needs a tenant-wide key. Omit it to confine the session to the published revision alone. |
 | `allow.credentials` | no |  | Credential ids the document may attach, or "tenant" for every credential in the tenant. The embedded credential picker lists exactly these plus the ones the published revision uses. |
 | `allow.datastores` | no |  | Data table ids the document may address (by id, or by the table's name), or "tenant" for every data table in the tenant. No session may create, rename, list, clear or drop a table whatever this says. |
 | `allow.nodeTypes` | no | `array or null` | The only node types the document may contain: exact types ("kilasflow.httpRequest") or a prefix ending in "*" ("kilasflow.*"). Omit it for the whole catalogue. The node picker lists only these, and a save, publish or run of a document with any other type answers 403. The types the published revision already uses are added, so the owner's document always saves back; a sticky note is always allowed. |
@@ -40,11 +40,14 @@ Request fields:
 | `branding.name` | no | `string` | — |
 | `branding.radius` | no | `integer` | Corner radius of cards, nodes, menus and dialogs, in pixels from 0 to 16; controls and chips scale from it. Omit for the default (10). |
 | `branding.theme` | no | `string` | light, dark, or system to follow the viewer's colour-scheme preference. Empty keeps the default, dark. |
-| `datastoreId` | no | `string` | Datastore this session may touch; exactly one of this and workflowId |
+| `datastoreId` | no | `string` | Datastore this session may touch; exactly one of workflowId, datastoreId and workspace |
 | `origin` | yes | `string` | Exact origin of the page that will frame the editor |
 | `scopes` | yes | `array or null` | workflow:read, workflow:write, workflow:run, workflow:publish, workflow:activate, datastore:read, datastore:write. workflow:publish pins a revision as the version production traffic runs and workflow:activate turns the workflow on and off; neither is implied by write. |
 | `ttlSeconds` | no | `integer` | Session lifetime; capped by the server |
-| `workflowId` | no | `string` | Workflow this session may open; exactly one of this and datastoreId |
+| `workflowId` | no | `string` | Workflow this session may open; exactly one of workflowId, datastoreId and workspace |
+| `workspace` | no | `EmbedWorkspace` | Host metadata folder this session may list, read, create and duplicate workflows in; exactly one of workflowId, datastoreId and workspace. A workspace session carries workflow:read and workflow:write only, sees no host metadata, and cannot save, run, publish or activate a workflow: mint a workflow session for that. |
+| `workspace.key` | yes | `string` | Host metadata key the folder is filed under, with the same rules as a metadata key: 1 to 64 characters from A-Z, a-z, 0-9, _ . : and -. |
+| `workspace.value` | yes | `string` | The value a workflow carries under the key to be in the folder, compared exactly. 1 to 512 bytes. |
 
 Responses:
 
@@ -72,6 +75,9 @@ Fields of the `EmbedSessionResource` body:
 | `origin` | yes | `string` | — |
 | `scopes` | yes | `array or null` | — |
 | `token` | yes | `string` | — |
+| `workspace` | no | `EmbedWorkspace` | — |
+| `workspace.key` | yes | `string` | Host metadata key the folder is filed under, with the same rules as a metadata key: 1 to 64 characters from A-Z, a-z, 0-9, _ . : and -. |
+| `workspace.value` | yes | `string` | The value a workflow carries under the key to be in the folder, compared exactly. 1 to 512 bytes. |
 
 Request (minimal — required fields only):
 
@@ -105,7 +111,11 @@ Response (skeleton — every field, placeholder values):
   "scopes": [
     "string"
   ],
-  "token": "string"
+  "token": "string",
+  "workspace": {
+    "key": "string",
+    "value": "string"
+  }
 }
 ```
 

@@ -110,9 +110,9 @@ type WorkflowSummary struct {
 	// Tags is always an array, empty when the workflow has none, so a client
 	// never has to tell an absent field from a null one.
 	Tags []string `json:"tags" nullable:"false" doc:"The latest revision's tags, in the order they were written; empty when it has none"`
-	// Metadata is the host's map; the list is never served to an embed
-	// session, so nothing here is redacted.
-	Metadata map[string]string `json:"metadata,omitempty" doc:"The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none."`
+	// Metadata is the host's map. The one embed session the list is served
+	// to, a workspace session, is not shown it, as no embed session is.
+	Metadata map[string]string `json:"metadata,omitempty" doc:"The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session."`
 }
 
 // ExecutionRequestResource reports the durable request created by a manual
@@ -631,9 +631,19 @@ func (handler *Workflows) Create(ctx context.Context, input *createWorkflowInput
 			return nil, err
 		}
 	}
-	// An embed session cannot reach this route, but a scoped key that may
-	// write can, and a new workflow is as good a place to aim a credential as
-	// an existing one.
+	// A workspace session creates in its folder and nowhere else, so the
+	// folder is the new workflow's whole metadata, set here rather than
+	// trusted from the body (which may carry none, above). It is the only
+	// embed session that reaches this route.
+	if folder, confined := sessionWorkspace(ctx); confined {
+		metadata = folderMetadata(folder)
+	}
+	// A scoped key that may write reaches this route, and so does a workspace
+	// session, and a new workflow is as good a place to aim a credential as an
+	// existing one. The workspace session's document is held to the
+	// confinement minted into its token, as a workflow session's save is: the
+	// next session the host mints for this workflow derives its own grants
+	// from this first revision, so what is checked here bounds it.
 	if err := handler.confinedDocumentProblem(ctx, document); err != nil {
 		return nil, err
 	}
@@ -683,6 +693,11 @@ func (handler *Workflows) List(ctx context.Context, input *listWorkflowsInput) (
 	if err != nil {
 		return nil, err
 	}
+	if folder, confined := sessionWorkspace(ctx); confined {
+		if matches, err = workspaceFilter(folder, input.Metadata); err != nil {
+			return nil, err
+		}
+	}
 	page, err := handler.workflows.ListSummaries(ctx, handler.tenant(ctx), repository.WorkflowFilter{
 		Limit: input.Limit, Cursor: input.Cursor, Tag: input.Tag, Metadata: matches,
 	})
@@ -698,7 +713,7 @@ func (handler *Workflows) List(ctx context.Context, input *listWorkflowsInput) (
 	for _, item := range page.Workflows {
 		items = append(items, WorkflowSummary{
 			ID: item.ID, Name: item.Name, Active: item.Active, LatestRevision: item.LatestRevision, UpdatedAt: item.UpdatedAt,
-			Tags: tagsOrEmpty(item.Tags), Metadata: item.Metadata,
+			Tags: tagsOrEmpty(item.Tags), Metadata: visibleMetadata(ctx, item.Metadata),
 		})
 	}
 	return &workflowListOutput{Body: items, NextCursor: page.NextCursor}, nil
@@ -720,6 +735,9 @@ func (handler *Workflows) Get(ctx context.Context, input *workflowPathInput) (*w
 	stored, err := handler.workflows.Get(ctx, handler.tenant(ctx), input.ID)
 	if err != nil {
 		return nil, handler.problem(ctx, err)
+	}
+	if err := handler.workspaceMember(ctx, stored); err != nil {
+		return nil, err
 	}
 	return &workflowOutput{Body: workflowResource(ctx, stored)}, nil
 }

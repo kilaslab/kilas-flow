@@ -11,7 +11,7 @@ export interface WorkflowSummary {
   active: boolean;
   id: string;
   latestRevision: number;
-  /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none. */
+  /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. */
   metadata?: WorkflowSummaryMetadata;
   name: string;
   /** The latest revision's tags, in the order they were written; empty when it has none */

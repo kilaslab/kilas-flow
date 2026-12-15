@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **99 distinct node types** across **106 type-and-version pairs**: 95 types (100 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **100 distinct node types** across **107 type-and-version pairs**: 96 types (101 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -87,6 +87,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.rssFeedReadTrigger`](#kilasflowrssfeedreadtrigger) | RSS Feed Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.schedule`](#kilasflowschedule) | Schedule | 1 | Triggers | builtin | `n8n-nodes-base.scheduleTrigger`, `n8n-nodes-base.cron`, `n8n-nodes-base.interval` |
 | [`kilasflow.sentimentAnalysis`](#kilasflowsentimentanalysis) | Sentiment Analysis | 1 | AI | builtin | — |
+| [`kilasflow.serpApiTool`](#kilasflowserpapitool) | SerpAPI Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolSerpApi` |
 | [`kilasflow.set`](#kilasflowset) | Set | 1 | Core | builtin | `n8n-nodes-base.set` |
 | [`kilasflow.slack`](#kilasflowslack) | Slack | 2 | Communication | builtin | — |
 | [`kilasflow.slackTrigger`](#kilasflowslacktrigger) | Slack Trigger | 1 | Triggers | builtin | — |
@@ -2024,6 +2025,33 @@ Parameters:
 | `inputText` | string | yes | — | The text to analyse. Supports expressions. |
 | `options` | collection | no | — |  |
 | `options.systemPromptTemplate` | string | no | `You are an expert sentiment analyser. You read text and report its sentiment on the stated scale, with no commentary.` | The system turn sent before the prompt. Supports expressions. |
+
+## kilasflow.serpApiTool
+
+Lets an AI Agent search Google through SerpAPI and read the best answer on the result page.
+
+| | |
+| --- | --- |
+| Display name | SerpAPI Tool |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `tool` (ai_tool) |
+| Credentials | `serpApi` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.toolSerpApi` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | `a search engine. useful for when you need to answer questions about current events. input should be a search query.` | What the tool does, written for the model. |
+| `options` | collection | no | — | An option you do not add is not sent, so SerpAPI applies its own default. |
+| `options.gl` | string | no | `us` | Two-letter country code for the search, such as us or id. |
+| `options.hl` | string | no | `en` | Two-letter language code for the results, such as en or id. |
+| `options.google_domain` | string | no | `google.com` | The Google domain to search, such as google.com or google.co.id. |
+| `options.device` | options | no | `desktop` | The device SerpAPI searches as. Options: `desktop`, `mobile`, `tablet`. |
+| `options.no_cache` | boolean | no | `false` | Ask SerpAPI for a fresh search instead of a cached one. Every fresh search is billed. |
 
 ## kilasflow.set
 

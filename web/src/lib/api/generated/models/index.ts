@@ -75,6 +75,7 @@ export * from './duplicateWorkflowInputBody';
 export * from './embedAllow';
 export * from './embedSessionBody';
 export * from './embedSessionResource';
+export * from './embedWorkspace';
 export * from './endpoint';
 export * from './errorDetail';
 export * from './errorModel';
