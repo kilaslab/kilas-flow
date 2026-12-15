@@ -914,6 +914,14 @@ type Files struct {
 	// tenant may keep files on this machine; the node does not enforce a disk
 	// quota, so set one on the volume. A file is read or written up to
 	// binary.max_bytes, and the node needs binary storage (binary.root).
+	//
+	// It must be a folder of its own: the server refuses to start when it is,
+	// contains or sits inside binary.root, sql.sqlite_root, code.cache_dir,
+	// sidecar.runtime_dir, sidecar.packages_dir or packs.dir, when it is or
+	// contains the SQLite database's folder, or when it contains
+	// sidecar.node_path or code.go_binary, because a tenant named after a
+	// folder in it would reach that data. Deleting a tenant removes its
+	// folder.
 	// Env: KILASFLOW_FILES_ROOT. Default: "" (off).
 	Root string `koanf:"root"`
 }
@@ -1978,6 +1986,9 @@ func (c Config) Validate() error {
 	}
 
 	if err := validateSidecar(c.Sidecar); err != nil {
+		return err
+	}
+	if err := c.validateFilesRoot(); err != nil {
 		return err
 	}
 	if err := validateMetrics(c.Metrics); err != nil {
