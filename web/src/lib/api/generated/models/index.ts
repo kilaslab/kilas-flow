@@ -114,6 +114,7 @@ export * from './fieldKind';
 export * from './filter';
 export * from './filterCondition';
 export * from './getDatastoreRow200';
+export * from './getEndpointsOpenapi200';
 export * from './getExecutionBinaryParams';
 export * from './getNodeIconParams';
 export * from './getNodeIconTheme';
