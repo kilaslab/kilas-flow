@@ -941,6 +941,17 @@ var mappings = []mapping{
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: wordPressToKilas, toN8N: wordPressToN8N, refuseKilas: refuseUnsupportedWordPress,
 	},
+	// GitHub, under n8n's own parameter names. Versions 1 and 1.1 share one
+	// shape but for the owner and the repository, text at 1 and locators from
+	// 1.1, which the import reads either way and the export writes as 1.1.
+	// OAuth2 imports with a blocking issue to attach a token; a resource, an
+	// operation or a field the node does not send is refused by name. See
+	// github.go.
+	{
+		n8nType: "n8n-nodes-base.github", kilasType: GitHubNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1},
+		toKilas: gitHubToKilas, toN8N: gitHubToN8N, refuseKilas: refuseUnsupportedGitHub,
+	},
 	// The Facebook Graph API node. The native node reads n8n's names, so the
 	// parameters cross as written, with the defaults an export leaves out
 	// written down on import and left out again on export. A node the native

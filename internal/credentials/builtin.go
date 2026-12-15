@@ -546,7 +546,7 @@ func RegisterAll(registry *Registry) error {
 		},
 		{
 			ID: "githubApi", DisplayName: "GitHub",
-			Description: "A GitHub personal access token, for an HTTP Request that signs with n8n's GitHub credential. The id and fields are n8n's, so an imported node asks for the same credential.",
+			Description: "A GitHub personal access token, for the GitHub node and for an HTTP Request that signs with n8n's GitHub credential. The id and fields are n8n's, so an imported node asks for the same credential.",
 			Properties: []property.PropertyDefinition{
 				{
 					Key: "server", Label: "GitHub server", Kind: property.KindString, Default: "https://api.github.com",

@@ -1,0 +1,209 @@
+{
+  "_source": "hand-authored KilasFlow fixture. Shaped like the GitHub steps common in n8n's templates (issue triage, a file backup, a draft release), at versions 1 and 1.1, with the owner and repository in each locator mode. Not an n8n.io export.",
+  "name": "GitHub steps shaped like the common templates",
+  "nodes": [
+    {
+      "id": "61740b00-0000-4000-8000-000000000001",
+      "name": "When clicking Test workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "parameters": {}
+    },
+    {
+      "id": "61740b00-0000-4000-8000-000000000002",
+      "name": "Get open issues",
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1.1,
+      "position": [220, 0],
+      "parameters": {
+        "resource": "repository",
+        "owner": {
+          "__rl": true,
+          "value": "octo",
+          "mode": "list",
+          "cachedResultName": "octo",
+          "cachedResultUrl": "https://github.com/octo"
+        },
+        "repository": {
+          "__rl": true,
+          "value": "hello",
+          "mode": "list",
+          "cachedResultName": "hello",
+          "cachedResultUrl": "https://github.com/octo/hello"
+        },
+        "limit": 3,
+        "getRepositoryIssuesFilters": {
+          "state": "open",
+          "labels": "needs-triage"
+        }
+      },
+      "credentials": {
+        "githubApi": { "id": "placeholder-1", "name": "GitHub account" }
+      }
+    },
+    {
+      "id": "61740b00-0000-4000-8000-000000000003",
+      "name": "Thank the reporter",
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1.1,
+      "position": [440, 0],
+      "parameters": {
+        "operation": "createComment",
+        "owner": {
+          "__rl": true,
+          "value": "https://github.com/octo",
+          "mode": "url"
+        },
+        "repository": {
+          "__rl": true,
+          "value": "hello",
+          "mode": "name"
+        },
+        "issueNumber": "={{ $json.id }}",
+        "body": "=Thanks for the report! We will look at issue {{ $json.id }} this week."
+      },
+      "credentials": {
+        "githubApi": { "id": "placeholder-1", "name": "GitHub account" }
+      }
+    },
+    {
+      "id": "61740b00-0000-4000-8000-000000000004",
+      "name": "Mark as triaged",
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1,
+      "position": [660, 0],
+      "parameters": {
+        "operation": "edit",
+        "owner": "octo",
+        "repository": "hello",
+        "issueNumber": "={{ $('Get open issues').item.json.id }}",
+        "editFields": {
+          "labels": [
+            { "label": "triaged" }
+          ],
+          "assignees": [
+            { "assignee": "octo" }
+          ]
+        }
+      },
+      "credentials": {
+        "githubApi": { "id": "placeholder-1", "name": "GitHub account" }
+      }
+    },
+    {
+      "id": "61740b00-0000-4000-8000-000000000005",
+      "name": "Read the README",
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1.1,
+      "position": [220, 220],
+      "parameters": {
+        "resource": "file",
+        "operation": "get",
+        "owner": {
+          "__rl": true,
+          "value": "octo",
+          "mode": "name"
+        },
+        "repository": {
+          "__rl": true,
+          "value": "https://github.com/octo/hello",
+          "mode": "url"
+        },
+        "filePath": "README.md",
+        "additionalParameters": {
+          "reference": "main"
+        }
+      },
+      "credentials": {
+        "githubApi": { "id": "placeholder-1", "name": "GitHub account" }
+      }
+    },
+    {
+      "id": "61740b00-0000-4000-8000-000000000006",
+      "name": "Save a backup copy",
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1.1,
+      "position": [440, 220],
+      "parameters": {
+        "resource": "file",
+        "owner": {
+          "__rl": true,
+          "value": "octo",
+          "mode": "name"
+        },
+        "repository": {
+          "__rl": true,
+          "value": "hello",
+          "mode": "name"
+        },
+        "filePath": "backup/README.md",
+        "binaryData": true,
+        "commitMessage": "Back up the README",
+        "additionalParameters": {
+          "branch": {
+            "branch": "backup"
+          },
+          "committer": {
+            "name": "Backup bot",
+            "email": "bot@example.com"
+          }
+        }
+      },
+      "credentials": {
+        "githubApi": { "id": "placeholder-1", "name": "GitHub account" }
+      }
+    },
+    {
+      "id": "61740b00-0000-4000-8000-000000000007",
+      "name": "Draft the release",
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1.1,
+      "position": [220, 440],
+      "parameters": {
+        "resource": "release",
+        "owner": {
+          "__rl": true,
+          "value": "octo",
+          "mode": "name"
+        },
+        "repository": {
+          "__rl": true,
+          "value": "hello",
+          "mode": "name"
+        },
+        "releaseTag": "v1.0.0",
+        "additionalFields": {
+          "name": "Version 1.0.0",
+          "body": "First stable release.",
+          "draft": true
+        }
+      },
+      "credentials": {
+        "githubApi": { "id": "placeholder-1", "name": "GitHub account" }
+      }
+    }
+  ],
+  "connections": {
+    "When clicking Test workflow": {
+      "main": [
+        [
+          { "node": "Get open issues", "type": "main", "index": 0 },
+          { "node": "Read the README", "type": "main", "index": 0 },
+          { "node": "Draft the release", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Get open issues": {
+      "main": [[{ "node": "Thank the reporter", "type": "main", "index": 0 }]]
+    },
+    "Thank the reporter": {
+      "main": [[{ "node": "Mark as triaged", "type": "main", "index": 0 }]]
+    },
+    "Read the README": {
+      "main": [[{ "node": "Save a backup copy", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}

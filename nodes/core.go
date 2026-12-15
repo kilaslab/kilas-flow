@@ -130,6 +130,9 @@ func RegisterAll(registry *node.Registry) error {
 		// WordPress posts and pages, under n8n's parameter names so an import
 		// runs unchanged.
 		wordPressNode(),
+		// GitHub issues, files, releases, reviews and repositories, under
+		// n8n's parameter names so an import runs unchanged.
+		gitHubNode(),
 		// The Facebook Graph API, n8n's generic Graph request node under its
 		// own parameter names, with the access token credential n8n names.
 		facebookGraphAPINode(),
