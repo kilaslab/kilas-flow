@@ -30,13 +30,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 Back up first: boot applies migrations 000039 to 000052, and a 0.1.0 binary
 refuses the migrated database. Each migration and an action for each line is
 in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upgrading-from-010-to-020).
-<!-- TODO(#277): if #277 is merged before v0.2.0, add a line: required-field checks are stricter and say `url is required`. -->
 - Set the orchestrator's stop grace above `server.shutdown_timeout`.
 - `outbound.allowed_hosts` now covers every request, SMTP and IMAP included.
 - Simple Memory is kept in the database; `ai.memory_store: memory` reverts.
 - A tenant's webhooks get `429` past 10,000 queued runs.
 - Moving a credential's address needs every secret resent, or answers `422`.
 - Credential names are capped at 120 characters (existing ones keep theirs).
+- Blank required fields are refused at validate, activation, publish and manual run.
 - A Wait resumed by webhook passes the call: read the payload as `$json.body`.
 - The Gmail Trigger with Simplify off emits Gmail's message, not n8n's shape.
 - `--skills-used` is accepted only by verbs that write to the server.

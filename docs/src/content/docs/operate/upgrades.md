@@ -317,7 +317,16 @@ changelog section that has the full entry.
   versions) imports blocked. Pick a v3 model and embed the stored documents
   again, since old and new vectors do not match.
   ([Added](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#added))
-<!-- TODO(#277): required-field checks at validate, activation and publish; if #277 is merged before v0.2.0, add a line here: the checks are stricter and the message reads `url is required` instead of `requires parameter "url"`. -->
+- [ ] **A blank required field is refused where a version comes in.**
+  `POST /workflows/validate`, activation, publishing (rollback included) and a
+  manual run now count blank text, an empty `{{ }}` expression, an empty list
+  or an unchosen resource locator as missing, where before only an absent
+  field was. Versions already active keep running under the old rule until
+  their next activation or publish: open each in the editor, where every
+  blank required field is badged, and fill it first. Anything matching the
+  message text should look for `<field> is required` instead of
+  `requires parameter "<field>"`; the `config.required` code is unchanged.
+  ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
 
 **CLI and MCP**
 
