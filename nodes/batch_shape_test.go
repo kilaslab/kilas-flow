@@ -29,7 +29,7 @@ var batchShapedNodes = map[string]string{
 	nodes.ExecuteWorkflowNodeType:    "calls the workflow once with all items by default",
 	nodes.GoogleSheetsNodeType:       "reads the sheet once and writes the batch in one request, and fails as one operation",
 	nodes.AirtableNodeType:           "writes ten records to a request across items, and reports each item's outcome",
-	nodes.ChainSummarizationNodeType: "answers once for the whole batch in its together mode",
+	nodes.ChainSummarizationNodeType: "answers once for the whole batch in version 1's together mode",
 	nodes.HTMLNodeType:               "the table operation folds every item into one table",
 	nodes.ConvertToFileNodeType:      "csv, xlsx and json write one file from every item",
 	nodes.FormNodeType:               "shows one page for the whole batch, filled in once",
@@ -73,6 +73,15 @@ func TestEveryBatchShapedNodeIsWholeBatch(t *testing.T) {
 	}
 	for _, definition := range registry.List() {
 		if !splittable(definition) {
+			continue
+		}
+		// Version 2 of the summarization chain writes one summary per item, so
+		// an item is its unit of work; version 1's together mode is the
+		// batch-shaped one.
+		if definition.Type == nodes.ChainSummarizationNodeType && definition.Version == nodes.ChainSummarizationV2Version {
+			if definition.WholeBatch {
+				t.Errorf("%s v%s summarizes each item on its own and should not be WholeBatch", definition.Type, definition.Version)
+			}
 			continue
 		}
 		if reason, batch := batchShapedNodes[definition.Type]; batch {
