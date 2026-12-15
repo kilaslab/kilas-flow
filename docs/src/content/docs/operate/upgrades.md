@@ -12,8 +12,9 @@ directory per dialect (`migrations/sqlite`, `migrations/postgres`), each with
 an up and a down, applied at boot by a runner that records what it has
 applied in a `schema_migrations` table it creates itself. A rollback is
 expressible rather than theoretical — but only through the down migrations;
-there is no compatibility policy between releases yet, because there has been
-no release to keep one against.
+there is no compatibility policy between releases yet: a release's database
+is not promised to work with an older binary, and no command runs the down
+migrations, so the backup is the way back.
 
 KilasFlow exits if it cannot reach the database at boot, so a failed
 migration is a container that does not start rather than a server running
