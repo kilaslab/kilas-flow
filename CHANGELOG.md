@@ -23,6 +23,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **Follow one item through a node.** In the node view and the run inspector,
+  hovering a row in the Input or Output table marks the row on the other side
+  that is the same item before or after the node: one row for a node that maps
+  items one to one, every item a node split one into, and the one item it came
+  from. Items whose lineage the engine could not keep (a node that dropped or
+  merged items) are left unmarked rather than guessed. Hover marking works in
+  the Table view.
 - Per-workflow execution saving: the engine honours n8n's
   `saveDataErrorExecution`, `saveDataSuccessExecution` (`"all"` or `"none"`),
   `saveManualExecutions` and `saveExecutionProgress` in a workflow's

@@ -105,3 +105,93 @@ test('a trigger has no input pane, so only its output offers the run', async ({ 
 	await expect(view.getByTestId('node-view-run-step-input')).toHaveCount(0);
 	await expect(view.getByTestId('node-view-run-step-empty')).toBeVisible();
 });
+
+// FEAT-eqzpzq: hovering an item in one table marks the same item on the other
+// side of the node, from the lineage the engine stamps on every item.
+const LINEAGE_DOCUMENT = {
+	schemaVersion: 1,
+	name: 'Paired items',
+	nodes: [
+		{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+		code('prepare', 'Prepare', 240, 'return [1, 2, 3].map((n) => ({ json: { n } }))'),
+		code('shape', 'Shape', 480, 'return items.map((item) => ({ json: { doubled: item.json.n * 2 } }))'),
+		// Dropping an item leaves the engine unable to say which output came
+		// from which input, so it marks them lost.
+		code('trim', 'Trim', 720, 'return items.slice(0, 2).map((item) => ({ json: { kept: item.json.doubled } }))'),
+		code('tag', 'Tag', 960, "return items.map((item) => ({ json: { tagged: 'k' + item.json.kept } }))")
+	],
+	connections: [
+		{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'prepare', port: 'main' } },
+		{ id: 'c2', kind: 'main', source: { nodeId: 'prepare', port: 'main' }, target: { nodeId: 'shape', port: 'main' } },
+		{ id: 'c3', kind: 'main', source: { nodeId: 'shape', port: 'main' }, target: { nodeId: 'trim', port: 'main' } },
+		{ id: 'c4', kind: 'main', source: { nodeId: 'trim', port: 'main' }, target: { nodeId: 'tag', port: 'main' } }
+	],
+	settings: {}
+};
+
+test('hovering an item marks the same item on the other side of the node', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, LINEAGE_DOCUMENT);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(node(page, 'tag')).toBeVisible();
+	await page.getByTestId('toolbar-run').click();
+	await expect(canvas(page).locator('.svelte-flow__node[data-id="tag"] [data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
+
+	const view = page.getByTestId('node-view');
+	const rows = (side: 'in' | 'out') => view.locator(`[data-node-view-column="${side}"]`).getByTestId('run-table').locator('tbody tr');
+	const paired = async (side: 'in' | 'out') =>
+		rows(side).evaluateAll((list) => list.filter((row) => row.getAttribute('data-paired') === 'true').map((row) => Number(row.getAttribute('data-item-index'))));
+	const open = async (id: string) => {
+		await node(page, id).dblclick();
+		await expect(view).toBeVisible();
+		// The input pane opens on its schema; the marking lives in the table.
+		await view.locator('[data-node-view-column="in"]').getByRole('radio', { name: 'Table' }).click();
+		await expect(rows('in').first()).toBeVisible();
+		await expect(rows('out').first()).toBeVisible();
+	};
+	const close = async () => {
+		await view.getByRole('button', { name: 'Close node view' }).click();
+		await expect(view).toHaveCount(0);
+	};
+
+	// One to one: each input row marks the one output row made from it.
+	await open('shape');
+	await expect(rows('in')).toHaveCount(3);
+	expect(await paired('out')).toEqual([]);
+	await rows('in').nth(1).hover();
+	await expect.poll(() => paired('out')).toEqual([1]);
+	// The hovered side marks nothing of its own.
+	expect(await paired('in')).toEqual([]);
+	await rows('out').nth(2).hover();
+	await expect.poll(() => paired('in')).toEqual([2]);
+	await expect.poll(() => paired('out')).toEqual([]);
+	// Leaving the table clears the marking.
+	await view.getByRole('heading', { name: 'Shape' }).hover();
+	await expect.poll(() => paired('in')).toEqual([]);
+	await close();
+
+	// A fan-out: the one input item marks all three it became, and each of
+	// them marks it back.
+	await open('prepare');
+	await rows('in').first().hover();
+	await expect.poll(() => paired('out')).toEqual([0, 1, 2]);
+	await rows('out').nth(1).hover();
+	await expect.poll(() => paired('in')).toEqual([0]);
+	await close();
+
+	// Lost lineage marks nothing rather than guessing.
+	await open('trim');
+	await expect(rows('out')).toHaveCount(2);
+	await rows('in').first().hover();
+	await expect(rows('in').first()).toHaveAttribute('data-item-index', '0');
+	expect(await paired('out')).toEqual([]);
+	await rows('out').first().hover();
+	expect(await paired('in')).toEqual([]);
+	await close();
+
+	// After it, a one-to-one node pairs its items again.
+	await open('tag');
+	await rows('in').nth(1).hover();
+	await expect.poll(() => paired('out')).toEqual([1]);
+	await rows('out').first().hover();
+	await expect.poll(() => paired('in')).toEqual([0]);
+});

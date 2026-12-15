@@ -33,6 +33,7 @@
 		itemCount,
 		matchingItems,
 		PAGE_SIZES,
+		pairedWith,
 		runBranches,
 		schemaOf,
 		tableColumns,
@@ -59,7 +60,9 @@
 		title,
 		branchLabel,
 		dragFields = false,
-		fill = false
+		fill = false,
+		pairedLineage = null,
+		onHoverItem
 	}: {
 		value: unknown;
 		slot: 'in' | 'out';
@@ -73,6 +76,14 @@
 		dragFields?: boolean;
 		/** Grow to the parent's height instead of capping the body. */
 		fill?: boolean;
+		/**
+		 * The lineage of the row hovered in the pane on the other side of the
+		 * node. Rows that are the same item before or after it are marked, so
+		 * a reader can follow one item through the node.
+		 */
+		pairedLineage?: string[] | null;
+		/** Told the lineage of the table row under the pointer, and null when it leaves. */
+		onHoverItem?: (lineage: string[] | null) => void;
 	} = $props();
 
 	const branches = $derived(runBranches(value, slot));
@@ -253,7 +264,8 @@
 		{:else if mode === 'schema'}
 			<ul class="p-1" aria-label={m.ndv_mode_schema()}>{@render schemaRows(schema, 0)}</ul>
 		{:else}
-			<table class="w-full border-collapse text-xs" data-testid="run-table">
+			<!-- svelte-ignore a11y_no_noninteractive_element_interactions (leaving the table only clears the partner marking) -->
+			<table class="w-full border-collapse text-xs" data-testid="run-table" onmouseleave={onHoverItem ? () => onHoverItem?.(null) : undefined}>
 				<thead class="sticky top-0 z-10 bg-card">
 					<tr class="border-b border-border text-left">
 						<th scope="col" class="w-8 px-2 py-1 font-medium text-muted-foreground">#</th>
@@ -272,7 +284,14 @@
 					{#each pageIndexes as index (index)}
 						{@const item = branch.items[index]}
 						{@const record = item.json !== null && typeof item.json === 'object' && !Array.isArray(item.json) ? (item.json as Record<string, unknown>) : null}
-						<tr class="border-b border-border last:border-b-0 hover:bg-muted/50" data-item-index={index}>
+						{@const paired = pairedWith(pairedLineage, item.lineage)}
+						<!-- svelte-ignore a11y_no_noninteractive_element_interactions (hovering a row only marks its partner on the other side; the data is the same without it) -->
+						<tr
+							class="border-b border-border last:border-b-0 {paired ? 'bg-primary/10' : 'hover:bg-muted/50'}"
+							data-item-index={index}
+							data-paired={paired ? 'true' : undefined}
+							onmouseenter={onHoverItem ? () => onHoverItem?.(item.lineage ?? null) : undefined}
+						>
 							<td class="px-2 py-1 align-top text-muted-foreground tabular-nums">{index + 1}</td>
 							{#if columns.scalar && columns.columns.length === 0}
 								<td class="px-2 py-1 align-top">{@render highlighted(cellText(item.json))}</td>
