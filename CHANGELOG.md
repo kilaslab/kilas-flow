@@ -333,6 +333,31 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- HTTP Request authentication and multipart bodies (FEAT-c81kp3). A generic
+  `oAuth2Api` credential under n8n's ID and fields: authorization code and PKCE
+  sign in through the same Connect popup as the Google types (signed,
+  browser-bound, single-use state; S256 PKCE always) against the credential's
+  own authorization and token URLs, and refresh like a Google token; client
+  credentials are fetched, cached sealed and renewed on expiry by the server.
+  Both URLs pass the outbound policy, token requests use the guarded client,
+  and errors carry only the status and OAuth error code, never a token, the
+  client secret or the answer's body. It has no default domain scope, like
+  `httpHeaderAuth`. The HTTP Request node (and its AI tool) gains n8n's
+  `authentication` parameter: `genericCredentialType` with `genericAuthType`
+  (the default, so existing nodes sign as before), `predefinedCredentialType`
+  with `nodeCredentialType`, which signs with any stored type that can sign a
+  request — OpenAI, the Google OAuth2 types, a pack's type — and admits only
+  that type at compile time, and `none`. A new `multipart` body type sends
+  `formParts` text fields and files streamed from binary storage with a
+  `Content-Length`, replayable across a 307/308. The n8n importer carries all
+  of these as runnable (including pre-v3 `authentication` values and
+  `multipart-form-data` bodies), exports them back, blocks digest, OAuth1 and
+  predefined types KilasFlow lacks by name, and its credential diagnostic now
+  names the KilasFlow credential type to create. The credentials page offers
+  Connect for `oAuth2Api`, and the editor offers the predefined type's picker.
+  Two predefined types n8n's templates name often are added under n8n's IDs
+  and fields: `githubApi` (a personal access token, held to the GitHub server's
+  host) and `googleAnalyticsOAuth2Api` (Google OAuth2, `analytics.readonly`).
 - Qdrant Vector Store (`kilasflow.vectorStoreQdrant`) and a `qdrantApi`
   credential type: insert (creating the collection when absent, sized to the
   embeddings with cosine distance), Get Many, retrieve for a Vector Store Tool
@@ -932,6 +957,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **A credential's name is capped at 120 characters.** Creating a
+  credential, or renaming one, through the API, the dashboard or an embedded
+  editor is now refused with a 422 on `name` ("Name must be at most 120
+  characters; this one has N.") when the name, trimmed of surrounding
+  whitespace, is longer than 120 characters. Characters are counted, not
+  bytes, so a name in a non-Latin script gets the same 120. A credential
+  saved earlier with a longer name keeps it: it still lists, runs and
+  refreshes, and an update that sends the same name back is accepted. In a
+  node's credential picker a long name stays inside the panel, cut off with
+  an ellipsis, with the full name in the select's tooltip.
 - **The Gmail Trigger emits the whole message, not only its id and
   threadId.** With Simplify on (the default) each item is the simplified
   message the Gmail node's Get emits, which still carries `id` and
@@ -1047,6 +1082,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **Every n8n import issue about a node names its n8n type and version.**
+  Issues raised by a node's parameter translator, the connection pass and the
+  graph checks carried no type, so the import report read "CheckCommand · v0"
+  or "Workflow · v0". Each now carries the node's n8n `type` and `typeVersion`
+  as n8n wrote it (4.2 stays 4.2). An issue about no node, or about a node that
+  named no version, leaves `typeVersion` out of the JSON instead of sending 0,
+  and the report shows no version for it.
 - **A condition row's values can be expressions.** In the If and Filter
   editors (and a trigger's "Only run when"), typing `{{ $json.total }}` into a
   condition's left or right value saved it as plain text, so the run compared
@@ -1127,6 +1169,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   deep is refused before a run is queued; it used to wait out the response
   timeout.
 
+- Connect works on an OAuth credential whose refresh token has stopped
+  working. Connect read the credential through the token refresh, so a Google
+  (or generic OAuth2) credential whose refresh token was revoked, expired or
+  rotated away answered Connect with that refresh's own error and could only
+  be reconnected after editing it. Connect now reads the credential as
+  stored, and replaces its tokens.
 - A number column in a data table refuses `NaN`, `Inf` and `Infinity`, from
   CSV import and from every writer that sets a value. CSV import accepted
   them: SQLite stored NaN as an empty value without a failure in the report,

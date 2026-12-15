@@ -52,9 +52,11 @@ export function groupDiagnostics(rows: readonly DiagnosticRow[]): DiagnosticGrou
 			groups.set(key, group);
 		}
 		group.count++;
-		// A version is a version of a type: a row with none (a translator or
-		// connection issue) carries the importer's zero, which read as "v0".
-		if (row.type && row.typeVersion !== undefined && !group.versions.includes(row.typeVersion)) {
+		// A version is a version of a type, and n8n has no version zero. The
+		// importer stamps the node's type and version on every issue about a
+		// node and leaves both off one about none; a report from an older
+		// server carried a zero there, which read as "v0".
+		if (row.type && row.typeVersion !== undefined && row.typeVersion > 0 && !group.versions.includes(row.typeVersion)) {
 			group.versions.push(row.typeVersion);
 			group.versions.sort((a, b) => a - b);
 		}

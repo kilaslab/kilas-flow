@@ -9,7 +9,7 @@ labels:
     - ndv
 parent: EPIC-8rbys7
 created: "2026-09-23T01:35:50Z"
-updated: "2026-09-23T01:35:50Z"
+updated: "2026-12-15T19:30:00Z"
 ---
 
 # Description
@@ -137,7 +137,7 @@ NG-18 in `findings/node-gap.md` asks for a replacement-hint table in `placeholde
 - [x] The report uses a responsive layout with the reason visible without horizontal scroll, and the post-import dialog doesn't autofocus-scroll
 - [x] Identical issues are grouped ("5 Telegram nodes need a telegramApi credential [Attach]")
 - [x] Node names in the report select and zoom to the node
-- [ ] Every translator and connection issue carries the source type and version (no "v0")
+- [x] Every translator and connection issue carries the source type and version (no "v0")
 - [x] The Code placeholder panel shows the node's stored `replacement` text
 - [ ] The unsupported-node panel is a read-only summary: the original type and version, why it can't run, a replacement hint (a table shared with the importer), and a "Replace node" action. The capsule can't be edited
 - [x] A wrapped template body (`{"workflow":{…}}`) is accepted by the UI import
@@ -172,6 +172,15 @@ own, and names the workflow after the template unless a name is typed
 AC4 (frontend part): the report shows no version for an issue with no type, so
 "v0" is gone. Still open: the importer stamping the source type and version on
 translator and connection issues (`withDefaultSeverity`, Go side).
+
+2026-12-15: AC4 done. `Import` stamps the source node's n8n `type` and
+`typeVersion` on every issue that names a node (found by id, else by name) and
+says no type of its own: translator, connection, parser-splice and topology
+issues alike (`withSourceIdentity` in `internal/interop/n8n/n8n.go`).
+`typeVersion` is `omitzero`, so an issue about no node, or about a node with no
+version, sends no version rather than 0; the report also ignores a zero from an
+older server. Tests: `issue_source_identity_test.go` and
+`diagnostics-section.test.ts`.
 
 # Related Files
 

@@ -182,6 +182,12 @@ func TestCreateRefusesTheRedactionPlaceholder(t *testing.T) {
 		{"a name of spaces", http.MethodPost, credentialsPath,
 			map[string]any{"name": "   ", "type": "httpBearerAuth", "fields": map[string]string{"token": "abc"}},
 			"body.name", "Name is required."},
+		{"a name over 120 characters", http.MethodPost, credentialsPath,
+			map[string]any{"name": strings.Repeat("界", 121), "type": "httpBearerAuth", "fields": map[string]string{"token": "abc"}},
+			"body.name", "Name must be at most 120 characters; this one has 121."},
+		{"a rename over 120 characters", http.MethodPut, credentialsPath + "/" + stored.ID,
+			map[string]any{"name": strings.Repeat("a", 121), "fields": map[string]string{}},
+			"body.name", "Name must be at most 120 characters"},
 		{"a scope on a file", http.MethodPost, credentialsPath,
 			map[string]any{"name": "File", "type": "sqlite", "fields": map[string]string{"path": "workflow.db"}, "allowedDomains": []string{"db.partner.test"}},
 			"body.allowedDomains", "Allowed hosts must be empty for a SQLite credential"},
@@ -262,5 +268,16 @@ func TestTheMaskShowsOnlyForSecretsThatAreSet(t *testing.T) {
 		if key != "keyType" && key != "secret" && key != "publicKey" && key != "privateKey" && key != "algorithm" {
 			t.Errorf("GET returned an undeclared field %q", key)
 		}
+	}
+}
+
+// A name of exactly 120 characters is accepted however many bytes it takes,
+// and the surrounding spaces a form sends do not count toward the cap.
+func TestANameOfOneHundredTwentyCharactersIsAccepted(t *testing.T) {
+	handler, _ := credentialAPI(t, api.Deps{})
+	name := strings.Repeat("界", 120)
+	created := storeCredential(t, handler, "  "+name+"  ", "httpBearerAuth", map[string]string{"token": "abc"})
+	if created.Name != name {
+		t.Fatalf("created name = %q, want the 120 characters trimmed of their padding", created.Name)
 	}
 }

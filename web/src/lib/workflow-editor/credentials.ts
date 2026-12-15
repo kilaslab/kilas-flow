@@ -24,12 +24,31 @@ export function credentialTypesFor(
 ): string[] {
 	const requirements = definition?.credentials ?? [];
 	if (!parameters) return requirements.map((requirement) => requirement.type);
-	// A parameter the node never stored reads as its declared default, as the
-	// server reads it: an imported Google Sheets node carries no
-	// Authentication because n8n leaves a default out, and its OAuth2 picker
-	// must still show.
+	// Read against the defaults the server applies too: an HTTP Request saved
+	// before it had an Authentication parameter still signs with its generic
+	// credential, so its picker must still show.
 	const filled = withDefaults(definition?.parameters ?? [], parameters);
-	return requirements.filter((requirement) => credentialRequirementVisible(requirement, filled)).map((requirement) => requirement.type);
+	const types = requirements.filter((requirement) => credentialRequirementVisible(requirement, filled)).map((requirement) => requirement.type);
+	const named = namedCredentialType(definition, filled);
+	if (named && !types.includes(named)) types.push(named);
+	return types;
+}
+
+/**
+ * The credential type a node names in one of its own parameters, when its
+ * definition says it does: the HTTP Request's "Credential type" under
+ * Predefined Credential Type. The type is the user's pick, so it cannot be
+ * declared up front; the server admits exactly that one type. A value written
+ * as an expression is only known at run time, so it offers no picker.
+ */
+function namedCredentialType(definition: Definition | undefined, parameters: Record<string, unknown>): string | undefined {
+	const declared = definition?.credentialTypeParameter;
+	if (!declared?.parameter) return undefined;
+	if (!credentialRequirementVisible(declared, parameters)) return undefined;
+	const value = parameters[declared.parameter];
+	if (typeof value !== 'string') return undefined;
+	const trimmed = value.trim();
+	return trimmed && !trimmed.startsWith('=') ? trimmed : undefined;
 }
 
 /**
