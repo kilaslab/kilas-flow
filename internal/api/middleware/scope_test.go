@@ -159,6 +159,7 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"creates a variable", http.MethodPost, "/api/v1/variables", writer, 0, ""},
 		{"updates a variable", http.MethodPut, "/api/v1/variables/var_1", writer, 0, ""},
 		{"deletes a variable", http.MethodDelete, "/api/v1/variables/var_1", writer, 0, ""},
+		{"lists endpoint keys", http.MethodGet, "/api/v1/endpoint-keys", reader, 0, ""},
 		{"lists notification deliveries", http.MethodGet, "/api/v1/notifications/deliveries", reader, 0, ""},
 		{"runs a workflow", http.MethodPost, "/api/v1/workflows/wf_1/run", runner, 0, ""},
 		{"runs an unsaved draft", http.MethodPost, "/api/v1/workflows/wf_1/run-draft", editor, 0, ""},
@@ -176,6 +177,9 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"read cannot update a workflow", http.MethodPut, "/api/v1/workflows/wf_1", reader, http.StatusForbidden, "is read-only"},
 		{"read cannot create a workflow", http.MethodPost, "/api/v1/workflows", reader, http.StatusForbidden, "is read-only"},
 		{"read cannot create a variable", http.MethodPost, "/api/v1/variables", reader, http.StatusForbidden, "is read-only"},
+		{"read cannot mint an endpoint key", http.MethodPost, "/api/v1/endpoint-keys", reader, http.StatusForbidden, "cannot manage endpoint keys"},
+		{"write cannot mint an endpoint key", http.MethodPost, "/api/v1/endpoint-keys", writer, http.StatusForbidden, "cannot manage endpoint keys"},
+		{"write cannot revoke an endpoint key", http.MethodDelete, "/api/v1/endpoint-keys/epk_1", writer, http.StatusForbidden, "cannot manage endpoint keys"},
 		{"read cannot run", http.MethodPost, "/api/v1/workflows/wf_1/run", reader, http.StatusForbidden, "cannot run workflows"},
 		{"write cannot run", http.MethodPost, "/api/v1/workflows/wf_1/run", writer, http.StatusForbidden, "cannot run workflows"},
 		// A draft run is a save and a run in one call without the revision
@@ -251,6 +255,11 @@ func TestAWorkflowBoundKeyReadsAnotherWorkflowAsMissing(t *testing.T) {
 		{"cannot read the overview", http.MethodGet, "/api/v1/overview", bound, http.StatusForbidden, "cannot read the workspace overview"},
 		// Usage is metered for the whole tenant, like the overview.
 		{"cannot read usage", http.MethodGet, "/api/v1/usage", bound, http.StatusForbidden, "cannot read usage"},
+		// The endpoint list names every workflow that serves one.
+		{"cannot list endpoints", http.MethodGet, "/api/v1/endpoints", bound, http.StatusForbidden, "cannot list the workspace's endpoints"},
+		// An endpoint key opens every endpoint of the tenant that takes one.
+		{"cannot list endpoint keys", http.MethodGet, "/api/v1/endpoint-keys", bound, http.StatusForbidden, "cannot manage endpoint keys"},
+		{"cannot mint an endpoint key", http.MethodPost, "/api/v1/endpoint-keys", bound, http.StatusForbidden, "cannot manage endpoint keys"},
 		// The delivery log spans every workflow of the tenant.
 		{"cannot read notification deliveries", http.MethodGet, "/api/v1/notifications/deliveries", bound, http.StatusForbidden, "cannot read notification deliveries"},
 		// Rows under one datastore id are still data-plane, and the binding is

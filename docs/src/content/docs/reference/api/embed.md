@@ -2,7 +2,7 @@
 title: Embed
 description: "Mint an embed session: one workflow, one datastore or one workspace folder, a scope list, one origin. Generated from the live OpenAPI document."
 sidebar:
-  order: 15
+  order: 16
 ---
 
 <!-- Generated from the live OpenAPI document by scripts/generate-api-reference.mjs — do not edit by hand. -->

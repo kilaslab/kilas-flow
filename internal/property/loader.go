@@ -50,6 +50,13 @@ type OptionsLoader struct {
 	BaseURLParameter string `json:"baseUrlParameter,omitempty"`
 	// CredentialType names the credential the request is signed with.
 	CredentialType string `json:"credentialType,omitempty"`
+	// CredentialOptional sends the request unsigned when the node attaches
+	// no credential, instead of answering "attach a credential". It is for
+	// an endpoint that commonly authenticates nobody — a local Ollama, a
+	// vLLM server — whose node runs without a credential and whose list
+	// should load the same way. An attached credential is still checked
+	// and applied exactly as it would be without the flag.
+	CredentialOptional bool `json:"credentialOptional,omitempty"`
 	// ItemsPath walks the response to the list, dot-separated. Empty means the
 	// response is the list.
 	ItemsPath string `json:"itemsPath,omitempty"`
