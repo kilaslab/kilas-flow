@@ -32,6 +32,12 @@ const (
 	// The Google Calendar node and its trigger share one type, as in n8n.
 	GoogleCalendarOAuthType = "googleCalendarOAuth2Api"
 	GoogleDocsOAuthType     = "googleDocsOAuth2Api"
+	// LinkedInOAuthType is n8n's ID for the LinkedIn node's credential. It
+	// holds a pasted access token: it has no Connect flow.
+	LinkedInOAuthType = "linkedInOAuth2Api"
+	// YouTubeOAuthType is n8n's ID for the YouTube node's credential, which
+	// n8n's HTTP Request node also names as a predefined credential type.
+	YouTubeOAuthType = "youTubeOAuth2Api"
 	// n8n's Google Analytics type. No node here uses it yet: an HTTP Request
 	// in Predefined Credential Type mode signs with it, as n8n's templates do.
 	GoogleAnalyticsOAuthType = "googleAnalyticsOAuth2Api"
@@ -113,6 +119,16 @@ func googleDocsOAuthType(id, display, description, scope string) Type {
 	return credentialType
 }
 
+// youTubeOAuthType is a Google type whose Test button asks for the signed-in
+// account's own channel ID, a call the youtube scope answers. It records no
+// account label: YouTube names a channel, not an address, and the scopes this
+// type asks for answer no call that names the account's address.
+func youTubeOAuthType(id, display, description, scope string) Type {
+	credentialType := googleOAuthType(id, display, description, scope)
+	credentialType.Test = &TestRequest{URL: "https://www.googleapis.com/youtube/v3/channels?part=id&mine=true"}
+	return credentialType
+}
+
 // googleAnalyticsOAuthType is a Google type whose Test button lists one of the
 // signed-in user's Analytics account summaries, a call the read-only Analytics
 // scope answers. Its account address is not looked up: no call under that
@@ -127,7 +143,7 @@ func googleAnalyticsOAuthType(id, display, description, scope string) Type {
 func IsGoogleOAuth(typeID string) bool {
 	switch typeID {
 	case GoogleDriveOAuthType, GmailOAuthType, GoogleSheetsOAuthType, GoogleSheetsTriggerOAuthType,
-		GoogleCalendarOAuthType, GoogleDocsOAuthType, GoogleAnalyticsOAuthType:
+		GoogleCalendarOAuthType, GoogleDocsOAuthType, GoogleAnalyticsOAuthType, YouTubeOAuthType:
 		return true
 	default:
 		return false
@@ -162,7 +178,7 @@ func OAuthConnected(record Record) (connected, isOAuth bool) {
 		}
 		return false, true
 	}
-	if !IsGoogleOAuth(record.Type) {
+	if !IsConnectOAuth(record.Type) {
 		return false, false
 	}
 	if record.SetSecrets == nil {
@@ -393,7 +409,7 @@ func MergeGoogleToken(fields, token map[string]string) map[string]string {
 // a Google credential's scope field is what Connect reports back.
 func postGoogleToken(client *http.Client, tokenURL string, values url.Values) (map[string]string, error) {
 	if client == nil {
-		return nil, fmt.Errorf("google token http client is not configured")
+		return nil, fmt.Errorf("oauth token http client is not configured")
 	}
 	if strings.TrimSpace(tokenURL) == "" {
 		tokenURL = googleTokenURL
@@ -410,7 +426,7 @@ func postGoogleToken(client *http.Client, tokenURL string, values url.Values) (m
 		ClientAuth: OAuth2ClientAuthBody,
 	}, form)
 	if err != nil {
-		return nil, fmt.Errorf("google token request: %w", err)
+		return nil, fmt.Errorf("oauth token request: %w", err)
 	}
 	if fields["expiry"] == "" {
 		// Google always states a lifetime; an answer without one leaves the
@@ -445,20 +461,29 @@ func googleIdentityURL(typeID string) string {
 	case GoogleCalendarOAuthType:
 		// A user's primary calendar is named by their address.
 		return "https://www.googleapis.com/calendar/v3/calendars/primary?fields=id"
+	case MicrosoftOutlookOAuthType:
+		return microsoftIdentityURL
 	}
 	return ""
 }
 
-// FetchGoogleAccount asks Google which account a fresh access token belongs
-// to and returns its email address.
+// FetchGoogleAccount is FetchOAuthAccount, under the name the Google types
+// first had it by.
+func FetchGoogleAccount(ctx context.Context, client *http.Client, typeID, endpoint, accessToken string) (string, error) {
+	return FetchOAuthAccount(ctx, client, typeID, endpoint, accessToken)
+}
+
+// FetchOAuthAccount asks the provider which account a fresh access token
+// belongs to and returns its email address: Google for a Google type,
+// Microsoft Graph's /me for a Microsoft one.
 //
 // endpoint is empty in production and a stub's URL in tests. The request is
 // held to the host it is sent to: a redirect elsewhere stops the chain rather
 // than carrying the token along. Nothing but the address is read from the
 // answer, and an error never includes the token or the response body.
-func FetchGoogleAccount(ctx context.Context, client *http.Client, typeID, endpoint, accessToken string) (string, error) {
+func FetchOAuthAccount(ctx context.Context, client *http.Client, typeID, endpoint, accessToken string) (string, error) {
 	if client == nil {
-		return "", fmt.Errorf("google identity http client is not configured")
+		return "", fmt.Errorf("account identity http client is not configured")
 	}
 	if strings.TrimSpace(endpoint) == "" {
 		endpoint = googleIdentityURL(typeID)
@@ -472,44 +497,64 @@ func FetchGoogleAccount(ctx context.Context, client *http.Client, typeID, endpoi
 		safehttp.WithCredentialScope(ctx, safehttp.CredentialScope{Unbounded: true}),
 		http.MethodGet, endpoint, nil)
 	if err != nil {
-		return "", fmt.Errorf("google identity request could not be built")
+		return "", fmt.Errorf("account identity request could not be built")
 	}
 	request.Header.Set("Authorization", "Bearer "+accessToken)
 	response, err := client.Do(request)
 	if err != nil {
-		return "", fmt.Errorf("google identity request failed")
+		return "", fmt.Errorf("account identity request failed")
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, 64<<10))
 	if err != nil {
-		return "", fmt.Errorf("google identity response could not be read")
+		return "", fmt.Errorf("account identity response could not be read")
 	}
 	if response.StatusCode >= 300 {
-		return "", fmt.Errorf("google identity request answered %d", response.StatusCode)
+		return "", fmt.Errorf("account identity request answered %d", response.StatusCode)
 	}
 	// Gmail answers {"emailAddress": …}; Drive answers {"user": {"emailAddress": …}};
-	// Calendar's primary calendar answers {"id": …}, the account's address.
+	// Calendar's primary calendar answers {"id": …}, the account's address;
+	// Graph's /me answers {"mail": …, "userPrincipalName": …}, mail empty for
+	// an account with no mailbox address of its own.
 	var decoded struct {
 		ID           string `json:"id"`
 		EmailAddress string `json:"emailAddress"`
 		User         struct {
 			EmailAddress string `json:"emailAddress"`
 		} `json:"user"`
+		Mail              string `json:"mail"`
+		UserPrincipalName string `json:"userPrincipalName"`
 	}
 	if err := json.Unmarshal(body, &decoded); err != nil {
-		return "", fmt.Errorf("google identity response is not JSON")
+		return "", fmt.Errorf("account identity response is not JSON")
 	}
-	address := strings.TrimSpace(decoded.EmailAddress)
-	if address == "" {
-		address = strings.TrimSpace(decoded.User.EmailAddress)
-	}
-	if address == "" && typeID == GoogleCalendarOAuthType {
-		address = strings.TrimSpace(decoded.ID)
+	address := ""
+	if IsMicrosoftOAuth(typeID) {
+		address = strings.TrimSpace(decoded.Mail)
+		if address == "" {
+			address = strings.TrimSpace(decoded.UserPrincipalName)
+		}
+	} else {
+		address = strings.TrimSpace(decoded.EmailAddress)
+		if address == "" {
+			address = strings.TrimSpace(decoded.User.EmailAddress)
+		}
+		if address == "" && typeID == GoogleCalendarOAuthType {
+			address = strings.TrimSpace(decoded.ID)
+		}
 	}
 	if !plausibleAddress(address) {
-		return "", fmt.Errorf("google identity response names no account")
+		return "", fmt.Errorf("account identity response names no account")
 	}
 	return address, nil
+}
+
+// SameOAuthAccount reports whether two recorded accounts are known to be the
+// same: both named, and equal but for case. An account not named is never the
+// same as another, because nothing says it is.
+func SameOAuthAccount(stored, signedIn string) bool {
+	stored, signedIn = strings.TrimSpace(stored), strings.TrimSpace(signedIn)
+	return stored != "" && signedIn != "" && strings.EqualFold(stored, signedIn)
 }
 
 // plausibleAddress is a shape check on what will be stored and shown as an
@@ -542,7 +587,7 @@ func OAuthAccount(record Record) string {
 // sign-in made through another client says nothing about this one. stored is
 // the payload before the update.
 func ForgetStaleGoogleAccount(typeID string, stored, merged map[string]string) {
-	if !IsGoogleOAuth(typeID) {
+	if !IsConnectOAuth(typeID) {
 		return
 	}
 	if _, recorded := merged[GoogleAccountField]; !recorded {

@@ -5,10 +5,18 @@ export type CanvasValidationIssue = {
 	code?: string;
 	nodeID?: string;
 	connectionID?: string;
+	/**
+	 * The node parameter the issue is about, by key, when it is about one:
+	 * the live required-field check sets it, and a server issue carries it in
+	 * its location (`body/nodes/3/parameters/url`). Two issues about the same
+	 * node and parameter say the same thing.
+	 */
+	parameter?: string;
 };
 
 type ProblemError = {
 	message?: unknown;
+	location?: unknown;
 	value?: unknown;
 };
 
@@ -33,12 +41,25 @@ export function validationIssuesFromApiError(error: unknown): CanvasValidationIs
 			if (typeof detail.value.nodeId === 'string') issue.nodeID = detail.value.nodeId;
 			if (typeof detail.value.connectionId === 'string') issue.connectionID = detail.value.connectionId;
 		}
+		const parameter = issue.nodeID ? parameterAt(detail.location) : undefined;
+		if (parameter) issue.parameter = parameter;
 		// An issue about the workflow itself — no node, no connection, and for a
 		// refused document no structured value at all — is still an issue.
 		// Dropping it left the editor with nothing to show for a refusal the user
 		// cannot see anywhere else.
 		return [issue];
 	});
+}
+
+/**
+ * The parameter key a problem location points at: `body/nodes/3/parameters/url`
+ * gives `url`. A location about the node's parameters as a whole, or about
+ * anything else, gives none.
+ */
+function parameterAt(location: unknown): string | undefined {
+	if (typeof location !== 'string') return undefined;
+	const match = /^body\/nodes\/\d+\/parameters\/(.+)$/.exec(location);
+	return match?.[1];
 }
 
 /**
