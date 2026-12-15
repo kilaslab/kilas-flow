@@ -111,6 +111,7 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.memoryBuffer@1',
 	'kilasflow.httpTool@1',
 	'kilasflow.calculatorTool@1',
+	'kilasflow.thinkTool@1',
 	'kilasflow.workflowTool@1',
 	'kilasflow.outputParser@1',
 	'kilasflow.mcpClientTool@1',
@@ -1115,6 +1116,11 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 	const calcToolAttempt = await startRun(server.baseURL, calcToolId);
 	expect(calcToolAttempt.status).toBe(422);
 	expect(errorText(calcToolAttempt.body)).toContain('toolDescription is required');
+
+	const thinkToolId = await createWorkflow(server.baseURL, 'Coverage Think Tool Bare', [manual(), node('tool', 'Tool', 'kilasflow.thinkTool', 1, {})], []);
+	const thinkToolAttempt = await startRun(server.baseURL, thinkToolId);
+	expect(thinkToolAttempt.status).toBe(422);
+	expect(errorText(thinkToolAttempt.body)).toContain('toolDescription is required');
 
 	const wfToolId = await createWorkflow(server.baseURL, 'Coverage Workflow Tool Bare', [manual(), node('tool', 'Tool', 'kilasflow.workflowTool', 1, {})], []);
 	const wfToolAttempt = await startRun(server.baseURL, wfToolId);

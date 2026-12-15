@@ -640,6 +640,10 @@ var mappings = []mapping{
 		exportTypeVersion: 1, toKilas: toolCalculatorToKilas, toN8N: toolCalculatorToN8N,
 	},
 	{
+		n8nType: "@n8n/n8n-nodes-langchain.toolThink", kilasType: "kilasflow.thinkTool", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, toKilas: toolThinkToKilas, toN8N: toolThinkToN8N,
+	},
+	{
 		n8nType: "@n8n/n8n-nodes-langchain.mcpClientTool", kilasType: "kilasflow.mcpClientTool", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, toKilas: mcpClientToolToKilas, toN8N: mcpClientToolToN8N,
 	},

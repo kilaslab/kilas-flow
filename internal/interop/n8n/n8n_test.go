@@ -748,6 +748,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter ↔ kilasflow.textSplitter",
 		"@n8n/n8n-nodes-langchain.toolCalculator ↔ kilasflow.calculatorTool",
 		"@n8n/n8n-nodes-langchain.toolHttpRequest ↔ kilasflow.httpTool",
+		"@n8n/n8n-nodes-langchain.toolThink ↔ kilasflow.thinkTool",
 		"@n8n/n8n-nodes-langchain.toolVectorStore ↔ kilasflow.vectorStoreTool",
 		"@n8n/n8n-nodes-langchain.toolWorkflow ↔ kilasflow.workflowTool",
 		"@n8n/n8n-nodes-langchain.vectorStoreInMemory ↔ kilasflow.vectorStore",

@@ -917,6 +917,7 @@ test('the editor-validated tier refuses with user-facing diagnostics', async ({ 
 		{ name: 'Memory', type: 'kilasflow.memoryBuffer', message: 'sessionId is required' },
 		{ name: 'HTTP Tool', type: 'kilasflow.httpTool', message: 'toolDescription is required' },
 		{ name: 'Calculator Tool', type: 'kilasflow.calculatorTool', message: 'toolDescription is required' },
+		{ name: 'Think Tool', type: 'kilasflow.thinkTool', message: 'toolDescription is required' },
 		{ name: 'Workflow Tool', type: 'kilasflow.workflowTool', message: 'toolDescription is required' },
 		{ name: 'Output Parser', type: 'kilasflow.outputParser', message: 'jsonSchema is required when the schema type is JSON Schema' },
 		{ name: 'MCP Tool', type: 'kilasflow.mcpClientTool', message: 'serverUrl is required' },

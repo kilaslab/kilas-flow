@@ -1,7 +1,7 @@
 ---
 id: FEAT-nq1vsx
 title: 'AI tools: Think, Wikipedia, SerpAPI, Code Tool, and an MCP Server Trigger'
-status: todo
+status: in-progress
 priority: medium
 labels:
     - n8n
@@ -33,7 +33,7 @@ Think (a no-op scratchpad tool), Wikipedia and SerpAPI (plain REST) import and r
 Every one is a blocking placeholder. SerpAPI is the sole blocker in 2 of the most-viewed templates.
 
 # Acceptance Criteria
-- [ ] Think Tool (a no-op scratchpad)
+- [x] Think Tool (a no-op scratchpad)
 - [ ] Wikipedia and SerpAPI tools, with a `serpApi` credential
 - [ ] Code Tool, once the JS runtime exists
 - [ ] An MCP Server Trigger that publishes a workflow's attached tools at a per-workflow MCP route
@@ -41,6 +41,10 @@ Every one is a blocking placeholder. SerpAPI is the sole blocker in 2 of the mos
 # Implementation Plan
 
 Think Tool is trivial. Wikipedia and SerpAPI are small REST tools with a `serpApi` credential. An MCP Server Trigger can reuse the `mcp serve` plumbing, publishing attached tools at a per-workflow route.
+
+# Progress
+
+- 2026-12-15: Think Tool shipped as `kilasflow.thinkTool` (nodes/think_tool.go), with the n8n `toolThink` mapping both ways, a lightbulb glyph, catalogue docs, and the e2e validation inventories. Wikipedia, SerpAPI, Code Tool and the MCP Server Trigger remain.
 
 # Notes
 

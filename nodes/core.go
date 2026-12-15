@@ -61,6 +61,7 @@ func RegisterAll(registry *node.Registry) error {
 		sentimentAnalysisNode(),
 		calculatorNode(),
 		calculatorToolNode(),
+		thinkToolNode(),
 		workflowToolNode(),
 		outputParserNode(),
 		mcpClientToolNode(),
