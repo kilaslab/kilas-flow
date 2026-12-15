@@ -208,7 +208,7 @@ type credentialEventModel struct {
 	ActorLabel     string `gorm:"not null;size:255;default:''"`
 	ActorKeyID     string `gorm:"not null;size:64;default:''"`
 	Detail         string `gorm:"not null;size:255;default:''"`
-	// ActorMeta is what the caller reported about the write (000045), as on
+	// ActorMeta is what the caller reported about the write (000047), as on
 	// workflow_publish_events.
 	ActorMeta []byte
 	CreatedAt time.Time `gorm:"not null;index:idx_credential_events_credential,priority:3"`
@@ -341,7 +341,7 @@ type workflowPublishEventModel struct {
 	ActorID    string `gorm:"not null;size:128;default:''"`
 	// ActorMeta is what the caller reported about the write, the skills an
 	// agent listed in X-KilasFlow-Skills-Used, encoded as workflow_versions
-	// encodes it (000045). NULL when nothing was reported.
+	// encodes it (000047). NULL when nothing was reported.
 	ActorMeta []byte
 	CreatedAt time.Time `gorm:"not null;index:idx_workflow_publish_events_workflow,priority:3"`
 }
