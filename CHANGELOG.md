@@ -13,11 +13,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   request that makes it, under one of `Added`, `Changed`, `Deprecated`,
   `Removed`, `Fixed` or `Security`.
 - Cutting a release moves `[Unreleased]`'s entries under the new version's own
-  heading. Two tag namespaces exist and each publishes exactly one artefact:
-  `vX.Y.Z` publishes the container image and `sdk-vX.Y.Z` publishes
-  `@kilaslab/flow-sdk`. What each one does is in `.github/workflows/release.yml`.
-- The SDK keeps its own history in [`sdk/CHANGELOG.md`](sdk/CHANGELOG.md); this
-  file is the product.
+  heading. Four tag namespaces exist and each publishes exactly one artefact:
+  `vX.Y.Z` publishes the container image, `sdk-vX.Y.Z` publishes
+  `@kilaslab/flow-sdk`, and `flow-react-vX.Y.Z` and `flow-vue-vX.Y.Z` publish
+  `@kilaslab/flow-react` and `@kilaslab/flow-vue`. What each one does is in
+  `.github/workflows/release.yml`; the steps are under "Releasing" in
+  [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- The SDK and the two wrappers keep their own histories in
+  [`sdk/CHANGELOG.md`](sdk/CHANGELOG.md), `sdk-react/CHANGELOG.md` and
+  `sdk-vue/CHANGELOG.md`; this file is the product.
 
 ## [Unreleased]
 

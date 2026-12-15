@@ -202,8 +202,46 @@ wrappers-core-check: ## Fail if the React and Vue wrappers' shared core differs
 
 .PHONY: wrappers-check
 wrappers-check: wrappers-core-check ## Typecheck, test and build the React and Vue wrappers (needs sdk/dist)
+	$(MAKE) flow-react-check
+	$(MAKE) flow-vue-check
+
+.PHONY: flow-react-check
+flow-react-check: ## Typecheck, test and build @kilaslab/flow-react (needs sdk/dist)
 	cd sdk-react && pnpm check && pnpm test && pnpm build
+
+.PHONY: flow-vue-check
+flow-vue-check: ## Typecheck, test and build @kilaslab/flow-vue (needs sdk/dist)
 	cd sdk-vue && pnpm check && pnpm test && pnpm build
+
+# Each wrapper as a consumer receives it: pack it and the SDK, unpack both into
+# a scratch project outside the repository, typecheck an import under
+# bundler, node16 and nodenext, and import it at runtime. Offline: the
+# framework is borrowed from the wrapper's own install.
+.PHONY: flow-react-package-check
+flow-react-package-check: ## Pack @kilaslab/flow-react and check the tarball as a consumer receives it (needs sdk/dist)
+	node $(SDK_DIR)/scripts/check-wrapper-package.mjs flow-react
+
+.PHONY: flow-vue-package-check
+flow-vue-package-check: ## Pack @kilaslab/flow-vue and check the tarball as a consumer receives it (needs sdk/dist)
+	node $(SDK_DIR)/scripts/check-wrapper-package.mjs flow-vue
+
+# The wrappers' release gates, one list each, run by a laptop and by the
+# flow-react / flow-vue jobs of the release workflow (release-workflow.test.mjs
+# holds the two to the same order). Serial for the same reason as
+# sdk-release-check: sdk-build removes sdk/dist before compiling it.
+.PHONY: flow-react-release-check
+flow-react-release-check: ## Run every gate a @kilaslab/flow-react release must pass (see sdk/RELEASING.md)
+	$(MAKE) sdk-build
+	$(MAKE) wrappers-core-check
+	$(MAKE) flow-react-check
+	$(MAKE) flow-react-package-check
+
+.PHONY: flow-vue-release-check
+flow-vue-release-check: ## Run every gate a @kilaslab/flow-vue release must pass (see sdk/RELEASING.md)
+	$(MAKE) sdk-build
+	$(MAKE) wrappers-core-check
+	$(MAKE) flow-vue-check
+	$(MAKE) flow-vue-package-check
 
 # `SDK_VERSION` in sdk/src/version.ts mirrors `version` in sdk/package.json by
 # contract (see docs/src/content/docs/reference/api-contract.md), and the
