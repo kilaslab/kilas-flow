@@ -1888,8 +1888,11 @@ func inProcessMemoryWarning(role processRole) string {
 // sweep costs disk until the next one, and stopping the server over it would
 // cost the customer their automation.
 func startChatMemoryPruner(ctx context.Context, store *repository.GORMChatMemoryStore, log *slog.Logger) {
+	// Read before the goroutine starts, not inside it: a pruner left running
+	// by one test must not read the variable while a later test sets it.
+	interval := chatMemorySweepInterval
 	go func() {
-		ticker := time.NewTicker(chatMemorySweepInterval)
+		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
 			select {
