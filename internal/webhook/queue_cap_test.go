@@ -150,6 +150,10 @@ func TestAFullTenantQueueRefusesMCPToolCallsWith429(t *testing.T) {
 		t.Fatalf("tools/call past the bound = %d Retry-After %q (%s), want 429 with Retry-After 30",
 			called.Code, called.Header().Get("Retry-After"), called.Body)
 	}
+	// A tool call sent as a notification runs nothing, so it is not refused.
+	if notified, _ := h.rpc(t, h.handler, url, `{"jsonrpc":"2.0","method":"tools/call","params":{"name":"calculator","arguments":{"expression":"1+1"}}}`, nil); notified.Code != http.StatusAccepted {
+		t.Fatalf("a tools/call notification at the bound = %d (%s), want 202", notified.Code, notified.Body)
+	}
 	if h.queuedCount() != 0 {
 		t.Fatalf("the refused MCP requests queued %d executions, want none", h.queuedCount())
 	}

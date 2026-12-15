@@ -247,13 +247,18 @@ func triggerResponse(runs []execution.NodeRun, nodeID string) (nodeResponse, boo
 }
 
 // queuesARun reports whether one JSON-RPC message lists or calls the tools,
-// the MCP methods that queue an execution. A batch or a body that does not
+// the MCP methods that queue an execution. A notification (no id) is
+// dropped without a run, so it is not refused either. A batch or a body that does not
 // parse is left to the server, which refuses it.
 func queuesARun(raw []byte) bool {
 	var message struct {
-		Method string `json:"method"`
+		Method string          `json:"method"`
+		ID     json.RawMessage `json:"id"`
 	}
 	if json.Unmarshal(raw, &message) != nil {
+		return false
+	}
+	if len(message.ID) == 0 || string(message.ID) == "null" {
 		return false
 	}
 	return message.Method == "tools/list" || message.Method == "tools/call"

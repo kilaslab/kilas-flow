@@ -23,16 +23,18 @@ func (store *GORMExecutionStore) QueuedByTenant(ctx context.Context) (map[string
 		"status = ?", string(execution.StatusQueued))
 }
 
-// QueuedFor counts one tenant's executions waiting for a worker. The partial
-// index on queued rows (tenant_id, started_at, id) answers it without reading
-// the tenant's history.
+// QueuedFor counts one tenant's executions waiting for a worker. It runs on
+// every webhook delivery, so the status is written as a literal: the partial
+// index on queued rows (tenant_id, started_at, id) only matches a literal
+// predicate, and a bound parameter could let a cached generic plan read the
+// tenant's whole history instead, during exactly the flood it is counting.
 func (store *GORMExecutionStore) QueuedFor(ctx context.Context, tenant TenantScope) (int64, error) {
 	if err := tenant.validate(); err != nil {
 		return 0, err
 	}
 	var queued int64
 	if err := store.db.WithContext(ctx).Model(&executionModel{}).
-		Where("tenant_id = ? AND status = ?", tenant.ID, string(execution.StatusQueued)).
+		Where("tenant_id = ? AND status = "+statusLiteral(execution.StatusQueued), tenant.ID).
 		Count(&queued).Error; err != nil {
 		return 0, fmt.Errorf("count the tenant's queued executions: %w", err)
 	}
