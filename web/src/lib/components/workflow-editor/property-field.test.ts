@@ -561,7 +561,9 @@ describe('a $(…) reference to a node the workflow does not have', () => {
 	});
 
 	it('gives way to a shape problem, which has to be fixed first', () => {
-		const body = markup(URL_FIELD, { mode: 'expression', value: `{{ $('Nope').item.json.url ` });
+		// A complete part that names a missing node, then a stray {{: the name
+		// is readable, but the template does not parse, and that is said first.
+		const body = markup(URL_FIELD, { mode: 'expression', value: `{{ $('Nope').item.json.url }} {{` });
 
 		expect(hint(body)).toContain('Unbalanced');
 		expect(hint(body)).not.toContain('No node named');
@@ -592,7 +594,7 @@ describe('a $(…) reference to a node the workflow does not have', () => {
 	});
 
 	it('leaves a fixed Set row alone, since its text is sent as written', () => {
-		const body = markup(FIELDS, { assignments: [{ id: 'a', name: 'note', type: 'string', value: "$('Gone')" }] });
+		const body = markup(FIELDS, { assignments: [{ id: 'a', name: 'note', type: 'string', value: "{{ $('Gone').item.json }}" }] });
 
 		expect(body).not.toContain('data-assignment-problem');
 	});

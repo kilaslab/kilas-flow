@@ -77,6 +77,39 @@ describe('referencedNodeNames', () => {
 		expect(referencedNodeNames(`{{ $items('Row ' + 1) }}`)).toEqual([]);
 	});
 
+	it('decodes escapes the way the evaluator does', () => {
+		expect(referencedNodeNames(`{{ $('Caf\\u00e9').item.json }}`)).toEqual(['Café']);
+		expect(referencedNodeNames(`{{ $('Caf\\u{e9}').item.json }}`)).toEqual(['Café']);
+		expect(referencedNodeNames(`{{ $('Caf\\xe9').item.json }}`)).toEqual(['Café']);
+		expect(referencedNodeNames(`{{ $('Tab\\there').item.json }}`)).toEqual(['Tab\there']);
+		expect(referencedNodeNames(`{{ $('\\d').item.json }}`)).toEqual(['d']);
+	});
+
+	it('leaves a name with a malformed escape to the shape check', () => {
+		expect(referencedNodeNames(`{{ $('Bad\\u00').item.json }}`)).toEqual([]);
+	});
+
+	it('reads a backtick name, but not one with an interpolation', () => {
+		expect(referencedNodeNames('{{ $(`Fetch`).item.json }}')).toEqual(['Fetch']);
+		expect(referencedNodeNames('{{ $(`Row ${$json.n}`).item.json }}')).toEqual([]);
+	});
+
+	it('treats a $(…) written inside a string as text', () => {
+		expect(referencedNodeNames(`{{ "use $('X') here" }}`)).toEqual([]);
+		expect(referencedNodeNames("{{ `see $('X')` }}")).toEqual([]);
+		expect(referencedNodeNames(`{{ 'a' + $('Real').item.json.b }}`)).toEqual(['Real']);
+	});
+
+	it('does not end a part at a }} inside a string or an object', () => {
+		expect(referencedNodeNames(`{{ JSON.parse('{"a":{"b":1}}').a && $('After').item.json }}`)).toEqual(['After']);
+		expect(referencedNodeNames(`{{ ({ a: { b: 1 }}).a && $('After').item.json }}`)).toEqual(['After']);
+	});
+
+	it('needs a $ that starts a name, not one inside another', () => {
+		expect(referencedNodeNames(`{{ a$('X') }}`)).toEqual([]);
+		expect(referencedNodeNames(`{{ $$('X') }}`)).toEqual([]);
+	});
+
 	it('is not fooled by other roots that take a quoted argument', () => {
 		expect(referencedNodeNames(`{{ $fromAI('email') }}`)).toEqual([]);
 		expect(referencedNodeNames(`{{ $json['Fetch'] }}`)).toEqual([]);
