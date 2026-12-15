@@ -474,6 +474,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   connected and did not import still blocks. This was the agent's biggest
   blocker in n8n's most-viewed templates (14 of them).
 
+- End-to-end suite: each PostgreSQL-backed test server now gets a database
+  of its own, created and dropped by the harness
+  (`e2e/fixtures/pg-database-driver.go`). Servers that shared one database
+  were one install, so parallel tests executed each other's runs, and a server
+  stopped at the end of its test settled another test's run as cancelled
+  (`datastore-pg.spec.ts` "rename-table holds on postgres" failed once that
+  way). The DSN's role now needs CREATEDB.
 - A claim no longer gets slower as the queue grows. The fair-claiming pick
   grouped every queued run to choose a tenant, and the candidate select read
   every execution the tenant had ever run, finished ones included, so on
