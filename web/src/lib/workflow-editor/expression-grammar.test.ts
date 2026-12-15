@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+	referencedNodeNames,
 	setExpressionGrammar,
 	unknownExpressionRoot,
+	unknownNodeReference,
 	validateExpressionShape
 } from './expression-grammar';
 
@@ -45,5 +47,65 @@ describe('validateExpressionShape', () => {
 		expect(validateExpressionShape('{{ $json.a.toUpperCase() }}')).toBe(null);
 		setExpressionGrammar({ roots: ['$json'], functions: [] });
 		expect(validateExpressionShape('{{ $json.a }}')).toBe(null);
+	});
+});
+
+describe('referencedNodeNames', () => {
+	it('reads every reference form, in both quote styles', () => {
+		expect(referencedNodeNames(`{{ $('Fetch').item.json.id }}`)).toEqual(['Fetch']);
+		expect(referencedNodeNames(`{{ $("Fetch").first().json }}`)).toEqual(['Fetch']);
+		expect(referencedNodeNames(`{{ $items('Fetch', 1)[0].json }}`)).toEqual(['Fetch']);
+		expect(referencedNodeNames(`{{ $node["Fetch"].json.id }}`)).toEqual(['Fetch']);
+		expect(referencedNodeNames(`{{ $node[ 'Fetch' ].json.id }}`)).toEqual(['Fetch']);
+	});
+
+	it('collects references from every {{ }} part, in order', () => {
+		expect(referencedNodeNames(`Hi {{ $('A').item.json.n }} and {{ $node["B"].json.n }}`)).toEqual(['A', 'B']);
+	});
+
+	it('ignores text outside the braces, which is sent as written', () => {
+		expect(referencedNodeNames(`$('Nope') {{ $json.a }}`)).toEqual([]);
+	});
+
+	it('reads an escaped quote inside a name as the quote', () => {
+		expect(referencedNodeNames(`{{ $('Ann\\'s list').item.json }}`)).toEqual(["Ann's list"]);
+		expect(referencedNodeNames(`{{ $("Say \\"hi\\"").item.json }}`)).toEqual(['Say "hi"']);
+	});
+
+	it('leaves a name built at run time alone', () => {
+		expect(referencedNodeNames(`{{ $('Row ' + $json.n).item.json }}`)).toEqual([]);
+		expect(referencedNodeNames(`{{ $items('Row ' + 1) }}`)).toEqual([]);
+	});
+
+	it('is not fooled by other roots that take a quoted argument', () => {
+		expect(referencedNodeNames(`{{ $fromAI('email') }}`)).toEqual([]);
+		expect(referencedNodeNames(`{{ $json['Fetch'] }}`)).toEqual([]);
+	});
+});
+
+describe('unknownNodeReference', () => {
+	const names = ['Manual', 'Fetch orders', "Ann's list"];
+
+	it('names the first node the workflow does not have', () => {
+		expect(unknownNodeReference(`{{ $('Fetch orders').item.json.id }} {{ $('Nope').item.json.x }}`, names)).toBe('Nope');
+	});
+
+	it('accepts names the workflow has, whatever the quotes', () => {
+		expect(unknownNodeReference(`{{ $("Fetch orders").item.json.id }}`, names)).toBe(null);
+		expect(unknownNodeReference(`{{ $('Ann\\'s list').item.json }}`, names)).toBe(null);
+		expect(unknownNodeReference(`{{ $node["Manual"].json }}`, names)).toBe(null);
+	});
+
+	it('matches names exactly, so a case or spacing slip is caught', () => {
+		expect(unknownNodeReference(`{{ $('fetch orders').item.json.id }}`, names)).toBe('fetch orders');
+		expect(unknownNodeReference(`{{ $('Fetch orders ').item.json.id }}`, names)).toBe('Fetch orders ');
+	});
+
+	it('says nothing when the workflow’s names are not known', () => {
+		expect(unknownNodeReference(`{{ $('Nope').item.json.x }}`, [])).toBe(null);
+	});
+
+	it('says nothing for a template with no node reference', () => {
+		expect(unknownNodeReference(`{{ $json.a }}`, names)).toBe(null);
 	});
 });

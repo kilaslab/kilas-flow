@@ -91,3 +91,47 @@ export function validateExpressionShape(text: string): string | null {
 	}
 	return null;
 }
+
+/**
+ * The node names a template reads through `$('Name')`, `$items('Name')` and
+ * `$node['Name']`, in either quote style, inside its `{{ }}` parts only.
+ *
+ * Text outside the braces is sent as written, so a `$('…')` there is not a
+ * reference. A backslash-escaped quote inside a name is read as the quote, the
+ * way the evaluator reads the string. A name built at run time, such as
+ * `$('Row ' + n)`, is not a literal and is left alone.
+ */
+export function referencedNodeNames(text: string): string[] {
+	const names: string[] = [];
+	for (const segment of text.matchAll(/\{\{([\s\S]*?)\}\}/g)) {
+		const body = segment[1];
+		for (const match of body.matchAll(/\$(?:items)?\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1\s*[),]/g)) {
+			names.push(unescapeQuoted(match[2]));
+		}
+		for (const match of body.matchAll(/\$node\[\s*(['"])((?:\\.|(?!\1)[^\\])*)\1\s*\]/g)) {
+			names.push(unescapeQuoted(match[2]));
+		}
+	}
+	return names;
+}
+
+function unescapeQuoted(raw: string): string {
+	return raw.replace(/\\(.)/g, '$1');
+}
+
+/**
+ * The first node a template reads that the workflow does not have, or null.
+ *
+ * Only a name missing from the whole workflow is flagged. A node that exists
+ * but runs on another branch, or feeds an agent this node is a tool of, can
+ * still have output when this node runs, so whether it ran is the server's to
+ * say. An empty list means the names are not known here, and says nothing.
+ */
+export function unknownNodeReference(text: string, workflowNodeNames: readonly string[]): string | null {
+	if (workflowNodeNames.length === 0) return null;
+	const known = new Set(workflowNodeNames);
+	for (const name of referencedNodeNames(text)) {
+		if (!known.has(name)) return name;
+	}
+	return null;
+}
