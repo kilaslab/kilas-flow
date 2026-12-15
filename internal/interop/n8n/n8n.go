@@ -236,6 +236,12 @@ type mapping struct {
 	// path literally from 1.1 and as an escape at 1, so the version written
 	// is the one whose reading the node has, however it was authored.
 	versionFor func(node workflow.Node) float64
+	// importVersionFor overrides the version an imported node lands at, for
+	// an n8n version whose behaviour only another of this server's versions
+	// has: n8n's Summarization Chain 1 always read a document loader, which
+	// only this server's version 2 does. A zero version keeps the source's.
+	// Nil keeps the source's.
+	importVersionFor func(node Node) workflow.TypeVersion
 	// sharedVersion marks a mapping whose two sides use the same version
 	// numbers, so export writes the node's own version rather than a fixed one.
 	//
@@ -1056,10 +1062,16 @@ var mappings = []mapping{
 		refuseKilas: refuseMultiClassClassification,
 	},
 	{
-		n8nType: "@n8n/n8n-nodes-langchain.chainSummarization", kilasType: ChainSummarizationType, kilasVersion: workflow.V(1),
+		// Every n8n version lands on this server's version 2, which chunks
+		// and summarizes by map-reduce, refine or stuff as n8n's does; n8n's
+		// version 1 always read a document loader, so it is moved up to 2 as
+		// well. The version written back is the one whose output field the
+		// node has: 2 answers under response, 2.1 under output.
+		n8nType: "@n8n/n8n-nodes-langchain.chainSummarization", kilasType: ChainSummarizationType, kilasVersion: workflow.V(2),
 		exportTypeVersion: 2.1, publishedVersions: []float64{1, 2, 2.1},
 		toKilas: chainSummarizationToKilas, toN8N: chainSummarizationToN8N,
-		refuseKilas: refuseUnsupportedSummarizationInput,
+		refuseKilas: refuseUnsupportedSummarizationInput, importVersionFor: summarizationImportVersion,
+		versionFor: summarizationExportVersion,
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.chainRetrievalQa", kilasType: ChainRetrievalQaType, kilasVersion: workflow.V(1),
@@ -1775,6 +1787,11 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 		converted.TypeVersion = entry.kilasVersion
 		if sourceVersion := sourceTypeVersion(node.TypeVersion); !sourceVersion.IsZero() {
 			converted.TypeVersion = sourceVersion
+		}
+		if entry.importVersionFor != nil {
+			if version := entry.importVersionFor(node); !version.IsZero() {
+				converted.TypeVersion = version
+			}
 		}
 		if issue, mismatched := versionIssue(catalog, entry, name, id, node, converted); mismatched {
 			unsupported = append(unsupported, issue)
