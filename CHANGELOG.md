@@ -539,13 +539,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ### Security
 
 - An embed session with `workflow:activate` or `workflow:publish` can no longer
-  activate an API endpoint that matches some of the same requests as another
-  workflow's endpoint on the same method. A literal route such as
-  `GET /v1/users/me` beside another workflow's `GET /v1/users/:id` used to be
-  accepted, and the router then sent that path to the session's workflow. An
-  endpoint the workflow already served is kept, and the tenant's own key may
-  still activate overlapping routes. A conflict answered to an embed session
-  no longer names the other workflow.
+  activate an API endpoint the router would choose over another workflow's for
+  some request. A literal route such as `GET /v1/users/me` beside another
+  workflow's `GET /v1/users/:id` used to be accepted, and that path then
+  reached the session's workflow. A session may also no longer activate a path
+  made only of parameters. Endpoints a workflow already served are kept, so
+  routes like these that a session activated before upgrading stay until the
+  tenant deactivates them. The tenant's own key may still activate overlapping
+  routes. A webhook or endpoint conflict answered to an embed session no longer
+  names the other workflow.
 - `outbound.allowed_hosts` now bounds the Send Email and Email Trigger (IMAP)
   nodes as well. Their SMTP and IMAP dials applied the private-address guard
   but not the host list, so a tenant could point a mail credential at any

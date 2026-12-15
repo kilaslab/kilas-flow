@@ -217,3 +217,24 @@ func TestOverlapsWhenSomePathMatchesBoth(t *testing.T) {
 		})
 	}
 }
+
+func TestUnanchoredIsEveryPathSegmentAParameter(t *testing.T) {
+	for _, c := range []struct {
+		pattern    Pattern
+		unanchored bool
+	}{
+		{MustParse("", "/:a"), true},
+		{MustParse("v1", "/:a"), true},
+		{MustParse("v1", "/:a/:b"), true},
+		{MustParse("", "/:a/:b/:c"), true},
+		{MustParse("", "/"), false},
+		{MustParse("v1", "/"), false},
+		{MustParse("v1", "/users/:id"), false},
+		{MustParse("", "/:a/me"), false},
+		{MustParse("", "/v1/:a"), false},
+	} {
+		if got := c.pattern.Unanchored(); got != c.unanchored {
+			t.Errorf("%s.Unanchored() = %v, want %v", c.pattern.Display, got, c.unanchored)
+		}
+	}
+}

@@ -24,10 +24,10 @@ func endpointDraft(name, method, path string) workflowDraftRequest {
 	})
 }
 
-// An embed session may not activate an endpoint that answers requests another
-// workflow of its tenant already serves — a literal route over that
-// workflow's parameter route would take them — and no refusal it reads names
-// the other workflow. The tenant's own key may, as before, and is still told
+// An embed session may not activate or publish an endpoint the router would
+// choose over another workflow's for some request — a literal route over that
+// workflow's parameter route would take its requests — and no refusal it reads
+// names the other workflow. The tenant's own key may, as before, and is still told
 // which workflow holds a route.
 func TestAnEmbedSessionCannotTakeOverAnotherWorkflowsEndpoint(t *testing.T) {
 	server, keys := newAuthenticatedAPI(t, "acme")
@@ -68,11 +68,33 @@ func TestAnEmbedSessionCannotTakeOverAnotherWorkflowsEndpoint(t *testing.T) {
 		})
 	}
 
+	t.Run("publishing is held to the same rule", func(t *testing.T) {
+		created := server.callJSON(t, http.MethodPost, "/api/v1/workflows", acme, endpointDraft("Mine", http.MethodGet, "/users/mine"), http.StatusCreated)
+		mine, _ := created["id"].(string)
+		latest, _ := created["latestVersion"].(map[string]any)
+		versionID, _ := latest["id"].(string)
+		token := mintEmbedSessionAs(t, server, acme, mine, "workflow:read", "workflow:publish")
+		recorder := embedRequest(t, server.handler, token, http.MethodPost, "/api/v1/workflows/"+mine+"/versions/"+versionID+"/publish", nil)
+		if recorder.Code != http.StatusConflict || strings.Contains(recorder.Body.String(), other) {
+			t.Fatalf("embed publish = %d %s, want 409 naming no workflow", recorder.Code, recorder.Body)
+		}
+	})
+
+	t.Run("a path of only parameters is refused", func(t *testing.T) {
+		mine := create("Catch-all", http.MethodGet, "/:anything")
+		token := mintEmbedSessionAs(t, server, acme, mine, "workflow:read", "workflow:activate")
+		status, body := activateAs(token, mine)
+		if status != http.StatusForbidden || !strings.Contains(body, "fixed segment") {
+			t.Fatalf("embed activation of a catch-all = %d %s, want 403", status, body)
+		}
+	})
+
 	t.Run("what serves other requests activates", func(t *testing.T) {
 		for _, c := range []struct{ method, path string }{
 			{http.MethodPost, "/users/me"},
 			{http.MethodGet, "/users/me/settings"},
 			{http.MethodGet, "/accounts/:id"},
+			{http.MethodGet, "/:kind/settings"},
 		} {
 			mine := create("Mine", c.method, c.path)
 			token := mintEmbedSessionAs(t, server, acme, mine, "workflow:read", "workflow:activate")

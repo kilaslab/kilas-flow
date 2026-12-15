@@ -266,15 +266,15 @@ type EndpointConflictError struct {
 	// WorkflowID is the workflow already answering. Empty when the row
 	// disappeared before it could be named, and always empty for an overlap.
 	WorkflowID string
-	// Overlap is set when the pattern matches some of the same requests as
-	// one another workflow serves and the activation was made under
+	// Overlap is set when the pattern would be chosen over one another
+	// workflow serves for some request, and the activation was made under
 	// WithoutEndpointOverlap.
 	Overlap bool
 }
 
 func (e *EndpointConflictError) Error() string {
 	if e.Overlap {
-		return fmt.Sprintf("endpoint %s %s would answer requests another workflow already serves", e.Method, e.Pattern)
+		return fmt.Sprintf("endpoint %s %s would take requests another workflow already serves", e.Method, e.Pattern)
 	}
 	if e.WorkflowID == "" {
 		return fmt.Sprintf("endpoint %s %s is already served by another workflow", e.Method, e.Pattern)

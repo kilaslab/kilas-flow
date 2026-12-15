@@ -1299,11 +1299,16 @@ func (handler *Workflows) problem(ctx context.Context, err error) error {
 	if errors.As(err, &endpointConflict) {
 		detail := "another workflow already serves " + endpointConflict.Method + " " + endpointConflict.Pattern + ": change the path or method on one of them"
 		if endpointConflict.Overlap {
-			detail = endpointConflict.Method + " " + endpointConflict.Pattern + " would answer requests another workflow already serves: change the path or method"
+			detail = endpointConflict.Method + " " + endpointConflict.Pattern + " would take requests another workflow already serves: change the path or method"
 		} else if endpointConflict.WorkflowID != "" && !confined {
 			detail = "workflow " + endpointConflict.WorkflowID + " already serves " + endpointConflict.Method + " " + endpointConflict.Pattern + ": change the path or method on one of them"
 		}
 		return &huma.ErrorModel{Status: http.StatusConflict, Title: "Conflict", Detail: detail}
+	}
+	var unanchored *repository.EndpointUnanchoredError
+	if errors.As(err, &unanchored) {
+		return huma.Error403Forbidden("this embed session cannot activate " + unanchored.Method + " " + unanchored.Pattern +
+			": a path made only of parameters answers every path of its length, so start it with a fixed segment")
 	}
 	var validation *workflow.ValidationErrors
 	if errors.As(err, &validation) {

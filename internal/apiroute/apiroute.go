@@ -299,6 +299,26 @@ func Overlaps(a, b Pattern) bool {
 	return true
 }
 
+// Unanchored reports whether the pattern has a path segment and every path
+// segment is a parameter: /:a, or /v1/:a/:b. Such a pattern answers every path
+// of its length, the version aside, so it claims requests no author has named
+// yet. The root, /, has no path segment and answers only itself.
+func (p Pattern) Unanchored() bool {
+	path := p.segments
+	if p.Version != "" && len(path) > 0 {
+		path = path[1:]
+	}
+	if len(path) == 0 {
+		return false
+	}
+	for _, s := range path {
+		if !s.isParam() {
+			return false
+		}
+	}
+	return true
+}
+
 func isLiteral(value string) bool {
 	if value == "" {
 		return false

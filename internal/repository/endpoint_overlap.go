@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"gorm.io/gorm"
@@ -15,14 +16,38 @@ import (
 // activates, that is a design choice, so it is allowed by default.
 //
 // It is not one an embed session may make. Its holder is the host's customer,
-// the other workflow may be another customer's, and the session cannot open it:
-// a literal route over that workflow's parameter route would take the requests
-// meant for it, and a parameter route under its literal routes would answer
-// the paths it left unserved. An activation made under WithoutEndpointOverlap
-// is refused when any of its endpoints overlaps, on the same method, one that
-// another workflow serves, unless the workflow already served that endpoint:
-// publishing a new revision of a workflow the tenant activated beside its own
-// overlapping routes keeps what the tenant set up.
+// the other workflow may be another customer's, and the session cannot open
+// it. An activation made under WithoutEndpointOverlap is refused when any of
+// its endpoints would be chosen over another workflow's for some request: a
+// literal route over that workflow's parameter route would take the requests
+// meant for it. A parameter route under another workflow's literal routes
+// takes nothing from it, because the literal still wins, so it is allowed.
+//
+// The rule is first come, first served, so a session could claim a whole path
+// length with a route of nothing but parameters (/:a/:b) and leave every other
+// session nothing more specific to activate. Such a route is refused to a
+// session outright: it has to start with a fixed segment of its own.
+//
+// An endpoint the workflow already served is kept, so a session publishing a
+// workflow the tenant activated beside its own overlapping routes keeps what
+// the tenant set up.
+
+// ErrEndpointUnanchored refuses an embed session an endpoint whose path is all
+// parameters.
+var ErrEndpointUnanchored = errors.New("an endpoint whose path is all parameters needs the tenant's own key")
+
+// EndpointUnanchoredError names the endpoint ErrEndpointUnanchored refused.
+type EndpointUnanchoredError struct {
+	Method  string
+	Pattern string
+}
+
+func (e *EndpointUnanchoredError) Error() string {
+	return fmt.Sprintf("endpoint %s %s: %v", e.Method, e.Pattern, ErrEndpointUnanchored)
+}
+
+// Unwrap is what makes errors.Is(err, ErrEndpointUnanchored) work.
+func (e *EndpointUnanchoredError) Unwrap() error { return ErrEndpointUnanchored }
 
 type endpointOverlapKey struct{}
 
@@ -74,9 +99,12 @@ func newEndpointOverlapGuard(tx *gorm.DB, tenantID, workflowID string) (*endpoin
 	return &endpointOverlapGuard{others: others, kept: kept}, nil
 }
 
-// check refuses an endpoint that overlaps, on the same method, one another
-// workflow serves. The refusal names no workflow: the caller may not open it,
-// so it should not learn its id either.
+// check refuses an endpoint the router would choose, for some request, over
+// one another workflow serves on the same method, and an endpoint whose path
+// is all parameters. The refusal names no workflow: the caller may not open
+// it, so it should not learn its id either. Two endpoints of the same shape
+// are left to the named conflict that follows, which the HTTP boundary does
+// not name to a confined caller.
 func (guard *endpointOverlapGuard) check(method string, route *EndpointRoute) error {
 	if guard == nil || guard.kept[[2]string{method, route.Key}] {
 		return nil
@@ -84,6 +112,9 @@ func (guard *endpointOverlapGuard) check(method string, route *EndpointRoute) er
 	mine, err := apiroute.ParseDisplay(route.Version, route.Pattern)
 	if err != nil {
 		return fmt.Errorf("read endpoint pattern %q: %w", route.Pattern, err)
+	}
+	if mine.Unanchored() {
+		return &EndpointUnanchoredError{Method: method, Pattern: route.Pattern}
 	}
 	for _, other := range guard.others {
 		if other.Method != method {
@@ -95,7 +126,7 @@ func (guard *endpointOverlapGuard) check(method string, route *EndpointRoute) er
 			// skips it too), so there is nothing of it to take over.
 			continue
 		}
-		if apiroute.Overlaps(mine, theirs) {
+		if apiroute.Overlaps(mine, theirs) && apiroute.MoreSpecific(mine, theirs) {
 			return &EndpointConflictError{Method: method, Pattern: route.Pattern, Overlap: true}
 		}
 	}

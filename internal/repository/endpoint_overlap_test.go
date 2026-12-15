@@ -74,10 +74,54 @@ func TestEndpointOverlapPolicy(t *testing.T) {
 			}
 		})
 
-		t.Run("a parameter under another folder's literal is refused", func(t *testing.T) {
+		t.Run("a parameter under another workflow's literal is allowed", func(t *testing.T) {
+			// /v1/orders/mine still reaches b: the literal wins.
 			save(t, endpointDocument("ep9_a_any", endpointNode{nodeID: "any", method: "GET", version: "v1", path: "/orders/:id"}),
 				map[string]string{"customer": "a"})
-			refusedAsOverlap(t, activate(confined, "ep9_a_any"), "/v1/orders/:id")
+			if err := activate(confined, "ep9_a_any"); err != nil {
+				t.Fatalf("activate: %v", err)
+			}
+		})
+
+		t.Run("the first segment that differs decides", func(t *testing.T) {
+			save(t, endpointDocument("ep9_b_report", endpointNode{nodeID: "report", method: "GET", version: "v1", path: "/:kind/report"}),
+				map[string]string{"customer": "b"})
+			if err := activate(context.Background(), "ep9_b_report"); err != nil {
+				t.Fatalf("activate b's report: %v", err)
+			}
+			// /v1/sales/report would reach /v1/sales/:period, which wins at
+			// the first segment.
+			save(t, endpointDocument("ep9_a_sales", endpointNode{nodeID: "sales", method: "GET", version: "v1", path: "/sales/:period"}),
+				map[string]string{"customer": "a"})
+			refusedAsOverlap(t, activate(confined, "ep9_a_sales"), "/v1/sales/:period")
+			// /v1/:area/report is the same shape: the named conflict, which
+			// the HTTP boundary does not name to a confined caller.
+			save(t, endpointDocument("ep9_a_area", endpointNode{nodeID: "area", method: "GET", version: "v1", path: "/:area/report"}),
+				map[string]string{"customer": "a"})
+			var conflict *repository.EndpointConflictError
+			if err := activate(confined, "ep9_a_area"); !errors.As(err, &conflict) || conflict.Overlap || conflict.WorkflowID != "ep9_b_report" {
+				t.Fatalf("error = %v, want the same-shape conflict", err)
+			}
+		})
+
+		t.Run("a path of only parameters is refused", func(t *testing.T) {
+			for _, path := range []string{"/:a", "/:a/:b"} {
+				save(t, endpointDocument("ep9_a_catchall", endpointNode{nodeID: "all", method: "GET", version: "v9", path: path}),
+					map[string]string{"customer": "a"})
+				err := activate(confined, "ep9_a_catchall")
+				var unanchored *repository.EndpointUnanchoredError
+				if !errors.As(err, &unanchored) || !errors.Is(err, repository.ErrEndpointUnanchored) || unanchored.Method != "GET" {
+					t.Fatalf("activate %s: error = %v, want *EndpointUnanchoredError", path, err)
+				}
+			}
+			// The tenant may activate one, and a session may then publish it
+			// again unchanged.
+			if err := activate(context.Background(), "ep9_a_catchall"); err != nil {
+				t.Fatalf("activate as the tenant: %v", err)
+			}
+			if err := activate(confined, "ep9_a_catchall"); err != nil {
+				t.Fatalf("re-activating a kept catch-all: %v", err)
+			}
 		})
 
 		t.Run("one overlapping endpoint refuses the whole activation", func(t *testing.T) {
@@ -96,7 +140,7 @@ func TestEndpointOverlapPolicy(t *testing.T) {
 				endpointDocument("ep9_a_post", endpointNode{nodeID: "post", method: "POST", version: "v1", path: "/users/me"}),
 				endpointDocument("ep9_a_v2", endpointNode{nodeID: "v2", method: "GET", version: "v2", path: "/users/me"}),
 				endpointDocument("ep9_a_deeper", endpointNode{nodeID: "deep", method: "GET", version: "v1", path: "/users/me/settings"}),
-				endpointDocument("ep9_a_other", endpointNode{nodeID: "other", method: "GET", version: "v1", path: "/orders/theirs"}),
+				endpointDocument("ep9_a_other", endpointNode{nodeID: "other", method: "GET", version: "v1", path: "/payments/theirs"}),
 			} {
 				save(t, document, map[string]string{"customer": "a"})
 				if err := activate(confined, document.ID); err != nil {
@@ -132,8 +176,8 @@ func TestEndpointOverlapPolicy(t *testing.T) {
 
 		t.Run("re-activating a workflow does not count its own endpoints", func(t *testing.T) {
 			save(t, endpointDocument("ep9_a_self",
-				endpointNode{nodeID: "param", method: "GET", version: "v1", path: "/self/:id"},
-				endpointNode{nodeID: "lit", method: "GET", version: "v1", path: "/self/me"},
+				endpointNode{nodeID: "param", method: "GET", version: "v1", path: "/self/:id/x"},
+				endpointNode{nodeID: "lit", method: "GET", version: "v1", path: "/self/me/x"},
 			), map[string]string{"customer": "a"})
 			for range 2 {
 				if err := activate(confined, "ep9_a_self"); err != nil {
