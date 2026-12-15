@@ -644,6 +644,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   connected and did not import still blocks. This was the agent's biggest
   blocker in n8n's most-viewed templates (14 of them).
 
+- A shutdown no longer cancels the runs a process is in the middle of. On
+  SIGINT/SIGTERM the workers stop claiming at once, so a queued run stays
+  queued for another replica, and a run already executing keeps going until
+  `server.shutdown_timeout` (counted from the signal) less a settle margin of
+  the smaller of 2 s and a quarter of it; only a run still going then is
+  cancelled, and it is written as cancelled with its lease released as
+  before. A rolling restart used to cancel even a 200 ms HTTP call at the
+  first millisecond of a 15 s window. The HTTP server and the workers now
+  drain side by side inside one window rather than one after the other, a
+  worker-only process (`--role worker`) now waits for its runs instead of
+  exiting under them, and a run claimed just as a shutdown cancels it is
+  settled as cancelled instead of being left `running` until its lease
+  expires. `server.shutdown_timeout: 0` still cancels at once.
+
 - End-to-end suite: each PostgreSQL-backed test server now gets a database
   of its own, created and dropped by the harness
   (`e2e/fixtures/pg-database-driver.go`). Servers that shared one database

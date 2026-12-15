@@ -938,10 +938,17 @@ func run(args []string) error {
 	// single by role, and several api/both processes stay safe anyway
 	// because ClaimDue advances the due time inside the same transaction
 	// that reads it.
+	// The signal does not stop the workers' runs; Drain does, at the end of
+	// the shutdown window (see drainWorkersOnSignal). This context is only the
+	// hard stop behind it, for a run() that returns early with an error.
+	workerCtx, stopWorkers := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopWorkers()
+	workersDrained := closedDrain()
 	if role.runsWorkers() {
-		if err := runtime.Start(ctx, cfg.Execution.MaxConcurrent); err != nil {
+		if err := runtime.Start(workerCtx, cfg.Execution.MaxConcurrent); err != nil {
 			return fmt.Errorf("start execution runtime: %w", err)
 		}
+		workersDrained = drainWorkersOnSignal(ctx, runtime.Drain, cfg.Server.ShutdownTimeout)
 		// The notification dispatcher runs beside the workers, one per
 		// worker process. Several are safe together: each claims one outbox
 		// row at a time under a lease, so two never deliver the same row at
@@ -974,8 +981,12 @@ func run(args []string) error {
 				log.Error("execution wake listener dropped; the poll interval remains the fallback", "error", err)
 			})
 		}()
+		// The cancel listener lives as long as the workers, not the signal: a
+		// run kept going through the drain window can still be cancelled from
+		// another process, and should hear it in milliseconds rather than on
+		// the status poll's next tick.
 		go func() {
-			_ = runtime.WatchCancellations(ctx, cfg.Database.DSN, cfg.Database.TablePrefix, func(err error) {
+			_ = runtime.WatchCancellations(workerCtx, cfg.Database.DSN, cfg.Database.TablePrefix, func(err error) {
 				log.Error("execution cancel listener dropped; the status poll remains the fallback", "error", err)
 			})
 		}()
@@ -1047,10 +1058,12 @@ func run(args []string) error {
 	_ = startMetricsListener(ctx, cfg, metricsRegistry, log)
 
 	// A worker-only process has no listener: it runs until SIGINT/SIGTERM
-	// rather than exiting while its workers still hold leases.
+	// and then until its workers have drained, rather than exiting while they
+	// still hold leases.
 	if !role.runsAPI() {
 		log.Info("worker role running without the HTTP API; waiting for shutdown")
 		<-ctx.Done()
+		logWorkersDrained(log, <-workersDrained)
 		return nil
 	}
 	// The trigger coordinator is built here rather than inline in the Deps
@@ -1154,26 +1167,62 @@ func run(args []string) error {
 		OAuthHTTP:       oauthHTTP,
 	})
 
-	// The HTTP surface drains first, then the workers: a request in flight may
-	// be the one that queued a run, and draining workers before the listener is
-	// closed would settle a run nobody had asked for yet. Drain is bounded by
-	// the same shutdown window the server was given, because a worker stuck in
-	// a node that ignores cancellation must not hold the process open — the
-	// lease expiry reclaims it, which is the same recovery as a crash.
+	// The HTTP surface and the workers drain side by side, both from the
+	// signal and both inside server.shutdown_timeout, so the process is gone
+	// within one window rather than two back to back. A request in flight may
+	// queue a run after the signal: the workers have stopped claiming by then,
+	// so it stays queued for another process rather than being started here
+	// and cut short. A sync webhook waiting on a run is released at the signal
+	// with every other request (see api.Server.Run), so it cannot outlast the
+	// window either; the run it waited for still settles durably.
 	serveErr := server.Run(ctx)
-
-	drainCtx, cancelDrain := context.WithTimeout(context.WithoutCancel(ctx), cfg.Server.ShutdownTimeout)
-	defer cancelDrain()
-	if drainErr := runtime.Drain(drainCtx); drainErr != nil {
-		// Logged rather than returned as a second error: the run in flight is
-		// already accounted for by its lease, and the operator needs the line
-		// saying the wait did not finish.
-		log.Error("workers did not finish draining before the shutdown window closed", "error", drainErr)
-	} else {
-		log.Info("workers drained")
-	}
+	// A listener that failed returns before any signal; ending the signal
+	// context here starts the drain then, rather than waiting on one forever.
+	stop()
+	logWorkersDrained(log, <-workersDrained)
 
 	return serveErr
+}
+
+// drainWorkersOnSignal starts the workers' graceful drain the moment ctx — the
+// signal context — ends, and reports Drain's result on the returned channel.
+//
+// The drain starts at the signal rather than after the HTTP server has shut
+// down, because the window is the operator's and counts from the signal: a
+// rolling restart that waits server.shutdown_timeout for the listener and then
+// another for the workers overruns a termination grace period sized to the
+// setting. Drain stops the claiming at once, lets the runs in flight finish
+// inside the window, and cancels and settles what is left before its deadline,
+// because a worker stuck in a node that ignores cancellation must not hold the
+// process open — the lease expiry reclaims it, which is the same recovery as a
+// crash.
+func drainWorkersOnSignal(ctx context.Context, drain func(context.Context) error, window time.Duration) <-chan error {
+	drained := make(chan error, 1)
+	go func() {
+		<-ctx.Done()
+		drainCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), window)
+		defer cancel()
+		drained <- drain(drainCtx)
+	}()
+	return drained
+}
+
+// closedDrain is the drain result of a process that runs no workers.
+func closedDrain() <-chan error {
+	drained := make(chan error, 1)
+	drained <- nil
+	return drained
+}
+
+// logWorkersDrained reports how the drain ended. Logged rather than returned
+// as a second error: a run left in flight is already accounted for by its
+// lease, and the operator needs the line saying the wait did not finish.
+func logWorkersDrained(log *slog.Logger, err error) {
+	if err != nil {
+		log.Error("workers did not finish draining before the shutdown window closed", "error", err)
+		return
+	}
+	log.Info("workers drained")
 }
 
 // startWebhookHandler builds the inbound webhook boundary and, in a process
