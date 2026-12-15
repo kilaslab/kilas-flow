@@ -129,9 +129,10 @@ func (model *Anthropic) Complete(ctx context.Context, request ModelRequest) (Mod
 // classifier stopped it, often nothing: returned as an answer, it reached the
 // next node as an empty or half-written reply. And a turn cut off by
 // max_tokens while it was writing a tool call carries that call's input cut
-// off too, which the agent would otherwise run. A plain text answer cut off by
-// max_tokens is still returned, as the OpenAI-compatible adapter returns a
-// "length" one: the text is usable, and its finish reason says it is partial.
+// off too, which the agent would otherwise run, and one cut off before any
+// text carries no answer at all. A text answer cut off by max_tokens is still
+// returned, as the OpenAI-compatible adapter returns a "length" one: the text
+// is usable, and its finish reason says it is partial.
 func anthropicStopError(stopReason string, details *anthropicStopDetails, message Message) error {
 	switch stopReason {
 	case "refusal":
@@ -143,6 +144,13 @@ func anthropicStopError(stopReason string, details *anthropicStopDetails, messag
 	case "max_tokens":
 		if len(message.ToolCalls) > 0 {
 			return fmt.Errorf("the model reached its token limit while writing a tool call, so the call's input is incomplete " +
+				"(raise the model node's Maximum Number of Tokens option)")
+		}
+		// Thinking counts against max_tokens, and the current models always
+		// think: a limit spent entirely on thinking leaves no answer at all,
+		// which is not a short answer but a missing one.
+		if strings.TrimSpace(message.Content) == "" {
+			return fmt.Errorf("the model reached its token limit before it began to answer, thinking included " +
 				"(raise the model node's Maximum Number of Tokens option)")
 		}
 	}

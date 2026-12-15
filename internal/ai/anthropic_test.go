@@ -577,8 +577,9 @@ func TestAnthropicRefusalStopReasonFailsTheCall(t *testing.T) {
 }
 
 // A turn cut off by max_tokens while writing a tool call carries that call's
-// input cut off with it, which the agent must not run. A text answer cut off
-// the same way is still an answer, marked partial by its finish reason.
+// input cut off with it, which the agent must not run, and one cut off while
+// still thinking carries no answer. A text answer cut off the same way is
+// still an answer, marked partial by its finish reason.
 func TestAnthropicMaxTokensInsideAToolCallFailsTheCall(t *testing.T) {
 	t.Parallel()
 
@@ -586,6 +587,7 @@ func TestAnthropicMaxTokensInsideAToolCallFailsTheCall(t *testing.T) {
 		`{"type":"message","stop_reason":"max_tokens","content":[{"type":"text","text":"Deleting."},
 		  {"type":"tool_use","id":"toolu_1","name":"delete_rows","input":{}}],"usage":{"input_tokens":4,"output_tokens":16}}`,
 		`{"type":"message","stop_reason":"max_tokens","content":[{"type":"text","text":"A long answ"}],"usage":{"input_tokens":4,"output_tokens":16}}`,
+		`{"type":"message","stop_reason":"max_tokens","content":[{"type":"thinking","thinking":"","signature":"s"}],"usage":{"input_tokens":4,"output_tokens":16}}`,
 	}}
 	server := stub.serve(t)
 	model := ai.NewAnthropic(server.Client(), server.URL, "k", ai.AnthropicOptions{})
@@ -596,6 +598,10 @@ func TestAnthropicMaxTokensInsideAToolCallFailsTheCall(t *testing.T) {
 	response, err := model.Complete(context.Background(), request)
 	if err != nil || response.Message.Content != "A long answ" || response.FinishReason != "max_tokens" {
 		t.Fatalf("Complete() = %#v, %v; want the partial text returned with its finish reason", response, err)
+	}
+	// The whole limit spent on thinking: no answer, which is not a short one.
+	if _, err := model.Complete(context.Background(), request); err == nil || !strings.Contains(err.Error(), "before it began to answer") {
+		t.Fatalf("Complete() error = %v, want a turn with no text refused", err)
 	}
 }
 
