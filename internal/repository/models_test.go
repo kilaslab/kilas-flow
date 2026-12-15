@@ -218,6 +218,11 @@ func TestExecutionStoreReclaimsAnExpiredWorkerLease(t *testing.T) {
 	if first.LeaseOwner == second.LeaseOwner {
 		t.Fatalf("reclaimed lease owner = %q, want a distinct fencing token", second.LeaseOwner)
 	}
+	// The claim says which of the two took a dead worker's run over, so the
+	// worker can tell a live stream that what it already showed comes again.
+	if first.Recovered || !second.Recovered {
+		t.Fatalf("Recovered = first %v, second %v; want only the reclaim marked", first.Recovered, second.Recovered)
+	}
 	now := time.Now().UTC()
 	_, err = store.CreateNodeRun(context.Background(), tenant, execution.NodeRun{
 		ExecutionID: queued.ID,

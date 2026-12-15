@@ -25,6 +25,9 @@ type streamRunner struct {
 	reads int
 	// onRead, when set, runs inside the first Get, before it answers.
 	onRead func(*execution.Record)
+	// broker, when set, hears the run's terminal event as finish writes the
+	// status, as the engine publishes it after the terminal write.
+	broker *events.Broker
 }
 
 func (runner *streamRunner) QueueWebhook(context.Context, repository.WebhookBinding, json.RawMessage) (execution.Record, error) {
@@ -48,9 +51,24 @@ func (runner *streamRunner) Get(_ context.Context, tenant repository.TenantScope
 
 func (runner *streamRunner) finish(status execution.Status, runs ...execution.NodeRun) {
 	runner.mu.Lock()
-	defer runner.mu.Unlock()
 	runner.record.Status = status
 	runner.record.NodeRuns = runs
+	record := runner.record
+	runner.mu.Unlock()
+	runner.broker.Publish(events.Event{
+		TenantID: record.TenantID, ExecutionID: record.ID, Type: terminalEventType(status), Status: status,
+	})
+}
+
+func terminalEventType(status execution.Status) events.Type {
+	switch status {
+	case execution.StatusFailed:
+		return events.ExecutionFailed
+	case execution.StatusCancelled:
+		return events.ExecutionCancelled
+	default:
+		return events.ExecutionCompleted
+	}
 }
 
 func (runner *streamRunner) waitPolling(t *testing.T) {
@@ -180,6 +198,7 @@ func runStream(t *testing.T, handler *Handler, runner *streamRunner, binding rep
 }
 
 func newStreamHandler(runner *streamRunner, broker *events.Broker, limits Limits) *Handler {
+	runner.broker = broker
 	return NewHandler(nil, runner, nil, broker, limits)
 }
 
@@ -206,6 +225,7 @@ func TestAStreamSendsEachDeltaThenTheResult(t *testing.T) {
 			map[string]any{"name": "Content-Type", "value": "application/json"},
 		}},
 	}})
+	started := time.Now()
 	recorder := runStream(t, handler, runner, binding, func() {
 		broker.Publish(delta("writer", "o, "))
 		broker.Publish(events.Event{TenantID: streamTenant, ExecutionID: streamExecution, NodeID: "writer", Type: events.NodeStarted})
@@ -214,6 +234,11 @@ func TestAStreamSendsEachDeltaThenTheResult(t *testing.T) {
 	}, func() {
 		runner.finish(execution.StatusSucceeded, outputRun(3, map[string]any{"text": "Halo, dunia"}))
 	})
+	// The terminal event came through the feed, so the result goes out at
+	// once rather than after the grace a missing one is given.
+	if elapsed := time.Since(started); elapsed >= streamTailGrace {
+		t.Errorf("the stream took %v, as long as the tail grace, though its terminal event arrived", elapsed)
+	}
 
 	if recorder.Code != http.StatusCreated {
 		t.Errorf("status = %d, want the configured 201", recorder.Code)
@@ -459,6 +484,7 @@ func TestAStreamSendsTheTailItHeardAsTheRunEnded(t *testing.T) {
 		}
 		record.Status = execution.StatusSucceeded
 		record.NodeRuns = []execution.NodeRun{outputRun(1, map[string]any{"text": "last words"})}
+		broker.Publish(events.Event{TenantID: streamTenant, ExecutionID: streamExecution, Type: events.ExecutionCompleted})
 	}
 	handler := newStreamHandler(runner, broker, Limits{})
 	recorder := runStream(t, handler, runner, streamBinding(nil), nil, nil)
@@ -468,5 +494,151 @@ func TestAStreamSendsTheTailItHeardAsTheRunEnded(t *testing.T) {
 	}
 	if last := parsed[len(parsed)-1]; last.name != "done" {
 		t.Errorf("last event = %+v, want done after the tail", last)
+	}
+}
+
+// Relayed from a worker in another process, the last deltas can still be on
+// their way when this process reads the run as finished: they come ahead of
+// the terminal event, so the stream waits for that before the result.
+func TestAStreamWaitsForTheTailStillOnItsWay(t *testing.T) {
+	t.Parallel()
+	broker := events.NewBroker(events.BrokerOptions{})
+	runner := runningRunner()
+	relayed := make(chan struct{})
+	runner.onRead = func(record *execution.Record) {
+		record.Status = execution.StatusSucceeded
+		record.NodeRuns = []execution.NodeRun{outputRun(1, map[string]any{"text": "late words"})}
+		go func() {
+			defer close(relayed)
+			time.Sleep(100 * time.Millisecond)
+			for _, text := range []string{"late ", "words"} {
+				broker.Publish(delta("writer", text))
+			}
+			broker.Publish(events.Event{TenantID: streamTenant, ExecutionID: streamExecution, Type: events.ExecutionCompleted})
+		}()
+	}
+	handler := newStreamHandler(runner, broker, Limits{})
+	started := time.Now()
+	recorder := runStream(t, handler, runner, streamBinding(nil), nil, nil)
+	<-relayed
+	if elapsed := time.Since(started); elapsed >= streamTailGrace {
+		t.Errorf("the stream took %v: it waited out the grace after the terminal event arrived", elapsed)
+	}
+	parsed := parseSSE(t, recorder.Body.String())
+	if got := strings.Join(deltaTexts(t, parsed), ""); got != "late words" {
+		t.Errorf("deltas = %q, want the tail that arrived after the status", got)
+	}
+	if last := parsed[len(parsed)-1]; last.name != "done" {
+		t.Errorf("last event = %+v, want done after the tail", last)
+	}
+}
+
+// A run that ends without a terminal event on the feed (settled as crashed,
+// or a relay that lost it) still ends the stream with its result, after the
+// grace.
+func TestAStreamEndsWithItsResultWhenNoTerminalEventComes(t *testing.T) {
+	t.Parallel()
+	broker := events.NewBroker(events.BrokerOptions{})
+	runner := runningRunner()
+	runner.onRead = func(record *execution.Record) {
+		record.Status = execution.StatusFailed
+	}
+	handler := newStreamHandler(runner, broker, Limits{})
+	started := time.Now()
+	recorder := runStream(t, handler, runner, streamBinding(nil), nil, nil)
+	parsed := parseSSE(t, recorder.Body.String())
+	if len(parsed) != 1 || parsed[0].name != "error" {
+		t.Fatalf("stream = %+v, want the failure's error event alone", parsed)
+	}
+	if elapsed := time.Since(started); elapsed < streamTailGrace {
+		t.Errorf("the stream ended after %v, before the %v grace: it did not wait for the tail", elapsed, streamTailGrace)
+	}
+}
+
+func recoveredStart() events.Event {
+	return events.Event{
+		TenantID: streamTenant, ExecutionID: streamExecution, Type: events.ExecutionStarted,
+		Data: events.RecoveredStartData(),
+	}
+}
+
+// When the worker running the stream's run dies and another recovers it, the
+// text already sent is generated again: the caller is told to start over,
+// once, and done still carries the one result.
+func TestARecoveredRunResetsWhatTheStreamShowed(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		publish func(broker *events.Broker)
+		want    []string
+	}{
+		"recovered after text": {
+			publish: func(broker *events.Broker) {
+				broker.Publish(events.Event{TenantID: streamTenant, ExecutionID: streamExecution, Type: events.ExecutionStarted})
+				broker.Publish(delta("writer", "half an ans"))
+				broker.Publish(recoveredStart())
+				broker.Publish(delta("writer", "a whole answer"))
+			},
+			want: []string{"delta", "reset", "delta", "done"},
+		},
+		"recovered before any text": {
+			publish: func(broker *events.Broker) {
+				broker.Publish(recoveredStart())
+				broker.Publish(delta("writer", "a whole answer"))
+			},
+			want: []string{"delta", "done"},
+		},
+		// A run resuming from a Wait node starts again without producing its
+		// earlier text again, so the caller keeps it.
+		"resumed after a wait": {
+			publish: func(broker *events.Broker) {
+				broker.Publish(delta("writer", "before the wait "))
+				broker.Publish(events.Event{TenantID: streamTenant, ExecutionID: streamExecution, Type: events.ExecutionStarted})
+				broker.Publish(delta("writer", "after it"))
+			},
+			want: []string{"delta", "delta", "done"},
+		},
+		// Text the caller never saw is nothing to take back.
+		"recovered after text it filtered out": {
+			publish: func(broker *events.Broker) {
+				broker.Publish(delta("private", "hidden"))
+				broker.Publish(recoveredStart())
+				broker.Publish(delta("writer", "a whole answer"))
+			},
+			want: []string{"delta", "done"},
+		},
+		"recovered twice": {
+			publish: func(broker *events.Broker) {
+				broker.Publish(delta("writer", "one"))
+				broker.Publish(recoveredStart())
+				broker.Publish(delta("writer", "two"))
+				broker.Publish(recoveredStart())
+				broker.Publish(delta("writer", "three"))
+			},
+			want: []string{"delta", "reset", "delta", "reset", "delta", "done"},
+		},
+	}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			broker := events.NewBroker(events.BrokerOptions{})
+			runner := runningRunner()
+			handler := newStreamHandler(runner, broker, Limits{})
+			binding := streamBinding(map[string]any{streamNodesParameter: []string{"writer"}})
+			recorder := runStream(t, handler, runner, binding,
+				func() { test.publish(broker) },
+				func() {
+					runner.finish(execution.StatusSucceeded, outputRun(1, map[string]any{"text": "a whole answer"}))
+				})
+			var names []string
+			for _, event := range parseSSE(t, recorder.Body.String()) {
+				names = append(names, event.name)
+				if event.name == "reset" && event.data != "{}" {
+					t.Errorf("reset data = %q, want {}", event.data)
+				}
+			}
+			if strings.Join(names, ",") != strings.Join(test.want, ",") {
+				t.Fatalf("events = %v, want %v", names, test.want)
+			}
+		})
 	}
 }
