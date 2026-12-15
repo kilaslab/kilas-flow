@@ -51,6 +51,27 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- Durable chat memory. Postgres Chat Memory (`kilasflow.memoryPostgresChat`)
+  keeps an AI Agent's conversation in a PostgreSQL database the `postgres`
+  credential points at, in n8n's `n8n_chat_histories` table shape (created if
+  missing), and Redis Chat Memory (`kilasflow.memoryRedisChat`) in a Redis
+  list under the session id with an optional TTL; both store LangChain
+  messages, so n8n and this server continue each other's conversations, and
+  both go through the deployment's outbound policy. The Chat Memory Manager
+  (`kilasflow.memoryManager`) loads, inserts (append or override) and deletes
+  (last N or all) messages of any connected memory. n8n's
+  `memoryPostgresChat`, `memoryRedisChat` and `memoryManager` now import and
+  export. The table name is read in lower case, as PostgreSQL reads the
+  unquoted name n8n sends, and `contextWindowLength` is capped at 5000
+  interactions, so one read of the customer's store is at most 10,000
+  messages whatever an expression resolves to.
+- `ai.memory_store` (`KILASFLOW_AI_MEMORY_STORE`): where Simple Memory keeps
+  its conversations, `database` (the default) or `memory`. In the database a
+  conversation survives a restart and every worker process sees the same
+  history, scoped by tenant, workflow and session, bounded by the node's
+  Maximum messages and Maximum age, swept every 15 minutes once expired, and
+  deleted with its workflow and its tenant (`chat_memory_messages`, migration
+  000046). An `api` or `worker` process started with `memory` logs a warning.
 - **A condition's operator list follows its type.** In IF, Filter and the
   trigger filters, a String row lists only text checks, a Number row the
   comparisons, a Boolean row "is true" and "is false", and so on, the way n8n
@@ -387,6 +408,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   updatedAt.
 
 ### Changed
+- **Node colours say what a node does, and the tile around it stays neutral.**
+  The building blocks are drawn in six family colours (trigger, AI, flow,
+  data, utility, and integrations), so a canvas reads by role at a glance;
+  an integration such as Slack or Postgres keeps its brand hue, evened out to
+  the theme's glyph lightness so a black or neon brand colour still reads.
+  The tile outline and the ports no longer take the node's colour: every
+  tile idles in one neutral outline, ports match the edges, and a port you
+  hover or drag from lights in the selection colour. Node picker rows are
+  40 px tall, the row the keyboard is on shows a selection rule on its left
+  edge in both themes, and a category's heading stays in view while you
+  scroll through its rows.
 
 - **Typing `{{` turns a text field into an expression everywhere.** A plain
   field, a Set row and a key-value row now follow one rule: typing `{{`
@@ -428,6 +460,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the tenant with the fewest runs in progress, so one tenant's burst no longer
   holds every worker while others wait.
 - The web editor builds on SvelteKit 3.1, TypeScript 6 and Vitest 5.
+- Simple Memory is durable by default: its conversations are kept in the
+  server's database rather than the process, so they survive a restart and
+  are shared by worker processes. Set `ai.memory_store: memory` for the old
+  in-process behaviour. The chat panel's memory notice no longer says a
+  restart forgets the conversation.
 
 ### Fixed
 - **n8n agents and chains with the output-format switch on and no parser
@@ -437,6 +474,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   connected and did not import still blocks. This was the agent's biggest
   blocker in n8n's most-viewed templates (14 of them).
 
+- End-to-end suite: each PostgreSQL-backed test server now gets a database
+  of its own, created and dropped by the harness
+  (`e2e/fixtures/pg-database-driver.go`). Servers that shared one database
+  were one install, so parallel tests executed each other's runs, and a server
+  stopped at the end of its test settled another test's run as cancelled
+  (`datastore-pg.spec.ts` "rename-table holds on postgres" failed once that
+  way). The DSN's role now needs CREATEDB.
 - A claim no longer gets slower as the queue grows. The fair-claiming pick
   grouped every queued run to choose a tenant, and the candidate select read
   every execution the tenant had ever run, finished ones included, so on

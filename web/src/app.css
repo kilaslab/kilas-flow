@@ -516,7 +516,7 @@
 	   resting control border toward the text colour, so it reads in both
 	   themes (darker in light, lighter in dark). */
 	--kf-border-hover: color-mix(in oklch, var(--kf-border-strong), var(--kf-fg) 25%);
-	--kf-port: var(--kf-border-strong);
+	--kf-port: var(--kf-edge);
 	--kf-port-fill: var(--kf-raised);
 	--kf-port-hover: var(--kf-selection);
 
@@ -697,8 +697,10 @@
 	display: block;
 	width: 100%;
 	height: 100%;
-	border: 2px solid var(--node-accent, var(--primary));
-	background: var(--card);
+	/* Ports are chrome, so they stay neutral; the glyph carries the node's
+	   colour (FEAT-xj5tv6). */
+	border: 2px solid var(--kf-port);
+	background: var(--kf-port-fill);
 	border-radius: 9999px;
 	box-shadow:
 		0 0 0 1px oklch(0 0 0 / 35%),
@@ -718,10 +720,11 @@
 .svelte-flow__handle.connectingfrom .kf-port,
 .svelte-flow__handle.connectingto .kf-port,
 .svelte-flow__handle:hover .kf-port {
-	background: var(--node-accent, var(--primary));
+	border-color: var(--kf-port-hover);
+	background: var(--kf-port-hover);
 	scale: 1.35;
 	box-shadow:
-		0 0 0 2px color-mix(in oklch, var(--node-accent, var(--primary)) 35%, transparent),
+		0 0 0 2px var(--kf-selection-halo),
 		0 1px 3px oklch(0 0 0 / 50%);
 }
 

@@ -919,6 +919,9 @@ test('the editor-validated tier refuses with user-facing diagnostics', async ({ 
 
 	for (const sub of [
 		{ name: 'Memory', type: 'kilasflow.memoryBuffer', message: 'sessionId is required' },
+		{ name: 'Postgres Chat Memory', type: 'kilasflow.memoryPostgresChat', message: 'requires a postgres credential' },
+		{ name: 'Redis Chat Memory', type: 'kilasflow.memoryRedisChat', message: 'requires a redis credential' },
+		{ name: 'Chat Memory Manager', type: 'kilasflow.memoryManager', message: 'requires a connection on port "Memory"' },
 		{ name: 'HTTP Tool', type: 'kilasflow.httpTool', message: 'toolDescription is required' },
 		{ name: 'Calculator Tool', type: 'kilasflow.calculatorTool', message: 'toolDescription is required' },
 		{ name: 'Think Tool', type: 'kilasflow.thinkTool', message: 'toolDescription is required' },
