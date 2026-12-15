@@ -131,7 +131,8 @@ cleanup.
 
 The parsers that read tenant input have Go fuzz targets (`fuzz_test.go` in
 `internal/expression`, `internal/interop/n8n`, `internal/datastore`,
-`internal/sqlguard` and `internal/apiroute`). `make test`
+`internal/sqlguard`, `internal/apiroute` and `internal/api/handlers` for CSV
+import). `make test`
 runs each over its seed corpus; to fuzz one, name it and its package, for
 example `go test -run '^$' -fuzz '^FuzzEvaluate$' -fuzztime 5m
 ./internal/expression`. A failure is written under that package's

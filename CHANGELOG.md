@@ -650,6 +650,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+
+- A number column in a data table refuses `NaN`, `Inf` and `Infinity`, from
+  CSV import and from every other writer. CSV import accepted them: SQLite
+  stored NaN as an empty value without a failure in the report, and a stored
+  infinity made every listing of the table's rows fail.
+- A data table with one column now exports a row whose value is empty or
+  unset as `""` rather than as a blank line. CSV readers skip blank lines, so
+  importing such an export, into this app or anywhere else, silently dropped
+  those rows.
 - **Import n8n reads a template download as it is saved.** n8n's template
   site wraps a workflow in the template's own record, and the importer
   refused that file as a workflow with no nodes. The dialog takes the

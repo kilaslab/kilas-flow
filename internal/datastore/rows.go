@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -142,6 +143,17 @@ func CoerceValue(col ColumnDef, value any) (any, error) {
 	return coerceColumnValue(col, value)
 }
 
+// finiteNumber refuses NaN and the infinities for a number column. Both bind
+// (SQLite turns NaN into NULL, PostgreSQL keeps both), but no JSON encoder can
+// write them, so one stored infinity made every listing of its table fail.
+// CSV import could store one; this holds the line for every other writer.
+func finiteNumber(column string, value float64) (any, error) {
+	if math.IsNaN(value) || math.IsInf(value, 0) {
+		return nil, fmt.Errorf("datastore: column %q is a number, got %v", column, value)
+	}
+	return value, nil
+}
+
 // coerceColumnValue maps a caller-supplied value to the driver's bind type
 // for the column. Nil stays nil (NULL). Anything else must fit the wire
 // type; a mismatch is an error, never a silent format.
@@ -162,9 +174,9 @@ func coerceColumnValue(col ColumnDef, value any) (any, error) {
 	case ColumnNumber:
 		switch v := value.(type) {
 		case float64:
-			return v, nil
+			return finiteNumber(col.Name, v)
 		case float32:
-			return float64(v), nil
+			return finiteNumber(col.Name, float64(v))
 		case int:
 			return float64(v), nil
 		case int8:
