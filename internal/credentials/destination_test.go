@@ -181,6 +181,15 @@ func TestAnUpdateThatMovesWhereSecretsGoMustSendThemAgain(t *testing.T) {
 		{name: "telegramApi: a local Bot API server, token typed again", typeID: "telegramApi", stored: telegram,
 			sent: with(telegram, "baseUrl", "http://bot-api.attacker.test:8081", "accessToken", "123:typed")},
 
+		// githubApi: the token goes to the credential's own GitHub server.
+		{name: "githubApi: the default server written out", typeID: "githubApi",
+			stored: map[string]string{"accessToken": "ghp_stored"},
+			sent:   map[string]string{"server": "https://api.github.com"}},
+		{name: "githubApi: a GitHub Enterprise server", typeID: "githubApi",
+			stored:  map[string]string{"accessToken": "ghp_stored"},
+			sent:    map[string]string{"server": "https://github.attacker.test/api/v3", "accessToken": credentials.RedactedValue},
+			refused: fieldPaths("accessToken"), moved: "GitHub server"},
+
 		// wahaApi: a required base URL with no default.
 		{name: "wahaApi: another instance", typeID: "wahaApi",
 			stored: map[string]string{"baseUrl": "https://waha.corp.test", "apiKey": "waha-stored"},
