@@ -1281,6 +1281,11 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   restart forgets the conversation.
 
 ### Fixed
+
+- **A webhook test no longer fails at random.** The check that a failed MCP
+  tool's answer leaks nothing looked for the text `500` in the whole answer,
+  including the random execution id it had just verified, so it failed whenever
+  that id happened to contain `500`. It now reads the answer without the id.
 - **A Google Analytics credential has its Connect button in the dashboard.**
   The credential editor did not count `googleAnalyticsOAuth2Api` as a Google
   type, so it showed no Connect button and showed the token fields Connect
