@@ -146,3 +146,243 @@ because its state is now signed with a derived key. Press Connect again.
 Switching drivers (SQLite to PostgreSQL or back) is not an upgrade path:
 there is no migration between backends, the new side comes up empty, and
 anything worth keeping must be exported first.
+
+## Upgrading from 0.1.0 to 0.2.0
+
+0.2.0 is the image `ghcr.io/kilaslab/kilasflow:v0.2.0` with
+`@kilaslab/flow-sdk` 0.2.0, and the first published versions of
+`@kilaslab/flow-react` and `@kilaslab/flow-vue`. Until the `v0.2.0` tag
+exists, this section describes what `main` holds. Every change is in the
+[changelog](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md);
+this section is the part of it that asks something of you.
+
+### Before you upgrade
+
+1. Read [Breaking changes and what to do](#breaking-changes-and-what-to-do)
+   below and decide what applies to your deployment and your hosts.
+2. Back up, per [SQLite](#backup-and-restore-sqlite) or
+   [PostgreSQL](#backup-and-restore-postgresql). The backup is the only way
+   back to 0.1.0 (see [Migrations](#migrations)).
+3. Stop every 0.1.0 replica before starting a 0.2.0 one. There is no
+   promise that the two versions can serve one database side by side, and a
+   0.1.0 process started against a database 0.2.0 has migrated exits with
+   `database is at schema version 52 but this build of kilasflow knows
+   migrations only up to 38`.
+4. If you set `outbound.allowed_hosts`, or run KilasFlow under an
+   orchestrator other than the repository's `compose.yaml`, make the changes
+   in the first two lines of the checklist below before you start 0.2.0.
+
+Then pull the new image and start it, and check `/api/v1/ready`, as in
+[Upgrading](#upgrading).
+
+### Migrations
+
+0.1.0 ended at migration `000038`. 0.2.0 adds fourteen, `000039` to
+`000052`, with the same numbers on SQLite and PostgreSQL:
+
+| Migration | What it does |
+| --- | --- |
+| `000039_usage_ledger` | Adds `usage_days` and `usage_model_days`, the per-tenant usage ledger behind `GET /usage`. |
+| `000040_workflow_metadata` | Adds `workflow_metadata`, the host's key/value labels on a workflow. |
+| `000041_execution_test_runs` | Adds `test` to `execution_plans`, the mark on a test run. |
+| `000042_datastore_unique_columns` | Adds `is_unique` to `datastore_columns`. |
+| `000043_execution_discard_after` | Adds `discard_after` to `executions`, with an index, for runs a workflow's saving settings say not to keep. |
+| `000044_api_endpoints` | Adds the API endpoint columns to `webhook_bindings`, a unique index over them, and `endpoint_handles`. |
+| `000045_endpoint_keys` | Adds `endpoint_keys`, the workspace keys API endpoints accept (only a hash of each is stored). |
+| `000046_chat_memory_messages` | Adds `chat_memory_messages`, where Simple Memory now keeps conversations. |
+| `000047_audit_actor_meta` | Adds `actor_meta` to `workflow_publish_events` and `credential_events`. |
+| `000048_datastore_column_types` | Adds required, default, allowed values and reference columns to `datastore_columns`, with an index on the reference. |
+| `000049_datastore_import_jobs` | Adds `datastore_import_jobs`, for asynchronous data table imports. |
+| `000050_datastore_file_columns` | Adds `accept_types` to `datastore_columns`, for file columns. |
+| `000051_queued_tenant_index` | Adds a partial index over queued runs in `executions`, used by fair claiming. |
+| `000052_endpoint_requests` | Adds `endpoint_requests`, the API endpoint request log. |
+
+What the repository does with them:
+
+- **They run at boot, automatically.** Before the listener opens, the
+  runner applies each pending migration in its own transaction together with
+  its row in `schema_migrations`; a failure rolls that migration back and
+  stops the process. Two processes starting together apply each one once.
+  The per-datastore pass that follows has nothing to do: the datastore
+  schema version is still 1.
+- **They only add.** New tables, new columns that are nullable or have a
+  default, and new indexes. No existing row is rewritten and nothing is
+  backfilled, so the usage ledger counts runs that end after the upgrade,
+  not the history before it.
+- **Downtime.** Plan the stop in step 3 above. Most statements are
+  instant; the two that scale with your data are `000043` and `000051`,
+  which build indexes on `executions` (on PostgreSQL with a plain
+  `CREATE INDEX`, which blocks writes to that table while it builds). A
+  large execution history makes that first boot slower.
+- **Rolling back.** Each migration has a `.down.sql`, but no `kilasflow`
+  command runs them. To go back to 0.1.0, stop 0.2.0, restore the backup
+  taken before the upgrade and start the 0.1.0 image.
+
+### Breaking changes and what to do
+
+Each line is one change and the action it asks for. The link goes to the
+changelog section that has the full entry.
+
+**Running the server**
+
+- [ ] **Shutdown drains runs.** On `SIGTERM` a run in flight keeps going for
+  up to `server.shutdown_timeout` (15 s by default, less a short settle
+  margin) instead of being cancelled at once, and
+  `compose.yaml` now sets `stop_grace_period: 20s`. If you use your own
+  Compose file, Kubernetes or another orchestrator, set its stop or
+  termination grace period above
+  [`server.shutdown_timeout`](/operate/configuration-reference/#servershutdown_timeout),
+  and raise both together. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **`outbound.allowed_hosts` now covers every outbound request**, the
+  first one included (a credential's Test, a trigger registering its
+  webhook), and the Send Email and Email Trigger (IMAP) hosts. If you set
+  [an allowlist](/operate/configuration-reference/#outboundallowed_hosts),
+  add every host your integrations call, token endpoints such as
+  `oauth2.googleapis.com` and mail servers included. ([Security](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#security))
+- [ ] **The private-address guard also refuses `0.0.0.0/8` and the IPv6
+  ranges that carry an IPv4 address.** Only if you reached an internal host
+  that way: open it with
+  [`outbound.allow_private_networks`](/operate/configuration-reference/#outboundallow_private_networks).
+  ([Security](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#security))
+- [ ] **Simple Memory keeps conversations in the database by default**
+  (`chat_memory_messages`), capped at 100,000 messages per tenant, the least
+  recently written conversations evicted first. Nothing to do to accept it;
+  set [`ai.memory_store: memory`](/operate/configuration-reference/#aimemory_store)
+  for the old in-process behaviour, or size
+  [`ai.max_memory_messages_per_tenant`](/operate/configuration-reference/#aimax_memory_messages_per_tenant).
+  ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **A tenant may have at most 10,000 queued runs.** Past
+  [`execution.max_queued_per_tenant`](/operate/configuration-reference/#executionmax_queued_per_tenant),
+  its webhook deliveries and MCP Server Trigger calls get `429` with
+  `Retry-After: 30`; schedules, polls and runs started from the editor or the
+  API are not refused. Raise it, or set `0` to turn the bound off, if a
+  tenant legitimately queues more. ([Security](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#security))
+- [ ] **Expressions have limits.** 10 million evaluation steps, 16 MiB from
+  `repeat`, `padStart` and `padEnd`, 32 levels of nested template literals,
+  and a `JSON.stringify` indent clamped to ten. A workflow past the step or
+  size limits now fails its node with a message saying so; nothing to
+  configure.
+  ([Security](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#security))
+
+**Credentials**
+
+- [ ] **Moving a credential's secrets needs the secrets again.** An update
+  that changes a field the type declares as its address to another origin
+  (scheme, host or port), or widens `allowedDomains`, must resend every
+  stored secret (or clear it), or it is refused with `422` and one error on
+  each `fields.<secret>` not sent. Update any host code or script that edits
+  credentials that way; Google and OAuth2 credentials moved this way must be
+  connected again. ([Security](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#security))
+- [ ] **Credential names are capped at 120 characters.** Creating or
+  renaming one past that is refused with `422` on `name`. Names already
+  longer keep working, and an update that sends the same name back is
+  accepted; shorten names in provisioning scripts.
+  ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **HTTP Request predefined credential types.** A node set to
+  `predefinedCredentialType` admits only the type it names, and only a type
+  that can sign a request. An imported n8n HTTP Request that used digest,
+  OAuth1 or a predefined type KilasFlow lacks or cannot sign with imports as
+  blocking with the type named: switch it to a generic credential.
+  ([Added](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#added))
+- [ ] **Hugging Face Inference Endpoints of your own.** The `huggingFaceApi`
+  credential is held to `huggingface.co` and `router.huggingface.co`; add an
+  endpoint's host to the credential's Allowed domains before using it.
+  ([Added](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#added))
+
+**Workflows**
+
+- [ ] **A Wait resumed "On webhook call" passes the call as one item**,
+  `{headers, params, query, body}`. A caller that posted the
+  `[[{"json":…}]]` shape, or an empty body, now finds its payload under
+  `body`: read `$json.body` after the Wait.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **The Gmail Trigger emits the whole message.** With Simplify on, the
+  item still carries `id` and `threadId`. With `simple: false` it is
+  Gmail's own message resource, not n8n's parsed mail (`text`, `html`,
+  `from.value`): rewrite expressions written for the latter.
+  ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **`$('X').item` refuses an item that came round X** (down an IF's
+  other arm or a Merge's other input), where it used to answer with the item
+  of X at the same position. A workflow that relied on that now fails the
+  expression; read X on the path the item took.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **`workflow validate` reports broken expressions and unknown node
+  names as blocking.** Activation and runs are not gated, but a CI step that
+  runs `validate` can now fail: fix the expression it names. The run-time
+  messages for these mistakes were reworded too, so update anything that
+  matches on their text. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **Cohere's v2 embed models.** The new Embeddings Cohere node calls
+  `/v2/embed`; an imported n8n node left on a retired v2 model
+  (`embed-english-v2.0`, n8n's default, and its light and multilingual
+  versions) imports blocked. Pick a v3 model and embed the stored documents
+  again, since old and new vectors do not match.
+  ([Added](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#added))
+<!-- TODO(#277): required-field checks at validate, activation and publish; if #277 is merged before v0.2.0, add a line here: the checks are stricter and the message reads `url is required` instead of `requires parameter "url"`. -->
+
+**CLI and MCP**
+
+- [ ] **`--skills-used` is accepted only by verbs that write.** A read given
+  it fails with an unknown flag (exit 2): drop it from read commands in
+  scripts and agent prompts.
+  ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **MCP tool names use underscores.** `workflow_get-version` is
+  `workflow_get_version` and `workflow_publish-events` is
+  `workflow_publish_events`; rename them in auto-approve and allow lists,
+  an MCP Client Tool's Tools to expose or hide, and prompts.
+  ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **The MCP server no longer offers `auth_login`**, and `auth_logout`
+  and `skills_install` need `confirm: true`. Store a token with
+  `kilasflow auth login` in a terminal or start the server with
+  `KILASFLOW_TOKEN`. ([Security](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#security))
+- [ ] **An MCP request without an id runs nothing.** It is a JSON-RPC
+  notification, now acknowledged with `202`; a client must send an id with
+  `tools/call`. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+
+**Embedding hosts and API callers**
+
+- [ ] **Embed sessions and workflow-bound keys are held to their
+  workflow.** Retry, cancel and delete act only on the workflow's own runs
+  (`404` for a sub-workflow run it started); node option lists answer only
+  for that workflow (`403` otherwise); `settings.errorWorkflow` is held to
+  the session's confinement, with the error workflow the published revision
+  names granted at mint. Use the tenant key for anything wider.
+  ([Security](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#security))
+- [ ] **Data table writes are stricter.** A number column refuses `NaN` and
+  infinities, a CSV import writes all its rows or none (`422` naming the
+  line), and repeated filter triples on `GET /datastores/{id}/rows` all
+  apply. Check callers that relied on a partial import or on the second
+  triple being ignored. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+
+### Embedding hosts and the SDK
+
+- **`@kilaslab/flow-sdk` 0.2.0** has no breaking entry since 0.1.0: every
+  entry in [`sdk/CHANGELOG.md`](https://github.com/kilaslab/kilas-flow/blob/main/sdk/CHANGELOG.md)
+  added since `sdk-v0.1.0` is additive or a fix. The fixes a host may
+  notice: a datastore session's `embedUrl` is `/embed/datastores/{id}`
+  instead of empty, and `mountWorkflowEditor` and `mountExecutions` refuse a
+  datastore or workspace session.
+- **The embed protocol stays at version 2**, and embed tokens minted before
+  the upgrade still verify, so the server can be upgraded before the host
+  page. The server-side changes a host sees are in the checklist above:
+  credential updates, embed confinement and data table writes.
+- **`@kilaslab/flow-react` and `@kilaslab/flow-vue`** are published for the
+  first time; see [`sdk-react/CHANGELOG.md`](https://github.com/kilaslab/kilas-flow/blob/main/sdk-react/CHANGELOG.md),
+  [`sdk-vue/CHANGELOG.md`](https://github.com/kilaslab/kilas-flow/blob/main/sdk-vue/CHANGELOG.md)
+  and [the React and Vue components](/guides/embedding/#4-mount-the-editor-watch-the-run).
+  Each names the `@kilaslab/flow-sdk` range it was tested against in
+  `peerDependencies`.
+- Pin the image and the SDK at the same version, as
+  [Deploy for SaaS](/operate/deploy-for-saas/) says.
+
+### Versions and tags
+
+| Tag | Publishes |
+| --- | --- |
+| `v0.2.0` | the image `ghcr.io/kilaslab/kilasflow:v0.2.0` |
+| `sdk-v0.2.0` | `@kilaslab/flow-sdk` 0.2.0 |
+| `flow-react-v0.2.0` | `@kilaslab/flow-react` 0.2.0 |
+| `flow-vue-v0.2.0` | `@kilaslab/flow-vue` 0.2.0 |
+
+Each tag publishes one artefact through `.github/workflows/release.yml`; the
+order and pre-flight are under "Releasing" in
+[`CONTRIBUTING.md`](https://github.com/kilaslab/kilas-flow/blob/main/CONTRIBUTING.md#releasing).
