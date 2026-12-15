@@ -126,7 +126,7 @@
 	import PasteReportSheet from './paste-report-sheet.svelte';
 	import RailGrip from './rail-grip.svelte';
 	import { emptyHistory, record as recordHistory, redo as redoHistory, undo as undoHistory, type History as DocumentHistory } from '#lib/workflow-editor/history.js';
-	import { SHORTCUT_REFERENCE, CANVAS_DELETE_KEYS, editorShortcut, formatKeys, isMacPlatform, isTypingTarget } from '#lib/workflow-editor/shortcuts.js';
+	import { SHORTCUT_REFERENCE, CANVAS_DELETE_KEYS, ariaKeyShortcuts, editorShortcut, formatKeys, isMacPlatform, isTypingTarget, withShortcut } from '#lib/workflow-editor/shortcuts.js';
 	import { hasLabelledOutputs } from '#lib/workflow-editor/ports.js';
 	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, type NodeMenuAction } from '#lib/workflow-editor/node-menu.js';
 	import { setNodeDisabled, setNodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
@@ -2160,27 +2160,27 @@
 			<span aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-border"></span>
 		{/if}
 		{#if !locked}
-			<button type="button" data-testid="toolbar-add-step" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={`${m.editor_add_step()} (Tab)`} onclick={openPickerForSelection}>
+			<button type="button" data-testid="toolbar-add-step" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={withShortcut(m.editor_add_step(), 'add-step', macKeys)} aria-keyshortcuts={ariaKeyShortcuts('add-step', macKeys)} onclick={openPickerForSelection}>
 				<Plus aria-hidden="true" class="size-3.5" />{m.editor_add_step()}
 			</button>
 		{/if}
 		{#if !locked}
 			<!-- Undo/redo sit beside Tidy because they are what makes Tidy safe to
 			     press on an imported template. -->
-			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40" disabled={!canUndo} title={m.editor_undo_title()} aria-label={m.editor_undo()} data-testid="undo-toolbar" onclick={undo}>
+			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40" disabled={!canUndo} title={withShortcut(m.editor_undo(), 'undo', macKeys)} aria-label={m.editor_undo()} aria-keyshortcuts={ariaKeyShortcuts('undo', macKeys)} data-testid="undo-toolbar" onclick={undo}>
 				<Undo2 aria-hidden="true" class="size-3.5" />
 			</button>
-			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40" disabled={!canRedo} title={m.editor_redo_title()} aria-label={m.editor_redo()} data-testid="redo-toolbar" onclick={redo}>
+			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40" disabled={!canRedo} title={withShortcut(m.editor_redo(), 'redo', macKeys)} aria-label={m.editor_redo()} aria-keyshortcuts={ariaKeyShortcuts('redo', macKeys)} data-testid="redo-toolbar" onclick={redo}>
 				<Redo2 aria-hidden="true" class="size-3.5" />
 			</button>
 		{/if}
 		{#if !locked}
-			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={m.editor_tidy_up()} aria-label={m.editor_tidy_up()} data-testid="tidy-up-toolbar" onclick={tidyUp}>
+			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={withShortcut(m.editor_tidy_up(), 'tidy', macKeys)} aria-label={m.editor_tidy_up()} aria-keyshortcuts={ariaKeyShortcuts('tidy', macKeys)} data-testid="tidy-up-toolbar" onclick={tidyUp}>
 				<WandSparkles aria-hidden="true" class="size-3.5" />
 			</button>
 		{/if}
 		{#if !locked && !hideSave}
-			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40" disabled={!dirty || saving} title={saving ? m.editor_saving() : m.common_save()} aria-label={saving ? m.editor_saving() : m.common_save()} onclick={() => void save()}>
+			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40" disabled={!dirty || saving} title={saving ? m.editor_saving() : withShortcut(m.common_save(), 'save', macKeys)} aria-label={saving ? m.editor_saving() : m.common_save()} aria-keyshortcuts={ariaKeyShortcuts('save', macKeys)} onclick={() => void save()}>
 				<Save aria-hidden="true" class="size-3.5" />
 			</button>
 		{/if}
@@ -2194,7 +2194,7 @@
 			     The filled Execute is the one at the bottom of the canvas; this
 			     one stays for the keyboard and for hosts that hide the canvas
 			     button's space, so the toolbar has no filled button. -->
-			<button type="button" data-testid="toolbar-run" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40" title={`${m.editor_execute()} (${macKeys ? '⌘' : 'Ctrl'}+Enter)`} disabled={running || previewing} aria-describedby={dirty ? 'run-unsaved-hint' : undefined} onclick={execute}>
+			<button type="button" data-testid="toolbar-run" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40" title={withShortcut(m.editor_execute(), 'execute', macKeys)} aria-keyshortcuts={ariaKeyShortcuts('execute', macKeys)} disabled={running || previewing} aria-describedby={dirty ? 'run-unsaved-hint' : undefined} onclick={execute}>
 				<Play aria-hidden="true" class="size-3.5" />{running ? m.editor_running() : m.editor_execute()}
 			</button>
 		{/if}
@@ -2218,7 +2218,7 @@
 				<History aria-hidden="true" class="size-3.5" />
 			</button>
 		{/if}
-		<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={m.editor_keyboard_shortcuts()} aria-label={m.editor_keyboard_shortcuts()} aria-haspopup="dialog" aria-expanded={shortcutsOpen} onclick={() => (shortcutsOpen = true)}>
+		<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={withShortcut(m.editor_keyboard_shortcuts(), 'help', macKeys)} aria-label={m.editor_keyboard_shortcuts()} aria-keyshortcuts={ariaKeyShortcuts('help', macKeys)} aria-haspopup="dialog" aria-expanded={shortcutsOpen} onclick={() => (shortcutsOpen = true)}>
 			<Keyboard aria-hidden="true" class="size-3.5" />
 		</button>
 

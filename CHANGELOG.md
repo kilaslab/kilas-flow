@@ -472,6 +472,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **Editor controls name their keyboard shortcut.** Hovering Undo, Redo,
+  Tidy up, Save, Add step, Execute, Keyboard shortcuts and the canvas zoom and
+  fit buttons shows the key that does the same thing, printed for the
+  platform (`⌘Z` on a Mac, `Ctrl+Z` elsewhere; Undo and Redo used to show
+  `⌘` everywhere). Each also carries the key in `aria-keyshortcuts`, and the
+  canvas zoom buttons now ease like the zoom keys do.
 - **One tab style across the editor's side panels.** The node inspector's
   Parameters | Settings, the run panel's Node data | Console and the version
   history's Versions | Publish timeline now draw their tabs the same way:
