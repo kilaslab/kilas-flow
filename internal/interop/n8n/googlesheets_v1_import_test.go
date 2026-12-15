@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -71,9 +72,13 @@ func validatesAsSheets(t *testing.T, imported workflow.Node) {
 	if !ok {
 		t.Fatal("the Google Sheets node does not resolve")
 	}
+	credentialType := nodes.GoogleSheetsCredentialType
+	if imported.Parameters["authentication"] == nodes.SheetsAuthServiceAccount {
+		credentialType = credentials.GoogleServiceAccountType
+	}
 	if err := resolved.Validate(workflow.Node{
 		Parameters:  imported.Parameters,
-		Credentials: map[string]string{nodes.GoogleSheetsCredentialType: "cred"},
+		Credentials: map[string]string{credentialType: "cred"},
 	}); err != nil {
 		t.Fatalf("Validate() = %v, want the imported step accepted", err)
 	}
@@ -115,16 +120,18 @@ func TestAVersion1AppendLandsOnTheNativeNode(t *testing.T) {
 }
 
 // Each version left its default sign-in out of the file: version 1 a service
-// account, which this server refuses, and version 2 OAuth2.
+// account and version 2 OAuth2. Both are sign-ins this server offers, so each
+// imports with the one it read and nothing blocking.
 func TestEachVersionsDefaultSignInIsTheOneRead(t *testing.T) {
 	t.Parallel()
 	parameters := `{"operation":"append","range":"Log!A:C","sheetId":"1AbCdEf"}`
 
 	v1, result := importSheetsV1(t, 1, parameters)
-	if reason := sheetsIssues(result, n8n.SeverityBlocking)["authentication"]; !strings.Contains(reason, "service account") {
-		t.Errorf("blocking issues = %v, want version 1's default service account refused", sheetsIssues(result, n8n.SeverityBlocking))
+	if blocking := sheetsIssues(result, n8n.SeverityBlocking); len(blocking) != 0 {
+		t.Errorf("blocking issues = %v, want none for version 1's service account default", blocking)
 	}
 	wantParameter(t, v1.Parameters, "authentication", "serviceAccount")
+	validatesAsSheets(t, v1)
 
 	v2, result := importSheetsV1(t, 2, parameters)
 	if blocking := sheetsIssues(result, n8n.SeverityBlocking); len(blocking) != 0 {
@@ -137,10 +144,11 @@ func TestEachVersionsDefaultSignInIsTheOneRead(t *testing.T) {
 	}
 	validatesAsSheets(t, v2)
 
-	_, result = importSheetsV1(t, 2, `{"authentication":"serviceAccount","range":"A:B","sheetId":"x"}`)
-	if reason := sheetsIssues(result, n8n.SeverityBlocking)["authentication"]; !strings.Contains(reason, "service account") {
-		t.Errorf("blocking issues = %v, want a version 2 service account refused", sheetsIssues(result, n8n.SeverityBlocking))
+	v2, result = importSheetsV1(t, 2, `{"authentication":"serviceAccount","range":"A:B","sheetId":"x"}`)
+	if blocking := sheetsIssues(result, n8n.SeverityBlocking); len(blocking) != 0 {
+		t.Errorf("blocking issues = %v, want none for a version 2 service account", blocking)
 	}
+	wantParameter(t, v2.Parameters, "authentication", "serviceAccount")
 }
 
 // A read keeps its cells and its header row where version 1 found them.

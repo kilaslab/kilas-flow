@@ -63,27 +63,51 @@ func RegisterGoogleSheets(resolver *Resolver) error {
 	if resolver == nil {
 		return fmt.Errorf("an options resolver is required")
 	}
+	google := googleReader{
+		policy: resolver.policy,
+		tokens: credentials.NewServiceAccountTokens(safehttp.NewClient(resolver.policy), googleServiceAccountTokenURL),
+	}
 	for name, loader := range map[string]InternalLoader{
-		GoogleSheetsDocumentsLoader: googleSheetsDocuments(resolver.policy),
-		GoogleSheetsSheetsLoader:    googleSheetsSheets(resolver.policy),
-		GoogleSheetsHeadingsLoader:  googleSheetsHeadings(resolver.policy),
+		GoogleSheetsDocumentsLoader: googleSheetsDocuments(google),
+		GoogleSheetsSheetsLoader:    googleSheetsSheets(google),
+		GoogleSheetsHeadingsLoader:  googleSheetsHeadings(google),
 	} {
 		if err := resolver.RegisterInternal(name, loader); err != nil {
 			return err
 		}
 	}
-	return resolver.RegisterSchema(GoogleSheetsColumnsLoader, googleSheetsColumns(resolver.policy))
+	return resolver.RegisterSchema(GoogleSheetsColumnsLoader, googleSheetsColumns(google))
+}
+
+// googleReader is what the Sheets loaders read Google with: the egress
+// policy, and the service-account tokens a googleApi credential signs with.
+type googleReader struct {
+	policy safehttp.Policy
+	tokens *credentials.ServiceAccountTokens
+}
+
+// googleServiceAccountTokenURL is empty in production, which is Google's
+// fixed token endpoint; it is a variable only so a test can aim the
+// service-account exchange at a stub.
+var googleServiceAccountTokenURL = ""
+
+// googleSheetsCredentialAlternates are the credential types a Sheets picker
+// accepts beside the OAuth2 type its loader names: the node signs in with
+// either, so its pickers must too.
+var googleSheetsCredentialAlternates = map[string][]string{
+	credentials.GoogleSheetsOAuthType:        {credentials.GoogleServiceAccountType},
+	credentials.GoogleSheetsTriggerOAuthType: {credentials.GoogleServiceAccountType},
 }
 
 // googleGet reads one Google API URL as the scope's credential. It answers the
 // status as well as the body, because a refusal for a missing scope is an
 // answer the picker explains, not a failure.
-func googleGet(ctx context.Context, policy safehttp.Policy, scope Scope, rawURL string, query url.Values) ([]byte, int, error) {
+func googleGet(ctx context.Context, google googleReader, scope Scope, rawURL string, query url.Values) ([]byte, int, error) {
 	if scope.Credential == nil {
 		return nil, 0, fmt.Errorf("this field needs a Google Sheets credential before it can be filled in")
 	}
 	record := scope.Credential.Record
-	if !credentials.IsGoogleOAuth(record.Type) {
+	if !credentials.IsGoogleOAuth(record.Type) && record.Type != credentials.GoogleServiceAccountType {
 		return nil, 0, fmt.Errorf("%q is not a Google credential", record.Name)
 	}
 	target, err := url.Parse(rawURL)
@@ -93,7 +117,7 @@ func googleGet(ctx context.Context, policy safehttp.Policy, scope Scope, rawURL 
 	if query != nil {
 		target.RawQuery = query.Encode()
 	}
-	if err := policy.CheckURL(target); err != nil {
+	if err := google.policy.CheckURL(target); err != nil {
 		return nil, 0, err
 	}
 	if !record.AllowsHost(target.Hostname()) {
@@ -106,23 +130,47 @@ func googleGet(ctx context.Context, policy safehttp.Policy, scope Scope, rawURL 
 	// The scope has to survive a redirect: without it a 30x from Google's host
 	// would carry the credential to a host its allowed domains never named.
 	request = request.WithContext(safehttp.WithCredentialScope(request.Context(), record.RedirectScope()))
-	credentialType, known := credentials.Default().Get(record.Type)
-	if !known {
-		return nil, 0, fmt.Errorf("this credential's type is not registered on this server")
+	if record.Type == credentials.GoogleServiceAccountType {
+		token, err := google.tokens.Token(ctx, scope.Credential.Fields, serviceAccountReadScope(target, scope.Credential.For))
+		if err != nil {
+			return nil, 0, err
+		}
+		request.Header.Set("Authorization", "Bearer "+token)
+	} else {
+		credentialType, known := credentials.Default().Get(record.Type)
+		if !known {
+			return nil, 0, fmt.Errorf("this credential's type is not registered on this server")
+		}
+		if err := credentials.ApplyAuthentication(request, credentialType, scope.Credential.Fields); err != nil {
+			return nil, 0, err
+		}
 	}
-	if err := credentials.ApplyAuthentication(request, credentialType, scope.Credential.Fields); err != nil {
-		return nil, 0, err
-	}
-	response, err := safehttp.NewClient(policy).Do(request)
+	response, err := safehttp.NewClient(google.policy).Do(request)
 	if err != nil {
 		return nil, 0, safehttp.RedactError(err)
 	}
 	defer response.Body.Close()
-	body, _, err := policy.ReadBody(response.Body)
+	body, _, err := google.policy.ReadBody(response.Body)
 	if err != nil {
 		return nil, 0, fmt.Errorf("Google's answer could not be read")
 	}
 	return body, response.StatusCode, nil
+}
+
+// serviceAccountReadScope is the scope a service account's token is minted
+// with for one picker read: listing spreadsheets reads Drive's metadata, and
+// reading a spreadsheet asks for the scope the node itself runs with, so a
+// Workspace admin who delegated the node's scopes has delegated the pickers'
+// too.
+func serviceAccountReadScope(target *url.URL, forType string) string {
+	switch {
+	case strings.HasPrefix(target.String(), googleDriveBase+"/"):
+		return credentials.GoogleDriveMetadataScope
+	case forType == credentials.GoogleSheetsTriggerOAuthType:
+		return credentials.GoogleSheetsReadonlyScope
+	default:
+		return credentials.GoogleSheetsScope
+	}
 }
 
 // refusedForScope is the status Google answers a token that lacks a scope with.
@@ -130,18 +178,23 @@ func refusedForScope(status int) bool {
 	return status == http.StatusUnauthorized || status == http.StatusForbidden
 }
 
-func googleSheetsDocuments(policy safehttp.Policy) InternalLoader {
+func googleSheetsDocuments(google googleReader) InternalLoader {
 	return func(ctx context.Context, scope Scope) (Result, error) {
 		query := url.Values{}
 		query.Set("q", "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false")
 		query.Set("fields", "nextPageToken,files(id,name)")
 		query.Set("orderBy", "modifiedTime desc")
 		query.Set("pageSize", "100")
-		body, status, err := googleGet(ctx, policy, scope, googleDriveBase+"/files", query)
+		body, status, err := googleGet(ctx, google, scope, googleDriveBase+"/files", query)
 		if err != nil {
 			return Result{}, err
 		}
+		serviceAccount := scope.Credential.Record.Type == credentials.GoogleServiceAccountType
 		if refusedForScope(status) {
+			if serviceAccount {
+				return Result{Options: []Option{}, Reason: "Google did not let this service account list spreadsheets. " +
+					"Enable the Google Drive API in its Cloud project, or choose By URL or By ID."}, nil
+			}
 			return Result{Options: []Option{}, Reason: "Google did not let this credential list spreadsheets. " +
 				"Connect it again with the Drive metadata scope, or choose By URL or By ID."}, nil
 		}
@@ -163,6 +216,10 @@ func googleSheetsDocuments(policy safehttp.Policy) InternalLoader {
 			options = append(options, Option{Label: file.Name, Value: file.ID})
 		}
 		result := Result{Options: options}
+		if serviceAccount && len(options) == 0 {
+			result.Reason = "A service account sees only the spreadsheets shared with its address. " +
+				"Share one with it, or choose By URL or By ID."
+		}
 		if payload.NextPageToken != "" {
 			result.Reason = "Showing the 100 most recently changed spreadsheets. For another one, choose By URL or By ID."
 		}
@@ -194,9 +251,9 @@ type spreadsheetTab struct {
 
 // spreadsheetTabs reads a spreadsheet's tab list. ok is false, with a reason
 // the picker can show, when Google would not say.
-func spreadsheetTabs(ctx context.Context, policy safehttp.Policy, scope Scope, documentID string) (tabs []spreadsheetTab, reason string, err error) {
+func spreadsheetTabs(ctx context.Context, google googleReader, scope Scope, documentID string) (tabs []spreadsheetTab, reason string, err error) {
 	query := url.Values{"fields": []string{"sheets.properties(sheetId,title)"}}
-	body, status, err := googleGet(ctx, policy, scope, googleSheetsBase+"/spreadsheets/"+url.PathEscape(documentID), query)
+	body, status, err := googleGet(ctx, google, scope, googleSheetsBase+"/spreadsheets/"+url.PathEscape(documentID), query)
 	if err != nil {
 		return nil, "", err
 	}
@@ -225,7 +282,7 @@ func spreadsheetTabs(ctx context.Context, policy safehttp.Policy, scope Scope, d
 	return tabs, "", nil
 }
 
-func googleSheetsSheets(policy safehttp.Policy) InternalLoader {
+func googleSheetsSheets(google googleReader) InternalLoader {
 	return func(ctx context.Context, scope Scope) (Result, error) {
 		documentID, err := spreadsheetIDOf(scope.Dependencies[googleSheetsDocumentDependency])
 		if err != nil {
@@ -234,7 +291,7 @@ func googleSheetsSheets(policy safehttp.Policy) InternalLoader {
 		if documentID == "" {
 			return Result{Options: []Option{}, Reason: "choose a document first"}, nil
 		}
-		tabs, reason, err := spreadsheetTabs(ctx, policy, scope, documentID)
+		tabs, reason, err := spreadsheetTabs(ctx, google, scope, documentID)
 		if err != nil {
 			return Result{}, err
 		}
@@ -355,7 +412,7 @@ type headings struct {
 
 // sheetHeadings reads the column names of the tab a scope names. A reason, with
 // no error, is something the user can act on.
-func sheetHeadings(ctx context.Context, policy safehttp.Policy, scope Scope) (headings, error) {
+func sheetHeadings(ctx context.Context, google googleReader, scope Scope) (headings, error) {
 	documentID, err := spreadsheetIDOf(scope.Dependencies[googleSheetsDocumentDependency])
 	if err != nil {
 		return headings{}, err
@@ -368,7 +425,7 @@ func sheetHeadings(ctx context.Context, policy safehttp.Policy, scope Scope) (he
 	if reason != "" {
 		return headings{Reason: reason}, nil
 	}
-	tabs, reason, err := spreadsheetTabs(ctx, policy, scope, documentID)
+	tabs, reason, err := spreadsheetTabs(ctx, google, scope, documentID)
 	if err != nil {
 		return headings{}, err
 	}
@@ -382,7 +439,7 @@ func sheetHeadings(ctx context.Context, policy safehttp.Policy, scope Scope) (he
 
 	query := url.Values{"valueRenderOption": []string{"FORMATTED_VALUE"}}
 	rangeA1 := sheetsa1.Quote(tab.title) + "!" + strconv.Itoa(row) + ":" + strconv.Itoa(row)
-	body, status, err := googleGet(ctx, policy, scope,
+	body, status, err := googleGet(ctx, google, scope,
 		googleSheetsBase+"/spreadsheets/"+url.PathEscape(documentID)+"/values/"+url.PathEscape(rangeA1), query)
 	if err != nil {
 		return headings{}, err
@@ -420,9 +477,9 @@ func sheetHeadings(ctx context.Context, policy safehttp.Policy, scope Scope) (he
 
 // googleSheetsColumns answers the columns mapper: the header row becomes the
 // column list, and Update also offers the row number as a column to match on.
-func googleSheetsColumns(policy safehttp.Policy) SchemaLoader {
+func googleSheetsColumns(google googleReader) SchemaLoader {
 	return func(ctx context.Context, scope Scope) (property.MapperSchema, error) {
-		read, err := sheetHeadings(ctx, policy, scope)
+		read, err := sheetHeadings(ctx, google, scope)
 		if err != nil {
 			return property.MapperSchema{}, err
 		}
@@ -448,9 +505,9 @@ func googleSheetsColumns(policy safehttp.Policy) SchemaLoader {
 
 // googleSheetsHeadings answers a setting that picks among the column names, such
 // as the trigger's Columns to Watch.
-func googleSheetsHeadings(policy safehttp.Policy) InternalLoader {
+func googleSheetsHeadings(google googleReader) InternalLoader {
 	return func(ctx context.Context, scope Scope) (Result, error) {
-		read, err := sheetHeadings(ctx, policy, scope)
+		read, err := sheetHeadings(ctx, google, scope)
 		if err != nil {
 			return Result{}, err
 		}

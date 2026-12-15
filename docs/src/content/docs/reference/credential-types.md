@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**36 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**37 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -20,6 +20,7 @@ sidebar:
 | [`discordWebhookApi`](#discordwebhookapi) | Discord Webhook | `webhookUri` | yes |
 | [`facebookGraphApi`](#facebookgraphapi) | Facebook Graph API | `accessToken` | yes |
 | [`gmailOAuth2`](#gmailoauth2) | Gmail OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
+| [`googleApi`](#googleapi) | Google Service Account | `email`, `privateKey`, `delegatedEmail` | yes |
 | [`googleCalendarOAuth2Api`](#googlecalendaroauth2api) | Google Calendar OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleDocsOAuth2Api`](#googledocsoauth2api) | Google Docs OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleDriveOAuth2Api`](#googledriveoauth2api) | Google Drive OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
@@ -139,6 +140,20 @@ Connects to Gmail. Client ID and secret can be from your Google Cloud project or
 | `expiry` | no | no | — | RFC3339 timestamp written by Connect. |
 | `scope` | no | no | `https://www.googleapis.com/auth/gmail.modify` |  |
 | `account` | no | no | — | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
+
+An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## googleApi
+
+Signs in to Google as a service account, with its email address and private key. Share each spreadsheet with the account's address, or let it act as a Workspace user through domain-wide delegation.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `email` | yes | no | — | The account's address, in the form name@project.iam.gserviceaccount.com: client_email in its JSON key file. |
+| `privateKey` | yes | yes | — | The PEM key that starts -----BEGIN PRIVATE KEY-----: private_key in the JSON key file. It may be pasted with its line breaks written as \n, as the file holds it, or as the whole JSON key file. |
+| `delegatedEmail` | no | no | — | Optional. A Workspace user's address for the account to act as, through domain-wide delegation. Leave it empty to act as the service account itself. |
 
 An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
 
