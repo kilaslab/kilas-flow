@@ -26,6 +26,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **Pinecone vector store.** `kilasflow.vectorStorePinecone` inserts, searches
+  (Get Many), serves a Vector Store Tool (retrieve) and answers an agent
+  directly (retrieve as tool) against a Pinecone serverless index over its REST
+  API, with a new `pineconeApi` credential (API key, held to `api.pinecone.io`
+  and index hosts under `pinecone.io`). The index host comes from describing the
+  index and is refused unless it is an `https` host under `pinecone.io`.
+  Namespaces, clearing a namespace before an insert, and a metadata filter on
+  search are supported; upserts go at most 100 vectors and under 2 MB a request,
+  and a search returns at most 100 matches. n8n's Pinecone Vector Store imports
+  from version 1 in its insert, load, retrieve and retrieve-as-tool modes; update
+  mode, the reranker and options with no counterpart are reported by name.
+
 - **Google Sheets signs in with a service account.** The Google Sheets node
   and trigger have a second Authentication choice, Service Account, backed by
   a new `googleApi` credential type (Google Service Account): the account's

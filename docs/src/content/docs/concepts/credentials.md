@@ -125,6 +125,7 @@ the type:
 | `discordWebhookApi` | `discord.com` and `discordapp.com` |
 | `whatsAppApi` | `graph.facebook.com` only |
 | `airtableTokenApi` | `api.airtable.com` only |
+| `pineconeApi` | `api.pinecone.io` and the index hosts under `pinecone.io` |
 | `facebookGraphApi` | `graph.facebook.com` and `graph-video.facebook.com` |
 | `serpApi` | `serpapi.com` only |
 | `openWeatherMapApi` | `api.openweathermap.org` only |
@@ -417,7 +418,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-37 credential types ship.
+38 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -462,6 +463,7 @@ those are not in this table.
 | `googleSheetsTriggerOAuth2Api` | the Google Sheets Trigger, signed in with OAuth2 under its own credential type, as n8n keeps it; same client ID and secret rules |
 | `googleApi` | a Google service account, for the Google Sheets node and trigger (Authentication: Service Account): the account's email, its private key and, for domain-wide delegation, the Workspace user to act as. See [Google service accounts](#google-service-accounts) |
 | `airtableTokenApi` | the Airtable node: a personal access token, sent as a bearer token; its test reads `GET https://api.airtable.com/v0/meta/whoami` |
+| `pineconeApi` | the Pinecone vector store: the project's API key, sent in the `Api-Key` header with `X-Pinecone-Api-Version: 2026-04`; its test lists the project's indexes with `GET https://api.pinecone.io/indexes` |
 | `googleCalendarOAuth2Api` | the Google Calendar node and Google Calendar Trigger, signed in with OAuth2 (scope `calendar`); same client ID and secret rules |
 | `googleDocsOAuth2Api` | the Google Docs node, signed in with OAuth2 (scopes `documents` and `drive.file`); same client ID and secret rules |
 

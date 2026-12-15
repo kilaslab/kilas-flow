@@ -197,6 +197,9 @@ const EXCLUDED: Record<string, string> = {
 	// stand in for; unit-covered against an in-memory Airtable, and run end
 	// to end from an imported workflow.
 	'kilasflow.airtable@1': 'calls api.airtable.com only; unit-covered in nodes/airtable_test.go and nodes/airtable_run_test.go',
+	// Pinecone calls api.pinecone.io and an index host under pinecone.io,
+	// which the loopback stub cannot stand in for.
+	'kilasflow.vectorStorePinecone@1': 'calls pinecone.io only; unit-covered in nodes/pinecone_test.go',
 	'kilasflow.whatsApp@1':
 		'calls graph.facebook.com only; unit-covered in nodes/chatops_test.go and nodes/chatops_template_run_test.go',
 	'kilasflow.slackTrigger@1': 'needs a request Slack signed; covered in internal/webhook/chatops_trigger_test.go',

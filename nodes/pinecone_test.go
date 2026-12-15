@@ -304,9 +304,21 @@ func TestPineconeInsertClearsTheNamespaceOnlyWhenAsked(t *testing.T) {
 		})
 	}
 
-	// The default namespace is never cleared, at save time or at run time.
+	// Without the setting a named namespace is written to, never emptied.
 	fake := newFakePinecone(t)
 	executor, _ := fake.executor(t)
+	if _, err := executor.Execute(context.Background(), pineconeIR(map[string]any{
+		"mode": "insert", "pineconeIndex": "docs", "pineconeNamespace": "faq",
+	}), workflow.NodeInput{"document": documents(1, func(int) string { return "hello" }), "embedding": {fake.embeddingsItem()}}, fake.request()); err != nil {
+		t.Fatalf("Execute = %v", err)
+	}
+	if calls := fake.received(); len(calls) != 2 || calls[1].Path != "/index-host/vectors/upsert" {
+		t.Fatalf("calls = %+v, want describe then upsert, with no delete", calls)
+	}
+
+	// The default namespace is never cleared, at save time or at run time.
+	fake = newFakePinecone(t)
+	executor, _ = fake.executor(t)
 	_, err := executor.Execute(context.Background(), pineconeIR(map[string]any{
 		"mode": "insert", "pineconeIndex": "docs", "clearNamespace": true,
 	}), workflow.NodeInput{"document": documents(1, func(int) string { return "hello" }), "embedding": {fake.embeddingsItem()}}, fake.request())
