@@ -1310,7 +1310,7 @@ export interface EndpointKeyResource {
 }
 
 export interface EndpointResource {
-  /** How callers authenticate: none, basicAuth, headerAuth, jwtAuth or apiKey */
+  /** How callers authenticate: none, basicAuth, headerAuth, jwtAuth, hmacAuth or apiKey */
   authentication: string;
   /** HTTP method the endpoint answers */
   method: string;
