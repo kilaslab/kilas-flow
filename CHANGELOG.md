@@ -494,6 +494,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- A workspace endpoint key (`kfk1_…`) sent to an endpoint or webhook that
+  does not use API key authentication is now withheld from the workflow and
+  the stored run, as it already was on endpoints that check keys. A host that
+  sends its key on every call no longer shows it to workflows that would
+  otherwise be able to read it.
 - `outbound.allowed_hosts` now bounds the Send Email and Email Trigger (IMAP)
   nodes as well. Their SMTP and IMAP dials applied the private-address guard
   but not the host list, so a tenant could point a mail credential at any
