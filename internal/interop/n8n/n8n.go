@@ -728,17 +728,17 @@ var mappings = []mapping{
 	// calendar node's 1.x versions share one parameter shape (1.3 moved After
 	// and Before out of Options, and the node reads both places).
 	{
-		n8nType: "n8n-nodes-base.googleCalendar", kilasType: GoogleCalendarNodeType, kilasVersion: workflow.V(1),
+		n8nType: "n8n-nodes-base.googleCalendar", kilasType: "kilasflow.googleCalendar", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.3, publishedVersions: []float64{1, 1.1, 1.2, 1.3},
 		toKilas: googleCalendarToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedGoogleCalendar,
 	},
 	{
-		n8nType: "n8n-nodes-base.googleCalendarTrigger", kilasType: GoogleCalendarTriggerNodeType, kilasVersion: workflow.V(1),
+		n8nType: "n8n-nodes-base.googleCalendarTrigger", kilasType: "kilasflow.googleCalendarTrigger", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: packToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedGoogleCalendarTrigger,
 	},
 	{
-		n8nType: "n8n-nodes-base.googleDocs", kilasType: GoogleDocsNodeType, kilasVersion: workflow.V(1),
+		n8nType: "n8n-nodes-base.googleDocs", kilasType: "kilasflow.googleDocs", kilasVersion: workflow.V(1),
 		exportTypeVersion: 2, publishedVersions: []float64{1, 2},
 		toKilas: googleDocsToKilas, toN8N: googleDocsToN8N, refuseKilas: refuseUnsupportedGoogleDocs,
 	},

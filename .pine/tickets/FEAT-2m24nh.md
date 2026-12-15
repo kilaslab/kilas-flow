@@ -1,7 +1,7 @@
 ---
 id: FEAT-2m24nh
 title: 'Top SaaS app nodes via packs: Airtable, Google Calendar/Docs, Notion, Supabase, GitHub'
-status: todo
+status: doing
 priority: medium
 labels:
     - n8n
@@ -9,7 +9,7 @@ labels:
     - node-catalog
 parent: EPIC-8rbys7
 created: "2026-09-23T01:17:55Z"
-updated: "2026-09-23T01:17:55Z"
+updated: "2026-12-15T00:00:00Z"
 ---
 
 # Description
@@ -56,3 +56,21 @@ Related (from the audit): none
 ## Note (2026-12-03)
 
 n8n template 19147 imports with three blocking issues left after FEAT-wzfz3d: two `n8n-nodes-base.googleCalendar` nodes and one `n8n-nodes-base.hubspot` node. Google Calendar is already in this ticket's list; HubSpot is not and should be considered with it.
+
+## Progress (2026-12-15)
+
+Google Calendar and Google Docs shipped as native Go nodes rather than packs,
+because both reuse the Google OAuth2 client of the Drive, Gmail and Sheets
+nodes: `kilasflow.googleCalendar` (event create, get, getAll, update, delete;
+calendar availability), `kilasflow.googleCalendarTrigger` (event created,
+updated, cancelled, started, ended; polling) and `kilasflow.googleDocs`
+(create, get, update with insert text, page break, replace all and delete
+range), with the `googleCalendarOAuth2Api` and `googleDocsOAuth2Api`
+credential types and their test probes. n8n's `googleCalendar`,
+`googleCalendarTrigger` and `googleDocs` import onto them and export back.
+Template 19147's two Google Calendar nodes were not re-imported to confirm
+they no longer block.
+
+Remaining: Airtable, Notion, Supabase, GitHub and HubSpot, which each need
+vendor-spec work for a pack, and n8n's AI tool variants `googleCalendarTool`
+and `googleDocsTool`, which are not mapped yet.

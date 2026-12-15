@@ -23,6 +23,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Google Calendar (`kilasflow.googleCalendar`), Google Calendar Trigger
+  (`kilasflow.googleCalendarTrigger`) and Google Docs (`kilasflow.googleDocs`)
+  nodes, with `googleCalendarOAuth2Api` and `googleDocsOAuth2Api` credential
+  types signed in through Connect. Calendar creates, gets, lists (time range,
+  search, single events, ordering, every page), updates and deletes events,
+  with recurrence, attendees and a Google Meet link, and checks a calendar's
+  availability; a time without an offset is read in the workflow's time zone.
+  The trigger polls for events created, updated, cancelled, started or ended.
+  Docs creates a document (in a Drive folder if asked), reads one, whole or as
+  its text, and updates one: insert text or a page break, replace all matches,
+  delete a range. n8n's `googleCalendar`, `googleCalendarTrigger` and
+  `googleDocs` import onto them and export back.
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an

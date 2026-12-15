@@ -53,6 +53,7 @@ curl -s -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 | `n8n-nodes-base.telegramTrigger` | `kilasflow.telegramTrigger` |
 | `n8n-nodes-base.slackTrigger` | `kilasflow.slackTrigger` |
 | `n8n-nodes-base.whatsAppTrigger` | `kilasflow.whatsAppTrigger` |
+| `n8n-nodes-base.googleCalendarTrigger` | `kilasflow.googleCalendarTrigger` |
 | `@devlikeapro/n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 
@@ -244,6 +245,23 @@ for records that need to persist.
 | `n8n-nodes-base.whatsApp` | `kilasflow.whatsApp` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
+| `n8n-nodes-base.googleCalendar` | `kilasflow.googleCalendar` |
+| `n8n-nodes-base.googleDocs` | `kilasflow.googleDocs` |
+
+Google Calendar and Google Docs import with their parameters as n8n wrote them.
+Calendar events are created, read, listed (with `timeMin`, `timeMax`, a search
+query, single events and ordering), updated and deleted, and a calendar's
+availability is checked; recurrence, attendees and a Google Meet link carry.
+A start or end without an offset is read in the workflow's time zone. The
+Calendar Trigger polls for events created, updated, cancelled, started or
+ended. Google Docs creates a document, reads one (simplified to its text when
+asked) and updates one by inserting text or a page break, replacing all
+matches, or deleting a range. A Docs node signed in with a service account, an
+update action or option the node does not apply, and the `fields` option of a
+Calendar listing (dropped, and said) are the exceptions: the first two import
+as a placeholder that names them. The credentials to create are
+`googleCalendarOAuth2Api` and `googleDocsOAuth2Api`. The AI tool variants
+(`googleCalendarTool`, `googleDocsTool`) are not mapped yet.
 
 **The HTTP Request node's output is n8n's, not a KilasFlow envelope.** This is
 the one mapping where the *shape* a migrated workflow reads changed, so it is the
