@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -176,7 +177,7 @@ func TestOutlookGetAllBuildsTheFilterAndPagesToTheLimit(t *testing.T) {
 		"resource": "message", "operation": "getAll", "limit": float64(150), "output": "raw",
 		"filtersUI": map[string]any{"values": map[string]any{"filterBy": "filters", "filters": map[string]any{
 			"readStatus": "unread", "receivedAfter": "2024-03-01T10:00:00+02:00", "sender": "O'Brien",
-			"foldersToInclude": []any{"inbox", "archive"}, "hasAttachments": true, "custom": "importance eq 'high'",
+			"foldersToInclude": []any{"inbox", "archive"}, "hasAttachments": true, "custom": "importance eq 'high' or flag/flagStatus eq 'flagged'",
 		}}},
 	}, nil, engine.Request{})
 	if err != nil {
@@ -186,7 +187,7 @@ func TestOutlookGetAllBuildsTheFilterAndPagesToTheLimit(t *testing.T) {
 	checkOutlookCalls(t, calls, "GET /v1.0/me/messages", "GET /v1.0/me/messages")
 	wantFilter := "(parentFolderId eq 'inbox' or parentFolderId eq 'archive') and " +
 		"(from/emailAddress/address eq 'O''Brien' or from/emailAddress/name eq 'O''Brien') and hasAttachments eq true and " +
-		"isRead eq false and receivedDateTime ge 2024-03-01T08:00:00Z and importance eq 'high'"
+		"isRead eq false and receivedDateTime ge 2024-03-01T08:00:00Z and (importance eq 'high' or flag/flagStatus eq 'flagged')"
 	if got := calls[0].Query.Get("$filter"); got != wantFilter {
 		t.Fatalf("$filter = %q,\nwant      %q", got, wantFilter)
 	}
@@ -595,23 +596,46 @@ func TestOutlookResolvesTheMessageIDPerItem(t *testing.T) {
 	}
 }
 
-func TestOutlookDownloadsAttachmentsIntoTheBinaryStore(t *testing.T) {
-	t.Parallel()
-	fake := newFakeGraph(t, func(call outlookCall, _ string) (int, any) {
+// outlookAttachmentGraph answers like Graph: the attachment listing carries
+// each file's bytes inline unless $select leaves contentBytes out, and a file
+// attachment's $value is its bytes.
+func outlookAttachmentGraph(files map[string]string) func(call outlookCall, _ string) (int, any) {
+	return func(call outlookCall, _ string) (int, any) {
 		switch {
 		case strings.HasSuffix(call.Path, "/$value"):
-			return http.StatusOK, "BEGIN:VCALENDAR"
+			id := strings.TrimSuffix(strings.TrimPrefix(call.Path, "/v1.0/me/messages/m1/attachments/"), "/$value")
+			contents, found := files[id]
+			if !found {
+				return http.StatusNotFound, map[string]any{"error": map[string]any{"code": "ErrorItemNotFound"}}
+			}
+			return http.StatusOK, contents
 		case strings.HasSuffix(call.Path, "/attachments"):
-			return http.StatusOK, map[string]any{"value": []any{
-				map[string]any{"@odata.type": "#microsoft.graph.fileAttachment", "id": "a1", "name": "note.txt", "contentType": "text/plain",
-					"contentBytes": base64.StdEncoding.EncodeToString([]byte("hello"))},
-				map[string]any{"@odata.type": "#microsoft.graph.itemAttachment", "id": "a2", "name": "invite.ics", "contentType": "text/calendar"},
-			}}
+			inline := !strings.Contains(call.Query.Get("$select"), "id")
+			value := []any{}
+			for _, id := range []string{"a1", "a2"} {
+				if contents, found := files[id]; found {
+					entry := map[string]any{"@odata.type": "#microsoft.graph.fileAttachment", "id": id, "name": id + ".txt",
+						"contentType": "text/plain", "size": len(contents)}
+					if inline {
+						entry["contentBytes"] = base64.StdEncoding.EncodeToString([]byte(contents))
+					}
+					value = append(value, entry)
+				}
+			}
+			value = append(value,
+				map[string]any{"@odata.type": "#microsoft.graph.itemAttachment", "id": "i1", "name": "Meeting", "contentType": "message/rfc822"},
+				map[string]any{"@odata.type": "#microsoft.graph.referenceAttachment", "id": "r1", "name": "Plan.docx"})
+			return http.StatusOK, map[string]any{"value": value}
 		}
 		message := outlookMessage("m1")
 		message["hasAttachments"] = true
 		return http.StatusOK, message
-	})
+	}
+}
+
+func TestOutlookDownloadsAttachmentsIntoTheBinaryStore(t *testing.T) {
+	t.Parallel()
+	fake := newFakeGraph(t, outlookAttachmentGraph(map[string]string{"a1": "hello", "a2": "world"}))
 	store := binaryStore(t)
 	output, err := fake.run(t, map[string]any{
 		"resource": "message", "operation": "get", "messageId": "m1", "output": "fields", "fields": []any{"subject"},
@@ -621,12 +645,19 @@ func TestOutlookDownloadsAttachmentsIntoTheBinaryStore(t *testing.T) {
 		t.Fatalf("Execute() error = %v", err)
 	}
 	calls := fake.received()
-	checkOutlookCalls(t, calls, "GET /v1.0/me/messages/m1", "GET /v1.0/me/messages/m1/attachments", "GET /v1.0/me/messages/m1/attachments/a2/$value")
+	checkOutlookCalls(t, calls, "GET /v1.0/me/messages/m1", "GET /v1.0/me/messages/m1/attachments",
+		"GET /v1.0/me/messages/m1/attachments/a1/$value", "GET /v1.0/me/messages/m1/attachments/a2/$value")
 	if calls[0].Query.Get("$select") != "subject,hasAttachments" {
 		t.Fatalf("$select = %q, want hasAttachments added", calls[0].Query.Get("$select"))
 	}
+	if got := calls[1].Query.Get("$select"); got != "id,name,contentType,size" {
+		t.Fatalf("attachment listing $select = %q, want the files named without their bytes", got)
+	}
 	binaries := output[0][0].Binary
-	for key, want := range map[string]string{"file_0": "hello", "file_1": "BEGIN:VCALENDAR"} {
+	if len(binaries) != 2 {
+		t.Fatalf("binaries = %#v, want the two files alone", binaries)
+	}
+	for key, want := range map[string]string{"file_0": "hello", "file_1": "world"} {
 		reference, present := binaries[key]
 		if !present {
 			t.Fatalf("binaries = %#v, want %s", binaries, key)
@@ -640,6 +671,52 @@ func TestOutlookDownloadsAttachmentsIntoTheBinaryStore(t *testing.T) {
 		if string(contents) != want {
 			t.Fatalf("%s = %q, want %q", key, contents, want)
 		}
+	}
+	skipped, _ := output[0][0].JSON["skippedAttachments"].([]any)
+	if len(skipped) != 2 || mapOf(skipped[0])["name"] != "Meeting" || mapOf(skipped[1])["name"] != "Plan.docx" ||
+		!strings.Contains(textOf(mapOf(skipped[0])["reason"]), "not a file") {
+		t.Fatalf("skippedAttachments = %#v, want the item and the reference attachment named with why", output[0][0].JSON["skippedAttachments"])
+	}
+}
+
+// An attachment larger than the response limit a JSON answer is read under is
+// still downloaded, a file at a time into the binary store; one larger than
+// the store takes fails naming binary.max_bytes.
+func TestOutlookDownloadsAnAttachmentPastTheResponseLimit(t *testing.T) {
+	t.Parallel()
+	large := strings.Repeat("x", 64<<10)
+	fake := newFakeGraph(t, outlookAttachmentGraph(map[string]string{"a1": large}))
+	policy := sheetsPolicy(t, strings.TrimPrefix(fake.server.URL, "http://"))
+	policy.MaxResponseBytes = 8 << 10
+	executor := nodes.NewMicrosoftOutlookExecutorAt(policy, fake.server.URL+"/v1.0")
+	run := func(store engine.BinaryStore) (workflow.NodeOutput, error) {
+		return executor.Execute(context.Background(), chatIR(nodes.MicrosoftOutlookNodeType, nodes.MicrosoftOutlookCredentialType, map[string]any{
+			"resource": "message", "operation": "get", "messageId": "m1", "output": "raw",
+			"options": map[string]any{"downloadAttachments": true},
+		}), oneItem(), engine.Request{Credentials: fake.credential(nil), Binaries: store})
+	}
+	store := binaryStore(t)
+	output, err := run(store)
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	reference := output[0][0].Binary["attachment_0"]
+	body, _, err := store.Get(reference.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contents, _ := io.ReadAll(body)
+	_ = body.Close()
+	if string(contents) != large {
+		t.Fatalf("stored %d bytes, want the attachment's %d", len(contents), len(large))
+	}
+
+	small, err := binary.NewFileStore(t.TempDir(), 16<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(binary.For(small, "tenant-a", "exec-1")); err == nil || !strings.Contains(err.Error(), "binary.max_bytes") {
+		t.Fatalf("Execute() error = %v, want the per-file bound named", err)
 	}
 }
 
@@ -657,5 +734,75 @@ func TestOutlookRefusesAnUnsupportedOperationAtRunTime(t *testing.T) {
 	}
 	if len(fake.received()) != 0 {
 		t.Fatal("an unsupported operation sent a request")
+	}
+}
+
+// A field the update refuses fails before the move, so the message is not
+// left in its new folder with the rest unapplied.
+func TestOutlookUpdateRefusesABadFieldBeforeMoving(t *testing.T) {
+	t.Parallel()
+	fake := newFakeGraph(t, func(outlookCall, string) (int, any) { return http.StatusCreated, map[string]any{"id": "moved-1"} })
+	_, err := fake.run(t, map[string]any{
+		"resource": "message", "operation": "update", "messageId": "m1",
+		"updateFields": map[string]any{"folderId": outlookRL("id", "archive"), "importance": "Urgent"},
+	}, nil, engine.Request{})
+	if err == nil || !strings.Contains(err.Error(), "importance") {
+		t.Fatalf("Execute() error = %v, want the importance refused", err)
+	}
+	if calls := fake.received(); len(calls) != 0 {
+		t.Fatalf("made %d requests, want none before the fields were checked", len(calls))
+	}
+}
+
+// A reply to everyone takes its attachments and other fields like a reply to
+// the sender: the fields ride in createReplyAll's message beside the comment,
+// and each file is added to the draft before it is sent.
+func TestOutlookReplyAllCarriesAttachmentsAndFields(t *testing.T) {
+	t.Parallel()
+	fake := newFakeGraph(t, func(call outlookCall, _ string) (int, any) {
+		if strings.HasSuffix(call.Path, "/send") {
+			return http.StatusAccepted, nil
+		}
+		return http.StatusCreated, map[string]any{"id": "reply-1", "isDraft": true}
+	})
+	store := binaryStore(t)
+	reference, err := store.Put("notes.txt", "text/plain", bytes.NewReader([]byte("minutes")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := workflow.NodeInput{"main": {{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": reference}}}}
+	if _, err := fake.run(t, map[string]any{
+		"resource": "message", "operation": "reply", "messageId": outlookRL("id", "m1"), "message": "See attached",
+		"additionalFields": map[string]any{
+			"ccRecipients": "boss@example.test",
+			"attachments":  map[string]any{"attachments": []any{map[string]any{"binaryPropertyName": "data"}}},
+		},
+	}, input, engine.Request{Binaries: store}); err != nil {
+		t.Fatalf("reply all error = %v", err)
+	}
+	calls := fake.received()
+	checkOutlookCalls(t, calls, "POST /v1.0/me/messages/m1/createReplyAll",
+		"POST /v1.0/me/messages/reply-1/attachments", "POST /v1.0/me/messages/reply-1/send")
+	wantReply := map[string]any{"comment": "See attached", "message": map[string]any{
+		"ccRecipients": []any{map[string]any{"emailAddress": map[string]any{"address": "boss@example.test"}}},
+	}}
+	if !reflect.DeepEqual(calls[0].Body, wantReply) {
+		t.Fatalf("createReplyAll body = %#v, want %#v", calls[0].Body, wantReply)
+	}
+	wantAttachment := map[string]any{
+		"@odata.type": "#microsoft.graph.fileAttachment", "name": "notes.txt", "contentType": "text/plain",
+		"contentBytes": base64.StdEncoding.EncodeToString([]byte("minutes")),
+	}
+	if !reflect.DeepEqual(calls[1].Body, wantAttachment) {
+		t.Fatalf("attachment body = %#v, want %#v", calls[1].Body, wantAttachment)
+	}
+
+	// Graph takes no body beside the comment, so one given is refused.
+	_, err = fake.run(t, map[string]any{
+		"resource": "message", "operation": "reply", "messageId": "m1", "message": "Hi",
+		"additionalFields": map[string]any{"bodyContent": "Other"},
+	}, nil, engine.Request{})
+	if err == nil || !strings.Contains(err.Error(), "bodyContent") || len(fake.received()) != 3 {
+		t.Fatalf("reply all with a body: error = %v, want it refused before any request", err)
 	}
 }

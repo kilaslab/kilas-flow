@@ -2397,7 +2397,7 @@ Parameters:
 | `replyToSenderOnly` | boolean | no | `false` | Answer the sender alone. Off answers everyone the message went to. |
 | `message` | string | no | — |  |
 | `to` | string | no | — | Addresses, separated by commas, that replace the draft's recipients before it is sent. Empty sends it to the recipients it has. |
-| `additionalFields` | collection | no | — | Send and draft create take every field but Subject and To, which they have as their own parameters; a reply to the sender takes every field but Save To Sent Items, and a reply to everyone takes none. |
+| `additionalFields` | collection | no | — | Send and draft create take every field but Subject and To, which they have as their own parameters; a reply to the sender takes every field but Save To Sent Items, and a reply to everyone every field but those and the body's content and type, its text being Message. |
 | `additionalFields.attachments` | fixedCollection | no | — | Binary fields of the input item to attach. Graph takes attachments of up to 3 MiB in all this way. |
 | `additionalFields.bccRecipients` | string | no | — | Email addresses, separated by commas. |
 | `additionalFields.categories` | string | no | — | Category names, separated by commas, or an expression that gives a list. |

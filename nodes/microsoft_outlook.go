@@ -352,7 +352,7 @@ func microsoftOutlookNode() node.Definition {
 			{
 				Key: "additionalFields", Label: "Additional Fields", Kind: node.PropertyCollection,
 				Description: "Send and draft create take every field but Subject and To, which they have as their own parameters; " +
-					"a reply to the sender takes every field but Save To Sent Items, and a reply to everyone takes none.",
+					"a reply to the sender takes every field but Save To Sent Items, and a reply to everyone every field but those and the body's content and type, its text being Message.",
 				Fields: outlookMessageWriteFields("send"),
 				DisplayOptions: node.Visibility{Show: []node.Condition{
 					{Key: "resource", Values: []any{OutlookResourceMessage, OutlookResourceDraft}},

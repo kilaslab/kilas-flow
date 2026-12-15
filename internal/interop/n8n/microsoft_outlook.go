@@ -119,6 +119,16 @@ func refuseUnsupportedOutlook(node Node) string {
 		unknown = unknownKeys(node.Parameters["additionalFields"], outlookWriteFields)
 	case "message.reply":
 		unknown = append(unknownKeys(node.Parameters["additionalFields"], outlookWriteFields), unknownKeys(options, map[string]bool{"saveAsDraft": true})...)
+		// A reply to everyone sends Message as its comment, beside which Graph
+		// takes no body of its own.
+		if senderOnly, present := node.Parameters["replyToSenderOnly"]; !present || senderOnly == false {
+			fields, _ := node.Parameters["additionalFields"].(map[string]any)
+			for _, key := range []string{"bodyContent", "bodyContentType"} {
+				if _, set := fields[key]; set {
+					unknown = append(unknown, key)
+				}
+			}
+		}
 	case "message.update":
 		unknown = unknownKeys(node.Parameters["updateFields"], outlookUpdateFields)
 	case "message.get":

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -36,6 +37,9 @@ const (
 	// when they are sent inside the request that creates or sends it. Graph
 	// refuses a request over 4 MB, and base64 makes the files a third larger.
 	outlookMaxAttachmentBytes = 3 << 20
+	// outlookSkippedAttachments is the key an item names the attachments
+	// that were not downloaded under, because they are not files.
+	outlookSkippedAttachments = "skippedAttachments"
 	// outlookSimpleSelect is what the simplified output reads.
 	outlookSimpleSelect = "id,conversationId,subject,bodyPreview,from,toRecipients,categories,hasAttachments"
 )
@@ -481,6 +485,11 @@ func outlookMessageFilter(ir workflow.IRNode, query url.Values) error {
 		parts = append(parts, "receivedDateTime "+bound.operator+" "+literal)
 	}
 	if custom := strings.TrimSpace(textValue(filters["custom"], "")); custom != "" {
+		// Joined to the others, the custom filter is grouped so an "or" in it
+		// cannot escape the "and" the other filters are bound by.
+		if len(parts) > 0 {
+			custom = "(" + custom + ")"
+		}
 		parts = append(parts, custom)
 	}
 	if len(parts) > 0 {
@@ -609,42 +618,12 @@ func (executor *MicrosoftOutlookExecutor) expect(ctx context.Context, ir workflo
 	return contents, nil
 }
 
-// call sends one request to Graph, admitted by the egress policy, held to the
-// credential's host scope, and signed with its token.
+// call sends one request to Graph and reads its answer, up to the egress
+// policy's response limit.
 func (executor *MicrosoftOutlookExecutor) call(ctx context.Context, ir workflow.IRNode, request engine.Request, mailbox outlookMailbox, method string, target *url.URL, body any) ([]byte, *http.Response, error) {
-	if err := executor.policy.CheckURL(target); err != nil {
-		return nil, nil, fmt.Errorf("node %q: %w", ir.Name, safehttp.RedactError(err))
-	}
-	var payload io.Reader
-	if body != nil {
-		encoded, err := json.Marshal(body)
-		if err != nil {
-			return nil, nil, fmt.Errorf("node %q: the Microsoft Graph request could not be encoded: %w", ir.Name, err)
-		}
-		payload = bytes.NewReader(encoded)
-	}
-	httpRequest, err := http.NewRequestWithContext(ctx, method, target.String(), payload)
+	response, err := executor.open(ctx, ir, request, mailbox, method, target, body)
 	if err != nil {
-		return nil, nil, fmt.Errorf("node %q: the Microsoft Graph request could not be built", ir.Name)
-	}
-	httpRequest.Header.Set("Accept", "application/json")
-	if body != nil {
-		httpRequest.Header.Set("Content-Type", "application/json")
-	}
-	// The host check and redirect bound come before the token is placed.
-	if err := mailbox.credential.ScopeRequest(httpRequest); err != nil {
-		return nil, nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	if err := credentials.Apply(httpRequest, mailbox.credential.Type, mailbox.credential.Fields); err != nil {
-		return nil, nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	client := executor.client
-	if method != http.MethodGet && method != http.MethodHead {
-		client = executor.stopping
-	}
-	response, err := client.Do(httpRequest)
-	if err != nil {
-		return nil, nil, fmt.Errorf("node %q: Microsoft Graph could not be reached: %w", ir.Name, safehttp.RedactError(err))
+		return nil, nil, err
 	}
 	contents, truncated, err := executor.policy.ReadBody(response.Body)
 	_ = response.Body.Close()
@@ -655,6 +634,47 @@ func (executor *MicrosoftOutlookExecutor) call(ctx context.Context, ir workflow.
 		return nil, response, fmt.Errorf("node %q: the Microsoft Graph answer exceeds the configured size limit", ir.Name)
 	}
 	return contents, response, nil
+}
+
+// open sends one request to Graph, admitted by the egress policy, held to the
+// credential's host scope, and signed with its token, and returns the answer
+// unread: the caller closes its body.
+func (executor *MicrosoftOutlookExecutor) open(ctx context.Context, ir workflow.IRNode, request engine.Request, mailbox outlookMailbox, method string, target *url.URL, body any) (*http.Response, error) {
+	if err := executor.policy.CheckURL(target); err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, safehttp.RedactError(err))
+	}
+	var payload io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: the Microsoft Graph request could not be encoded: %w", ir.Name, err)
+		}
+		payload = bytes.NewReader(encoded)
+	}
+	httpRequest, err := http.NewRequestWithContext(ctx, method, target.String(), payload)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: the Microsoft Graph request could not be built", ir.Name)
+	}
+	httpRequest.Header.Set("Accept", "application/json")
+	if body != nil {
+		httpRequest.Header.Set("Content-Type", "application/json")
+	}
+	// The host check and redirect bound come before the token is placed.
+	if err := mailbox.credential.ScopeRequest(httpRequest); err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	if err := credentials.Apply(httpRequest, mailbox.credential.Type, mailbox.credential.Fields); err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	client := executor.client
+	if method != http.MethodGet && method != http.MethodHead {
+		client = executor.stopping
+	}
+	response, err := client.Do(httpRequest)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: Microsoft Graph could not be reached: %w", ir.Name, safehttp.RedactError(err))
+	}
+	return response, nil
 }
 
 // outlookStatusError names Graph's own error code and message when it gave
@@ -717,17 +737,23 @@ func (executor *MicrosoftOutlookExecutor) messageItems(ctx context.Context, ir w
 	items := make([]workflow.Item, 0, len(messages))
 	for _, message := range messages {
 		item := workflow.Item{JSON: message}
+		var skipped []any
 		if download && message["hasAttachments"] == true {
-			binaries, err := executor.downloadAttachments(ctx, ir, request, mailbox, textValue(message["id"], ""), prefix)
+			binaries, notFiles, err := executor.downloadAttachments(ctx, ir, request, mailbox, textValue(message["id"], ""), prefix)
 			if err != nil {
 				return nil, err
 			}
 			if len(binaries) > 0 {
 				item.Binary = binaries
 			}
+			skipped = notFiles
 		}
 		if simple {
 			item.JSON = outlookSimplify(message)
+		}
+		if len(skipped) > 0 {
+			item.JSON = outlookCopy(item.JSON)
+			item.JSON[outlookSkippedAttachments] = skipped
 		}
 		items = append(items, item)
 	}
@@ -751,57 +777,74 @@ func outlookSimplify(message map[string]any) map[string]any {
 	}
 }
 
-// downloadAttachments stores a message's attachments, named by prefix and
-// position. A file attachment comes with its bytes in the listing; any other
-// kind is read from its $value.
-func (executor *MicrosoftOutlookExecutor) downloadAttachments(ctx context.Context, ir workflow.IRNode, request engine.Request, mailbox outlookMailbox, messageID, prefix string) (map[string]workflow.BinaryRef, error) {
+// downloadAttachments stores a message's file attachments, named by prefix
+// and position. The listing names them without their bytes, which inline
+// would put a message's every file into one answer and past its size limit;
+// each file is then read from its $value straight into the binary store, which
+// holds it to binary.max_bytes. An item or reference attachment is a message,
+// event or link rather than a file: it is skipped, and named under the key
+// outlookSkippedAttachments with why.
+func (executor *MicrosoftOutlookExecutor) downloadAttachments(ctx context.Context, ir workflow.IRNode, request engine.Request, mailbox outlookMailbox, messageID, prefix string) (map[string]workflow.BinaryRef, []any, error) {
 	if request.Binaries == nil {
-		return nil, fmt.Errorf("node %q: downloads attachments, but this run has no binary store", ir.Name)
+		return nil, nil, fmt.Errorf("node %q: downloads attachments, but this run has no binary store", ir.Name)
 	}
 	id, err := outlookSegment(ir, messageID, "message")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	listing := ir
 	listing.Parameters = map[string]any{"returnAll": true}
-	attachments, err := executor.list(ctx, listing, request, mailbox, "/messages/"+id+"/attachments", url.Values{}, "listing the message's attachments")
+	attachments, err := executor.list(ctx, listing, request, mailbox, "/messages/"+id+"/attachments",
+		url.Values{"$select": {"id,name,contentType,size"}}, "listing the message's attachments")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := make(map[string]workflow.BinaryRef, len(attachments))
+	skipped := []any{}
 	for index, attachment := range attachments {
 		name := strings.TrimSpace(textValue(attachment["name"], ""))
 		if name == "" {
 			name = prefix + strconv.Itoa(index)
 		}
+		switch kind := textValue(attachment["@odata.type"], ""); kind {
+		case "#microsoft.graph.itemAttachment", "#microsoft.graph.referenceAttachment":
+			reason := "an attached Outlook item (a message, event or contact), not a file"
+			if kind == "#microsoft.graph.referenceAttachment" {
+				reason = "a link to a file stored elsewhere, not a file"
+			}
+			skipped = append(skipped, map[string]any{"name": name, "reason": reason})
+			continue
+		}
 		media := strings.TrimSpace(textValue(attachment["contentType"], ""))
 		if parsed, _, err := mime.ParseMediaType(media); err != nil || parsed == "" {
 			media = "application/octet-stream"
 		}
-		var contents []byte
-		if encoded, ok := attachment["contentBytes"].(string); ok {
-			contents, err = base64.StdEncoding.DecodeString(strings.TrimSpace(encoded))
-			if err != nil {
-				return nil, fmt.Errorf("node %q: attachment %q is not valid base64", ir.Name, name)
-			}
-		} else {
-			attachmentID, err := outlookSegment(ir, textValue(attachment["id"], ""), "attachment")
-			if err != nil {
-				return nil, err
-			}
-			contents, err = executor.expect(ctx, ir, request, mailbox, http.MethodGet,
-				executor.address(mailbox, "/messages/"+id+"/attachments/"+attachmentID+"/$value", nil), nil, "downloading attachment "+strconv.Quote(name))
-			if err != nil {
-				return nil, err
-			}
-		}
-		reference, err := request.Binaries.Put(name, media, bytes.NewReader(contents))
+		attachmentID, err := outlookSegment(ir, textValue(attachment["id"], ""), "attachment")
 		if err != nil {
-			return nil, fmt.Errorf("node %q: store attachment %q: %w", ir.Name, name, err)
+			return nil, nil, err
+		}
+		action := "downloading attachment " + strconv.Quote(name)
+		target := executor.address(mailbox, "/messages/"+id+"/attachments/"+attachmentID+"/$value", nil)
+		response, err := executor.open(ctx, ir, request, mailbox, http.MethodGet, target, nil)
+		if err != nil {
+			return nil, nil, err
+		}
+		if response.StatusCode < 200 || response.StatusCode >= 300 {
+			contents, _, _ := executor.policy.ReadBody(response.Body)
+			_ = response.Body.Close()
+			return nil, nil, outlookStatusError(ir, request, mailbox, action, response, contents)
+		}
+		reference, err := request.Binaries.Put(name, media, response.Body)
+		_ = response.Body.Close()
+		if errors.Is(err, binary.ErrTooLarge) {
+			return nil, nil, fmt.Errorf("node %q: attachment %q is larger than one stored file may be (binary.max_bytes, KILASFLOW_BINARY_MAX_BYTES)", ir.Name, name)
+		}
+		if err != nil {
+			return nil, nil, fmt.Errorf("node %q: store attachment %q: %w", ir.Name, name, safehttp.RedactError(err))
 		}
 		out[prefix+strconv.Itoa(index)] = reference
 	}
-	return out, nil
+	return out, skipped, nil
 }
 
 func outlookCopy(fields map[string]any) map[string]any {
@@ -990,13 +1033,12 @@ func (executor *MicrosoftOutlookExecutor) reply(ctx context.Context, ir workflow
 		return nil, err
 	}
 	text := textValue(ir.Parameters["message"], "")
-	fields := map[string]any{}
+	fields := outlookCopy(mapValue(ir.Parameters["additionalFields"]))
+	delete(fields, "saveToSentItems")
 	body := map[string]any{}
 	action := "createReplyAll"
 	if outlookTruthy(ir.Parameters["replyToSenderOnly"]) {
 		action = "createReply"
-		fields = outlookCopy(mapValue(ir.Parameters["additionalFields"]))
-		delete(fields, "saveToSentItems")
 		fields["bodyContent"] = text
 		message, err := outlookMessageBody(ir, fields)
 		if err != nil {
@@ -1004,7 +1046,23 @@ func (executor *MicrosoftOutlookExecutor) reply(ctx context.Context, ir workflow
 		}
 		body["message"] = message
 	} else {
+		// A reply to everyone carries its text as the comment. Graph refuses a
+		// comment beside a message body, so the body fields are refused here;
+		// the other fields ride in the message, and attachments are added to
+		// the draft below, as for a reply to the sender.
+		for _, key := range []string{"bodyContent", "bodyContentType"} {
+			if _, present := fields[key]; present {
+				return nil, fmt.Errorf("node %q: a reply to everyone takes its text from Message, so additionalFields.%s is not used: remove it, or turn on Reply to Sender Only", ir.Name, key)
+			}
+		}
 		body["comment"] = text
+		message, err := outlookMessageBody(ir, fields)
+		if err != nil {
+			return nil, err
+		}
+		if len(message) > 0 {
+			body["message"] = message
+		}
 	}
 	attachments, err := outlookAttachments(ir, item, request, fields)
 	if err != nil {
@@ -1042,7 +1100,17 @@ func (executor *MicrosoftOutlookExecutor) update(ctx context.Context, ir workflo
 	fields := outlookCopy(mapValue(ir.Parameters["updateFields"]))
 	folderRaw, hasFolder := fields["folderId"]
 	delete(fields, "folderId")
-	if hasFolder && locatorValue(folderRaw) != "" {
+	moving := hasFolder && locatorValue(folderRaw) != ""
+	// Every field is checked before anything changes, so a field that is
+	// refused does not leave the message moved and the rest unapplied.
+	body, err := outlookMessageBody(ir, fields)
+	if err != nil {
+		return nil, err
+	}
+	if !moving && len(body) == 0 {
+		return nil, fmt.Errorf("node %q: no fields to update were given", ir.Name)
+	}
+	if moving {
 		folder, err := outlookFolderID(ir, folderRaw, "updateFields.folderId")
 		if err != nil {
 			return nil, err
@@ -1052,7 +1120,7 @@ func (executor *MicrosoftOutlookExecutor) update(ctx context.Context, ir workflo
 		if err != nil {
 			return nil, err
 		}
-		if len(fields) == 0 {
+		if len(body) == 0 {
 			return outlookOne(moved), nil
 		}
 		// A move gives the message a new ID in its new folder.
@@ -1061,13 +1129,6 @@ func (executor *MicrosoftOutlookExecutor) update(ctx context.Context, ir workflo
 				return nil, err
 			}
 		}
-	}
-	body, err := outlookMessageBody(ir, fields)
-	if err != nil {
-		return nil, err
-	}
-	if len(body) == 0 {
-		return nil, fmt.Errorf("node %q: no fields to update were given", ir.Name)
 	}
 	answer, err := executor.object(ctx, ir, request, mailbox, http.MethodPatch, "/messages/"+id, nil, body, "updating the message")
 	if err != nil {

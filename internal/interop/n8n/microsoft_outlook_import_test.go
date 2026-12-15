@@ -236,6 +236,14 @@ func TestOutlookVersion1ImportsAsVersion2(t *testing.T) {
 			absent: []string{"replyType", "comment", "send"},
 		},
 		{
+			name:       "reply to all with a file",
+			parameters: `{"operation":"reply","messageId":"AAMk1","replyType":"replyAll","comment":"hi","additionalFields":{"attachments":{"attachments":[{"binaryPropertyName":"data"}]}}}`,
+			want: map[string]any{
+				"replyToSenderOnly": false, "message": "hi",
+				"additionalFields": map[string]any{"attachments": map[string]any{"attachments": []any{map[string]any{"binaryPropertyName": "data"}}}},
+			},
+		},
+		{
 			name:       "send a draft to new recipients",
 			parameters: `{"resource":"draft","operation":"send","messageId":"={{ $json.id }}","additionalFields":{"recipients":"grace@example.test"}}`,
 			want:       map[string]any{"draftId": outlookExpression("{{ $json.id }}"), "to": "grace@example.test"},
@@ -309,6 +317,7 @@ func TestOutlookRefusesWhatTheNodeDoesNotDo(t *testing.T) {
 		{2, `{"resource":"folder","operation":"getAll","options":{"includeChildFolders":true}}`, "sets includeChildFolders"},
 		{2, `{"operation":"getAll","filtersUI":{"values":{"filters":{"importance":"high"}}}}`, "sets importance"},
 		{2, `{"subject":"x","additionalFields":{"sensitivity":"private"}}`, "sets sensitivity"},
+		{2, `{"operation":"reply","messageId":"m","message":"hi","additionalFields":{"bodyContent":"x"}}`, "sets bodyContent"},
 		{1, `{"operation":"getMime","messageId":"m"}`, "runs message: getMime"},
 		{1, `{"resource":"messageAttachment","operation":"getAll","messageId":"m"}`, "messageAttachment resource"},
 		{1, `{"resource":"folder","operation":"getChildren","folderId":"f"}`, "runs folder: getChildren"},

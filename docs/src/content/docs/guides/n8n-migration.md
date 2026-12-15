@@ -758,7 +758,7 @@ credential.
 
 | Runs | Imports as a placeholder |
 | --- | --- |
-| Message: Get, Get Many, Update (read, categories, importance, recipients, subject, body), Move, Delete, Reply (to all or the sender, sent or kept as a draft, with attachments) and Send (with attachments up to 3 MB, custom headers, and Save to Sent Items). Draft: Create and Send. Folder: Get Many. Folder Message: Get Many. Download Attachments puts each attachment in the item's binary data. | Signing in with the Microsoft OAuth2 (Graph) credential or a service principal, and so the Mailbox picker. The Calendar, Contact, Event and Message Attachment resources. Send and Wait for Response. Draft Get, Update and Delete. Folder Create, Get, Update and Delete. Get MIME Content and Include Child Folders. A field or filter the node does not send. |
+| Message: Get, Get Many, Update (read, categories, importance, recipients, subject, body), Move, Delete, Reply (to all or the sender, sent or kept as a draft, with attachments) and Send (with attachments up to 3 MB, custom headers, and Save to Sent Items). Draft: Create and Send. Folder: Get Many. Folder Message: Get Many. Download Attachments puts each file attachment in the item's binary data, one at a time up to `binary.max_bytes`, and names an attached Outlook item or link, which is not a file, under `skippedAttachments`. | Signing in with the Microsoft OAuth2 (Graph) credential or a service principal, and so the Mailbox picker. The Calendar, Contact, Event and Message Attachment resources. Send and Wait for Response. Draft Get, Update and Delete. Folder Create, Get, Update and Delete. Get MIME Content and Include Child Folders. A field or filter the node does not send, and a body (Body Content or its type) on a reply to everyone, whose text is its message. |
 
 - **Version 1 is rewritten where it reads the same.** Its Send, Update, Move,
   Delete, Draft Create, Folder and Folder Message Get Many and Reply All
@@ -774,6 +774,10 @@ credential.
   follows Graph's next link until the limit, or until everything with Return
   All, for at most 100 pages. A next link that leaves Microsoft Graph is not
   followed.
+- **A custom filter is grouped.** Joined to the other filters it is put in
+  parentheses, so an `or` in it cannot loosen them.
+- **Update checks every field before it moves the message**, so a field it
+  refuses leaves the message where it was.
 - **Search refuses a double quote.** Graph's `$search` takes the search as one
   quoted phrase, so a search holding `"` fails the item rather than changing
   the query.
