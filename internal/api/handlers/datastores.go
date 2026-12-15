@@ -57,6 +57,7 @@ type DatastoreColumnResource struct {
 	Default    any      `json:"default,omitempty" doc:"Value an inserted row takes when it gives none"`
 	Options    []string `json:"options,omitempty" doc:"Allowed values of an options column, in display order"`
 	References string   `json:"references,omitempty" doc:"Id of the data table a reference column points into"`
+	Accept     []string `json:"accept,omitempty" doc:"Media types a file column accepts (type/subtype or type/*); empty accepts any"`
 }
 
 // DatastoreResource is one datastore with its live columns in definition
@@ -73,12 +74,13 @@ type datastorePathInput struct {
 
 type datastoreColumnInput struct {
 	Name       string   `json:"name" minLength:"1" doc:"Column name"`
-	Type       string   `json:"type" minLength:"1" doc:"Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json or reference"`
+	Type       string   `json:"type" minLength:"1" doc:"Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json, reference or file (one uploaded file per row; needs binary storage)"`
 	Unique     bool     `json:"unique,omitempty" doc:"Refuse a second row with the same non-empty value. Not for boolean or json columns"`
 	Required   bool     `json:"required,omitempty" doc:"Every row must hold a value. Adding a required column to a table that has rows needs a default"`
 	Default    any      `json:"default,omitempty" doc:"Value an inserted row takes when it gives none; it must fit the column type. Not for reference columns"`
 	Options    []string `json:"options,omitempty" maxItems:"100" doc:"Allowed values of an options column, 1 to 100, each at most 255 bytes. Only for options columns"`
 	References string   `json:"references,omitempty" doc:"Id of the data table in the same workspace a reference column points into; the column holds that table's row ids. Only for reference columns"`
+	Accept     []string `json:"accept,omitempty" maxItems:"50" doc:"Media types a file column accepts, each type/subtype (application/pdf) or type/* (image/*); a range never admits HTML, SVG, XML or script, which must be named. Empty accepts any type. Only for file columns"`
 }
 
 // columnInput is the engine's form of one requested column.
@@ -86,6 +88,7 @@ func (column datastoreColumnInput) columnInput() datastore.ColumnInput {
 	return datastore.ColumnInput{
 		Name: column.Name, Type: column.Type, Unique: column.Unique, Required: column.Required,
 		Default: column.Default, Options: column.Options, References: column.References,
+		Accept: column.Accept,
 	}
 }
 
@@ -94,6 +97,7 @@ func columnResource(column datastore.ColumnDef) DatastoreColumnResource {
 	return DatastoreColumnResource{
 		Name: column.Name, Type: string(column.Type), Unique: column.Unique, Required: column.Required,
 		Default: datastore.OutputValue(column, column.Default), Options: column.Options, References: column.References,
+		Accept: column.Accept,
 	}
 }
 
@@ -387,6 +391,7 @@ func (handler *Datastores) Register(api huma.API) {
 		Summary: "Increment rows", Description: "Adds amount (default 1, may be negative) to a number column on every matching row in one statement, atomic per row on both drivers, and returns each row as that statement left it. A NULL cell counts as zero. Concurrent increments never lose a write.", Tags: []string{"Datastore rows"},
 	}, handler.IncrementRows)
 	handler.registerDatastoreTransfer(api)
+	handler.registerDatastoreFiles(api)
 }
 
 // List returns one page of the tenant's datastores, in name order.
@@ -1044,6 +1049,16 @@ func (handler *Datastores) problem(ctx context.Context, err error) error {
 		return &huma.ErrorModel{
 			Status: http.StatusUnprocessableEntity, Title: "Unprocessable Entity", Detail: message,
 			Errors: []*huma.ErrorDetail{{Message: message, Location: "body." + dangling.Column}},
+		}
+	}
+	// A row write naming a file column is refused on that column, with the
+	// way to write one instead.
+	var fileValue *datastore.FileValueError
+	if errors.As(err, &fileValue) {
+		message := strings.TrimPrefix(fileValue.Error(), "datastore: ")
+		return &huma.ErrorModel{
+			Status: http.StatusUnprocessableEntity, Title: "Unprocessable Entity", Detail: message,
+			Errors: []*huma.ErrorDetail{{Message: message, Location: "body." + fileValue.Column}},
 		}
 	}
 	if datastore.IsUnknown(err) {

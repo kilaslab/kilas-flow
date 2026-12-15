@@ -116,14 +116,17 @@ the type:
 | `anthropicApi` | the host of the credential's own **Base URL** — `api.anthropic.com` by default, or the gateway you set |
 | `azureOpenAiApi` | `*.openai.azure.com` and `*.cognitiveservices.azure.com`; a custom endpoint elsewhere needs its host listed |
 | `googleGeminiApi` | `generativelanguage.googleapis.com` only |
-| `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api` | the Google API and sign-in hosts |
+| `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api`, `googleCalendarOAuth2Api`, `googleDocsOAuth2Api` | the Google API and sign-in hosts |
 | `telegramApi` | the host of the credential's own **Base URL** — `api.telegram.org` by default, or your local Bot API server |
 | `wahaApi` | the host of the credential's own **Base URL** |
+| `wordpressApi` | the host of the credential's own **Site URL** |
 | `slackApi` | `slack.com` only |
 | `discordBotApi` | `discord.com` only |
 | `discordWebhookApi` | `discord.com` and `discordapp.com` |
 | `whatsAppApi` | `graph.facebook.com` only |
+| `facebookGraphApi` | `graph.facebook.com` and `graph-video.facebook.com` |
 | `serpApi` | `serpapi.com` only |
+| `openWeatherMapApi` | `api.openweathermap.org` only |
 | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, and any pack type with no default | any host |
 
 A type whose service lives at one address declares it, and an empty list on that
@@ -411,7 +414,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-30 credential types ship.
+35 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -440,17 +443,22 @@ those are not in this table.
 | `discordBotApi` | Discord, as a bot: the application's bot token |
 | `discordWebhookApi` | Discord, through one channel's webhook: the webhook URL, which is the whole secret |
 | `whatsAppApi` | WhatsApp Business Cloud: a Meta access token and the business account ID |
+| `wordpressApi` | the WordPress node: the site's URL, a username and an application password, sent as HTTP basic auth; its test reads `GET {url}/wp-json/wp/v2/users/me`. The node refuses an `http://` site URL, which would send the password unencrypted, unless the site is on this machine (`localhost` or a loopback address). n8n's switch to skip certificate checks is not a field, so a credential carrying it is refused |
 | `whatsAppTriggerApi` | the WhatsApp Trigger's checks on Meta's requests: the app secret that signs each delivery and the verify token of the callback handshake; never sent anywhere, so it has no test |
+| `facebookGraphApi` | the Facebook Graph API node: a user, page or system-user access token, sent as the `access_token` query parameter; its test reads `GET https://graph.facebook.com/me` |
 | `openAiApi` | OpenAI |
 | `googleGeminiApi` | Google Gemini (the OpenAI-compatible `generativelanguage.googleapis.com/v1beta/openai` endpoint) |
 | `openRouterApi` | OpenRouter |
 | `anthropicApi` | Anthropic, for the Anthropic Chat Model: the API key, sent as `x-api-key` with `anthropic-version`, and an optional base URL for a gateway |
 | `azureOpenAiApi` | Azure OpenAI, for the Azure OpenAI Chat Model: the resource's API key (sent as `api-key`), its resource name, the API version, and an optional custom endpoint |
 | `serpApi` | SerpAPI, for the SerpAPI tool of an AI Agent: the account's API key, sent as the `api_key` query parameter |
+| `openWeatherMapApi` | the OpenWeatherMap node: the account's API key, sent as the `appid` query parameter; its test reads the current weather at 0,0 |
 | `googleDriveOAuth2Api` | Google Drive, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `gmailOAuth2` | Gmail, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsOAuth2Api` | the Google Sheets node, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsTriggerOAuth2Api` | the Google Sheets Trigger, signed in with OAuth2 under its own credential type, as n8n keeps it; same client ID and secret rules |
+| `googleCalendarOAuth2Api` | the Google Calendar node and Google Calendar Trigger, signed in with OAuth2 (scope `calendar`); same client ID and secret rules |
+| `googleDocsOAuth2Api` | the Google Docs node, signed in with OAuth2 (scopes `documents` and `drive.file`); same client ID and secret rules |
 
 Three details in that table are load-bearing rather than arbitrary. `wahaApi`'s
 `baseUrl` is deliberately **not** marked secret, because a declarative pack reads
@@ -489,8 +497,8 @@ A type states what an empty `allowedDomains` means for it. `DefaultDomains` is a
 fixed list, for a service at one address (`openAiApi`, `openRouterApi`, the
 Google types). `DefaultDomainsFrom` names a field whose URL host is the default,
 for a type that carries its own address (`telegramApi` and `wahaApi` name
-`baseUrl`). `NeverSentOverHTTP` marks a type the host never places on a request
-whose URL a node chooses — the database types, SQLite, `jwtAuth` and `hmacAuth` — so it is
+`baseUrl`, `wordpressApi` names `url`). `NeverSentOverHTTP` marks a type the
+host never places on a request whose URL a node chooses — the database types, SQLite, `jwtAuth` and `hmacAuth` — so it is
 never counted as unscoped. A type that sets none of them has no default, and an
 empty list means any host.
 
@@ -638,8 +646,10 @@ A Google credential reads back with `connected`, and with `connectedAs` when
 KilasFlow knows which account signed in. After the code exchange the callback
 asks Google for the account's email address, using only the scopes the
 credential already has: the Gmail profile for `gmailOAuth2`, and Drive's
-`about` call for `googleDriveOAuth2Api` and both Sheets types (their default
-scope includes `drive.metadata.readonly`). No profile scope is added. The
+`about` call for `googleDriveOAuth2Api`, both Sheets types and
+`googleDocsOAuth2Api` (their default scope includes `drive.metadata.readonly`
+or `drive.file`). `googleCalendarOAuth2Api` reads the primary calendar's id,
+which is the account's address. No profile scope is added. The
 address is stored as the non-secret field `account`. If the call fails, for
 example because the Drive scope was removed from a Sheets credential or
 `outbound.allowed_hosts` does not admit the Google API host, the credential

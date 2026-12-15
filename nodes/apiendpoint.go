@@ -95,7 +95,10 @@ func apiEndpointTrigger() node.Definition {
 					{Label: "Using a Respond to Webhook node", Value: ResponseModeNode},
 					{Label: "When the last node finishes", Value: ResponseModeLastNode},
 					{Label: "Immediately, without waiting for the run", Value: ResponseModeImmediate},
+					{Label: "Streaming AI output as it is generated", Value: ResponseModeStreaming},
 				},
+				Description: "Streaming answers with a text/event-stream: each piece of text an AI node generates arrives as a delta event, " +
+					"and the run's result arrives last as a done event.",
 			},
 			{
 				Key: "responseData", Label: "Response data", Kind: node.PropertyOptions, Default: ResponseDataFirstEntryJSON,
@@ -104,7 +107,10 @@ func apiEndpointTrigger() node.Definition {
 					{Label: "All entries (array)", Value: ResponseDataAllEntries},
 					{Label: "No data", Value: ResponseDataNone},
 				},
-				VisibleWhen: []node.VisibilityCondition{{Key: "responseMode", Equals: ResponseModeLastNode}},
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "responseMode", Equals: ResponseModeLastNode},
+					{Key: "responseMode", Equals: ResponseModeStreaming},
+				},
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
@@ -136,6 +142,12 @@ func apiEndpointTrigger() node.Definition {
 					{
 						Key: "paramsSchema", Label: "Path Parameter Schema", Kind: node.PropertyJSON,
 						Description: "A JSON Schema of type object for the path parameters, such as `{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}}}` for `/users/:id`. Values are converted like the query's.",
+					},
+					{
+						Key: "streamNodes", Label: "Stream From Nodes", Kind: node.PropertyString,
+						Description: "Comma-separated names of the AI nodes whose text the caller sees as it is generated. " +
+							"Empty streams every AI node in the run; name the one that writes the answer when another, such as a classifier, should stay private.",
+						VisibleWhen: []node.VisibilityCondition{{Key: "responseMode", Equals: ResponseModeStreaming}},
 					},
 					{
 						Key: "rateLimit", Label: "Rate Limit (per caller, per minute)", Kind: node.PropertyNumber,
@@ -207,9 +219,16 @@ func validateAPIEndpointConfiguration(n workflow.Node) error {
 		}
 	}
 	switch textParameter(n.Parameters, "responseMode") {
-	case "", ResponseModeImmediate, ResponseModeLastNode, ResponseModeNode:
+	case "", ResponseModeImmediate, ResponseModeLastNode, ResponseModeNode, ResponseModeStreaming:
 	default:
 		return fmt.Errorf("responseMode is not supported")
+	}
+	if options, ok := n.Parameters["options"].(map[string]any); ok {
+		if value, present := options["streamNodes"]; present && value != nil {
+			if _, ok := value.(string); !ok {
+				return fmt.Errorf("streamNodes must be text: node names separated by commas")
+			}
+		}
 	}
 	return nil
 }

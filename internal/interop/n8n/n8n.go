@@ -213,6 +213,15 @@ type mapping struct {
 	// at the version that publishes it instead of one that cannot represent it.
 	// Zero means the pin applies.
 	minimumExportVersion func(node workflow.Node) float64
+	// versionFor names the version written for a node whose parameters
+	// record which of n8n's versions it behaves as, and replaces the pin and
+	// the published-version rules when it is set.
+	//
+	// It is for a mapping whose n8n versions differ in one behaviour that a
+	// parameter carries across: the Facebook Graph API node reads a % in its
+	// path literally from 1.1 and as an escape at 1, so the version written
+	// is the one whose reading the node has, however it was authored.
+	versionFor func(node workflow.Node) float64
 	// sharedVersion marks a mapping whose two sides use the same version
 	// numbers, so export writes the node's own version rather than a fixed one.
 	//
@@ -783,6 +792,27 @@ var mappings = []mapping{
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: googleSheetsTriggerToKilas, toN8N: googleSheetsTriggerToN8N,
 	},
+	// Google Calendar, its trigger and Google Docs (FEAT-2m24nh), on the native
+	// nodes that read n8n's own parameter names; see googleworkspace.go. The
+	// calendar node's 1.x versions share one parameter shape (1.3 moved After
+	// and Before out of Options, and the node reads both places; 1.4 and the
+	// trigger's 1.1 stop URL-decoding the calendar ID, which the node never
+	// does).
+	{
+		n8nType: "n8n-nodes-base.googleCalendar", kilasType: "kilasflow.googleCalendar", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.3, publishedVersions: []float64{1, 1.1, 1.2, 1.3, 1.4},
+		toKilas: googleCalendarToKilas, toN8N: googleCalendarToN8N, refuseKilas: refuseUnsupportedGoogleCalendar,
+	},
+	{
+		n8nType: "n8n-nodes-base.googleCalendarTrigger", kilasType: "kilasflow.googleCalendarTrigger", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1, 1.1},
+		toKilas: packToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedGoogleCalendarTrigger,
+	},
+	{
+		n8nType: "n8n-nodes-base.googleDocs", kilasType: "kilasflow.googleDocs", kilasVersion: workflow.V(1),
+		exportTypeVersion: 2, publishedVersions: []float64{1, 2},
+		toKilas: googleDocsToKilas, toN8N: googleDocsToN8N, refuseKilas: refuseUnsupportedGoogleDocs,
+	},
 	// The email pair. Send Email's parameter keys are n8n's own on both sides
 	// of the version split — v1's top-level ccEmail, bccEmail and attachments
 	// and v2's options members are all read by the target node — so the
@@ -841,6 +871,26 @@ var mappings = []mapping{
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: whatsAppTriggerToKilas, toN8N: packToN8N,
 	},
+	// WordPress posts and pages, under n8n's own parameter names. The user
+	// resource, OAuth2 and switching certificate checks off are refused by
+	// name; see wordpress.go.
+	{
+		n8nType: "n8n-nodes-base.wordpress", kilasType: WordPressNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: wordPressToKilas, toN8N: wordPressToN8N, refuseKilas: refuseUnsupportedWordPress,
+	},
+	// The Facebook Graph API node. The native node reads n8n's names, so the
+	// parameters cross as written, with the defaults an export leaves out
+	// written down on import and left out again on export. A node the native
+	// one cannot run as written (OAuth2, skipped TLS checks) imports with a
+	// blocking issue rather than as a placeholder, because the fix is one
+	// setting. The version written is the one whose path reading the node has
+	// (facebookGraphVersionFor).
+	{
+		n8nType: "n8n-nodes-base.facebookGraphApi", kilasType: "kilasflow.facebookGraphApi", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1}, versionFor: facebookGraphVersionFor,
+		toKilas: facebookGraphToKilas, toN8N: facebookGraphToN8N,
+	},
 	// The RSS pair. Both nodes carry n8n's own keys, so the translators are
 	// thin; the read node's agent-tool form arrives through toolVariants,
 	// one line beside its entry in nodes.toolForms.
@@ -853,6 +903,13 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.rssFeedReadTrigger", kilasType: RssFeedReadTriggerNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: rssFeedReadTriggerToKilas, toN8N: packToN8N,
+	},
+	// OpenWeatherMap. Both versions share one parameter shape, which the
+	// native node reads under n8n's keys and defaults.
+	{
+		n8nType: "n8n-nodes-base.openWeatherMap", kilasType: "kilasflow.openWeatherMap", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: openWeatherMapPublishedVersions,
+		toKilas: openWeatherMapToKilas, toN8N: openWeatherMapToN8N,
 	},
 	// The OpenAI-compatible providers. Each publishes an endpoint that speaks
 	// OpenAI's protocol, so the native node is the same one in every case and
@@ -2784,7 +2841,10 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		// different things for a core node, so the comparison is only meaningful
 		// for a node carrying its own n8n version — which is exactly the case
 		// where a version change is a behaviour change nobody asked for.
-		if !entry.sharedVersion && !node.TypeVersion.IsZero() && node.TypeVersion != entry.kilasVersion &&
+		// A mapping that picks the version from the node's parameters writes
+		// the version whose behaviour the node has, which is what this warns
+		// about not doing.
+		if !entry.sharedVersion && entry.versionFor == nil && !node.TypeVersion.IsZero() && node.TypeVersion != entry.kilasVersion &&
 			version != node.TypeVersion.Float() {
 			result.Lossy = append(result.Lossy, Lossy{
 				NodeName: node.Name, Field: "typeVersion", Severity: SeverityLossy,
@@ -2965,6 +3025,9 @@ func applySubnodeFlags(nodes []Node, connections []workflow.Connection) []Node {
 // at the versions the package it mirrors publishes, and exporting both as one
 // number would send a workflow back claiming a version it was not authored at.
 func exportVersion(entry mapping, node workflow.Node) float64 {
+	if entry.versionFor != nil {
+		return raiseVersion(entry, node, entry.versionFor(node))
+	}
 	return raiseVersion(entry, node, pinnedVersion(entry, node))
 }
 

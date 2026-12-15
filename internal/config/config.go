@@ -87,6 +87,9 @@ type Server struct {
 	// lease released. 0 cancels in-flight runs at once without waiting for
 	// them to settle: one still unwritten when the process exits keeps its
 	// lease until it expires and is then reclaimed, as after a crash.
+	// A webhook that holds its caller until the workflow answers keeps waiting
+	// through the drain, stopping a quarter of the window (at most one second)
+	// before it ends; a caller whose run has not answered by then gets 503.
 	// Env: KILASFLOW_SERVER_SHUTDOWN_TIMEOUT. Default: 15s.
 	ShutdownTimeout time.Duration `koanf:"shutdown_timeout"`
 
@@ -183,6 +186,12 @@ type Datastore struct {
 	// booleans and dates bind fixed-width and are exempt.
 	// Env: KILASFLOW_DATASTORE_MAX_VALUE_BYTES. Default: 1048576.
 	MaxValueBytes int `koanf:"max_value_bytes"`
+	// MaxFileBytes bounds one file uploaded to a data table's file column.
+	// binary.max_bytes bounds it too: the smaller of the two applies. File
+	// columns need binary storage (binary.root); without it they cannot be
+	// created.
+	// Env: KILASFLOW_DATASTORE_MAX_FILE_BYTES. Default: 10485760 (10 MiB).
+	MaxFileBytes int64 `koanf:"max_file_bytes"`
 }
 
 // MaxTablePrefixLength caps Database.TablePrefix so that the longest table,
@@ -624,6 +633,21 @@ type AI struct {
 	// conversation is deleted with its workflow and with its tenant.
 	// Env: KILASFLOW_AI_MEMORY_STORE. Default: "database".
 	MemoryStore string `koanf:"memory_store"`
+	// MaxMemoryMessagesPerTenant bounds how many messages one tenant's
+	// Simple Memory conversations may hold in the database (memory_store:
+	// database), across all its workflows and sessions. Session ids come
+	// from end users' chat clients, so without it one tenant could grow the
+	// shared table without limit. A write that takes a tenant past it
+	// evicts that tenant's least recently written conversations, whole,
+	// until it holds a hundredth less than the bound (exactly the bound
+	// below 100); the conversation being written is never evicted for its
+	// own sake, only trimmed to its newest messages if it alone holds more.
+	// Another tenant's conversations are never counted or evicted. A
+	// tenant's limits.maxChatMemoryMessages setting replaces it for that
+	// tenant. The in-process store (memory_store: memory) keeps its own
+	// ceiling of 1000 conversations per tenant instead.
+	// Env: KILASFLOW_AI_MAX_MEMORY_MESSAGES_PER_TENANT. Default: 100000.
+	MaxMemoryMessagesPerTenant int `koanf:"max_memory_messages_per_tenant"`
 }
 
 // Execution bounds workflow runs.
@@ -1175,6 +1199,7 @@ func Default() Config {
 			MaxColumnsPerDatastore: 100,
 			MaxRowsPerDatastore:    100_000,
 			MaxValueBytes:          1 << 20,
+			MaxFileBytes:           10 << 20,
 		},
 		Security: Security{
 			EncryptionKeyEnv:          "KILASFLOW_ENCRYPTION_KEY",
@@ -1221,6 +1246,10 @@ func Default() Config {
 			// like an agent that forgets for no reason, and the bounds are the
 			// node's own either way.
 			MemoryStore: "database",
+			// Repeats repository.DefaultChatMemoryMessagesPerTenant (a test in
+			// cmd/kilasflow pins the two): 2,500 conversations at Simple
+			// Memory's default window of 40 messages.
+			MaxMemoryMessagesPerTenant: 100_000,
 		},
 		RateLimit: RateLimit{
 			Store:            "memory",
@@ -1786,6 +1815,9 @@ func (c Config) Validate() error {
 	if c.Datastore.MaxValueBytes <= 0 {
 		return fmt.Errorf("datastore.max_value_bytes %d must be positive", c.Datastore.MaxValueBytes)
 	}
+	if c.Datastore.MaxFileBytes <= 0 {
+		return fmt.Errorf("datastore.max_file_bytes %d must be positive", c.Datastore.MaxFileBytes)
+	}
 
 	// A negative budget is not a smaller budget: it would evict every artifact
 	// the moment it was written, including the one the operator's toolchain
@@ -1911,6 +1943,12 @@ func (c Config) Validate() error {
 	case "database", "memory":
 	default:
 		return fmt.Errorf("ai.memory_store %q is not one of database, memory", c.AI.MemoryStore)
+	}
+	// Zero would evict every conversation on its first write and a negative
+	// bound is not a smaller one; neither reads as unbounded, which the
+	// table must never be.
+	if c.AI.MaxMemoryMessagesPerTenant <= 0 {
+		return fmt.Errorf("ai.max_memory_messages_per_tenant %d must be positive", c.AI.MaxMemoryMessagesPerTenant)
 	}
 	return nil
 }

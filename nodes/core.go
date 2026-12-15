@@ -96,6 +96,9 @@ func RegisterAll(registry *node.Registry) error {
 		gmailTrigger(),
 		googleSheetsNode(),
 		googleSheetsTrigger(),
+		googleCalendarNode(),
+		googleCalendarTrigger(),
+		googleDocsNode(),
 		// The email pair: Send Email over SMTP and the IMAP trigger on the
 		// leased poll framework. n8n's names, so an import maps by type.
 		emailSendNode(),
@@ -108,6 +111,9 @@ func RegisterAll(registry *node.Registry) error {
 		// other tool forms, after the bases.
 		rssFeedReadNode(),
 		rssFeedReadTriggerNode(),
+		// OpenWeatherMap, under n8n's parameter names and defaults so an
+		// import runs unchanged.
+		openWeatherMapNode(),
 		// The chat-ops nodes, under n8n's parameter names so an import runs
 		// unchanged: Slack, Discord, WhatsApp Business Cloud, and the two
 		// triggers that verify their sender before anything runs.
@@ -116,6 +122,12 @@ func RegisterAll(registry *node.Registry) error {
 		discordNode(),
 		whatsAppNode(),
 		whatsAppTrigger(),
+		// WordPress posts and pages, under n8n's parameter names so an import
+		// runs unchanged.
+		wordPressNode(),
+		// The Facebook Graph API, n8n's generic Graph request node under its
+		// own parameter names, with the access token credential n8n names.
+		facebookGraphAPINode(),
 		codeNode(),
 		stickyNoteNode(),
 		loopNode(),

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"net/http"
 	"reflect"
@@ -128,6 +129,12 @@ type importDatastoreRowsOutput struct {
 	Body   any
 }
 
+// fileImportRefusal is the reason an import gives a file cell that holds
+// anything. A file is uploaded to its row's cell, never imported: the
+// metadata an export writes names a file of the table it came from, and
+// taking it back would point a row at a file it was never given.
+const fileImportRefusal = "the column is a file column, which an import cannot fill: leave its cells empty (or leave the column out) and upload each file to its row afterwards"
+
 // csvDecodedRow is one validated record ready for Insert, carrying its
 // one-based file line number for refusals raised mid-import.
 type csvDecodedRow struct {
@@ -237,7 +244,9 @@ func (handler *Datastores) ExportRows(ctx context.Context, input *exportDatastor
 	header := csvExportHeader(input.IncludeSystemColumns, definition.Columns)
 	jsonColumns := map[string]bool{}
 	for _, col := range definition.Columns {
-		if col.Type == datastore.ColumnJSON {
+		// A file cell exports its metadata as a JSON object, never its
+		// bytes; an import refuses it back (see decodeCSVImport).
+		if col.Type == datastore.ColumnJSON || col.Type == datastore.ColumnFile {
 			jsonColumns[col.Name] = true
 		}
 	}
@@ -250,14 +259,15 @@ func (handler *Datastores) ExportRows(ctx context.Context, input *exportDatastor
 		Body: func(stream huma.Context) {
 			stream.SetHeader("Content-Type", "text/csv; charset=utf-8")
 			stream.SetHeader("Content-Disposition", disposition)
-			writer := csv.NewWriter(stream.BodyWriter())
+			body := stream.BodyWriter()
+			writer := csv.NewWriter(body)
 			if err := writer.Write(header); err != nil {
 				return
 			}
 			page := first
 			for {
 				for _, row := range page.Rows {
-					if err := writer.Write(csvExportRecord(header, jsonColumns, row)); err != nil {
+					if err := csvWriteRecord(writer, body, csvExportRecord(header, jsonColumns, row)); err != nil {
 						return
 					}
 				}
@@ -571,6 +581,30 @@ func csvExportRecord(header []string, jsonColumns map[string]bool, row datastore
 	return record
 }
 
+// csvWriteRecord writes one exported record.
+//
+// encoding/csv writes a record holding one empty field as an empty line, and
+// every CSV reader, encoding/csv and the import above included, skips empty
+// lines. A one-column table's row holding "" or NULL therefore vanished from
+// its own export on re-import. That record is written as `""` instead, which
+// reads back as one empty field. Every other record goes through the writer
+// unchanged.
+func csvWriteRecord(writer *csv.Writer, out io.Writer, record []string) error {
+	if len(record) != 1 || record[0] != "" {
+		return writer.Write(record)
+	}
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		return err
+	}
+	line := "\"\"\n"
+	if writer.UseCRLF {
+		line = "\"\"\r\n"
+	}
+	_, err := io.WriteString(out, line)
+	return err
+}
+
 // csvFormulaLeads reports whether text would be read as a formula rather than
 // as text by Excel, LibreOffice or Sheets.
 //
@@ -806,9 +840,13 @@ func csvDecodeRecord(line int, record, header []string, targets []datastore.Colu
 			continue
 		}
 		switch column.Type {
+		case datastore.ColumnFile:
+			return fail(column.Name, fileImportRefusal)
 		case datastore.ColumnNumber:
 			parsed, err := strconv.ParseFloat(text, 64)
-			if err != nil {
+			// ParseFloat also reads NaN and ±Inf, which no JSON reader of
+			// the row can take; SQLite stores NaN as NULL.
+			if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
 				return fail(column.Name, fmt.Sprintf("value %q is not a number", cell))
 			}
 			values[column.Name] = parsed

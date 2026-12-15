@@ -204,3 +204,54 @@ func countWithoutCredential(modes []string, want map[string]string) int {
 	}
 	return count
 }
+
+// Streaming is the endpoint's own response mode. A plain webhook refuses it:
+// n8n's Webhook has a mode of the same name with another wire format, and
+// answering an imported one in ours would hand its callers a format they do
+// not read.
+func TestStreamingIsAnEndpointResponseMode(t *testing.T) {
+	t.Parallel()
+	endpoint, webhook := apiEndpointDefinitions(t)
+	for name, check := range map[string]struct {
+		options map[string]any
+		ok      bool
+	}{
+		"every AI node":   {nil, true},
+		"named nodes":     {map[string]any{"streamNodes": "Writer, Summary"}, true},
+		"an empty list":   {map[string]any{"streamNodes": ""}, true},
+		"not text":        {map[string]any{"streamNodes": []any{"Writer"}}, false},
+		"a number":        {map[string]any{"streamNodes": float64(3)}, false},
+		"with a header":   {map[string]any{"responseHeaders": map[string]any{"entries": []any{}}}, true},
+		"a response code": {map[string]any{"responseCode": float64(200)}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parameters := map[string]any{"method": "POST", "path": "/chat", "responseMode": nodes.ResponseModeStreaming}
+			if check.options != nil {
+				parameters["options"] = check.options
+			}
+			err := endpoint.Validate(workflow.Node{Parameters: parameters})
+			if (err == nil) != check.ok {
+				t.Fatalf("Validate(%v) error = %v, want ok %v", check.options, err, check.ok)
+			}
+		})
+	}
+	if err := webhook.Validate(workflow.Node{Parameters: map[string]any{"path": "hook", "responseMode": nodes.ResponseModeStreaming}}); err == nil {
+		t.Fatal("a plain webhook accepted the streaming response mode")
+	}
+	// The option shows only where it does something.
+	for _, property := range endpoint.Parameters {
+		if property.Key != "options" {
+			continue
+		}
+		for _, field := range property.Fields {
+			if field.Key != "streamNodes" {
+				continue
+			}
+			if len(field.VisibleWhen) != 1 || field.VisibleWhen[0].Equals != nodes.ResponseModeStreaming {
+				t.Errorf("streamNodes visible when %v, want only in streaming mode", field.VisibleWhen)
+			}
+			return
+		}
+	}
+	t.Error("the endpoint offers no Stream From Nodes option")
+}

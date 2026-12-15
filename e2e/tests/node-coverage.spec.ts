@@ -136,6 +136,9 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.gmailTrigger@1',
 	'kilasflow.googleSheets@1',
 	'kilasflow.googleSheetsTrigger@1',
+	'kilasflow.googleCalendar@1',
+	'kilasflow.googleCalendarTrigger@1',
+	'kilasflow.googleDocs@1',
 	'kilasflow.datastoreTool@1',
 	'kilasflow.gmailTool@1',
 	'kilasflow.postgresTool@2',
@@ -178,6 +181,11 @@ const EXCLUDED: Record<string, string> = {
 	// Redis dials a Redis server through the outbound guard, which no HTTP stub
 	// can stand in for; unit-covered against an in-process server.
 	'kilasflow.redis@1': 'needs a live Redis server; unit-covered in nodes/redis_test.go and internal/redisclient',
+	// OpenWeatherMap calls api.openweathermap.org only, which the loopback
+	// stub cannot stand in for. Its Go tests run it against an in-process
+	// stand-in, one of them on an imported n8n workflow through the engine;
+	// no browser test here runs it.
+	'kilasflow.openWeatherMap@1': 'calls api.openweathermap.org only; unit-covered in nodes/openweathermap_test.go',
 	// The chat-ops nodes call one fixed vendor address each (slack.com,
 	// discord.com, graph.facebook.com), which the harness's loopback stub
 	// cannot stand in for; their triggers start from a request the vendor
@@ -189,6 +197,16 @@ const EXCLUDED: Record<string, string> = {
 		'calls graph.facebook.com only; unit-covered in nodes/chatops_test.go and nodes/chatops_template_run_test.go',
 	'kilasflow.slackTrigger@1': 'needs a request Slack signed; covered in internal/webhook/chatops_trigger_test.go',
 	'kilasflow.whatsAppTrigger@1': 'needs a request Meta signed; covered in internal/webhook/chatops_trigger_test.go',
+	// WordPress calls the REST API of the site its credential names, which the
+	// harness has no WordPress to stand for; unit-covered against an in-memory
+	// WordPress, and run end to end from an imported workflow.
+	'kilasflow.wordpress@1': 'calls the REST API of a WordPress site; unit-covered in nodes/wordpress_test.go',
+	// The Facebook Graph API node calls graph.facebook.com and
+	// graph-video.facebook.com only, which the loopback stub cannot stand in
+	// for; unit-covered against a fake Graph server, and run end to end from
+	// an imported workflow.
+	'kilasflow.facebookGraphApi@1':
+		'calls graph.facebook.com only; unit-covered in nodes/facebook_graph_test.go and nodes/facebook_graph_run_test.go',
 	// The host-event trigger starts from an event a host publishes through the
 	// tenant-authenticated events API; no item a run can hand it exercises
 	// the node, so the coverage lives where the surface does: the fan-out and
@@ -1377,7 +1395,10 @@ test('extract from file, customer pgvector and google nodes fail closed without 
 		{ type: 'kilasflow.gmail', credential: 'gmailOAuth2' },
 		{ type: 'kilasflow.gmailTrigger', credential: 'gmailOAuth2' },
 		{ type: 'kilasflow.googleSheets', credential: 'googleSheetsOAuth2Api', parameters: { operation: 'read', ...sheetsLocators } },
-		{ type: 'kilasflow.googleSheetsTrigger', credential: 'googleSheetsTriggerOAuth2Api', parameters: sheetsLocators }
+		{ type: 'kilasflow.googleSheetsTrigger', credential: 'googleSheetsTriggerOAuth2Api', parameters: sheetsLocators },
+		{ type: 'kilasflow.googleCalendar', credential: 'googleCalendarOAuth2Api', parameters: { resource: 'event', operation: 'getAll' } },
+		{ type: 'kilasflow.googleCalendarTrigger', credential: 'googleCalendarOAuth2Api', parameters: { triggerOn: 'eventCreated' } },
+		{ type: 'kilasflow.googleDocs', credential: 'googleDocsOAuth2Api', parameters: { operation: 'get', documentURL: 'coverage-document' } }
 	];
 	for (const remote of remotes) {
 		const isTrigger = remote.type.endsWith('Trigger');

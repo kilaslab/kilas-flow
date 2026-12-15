@@ -129,7 +129,11 @@ func memoryPostgresChatNode() node.Definition {
 }
 
 func memoryRedisChatNode() node.Definition {
-	parameters := append(memorySessionParameters(),
+	session := memorySessionParameters()
+	// The key is the Redis key itself, as n8n and LangChain write it, so the
+	// only place a namespace can go is the key's own expression.
+	session[1].Description = "Identifies the conversation, and is the Redis key itself, with no prefix added. Supports expressions. In a Redis shared with other tenants or applications, give each tenant its own credential and database, and prefix the key here, for example myapp:chat:{{ $json.sessionId }}."
+	parameters := append(session,
 		node.PropertyDefinition{
 			Key: "sessionTTL", Label: "Session time to live (seconds)", Kind: node.PropertyNumber, Default: float64(0),
 			Description: "How long Redis keeps a conversation after its last message. 0 keeps it until it is deleted.",
