@@ -304,7 +304,7 @@ func (executor ReadWriteFileExecutor) DeleteTenantFolder(tenantID string) error 
 
 // tenantPath turns a path as a workflow wrote it into one relative to the
 // tenant's folder. A leading slash (or several) names the folder itself, the
-// way n8n's templates name /data or /home/node/.n8n; a backslash is read as a
+// way n8n's templates name /data; a backslash is read as a
 // separator so a path written on Windows means the same here. A .. that
 // climbs above the folder is refused here with a message that says so, before
 // os.Root would refuse it with a less useful one.

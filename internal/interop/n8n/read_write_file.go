@@ -89,7 +89,7 @@ func readWriteFileToKilas(node Node) (map[string]any, []Unsupported) {
 		Severity: SeverityLossy,
 		Reason: "this node reads and writes files only in the tenant's own folder under the server's files.root, and is off on a server whose operator " +
 			"has not set it (KILASFLOW_FILES_ROOT). A path starting with / means that folder, not the machine's root, " +
-			"so files the workflow expects (/data, /home/node/.n8n) have to be placed there. fileSize is a number of bytes, where n8n writes a size like 1.2 kB",
+			"so files the workflow expects (such as /data) have to be placed there. fileSize is a number of bytes, where n8n writes a size like 1.2 kB",
 	}}
 
 	// n8n's default operation is read, written down so the native node does

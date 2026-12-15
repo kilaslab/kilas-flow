@@ -88,7 +88,7 @@ func TestReadWriteFileImportsAWriteAtVersion1Point1(t *testing.T) {
 	t.Parallel()
 
 	imported, result := importNode(t, "n8n-nodes-base.readWriteFile", 1.1,
-		`{"operation":"write","fileName":"=/home/node/.n8n/{{ $json.name }}.txt","dataPropertyName":"file","options":{"append":true}}`)
+		`{"operation":"write","fileName":"=/data/n8n/{{ $json.name }}.txt","dataPropertyName":"file","options":{"append":true}}`)
 	if blocking := blockingFor(result, "Legacy"); len(blocking) != 0 {
 		t.Fatalf("blocking issues %#v", blocking)
 	}
@@ -102,7 +102,7 @@ func TestReadWriteFileImportsAWriteAtVersion1Point1(t *testing.T) {
 		t.Fatal("a write carried the read's selector")
 	}
 	returned := exportedLegacyNode(t, result)
-	if returned.TypeVersion != 1.1 || returned.Parameters["fileName"] != "=/home/node/.n8n/{{ $json.name }}.txt" {
+	if returned.TypeVersion != 1.1 || returned.Parameters["fileName"] != "=/data/n8n/{{ $json.name }}.txt" {
 		t.Fatalf("exported = v%v %#v", returned.TypeVersion, returned.Parameters)
 	}
 }

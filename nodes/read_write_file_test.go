@@ -454,9 +454,9 @@ func TestReadWriteFileWritesThenReadsBackTheExactBytes(t *testing.T) {
 		Paired: &workflow.PairedItem{SourceNodeID: "src", ItemIndex: 2},
 	}
 	out := fixture.mustRun(t, "tenant-a", map[string]any{
-		"operation": "write", "fileName": expr("{{ '/home/node/.n8n/out/' + $json.keep + '.bin' }}"), "dataPropertyName": "file",
+		"operation": "write", "fileName": expr("{{ '/data/n8n/out/' + $json.keep + '.bin' }}"), "dataPropertyName": "file",
 	}, input)
-	if len(out) != 1 || out[0].JSON["keep"] != "me" || out[0].JSON["fileName"] != "/home/node/.n8n/out/me.bin" {
+	if len(out) != 1 || out[0].JSON["keep"] != "me" || out[0].JSON["fileName"] != "/data/n8n/out/me.bin" {
 		t.Fatalf("write output = %#v", out)
 	}
 	if out[0].Binary["file"] != reference || out[0].Paired == nil || out[0].Paired.ItemIndex != 2 {
@@ -465,25 +465,25 @@ func TestReadWriteFileWritesThenReadsBackTheExactBytes(t *testing.T) {
 	if _, touched := input.JSON["fileName"]; touched {
 		t.Fatal("the write changed its input item's JSON")
 	}
-	onDisk, err := os.ReadFile(filepath.Join(fixture.root, "tenant-a", "home", "node", ".n8n", "out", "me.bin"))
+	onDisk, err := os.ReadFile(filepath.Join(fixture.root, "tenant-a", "data", "n8n", "out", "me.bin"))
 	if err != nil || !bytes.Equal(onDisk, payload) {
 		t.Fatalf("on disk = %v (%v), want %v", onDisk, err, payload)
 	}
-	info, _ := os.Stat(filepath.Join(fixture.root, "tenant-a", "home", "node", ".n8n", "out", "me.bin"))
+	info, _ := os.Stat(filepath.Join(fixture.root, "tenant-a", "data", "n8n", "out", "me.bin"))
 	if info.Mode().Perm() != 0o600 {
 		t.Fatalf("file mode = %v, want 0600", info.Mode().Perm())
 	}
 
-	read := fixture.mustRun(t, "tenant-a", readParameters("/home/node/.n8n/out/me.bin"))
+	read := fixture.mustRun(t, "tenant-a", readParameters("/data/n8n/out/me.bin"))
 	if len(read) != 1 || !bytes.Equal(readFile(t, store, read[0].Binary["data"]), payload) {
 		t.Fatalf("read back = %#v", read)
 	}
 
 	// Writing again replaces the file rather than adding to it.
 	shorter := putFile(t, store, "x", "text/plain", []byte("v2"))
-	fixture.mustRun(t, "tenant-a", map[string]any{"operation": "write", "fileName": "/home/node/.n8n/out/me.bin"},
+	fixture.mustRun(t, "tenant-a", map[string]any{"operation": "write", "fileName": "/data/n8n/out/me.bin"},
 		workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": shorter}})
-	if onDisk, _ := os.ReadFile(filepath.Join(fixture.root, "tenant-a", "home", "node", ".n8n", "out", "me.bin")); string(onDisk) != "v2" {
+	if onDisk, _ := os.ReadFile(filepath.Join(fixture.root, "tenant-a", "data", "n8n", "out", "me.bin")); string(onDisk) != "v2" {
 		t.Fatalf("overwrite left %q", onDisk)
 	}
 }

@@ -308,9 +308,8 @@ Where it is on, each tenant has its own folder, `<files.root>/<tenant id>/`,
 and every path is read inside it:
 
 - **A leading `/` means the tenant's folder**, not the machine's root. A
-  template's `/data/report.csv` or `/home/node/.n8n/out.txt` is
-  `<files.root>/<tenant>/data/report.csv` or
-  `<files.root>/<tenant>/home/node/.n8n/out.txt`, so files a workflow expects
+  template's `/data/report.csv` is
+  `<files.root>/<tenant>/data/report.csv`, so files a workflow expects
   to find have to be placed there. A backslash reads as a separator; a drive
   letter (`C:\...`) is refused.
 - A `..` that climbs out of the folder, and a symbolic link that leads out of
