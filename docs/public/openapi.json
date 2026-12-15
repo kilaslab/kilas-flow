@@ -3985,6 +3985,37 @@
         ],
         "type": "object"
       },
+      "ItemRef": {
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "output": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "port": {
+            "type": "string"
+          },
+          "run": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "nodeId",
+          "port",
+          "output",
+          "run",
+          "index"
+        ],
+        "type": "object"
+      },
       "ListAPIKeysOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -4954,6 +4985,15 @@
       "PairedItem": {
         "additionalProperties": false,
         "properties": {
+          "from": {
+            "items": {
+              "$ref": "#/components/schemas/ItemRef"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "itemIndex": {
             "format": "int64",
             "type": "integer"
