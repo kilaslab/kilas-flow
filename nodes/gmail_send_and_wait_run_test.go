@@ -11,8 +11,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
@@ -449,5 +452,38 @@ func TestAFormSubmitterIsNotSentOnToASendAndWaitPage(t *testing.T) {
 	}
 	if links := site.mailedLinks(t); len(links) != 1 || !strings.Contains(links[0], mailWait.ResumeToken) {
 		t.Errorf("links = %v, want the mail's own page", links)
+	}
+}
+
+// Two answers posted at once: the one whose write finds the wait already
+// taken by the other is told it was already answered, not that its answer
+// was recorded. The other answer is made to land between this POST's read of
+// the wait and its write, through that write's own transaction (the one
+// connection SQLite has), as a second POST committing in between does on
+// PostgreSQL.
+func TestGmailSendAndWaitAnswerThatLosesTheRaceIsAConflict(t *testing.T) {
+	site := newSendAndWaitSite(t)
+	executionID, links := site.start(t, map[string]any{"message": "Ship order 7?"})
+	wait, err := site.service.ActiveWait(site.ctx, site.tenant, executionID)
+	if err != nil {
+		t.Fatalf("ActiveWait() error = %v", err)
+	}
+	var once sync.Once
+	if err := site.db.DB.Callback().Update().Before("gorm:update").Register("test:answer_in_between", func(tx *gorm.DB) {
+		if tx.Statement.Table != "execution_waits" {
+			return
+		}
+		once.Do(func() {
+			if err := tx.Session(&gorm.Session{NewDB: true}).
+				Exec("UPDATE execution_waits SET consumed_at = ?, outcome = ? WHERE id = ?", time.Now().UTC(), repository.WaitOutcomeResumed, wait.ID).Error; err != nil {
+				t.Errorf("the answer in between: %v", err)
+			}
+		})
+	}); err != nil {
+		t.Fatalf("register callback: %v", err)
+	}
+	late := site.visit(t, http.MethodPost, links[0], url.Values{"approved": {"true"}})
+	if late.Code != http.StatusConflict || !strings.Contains(late.Body.String(), "already been recorded") {
+		t.Fatalf("the losing answer = %d %s, want 409 already answered", late.Code, late.Body)
 	}
 }
