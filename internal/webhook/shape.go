@@ -245,6 +245,10 @@ type TriggerKind struct {
 	// delivery, and Answer only writes the reply. Reporting false means the
 	// delivery is an ordinary one.
 	Answer func(Delivery) (Reply, bool)
+	// MCP makes the trigger an MCP server endpoint: each request is one
+	// JSON-RPC message, answered by serveMCP, and the shape, page, filters and
+	// delivery dedupe above do not apply. See mcp.go.
+	MCP bool
 }
 
 // Reply is what a trigger answers a handshake with. A zero Status is 200 and

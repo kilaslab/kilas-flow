@@ -95,6 +95,27 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- MCP Server Trigger (`kilasflow.mcpTrigger`): the tools attached to it are
+  published as an MCP server at the trigger's webhook route, over the
+  Streamable HTTP transport, for MCP clients to list and call. The endpoint is
+  a webhook binding, so it exists only while the workflow is active and keeps
+  the webhook rate limit, body limit, `webhook.require_auth` switch and
+  authentication: none, bearer (a new `bearerAuth` mode checked against an
+  `httpBearerAuth` credential) or header auth. The handshake and ping are
+  answered with no run; each `tools/list` and `tools/call` is one execution
+  that builds the tools through the AI Agent's own executors, so the outbound
+  policy and credential scopes hold. The legacy SSE transport is refused with
+  a 405 that says so. n8n's `mcpTrigger` imports onto it and exports back at
+  version 2; an import from before version 2 names the transport change.
+- Code Tool (`kilasflow.codeTool`): JavaScript an AI Agent calls as a tool,
+  reading the model's input as `query`, as n8n's Code Tool does. It runs on the
+  Code (JavaScript) node's own runtime and executor, so the same refusals,
+  limits, worker confinement and outbound policy apply. A string answer is
+  returned as is, a number as its text, and anything else is n8n's "wrong
+  output type returned" error, shown to the model. An optional input schema,
+  from an example or written by hand, asks the model for an object and checks
+  it before the code runs. n8n's `toolCode` imports onto it and exports back;
+  a Python Code Tool imports with its code kept and a blocking diagnostic.
 - Data table imports read JSON and NDJSON beside CSV, and large files import
   as a job. `POST /datastores/{id}/rows/import` takes `application/json` (an
   array of row objects) or `application/x-ndjson` (one per line) with the same
@@ -695,6 +716,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   connected and did not import still blocks. This was the agent's biggest
   blocker in n8n's most-viewed templates (14 of them).
 
+- The MCP server (`kilasflow mcp` and the MCP Server Trigger's endpoint) no
+  longer runs or answers a request sent without an id. JSON-RPC makes such a
+  message a notification, which is never answered; a `tools/call` without an
+  id used to run the tool anyway, and on the trigger's endpoint it queued an
+  execution and held the connection until the response timeout. It is now
+  acknowledged with `202` and runs nothing.
+- With `webhook.require_auth` on, an open MCP Server Trigger is refused with
+  the authentication modes it offers (Bearer auth or Header auth) rather than
+  the Webhook node's (Basic, Header or JWT auth), which it does not have.
 - A shutdown no longer cancels the runs a process is in the middle of. On
   SIGINT/SIGTERM the workers stop claiming at once, so a queued run stays
   queued for another replica, and a run already executing keeps going until
