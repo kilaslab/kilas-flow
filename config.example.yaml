@@ -21,7 +21,13 @@ server:
   # ReadHeaderTimeout bounds reading one request's headers.
   # Env: KILASFLOW_SERVER_READ_HEADER_TIMEOUT
   read_header_timeout: 10s
-  # ShutdownTimeout bounds graceful drain on SIGINT/SIGTERM.
+  # ShutdownTimeout bounds graceful drain on SIGINT/SIGTERM, counted from
+  # the signal. Workers stop claiming at once; runs already executing keep
+  # going until the window closes less a settle margin of min(2s, a quarter
+  # of it), and are then cancelled and written as cancelled with their
+  # lease released. 0 cancels in-flight runs at once without waiting for
+  # them to settle: one still unwritten when the process exits keeps its
+  # lease until it expires and is then reclaimed, as after a crash.
   # Env: KILASFLOW_SERVER_SHUTDOWN_TIMEOUT
   shutdown_timeout: 15s
   # PublicURL is how this instance is reachable from the internet, without a
@@ -747,3 +753,17 @@ code:
   # as, set together with javascript_worker_uid. Zero means unset.
   # Env: KILASFLOW_CODE_JAVASCRIPT_WORKER_GID
   javascript_worker_gid: 0
+
+ai:
+  # MemoryStore is where a Simple Memory node keeps its conversations:
+  # "database" in this server's own database, where a conversation survives
+  # a restart and every worker process reads the same history, or "memory"
+  # in this process alone, where a restart forgets it and two processes keep
+  # two different histories of one session.
+  #
+  # Either way a conversation is bounded by the node's own Maximum messages
+  # and Maximum age, and in the database a background sweep deletes the
+  # turns whose age has passed even when the session never returns. A
+  # conversation is deleted with its workflow and with its tenant.
+  # Env: KILASFLOW_AI_MEMORY_STORE
+  memory_store: 'database'

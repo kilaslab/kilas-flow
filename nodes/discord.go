@@ -206,7 +206,7 @@ func (executor *DiscordExecutor) bot(ctx context.Context, ir workflow.IRNode, re
 		return nil, err
 	}
 	if response.StatusCode >= 300 {
-		return nil, executor.api.statusError(ir, action, response, contents)
+		return nil, executor.api.statusError(ir, request, action, response, contents)
 	}
 	return executor.api.decodeObject(ir, contents)
 }
@@ -281,7 +281,7 @@ func (executor *DiscordExecutor) sendWebhook(ctx context.Context, ir workflow.IR
 		return nil, err
 	}
 	if response.StatusCode >= 300 {
-		return nil, executor.api.statusError(ir, "the webhook message", response, contents)
+		return nil, executor.api.statusError(ir, request, "the webhook message", response, contents)
 	}
 	return executor.api.decodeObject(ir, contents)
 }

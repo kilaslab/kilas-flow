@@ -17,9 +17,11 @@ const (
 )
 
 // googleSheetsPublishedVersions are the typeVersions of n8n's Google Sheets
-// node that this server reads and writes. n8n also publishes 3, whose
-// parameters are a different shape (a data mode, a column to match on, a list of
-// fields); an import of it is blocked and an export never writes it.
+// node that this server reads and writes. Versions 1 and 2 are read too, by
+// googleSheetsV1ToKilas, and go back out at 4.7 in the shape they became. n8n
+// also publishes 3, whose parameters are a different shape (a data mode, a
+// column to match on, a list of fields); an import of it is blocked and an
+// export never writes it.
 var googleSheetsPublishedVersions = []float64{4, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7}
 
 // googleSheetsExportVersion is the version a node goes back out at, by the
@@ -90,6 +92,10 @@ func googleSheetsIssue(field, reason string, severity IssueSeverity) Unsupported
 // version decided and a native node has one meaning for: the operation a
 // missing key defaults to, the way filters combine, and the first-match option.
 func googleSheetsToKilas(node Node) (map[string]any, []Unsupported) {
+	if version := node.TypeVersion; version >= 1 && version < 3 {
+		converted, issues := googleSheetsV1ToKilas(node)
+		return converted, append(issues, googleSheetsSignInIssues(node, stringFrom(converted["authentication"]))...)
+	}
 	issues := make([]Unsupported, 0)
 	parameters := make(map[string]any, len(node.Parameters)+2)
 	for key, value := range node.Parameters {
@@ -108,15 +114,7 @@ func googleSheetsToKilas(node Node) (map[string]any, []Unsupported) {
 				"are a shape this server does not implement. It was imported with what it carried: rebuild its columns on "+
 				"version 4 or later in n8n, or set them again here, before activating.", formatN8NVersion(version)), SeverityBlocking))
 	}
-	if authentication := stringParameter(node.Parameters, "authentication"); authentication == "serviceAccount" {
-		issues = append(issues, googleSheetsIssue("authentication", "this node signed in with a Google service account, "+
-			"which this server does not support: Google Sheets here signs in with an OAuth2 credential. "+
-			"It was imported with that setting: switch it to OAuth2 and connect a credential before activating.", SeverityBlocking))
-	}
-	if _, usesServiceAccount := node.Credentials["googleApi"]; usesServiceAccount {
-		issues = append(issues, googleSheetsIssue("credentials", "this node used a Google service account credential (googleApi), "+
-			"which this server does not support. Connect a Google Sheets OAuth2 credential before activating.", SeverityBlocking))
-	}
+	issues = append(issues, googleSheetsSignInIssues(node, stringParameter(node.Parameters, "authentication"))...)
 
 	resource := stringParameter(node.Parameters, "resource")
 	if resource != "" && resource != "sheet" {
@@ -168,6 +166,22 @@ func googleSheetsToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	return parameters, issues
+}
+
+// googleSheetsSignInIssues refuses the sign-ins this server does not offer.
+// authentication is the node's own, or the one its version defaulted to.
+func googleSheetsSignInIssues(node Node, authentication string) []Unsupported {
+	issues := make([]Unsupported, 0)
+	if authentication == "serviceAccount" {
+		issues = append(issues, googleSheetsIssue("authentication", "this node signed in with a Google service account, "+
+			"which this server does not support: Google Sheets here signs in with an OAuth2 credential. "+
+			"It was imported with that setting: switch it to OAuth2 and connect a credential before activating.", SeverityBlocking))
+	}
+	if _, usesServiceAccount := node.Credentials["googleApi"]; usesServiceAccount {
+		issues = append(issues, googleSheetsIssue("credentials", "this node used a Google service account credential (googleApi), "+
+			"which this server does not support. Connect a Google Sheets OAuth2 credential before activating.", SeverityBlocking))
+	}
+	return issues
 }
 
 // stringFrom reads a parameter that may be text.

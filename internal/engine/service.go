@@ -227,6 +227,9 @@ type Service struct {
 	startOnce  sync.Once
 	wake       chan struct{}
 	log        *slog.Logger
+	// lifecycle holds the two contexts Start derives for its workers and the
+	// switch Drain throws on them; see drainLifecycle.
+	lifecycle drainLifecycle
 	// executionLogLevel is the normalized ServiceDeps.ExecutionLogLevel.
 	executionLogLevel string
 	// capacity is the worker pool size Start was given, for the metrics
@@ -318,7 +321,7 @@ func (service *Service) DiscardBinaries(tenantID, executionID string) error {
 // the application worker loop and deterministic integration tests share the
 // exact same processing path.
 func (service *Service) RunOnce(ctx context.Context) (bool, error) {
-	return service.runOnce(ctx, service.workerID)
+	return service.runOnce(ctx, ctx, service.workerID)
 }
 
 // Get reads the durable execution record and its deterministic node-run log.
@@ -339,7 +342,11 @@ func (service *Service) ExecutionState(ctx context.Context, tenant repository.Te
 	return service.executions.ExecutionState(ctx, tenant, executionID)
 }
 
-func (service *Service) runOnce(ctx context.Context, workerID string) (bool, error) {
+// runOnce claims one execution under claimCtx and runs it under ctx. They are
+// one context for a single RunOnce; a pool passes its claim context, so a drain
+// that begins while a worker is between its check and its claim fails that
+// claim rather than starting a run the drain has already promised not to take.
+func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) (bool, error) {
 	// The lease is not the run timeout. It used to be the same number, which
 	// made the claim an assertion about how long the run would take: a run that
 	// used its whole timeout, or a trace written just after it, outlived the
@@ -348,7 +355,7 @@ func (service *Service) runOnce(ctx context.Context, workerID string) (bool, err
 	// (BUG-1tj5wy). The lease is now renewed by a heartbeat for as long as this
 	// worker holds the execution, so it only has to outlive the interval
 	// between two renewals.
-	record, document, claimed, err := service.executions.ClaimNext(ctx, workerID, time.Now().UTC().Add(service.leaseDurationOrDefault()))
+	record, document, claimed, err := service.executions.ClaimNext(claimCtx, workerID, time.Now().UTC().Add(service.leaseDurationOrDefault()))
 	if err != nil || !claimed {
 		return claimed, err
 	}
@@ -358,25 +365,35 @@ func (service *Service) runOnce(ctx context.Context, workerID string) (bool, err
 		service.metrics.ExecutionClaimed(record.TenantID, string(record.Trigger), time.Since(record.StartedAt))
 	}
 	tenant := repository.TenantScope{ID: record.TenantID}
+	// From here on the execution is this worker's, and it must end in a
+	// terminal write or a suspension whatever happens to ctx. A cancellation
+	// that lands between the claim and the run — Drain closing its window,
+	// the caller's context ending — used to fail the resume-state read below
+	// and return with the row running and the lease held, so the execution
+	// sat until the lease expired. The reads before the run are detached
+	// instead; the run itself still starts on ctx, so a cancelled ctx stops it
+	// before its first node and the write below records it cancelled with the
+	// lease released.
+	claimedCtx := context.WithoutCancel(ctx)
 	if record.Status == execution.StatusCancelling {
 		now := time.Now().UTC()
 		record.Status = execution.StatusCancelled
 		record.Output = json.RawMessage("null")
 		record.Error = structuredError("execution.cancelled", errors.New("execution cancellation was recovered after its worker lease expired"))
 		record.FinishedAt = &now
-		recovered, err := service.executions.UpdateRuntime(ctx, tenant, record)
+		recovered, err := service.executions.UpdateRuntime(claimedCtx, tenant, record)
 		if err != nil {
 			return true, err
 		}
-		service.logTerminal(ctx, recovered, document.Name)
-		service.applySaving(ctx, recovered, &document)
+		service.logTerminal(claimedCtx, recovered, document.Name)
+		service.applySaving(claimedCtx, recovered, &document)
 		return true, nil
 	}
 	// A re-queued wait carries its checkpoint beside the execution row. Fresh
 	// executions have no wait rows and read as not-found, which simply means
 	// a fresh run. Anything else fails the claim loudly rather than running
 	// the graph from the start and firing every non-idempotent node twice.
-	resumeState, err := service.loadResumeState(ctx, tenant, record.ID)
+	resumeState, err := service.loadResumeState(claimedCtx, tenant, record.ID)
 	if err != nil {
 		return true, err
 	}
@@ -440,13 +457,13 @@ func (service *Service) runOnce(ctx context.Context, workerID string) (bool, err
 	delete(service.active, record.ID)
 	service.activeMu.Unlock()
 	cancel()
-	// The terminal writes below must not use ctx. On graceful shutdown ctx is
-	// already cancelled (SIGTERM), and a cancelled context fails the very
-	// writes that settle the run — leaving the execution running with its
-	// lease held until expiry instead of terminal with its lease released.
-	// Detaching costs nothing when ctx is live and saves the lease on the
-	// one path where it matters.
-	persistCtx := context.WithoutCancel(ctx)
+	// The terminal writes below must not use ctx. When Drain's window closes,
+	// ctx is cancelled, and a cancelled context fails the very writes that
+	// settle the run — leaving the execution running with its lease held
+	// until expiry instead of terminal with its lease released. Detaching
+	// costs nothing when ctx is live and saves the lease on the one path
+	// where it matters.
+	persistCtx := claimedCtx
 	// Suspension is neither success nor failure: the trace produced so far
 	// persists, the wait row holds the checkpoint, and the worker is free.
 	var suspended *SuspendError
@@ -520,8 +537,15 @@ func (service *Service) runOnce(ctx context.Context, workerID string) (bool, err
 		// the failed execution is terminal, so the error workflow reads a
 		// settled record, and never for a cancellation: n8n does not treat a
 		// user stopping a run as a failure to report.
+		//
+		// It runs inline, in this worker, so it runs under ctx and not under
+		// persistCtx: it is work the pool holds, and Drain closing its window
+		// or the pool's hard stop must reach it like any run. Under the
+		// detached context it could not be cancelled at all, and a drain
+		// returned at its deadline with the error workflow still running
+		// under a lease. Its own writes detach where they must.
 		if updated.Status == execution.StatusFailed {
-			service.runErrorWorkflow(persistCtx, tenant, record, document, result, code, runErr)
+			service.runErrorWorkflow(ctx, tenant, record, document, result, code, runErr)
 		}
 		// Last, after every in-process reader of the result has had it: the
 		// live event above, the error workflow (which ran inline, from the
@@ -919,61 +943,201 @@ func (service *Service) failPersist(ctx context.Context, tenant repository.Tenan
 // lease owner, so of any number of workers racing for one execution exactly
 // one wins. It also starts the expired-wait sweeper, so a forgotten approval
 // resolves instead of staying suspended forever.
+//
+// ctx is the pool's hard stop: when it ends the workers stop claiming and every
+// run they hold is cancelled at once. A graceful stop is Drain, which stops the
+// claiming first and lets the runs in flight finish inside its window; a
+// process shutting down on a signal should call Drain rather than end ctx.
 func (service *Service) Start(ctx context.Context, maxConcurrent int) error {
 	if maxConcurrent < 1 {
 		return fmt.Errorf("engine max concurrent executions must be positive")
 	}
 	service.startOnce.Do(func() {
 		service.capacity = maxConcurrent
+		claimCtx, runCtx := service.lifecycle.start(ctx)
 		for index := 1; index <= maxConcurrent; index++ {
 			workerID := fmt.Sprintf("%s-%d", service.workerID, index)
 			service.workers.Add(1)
 			go func() {
 				defer service.workers.Done()
-				service.worker(ctx, workerID)
+				service.worker(claimCtx, runCtx, workerID)
 			}()
 		}
-		go service.sweepLoop(ctx)
+		// The sweep re-queues and fails waits: new work for the pool, which a
+		// draining process has stopped taking, so it ends with the claiming.
+		go service.sweepLoop(claimCtx)
 	})
 	return nil
 }
 
-// Drain waits for the workers to finish the run each of them is in the middle
-// of, bounded by ctx.
+// drainSettleMargin caps the part of Drain's window kept back for settling the
+// runs it has to cancel.
 //
-// Without it, shutdown is a lie the database tells on the next restart: the
-// process exits with a run still in flight, the row stays `running`, the lease
-// expires, and the workflow runs again from its trigger — every payment,
-// message and API call it had already made happening a second time, with the
-// final history showing one clean run. Waiting for the workers is what lets
-// each of them settle its execution as cancelled and release its lease before
-// the process goes away, which is also why the terminal writes in runOnce
-// deliberately do not use the cancelled context.
+// Cancelling a run is not the end of it: the node has to notice, the trace is
+// written in one transaction, the terminal status lands, and the lease is
+// released. That is a few milliseconds on SQLite and on a healthy PostgreSQL,
+// and two seconds is room for a slow network round trip several times over.
+// A shorter window keeps a quarter of itself instead, so a small
+// server.shutdown_timeout still leaves most of itself to the runs and never all
+// of it.
+const drainSettleMargin = 2 * time.Second
+
+// drainGrace is how long Drain lets the runs in flight keep going before it
+// cancels them: the time left before ctx's deadline, less min(drainSettleMargin,
+// a quarter of it). Zero means cancel at once — a deadline already passed, which
+// is what server.shutdown_timeout: 0 hands Drain. ok is false when ctx has no
+// deadline, in which case the runs keep going until ctx itself ends.
+func drainGrace(ctx context.Context, now time.Time) (time.Duration, bool) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return 0, false
+	}
+	remaining := deadline.Sub(now)
+	if remaining <= 0 {
+		return 0, true
+	}
+	margin := min(remaining/4, drainSettleMargin)
+	return remaining - margin, true
+}
+
+// Drain stops the pool gracefully and waits for it, bounded by ctx.
+//
+// The workers stop claiming the moment it is called, so a queued execution
+// stays queued for another process, and idle workers return at once. The runs
+// already executing keep going: a rolling restart used to cancel whatever this
+// process held at the first instant of the shutdown window, including a 200 ms
+// HTTP call that would have finished in time. They are cancelled only when the
+// window closes — ctx's deadline less the settle margin (see drainGrace) — or
+// when ctx ends without a deadline.
+//
+// A run cancelled here is settled exactly as before: written as cancelled with
+// its lease released, never left for a lease expiry to reclaim. Without that,
+// shutdown is a lie the database tells on the next restart: the process exits
+// with a run still in flight, the row stays `running`, the lease expires, and
+// the workflow runs again from its trigger — every payment, message and API
+// call it had already made happening a second time, with the final history
+// showing one clean run. Waiting for the workers is what lets each of them
+// settle its execution and release its lease before the process goes away,
+// which is also why the terminal writes in runOnce deliberately do not use the
+// cancelled context.
 //
 // The bound matters as much as the wait: a worker stuck in a node that ignores
-// cancellation must not hold shutdown open forever. When ctx expires the
-// caller exits anyway, and the lease expiry reclaims whatever was left — the
-// same recovery as a crash, which is the honest floor.
+// cancellation must not hold shutdown open forever. When ctx expires Drain
+// returns its error, the caller exits anyway, and the lease expiry reclaims
+// whatever was left — the same recovery as a crash, which is the honest floor.
 func (service *Service) Drain(ctx context.Context) error {
+	service.lifecycle.stopClaiming()
 	done := make(chan struct{})
 	go func() {
 		service.workers.Wait()
 		close(done)
 	}()
+	var windowClosed <-chan time.Time
+	if grace, bounded := drainGrace(ctx, time.Now()); bounded {
+		timer := time.NewTimer(grace)
+		defer timer.Stop()
+		windowClosed = timer.C
+	}
+	select {
+	case <-done:
+		return nil
+	case <-windowClosed:
+	case <-ctx.Done():
+	}
+	service.lifecycle.cancelRuns()
 	select {
 	case <-done:
 		return nil
 	case <-ctx.Done():
+		// Both may be ready when the last settlement lands as the deadline
+		// passes; the settled pool is the answer that is true.
+		select {
+		case <-done:
+			return nil
+		default:
+		}
 		return ctx.Err()
 	}
 }
 
-func (service *Service) worker(ctx context.Context, workerID string) {
+// drainLifecycle is the pair of contexts a started pool runs under and the
+// switch Drain throws on them.
+//
+// claim ends when the pool must stop taking work: Drain begins, or Start's ctx
+// ends. run is the parent of every run the pool's workers execute, and ends
+// only when those runs must stop: Drain's window closes, or Start's ctx ends.
+// Two contexts rather than one is the whole graceful drain — the signal that
+// used to cancel both at once now ends only the first.
+type drainLifecycle struct {
+	mu       sync.Mutex
+	stopped  bool
+	claim    context.CancelFunc
+	run      context.CancelFunc
+	draining chan struct{}
+}
+
+// start derives the claim and run contexts from Start's ctx. A Drain that
+// already ran leaves the claim context ended, so a pool started afterwards
+// takes nothing.
+func (lifecycle *drainLifecycle) start(ctx context.Context) (context.Context, context.Context) {
+	lifecycle.mu.Lock()
+	defer lifecycle.mu.Unlock()
+	claimCtx, stopClaiming := context.WithCancel(ctx)
+	runCtx, cancelRuns := context.WithCancel(ctx)
+	lifecycle.claim = stopClaiming
+	lifecycle.run = cancelRuns
+	if lifecycle.stopped {
+		stopClaiming()
+	}
+	return claimCtx, runCtx
+}
+
+// stopClaiming ends the claim context and marks the drain begun. Idempotent.
+func (lifecycle *drainLifecycle) stopClaiming() {
+	lifecycle.mu.Lock()
+	defer lifecycle.mu.Unlock()
+	if lifecycle.stopped {
+		return
+	}
+	lifecycle.stopped = true
+	if lifecycle.claim != nil {
+		lifecycle.claim()
+	}
+	if lifecycle.draining == nil {
+		lifecycle.draining = make(chan struct{})
+	}
+	close(lifecycle.draining)
+}
+
+// cancelRuns ends the run context: every run the pool holds is cancelled and
+// settles as cancelled. Idempotent, and a no-op before Start.
+func (lifecycle *drainLifecycle) cancelRuns() {
+	lifecycle.mu.Lock()
+	defer lifecycle.mu.Unlock()
+	if lifecycle.run != nil {
+		lifecycle.run()
+	}
+}
+
+// drainBegun is closed once Drain has stopped the claiming.
+func (lifecycle *drainLifecycle) drainBegun() <-chan struct{} {
+	lifecycle.mu.Lock()
+	defer lifecycle.mu.Unlock()
+	if lifecycle.draining == nil {
+		lifecycle.draining = make(chan struct{})
+	}
+	return lifecycle.draining
+}
+
+// worker claims and runs executions until claimCtx ends. The claim is gated on
+// claimCtx and the run executes under runCtx, so a drain that ends claimCtx
+// lets the run this worker is in finish before the worker returns.
+func (service *Service) worker(claimCtx, runCtx context.Context, workerID string) {
 	for {
-		worked, err := service.runOnce(ctx, workerID)
-		if ctx.Err() != nil {
+		if claimCtx.Err() != nil {
 			return
 		}
+		worked, err := service.runOnce(claimCtx, runCtx, workerID)
 		// Logged rather than discarded. This error was assigned to _, and the
 		// silence is what let a PostgreSQL type mismatch repeat every
 		// customer's workflow once a minute without a line anywhere at any
@@ -982,15 +1146,17 @@ func (service *Service) worker(ctx context.Context, workerID string) {
 		//
 		// Not fatal, and not a reason to stop the worker: a failure to record
 		// one execution's outcome must not stop the others from running. The
-		// point is only that it stops being invisible.
-		if err != nil {
+		// point is only that it stops being invisible — during a shutdown
+		// too, where a settlement that failed is the line an operator needs.
+		// A claim the stop itself interrupted is not a failure and stays quiet.
+		if err != nil && (claimCtx.Err() == nil || !errors.Is(err, context.Canceled)) {
 			service.log.Error("worker iteration failed", "worker", workerID, "error", err)
 		}
 		if worked {
 			continue
 		}
 		select {
-		case <-ctx.Done():
+		case <-claimCtx.Done():
 			return
 		case <-service.wake:
 		case <-time.After(service.pollIntervalOrDefault()):
@@ -1354,13 +1520,17 @@ func (service *Service) runErrorWorkflow(ctx context.Context, tenant repository.
 	if target == "" {
 		return
 	}
+	// ctx bounds the error workflow's run; the notes on the failed execution
+	// are writes about a run that has already settled, and must land even
+	// when ctx ended while the error workflow ran.
+	noteCtx := context.WithoutCancel(ctx)
 	if target == record.WorkflowID {
 		// A workflow naming itself would recurse: the error run fails, which
 		// starts the error run again. Refused here rather than left to the call
 		// stack, because this is a configuration mistake worth naming.
 		service.log.Warn("error workflow names its own workflow; not starting it",
 			"execution", record.ID, "workflow", record.WorkflowID)
-		service.noteErrorWorkflow(ctx, tenant, record.ID, map[string]any{
+		service.noteErrorWorkflow(noteCtx, tenant, record.ID, map[string]any{
 			"errorWorkflowId": target, "errorWorkflowError": "the error workflow names its own workflow, so it was not started",
 		})
 		return
@@ -1384,7 +1554,7 @@ func (service *Service) runErrorWorkflow(ctx context.Context, tenant repository.
 	if err != nil {
 		note["errorWorkflowError"] = err.Error()
 	}
-	service.noteErrorWorkflow(ctx, tenant, record.ID, note)
+	service.noteErrorWorkflow(noteCtx, tenant, record.ID, note)
 	if err != nil {
 		service.log.Error("error workflow failed", "execution", record.ID, "errorWorkflow", target, "error", err)
 		return

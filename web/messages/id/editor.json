@@ -2,9 +2,7 @@
 	"editor_aria_label": "Editor alur kerja",
 	"editor_add_step": "Tambah langkah",
 	"editor_undo": "Urungkan",
-	"editor_undo_title": "Urungkan (⌘Z)",
 	"editor_redo": "Ulangi",
-	"editor_redo_title": "Ulangi (⌘⇧Z)",
 	"editor_tidy_up": "Rapikan",
 	"editor_saving": "Menyimpan…",
 	"editor_running": "Menjalankan…",
@@ -122,7 +120,7 @@
 	"editor_chat_placeholder": "Tulis pesan",
 	"editor_chat_send": "Kirim",
 	"editor_chat_empty": "Kirim pesan untuk menjalankan alur kerja ini.",
-	"editor_chat_memory_notice": "Chat ini punya memori yang disimpan di proses server: menyalakan ulang server menghapus percakapan.",
+	"editor_chat_memory_notice": "Chat ini mengingat percakapan, dalam batas yang diatur pada node memorinya.",
 	"editor_chat_reply_missing": "Node terakhir ({node}) tidak mengembalikan output atau text.",
 	"editor_chat_last_node": "node terakhir",
 	"editor_chat_send_failed": "Tidak bisa mengirim: {error}",
@@ -251,5 +249,7 @@
 	"editor_pinned_error_size": "Ukurannya {size}. Data sematan satu node maksimal {limit}.",
 	"editor_pinned_skipped": "{count} node terpilih belum punya keluaran eksekusi untuk disematkan. Jalankan alur kerja dulu, atau sematkan satu node saja untuk memasukkan datanya.",
 	"editor_run_unsaved_hint": "Menjalankan kanvas apa adanya, termasuk perubahan yang belum disimpan, tanpa menyimpannya.",
-	"editor_active_switch": "Alur kerja aktif"
+	"editor_active_switch": "Alur kerja aktif",
+	"editor_required_parameter": "“{label}” wajib diisi dan masih kosong",
+	"editor_required_parameters": "{count} kolom wajib masih kosong: {labels}"
 }

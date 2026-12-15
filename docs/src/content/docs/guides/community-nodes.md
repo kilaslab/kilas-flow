@@ -1,6 +1,6 @@
 ---
 title: Community nodes
-description: The two paths for third-party nodes — native WASM packs and the JavaScript sidecar — and the two SDKs, which are not each other. Neither host half ships yet; this page says exactly what exists and what does not.
+description: The two paths for third-party nodes — WASM module packs and the opt-in JavaScript sidecar — and the two SDKs, which are not each other. Both paths ship; this page says what each one is for and what each one costs.
 ---
 
 ## Two SDKs, different audiences
@@ -13,52 +13,62 @@ other:
 |---|---|---|
 | Import | `github.com/kilaslab/kilas-flow/pkg/sdk` (Go, the module path in `go.mod`) | `@kilaslab/flow-sdk` (npm, TypeScript — see [Using the host SDK](/guides/sdk/)) |
 | Audience | Node **authors** shipping a pack | Developers **embedding** KilasFlow in a host app |
-| Runs | Inside a WASM module, one function per call — the author side is written, but no host loads packs yet | Outside the server, against its HTTP API |
+| Runs | Inside a WASM module the server loads from its packs directory, one call per item or batch | Outside the server, against its HTTP API |
 | Ships in | The pack author's `.wasm` module | The host application's `node_modules` |
 
 If you are writing a node, you want the left column. If you are driving
 workflows from your own product, you want the right one.
 
-The guest SDK is a real package with a real example, described below. The
-host half that would load a pack and run it is not built — see
-[What is not shipped yet](#what-is-not-shipped-yet).
+Both halves of the WASM path ship: the guest SDK an author builds against,
+and the host that loads, audits and runs the module.
+[Build a WASM module pack](/guides/wasm-module-pack/) takes one from source to
+a running node.
 
-## Path one: native packs on WebAssembly
+## Path one: WASM module packs
 
-The **author side** of this path exists. A pack author imports `pkg/sdk`,
-writes a run function over workflow items, and builds a `wasip1` module:
-
-```sh
-GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -o pack.wasm ./...
-```
+A module pack is a `wasip1` module plus a `pack.json` manifest. The author
+imports `pkg/sdk`, writes a run function, and builds the module with the
+standard Go toolchain; the operator installs the directory under `packs.dir`;
+the server loads it at boot and runs it as a node like any other.
 
 ```go
-func run(items []sdk.Item) ([]sdk.Item, error) { /* ... */ }
+func run(call sdk.Call) ([]sdk.Item, error) { /* call.Parameters, call.Items */ }
 
-func main() { sdk.Main(run) }
+func main() { sdk.MainCall(run) }
 ```
 
-The package is implemented, not a placeholder. `Main` reads one JSON document
-from stdin, calls `run`, and writes one envelope document to stdout; `Handle`
-is the same step as pure bytes-in/bytes-out, so a pack's logic is unit-testable
-without a sandbox. The contract is the Code node's batch contract, and the
-hand-built example pack proving the path lives at `pkg/sdk/example/echo`.
+```sh
+GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -o fetch.wasm ./pkg/sdk/example/fetch
+```
 
-What keeps the capability surface auditable is that the guest has nothing but
-WASI's standard streams. `internal/runcode` instantiates
-`wasi_snapshot_preview1` and a module config carrying stdin, stdout, stderr
-and the system clocks — no filesystem, no environment, no arguments, and no
-host module. A pack therefore cannot call an API, read a credential, or reach
-anything beyond the items it was handed. That is deliberate for the Code node,
-and it is exactly the property the pack path would have to extend on purpose.
+`MainCall` hands the function the node's resolved parameters and its items.
+Through the capabilities its manifest declares, the module can make outbound
+HTTP requests (`sdk.HTTP`), have the host sign them with a credential attached
+to the node (`HTTPRequest.Credential`), read that credential's non-secret
+fields (`sdk.CredentialField`) and read or write binary payloads. A module
+that declares nothing can reshape items and nothing else.
 
-The **host side ships now**: a pack directory whose manifest carries a `module`
-object is loaded, audited and run, so an operator can install one and use its
-node like any other. The manifest, the limits, the capabilities and the
-credential rules are in [the pack format reference](/reference/node-packs/#module-packs);
-what is still missing is the build tooling that would compile a guest for you
-and the declared-property conveniences a native node has — the gaps are listed
-under [What is not shipped yet](#what-is-not-shipped-yet).
+What keeps that surface auditable is that the host, not the module, holds
+every power:
+
+- **Declared, then enforced at boot.** The loader checks the module against
+  the digest the manifest pins, compiles it, and refuses the boot if the
+  module imports a host function its `capabilities` and `credentials` do not
+  grant — an installation error, never a workflow error.
+- **The host makes the call.** Outbound HTTP goes through the deployment's
+  egress (SSRF) policy and the credential's allowed domains; the credential is
+  applied by the host, and a secret field never enters the module's memory.
+- **Bounded runs.** Wall clock, memory pages, output bytes and host calls are
+  capped per run from the manifest, up to the deployment's ceilings, and
+  exceeding one fails that node run with a named error.
+
+The tutorial is [Build a WASM module pack](/guides/wasm-module-pack/) (the
+repository's `pkg/sdk/example/fetch`, an HTTP call through a credential, with
+its tests); every manifest field is in
+[the pack format reference](/reference/node-packs/#module-packs). A pack
+written against the older batch contract (`sdk.Main`, items in and items out,
+like `pkg/sdk/example/echo`) still installs and runs, but it sees no parameters
+and can call no capability.
 
 ## Path two: the JavaScript sidecar
 
@@ -98,16 +108,16 @@ domains, the redirect chain and the response cap included. It is off until the
 `sidecar` section enables it, and it needs a Node binary the operator
 supplies.
 
-## What is not shipped yet
+## Limits of each path
 
-Neither community path is an operator path today. Each statement below was
-checked against this tree:
+Each statement below was checked against this tree:
 
-- **A module pack is a directory you build yourself.** There is no tooling that
-  compiles a guest for you: you build the `.wasm` with
-  `GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build`, pin its digest in the
-  manifest, and install the directory. `nodepackgen validate` checks the
-  manifest, not the build.
+- **You build the module; the server does not.** There is no tooling that
+  compiles a guest for you: build the `.wasm` with
+  `GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build`, pin its digest in
+  `module.sha256`, and seal the manifest with `nodepackgen pack`.
+  `nodepackgen validate` checks the manifest and its checksum; the module's
+  digest and imports are checked by the server when it loads the pack.
 - **The module's properties are the manifest's.** A module pack declares its
   parameters like any pack, but it cannot register load-options, dynamic
   property kinds or a custom editor surface the way a built-in node can: the
@@ -122,19 +132,15 @@ checked against this tree:
   running an image with Node in it and installing the packages yourself; a
   deployment that does not enable it is unchanged.
 
-The pack path above is an author-side contract today, not an operator path.
-The sidecar path is an operator path now — off by default, documented in
-[the JavaScript sidecar](/operate/javascript-sidecar/).
-
 ## What the deployment looks like
 
-The runtime image today is a single `CGO_ENABLED=0` Go binary on distroless,
-and that stays the default. The WASM pack path is not wired, so it changes
-nothing in a deployment; the sidecar path is wired and off by default, so it
-changes nothing either until an operator enables it. The pack install path that does exist
-today is the declarative one: a directory of `pack.json` manifests loaded at
-composition through `packs.dir`, with a `pack.sha256` checksum pinning each
-manifest, and it has no `.wasm` story.
+The runtime image is a single `CGO_ENABLED=0` Go binary on distroless, and that
+stays the default with either path. A module pack needs nothing added to it:
+the module is WebAssembly its author already compiled, run by the runtime
+linked into the binary, and it is installed the same way a declarative pack
+is — a directory under `packs.dir` with its `pack.json` and `pack.sha256`, plus
+the `.wasm` file beside them. The sidecar path is wired and off by default, so
+it changes nothing until an operator enables it.
 
 Wiring the sidecar would end the single-binary promise for that deployment — a
 second image or stage carrying Node 24 LTS and the operator's chosen packages

@@ -89,10 +89,10 @@ What `listWorkflows` keeps. `metadata` filters by the host's own labels: a strin
 #### `DatastoreColumnType`
 
 ```ts
-export type DatastoreColumnType = 'string' | 'number' | 'boolean' | 'date'
+export type DatastoreColumnType = | 'string' | 'number' | 'boolean' | 'date' | 'integer' | 'decimal' | 'dateOnly' | 'options' | 'json' | 'reference'
 ```
 
-A datastore column's declared type, matching n8n's four wire values.
+A datastore column's declared type: n8n's four wire values, then the six typed columns KilasFlow adds.
 
 #### `DatastoreColumn`
 
@@ -133,6 +133,22 @@ export function datastoreFilter( type: 'and' | 'or', conditions: DatastoreFilter
 ```
 
 Builds the wire filter `{type, filters: [{columnName, condition, value}]}` verbatim — the server is the authority on the shape, so the builder produces it rather than inventing a friendlier dialect.
+
+#### `DatastoreImportFormat`
+
+```ts
+export type DatastoreImportFormat = 'csv' | 'json' | 'ndjson'
+```
+
+The formats importDatastoreRows sends, by the media type the server reads.
+
+#### `DatastoreImportOptions`
+
+```ts
+export interface DatastoreImportOptions
+```
+
+Options for {@link KilasFlowClient.importDatastoreRows}.
 
 #### `CursorPage`
 
@@ -443,6 +459,14 @@ evalExpression( executionId: string, expression: string, options: { nodeId?: str
 
 Evaluates one expression against a finished execution's stored node outputs, exactly as the runtime would have evaluated it during the run.
 
+#### `getExecutionBinary`
+
+```ts
+getExecutionBinary( executionId: string, binaryId: string, options: { download?: boolean } = {}, signal?: AbortSignal ): Promise<Blob>
+```
+
+Downloads a file a node produced or received during an execution, by the id on the item's `binary` reference.
+
 #### `executionEventsUrl`
 
 ```ts
@@ -740,6 +764,30 @@ listEndpoints(signal?: AbortSignal): Promise<EndpointListResource>
 
 Lists every API Endpoint the caller's tenant has published, sorted by path and method, with the public URL each answers at.
 
+#### `getEndpointsOpenAPI`
+
+```ts
+getEndpointsOpenAPI(signal?: AbortSignal): Promise<Record<string, unknown>>
+```
+
+Returns the tenant's API as an OpenAPI 3.1 document: every endpoint, its parameters and request schemas, how callers authenticate, and the answers given before a run.
+
+#### `getEndpointStats`
+
+```ts
+getEndpointStats(params: GetEndpointStatsParams = {}, signal?: AbortSignal): Promise<EndpointStatsListResource>
+```
+
+Counts each route's requests over a window (`1h`, `24h` or `7d`, default `24h`): how many, how many got a 4xx or a 5xx, and the median and 95th percentile time to answer.
+
+#### `listEndpointRequests`
+
+```ts
+listEndpointRequests(params: ListEndpointRequestsParams = {}, signal?: AbortSignal): Promise<EndpointRequestListResource>
+```
+
+Lists requests the tenant's endpoints answered, newest first: route, status, time to answer, key prefix and run.
+
 #### `listEndpointKeys`
 
 ```ts
@@ -906,6 +954,14 @@ getDatastore(datastoreId: string, signal?: AbortSignal): Promise<DatastoreResour
 
 Reads one datastore with its live columns in definition order.
 
+#### `getDatastoreEndpointWorkflow`
+
+```ts
+getDatastoreEndpointWorkflow( datastoreId: string, params: GetDatastoreEndpointWorkflowParams = {}, signal?: AbortSignal, ): Promise<DatastoreEndpointWorkflowOutputBody>
+```
+
+Drafts a workflow that serves the datastore as a REST resource: list (keyset pages), get, create, update and delete, each an API Endpoint with a request schema built from the columns.
+
 #### `listDatastoreRows`
 
 ```ts
@@ -1048,10 +1104,30 @@ Streams the datastore's rows as RFC 4180 CSV in id order — one header row plus
 #### `importDatastoreRows`
 
 ```ts
-importDatastoreRows( datastoreId: string, csv: string, options: AbortSignal | { upsertOn?: string; signal?: AbortSignal } = {} ): Promise<CSVImportReport>
+importDatastoreRows( datastoreId: string, file: string | readonly Record<string, unknown>[], options: DatastoreImportOptions & { async: true } ): Promise<DatastoreImportJobResource>
 ```
 
-Imports rows from a CSV file with a header row naming user columns.
+Imports rows from a CSV file with a header row naming user columns, a JSON array of row objects, or NDJSON with one row object per line.
+
+#### `importDatastoreRows`
+
+```ts
+importDatastoreRows( datastoreId: string, file: string | readonly Record<string, unknown>[], options?: AbortSignal | (DatastoreImportOptions & { async?: false }) ): Promise<CSVImportReport>
+```
+
+#### `importDatastoreRows`
+
+```ts
+importDatastoreRows( datastoreId: string, file: string | readonly Record<string, unknown>[], options: AbortSignal | DatastoreImportOptions = {} ): Promise<CSVImportReport | DatastoreImportJobResource>
+```
+
+#### `getDatastoreImport`
+
+```ts
+getDatastoreImport(datastoreId: string, jobId: string, signal?: AbortSignal): Promise<DatastoreImportJobResource>
+```
+
+Reads an asynchronous import's job: `state` is `queued` or `running` while it is pending, `succeeded` once every row is written, and `failed` when none was — with the same per-row report in `failed` a synchronous import would have answered with.
 
 #### `insertDatastoreRow`
 
@@ -1181,6 +1257,54 @@ export function mountExecutions(options: MountExecutionsOptions): MountedExecuti
 ```
 
 Mounts the session workflow's run history in an iframe.
+
+#### `DatastoreRowsChange`
+
+```ts
+export type DatastoreRowsChange = 'inserted' | 'updated' | 'deleted' | 'imported'
+```
+
+How a row change in the embedded grid came about.
+
+#### `DatastoreEvent`
+
+```ts
+export type DatastoreEvent = | { type: 'ready'; datastoreId: string; protocol: number } | { type: 'rows-changed'; datastoreId: string; change: DatastoreRowsChange; count: number } | { type: 'session-expiring'; datastoreId: string; expiresAt: string } | { type: 'unauthorized'; datastoreId: string } | { type: 'error'; datastoreId: string; code: string; message?: string }
+```
+
+Messages the embedded data table grid sends to its host.
+
+#### `RefreshResult`
+
+```ts
+export type RefreshResult = { ok: true } | CommandFailure
+```
+
+What `refresh()` answers.
+
+#### `MountDatastoreOptions`
+
+```ts
+export interface MountDatastoreOptions
+```
+
+What `mountDatastore` takes.
+
+#### `MountedDatastore`
+
+```ts
+export interface MountedDatastore
+```
+
+The mounted data table grid.
+
+#### `mountDatastore`
+
+```ts
+export function mountDatastore(options: MountDatastoreOptions): MountedDatastore
+```
+
+Mounts one data table as a grid in an iframe (FEAT-9ep5pw).
 
 #### `ExecutionEvent`
 

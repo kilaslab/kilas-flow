@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, apiDownload, apiFetch, fieldErrors, message, setEmbedToken, setEmbedUnauthorizedListener } from './http';
+import { ApiError, apiDownload, apiFetch, errorStatus, fieldErrors, message, setEmbedToken, setEmbedUnauthorizedListener } from './http';
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -167,6 +167,16 @@ describe('wording a failed request for a user', () => {
 			expect(message(thrown)).toBe('The request could not be completed.');
 		}
 	);
+});
+
+describe('the status of a failed request', () => {
+	it('is the answer status of an API failure, and null for anything that got no answer', () => {
+		expect(errorStatus(new ApiError(403, 'Forbidden'))).toBe(403);
+		expect(errorStatus(new ApiError(503, ''))).toBe(503);
+		expect(errorStatus(new TypeError('Failed to fetch'))).toBeNull();
+		expect(errorStatus({ status: 403 })).toBeNull();
+		expect(errorStatus(undefined)).toBeNull();
+	});
 });
 
 describe('placing a refusal on the field it is about', () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { KilasFlowClient, KilasFlowError, datastoreFilter, paginateCursor, tenantClientFactory } from '../src/server.js';
+import type { Filter } from '../src/generated/models.js';
 
 /** Records what the SDK sent so a test can assert on the request, not a mock. */
 function recordingFetch(response: { status?: number; body?: unknown; headers?: Record<string, string> } = {}) {
@@ -444,14 +445,28 @@ describe('filtered row writes', () => {
 		// explicit empty list — never reach the network.
 		for (const filter of [
 			{ type: 'and', filters: [] },
-			{ type: 'and', filters: null }
-		] as Array<{ type: string; filters: [] | null }>) {
+			{ type: 'and', filters: null },
+			// Groups that hold nothing are as empty as no conditions at all.
+			{ type: 'and', filters: [], groups: [{ type: 'or', filters: [], groups: [{ type: 'and', filters: null }] }] }
+		] as Filter[]) {
 			await expect(sdk.updateDatastoreRows('datastore_1', filter, { tier: 'pro' })).rejects.toThrow(/at least one condition/);
 			await expect(sdk.deleteDatastoreRows('datastore_1', filter)).rejects.toThrow(/at least one condition/);
 			await expect(sdk.upsertDatastoreRow('datastore_1', filter, { tier: 'pro' })).rejects.toThrow(/at least one condition/);
 			await expect(sdk.incrementDatastoreRows('datastore_1', filter, 'attempts')).rejects.toThrow(/at least one condition/);
 		}
 		expect(calls).toHaveLength(0);
+	});
+
+	it('sends a filter that holds its conditions only in groups', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: {} });
+		// The server's emptiness test is recursive, so a write naming its
+		// rows only through a group is a real filter, not an empty one.
+		const filter = datastoreFilter('and', [], [datastoreFilter('or', [{ columnName: 'tier', condition: 'eq', value: 'pro' }])]);
+
+		await client(fetchImpl).deleteDatastoreRows('datastore_1', filter);
+
+		expect(calls).toHaveLength(1);
+		expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ filter });
 	});
 
 	it('keeps row values out of the empty-filter refusal', async () => {
@@ -550,6 +565,66 @@ describe('cursor iteration', () => {
 	});
 });
 
+describe('execution files', () => {
+	it('resolves the file as a Blob with its bytes intact', async () => {
+		const calls: Array<{ url: string; init: RequestInit }> = [];
+		// Not UTF-8: a text read would replace these bytes.
+		const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0xff, 0x00, 0xfe]);
+		const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+			calls.push({ url: String(url), init: init ?? {} });
+			return new Response(bytes, { status: 200, headers: { 'Content-Type': 'image/png' } });
+		}) as unknown as typeof globalThis.fetch;
+
+		const file = await client(fetchImpl).getExecutionBinary('exec 1', 'bin/2', { download: true });
+
+		expect(file).toBeInstanceOf(Blob);
+		expect(file.type).toBe('image/png');
+		expect(new Uint8Array(await file.arrayBuffer())).toEqual(bytes);
+		const url = new URL(calls[0]!.url);
+		expect(url.pathname).toBe('/api/v1/executions/exec%201/binary/bin%2F2');
+		expect(url.searchParams.get('download')).toBe('true');
+		expect(new Headers(calls[0]!.init.headers).get('Accept')).toBe('*/*');
+	});
+
+	it('resolves a JSON file as a Blob, not a parsed object', async () => {
+		const fetchImpl = (async () =>
+			new Response('{"a":1}', { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof globalThis.fetch;
+
+		const file = await client(fetchImpl).getExecutionBinary('exec_1', 'bin_1');
+
+		expect(file).toBeInstanceOf(Blob);
+		expect(await file.text()).toBe('{"a":1}');
+	});
+
+	it('leaves download off the query unless asked', async () => {
+		const calls: string[] = [];
+		const fetchImpl = (async (url: string | URL | Request) => {
+			calls.push(String(url));
+			return new Response('x', { status: 200, headers: { 'Content-Type': 'text/plain' } });
+		}) as unknown as typeof globalThis.fetch;
+
+		await client(fetchImpl).getExecutionBinary('exec_1', 'bin_1');
+
+		expect(new URL(calls[0]!).searchParams.has('download')).toBe(false);
+	});
+
+	it('surfaces a missing file as a KilasFlowError', async () => {
+		const fetchImpl = (async () =>
+			new Response(JSON.stringify({ status: 404, title: 'Not Found', detail: "the file's contents are no longer held" }), {
+				status: 404,
+				headers: { 'Content-Type': 'application/problem+json' }
+			})) as unknown as typeof globalThis.fetch;
+
+		const failure = await client(fetchImpl)
+			.getExecutionBinary('exec_1', 'bin_1')
+			.catch((error: unknown) => error);
+
+		expect(failure).toBeInstanceOf(KilasFlowError);
+		expect((failure as KilasFlowError).status).toBe(404);
+		expect((failure as KilasFlowError).message).toContain('no longer held');
+	});
+});
+
 describe('datastore CSV transfer', () => {
 	it('asks for text/csv and resolves the export as text', async () => {
 		const calls: Array<{ url: string; init: RequestInit }> = [];
@@ -588,6 +663,38 @@ describe('datastore CSV transfer', () => {
 		expect(new URL(calls[0]!.url).searchParams.get('upsertOn')).toBe('externalId');
 		expect(new URL(calls[1]!.url).searchParams.has('upsertOn')).toBe(false);
 		expect(report).toMatchObject({ inserted: 1, updated: 1 });
+	});
+
+	it('sends an array of rows as JSON, or as NDJSON when asked', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: { inserted: 2, skipped: 0, failed: [] } });
+		const sdk = client(fetchImpl);
+		const rows = [{ email: 'ada@example.com', score: 2 }, { email: 'bo@example.com' }];
+
+		await sdk.importDatastoreRows('datastore_1', rows);
+		await sdk.importDatastoreRows('datastore_1', rows, { format: 'ndjson' });
+		await sdk.importDatastoreRows('datastore_1', '{"email":"cy@example.com"}\n', { format: 'ndjson' });
+
+		expect(new Headers(calls[0]!.init.headers).get('Content-Type')).toBe('application/json');
+		expect(JSON.parse(calls[0]!.init.body as string)).toEqual(rows);
+		expect(new Headers(calls[1]!.init.headers).get('Content-Type')).toBe('application/x-ndjson');
+		expect(calls[1]!.init.body).toBe('{"email":"ada@example.com","score":2}\n{"email":"bo@example.com"}\n');
+		expect(calls[2]!.init.body).toBe('{"email":"cy@example.com"}\n');
+		await expect(sdk.importDatastoreRows('datastore_1', rows, { format: 'csv' })).rejects.toThrow(/json or ndjson/);
+		expect(calls).toHaveLength(3);
+	});
+
+	it('starts an async import and reads its job', async () => {
+		const job = { id: 'import_1', datastoreId: 'datastore_1', state: 'queued', format: 'csv', records: 1, inserted: 0, updated: 0, skipped: 0, failed: [], createdAt: '2026-12-15T00:00:00Z' };
+		const { calls, fetchImpl } = recordingFetch({ status: 202, body: job });
+		const sdk = client(fetchImpl);
+
+		const started = await sdk.importDatastoreRows('datastore_1', 'email\nada@example.com\n', { async: true });
+		await sdk.getDatastoreImport('datastore_1', 'import/1');
+
+		expect(new URL(calls[0]!.url).searchParams.get('async')).toBe('true');
+		expect(started.id).toBe('import_1');
+		expect(calls[1]!.init.method ?? 'GET').toBe('GET');
+		expect(new URL(calls[1]!.url).pathname).toBe('/api/v1/datastores/datastore_1/rows/import/import%2F1');
 	});
 
 	it('sends the host apiKey as a bearer token on the transfer pair', async () => {

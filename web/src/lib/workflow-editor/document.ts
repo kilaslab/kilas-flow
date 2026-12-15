@@ -35,6 +35,8 @@ export function createWorkflowNode(
 ): WorkflowNode {
 	const parameters = valuesFromDefinitions(definition.parameters ?? []);
 	const settings = valuesFromDefinitions(definition.sharedSettings ?? []);
+	const pathKey = mintedPathKey(definition);
+	if (pathKey) parameters[pathKey] = createWebhookPath();
 
 	return {
 		id: newNodeID(),
@@ -45,6 +47,30 @@ export function createWorkflowNode(
 		...(Object.keys(parameters).length > 0 ? { parameters } : {}),
 		...(Object.keys(settings).length > 0 ? { settings } : {})
 	};
+}
+
+/**
+ * The parameter of a trigger whose path a new node gets minted for it: the
+ * path parameter its webhook declaration names, when that is a text field
+ * with no default of its own. A Webhook, Form or chat trigger then answers at
+ * a path as soon as it is placed, the way n8n gives each new webhook node a
+ * random path, instead of starting flagged for an empty required field. The
+ * path is only a label here (the public route is minted per node on save), so
+ * a duplicate keeps it as it is, as an import does. A trigger whose path has
+ * a default (an API endpoint's "/") keeps it, since that path is meant to be
+ * read and edited.
+ */
+export function mintedPathKey(definition: Definition): string | null {
+	const key = definition.webhook?.pathParameter;
+	if (!key) return null;
+	const property = (definition.parameters ?? []).find((entry) => entry.key === key);
+	if (!property || property.kind !== 'string' || (property.default != null && property.default !== '')) return null;
+	return key;
+}
+
+/** A path no other node has: a random UUID, as text. */
+export function createWebhookPath(): string {
+	return crypto.randomUUID();
 }
 
 // Spacing is a function of the tile, not a round number: a node is 68px wide

@@ -36,6 +36,9 @@ func TestEmbedSentencesAreUnchangedByTheSharedTable(t *testing.T) {
 		{http.MethodGet, "/api/v1/overview", "This embed session cannot read the workspace overview."},
 		{http.MethodGet, "/api/v1/usage", "This embed session cannot read usage."},
 		{http.MethodGet, "/api/v1/endpoints", "This embed session cannot list the workspace's endpoints."},
+		{http.MethodGet, "/api/v1/endpoints/openapi.json", "This embed session cannot list the workspace's endpoints."},
+		{http.MethodGet, "/api/v1/endpoints/stats", "This embed session cannot list the workspace's endpoints."},
+		{http.MethodGet, "/api/v1/endpoints/requests", "This embed session cannot list the workspace's endpoints."},
 		{http.MethodPost, "/api/v1/endpoint-keys", "This embed session cannot manage endpoint keys."},
 		{http.MethodGet, "/api/v1/tenants/acme/usage", "This embed session cannot use this endpoint."},
 		{http.MethodGet, "/api/v1/notifications/deliveries", "This embed session cannot read notification deliveries."},
@@ -64,5 +67,17 @@ func TestAnEmbedSessionReadsTheCredentialTypeCatalogue(t *testing.T) {
 		if status, _ := permits(sessionSubject{session: workflowSession(embed.ScopeDatastoreRead)}, outsider); status != http.StatusForbidden {
 			t.Errorf("GET %s without %s = %d, want 403", path, embed.ScopeRead, status)
 		}
+	}
+}
+
+// An import job's status carries the import's own confinement (FEAT-6r663e),
+// so a session that may only read the table is refused it with a sentence
+// naming what it cannot do, not the generic "cannot use this endpoint".
+func TestAnEmbedSessionThatCannotImportCannotReadAnImportJob(t *testing.T) {
+	t.Parallel()
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/datastores/datastore_1/rows/import/import_1", nil)
+	status, detail := permits(sessionSubject{session: datastoreSession(embed.ScopeDatastoreRead)}, request)
+	if want := "This embed session cannot read import jobs."; status != http.StatusForbidden || detail != want {
+		t.Errorf("GET an import job with %s = %d %q, want 403 %q", embed.ScopeDatastoreRead, status, detail, want)
 	}
 }

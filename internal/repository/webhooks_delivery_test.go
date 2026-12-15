@@ -145,3 +145,99 @@ func TestRecordDeliveryExecutionIsTenantScoped(t *testing.T) {
 		}
 	})
 }
+
+func deliveryCount(t *testing.T, db *database.DB, route, deliveryID string) int64 {
+	t.Helper()
+	var count int64
+	if err := db.Raw(`SELECT COUNT(*) FROM webhook_deliveries WHERE route = ? AND delivery_id = ?`, route, deliveryID).Row().Scan(&count); err != nil {
+		t.Fatalf("count the delivery %s/%s: %v", route, deliveryID, err)
+	}
+	return count
+}
+
+// A claim whose execution never got queued is released so the sender's retry
+// runs, but only the owning tenant's claim, and never one that has since been
+// given an execution.
+func TestReleaseDeliveryDropsOnlyTheOwnersUnfinishedClaim(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		store := repository.NewWorkflowStore(db.DB)
+
+		if _, claimed, err := store.ClaimDelivery(ctx, "drv-release-a", "drv-release-route", "delivery-1", "", time.Minute); err != nil || !claimed {
+			t.Fatalf("ClaimDelivery() = (%v, %v), want it to win", claimed, err)
+		}
+		if err := store.ReleaseDelivery(ctx, "drv-release-b", "drv-release-route", "delivery-1"); err != nil {
+			t.Fatalf("ReleaseDelivery(other tenant) error = %v", err)
+		}
+		if deliveryCount(t, db, "drv-release-route", "delivery-1") != 1 {
+			t.Fatal("another tenant released the claim")
+		}
+		if err := store.ReleaseDelivery(ctx, "", "drv-release-route", "delivery-1"); err == nil {
+			t.Error("ReleaseDelivery(empty tenant) = nil, want an error")
+		}
+		if err := store.ReleaseDelivery(ctx, "drv-release-a", "drv-release-route", "delivery-1"); err != nil {
+			t.Fatalf("ReleaseDelivery(owner) error = %v", err)
+		}
+		if deliveryCount(t, db, "drv-release-route", "delivery-1") != 0 {
+			t.Fatal("the owner's unfinished claim is still there")
+		}
+		if _, claimed, err := store.ClaimDelivery(ctx, "drv-release-a", "drv-release-route", "delivery-1", "", time.Minute); err != nil || !claimed {
+			t.Errorf("ClaimDelivery() after release = (%v, %v), want the retry to win", claimed, err)
+		}
+
+		if _, claimed, err := store.ClaimDelivery(ctx, "drv-release-a", "drv-release-route", "delivery-2", "exec-2", time.Minute); err != nil || !claimed {
+			t.Fatalf("ClaimDelivery(delivery-2) = (%v, %v), want it to win", claimed, err)
+		}
+		if err := store.ReleaseDelivery(ctx, "drv-release-a", "drv-release-route", "delivery-2"); err != nil {
+			t.Fatalf("ReleaseDelivery(finished) error = %v", err)
+		}
+		if _, executionID := deliveryRow(t, db, "drv-release-route", "delivery-2"); executionID != "exec-2" {
+			t.Errorf("a claim with an execution was released (execution now %q)", executionID)
+		}
+	})
+}
+
+// Expired claims are swept in batches; live ones stay, whoever owns them.
+func TestPruneExpiredDeliveriesKeepsLiveClaims(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		store := repository.NewWorkflowStore(db.DB)
+
+		for _, claim := range []struct{ tenant, id string }{
+			{"drv-prune-a", "old-1"}, {"drv-prune-a", "old-2"}, {"drv-prune-b", "old-3"},
+			{"drv-prune-a", "live-1"}, {"drv-prune-b", "live-2"},
+		} {
+			if _, claimed, err := store.ClaimDelivery(ctx, claim.tenant, "drv-prune-route", claim.id, "", time.Hour); err != nil || !claimed {
+				t.Fatalf("ClaimDelivery(%s) = (%v, %v), want it to win", claim.id, claimed, err)
+			}
+		}
+		past := time.Now().UTC().Add(-time.Minute)
+		if err := db.Exec(`UPDATE webhook_deliveries SET expires_at = ? WHERE route = ? AND delivery_id LIKE ?`, past, "drv-prune-route", "old-%").Error; err != nil {
+			t.Fatalf("age the claims: %v", err)
+		}
+
+		// A batch of one makes the loop take several turns.
+		pruned, err := store.PruneExpiredDeliveries(ctx, time.Now(), 1)
+		if err != nil {
+			t.Fatalf("PruneExpiredDeliveries() error = %v", err)
+		}
+		if pruned < 3 {
+			t.Errorf("pruned %d claims, want at least the 3 expired ones", pruned)
+		}
+		for _, id := range []string{"old-1", "old-2", "old-3"} {
+			if deliveryCount(t, db, "drv-prune-route", id) != 0 {
+				t.Errorf("the expired claim %s is still there", id)
+			}
+		}
+		for _, id := range []string{"live-1", "live-2"} {
+			if deliveryCount(t, db, "drv-prune-route", id) != 1 {
+				t.Errorf("the live claim %s was pruned", id)
+			}
+		}
+		if again, err := store.PruneExpiredDeliveries(ctx, time.Now(), 100); err != nil {
+			t.Errorf("a second PruneExpiredDeliveries() error = %v", err)
+		} else if deliveryCount(t, db, "drv-prune-route", "live-1") != 1 {
+			t.Errorf("a second sweep (%d pruned) took a live claim", again)
+		}
+	})
+}

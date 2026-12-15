@@ -43,7 +43,7 @@ const session = await kilasflow.createEmbedSession({
 
 ## Operation surface
 
-One thin, typed method per API operation — all 104 under `/api/v1` that a
+One thin, typed method per API operation — all 110 under `/api/v1` that a
 backend can drive (the one exception is below), grouped here the way the
 [API contract](https://github.com/kilaslab/kilas-flow/blob/main/docs/src/content/docs/reference/api-contract.md)
 groups them. Every method takes an `AbortSignal` last, resolves `Promise<void>`
@@ -54,19 +54,19 @@ the three writes that can be retried safely, which take an
 | Group | Methods |
 | --- | --- |
 | Workflows | `listWorkflows`, `getWorkflow`, `listWorkflowWebhooks`, `getWorkflowContract`, `createWorkflow`, `updateWorkflow`, `setWorkflowMetadata`, `deleteWorkflow`, `runWorkflow`, `runWorkflowDraft`, `activateWorkflow`, `deactivateWorkflow`, `listWorkflowVersions`, `getWorkflowVersion`, `publishWorkflowVersion`, `restoreWorkflowVersion`, `listWorkflowPublishEvents`, `getWorkflowDiagnostics`, `validateWorkflowDocument`, `duplicateWorkflow` |
-| Executions | `listExecutions`, `getExecution`, `getExecutionDocument`, `cancelExecution`, `retryExecution`, `deleteExecution`, `evalExpression`, `executionEventsUrl`, `iterateExecutions` |
+| Executions | `listExecutions`, `getExecution`, `getExecutionDocument`, `cancelExecution`, `retryExecution`, `deleteExecution`, `evalExpression`, `getExecutionBinary`, `executionEventsUrl`, `iterateExecutions` |
 | Credentials | `listCredentialTypes`, `listCredentials`, `createCredential`, `getCredential`, `updateCredential`, `deleteCredential`, `testCredential`, `testCredentialPayload` |
 | Auth and keys | `login`, `logout`, `getMe`, `listApiKeys`, `createApiKey`, `revokeApiKey`, `createStreamTicket` |
 | Schedules | `listSchedules`, `createSchedule`, `updateSchedule`, `deleteSchedule`, `previewSchedule`, `listScheduleTimezones` |
 | Overview | `getOverview` |
 | Usage | `getUsage` |
-| Endpoints | `listEndpoints`, `listEndpointKeys`, `createEndpointKey`, `deleteEndpointKey` |
+| Endpoints | `listEndpoints`, `getEndpointsOpenAPI`, `getEndpointStats`, `listEndpointRequests`, `listEndpointKeys`, `createEndpointKey`, `deleteEndpointKey` |
 | Variables | `listVariables`, `createVariable`, `updateVariable`, `deleteVariable` |
 | Notifications | `listNotificationDeliveries` |
 | Host events | `publishEvent` |
 | Node catalogue | `listNodeTypes`, `nodeIconUrl`, `loadNodePropertyOptions`, `loadNodePropertySchema`, `getExpressionGrammar` |
 | Interop | `importWorkflow`, `convertWorkflowFragment`, `exportWorkflow` |
-| Datastores | `listDatastores`, `createDatastore`, `getDatastore`, `renameDatastore`, `deleteDatastore`, `clearDatastore`, `addDatastoreColumn`, `renameDatastoreColumn`, `setDatastoreColumnUnique`, `deleteDatastoreColumn`, `listDatastoreRows`, `countDatastoreRows`, `getDatastoreRow`, `insertDatastoreRow`, `updateDatastoreRows`, `deleteDatastoreRows`, `upsertDatastoreRow`, `incrementDatastoreRows`, `iterateDatastoreRows`, `exportDatastoreRows`, `importDatastoreRows`, `datastoreFilter`, `paginateCursor` |
+| Datastores | `listDatastores`, `createDatastore`, `getDatastore`, `getDatastoreEndpointWorkflow`, `renameDatastore`, `deleteDatastore`, `clearDatastore`, `addDatastoreColumn`, `renameDatastoreColumn`, `setDatastoreColumnUnique`, `deleteDatastoreColumn`, `listDatastoreRows`, `countDatastoreRows`, `getDatastoreRow`, `insertDatastoreRow`, `updateDatastoreRows`, `deleteDatastoreRows`, `upsertDatastoreRow`, `incrementDatastoreRows`, `iterateDatastoreRows`, `exportDatastoreRows`, `importDatastoreRows`, `getDatastoreImport`, `datastoreFilter`, `paginateCursor` |
 | Tenants and accounts | `listTenants`, `createTenant`, `getTenant`, `updateTenant`, `deleteTenant`, `listTenantUsers`, `createTenantUser`, `disableTenantUser`, `enableTenantUser`, `setTenantUserPassword`, `createTenantApiKey`, `getTenantUsage` |
 | Embed | `createEmbedSession` |
 | System | `getHealth`, `getReady` |
@@ -101,7 +101,9 @@ Two operations stream rather than answer JSON, so they are URL builders
 instead of request methods: `executionEventsUrl` for the live SSE stream
 (spend a `createStreamTicket` ticket as `?ticket=` when the caller cannot set
 an `Authorization` header) and `nodeIconUrl` for artwork served with an inert
-content policy and a long immutable cache lifetime. `importWorkflow` takes the
+content policy and a long immutable cache lifetime. `getExecutionBinary`
+resolves a file a node produced as a `Blob` rather than text, so bytes that
+are not UTF-8 arrive intact. `importWorkflow` takes the
 n8n document as `unknown` inside a typed envelope — it is untrusted input —
 while its diagnostics and minted webhook URLs are fully typed.
 
@@ -144,7 +146,7 @@ datastore and nothing else. With `datastore:read` that is `getDatastore`,
 `listDatastoreRows`, `countDatastoreRows`, `iterateDatastoreRows`, `getDatastoreRow` and
 `exportDatastoreRows`. With `datastore:write` it adds `insertDatastoreRow`,
 `upsertDatastoreRow`, `incrementDatastoreRows`, `updateDatastoreRows`,
-`deleteDatastoreRows` and `importDatastoreRows`. Schema work — `listDatastores`,
+`deleteDatastoreRows`, `importDatastoreRows` and `getDatastoreImport`. Schema work — `listDatastores`,
 `createDatastore`, `renameDatastore`, `deleteDatastore`, `clearDatastore` and the
 four column methods — is the backend half: it sends the host's own tenant API
 key, and an embed token cannot reach it. The exact permissions are
@@ -209,13 +211,26 @@ for await (const row of kilasflow.iterateDatastoreRows<Customer>(store.id, { lim
 }
 ```
 
-### CSV transfer
+### Import and export
 
 `exportDatastoreRows` resolves the file as text (`Accept: text/csv`,
 `includeSystemColumns` adds `id`, `createdAt`, `updatedAt` around the user
 columns); `importDatastoreRows` posts the file raw rather than
 base64-in-JSON and resolves the per-line report — the server validates every
 record before writing any row, so a file with a failed row imports nothing.
+It takes a CSV string, or an array of row objects sent as JSON (or as NDJSON
+with `format: 'ndjson'`). With `async: true` it resolves an import job
+instead; `getDatastoreImport` reads the job until its `state` is `succeeded`
+or `failed`, with the same per-row report. A file over 5 MiB goes async.
+
+```ts
+const job = await kilasflow.importDatastoreRows(store.id, rows, { async: true, upsertOn: 'externalId' });
+let done = await kilasflow.getDatastoreImport(store.id, job.id);
+while (done.state === 'queued' || done.state === 'running') {
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  done = await kilasflow.getDatastoreImport(store.id, job.id);
+}
+```
 
 A workflow SQL node can never read a datastore: the Datastore node and this
 API are the only paths.

@@ -235,7 +235,7 @@ func (executor *SlackExecutor) slack(ctx context.Context, ir workflow.IRNode, re
 		return nil, err
 	}
 	if response.StatusCode >= 400 {
-		return nil, executor.api.statusError(ir, apiMethod, response, contents)
+		return nil, executor.api.statusError(ir, request, apiMethod, response, contents)
 	}
 	answer, err := executor.api.decodeObject(ir, contents)
 	if err != nil {

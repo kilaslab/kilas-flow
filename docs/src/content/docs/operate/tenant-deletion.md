@@ -30,12 +30,12 @@ filesystem has no transaction to join.
 | --- | --- | --- |
 | `lock-out` | `api_keys`, `users` (an update, nothing is deleted) | The tenant cannot write while its own rows are going. A deletion that fails leaves it locked out, which is the safe direction. |
 | `stop-triggers` | — | The coordinator on this process asks every remote service to forget the tenant's registrations, and its hooks resolve the tenant's credentials, so those credentials have to still exist. |
-| `triggers` | `poll_cursors`, `schedules`, `host_event_deliveries`, `host_event_subscriptions`, `rate_limit_buckets`, `webhook_deliveries`, `webhook_routes`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys` | Intake is closed. A webhook arriving after this would queue an execution that the definitions step could then not delete, because `workflow_versions` refuses to lose its executions. Leased Gmail and Drive poll cursors go with the other intake rows so a replica cannot emit into a tenant that is being deleted. |
+| `triggers` | `poll_cursors`, `schedules`, `host_event_deliveries`, `host_event_subscriptions`, `rate_limit_buckets`, `webhook_deliveries`, `webhook_routes`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys`, `endpoint_requests` | Intake is closed. A webhook arriving after this would queue an execution that the definitions step could then not delete, because `workflow_versions` refuses to lose its executions. Leased Gmail and Drive poll cursors go with the other intake rows so a replica cannot emit into a tenant that is being deleted. |
 | `binaries` | — | A filesystem has no transaction to join, so it is a step of its own, and the payload directory goes before the rows that name its payloads. |
 | `runs` | `execution_node_runs`, `execution_waits`, `execution_plans`, `executions`, `idempotency_keys` | Waits are deleted before executions: `execution_waits.execution_id` is `ON DELETE RESTRICT`, so the other order fails the whole transaction for any tenant with a suspended run — the ordinary case for a deletion request. |
-| `definitions` | `secret_bindings`, `variables`, `credentials`, `credential_events`, `workflow_versions`, `workflow_publish_events`, `workflow_static_data`, `workflow_tags`, `workflow_metadata`, `workflows`, `outbound_events`, `usage_days`, `usage_model_days` | Versions before workflows (also `RESTRICT`). Workflows are hard-deleted, not soft-deleted. The credential audit trail goes with the credentials it describes. `variables` are the tenant's `$vars` key/value pairs. `workflow_tags` is the per-tenant index of each workflow's tags; the tags themselves live in the version documents. `workflow_metadata` is each workflow's host metadata, which no version document holds, so it is gone for good. The tenant's outbound notification events go last, queued or delivered: a deleted tenant is owed no notification, and once its executions and workflows are gone nothing can write another. The usage ledger goes with them for the same reason, so read `GET /api/v1/tenants/{id}/usage` first if you still have to bill the tenant. |
-| `sessions` | — | The in-process agent conversation memory of this process. Best effort by construction: it is not in a database. |
-| `datastores` | `datastore_columns`, `datastores` | The catalogue rows and the physical tables they name, together, so no table is left with no row describing it and no row is left describing a table that is gone. |
+| `definitions` | `secret_bindings`, `variables`, `credentials`, `credential_events`, `workflow_versions`, `workflow_publish_events`, `workflow_static_data`, `workflow_tags`, `workflow_metadata`, `chat_memory_messages`, `workflows`, `outbound_events`, `usage_days`, `usage_model_days` | Versions before workflows (also `RESTRICT`). Workflows are hard-deleted, not soft-deleted. The credential audit trail goes with the credentials it describes. `variables` are the tenant's `$vars` key/value pairs. `workflow_tags` is the per-tenant index of each workflow's tags; the tags themselves live in the version documents. `workflow_metadata` is each workflow's host metadata, which no version document holds, so it is gone for good. `chat_memory_messages` is what the tenant's end users said to its agents through Simple Memory, kept in this database by default (`ai.memory_store: database`). The tenant's outbound notification events go last, queued or delivered: a deleted tenant is owed no notification, and once its executions and workflows are gone nothing can write another. The usage ledger goes with them for the same reason, so read `GET /api/v1/tenants/{id}/usage` first if you still have to bill the tenant. |
+| `sessions` | — | The in-process agent conversation memory of this process, when `ai.memory_store` is `memory`. Best effort by construction: it is not in a database. With the default `database` store there is nothing here; the conversations went with the definitions. |
+| `datastores` | `datastore_import_jobs`, `datastore_columns`, `datastores` | The catalogue rows, the physical tables they name and the records of their imports, together, so no table is left with no row describing it and no row is left describing a table that is gone. |
 | `vectors` | `vector_documents_384`, `vector_documents_768`, `vector_documents_1024`, `vector_documents_1536`, `vector_store_documents`, `vector_collections` | Each one is guarded, because a SQLite install and a PostgreSQL install without the `vector` extension have no `vector_documents_*` table. `vector_store_documents` is where a SQLite install keeps its vector documents. |
 | `identity` | `api_keys`, `users`, `tenants` | Forced by both foreign keys. `users` and `api_keys` reference `tenants(id)` `ON DELETE RESTRICT`, so an identity cannot outlive its tenant and the tenant row goes last. It is also the record that the deletion finished. |
 
@@ -105,12 +105,15 @@ operation refuses every caller, exactly like any other operator route.
   "tenantRemoved": true,
   "removed": {
     "api_keys": 2,
+    "chat_memory_messages": 14,
     "credential_events": 7,
     "credentials": 3,
     "datastore_columns": 4,
+    "datastore_import_jobs": 1,
     "datastores": 1,
     "endpoint_handles": 1,
     "endpoint_keys": 1,
+    "endpoint_requests": 1,
     "execution_node_runs": 12,
     "execution_plans": 1,
     "execution_waits": 1,
@@ -198,13 +201,19 @@ process:
   somebody else's service is best effort and failures are logged, never fatal.
 - **Triggers owned by another replica.** A Telegram poller running in a
   different API process than the one serving the request is not stopped by it.
-- **Agent conversation memory held by other processes.** The in-process store
-  is per process.
+- **Agent conversation memory held by other processes**, when
+  `ai.memory_store` is `memory`. The in-process store is per process. The
+  default `database` store has no such gap.
+- **Conversations in the tenant's own database or Redis.** Postgres and Redis
+  Chat Memory keep them in a store the tenant's credential points at, which
+  this server does not own.
 - **Payloads on another host's local disk** when `binary.root` is not shared
   storage.
 - **A worker still executing a run**, which can recreate a payload directory
-  after the `binaries` step until its next database write fails. Repeat until
-  the counts are zero.
+  after the `binaries` step until its next database write fails, and can
+  write the turn its agent is answering to `chat_memory_messages` after the
+  `definitions` step, because that table has no foreign key to refuse it.
+  Repeat until the counts are zero.
 
 None of these make the deletion incomplete in the sense the endpoint promises —
 the database and the configured payload root are cleaned — but a host that has

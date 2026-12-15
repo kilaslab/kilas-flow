@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -194,6 +196,54 @@ func TestEndpointKeysPerTenantAreBounded(t *testing.T) {
 		// The cap is per tenant.
 		if _, _, err := store.CreateEndpointKey(ctx, other, repository.EndpointKeySpec{Name: "k"}); err != nil {
 			t.Fatalf("CreateEndpointKey(other tenant) error = %v", err)
+		}
+	})
+}
+
+// Creates that race for the last places still stop at the cap: each one
+// counts the keys and inserts under the tenant's lock.
+func TestEndpointKeyCapHoldsUnderConcurrentCreates(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		tenant := repository.TenantScope{ID: "drv-epk-race"}
+		store := newEndpointKeyStore(t, db, tenant.ID)
+		const free = 3
+		for index := 0; index < repository.EndpointKeysPerTenantMax-free; index++ {
+			if _, _, err := store.CreateEndpointKey(ctx, tenant, repository.EndpointKeySpec{Name: "k"}); err != nil {
+				t.Fatalf("CreateEndpointKey(#%d) error = %v", index, err)
+			}
+		}
+		const racers = 24
+		var wait sync.WaitGroup
+		var created, refused atomic.Int32
+		start := make(chan struct{})
+		for index := 0; index < racers; index++ {
+			wait.Add(1)
+			go func() {
+				defer wait.Done()
+				<-start
+				_, _, err := store.CreateEndpointKey(ctx, tenant, repository.EndpointKeySpec{Name: "racer"})
+				switch {
+				case err == nil:
+					created.Add(1)
+				case errors.Is(err, repository.ErrEndpointKeyInvalid):
+					refused.Add(1)
+				default:
+					t.Errorf("CreateEndpointKey(racer) error = %v", err)
+				}
+			}()
+		}
+		close(start)
+		wait.Wait()
+		if created.Load() != free || refused.Load() != racers-free {
+			t.Fatalf("%d created and %d refused, want %d and %d", created.Load(), refused.Load(), free, racers-free)
+		}
+		keys, err := store.ListEndpointKeys(ctx, tenant)
+		if err != nil {
+			t.Fatalf("ListEndpointKeys() error = %v", err)
+		}
+		if len(keys) != repository.EndpointKeysPerTenantMax {
+			t.Fatalf("the workspace holds %d keys, want the cap of %d", len(keys), repository.EndpointKeysPerTenantMax)
 		}
 	})
 }

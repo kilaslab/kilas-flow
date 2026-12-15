@@ -252,6 +252,11 @@ func (store *GORMEndpointKeyStore) CreateEndpointKey(ctx context.Context, tenant
 	var minted auth.MintedKey
 	var model endpointKeyModel
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Two creates counting at once would each see a free place and both
+		// insert, so the count and the insert are serialised per tenant.
+		if _, err := lockTenantQuota(tx, quotaLockEndpointKeys, tenant.ID, true); err != nil {
+			return err
+		}
 		var count int64
 		if err := tx.Model(&endpointKeyModel{}).Where("tenant_id = ?", tenant.ID).Count(&count).Error; err != nil {
 			return fmt.Errorf("count endpoint keys: %w", err)
@@ -348,4 +353,27 @@ func (store *GORMEndpointKeyStore) VerifyEndpointKey(ctx context.Context, tenant
 		return EndpointKey{}, ErrEndpointKeyRefused
 	}
 	return endpointKeyFromModel(model), nil
+}
+
+// EndpointRateLimit is the per-minute allowance an API Endpoint's own
+// rateLimit option sets for each caller, or 0 when it sets none. Values out of
+// range count as none, exactly as the pipeline enforces them, so the published
+// reference and the limit cannot disagree.
+func (binding WebhookBinding) EndpointRateLimit() int {
+	options, _ := binding.Parameters["options"].(map[string]any)
+	switch value := options["rateLimit"].(type) {
+	case float64:
+		if value >= 1 && value <= float64(EndpointKeyRateLimitMax) {
+			return int(value)
+		}
+	case int:
+		if value >= 1 && value <= EndpointKeyRateLimitMax {
+			return value
+		}
+	case json.Number:
+		if parsed, err := value.Int64(); err == nil && parsed >= 1 && parsed <= EndpointKeyRateLimitMax {
+			return int(parsed)
+		}
+	}
+	return 0
 }

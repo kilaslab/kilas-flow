@@ -322,6 +322,14 @@ type TypeOptions struct {
 	MultipleValues bool `json:"multipleValues,omitempty"`
 	// MultipleValueButtonText labels the add button.
 	MultipleValueButtonText string `json:"multipleValueButtonText,omitempty"`
+	// Operations narrows a conditions field to the operations whatever reads
+	// it can run, in the order the editor lists them. A SQL WHERE builder runs
+	// a handful of comparisons and LIKE, not the whole filter vocabulary the
+	// IF node evaluates, and a choice it cannot run would save and then fail.
+	// The rows of such a field have no value type to pick, since the database
+	// compares in the column's own type. Empty means the whole vocabulary,
+	// listed by each row's type.
+	Operations []string `json:"operations,omitempty"`
 }
 
 // Editor names a dedicated editor a string field asks for.
@@ -341,6 +349,32 @@ const (
 	EditorLanguagePython     EditorLanguage = "python"
 	EditorLanguageJSON       EditorLanguage = "json"
 )
+
+// ValidateOperations checks a field's narrowed operation list: only a
+// conditions field has operations, and a list that names one twice or names
+// nothing is a declaration mistake rather than a list.
+func ValidateOperations(kind Kind, options *TypeOptions) error {
+	if options == nil || options.Operations == nil {
+		return nil
+	}
+	if kind != KindConditions {
+		return fmt.Errorf("only a conditions field may narrow its operations")
+	}
+	if len(options.Operations) == 0 {
+		return fmt.Errorf("operations, when declared, lists at least one")
+	}
+	seen := make(map[string]bool, len(options.Operations))
+	for _, operation := range options.Operations {
+		if strings.TrimSpace(operation) == "" {
+			return fmt.Errorf("operations lists an empty name")
+		}
+		if seen[operation] {
+			return fmt.Errorf("operations lists %q twice", operation)
+		}
+		seen[operation] = true
+	}
+	return nil
+}
 
 // ValidateEditor checks a field's editor request.
 //
