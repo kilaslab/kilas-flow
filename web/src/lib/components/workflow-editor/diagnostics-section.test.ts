@@ -91,6 +91,37 @@ describe('diagnostics section', () => {
 		expect(body).not.toContain('v0');
 	});
 
+	it('shows the version n8n wrote for a translator and a connection issue, and never v0', () => {
+		const body = html([
+			{
+				severity: 'dropped',
+				reason: 'The option bogusOption was not carried.',
+				type: 'n8n-nodes-base.httpRequest',
+				typeVersion: 4.2,
+				nodeId: 'b',
+				nodeName: 'Fetch'
+			},
+			{
+				severity: 'lossy',
+				reason: 'A connection on ai_weird was dropped.',
+				type: 'n8n-nodes-base.manualTrigger',
+				typeVersion: 1,
+				nodeName: 'Manual'
+			},
+			// A node that named no version: the type, and no version at all.
+			{ severity: 'lossy', reason: 'The Set option bogus was not carried.', type: 'n8n-nodes-base.set', nodeId: 'c', nodeName: 'Shape' },
+			// A report from an older server stamped a zero beside a type.
+			{ severity: 'lossy', reason: 'An old report.', type: 'n8n-nodes-base.if', typeVersion: 0, nodeId: 'd', nodeName: 'Check' },
+			// About no node: neither type nor version.
+			{ severity: 'dropped', reason: 'Tags were not carried.', field: 'tags' }
+		]);
+		expect(body).toContain('n8n-nodes-base.httpRequest v4.2');
+		expect(body).toContain('n8n-nodes-base.manualTrigger v1');
+		expect(body).toMatch(/n8n-nodes-base\.set(?! v)/);
+		expect(body).toMatch(/n8n-nodes-base\.if(?! v)/);
+		expect(body).not.toContain('v0');
+	});
+
 	it('gives a workflow-level entry no node button', () => {
 		const body = html([{ severity: 'dropped', reason: 'Pin data was not carried.', field: 'pinData' }], { onSelectNode: () => {} });
 		expect(body).not.toContain('data-diagnostic-node=');
