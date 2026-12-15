@@ -239,6 +239,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- An embed session's confinement now covers the workflow's error workflow
+  (`settings.errorWorkflow`). A session could save or run a document that named
+  any workflow of the tenant there, and a failed run would start it. The error
+  workflow its published revision names is granted at mint, so documents that
+  already used one keep working; naming the workflow itself is not refused.
 - Go dependencies updated (golang.org/x/crypto, x/net and other modules),
   and CI fails on any reachable Go vulnerability (govulncheck).
 - Vulnerable transitive JavaScript dependencies in the web editor, SDK and docs

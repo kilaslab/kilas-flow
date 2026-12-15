@@ -86,6 +86,12 @@ func confinedDocumentProblem(ctx context.Context, store repository.CredentialRep
 	// not even whether it is scoped — so those ids answer only to the grant.
 	visible := func(string) bool { return true }
 	if embedded {
+		// A save's body carries no id, and the check needs one to tell a
+		// document naming its own workflow (settings.errorWorkflow) from one
+		// naming a sibling. A session only ever writes its own workflow.
+		if document.ID == "" {
+			document.ID = session.WorkflowID
+		}
 		issues = nodes.EmbedScopeIssues(document, session.Confinement)
 		visible = session.Confinement.AllowsCredential
 	}
