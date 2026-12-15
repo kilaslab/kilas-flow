@@ -855,7 +855,8 @@ func refuseSuspendInChild(target string, suspended *SuspendError) error {
 type ResumeLinks struct {
 	// ResumeURL is the machine resume link. Every mode has one: a
 	// call-resumed wait with a limit is held as a timer, and a call to this
-	// link is what ends it early.
+	// link is what ends it early. A wait that serves a hosted form page has
+	// that page's address here instead, because only the page resumes it.
 	ResumeURL string
 	// ApprovalURL is the human approval page, for an approval wait only. A
 	// timer or webhook wait has no decision to record, and its page offered
@@ -881,6 +882,11 @@ func (service *Service) WaitingLinks(ctx context.Context, tenant repository.Tena
 		return ResumeLinks{}, false
 	}
 	links := ResumeLinks{ResumeURL: service.ResumeURL(wait.ResumeToken)}
+	if _, servesPage := FormPageOf(wait); servesPage {
+		// A form page is answered only at its own address — the resume URL
+		// refuses it — so that is the link that continues this run.
+		links.ResumeURL = service.FormWaitingURL(wait.ResumeToken)
+	}
 	switch wait.Mode {
 	// An unnamed mode is an approval, as the resume handler reads it.
 	case WaitModeApproval, "":

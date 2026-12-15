@@ -254,7 +254,10 @@ the run resolved and evaluates nothing itself.
   only as its SHA-256, scoped to the one execution and spent by the submission.
   The run can read it as `$execution.resumeFormUrl`. A token that names any
   other kind of wait — an approval, a webhook, a timer — answers 404, so the
-  address is not a way to probe for them.
+  address is not a way to probe for them. The reverse holds too: `/resume/{token}`
+  refuses a form page's token (404, `wait.form_page`), so a form filler cannot
+  skip the page's checks, replace what an ending passes on, or read the run's
+  ids from it. A waiting run's `resumeUrl` in the API is its form page.
 - **One browser, one run.** When the workflow has Form pages, submitting the
   trigger's page waits for the run to reach its first page (up to
   `webhook.response_timeout`) and answers with a `303` to it; each page's

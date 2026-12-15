@@ -34,10 +34,14 @@ func TestWaitingLinksOfferAnApprovalPageOnlyToApprovalWaits(t *testing.T) {
 	}
 	service := waitTestServiceWithClock(t, store, catalog, executors, "worker-1", clock, timers)
 
-	for _, mode := range []string{engine.WaitModeInterval, engine.WaitModeUntil, engine.WaitModeApproval, engine.WaitModeWebhook} {
+	for _, mode := range []string{engine.WaitModeInterval, engine.WaitModeUntil, engine.WaitModeApproval, engine.WaitModeWebhook, engine.WaitModeForm} {
 		t.Run(mode, func(t *testing.T) {
 			hold.mode = mode
 			hold.expiresAt = clock.Now().Add(5 * time.Minute)
+			hold.page = nil
+			if mode == engine.WaitModeForm {
+				hold.page = json.RawMessage(`{"form":{"title":"Next"}}`)
+			}
 			queued, err := store.QueueManualLatest(ctx, tenant, saved.ID, catalog, "", json.RawMessage(`{}`))
 			if err != nil {
 				t.Fatalf("QueueManualLatest() error = %v", err)
@@ -53,8 +57,14 @@ func TestWaitingLinksOfferAnApprovalPageOnlyToApprovalWaits(t *testing.T) {
 			if !ok {
 				t.Fatal("WaitingLinks() found no wait for a waiting execution")
 			}
-			if !strings.HasSuffix(links.ResumeURL, "/resume/"+wait.ResumeToken) {
-				t.Errorf("resume URL = %q, want the wait's resume link", links.ResumeURL)
+			wantLink := "/resume/" + wait.ResumeToken
+			if mode == engine.WaitModeForm {
+				// The resume URL refuses a form page; its own page is the
+				// link that continues the run.
+				wantLink = engine.FormWaitingPath(wait.ResumeToken)
+			}
+			if !strings.HasSuffix(links.ResumeURL, wantLink) {
+				t.Errorf("resume URL = %q, want it to end in %q", links.ResumeURL, wantLink)
 			}
 			switch mode {
 			case engine.WaitModeApproval:
@@ -73,7 +83,7 @@ func TestWaitingLinksOfferAnApprovalPageOnlyToApprovalWaits(t *testing.T) {
 				}
 			default:
 				if links.ApprovalURL != "" || links.ResumeAt != nil {
-					t.Errorf("webhook wait links = %+v, want only the resume URL", links)
+					t.Errorf("%s wait links = %+v, want only the resume URL", mode, links)
 				}
 			}
 		})
