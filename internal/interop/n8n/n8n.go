@@ -745,6 +745,13 @@ var mappings = []mapping{
 		exportTypeVersion: n8nQdrantExportVersion, toKilas: vectorStoreQdrantToKilas, toN8N: vectorStoreQdrantToN8N,
 		refuseKilas: refuseQdrantUpdateMode,
 	},
+	// n8n's Supabase Vector Store, onto the native store over the project's
+	// REST API. Update mode has no counterpart and imports as a placeholder.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.vectorStoreSupabase", kilasType: VectorStoreSupabaseNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.3, publishedVersions: vectorStoreSupabasePublishedVersions,
+		toKilas: vectorStoreSupabaseToKilas, toN8N: vectorStoreSupabaseToN8N, refuseKilas: refuseSupabaseUpdateMode,
+	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.toolVectorStore", kilasType: VectorStoreToolNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: toolVectorStoreToKilas, toN8N: toolVectorStoreToN8N,
@@ -933,6 +940,17 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.wordpress", kilasType: WordPressNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: wordPressToKilas, toN8N: wordPressToN8N, refuseKilas: refuseUnsupportedWordPress,
+	},
+	// GitHub, under n8n's own parameter names. Versions 1 and 1.1 share one
+	// shape but for the owner and the repository, text at 1 and locators from
+	// 1.1, which the import reads either way and the export writes as 1.1.
+	// OAuth2 imports with a blocking issue to attach a token; a resource, an
+	// operation or a field the node does not send is refused by name. See
+	// github.go.
+	{
+		n8nType: "n8n-nodes-base.github", kilasType: GitHubNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1},
+		toKilas: gitHubToKilas, toN8N: gitHubToN8N, refuseKilas: refuseUnsupportedGitHub,
 	},
 	// The Facebook Graph API node. The native node reads n8n's names, so the
 	// parameters cross as written, with the defaults an export leaves out

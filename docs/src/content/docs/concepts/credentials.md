@@ -191,6 +191,8 @@ the type:
 | `serpApi` | `serpapi.com` only |
 | `qdrantApi` | the host of the credential's own **Qdrant URL** — your Qdrant server or Qdrant Cloud cluster |
 | `openWeatherMapApi` | `api.openweathermap.org` only |
+| `supabaseApi` | the host of the credential's own **Host** — your project's address, so the service-role key never leaves it |
+| `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, and any pack type with no default | any host |
 | `githubApi` | the host of the credential's own **GitHub server** — `api.github.com` by default, or your GitHub Enterprise Server |
 | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api`, and any pack type with no default | any host |
 
@@ -494,7 +496,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-44 credential types ship.
+45 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -537,6 +539,7 @@ those are not in this table.
 | `serpApi` | SerpAPI, for the SerpAPI tool of an AI Agent: the account's API key, sent as the `api_key` query parameter |
 | `qdrantApi` | Qdrant, for the Qdrant vector store: the server's URL and an optional API key, sent as the `api-key` header; its test lists the collections |
 | `openWeatherMapApi` | the OpenWeatherMap node: the account's API key, sent as the `appid` query parameter; its test reads the current weather at 0,0 |
+| `supabaseApi` | a Supabase project, for the Supabase Vector Store: the project URL and its service role or secret key, sent as `apikey` (and, for a legacy JWT key, also as a bearer token); the key bypasses row-level security, so it is held to the project's host on every call and every redirect; its test reads the project's REST root |
 | `googleDriveOAuth2Api` | Google Drive, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `gmailOAuth2` | Gmail, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsOAuth2Api` | the Google Sheets node, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
@@ -546,6 +549,7 @@ those are not in this table.
 | `googleCalendarOAuth2Api` | the Google Calendar node and Google Calendar Trigger, signed in with OAuth2 (scope `calendar`); same client ID and secret rules |
 | `googleDocsOAuth2Api` | the Google Docs node, signed in with OAuth2 (scopes `documents` and `drive.file`); same client ID and secret rules |
 | `googleAnalyticsOAuth2Api` | an HTTP Request in Predefined Credential Type mode, for the Google Analytics APIs, signed in with OAuth2 (scope `analytics.readonly`); same client ID and secret rules; its test lists one Analytics account summary |
+| `githubApi` | the GitHub node, and an HTTP Request in Predefined Credential Type mode, for GitHub's REST API: a personal access token sent as `Authorization: token …` to the **GitHub server** (`https://api.github.com` unless you run GitHub Enterprise Server); its test reads the signed-in user |
 | `githubApi` | an HTTP Request in Predefined Credential Type mode, for GitHub's REST API: a personal access token sent as `Authorization: token …` to the **GitHub server** (`https://api.github.com` unless you run GitHub Enterprise Server); its test reads the signed-in user |
 | `oAuth2Api` | n8n's generic OAuth2 API, for the HTTP Request node: your own provider's authorization and token URLs, client ID and secret, scope, and grant — authorization code and PKCE through Connect, or client credentials fetched by the server (see [Generic OAuth2](#generic-oauth2)) |
 

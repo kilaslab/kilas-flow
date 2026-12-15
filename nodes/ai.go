@@ -3562,6 +3562,13 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 			return nil, fmt.Errorf("node %q: tool %q: %w", ir.Name, nodeName, err)
 		}
 	}
+	var supabase *supabaseREST
+	if backend == supabaseBackend {
+		// The deployment's own outbound policy, as every other call the
+		// agent makes; the credential's scope is applied per call.
+		rest := newSupabaseREST(executor.policy)
+		supabase = &rest
+	}
 	return &vectorStoreTool{
 		name:             name,
 		description:      textValue(descriptor["description"], ""),
@@ -3589,6 +3596,9 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 		metadataPayloadKey: textValue(descriptor["metadataPayloadKey"], DefaultQdrantMetadataPayloadKey),
 		httpPolicy:         executor.httpTool.policy,
 		httpClient:         executor.httpTool.client,
+		queryName:          textValue(descriptor["queryName"], ""),
+		includeMetadata:    boolParameter(descriptor["includeDocumentMetadata"], true),
+		supabase:           supabase,
 	}, nil
 }
 
@@ -3607,6 +3617,10 @@ type vectorStoreTool struct {
 	contentPayloadKey, metadataPayloadKey string
 	httpPolicy                            safehttp.Policy
 	httpClient                            *http.Client
+	// queryName, includeMetadata and supabase serve the Supabase backend.
+	queryName       string
+	includeMetadata bool
+	supabase        *supabaseREST
 	// distanceStrategy is the customer PGVector store's; empty is cosine.
 	distanceStrategy string
 }
@@ -3650,6 +3664,17 @@ func (tool *vectorStoreTool) Invoke(ctx context.Context, arguments json.RawMessa
 	vector, err := tool.embedder.EmbedQueryFromDescriptor(ctx, tool.agentNode, tool.embeddings, tool.request, query)
 	if err != nil {
 		return "", err
+	}
+	if tool.backend == supabaseBackend {
+		found, err := supabaseToolMatches(ctx, tool, vector)
+		if err != nil {
+			return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
+		}
+		payload, err := json.Marshal(map[string]any{"matches": found})
+		if err != nil {
+			return "", fmt.Errorf("encode tool result: %w", err)
+		}
+		return string(payload), nil
 	}
 	var matches []VectorMatch
 	switch tool.backend {

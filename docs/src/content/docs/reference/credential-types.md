@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**44 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**45 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -52,6 +52,7 @@ sidebar:
 | [`slackApi`](#slackapi) | Slack | `accessToken`, `signatureSecret` | yes |
 | [`smtp`](#smtp) | SMTP | `user`, `password`, `host`, `port`, `secure`, `disableStartTls` | yes |
 | [`sqlite`](#sqlite) | SQLite file | `path` | yes |
+| [`supabaseApi`](#supabaseapi) | Supabase | `host`, `serviceRole` | yes |
 | [`telegramApi`](#telegramapi) | Telegram | `accessToken`, `baseUrl` | yes |
 | [`wahaApi`](#wahaapi) | WAHA | `baseUrl`, `apiKey` | no |
 | [`whatsAppApi`](#whatsappapi) | WhatsApp Business Cloud | `accessToken`, `businessAccountId` | yes |
@@ -149,7 +150,7 @@ The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/te
 
 ## githubApi
 
-A GitHub personal access token, for an HTTP Request that signs with n8n's GitHub credential. The id and fields are n8n's, so an imported node asks for the same credential.
+A GitHub personal access token, for the GitHub node and for an HTTP Request that signs with n8n's GitHub credential. The id and fields are n8n's, so an imported node asks for the same credential.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -624,6 +625,19 @@ Opens a SQLite file in this tenant's own directory on the server. The file is cr
 | `path` | yes | no | — | Path relative to this tenant's SQLite directory, for example orders.db or reports/q1.db. Absolute paths and .. are refused. |
 
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## supabaseApi
+
+A Supabase project's address and its service role or secret key, for the Supabase Vector Store.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | yes | no | — | The project URL from the API settings, for example https://abcdefghijklm.supabase.co. |
+| `serviceRole` | yes | yes | — | The legacy service_role key or a secret key (sb_secret_…). It bypasses row-level security, so it is only ever sent to the host above. |
+
+An empty allowed-domains list means **the host of `host`** for this type — the address its owner set.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
