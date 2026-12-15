@@ -36,7 +36,7 @@ func storeWithEmbeddings(embeddingsNode string) string {
 }
 
 // reimport exports a document and imports the n8n file it produced.
-func reimport(t *testing.T, result n8n.ImportResult) (n8n.Node, n8n.ImportResult) {
+func reimportEmbeddings(t *testing.T, result n8n.ImportResult) (n8n.Node, n8n.ImportResult) {
 	t.Helper()
 	exported, err := n8n.Export(result.Document, registry(t))
 	if err != nil {
@@ -108,7 +108,7 @@ func TestTheEmbeddingsProvidersImportExportAndImportAgainUnchanged(t *testing.T)
 				t.Errorf("blocking issues = %#v, want the unbound credential alone", blockingFor(result, "Embeddings"))
 			}
 
-			back, again := reimport(t, result)
+			back, again := reimportEmbeddings(t, result)
 			if back.Type != test.n8nType || back.TypeVersion != 1 {
 				t.Errorf("exported as %s v%v, want %s v1", back.Type, back.TypeVersion, test.n8nType)
 			}
