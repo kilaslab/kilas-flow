@@ -90,6 +90,18 @@ export const AICallKind = {
   tool: 'tool',
 } as const;
 
+/**
+ * Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made.
+ */
+export type AICallPurpose = typeof AICallPurpose[keyof typeof AICallPurpose];
+
+
+export const AICallPurpose = {
+  step: 'step',
+  answer: 'answer',
+  repair: 'repair',
+} as const;
+
 export type AICallStatus = typeof AICallStatus[keyof typeof AICallStatus];
 
 
@@ -161,7 +173,7 @@ export interface AICall {
   input?: unknown;
   /** The index of the input item the call was made for. */
   item: number;
-  /** The turn of the agent's loop the call belongs to, counting from one. */
+  /** The turn of the agent's loop the call belongs to, or the attempt of a chain's answer, counting from one. */
   iteration?: number;
   kind: AICallKind;
   /**
@@ -178,6 +190,8 @@ export interface AICall {
   /** The call this one happened inside: the model call that asked for a tool, or the tool call that made a model call of its own. */
   parentId?: string;
   previousMessages?: number;
+  /** Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made. */
+  purpose?: AICallPurpose;
   /** The model's answer. */
   response?: AICallMessage;
   /** The name of the node that provides the tool. */
@@ -1455,7 +1469,7 @@ export interface ExecutionListResource {
 }
 
 export interface ExecutionNodeRunResource {
-  /** The model and tool calls an AI Agent or Basic LLM Chain node made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded. */
+  /** The model and tool calls an AI node (an AI Agent, a chain, or a provider app node such as OpenAI) made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded. */
   aiLog?: AICallLog;
   attempt: number;
   /** What a Code node's code printed: {lines: [{level, text, at}], truncated}. level is log, info, warn, error or debug; truncated is true when output past the node's console limit was dropped. Absent when the node printed nothing. */

@@ -129,6 +129,18 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	// editor holds a program, where `{{ }}` or a leading `=` is program text. Selects,
 	// locators, key-value rows, assignment rows and condition operands all get
 	// the toggle — n8n reaches the same shape through noDataExpression.
+	/**
+	 * A field dragged from the node view's Input arrives as `{{ $json.… }}`.
+	 * Dropped on a fixed text field it turns the field into an expression,
+	 * the drop appended to what was there, as n8n's mapping does.
+	 */
+	function dropMapping(event: DragEvent) {
+		const text = event.dataTransfer?.getData('text/plain') ?? '';
+		if (!expressionCapable || !text.startsWith('{{') || !text.endsWith('}}')) return;
+		event.preventDefault();
+		onChange({ mode: 'expression', value: stringValue ? `${stringValue} ${text}` : text });
+	}
+
 	const expressionCapable = $derived(
 		(property.kind === 'string' && property.typeOptions?.editor !== 'code') ||
 			property.kind === 'number' ||
@@ -1234,9 +1246,9 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	<!-- Multi-line is a different element, not an attribute: rows has no
 	     meaning on an input, and an input strips the newlines of a value
 	     that arrived multi-line. -->
-	<textarea id={`property-${fieldID}`} value={stringValue} rows={Math.max(typeOptions.rows ?? 3, stringValue.split('\n').length)} class="h-7 rounded-md border border-input bg-background px-2 py-1 text-xs" oninput={(event) => onChange(event.currentTarget.value)}></textarea>
+	<textarea id={`property-${fieldID}`} value={stringValue} rows={Math.max(typeOptions.rows ?? 3, stringValue.split('\n').length)} class="h-7 rounded-md border border-input bg-background px-2 py-1 text-xs" ondrop={dropMapping} oninput={(event) => onChange(event.currentTarget.value)}></textarea>
 	{:else if RENDERED.has(property.kind)}
-		<input id={`property-${fieldID}`} value={stringValue} type={typeOptions.password ? 'password' : 'text'} class="h-7 rounded-md border border-input bg-background px-2 text-xs" oninput={(event) => onChange(event.currentTarget.value)} />
+		<input id={`property-${fieldID}`} value={stringValue} type={typeOptions.password ? 'password' : 'text'} class="h-7 rounded-md border border-input bg-background px-2 text-xs" ondrop={dropMapping} oninput={(event) => onChange(event.currentTarget.value)} />
 	{:else}
 		<!-- A kind this build does not know. Degrading to a named read-only JSON
 		     view is what stops a newer pack's field rendering as nothing at all,

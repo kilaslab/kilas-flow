@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { AICall, Connection, ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
-import { AiLog, MAX_CALLS_PER_NODE, callIdsOfSubNode, callsOfEvent, hasAiNodes, mergeCall, rootKey, subNodeCalls, totalTokens } from './ai-log.svelte';
+import { AiLog, MAX_CALLS_PER_NODE, callIdsOfSubNode, callTag, callsOfEvent, hasAiNodes, mergeCall, rootKey, subNodeCalls, totalTokens } from './ai-log.svelte';
 import type { ExecutionEvent } from './event-stream.svelte';
 
 // Standalone: the closest existing test, chat-stream.test.ts, folds the same
@@ -160,5 +160,26 @@ describe('totalTokens', () => {
 		expect(totalTokens({ usage: { promptTokens: 20, completionTokens: 7 } })).toBe(27);
 		expect(totalTokens({ usage: {} })).toBeNull();
 		expect(totalTokens({})).toBeNull();
+	});
+});
+
+describe('callTag', () => {
+	it('tells two calls to the same model apart by the agent turn or the repair they were', () => {
+		// Two turns of one agent's loop: same model, same item, different tag.
+		const first = call('a1', { purpose: 'step', iteration: 1 });
+		const second = call('a2', { purpose: 'step', iteration: 2 });
+		expect(callTag(first)).toEqual({ kind: 'step', n: 1 });
+		expect(callTag(second)).toEqual({ kind: 'step', n: 2 });
+		expect(callTag(first)).not.toEqual(callTag(second));
+		// A chain's answer and its first repair: attempt 2 is repair 1.
+		expect(callTag(call('c1', { purpose: 'answer', iteration: 1 }))).toBeNull();
+		expect(callTag(call('c2', { purpose: 'repair', iteration: 2 }))).toEqual({ kind: 'repair', n: 1 });
+		expect(callTag(call('c3', { purpose: 'repair', iteration: 3 }))).toEqual({ kind: 'repair', n: 2 });
+	});
+
+	it('tags no tool call, no call a tool made, and no call from a log stored before calls said why', () => {
+		expect(callTag(call('t1', { kind: 'tool', iteration: 1 }))).toBeNull();
+		expect(callTag(call('n1', { parentId: 't1' }))).toBeNull();
+		expect(callTag(call('old', { iteration: 2 }))).toBeNull();
 	});
 });
