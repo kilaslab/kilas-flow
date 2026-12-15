@@ -92,6 +92,10 @@ func googleSheetsIssue(field, reason string, severity IssueSeverity) Unsupported
 // version decided and a native node has one meaning for: the operation a
 // missing key defaults to, the way filters combine, and the first-match option.
 func googleSheetsToKilas(node Node) (map[string]any, []Unsupported) {
+	if version := node.TypeVersion; version >= 1 && version < 3 {
+		converted, issues := googleSheetsV1ToKilas(node)
+		return converted, append(issues, googleSheetsSignInIssues(node, stringFrom(converted["authentication"]))...)
+	}
 	issues := make([]Unsupported, 0)
 	parameters := make(map[string]any, len(node.Parameters)+2)
 	for key, value := range node.Parameters {
@@ -103,10 +107,6 @@ func googleSheetsToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	version := node.TypeVersion
-	if version >= 1 && version < 3 {
-		parameters, issues := googleSheetsV1ToKilas(node)
-		return parameters, append(issues, googleSheetsSignInIssues(node, stringFrom(parameters["authentication"]))...)
-	}
 
 	if version != 0 && version < 4 {
 		issues = append(issues, googleSheetsIssue("typeVersion", fmt.Sprintf(

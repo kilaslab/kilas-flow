@@ -327,8 +327,8 @@ func TestAVersion1UpdateAndUpsertMatchOnTheirKey(t *testing.T) {
 		"mappingMode": "autoMapInputData", "value": map[string]any{}, "matchingColumns": []any{"id"}, "schema": []any{},
 	})
 	wantParameter(t, imported.Parameters, "options", map[string]any{"cellFormat": "RAW", "handlingExtraData": "ignoreIt", "useAppend": true})
-	if dropped := sheetsIssues(result, n8n.SeverityDropped); dropped["options.valueRenderMode"] == "" {
-		t.Errorf("dropped issues = %v, want the render mode named", dropped)
+	if lossy := sheetsIssues(result, n8n.SeverityLossy); !strings.Contains(lossy["options.valueRenderMode"], "FORMULA") {
+		t.Errorf("lossy issues = %v, want the key comparison named", lossy)
 	}
 	validatesAsSheets(t, imported)
 }
@@ -431,5 +431,123 @@ func TestAVersion1StepRoundTripsThroughVersion4(t *testing.T) {
 				t.Errorf("re-imported parameters\n got %s\nwant %s", asJSON(t, again.Parameters), asJSON(t, imported.Parameters))
 			}
 		})
+	}
+}
+
+// Version 1 read the key column unformatted unless told otherwise, and the
+// native node compares keys as the sheet shows them: said, unless the step
+// already read them formatted.
+func TestAVersion1KeyComparisonIsNamedUnlessItWasAlreadyFormatted(t *testing.T) {
+	t.Parallel()
+	_, result := importSheetsV1(t, 1, `{"authentication":"oAuth2","operation":"update","sheetId":"d","key":"sku"}`)
+	if lossy := sheetsIssues(result, n8n.SeverityLossy); !strings.Contains(lossy["options.valueRenderMode"], "UNFORMATTED_VALUE") {
+		t.Errorf("lossy issues = %v, want the default unformatted comparison named", lossy)
+	}
+	_, result = importSheetsV1(t, 1,
+		`{"authentication":"oAuth2","operation":"update","sheetId":"d","key":"sku","options":{"valueRenderMode":"FORMATTED_VALUE"}}`)
+	if lossy := sheetsIssues(result, n8n.SeverityLossy); lossy["options.valueRenderMode"] != "" {
+		t.Errorf("lossy issues = %v, want nothing said when the step already compared formatted cells", lossy)
+	}
+	_, result = importSheetsV1(t, 1, `{"authentication":"oAuth2","operation":"append","sheetId":"d"}`)
+	if lossy := sheetsIssues(result, n8n.SeverityLossy); lossy["options.valueRenderMode"] != "" {
+		t.Errorf("lossy issues = %v, want nothing said of an append, which matches no key", lossy)
+	}
+}
+
+// The range's spelling, read the way Google reads it.
+func TestAVersion1RangeIsReadAsGoogleReadsIt(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		rangeText string
+		tab       string
+		region    string
+		bareNote  bool
+	}{
+		"a quoted tab alone":       {`'My Tab'`, "My Tab", "", true},
+		"a quoted tab with quotes": {`'Bob''s'`, "Bob's", "", true},
+		"one word":                 {`Contacts`, "Contacts", "", true},
+		"a three-letter word":      {`Log`, "Log", "", true},
+		"absolute references":      {`Data!$A$2:$C`, "Data", "$A$2:$C", false},
+		"lowercase cells":          {`Data!b:d`, "Data", "b:d", false},
+		"one cell":                 {`Data!C3`, "Data", "C3", false},
+		"a tab with an exclaim":    {`'a!b'!A:B`, "a!b", "A:B", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			raw, _ := json.Marshal(test.rangeText)
+			imported, result := importSheetsV1(t, 1, `{"authentication":"oAuth2","sheetId":"d","range":`+string(raw)+`}`)
+			if blocking := sheetsIssues(result, n8n.SeverityBlocking); len(blocking) != 0 {
+				t.Fatalf("blocking issues = %v, want none", blocking)
+			}
+			wantParameter(t, imported.Parameters, "sheetName", map[string]any{"__rl": true, "mode": "name", "value": test.tab})
+			options, _ := imported.Parameters["options"].(map[string]any)
+			location, _ := options["dataLocationOnSheet"].(map[string]any)
+			values, _ := location["values"].(map[string]any)
+			if values["range"] != test.region {
+				t.Errorf("data location = %#v, want the cells %q", values, test.region)
+			}
+			lossy := sheetsIssues(result, n8n.SeverityLossy)
+			if strings.Contains(lossy["sheetName"], "named range") != test.bareNote {
+				t.Errorf("lossy issues = %v, want a named-range note: %v", lossy, test.bareNote)
+			}
+		})
+	}
+}
+
+// A read rewritten to rows of the whole tab says which rows and columns the
+// range had cut it to; a range that ends before its data read nothing.
+func TestAVersion1BoundedReadsSayWhatTheyCut(t *testing.T) {
+	t.Parallel()
+	_, result := importSheetsV1(t, 1,
+		`{"authentication":"oAuth2","sheetId":"d","range":"Data!A5:F20","keyRow":0,"dataStartRow":2}`)
+	if lossy := sheetsIssues(result, n8n.SeverityLossy); !strings.Contains(lossy["range"], "row 20") ||
+		!strings.Contains(lossy["range"], "columns A to F") {
+		t.Errorf("lossy issues = %v, want the last row and the columns named", lossy)
+	}
+	_, result = importSheetsV1(t, 1,
+		`{"authentication":"oAuth2","sheetId":"d","range":"Data!5:20","keyRow":0,"dataStartRow":2}`)
+	if lossy := sheetsIssues(result, n8n.SeverityLossy); !strings.Contains(lossy["range"], "row 20") || strings.Contains(lossy["range"], "only column") {
+		t.Errorf("lossy issues = %v, want only the last row named", lossy)
+	}
+	for _, parameters := range []string{
+		`{"authentication":"oAuth2","sheetId":"d","range":"A1:B2","keyRow":5,"dataStartRow":6}`,
+		`{"authentication":"oAuth2","sheetId":"d","range":"Tab!1:1","keyRow":0,"dataStartRow":1}`,
+	} {
+		_, result = importSheetsV1(t, 1, parameters)
+		if blocking := sheetsIssues(result, n8n.SeverityBlocking); !strings.Contains(blocking["keyRow"], "ends before") {
+			t.Errorf("%s: blocking issues = %v, want the empty read refused", parameters, blocking)
+		}
+	}
+}
+
+// A step with no spreadsheet cannot run, whatever else it carries.
+func TestAVersion1StepWithNoSpreadsheetIsBlocked(t *testing.T) {
+	t.Parallel()
+	for _, parameters := range []string{
+		`{"authentication":"oAuth2","range":"A:A"}`,
+		`{"authentication":"oAuth2","range":"A:A","sheetId":""}`,
+	} {
+		_, result := importSheetsV1(t, 1, parameters)
+		if blocking := sheetsIssues(result, n8n.SeverityBlocking); !strings.Contains(blocking["sheetId"], "no spreadsheet") {
+			t.Errorf("%s: blocking issues = %v, want the missing spreadsheet named", parameters, blocking)
+		}
+	}
+}
+
+// Google's append call puts the cells at the left edge of the table it finds,
+// and the native node lays a row out from column A, so for a table that starts
+// further right the rows are written at their place instead.
+func TestAVersion1AppendUsesGooglesCallOnlyFromColumnA(t *testing.T) {
+	t.Parallel()
+	for rangeText, want := range map[string]bool{"Log!A:C": true, "Log": true, "Log!A3:C": true, "Log!B:D": false, "Log!$C$1:E": false} {
+		imported, _ := importSheetsV1(t, 1, `{"authentication":"oAuth2","operation":"append","sheetId":"d","range":"`+rangeText+`"}`)
+		options, _ := imported.Parameters["options"].(map[string]any)
+		if got := options["useAppend"] == true; got != want {
+			t.Errorf("%s: options = %#v, want useAppend %v", rangeText, options, want)
+		}
+	}
+	imported, _ := importSheetsV1(t, 1, `{"authentication":"oAuth2","operation":"update","sheetId":"d","range":"A:C"}`)
+	if options, _ := imported.Parameters["options"].(map[string]any); options["useAppend"] != nil {
+		t.Errorf("options = %#v, want no useAppend on an update, which adds no rows", options)
 	}
 }

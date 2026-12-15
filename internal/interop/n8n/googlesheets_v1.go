@@ -50,6 +50,7 @@ type sheetsV1Range struct {
 	startRow int // 1 when the range starts on no row
 	endCol   string
 	endRow   string
+	bare     bool // the whole range was one word, a tab's title or a named range
 }
 
 // columnsLimited reports a range that names columns, so that a step reading
@@ -67,6 +68,28 @@ func (r sheetsV1Range) columns() string {
 	}
 }
 
+// limits names what a range cuts the tab down to beyond its first row: its
+// columns and its last row. Empty when it cuts neither.
+func (r sheetsV1Range) limits() string {
+	var parts []string
+	if r.columnsLimited() {
+		parts = append(parts, r.columns())
+	}
+	if r.endRow != "" {
+		parts = append(parts, "the rows up to row "+r.endRow)
+	}
+	return strings.Join(parts, " and ")
+}
+
+// atoiOr reads a whole number, or gives the fallback.
+func atoiOr(text string, fallback int) int {
+	number, err := strconv.Atoi(text)
+	if err != nil {
+		return fallback
+	}
+	return number
+}
+
 // shifted is the region with its first row moved down by rows, which puts a
 // header that version 1 found below the range's top on the region's first row.
 func (r sheetsV1Range) shifted(rows int) string {
@@ -78,18 +101,16 @@ func (r sheetsV1Range) shifted(rows int) string {
 }
 
 // parseSheetsV1Range splits a range such as 'Sales 2024'!A2:F into its tab and
-// its cells. A text with no "!" that is not cell notation is a tab's title,
-// which Google reads as the whole tab. ok is false for cells that are not A1
-// notation, such as a named range.
+// its cells. A text with no "!" that is not cell notation is read as a tab's
+// title, which Google reads as the whole tab (it may also be a named range,
+// which the caller says). ok is false when cells follow a tab but are not A1
+// notation.
 func parseSheetsV1Range(text string) (sheetsV1Range, bool) {
 	text = strings.TrimSpace(text)
 	region := sheetsa1.Region(text)
 	parsed := sheetsV1Range{startRow: 1}
 	if len(region) < len(text) {
-		parsed.tab = strings.TrimSpace(text[:len(text)-len(region)-1])
-		if len(parsed.tab) >= 2 && strings.HasPrefix(parsed.tab, "'") && strings.HasSuffix(parsed.tab, "'") {
-			parsed.tab = strings.ReplaceAll(parsed.tab[1:len(parsed.tab)-1], "''", "'")
-		}
+		parsed.tab = unquoteSheetsTab(text[:len(text)-len(region)-1])
 	}
 	region = strings.TrimSpace(region)
 	if region == "" {
@@ -102,8 +123,10 @@ func parseSheetsV1Range(text string) (sheetsV1Range, bool) {
 	if match == nil || match[0] == ":" || (single && (match[1] == "" || match[2] == "")) ||
 		(match[1] == "" && match[2] == "" && match[3] == "" && match[4] == "") {
 		if parsed.tab == "" {
-			// No "!" and no cells: the text is the tab.
-			parsed.tab = region
+			// No "!" and no cells: Google reads the text as a tab's title, or
+			// as a named range when no tab has that title.
+			parsed.tab = unquoteSheetsTab(region)
+			parsed.bare = true
 			return parsed, true
 		}
 		return parsed, false
@@ -115,6 +138,16 @@ func parseSheetsV1Range(text string) (sheetsV1Range, bool) {
 		parsed.startRow = max(parsed.startRow, 1)
 	}
 	return parsed, true
+}
+
+// unquoteSheetsTab is a tab's title as A1 notation writes it, with the single
+// quotes around it taken off and a doubled quote inside turned back into one.
+func unquoteSheetsTab(text string) string {
+	text = strings.TrimSpace(text)
+	if len(text) >= 2 && strings.HasPrefix(text, "'") && strings.HasSuffix(text, "'") {
+		return strings.ReplaceAll(text[1:len(text)-1], "''", "'")
+	}
+	return text
 }
 
 // sheetsV1Index reads keyRow or dataStartRow, a row counted from 0 within the
@@ -219,6 +252,8 @@ func googleSheetsV1ToKilas(node Node) (map[string]any, []Unsupported) {
 
 	if raw, present := source["sheetId"]; present && raw != nil && raw != "" {
 		parameters["documentId"] = map[string]any{"__rl": true, "mode": "id", "value": fromN8NValue(raw)}
+	} else {
+		issues = append(issues, sheetsV1Blocking("sheetId", "this node names no spreadsheet, so there is nothing to read or write."))
 	}
 
 	options, _ := source["options"].(map[string]any)
@@ -259,6 +294,12 @@ func googleSheetsV1ToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	if where.tab != "" {
 		parameters["sheetName"] = map[string]any{"__rl": true, "mode": "name", "value": where.tab}
+		if where.bare {
+			issues = append(issues, sheetsV1Lossy("sheetName", fmt.Sprintf(
+				"this node's range %q is one name with no cells, which Google reads as a tab's title, or as a named range "+
+					"when no tab has that title. It was read as the tab %q: if it is a named range, choose its tab and "+
+					"cells before activating.", rangeText, where.tab)))
+		}
 	} else {
 		// Google reads a range with no tab on the spreadsheet's first tab. The
 		// native node names a tab, and gid 0 is the one a spreadsheet starts with.
@@ -293,6 +334,11 @@ func googleSheetsV1ToKilas(node Node) (map[string]any, []Unsupported) {
 				"this node read its data from row %d of the range and its column names from row %d (counting from 0), "+
 					"and the native node reads data only below the column names.", dataStart, keyRow)))
 			return parameters, issues
+		case where.endRow != "" && where.startRow+dataStart > atoiOr(where.endRow, 0):
+			issues = append(issues, sheetsV1Blocking("keyRow", fmt.Sprintf(
+				"this node's range %q ends before the row its data starts on (row %d of the range, counting from 0), "+
+					"so version 1 read nothing there.", rangeText, dataStart)))
+			return parameters, issues
 		case dataStart == keyRow+1 && (where.region != "" || keyRow == 0):
 			location["rangeDefinition"] = "specifyRangeA1"
 			location["range"] = where.region
@@ -303,10 +349,10 @@ func googleSheetsV1ToKilas(node Node) (map[string]any, []Unsupported) {
 			location["rangeDefinition"] = "specifyRange"
 			location["headerRow"] = float64(where.startRow + keyRow)
 			location["firstDataRow"] = float64(where.startRow + dataStart)
-			if where.columnsLimited() {
+			if limits := where.limits(); limits != "" {
 				issues = append(issues, sheetsV1Lossy("range", fmt.Sprintf(
-					"this node read only %s, with rows between its column names and its data; the native node reads every "+
-						"column of the tab for that layout, so the rows here may carry more fields.", where.columns())))
+					"this node read only %s, with rows between its column names and its data; the native node reads the "+
+						"whole tab for that layout, so the rows here may carry more fields or more rows.", limits)))
 			}
 		}
 		newOptions["dataLocationOnSheet"] = map[string]any{"values": location}
@@ -355,6 +401,8 @@ func googleSheetsV1ToKilas(node Node) (map[string]any, []Unsupported) {
 		default:
 			parameters["operation"] = "appendOrUpdate"
 		}
+		// Version 1 offers raw data on Update and Upsert only; an append never
+		// read it, whatever the file holds.
 		if raw, _ := source["rawData"].(bool); raw && operation != "append" {
 			issues = append(issues, sheetsV1Blocking("rawData", "this node wrote raw lists of cells taken from one field, "+
 				"which the native node does not do: it writes each item's fields under the columns of the same name."))
@@ -395,8 +443,11 @@ func googleSheetsV1ToKilas(node Node) (map[string]any, []Unsupported) {
 		newOptions["cellFormat"] = cellFormat
 		// Version 1 wrote only the fields that had a column.
 		newOptions["handlingExtraData"] = "ignoreIt"
-		if operation != "update" {
-			// Version 1 added rows with Google's own append call.
+		if operation != "update" && (where.startCol == "" || strings.EqualFold(where.startCol, "A")) {
+			// Version 1 added rows with Google's own append call. The native
+			// node lays a row out from column A, so for a table that starts
+			// further right it writes each row at its place instead, where
+			// Google's call would put the cells one column off.
 			newOptions["useAppend"] = true
 		}
 		header := where.startRow + keyRow
@@ -414,9 +465,17 @@ func googleSheetsV1ToKilas(node Node) (map[string]any, []Unsupported) {
 				"this node matched the item's fields to the column names in %s only; the native node uses the whole "+
 					"header row of the tab, so a field named like a column outside that range is written too.", where.columns())))
 		}
-		if _, present := options["valueRenderMode"]; present && operation != "append" {
-			issues = append(issues, googleSheetsIssue("options.valueRenderMode", "this node chose how the cells it matched "+
-				"on were read; the native node reads them as the sheet shows them", SeverityDropped))
+		if operation != "append" {
+			render := "UNFORMATTED_VALUE"
+			if raw, present := options["valueRenderMode"]; present && raw != nil && raw != "" {
+				render = textOf(raw)
+			}
+			if render != "FORMATTED_VALUE" {
+				issues = append(issues, sheetsV1Lossy("options.valueRenderMode", fmt.Sprintf(
+					"this node compared the key column's cells as %s; the native node compares them as the sheet shows "+
+						"them, so a key with a number format (such as 1,000, a price or a date) may no longer match "+
+						"the item's value.", render)))
+			}
 		}
 	case "clear":
 		parameters["operation"] = "clear"

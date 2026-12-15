@@ -36,7 +36,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   extra fields left out and the key column as the match, and Clear of the
   range. What the native node does differently (it reads once per item,
   returns empty cells and row numbers, and sees every column of the header
-  row) is named as lossy; raw row lists, dotted field paths, a computed
+  row, and compares update keys as the sheet shows them) is named as lossy;
+  a step with no spreadsheet, raw row lists, dotted field paths, a computed
   range or header row, the old Delete and sheet creation stay blocked.
   Version 1's default service-account sign-in is still refused.
 - **The OpenAI node draws pictures, speaks text and translates recordings.**

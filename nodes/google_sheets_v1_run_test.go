@@ -193,3 +193,78 @@ func TestAVersion1UpsertUpdatesOrAppendsByItsKey(t *testing.T) {
 		t.Errorf("People holds\n got %v\nwant %v\ncalls:\n%s", got, want, fake.callLog())
 	}
 }
+
+// An update sets the matching row's fields and leaves a row it cannot find
+// alone, with the column names on the range's second row.
+func TestAVersion1UpdateRunsWithItsHeaderFurtherDown(t *testing.T) {
+	fake := newFakeSheets(t, "1Doc")
+	fake.addTab(0, "Stock", 20,
+		sheetsRow("Stock report"),
+		sheetsRow("sku", "count"),
+		sheetsRow("K-1", 4.0),
+		sheetsRow("K-2", 9.0),
+	)
+	runSheetsV1(t, fake, map[string]any{"sku": "K-2", "count": 7.0}, map[string]string{
+		"Update": `{"authentication":"oAuth2","operation":"update","sheetId":"1Doc","range":"Stock!A:B","key":"sku","keyRow":1,"dataStartRow":2}`,
+	})
+	want := [][]any{sheetsRow("Stock report"), sheetsRow("sku", "count"), sheetsRow("K-1", 4.0), sheetsRow("K-2", 7.0)}
+	if got := fake.snapshot("Stock"); !equalGrid(got, want) {
+		t.Errorf("Stock holds\n got %v\nwant %v\ncalls:\n%s", got, want, fake.callLog())
+	}
+	runSheetsV1(t, fake, map[string]any{"sku": "K-9", "count": 1.0}, map[string]string{
+		"Update": `{"authentication":"oAuth2","operation":"update","sheetId":"1Doc","range":"Stock!A:B","key":"sku","keyRow":1,"dataStartRow":2}`,
+	})
+	if got := fake.snapshot("Stock"); !equalGrid(got, want) {
+		t.Errorf("Stock holds\n got %v\nwant %v, untouched by a key no row has", got, want)
+	}
+}
+
+// A read whose column names sit below a title row reads the rows under them,
+// and a lookup that matches nothing passes nothing on.
+func TestAVersion1ReadAndLookupWithATitleRow(t *testing.T) {
+	fake := newFakeSheets(t, "1Doc")
+	fake.addTab(0, "Stock", 20,
+		sheetsRow("Stock report"),
+		sheetsRow("sku", "count"),
+		sheetsRow("K-1", 4.0),
+	)
+	byName := runSheetsV1(t, fake, map[string]any{"sku": "K-404"}, map[string]string{
+		"Read":   `{"authentication":"oAuth2","sheetId":"1Doc","range":"Stock!A:B","keyRow":1,"dataStartRow":2}`,
+		"Lookup": `{"authentication":"oAuth2","operation":"lookup","sheetId":"1Doc","range":"Stock!A:B","keyRow":1,"dataStartRow":2,"lookupColumn":"sku","lookupValue":"={{ $json.sku }}"}`,
+	})
+	rows := outputOf(byName["Read"])
+	if len(rows) != 1 || rows[0]["sku"] != "K-1" || rows[0]["count"] != 4.0 {
+		t.Errorf("the read gave %v, want the one row under the column names", rows)
+	}
+	if rows := outputOf(byName["Lookup"]); len(rows) != 0 {
+		t.Errorf("the lookup gave %v, want nothing for a value no row has", rows)
+	}
+}
+
+// Clear empties the range's cells and nothing else.
+func TestAVersion1ClearEmptiesItsRange(t *testing.T) {
+	fake := newFakeSheets(t, "1Doc")
+	fake.addTab(0, "Log", 20, sheetsRow("when", "event"), sheetsRow("mon", "opened"), sheetsRow("tue", "closed"))
+	runSheetsV1(t, fake, map[string]any{}, map[string]string{
+		"Clear": `{"authentication":"oAuth2","operation":"clear","sheetId":"1Doc","range":"Log!A2:B"}`,
+	})
+	if got := fake.snapshot("Log"); !equalGrid(got, [][]any{sheetsRow("when", "event")}) {
+		t.Errorf("Log holds %v, want only the column names left\ncalls:\n%s", got, fake.callLog())
+	}
+}
+
+// A table that starts in column B gets its new row under its own columns.
+func TestAVersion1AppendToATableFromColumnB(t *testing.T) {
+	fake := newFakeSheets(t, "1Doc")
+	fake.addTab(0, "Log", 20, sheetsRow("", "when", "event"), sheetsRow("", "mon", "opened"))
+	runSheetsV1(t, fake, map[string]any{"when": "tue", "event": "closed"}, map[string]string{
+		"Append": `{"authentication":"oAuth2","operation":"append","sheetId":"1Doc","range":"Log!B:C"}`,
+	})
+	want := [][]any{sheetsRow("", "when", "event"), sheetsRow("", "mon", "opened"), sheetsRow("", "tue", "closed")}
+	if got := fake.snapshot("Log"); !equalGrid(got, want) {
+		t.Errorf("Log holds\n got %v\nwant %v\ncalls:\n%s", got, want, fake.callLog())
+	}
+	if appends := fake.callsMatching(`:append$`); len(appends) != 0 {
+		t.Errorf("appends = %v, want the row written at its place", appends)
+	}
+}
