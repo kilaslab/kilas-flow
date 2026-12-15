@@ -260,7 +260,9 @@ test('picker rows are 40 px, the keyboard row carries the selection rule, and a 
 	await list.evaluate((element) => element.scrollBy(0, 400));
 	const pinned = await list.evaluate((element) => {
 		const top = element.getBoundingClientRect().top;
-		return [...element.querySelectorAll('h3')].some((heading) => Math.abs(heading.getBoundingClientRect().top - top) < 12);
+		// Flush with the top of the list, so no row shows above its heading
+		// (the list's own padding used to leave a 4 px strip of rows there).
+		return [...element.querySelectorAll('h3')].some((heading) => Math.abs(heading.getBoundingClientRect().top - top) < 1);
 	});
 	expect(pinned).toBe(true);
 });

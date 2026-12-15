@@ -585,7 +585,7 @@
 </svelte:head>
 
 {#snippet breadcrumb(title: Snippet)}
-	<a href="/app/workflows" class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring" aria-label={m.workflows_all_workflows()}>
+	<a href="/app/workflows" class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring" title={m.workflows_all_workflows()} aria-label={m.workflows_all_workflows()}>
 		<ArrowLeft aria-hidden="true" class="size-3.5" />
 	</a>
 	<!-- The title is the editor's: it edits the draft, so a rename is undoable
@@ -693,7 +693,13 @@
 				onDismissNotice={(key) => (notices = dismissNotice(notices, key))}
 			/>
 		{/key}
-		<ImportReportDrawer bind:open={reportOpen} workflowName={currentWorkflow.name} report={importReport} />
+		<ImportReportDrawer
+			bind:open={reportOpen}
+			workflowName={currentWorkflow.name}
+			report={importReport}
+			onSelectNode={(nodeID) => editor?.focusNode(nodeID)}
+			canSelectNode={(nodeID) => editor?.hasNode(nodeID) ?? false}
+		/>
 	{/if}
 
 	<Dialog.Root bind:open={() => leaveTarget !== null, (open) => { if (!open && !leaveSaving) leaveTarget = null; }}>

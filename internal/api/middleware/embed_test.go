@@ -58,6 +58,12 @@ func TestPermitsAdmitsDatastoreRoutesOnlyWithTheMatchingScope(t *testing.T) {
 		{"write upserts", http.MethodPost, "/api/v1/datastores/datastore_1/rows/upsert", write, true},
 		{"write increments", http.MethodPost, "/api/v1/datastores/datastore_1/rows/increment", write, true},
 		{"write imports", http.MethodPost, "/api/v1/datastores/datastore_1/rows/import", write, true},
+		// An import job's status reports what the import wrote and the
+		// values it refused, so it takes the import's write scope.
+		{"write reads an import job", http.MethodGet, "/api/v1/datastores/datastore_1/rows/import/import_1", write, true},
+		{"read cannot read an import job", http.MethodGet, "/api/v1/datastores/datastore_1/rows/import/import_1", read, false},
+		// A row whose id happens to be "import" is still a row read.
+		{"read still gets a row named import", http.MethodGet, "/api/v1/datastores/datastore_1/rows/import", read, true},
 		{"write still reads", http.MethodGet, "/api/v1/datastores/datastore_1/rows", write, true},
 		// Schema work is never embed work, on either scope: creating,
 		// renaming, dropping, clearing, and editing columns stay with the

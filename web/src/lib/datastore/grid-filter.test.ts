@@ -46,6 +46,89 @@ describe('conditionsFor', () => {
 	});
 });
 
+describe('the data table column types (FEAT-z90r5a)', () => {
+	const typed: GridColumn[] = [
+		{ name: 'id', type: '', system: true },
+		{ name: 'count', type: 'integer', system: false },
+		{ name: 'price', type: 'decimal', system: false },
+		{ name: 'due', type: 'dateOnly', system: false },
+		{ name: 'owner', type: 'reference', system: false },
+		{ name: 'stage', type: 'options', system: false, options: ['lead', 'won'] },
+		{ name: 'meta', type: 'json', system: false }
+	];
+	const byName = (name: string) => typed.find((column) => column.name === name)!;
+
+	it('offers range operators on the ordered types and patterns only where the engine takes one', () => {
+		for (const name of ['count', 'price', 'due', 'owner']) {
+			const conditions = conditionsFor(byName(name));
+			expect(conditions, name).toContain('gte');
+			expect(conditions, name).not.toContain('ilike');
+			expect(conditions, name).not.toContain('like');
+		}
+		for (const name of ['stage', 'meta']) {
+			const conditions = conditionsFor(byName(name));
+			expect(conditions, name).toContain('ilike');
+			// json has no order; options is matched as text.
+			expect(conditions, name).not.toContain('gt');
+		}
+	});
+
+	it('sends each type the value the engine compares', () => {
+		const compiled = compileRows(
+			[
+				row('count', 'gt', ' 12 '),
+				row('price', 'lte', '12.50'),
+				row('due', 'eq', '2026-12-16'),
+				row('owner', 'eq', '3'),
+				row('stage', 'eq', 'won'),
+				row('meta', 'eq', '{"a":1}'),
+				row('stage', 'ilike', 'wo')
+			],
+			typed
+		);
+		expect(compiled).toEqual({
+			ok: true,
+			conditions: [
+				{ columnName: 'count', condition: 'gt', value: 12 },
+				// A decimal stays text, so its digits are not rounded in the browser.
+				{ columnName: 'price', condition: 'lte', value: '12.50' },
+				{ columnName: 'due', condition: 'eq', value: '2026-12-16' },
+				{ columnName: 'owner', condition: 'eq', value: 3 },
+				{ columnName: 'stage', condition: 'eq', value: 'won' },
+				{ columnName: 'meta', condition: 'eq', value: { a: 1 } },
+				{ columnName: 'stage', condition: 'ilike', value: '%wo%' }
+			]
+		});
+	});
+
+	it('refuses a value its column cannot hold, naming the column', () => {
+		const cases: [string, FilterRow['condition'], string][] = [
+			['count', 'eq', '1.5'],
+			['count', 'eq', '9007199254740993'],
+			['price', 'eq', '12,50'],
+			['due', 'eq', '2026-02-30'],
+			['owner', 'eq', '0'],
+			['stage', 'eq', 'lost'],
+			['meta', 'eq', '{a:1}']
+		];
+		for (const [column, condition, value] of cases) {
+			const compiled = compileRows([row(column, condition, value)], typed);
+			expect(compiled.ok, `${column} ${value}`).toBe(false);
+			if (!compiled.ok) expect(compiled.error).toContain(column);
+		}
+	});
+
+	it('refuses a pattern on a type the engine cannot pattern-match, before the request', () => {
+		const compiled = compileRows([row('due', 'ilike', '2026')], typed);
+		expect(compiled.ok).toBe(false);
+	});
+
+	it('searches only the columns that take a pattern when the table has no text column', () => {
+		expect(searchConditions('x', typed).map((condition) => condition.columnName)).toEqual(['stage', 'meta']);
+		expect(searchConditions('x', typed.filter((column) => !['stage', 'meta'].includes(column.name)))).toEqual([]);
+	});
+});
+
 describe('compileRows', () => {
 	it('sends typed values in the API condition shape', () => {
 		const compiled = compileRows(

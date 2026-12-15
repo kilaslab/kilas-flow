@@ -110,13 +110,13 @@ func testDrivers() []testDriver {
 				// migration happened to hold that number after a
 				// renumber, leaving a datastore_columns without tenant_id
 				// under an applied tenant migration.
-				for _, table := range []string{prefix + "datastores", prefix + "datastore_columns"} {
+				for _, table := range []string{prefix + "datastores", prefix + "datastore_columns", prefix + "datastore_import_jobs"} {
 					if err := db.Exec(`DROP TABLE IF EXISTS "` + table + `" CASCADE`).Error; err != nil {
 						t.Fatalf("drop leftover %s: %v", table, err)
 					}
 				}
 				if db.Migrator().HasTable("schema_migrations") {
-					if err := db.Exec(`DELETE FROM "schema_migrations" WHERE name IN ('datastores', 'datastore_columns_tenant', 'datastore_unique_names', 'datastore_unique_columns')`).Error; err != nil {
+					if err := db.Exec(`DELETE FROM "schema_migrations" WHERE name IN ('datastores', 'datastore_columns_tenant', 'datastore_unique_names', 'datastore_unique_columns', 'datastore_column_types', 'datastore_import_jobs')`).Error; err != nil {
 						t.Fatalf("re-arm the datastore migrations: %v", err)
 					}
 				}

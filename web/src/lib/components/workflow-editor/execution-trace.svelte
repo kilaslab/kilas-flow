@@ -5,6 +5,7 @@
 	import type { Definition, Document, ExecutionResource } from '#lib/api/generated/models/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
+	import { panelTabClass, panelTabListClass } from '#lib/components/ui/tabs/panel-tab.js';
 	import AiCallBrowser from '#lib/components/workflow-editor/ai-call-browser.svelte';
 	import AiLogsPanel from '#lib/components/workflow-editor/ai-logs-panel.svelte';
 	import ExecutionCanvas from '#lib/components/workflow-editor/execution-canvas.svelte';
@@ -235,11 +236,11 @@
 					</p>
 				</div>
 				{#if isCodeNode}
-					<div class="flex shrink-0 gap-3 border-b border-border px-4" role="tablist" tabindex="-1" aria-label={selectedNode?.name ?? selectedNodeID} onkeydown={(event) => {
+					<div class="{panelTabListClass} px-4" role="tablist" tabindex="-1" aria-label={selectedNode?.name ?? selectedNodeID} onkeydown={(event) => {
 						if (event.key === 'ArrowRight' || event.key === 'ArrowLeft' || event.key === 'ArrowUp' || event.key === 'ArrowDown') movePanelTab(event, panelTab);
 					}}>
-					<button bind:this={panelTabButtons.data} type="button" role="tab" id="run-tab-data" aria-controls="run-tabpanel" aria-selected={activePanelTab === 'data'} tabindex={activePanelTab === 'data' ? 0 : -1} class="h-7 border-b-2 border-transparent py-0 text-xs text-muted-foreground transition-colors aria-selected:border-(--kf-selection) aria-selected:font-medium aria-selected:text-foreground" onclick={() => (panelTab = 'data')}>{m.executions_node_data()}</button>
-					<button bind:this={panelTabButtons.console} type="button" role="tab" id="run-tab-console" aria-controls="run-tabpanel" aria-selected={activePanelTab === 'console'} tabindex={activePanelTab === 'console' ? 0 : -1} class="h-7 border-b-2 border-transparent py-0 text-xs text-muted-foreground transition-colors aria-selected:border-(--kf-selection) aria-selected:font-medium aria-selected:text-foreground" onclick={() => (panelTab = 'console')}>{m.executions_console()}</button>
+					<button bind:this={panelTabButtons.data} type="button" role="tab" id="run-tab-data" aria-controls="run-tabpanel" aria-selected={activePanelTab === 'data'} tabindex={activePanelTab === 'data' ? 0 : -1} class={panelTabClass} onclick={() => (panelTab = 'data')}>{m.executions_node_data()}</button>
+					<button bind:this={panelTabButtons.console} type="button" role="tab" id="run-tab-console" aria-controls="run-tabpanel" aria-selected={activePanelTab === 'console'} tabindex={activePanelTab === 'console' ? 0 : -1} class={panelTabClass} onclick={() => (panelTab = 'console')}>{m.executions_console()}</button>
 					</div>
 				{/if}
 				<div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" role={isCodeNode ? 'tabpanel' : undefined} id={isCodeNode ? 'run-tabpanel' : undefined} aria-labelledby={isCodeNode ? `run-tab-${activePanelTab}` : undefined}>

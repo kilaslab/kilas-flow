@@ -116,7 +116,7 @@ the type:
 | `anthropicApi` | the host of the credential's own **Base URL** — `api.anthropic.com` by default, or the gateway you set |
 | `azureOpenAiApi` | `*.openai.azure.com` and `*.cognitiveservices.azure.com`; a custom endpoint elsewhere needs its host listed |
 | `googleGeminiApi` | `generativelanguage.googleapis.com` only |
-| `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api` | the Google API and sign-in hosts |
+| `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api`, `googleCalendarOAuth2Api`, `googleDocsOAuth2Api` | the Google API and sign-in hosts |
 | `telegramApi` | the host of the credential's own **Base URL** — `api.telegram.org` by default, or your local Bot API server |
 | `wahaApi` | the host of the credential's own **Base URL** |
 | `slackApi` | `slack.com` only |
@@ -356,7 +356,7 @@ answers `409` as before.
 Not every type has a test. OpenAI (`GET {url}/models`), OpenRouter, Telegram
 (`GET {baseUrl}/bot<token>/getMe`) and the Google types are probed over HTTP,
 and the database types by connecting. A type with neither — the generic HTTP
-types and `jwtAuth` — answers `untestable: true` rather than a failure, and
+types, `jwtAuth` and `hmacAuth` — answers `untestable: true` rather than a failure, and
 `GET /api/v1/credential-types` marks each type `testable` so the editor leaves
 Test off one it cannot probe. An optional field left empty is probed at its
 declared default, so a Telegram credential with no Base URL tests against
@@ -412,7 +412,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-30 credential types ship.
+33 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -428,6 +428,7 @@ those are not in this table.
 | `httpQueryAuth` | any fixed-query-parameter API — the parameter name is a field |
 | `httpCustomAuth` | n8n's Custom Auth: a JSON template naming several headers and query parameters at once |
 | `jwtAuth` | verifying inbound JSON Web Tokens — a passphrase for HS, a PEM public key for RS, PS and ES |
+| `hmacAuth` | verifying inbound HMAC-signed requests at an API endpoint — the shared secret, the signature and timestamp headers, the algorithm and the replay tolerance |
 | `postgres` | PostgreSQL connections from a workflow |
 | `mysql` | MySQL and MariaDB connections from a workflow |
 | `sqlite` | a SQLite file in the tenant's own directory (see [SQLite files](#sqlite-files)) |
@@ -452,6 +453,8 @@ those are not in this table.
 | `googleSheetsOAuth2Api` | the Google Sheets node, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsTriggerOAuth2Api` | the Google Sheets Trigger, signed in with OAuth2 under its own credential type, as n8n keeps it; same client ID and secret rules |
 | `airtableTokenApi` | the Airtable node: a personal access token, sent as a bearer token; its test reads `GET https://api.airtable.com/v0/meta/whoami` |
+| `googleCalendarOAuth2Api` | the Google Calendar node and Google Calendar Trigger, signed in with OAuth2 (scope `calendar`); same client ID and secret rules |
+| `googleDocsOAuth2Api` | the Google Docs node, signed in with OAuth2 (scopes `documents` and `drive.file`); same client ID and secret rules |
 
 Three details in that table are load-bearing rather than arbitrary. `wahaApi`'s
 `baseUrl` is deliberately **not** marked secret, because a declarative pack reads
@@ -491,7 +494,7 @@ fixed list, for a service at one address (`openAiApi`, `openRouterApi`, the
 Google types). `DefaultDomainsFrom` names a field whose URL host is the default,
 for a type that carries its own address (`telegramApi` and `wahaApi` name
 `baseUrl`). `NeverSentOverHTTP` marks a type the host never places on a request
-whose URL a node chooses — the database types, SQLite and `jwtAuth` — so it is
+whose URL a node chooses — the database types, SQLite, `jwtAuth` and `hmacAuth` — so it is
 never counted as unscoped. A type that sets none of them has no default, and an
 empty list means any host.
 
@@ -639,8 +642,10 @@ A Google credential reads back with `connected`, and with `connectedAs` when
 KilasFlow knows which account signed in. After the code exchange the callback
 asks Google for the account's email address, using only the scopes the
 credential already has: the Gmail profile for `gmailOAuth2`, and Drive's
-`about` call for `googleDriveOAuth2Api` and both Sheets types (their default
-scope includes `drive.metadata.readonly`). No profile scope is added. The
+`about` call for `googleDriveOAuth2Api`, both Sheets types and
+`googleDocsOAuth2Api` (their default scope includes `drive.metadata.readonly`
+or `drive.file`). `googleCalendarOAuth2Api` reads the primary calendar's id,
+which is the account's address. No profile scope is added. The
 address is stored as the non-secret field `account`. If the call fails, for
 example because the Drive scope was removed from a Sheets credential or
 `outbound.allowed_hosts` does not admit the Google API host, the credential

@@ -3,12 +3,14 @@ package webhook_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -48,9 +50,13 @@ type harness struct {
 // id from here instead of from the response.
 type recordingRunner struct {
 	*engine.Service
+	// mu guards queued: concurrent requests (MCP sessions) queue at once.
+	mu     sync.Mutex
 	queued []string
 	// panics, when set, makes the next delivery panic with it.
 	panics any
+	// fails, when set, makes the next delivery fail to queue with it.
+	fails error
 }
 
 func (runner *recordingRunner) QueueWebhook(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
@@ -59,9 +65,16 @@ func (runner *recordingRunner) QueueWebhook(ctx context.Context, binding reposit
 		runner.panics = nil
 		panic(value)
 	}
+	if runner.fails != nil {
+		err := runner.fails
+		runner.fails = nil
+		return execution.Record{}, err
+	}
 	record, err := runner.Service.QueueWebhook(ctx, binding, payload)
 	if err == nil {
+		runner.mu.Lock()
 		runner.queued = append(runner.queued, record.ID)
+		runner.mu.Unlock()
 	}
 	return record, err
 }
@@ -69,6 +82,8 @@ func (runner *recordingRunner) QueueWebhook(ctx context.Context, binding reposit
 // lastExecution is the execution the most recent delivery queued.
 func (h harness) lastExecution(t *testing.T) string {
 	t.Helper()
+	h.runner.mu.Lock()
+	defer h.runner.mu.Unlock()
 	if len(h.runner.queued) == 0 {
 		t.Fatal("no execution was queued")
 	}
@@ -76,7 +91,11 @@ func (h harness) lastExecution(t *testing.T) string {
 }
 
 // queuedCount is how many executions deliveries have queued.
-func (h harness) queuedCount() int { return len(h.runner.queued) }
+func (h harness) queuedCount() int {
+	h.runner.mu.Lock()
+	defer h.runner.mu.Unlock()
+	return len(h.runner.queued)
+}
 
 // drain runs queued work until the queue is empty, so a test never sleeps
 // waiting for a background worker.
@@ -1519,6 +1538,48 @@ func TestDistinctDeliveriesAreNeverCollapsed(t *testing.T) {
 	}
 	if len(executions) != 3 {
 		t.Errorf("three distinct deliveries produced %d executions, want 3", len(executions))
+	}
+}
+
+// A sender's delivery id is a retry dedupe, not a security check, so when the
+// claim cannot be taken the delivery still runs; and a claim whose run could
+// not be queued is released, so the sender's retry runs instead of being
+// answered as a duplicate of nothing.
+func TestADeliveryIDClaimFailsOpenAndIsReleasedWhenQueueingFails(t *testing.T) {
+	h := newHarness(t)
+	active := h.activate(t, webhookDocument("Retried", map[string]any{
+		"path": "waha", "httpMethod": http.MethodPost, "responseMode": "immediate",
+		"responseCode": float64(202), "deliveryIdHeader": "X-Webhook-Request-Id",
+	}))
+	url := h.url(t, active)
+	send := func(id string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodPost, url, strings.NewReader(`{"event":"message"}`))
+		request.Header.Set("X-Webhook-Request-Id", id)
+		recorder := httptest.NewRecorder()
+		h.handler.ServeHTTP(recorder, request)
+		return recorder
+	}
+
+	h.runner.fails = errors.New("the queue is unavailable")
+	if first := send("delivery-1"); first.Code < 500 {
+		t.Fatalf("a delivery whose run could not be queued = %d %s, want a server error", first.Code, first.Body)
+	}
+	runs := h.queuedCount()
+	if retry := send("delivery-1"); retry.Code != http.StatusAccepted || strings.Contains(retry.Body.String(), "duplicate") {
+		t.Fatalf("the retry = %d %s, want it to run", retry.Code, retry.Body)
+	}
+	if h.queuedCount() != runs+1 {
+		t.Fatalf("queued %d runs, want %d", h.queuedCount(), runs+1)
+	}
+
+	if err := h.db.Exec(`DROP TABLE webhook_deliveries`).Error; err != nil {
+		t.Fatalf("drop the claim table: %v", err)
+	}
+	if recorder := send("delivery-2"); recorder.Code != http.StatusAccepted {
+		t.Errorf("a delivery whose claim could not be taken = %d %s, want 202", recorder.Code, recorder.Body)
+	}
+	if h.queuedCount() != runs+2 {
+		t.Errorf("queued %d runs, want %d: the delivery should run without its claim", h.queuedCount(), runs+2)
 	}
 }
 

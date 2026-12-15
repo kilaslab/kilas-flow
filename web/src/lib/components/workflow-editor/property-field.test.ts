@@ -532,3 +532,98 @@ describe('the Fixed | Expression switch above a field', () => {
 	});
 });
 
+
+describe('a $(…) reference to a node the workflow does not have', () => {
+	const URL_FIELD: PropertyDefinition = { key: 'url', label: 'URL', kind: 'string', required: false };
+	const FIELDS: PropertyDefinition = { key: 'fields', label: 'Fields', kind: 'assignmentCollection', required: false };
+	const workflowNodeNames = ['Manual', 'Fetch orders'];
+
+	function markup(property: PropertyDefinition, value: unknown, names: string[] = workflowNodeNames): string {
+		return render(PropertyField, { props: { property, value, workflowNodeNames: names, onChange() {} } }).body.replace(/<!--.*?-->/g, '');
+	}
+
+	function hint(body: string): string {
+		return body.match(/<p id="[^"]*-hint"[^>]*>([\s\S]*?)<\/p>/)?.[0] ?? '';
+	}
+
+	it('is named under the field, in the error colour', () => {
+		const body = markup(URL_FIELD, { mode: 'expression', value: `{{ $('Fetch order').item.json.url }}` });
+
+		expect(hint(body)).toContain('No node named "Fetch order" in this workflow');
+		expect(hint(body)).toContain('text-destructive');
+	});
+
+	it('is not flagged when the node exists', () => {
+		const body = markup(URL_FIELD, { mode: 'expression', value: `{{ $('Fetch orders').item.json.url }}` });
+
+		expect(hint(body)).not.toContain('No node named');
+		expect(hint(body)).toContain('text-muted-foreground');
+	});
+
+	it('gives way to a shape problem, which has to be fixed first', () => {
+		// A complete part that names a missing node, then a stray {{: the name
+		// is readable, but the template does not parse, and that is said first.
+		const body = markup(URL_FIELD, { mode: 'expression', value: `{{ $('Nope').item.json.url }} {{` });
+
+		expect(hint(body)).toContain('Unbalanced');
+		expect(hint(body)).not.toContain('No node named');
+	});
+
+	it('is not checked when the host passes no node names', () => {
+		const body = markup(URL_FIELD, { mode: 'expression', value: `{{ $('Nope').item.json.url }}` }, []);
+
+		expect(hint(body)).not.toContain('No node named');
+	});
+
+	it('is named on the Set row that holds it, and only that row', () => {
+		const body = markup(FIELDS, {
+			assignments: [
+				{ id: 'a', name: 'good', type: 'string', value: { mode: 'expression', value: `{{ $('Manual').item.json.a }}` } },
+				{ id: 'b', name: 'bad', type: 'string', value: { mode: 'expression', value: `{{ $node["Gone"].json.b }}` } }
+			]
+		});
+		const problems = [...body.matchAll(/<p id="([^"]+)"[^>]*data-assignment-problem[^>]*>([^<]*)<\/p>/g)];
+
+		expect(problems).toHaveLength(1);
+		expect(problems[0][2]).toContain('No node named "Gone"');
+		const inputs = [...body.matchAll(/<input aria-label="Fields field value"[^>]*>/g)].map((match) => match[0]);
+		expect(inputs[0]).not.toContain('aria-invalid=');
+		expect(inputs[0]).not.toContain('aria-describedby=');
+		expect(inputs[1]).toContain('aria-invalid="true"');
+		expect(inputs[1]).toContain(`aria-describedby="${problems[0][1]}"`);
+	});
+
+	it('leaves a fixed Set row alone, since its text is sent as written', () => {
+		const body = markup(FIELDS, { assignments: [{ id: 'a', name: 'note', type: 'string', value: "{{ $('Gone').item.json }}" }] });
+
+		expect(body).not.toContain('data-assignment-problem');
+	});
+});
+
+describe('a notice property', () => {
+	const REPLACEMENT: PropertyDefinition = {
+		key: 'replacement',
+		label: 'Suggested replacement',
+		kind: 'notice',
+		required: false,
+		description: 'What this server suggests instead of the Python, worked out from the source when it recognised a common shape.'
+	};
+
+	it('shows the text the server stored with the node, not what kind of text goes there', () => {
+		const markup = html(REPLACEMENT, 'A Filter node does this without code.');
+		expect(markup).toContain('A Filter node does this without code.');
+		expect(markup).not.toContain('worked out from the source');
+		expect(markup).toContain('data-notice="replacement"');
+		expect(markup).not.toMatch(/<(input|textarea|select)/);
+	});
+
+	it('falls back to its description when nothing is stored', () => {
+		for (const value of [undefined, '', '   ', 3]) {
+			expect(html(REPLACEMENT, value)).toContain('worked out from the source');
+		}
+	});
+
+	it('falls back to its label when it has no description either', () => {
+		expect(html({ ...REPLACEMENT, description: undefined }, undefined)).toContain('Suggested replacement');
+	});
+});

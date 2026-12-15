@@ -1,0 +1,99 @@
+import { render } from 'svelte/server';
+import { describe, expect, it } from 'vitest';
+
+import type { DiagnosticRow } from '#lib/workflow-editor/diagnostic-groups.js';
+
+import DiagnosticsSection from './diagnostics-section.svelte';
+
+/**
+ * The import report's diagnostics, rendered as the drawer mounts them.
+ *
+ * The report was a five-column table whose reason ran off the right of a
+ * 30rem drawer, and a workflow with twelve Code nodes said the same sentence
+ * twelve times. These pin the list it became: one entry per cause, the
+ * reason first, and node names that are buttons only where the caller can
+ * show the node.
+ */
+
+function html(issues: DiagnosticRow[], extra: Record<string, unknown> = {}): string {
+	return render(DiagnosticsSection, { props: { issues, emptyNote: 'Nothing to report.', ...extra } }).body;
+}
+
+function count(body: string, needle: string): number {
+	return body.split(needle).length - 1;
+}
+
+const codeRow = (id: string, name: string): DiagnosticRow => ({
+	severity: 'blocking',
+	reason: 'Python code cannot run here.',
+	type: 'n8n-nodes-base.code',
+	typeVersion: 2,
+	field: 'language',
+	nodeId: id,
+	nodeName: name
+});
+
+describe('diagnostics section', () => {
+	it('shows the empty note and no list when there is nothing to report', () => {
+		const body = html([]);
+		expect(body).toContain('Nothing to report.');
+		expect(body).not.toContain('data-diagnostics');
+	});
+
+	it('reads a cause once with every node it hit, and keeps severities apart', () => {
+		const body = html([
+			codeRow('a', 'Parse'),
+			codeRow('b', 'Score'),
+			{ severity: 'lossy', reason: 'Retry settings were rounded.', nodeId: 'c', nodeName: 'Fetch' },
+			codeRow('c', 'Fetch')
+		]);
+		expect(count(body, 'data-diagnostic-reason')).toBe(2);
+		expect(count(body, 'Python code cannot run here.')).toBe(1);
+		expect(body).toContain('3 nodes:');
+		expect(body).toMatch(/data-severity="blocking"[\s\S]*Parse[\s\S]*Score[\s\S]*Fetch/);
+		expect(body).toMatch(/data-severity="lossy"[\s\S]*Retry settings were rounded\./);
+		// The reason sits above the details, wrapping, never in a column to scroll to.
+		expect(body.indexOf('Python code cannot run here.')).toBeLessThan(body.indexOf('n8n-nodes-base.code'));
+		expect(body).toContain('wrap-anywhere');
+		expect(body).not.toContain('<table');
+	});
+
+	it('names at most six nodes and counts the rest', () => {
+		const rows = Array.from({ length: 9 }, (_, index) => codeRow(`n${String(index)}`, `Code ${String(index + 1)}`));
+		const body = html(rows);
+		expect(body).toContain('9 nodes:');
+		expect(body).toContain('Code 6');
+		expect(body).not.toMatch(/>Code 7</);
+		expect(body).toContain('+3 more');
+		expect(body).toContain('title="Code 7, Code 8, Code 9"');
+	});
+
+	it('keeps node names as plain text when the caller cannot show nodes', () => {
+		const body = html([codeRow('a', 'Parse')]);
+		expect(body).not.toContain('data-diagnostic-node=');
+		expect(body).toContain('Parse');
+	});
+
+	it('makes a node name a button only for a node that is still there', () => {
+		const body = html([codeRow('a', 'Parse'), codeRow('gone', 'Deleted since')], {
+			onSelectNode: () => {},
+			canSelectNode: (id: string) => id === 'a'
+		});
+		expect(body).toContain('data-diagnostic-node="a"');
+		expect(body).toContain('aria-label="Show Parse on the canvas"');
+		expect(body).not.toContain('data-diagnostic-node="gone"');
+		expect(body).toContain('Deleted since');
+	});
+
+	it('shows no version for an entry with no type', () => {
+		const body = html([{ severity: 'lossy', reason: 'A connection was dropped.', typeVersion: 0, nodeName: 'Workflow' }]);
+		expect(body).toContain('A connection was dropped.');
+		expect(body).not.toContain('v0');
+	});
+
+	it('gives a workflow-level entry no node button', () => {
+		const body = html([{ severity: 'dropped', reason: 'Pin data was not carried.', field: 'pinData' }], { onSelectNode: () => {} });
+		expect(body).not.toContain('data-diagnostic-node=');
+		expect(body).toContain('pinData');
+	});
+});

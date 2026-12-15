@@ -6,6 +6,7 @@
 	"properties_node_configuration": "Node configuration",
 	"properties_tab_parameters": "Parameters",
 	"properties_webhook_url": "Webhook URL",
+	"properties_endpoint_url": "Endpoint URL",
 	"properties_webhook_set_path": "Set the path below and save the workflow — the public URL appears here once it is saved.",
 	"properties_webhook_needs_save": "Save the workflow to get this node's public URL. The node has to be enabled and have a path.",
 	"properties_webhook_loading": "Looking up the public URL…",
@@ -18,6 +19,7 @@
 	"properties_credential_needed": "This node needs a credential before it can run.",
 	"properties_credential_deleted": "Credential deleted — pick another",
 	"properties_credential_none": "None",
+	"properties_credential_added": "added {date}",
 	"properties_no_credential_yet": "No {type} credential yet — ",
 	"properties_add_one_under_credentials": "add one under Credentials",
 	"properties_credential_new_option": "New {type} credential…",
@@ -158,5 +160,13 @@
 	"properties_notes_in_flow_hint": "Shows the note under the node on the canvas.",
 	"properties_auth_type": "Authentication",
 	"properties_auth_type_hint": "Pick how this step signs in, then which saved credential it uses.",
-	"properties_required_empty": "Required. The node can’t run until this is filled in."
+	"properties_required_empty": "Required. The node can’t run until this is filled in.",
+	"properties_unsupported_heading": "Not available in KilasFlow",
+	"properties_unsupported_summary": "This was the n8n node {type}, version {version}. KilasFlow has no equivalent, so the import kept it as a placeholder.",
+	"properties_unsupported_summary_no_version": "This was the n8n node {type}. KilasFlow has no equivalent, so the import kept it as a placeholder.",
+	"properties_unsupported_blocks": "The workflow can be edited and saved, but it cannot run or be activated until this node is replaced.",
+	"properties_unsupported_replace": "Replace node",
+	"properties_unsupported_replace_hint": "Pick a node to put in its place. The new node keeps this one's name, position, note and the connections it has a matching port for. Its settings start fresh.",
+	"properties_unsupported_original": "Original n8n settings",
+	"properties_unsupported_original_hint": "Kept as imported and written back on export to n8n. Read-only here: they belong to n8n's node, not to a KilasFlow one."
 }

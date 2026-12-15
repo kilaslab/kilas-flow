@@ -124,10 +124,15 @@ Five behaviours make this work:
   dropped. A node that ignores its context still finishes its current
   attempt; the next node never starts, and the terminal write records
   `cancelled` with the lease released.
-- **Shutdown settles, `kill -9` is reclaimed.** `SIGTERM` stops workers
-  claiming new work; an in-flight run is interrupted and written as
-  cancelled with its lease released, so nothing is left running with a
-  lease held. A process that dies without settling (`kill -9`, power loss)
+- **Shutdown drains, `kill -9` is reclaimed.** `SIGTERM` stops workers
+  claiming new work at once, so a queued execution stays queued for another
+  process. A run already executing keeps going: one that finishes inside
+  `server.shutdown_timeout` (less a settle margin of the smaller of 2 s and a
+  quarter of it) settles normally; one still running when that window closes
+  is interrupted and written as cancelled with its lease released, so
+  nothing is left running with a lease held. Size the orchestrator's
+  termination grace period above `server.shutdown_timeout`.
+  A process that dies without settling (`kill -9`, power loss)
   leaves the lease held until it expires, and then another worker reclaims
   the execution and runs it — with the partial trace cleared and the dead
   worker's writes fenced out.
@@ -149,7 +154,8 @@ What breaks it:
 - **`ai.memory_store: memory`.** Simple Memory's conversations are then
   kept in each process alone, so consecutive turns of one chat that run on
   different workers see different histories, and a restart forgets them.
-  The default, `database`, keeps them in the shared database; an `api` or
+  The default, `database`, keeps them in the shared database, at most
+  `ai.max_memory_messages_per_tenant` messages per tenant; an `api` or
   `worker` process started with `memory` logs a warning saying so.
 
 ## Shared customer database with the `kflow_` prefix

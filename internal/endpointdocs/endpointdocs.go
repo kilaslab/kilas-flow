@@ -29,6 +29,7 @@ const (
 	authBasic  = "basicAuth"
 	authHeader = "headerAuth"
 	authJWT    = "jwtAuth"
+	authHMAC   = "hmacAuth"
 	authAPIKey = "apiKey"
 )
 
@@ -238,6 +239,16 @@ func describe(binding repository.WebhookBinding, pattern apiroute.Pattern, names
 		operation["description"] = "Authenticated with a header whose name and value the endpoint's owner gives you."
 		operation["x-kilasflow-auth"] = "header"
 		responses["401"] = problemResponse("The header is missing or wrong.", "Problem")
+	case authHMAC:
+		// The signature and timestamp headers are settings of the
+		// endpoint's credential, like a header credential's name, so they
+		// are described in words rather than declared as a scheme.
+		operation["description"] = "Every request is signed. Send a hex HMAC (SHA-256 or SHA-512, as the endpoint's owner tells you) " +
+			"of the exact request body, keyed with the secret they give you, in their signature header. When they also name a " +
+			"timestamp header, send the current unix time in it and sign \"<timestamp>.<body>\" instead; a request whose " +
+			"timestamp is outside the window they set is refused."
+		operation["x-kilasflow-auth"] = "hmac"
+		responses["401"] = problemResponse("The signature or its timestamp is missing, stale or does not match the body.", "Problem")
 	default:
 		operation["security"] = []any{}
 	}

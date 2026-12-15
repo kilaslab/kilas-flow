@@ -18,7 +18,6 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dropdown from '#lib/components/ui/dropdown-menu/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
-	import WorkflowViewTabs from '#lib/components/workflow-editor/workflow-view-tabs.svelte';
 	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import {
@@ -53,6 +52,7 @@
 	import { deleteRuns, retryRun } from '#lib/dashboard/execution-actions.js';
 	import { failedBesideRows } from '#lib/dashboard/list-state.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import { workflowRunsHref } from '#lib/dashboard/workflow-runs.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { formatDuration, formatTimestamp, statusLabel } from '#lib/workflow-editor/execution.js';
 
@@ -101,8 +101,9 @@
 	// Filters live in the URL (?status=&workflowId=&from=&to=) so a view
 	// survives reload and can be linked. `replaceState` on change keeps the
 	// back button for navigation rather than for every keystroke of a filter.
-	// The editor's "Open executions" links here with ?workflowId=<id>, which
-	// is why the first paint reads the URL before it loads anything.
+	// A link with ?workflowId=<id> (from a shared URL or the workflow list's
+	// filter) must show that workflow's runs on the first paint, which is why
+	// it reads the URL before it loads anything.
 	let status = $state(parseExecutionFilters(route.url.search).status);
 	let workflowID = $state(parseExecutionFilters(route.url.search).workflowId);
 	// The first and last day a run may have started on, as the date inputs
@@ -421,9 +422,9 @@
 		{#snippet actions()}
 			<div class="flex shrink-0 items-center gap-2">
 				{#if workflowID}
-					<!-- Filtered to one workflow, the page is that workflow's
-					     Executions view, one click from its editor. -->
-					<WorkflowViewTabs workflowId={workflowID} current="executions" />
+					<!-- Filtered to one workflow, the workflow's own Executions
+					     view (runs beside the run picked) is one click away. -->
+					<Button variant="ghost" href={workflowRunsHref(workflowID)} data-testid="open-workflow-runs">{m.workflow_runs_open_view()}</Button>
 				{/if}
 				<label class="inline-flex h-7 cursor-pointer items-center gap-2 rounded-md border border-border px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted has-checked:text-foreground">
 					<input type="checkbox" bind:checked={autoRefresh} class="size-3.5 accent-primary" />

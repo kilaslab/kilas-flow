@@ -34,6 +34,9 @@ func TestTheLimitsSectionAcceptsZeroToItsCeilings(t *testing.T) {
 		`{"maxActiveWorkflows":25,"maxConcurrentExecutions":4}`,
 		`{"maxDatastores":0,"maxRowsPerDatastore":0}`,
 		`{"maxDatastores":500,"maxRowsPerDatastore":1000000000}`,
+		`{"maxChatMemoryMessages":0}`,
+		`{"maxChatMemoryMessages":1}`,
+		`{"maxChatMemoryMessages":100000000}`,
 	} {
 		if _, err := registry.Apply(nil, patch(t, section)); err != nil {
 			t.Errorf("Apply(%s) error = %v", section, err)
@@ -58,6 +61,10 @@ func TestTheLimitsSectionRefusesWhatIsNotAQuota(t *testing.T) {
 		{`{"maxDatastores":-1}`, "limits.maxDatastores", tenantsettings.CodeInvalid},
 		{`{"maxDatastores":100001}`, "limits.maxDatastores", tenantsettings.CodeInvalid},
 		{`{"maxRowsPerDatastore":1000000001}`, "limits.maxRowsPerDatastore", tenantsettings.CodeInvalid},
+		{`{"maxChatMemoryMessages":-1}`, "limits.maxChatMemoryMessages", tenantsettings.CodeInvalid},
+		{`{"maxChatMemoryMessages":100000001}`, "limits.maxChatMemoryMessages", tenantsettings.CodeInvalid},
+		{`{"maxChatMemoryMessages":"lots"}`, "limits.maxChatMemoryMessages", tenantsettings.CodeInvalid},
+		{`{"maxChatMemoryMessages":1.5}`, "limits.maxChatMemoryMessages", tenantsettings.CodeInvalid},
 		{`5`, "limits", tenantsettings.CodeInvalid},
 	}
 	for _, tc := range cases {
@@ -120,6 +127,21 @@ func TestFromDocumentReadsAnythingElseAsNoLimits(t *testing.T) {
 		limits := tenantlimits.FromDocument([]byte(stored))
 		if limits.ActiveWorkflows() != 0 || limits.ConcurrentExecutions() != 0 {
 			t.Errorf("FromDocument(%q) = (%d, %d), want no limits", stored, limits.ActiveWorkflows(), limits.ConcurrentExecutions())
+		}
+	}
+}
+
+// The agent-memory quota reads back as set, and 0 or absent as the
+// deployment's bound.
+func TestFromDocumentReadsTheChatMemoryQuota(t *testing.T) {
+	for stored, want := range map[string]int{
+		`{"limits":{"maxChatMemoryMessages":2500}}`: 2500,
+		`{"limits":{"maxChatMemoryMessages":0}}`:    0,
+		`{"limits":{}}`:                             0,
+		`{"limits":{"maxChatMemoryMessages":-4}}`:   0,
+	} {
+		if got := tenantlimits.FromDocument([]byte(stored)).ChatMemoryMessages(); got != want {
+			t.Errorf("FromDocument(%s).ChatMemoryMessages() = %d, want %d", stored, got, want)
 		}
 	}
 }

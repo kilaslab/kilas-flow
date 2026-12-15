@@ -102,6 +102,41 @@ func RegisterAll(registry *Registry) error {
 			NeverSentOverHTTP: true,
 		},
 		{
+			ID: "hmacAuth", DisplayName: "HMAC Signature",
+			Description: "Holds the shared secret that verifies HMAC-signed requests arriving at an API endpoint.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "secret", Label: "Secret", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The shared secret the caller signs each request with.",
+				},
+				{
+					Key: "signatureHeader", Label: "Signature Header", Kind: property.KindString, Required: true, Default: "X-Signature",
+					Description: "The header carrying the hex digest, bare or prefixed as sha256=… or sha512=….",
+				},
+				{
+					Key: "algorithm", Label: "Algorithm", Kind: property.KindOptions, Required: true, Default: "sha256",
+					Options: []property.PropertyOption{
+						{Label: "HMAC-SHA256", Value: "sha256"}, {Label: "HMAC-SHA512", Value: "sha512"},
+					},
+				},
+				{
+					Key: "timestampHeader", Label: "Timestamp Header", Kind: property.KindString, Default: "X-Signature-Timestamp",
+					Description: "The header carrying the time of signing in unix seconds. The signature then covers \"<timestamp>.<body>\", " +
+						"and a request signed outside the tolerance is refused, so a captured request cannot be replayed later. " +
+						"Leave empty for senders that sign the body alone.",
+				},
+				{
+					Key: "tolerance", Label: "Tolerance (seconds)", Kind: property.KindNumber, Default: "300",
+					Description: "How far the timestamp may be from this server's clock, 1 to 3600. Defaults to 300.",
+				},
+			},
+			Secrets: []string{"secret"},
+			// No Authenticate descriptor: this credential verifies callers
+			// arriving at us, it does not sign our outbound requests.
+			NeverSentOverHTTP: true,
+		},
+		{
 			ID: "httpQueryAuth", DisplayName: "HTTP Query Auth",
 			Description: "Sends a fixed query parameter, for example ?api_key=…",
 			Properties: []property.PropertyDefinition{
@@ -503,6 +538,18 @@ func RegisterAll(registry *Registry) error {
 		googleSheetsOAuthType(GoogleSheetsTriggerOAuthType, "Google Sheets Trigger OAuth2",
 			"Connects the Google Sheets Trigger. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly"),
+		// n8n's Calendar and Docs types (FEAT-2m24nh), under the IDs an imported
+		// workflow names. Calendar asks for the calendar scope, which covers
+		// events, free/busy and the calendar list the Test button reads. Docs
+		// asks for documents (read, create, batchUpdate) and drive.file, which
+		// lets the node place a document it creates in a folder without
+		// reaching the rest of the user's Drive.
+		googleCalendarOAuthType(GoogleCalendarOAuthType, "Google Calendar OAuth2",
+			"Connects to Google Calendar. Client ID and secret can be from your Google Cloud project or the platform app.",
+			"https://www.googleapis.com/auth/calendar"),
+		googleDocsOAuthType(GoogleDocsOAuthType, "Google Docs OAuth2",
+			"Connects to Google Docs. Client ID and secret can be from your Google Cloud project or the platform app.",
+			"https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file"),
 		// The chat-ops types (FEAT-wzfz3d), under n8n's own IDs and field keys so
 		// an imported workflow asks for a credential of exactly the name it was
 		// authored against. Each is confined to its vendor's API host by

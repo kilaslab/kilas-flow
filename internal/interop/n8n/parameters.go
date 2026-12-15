@@ -2187,54 +2187,8 @@ func formTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["authentication"] = "none"
 	}
 
-	if wrapper, ok := node.Parameters["formFields"].(map[string]any); ok {
-		rows, _ := wrapper["values"].([]any)
-		fields := make([]any, 0, len(rows))
-		for index, entry := range rows {
-			row, ok := entry.(map[string]any)
-			if !ok {
-				continue
-			}
-			field := map[string]any{}
-			for _, key := range []string{"fieldLabel", "fieldType", "placeholder"} {
-				if value := stringParameter(row, key); value != "" {
-					field[key] = fromN8NValue(value)
-				}
-			}
-			if required, present := row["requiredField"]; present && required != nil {
-				field["requiredField"] = required
-			}
-			if options, ok := row["fieldOptions"].(map[string]any); ok {
-				if values, ok := options["values"].([]any); ok {
-					choices := make([]any, 0, len(values))
-					for _, choice := range values {
-						option, _ := choice.(map[string]any)
-						if option == nil {
-							continue
-						}
-						if value, present := option["option"]; present && value != nil {
-							choices = append(choices, fromN8NValue(value))
-						}
-					}
-					if len(choices) > 0 {
-						field["fieldOptions"] = map[string]any{"values": choices}
-					}
-				}
-			}
-			if field["fieldType"] == "file" || field["fieldType"] == "fileUpload" {
-				// The node accepts an upload, but the field's own options are
-				// the form's business rather than the importer's.
-				field["fieldType"] = "file"
-			}
-			if len(field) == 0 {
-				issues = append(issues, Unsupported{
-					Severity: SeverityDropped, Field: fmt.Sprintf("formFields.values[%d]", index),
-					Reason: "this form field could not be read and was dropped; add it again before activating",
-				})
-				continue
-			}
-			fields = append(fields, field)
-		}
+	if fields, fieldIssues := formFieldsToKilas(node.Parameters["formFields"], "formFields"); len(fields) > 0 || len(fieldIssues) > 0 {
+		issues = append(issues, fieldIssues...)
 		if len(fields) > 0 {
 			parameters["formFields"] = map[string]any{"values": fields}
 		}
@@ -2282,37 +2236,291 @@ func formTriggerToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if attribution, present := node.Parameters["appendAttribution"]; present && attribution != nil {
 		parameters["appendAttribution"] = toN8NValue(attribution)
 	}
-	if wrapper, ok := node.Parameters["formFields"].(map[string]any); ok {
-		rows, _ := wrapper["values"].([]any)
-		values := make([]any, 0, len(rows))
-		for _, entry := range rows {
-			row, ok := entry.(map[string]any)
-			if !ok {
-				continue
-			}
-			written := map[string]any{}
-			for _, key := range []string{"fieldLabel", "fieldType", "placeholder"} {
-				if value, present := row[key]; present {
-					written[key] = toN8NValue(value)
-				}
-			}
-			if required, present := row["requiredField"]; present {
-				written["requiredField"] = required
-			}
-			if options, ok := row["fieldOptions"].(map[string]any); ok {
-				if choices, ok := options["values"].([]any); ok {
-					entries := make([]any, 0, len(choices))
-					for _, choice := range choices {
-						entries = append(entries, map[string]any{"option": toN8NValue(choice)})
-					}
-					written["fieldOptions"] = map[string]any{"values": entries}
-				}
-			}
-			values = append(values, written)
+	if values := formFieldsToN8N(node.Parameters["formFields"]); len(values) > 0 {
+		parameters["formFields"] = map[string]any{"values": values}
+	}
+	return parameters, nil
+}
+
+// formFieldsToKilas reads the field rows every n8n form declares — the Form
+// Trigger's, a Form node's page and a form Wait's — into this server's rows.
+//
+// The two shapes match but for three things. n8n keeps each choice in its own
+// `{option}` row, and this server reads a list of strings. n8n names a hidden
+// field by fieldName and a block of HTML by elementName, and this server names
+// every field by its label. And a block of HTML is shown here as its text
+// only, which the import says, because a page that relied on its markup —
+// a link, an image, a layout — will read differently.
+func formFieldsToKilas(raw any, at string) ([]any, []Unsupported) {
+	wrapper, ok := raw.(map[string]any)
+	if !ok {
+		return nil, nil
+	}
+	rows, _ := wrapper["values"].([]any)
+	issues := make([]Unsupported, 0)
+	fields := make([]any, 0, len(rows))
+	for index, entry := range rows {
+		row, ok := entry.(map[string]any)
+		if !ok {
+			continue
 		}
-		if len(values) > 0 {
+		field := map[string]any{}
+		for _, key := range []string{"fieldLabel", "fieldType", "placeholder", "fieldValue", "html"} {
+			if value, present := row[key]; present && value != nil && textOf(value) != "" {
+				field[key] = fromN8NValue(value)
+			}
+		}
+		if _, named := field["fieldLabel"]; !named {
+			for _, key := range []string{"fieldName", "elementName"} {
+				if value := stringParameter(row, key); value != "" {
+					field["fieldLabel"] = fromN8NValue(value)
+					break
+				}
+			}
+		}
+		for _, key := range []string{"requiredField", "multiselect"} {
+			if value, present := row[key]; present && value != nil {
+				field[key] = value
+			}
+		}
+		if options, ok := row["fieldOptions"].(map[string]any); ok {
+			if values, ok := options["values"].([]any); ok {
+				choices := make([]any, 0, len(values))
+				for _, choice := range values {
+					option, _ := choice.(map[string]any)
+					if option == nil {
+						continue
+					}
+					if value, present := option["option"]; present && value != nil {
+						choices = append(choices, fromN8NValue(value))
+					}
+				}
+				if len(choices) > 0 {
+					field["fieldOptions"] = map[string]any{"values": choices}
+				}
+			}
+		}
+		issues = append(issues, droppedFormFieldSettings(row, fmt.Sprintf("%s.values[%d]", at, index))...)
+		switch field["fieldType"] {
+		case "file", "fileUpload":
+			// The node accepts an upload, but the field's own options are
+			// the form's business rather than the importer's.
+			field["fieldType"] = "file"
+		case "html":
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: fmt.Sprintf("%s.values[%d].html", at, index),
+				Reason: "this form shows a block of custom HTML; a hosted form here shows it as its text only, " +
+					"so links, images and styling in it are not rendered",
+			})
+		}
+		if len(field) == 0 {
+			issues = append(issues, Unsupported{
+				Severity: SeverityDropped, Field: fmt.Sprintf("%s.values[%d]", at, index),
+				Reason: "this form field could not be read and was dropped; add it again before activating",
+			})
+			continue
+		}
+		fields = append(fields, field)
+	}
+	return fields, issues
+}
+
+// carriedFormFieldKeys are the n8n field-row settings formFieldsToKilas
+// reads; anything else on a row is named as dropped rather than lost quietly.
+var carriedFormFieldKeys = map[string]bool{
+	"fieldLabel": true, "fieldType": true, "placeholder": true, "fieldValue": true, "html": true,
+	"fieldName": true, "elementName": true, "requiredField": true, "multiselect": true, "fieldOptions": true,
+}
+
+// droppedFormFieldSettings names the settings on one n8n field row that this
+// server does not carry. A file field's accepted types and its several-files
+// switch matter most: a workflow written to receive only a PDF, or a list of
+// files, receives any one file here, and its author has to know that.
+func droppedFormFieldSettings(row map[string]any, at string) []Unsupported {
+	keys := make([]string, 0, len(row))
+	for key, value := range row {
+		if text, isText := value.(string); carriedFormFieldKeys[key] || value == nil || (isText && text == "") {
+			continue
+		}
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	issues := make([]Unsupported, 0, len(keys))
+	for _, key := range keys {
+		reason := fmt.Sprintf("the n8n form field setting %q has no KilasFlow equivalent and was not carried", key)
+		switch key {
+		case "acceptFileTypes":
+			reason = fmt.Sprintf("this file field accepts only %v on n8n; a hosted form here accepts any file type, "+
+				"so check the upload's type in the workflow", row[key])
+		case "multipleFiles":
+			reason = "this file field's choice between one file and several is not carried; a hosted form here " +
+				"takes one file per field"
+		}
+		issues = append(issues, Unsupported{Severity: SeverityDropped, Field: at + "." + key, Reason: reason})
+	}
+	return issues
+}
+
+// formFieldsToN8N writes field rows back in n8n's shape, the reverse of
+// formFieldsToKilas: choices as `{option}` rows, and a hidden field's or an
+// HTML block's label under the name n8n reads for it.
+func formFieldsToN8N(raw any) []any {
+	wrapper, ok := raw.(map[string]any)
+	if !ok {
+		return nil
+	}
+	rows, _ := wrapper["values"].([]any)
+	values := make([]any, 0, len(rows))
+	for _, entry := range rows {
+		row, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		written := map[string]any{}
+		for _, key := range []string{"fieldLabel", "fieldType", "placeholder", "fieldValue", "html"} {
+			if value, present := row[key]; present {
+				written[key] = toN8NValue(value)
+			}
+		}
+		for _, key := range []string{"requiredField", "multiselect"} {
+			if value, present := row[key]; present {
+				written[key] = value
+			}
+		}
+		switch row["fieldType"] {
+		case "hiddenField":
+			if label, present := written["fieldLabel"]; present {
+				delete(written, "fieldLabel")
+				written["fieldName"] = label
+			}
+		case "html":
+			if label, present := written["fieldLabel"]; present {
+				delete(written, "fieldLabel")
+				written["elementName"] = label
+			}
+		}
+		if options, ok := row["fieldOptions"].(map[string]any); ok {
+			if choices, ok := options["values"].([]any); ok {
+				entries := make([]any, 0, len(choices))
+				for _, choice := range choices {
+					// The node's own control stores `{option}` rows and an
+					// import stores strings; both go out as n8n's rows.
+					if typed, isRow := choice.(map[string]any); isRow {
+						choice = typed["option"]
+					}
+					entries = append(entries, map[string]any{"option": toN8NValue(choice)})
+				}
+				written["fieldOptions"] = map[string]any{"values": entries}
+			}
+		}
+		values = append(values, written)
+	}
+	return values
+}
+
+// formToKilas maps n8n's Form node — a further page of a form, or its
+// ending — onto this server's.
+//
+// The parameters are n8n's own names on both sides, so the mapping is a copy
+// of the ones this server reads, with the field rows converted as the
+// trigger's are. What it cannot carry it names: a page's custom CSS (a hosted
+// page here is styled by this server alone) and an ending that answers with
+// a file, which is refused because the run would otherwise end on a page that
+// does not show what the author meant it to.
+func formToKilas(node Node) (map[string]any, []Unsupported) {
+	issues := make([]Unsupported, 0)
+	operation := defaultString(stringParameter(node.Parameters, "operation"), "page")
+	parameters := map[string]any{"operation": operation}
+	switch operation {
+	case "page":
+		define := defaultString(stringParameter(node.Parameters, "defineForm"), "fields")
+		parameters["defineForm"] = define
+		if define == "json" {
+			if value, present := node.Parameters["jsonOutput"]; present && value != nil {
+				parameters["jsonOutput"] = fromN8NValue(value)
+			}
+		}
+		fields, fieldIssues := formFieldsToKilas(node.Parameters["formFields"], "formFields")
+		issues = append(issues, fieldIssues...)
+		if len(fields) > 0 {
+			parameters["formFields"] = map[string]any{"values": fields}
+		}
+	case "completion":
+		respondWith := defaultString(stringParameter(node.Parameters, "respondWith"), "text")
+		parameters["respondWith"] = respondWith
+		for _, key := range []string{"completionTitle", "completionMessage", "redirectUrl", "responseText"} {
+			if value, present := node.Parameters[key]; present && value != nil {
+				parameters[key] = fromN8NValue(value)
+			}
+		}
+		if respondWith == "returnBinary" {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: "respondWith",
+				Reason: "this form ending answers with a file, which a hosted form here cannot return yet; " +
+					"show a completion screen instead, with a link to the file if it is stored somewhere",
+			})
+		}
+	default:
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "operation",
+			Reason: fmt.Sprintf("the n8n Form operation %q has no equivalent here; choose a form page or a form ending", operation),
+		})
+	}
+	if options, ok := node.Parameters["options"].(map[string]any); ok {
+		carried := map[string]any{}
+		for key, value := range options {
+			switch key {
+			case "formTitle", "formDescription", "buttonLabel", "appendAttribution":
+				if value != nil {
+					carried[key] = fromN8NValue(value)
+				}
+			case "customCss":
+				issues = append(issues, Unsupported{
+					Severity: SeverityDropped, Field: "options.customCss",
+					Reason: "this form page sets custom CSS; hosted pages here are styled by the server alone, " +
+						"so the page keeps the standard look",
+				})
+			default:
+				issues = append(issues, Unsupported{
+					Severity: SeverityDropped, Field: "options." + key,
+					Reason: fmt.Sprintf("the n8n Form option %q has no KilasFlow equivalent and was not carried", key),
+				})
+			}
+		}
+		if len(carried) > 0 {
+			parameters["options"] = carried
+		}
+	}
+	return parameters, issues
+}
+
+// formToN8N writes a Form node back in n8n's shape.
+func formToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	operation := defaultString(stringParameter(node.Parameters, "operation"), "page")
+	parameters := map[string]any{"operation": operation}
+	if operation == "completion" {
+		for _, key := range []string{"respondWith", "completionTitle", "completionMessage", "redirectUrl", "responseText"} {
+			if value, present := node.Parameters[key]; present && value != nil {
+				parameters[key] = toN8NValue(value)
+			}
+		}
+	} else {
+		if define := stringParameter(node.Parameters, "defineForm"); define != "" {
+			parameters["defineForm"] = define
+		}
+		if value, present := node.Parameters["jsonOutput"]; present && value != nil {
+			parameters["jsonOutput"] = toN8NValue(value)
+		}
+		if values := formFieldsToN8N(node.Parameters["formFields"]); len(values) > 0 {
 			parameters["formFields"] = map[string]any{"values": values}
 		}
+	}
+	if options, ok := node.Parameters["options"].(map[string]any); ok && len(options) > 0 {
+		written := map[string]any{}
+		for key, value := range options {
+			written[key] = toN8NValue(value)
+		}
+		parameters["options"] = written
 	}
 	return parameters, nil
 }
@@ -3402,16 +3610,26 @@ func waitToKilas(node Node) (map[string]any, []Unsupported) {
 		// Carried as itself: the execution parks in storage and wakes on the
 		// resume URL, which is what n8n's mode means.
 	case "form":
-		// Also carried, but not as an arbitrary form: this server's form mode
-		// is the approval page, so an n8n form with fields of its own renders
-		// as approve/deny. Named rather than refused — the wait works, the
-		// page is different, and a user needs to know which.
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "resume",
-			Reason: "n8n's form wait resumes on a form the workflow defines; this server resumes on its " +
-				"approval page, where the run is approved or denied. Any fields the n8n form collected " +
-				"are not part of that page.",
-		})
+		// The form is carried with its fields: the run parks on a hosted page
+		// that shows them, and the submission is the node's output, as in
+		// n8n. A form with no fields still parks, on the approval page, which
+		// is named because the page is different from n8n's empty form.
+		for _, key := range []string{"formTitle", "formDescription"} {
+			if value, present := node.Parameters[key]; present && value != nil {
+				parameters[key] = fromN8NValue(value)
+			}
+		}
+		fields, fieldIssues := formFieldsToKilas(node.Parameters["formFields"], "formFields")
+		issues = append(issues, fieldIssues...)
+		if len(fields) > 0 {
+			parameters["formFields"] = map[string]any{"values": fields}
+		} else {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "resume",
+				Reason: "this form wait declares no fields, so it resumes on the approval page, where the " +
+					"run is approved or denied, rather than on an empty form",
+			})
+		}
 	default:
 		issues = append(issues, Unsupported{Field: "resume", Reason: fmt.Sprintf(
 			"the n8n Wait resume mode %q has no equivalent; the node was imported as a time interval", resume)})
@@ -3441,6 +3659,13 @@ func waitToKilas(node Node) (map[string]any, []Unsupported) {
 		for key := range options {
 			switch key {
 			case "limitWaitTime", "limitType", "limitAmount", "limitUnit", "limitAt":
+			case "appendAttribution", "buttonLabel":
+				// A form wait's page options, carried as the Form node's are.
+				if resume == "form" && options[key] != nil {
+					carried[key] = fromN8NValue(options[key])
+					continue
+				}
+				fallthrough
 			default:
 				issues = append(issues, Unsupported{
 					Severity: SeverityDropped, Field: "options." + key,
@@ -3473,6 +3698,21 @@ func waitToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if value, present := node.Parameters["dateTime"]; present {
 		parameters["dateTime"] = toN8NValue(value)
 	}
+	for _, key := range []string{"formTitle", "formDescription"} {
+		if value, present := node.Parameters[key]; present && value != nil {
+			parameters[key] = toN8NValue(value)
+		}
+	}
+	if values := formFieldsToN8N(node.Parameters["formFields"]); len(values) > 0 {
+		parameters["formFields"] = map[string]any{"values": values}
+	}
+	// A form wait's page options live in n8n's options with the limit.
+	formOptions := map[string]any{}
+	for _, key := range []string{"buttonLabel", "appendAttribution"} {
+		if value, present := node.Parameters[key]; present && value != nil {
+			formOptions[key] = toN8NValue(value)
+		}
+	}
 	// The wait's own limit goes back where n8n keeps it. Written only when the
 	// document has it, because n8n's default is "no limit" and writing the
 	// default back would be inventing a setting.
@@ -3485,6 +3725,16 @@ func waitToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		}
 		if value, present := node.Parameters["limitAt"]; present {
 			options["limitAt"] = toN8NValue(value)
+		}
+		parameters["options"] = options
+	}
+	if len(formOptions) > 0 {
+		options, _ := parameters["options"].(map[string]any)
+		if options == nil {
+			options = map[string]any{}
+		}
+		for key, value := range formOptions {
+			options[key] = value
 		}
 		parameters["options"] = options
 	}
@@ -5855,6 +6105,136 @@ func toolSerpAPIToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	return map[string]any{"options": options}, lossy
 }
 
+// mcpTriggerToKilas maps n8n's MCP Server Trigger.
+//
+// The path is the route label, as a Webhook's is. The authentication modes are
+// n8n's own three, and the credential each needs is re-bound like any other.
+// What does not carry is n8n's legacy transport: before version 2 the node
+// served server-sent events at <path>/sse, and this server speaks Streamable
+// HTTP alone, so a client configured for the SSE address has to be pointed at
+// the new one.
+func mcpTriggerToKilas(node Node) (map[string]any, []Unsupported) {
+	issues := make([]Unsupported, 0)
+	parameters := map[string]any{"path": strings.Trim(stringParameter(node.Parameters, "path"), "/")}
+	switch authentication := stringParameter(node.Parameters, "authentication"); authentication {
+	case "", "none":
+		parameters["authentication"] = "none"
+	case "bearerAuth", "headerAuth":
+		parameters["authentication"] = authentication
+	default:
+		// Kept, so validation refuses to activate it, rather than opened up
+		// as an unauthenticated endpoint.
+		parameters["authentication"] = authentication
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "authentication",
+			Reason: fmt.Sprintf("the MCP Server Trigger authentication mode %q is not supported; choose None, Bearer auth or Header auth", authentication),
+		})
+	}
+	if version := node.TypeVersion; version > 0 && version < 2 {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "typeVersion",
+			Reason: "this MCP Server Trigger served n8n's legacy SSE transport at <path>/sse; this server speaks " +
+				"Streamable HTTP only, at the trigger's own URL, so point MCP clients at that URL",
+		})
+	}
+	return parameters, issues
+}
+
+// mcpTriggerToN8N writes the trigger back at n8n's current version, which
+// serves Streamable HTTP as this one does.
+func mcpTriggerToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
+	return map[string]any{
+		"path":           stringParameter(node.Parameters, "path"),
+		"authentication": defaultString(stringParameter(node.Parameters, "authentication"), "none"),
+	}, nil
+}
+
+// codeToolSchemaKeys are the Code Tool's input-schema parameters, which carry
+// over under n8n's own names in both directions.
+var codeToolSchemaKeys = []string{"specifyInputSchema", "schemaType", "jsonSchemaExample", "inputSchema"}
+
+// toolCodeToKilas maps n8n's Code Tool onto the native one, parameter for
+// parameter: n8n's `name` and `description` become the tool name and the
+// description every tool here carries, and the code and its schema are copied
+// raw, so an export gives them back byte for byte.
+//
+// JavaScript runs, on the Code node's runtime. A Python tool is kept, source
+// and all, and refused the way a Python Code node is: blocking, in the same
+// sentence the node's validation gives, because a tool the agent relies on
+// that quietly did nothing would leave a hole in every answer.
+func toolCodeToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters := map[string]any{}
+	// n8n's typeVersion 1 and 1.1 carry the name; later ones take it from
+	// the canvas name, which is also what a blank one means.
+	if name := strings.TrimSpace(stringParameter(node.Parameters, "name")); name != "" {
+		parameters["toolName"] = nodes.NormalizeToolName(name)
+	} else {
+		parameters["toolName"] = nodes.NormalizeToolName(node.Name)
+	}
+	if description := node.Parameters["description"]; description != nil && description != "" {
+		parameters["toolDescription"] = fromN8NValue(description)
+	} else {
+		// Required here, and n8n's own default is empty: the same stand-in the
+		// Workflow Tool gets, so the tool still activates.
+		parameters["toolDescription"] = "Calls " + node.Name + "."
+	}
+	for _, key := range codeToolSchemaKeys {
+		if value, present := node.Parameters[key]; present {
+			parameters[key] = value
+		}
+	}
+	language := stringParameter(node.Parameters, "language")
+	if language != "" {
+		parameters["language"] = language
+	}
+	var issues []Unsupported
+	if codeIsJavaScript(language) {
+		// No jsCode is n8n's default body, which its export leaves out;
+		// writing it in shows the author what runs.
+		source := nodes.DefaultCodeToolJS
+		if value, present := node.Parameters["jsCode"]; present {
+			source, _ = value.(string)
+		}
+		parameters["jsCode"] = source
+		if err := nodes.AnalyzeCodeTool(source); err != nil {
+			var refused *jsrun.UnsupportedError
+			if errors.As(err, &refused) {
+				issues = append(issues, Unsupported{Severity: SeverityBlocking, Field: "jsCode", Reason: refused.Error()})
+			} else {
+				issues = append(issues, Unsupported{Severity: SeverityBlocking, Field: "jsCode", Reason: "this tool's code does not parse: " + err.Error()})
+			}
+		}
+	} else {
+		for _, key := range []string{"jsCode", "pythonCode"} {
+			if value, present := node.Parameters[key]; present {
+				parameters[key] = value
+			}
+		}
+		issues = append(issues, Unsupported{Severity: SeverityBlocking, Field: "pythonCode", Reason: nodes.CodeToolPythonRefusal()})
+	}
+	if _, err := nodes.CodeToolInputSchema(parameters); err != nil {
+		issues = append(issues, Unsupported{Severity: SeverityBlocking, Field: "inputSchema", Reason: "this tool's " + err.Error()})
+	}
+	return parameters, issues
+}
+
+// toolCodeToN8N writes n8n's Code Tool back at typeVersion 1.1, the newest
+// that still stores the tool's name, so a name that differs from the canvas
+// name survives the trip.
+func toolCodeToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	parameters := map[string]any{
+		"name":        toN8NValue(node.Parameters["toolName"]),
+		"description": toN8NValue(node.Parameters["toolDescription"]),
+		"language":    defaultString(stringParameter(node.Parameters, "language"), nodes.CodeToolLanguageJavaScript),
+	}
+	for _, key := range append([]string{"jsCode", "pythonCode"}, codeToolSchemaKeys...) {
+		if value, present := node.Parameters[key]; present {
+			parameters[key] = value
+		}
+	}
+	return parameters, nil
+}
+
 // toolWikipediaToKilas maps n8n's Wikipedia tool. n8n's node has no
 // parameters: the model-facing description is LangChain's, and the edition is
 // English, which is what this server's node defaults to as well.
@@ -7314,7 +7694,45 @@ func dataTableToN8NParams(node workflow.Node, tool bool) (map[string]any, []Loss
 				"It was not exported; map the columns again in n8n",
 		})
 	}
-	if filters, ok := node.Parameters["filters"].(map[string]any); ok {
+	// n8n's Data table node is flat: one list of conditions under one Any
+	// or All. A KilasFlow filter with condition groups leaves as that flat
+	// list when it has an exact flat equivalent — every group joining the
+	// way its parent does, or holding one condition — and otherwise keeps
+	// its top-level conditions with a blocking diagnostic, because n8n
+	// would then read or write other rows than this node does.
+	flatMatch := ""
+	exportFilters := node.Parameters["filters"]
+	if datastoreHasFilterGroups(node.Parameters["filterGroups"]) {
+		filter, err := nodes.DatastoreParametersFilter(node.Parameters)
+		flat, flattens := filter.Flatten()
+		switch {
+		case err != nil:
+			lossy = append(lossy, Lossy{
+				Severity: SeverityBlocking, Field: "filterGroups",
+				Reason: "this node carried condition groups this exporter cannot read (" + err.Error() + "). " +
+					"They were not exported: n8n would match other rows than this node does, so rebuild the conditions in n8n",
+			})
+		case flattens && flat != nil:
+			rows := make([]any, 0, len(flat.Conditions))
+			for _, condition := range flat.Conditions {
+				rows = append(rows, map[string]any{
+					"keyName": condition.Column, "condition": defaultString(string(condition.Condition), "eq"), "keyValue": condition.Value,
+				})
+			}
+			exportFilters = map[string]any{"conditions": rows}
+			flatMatch = "any"
+			if flat.Type == "and" {
+				flatMatch = "all"
+			}
+		default:
+			lossy = append(lossy, Lossy{
+				Severity: SeverityBlocking, Field: "filterGroups",
+				Reason: "this node's condition groups mix any and all, which n8n's Data table node cannot express: it takes one flat list of conditions. " +
+					"Only the top-level conditions were exported, so n8n would match other rows than this node does; rebuild the conditions in n8n before running it",
+			})
+		}
+	}
+	if filters, ok := exportFilters.(map[string]any); ok {
 		entries, _ := filters["conditions"].([]any)
 		rows := make([]any, 0, len(entries))
 		for _, entry := range entries {
@@ -7341,6 +7759,21 @@ func dataTableToN8NParams(node workflow.Node, tool bool) (map[string]any, []Loss
 			parameters[key] = value
 		}
 	}
+	if flatMatch != "" {
+		parameters["match"] = flatMatch
+	}
+	// Order By has no counterpart this exporter writes, and a dropped sort
+	// changes which rows a limited read returns, so it is named rather than
+	// lost without a word.
+	if orderBy, ok := node.Parameters["orderBy"].(map[string]any); ok {
+		if keys, _ := orderBy["values"].([]any); len(keys) > 0 {
+			lossy = append(lossy, Lossy{
+				Severity: SeverityLossy, Field: "orderBy",
+				Reason: "this node ordered the rows it reads, which this exporter does not write to n8n's Data table node. " +
+					"The order was not exported; rows come back in n8n's default order",
+			})
+		}
+	}
 	if tool {
 		parameters["toolDescription"] = toN8NValue(node.Parameters["toolDescription"])
 		// The name the model calls is the node's canvas name in n8n and a
@@ -7356,6 +7789,25 @@ func dataTableToN8NParams(node workflow.Node, tool bool) (map[string]any, []Loss
 		}
 	}
 	return parameters, lossy
+}
+
+// datastoreHasFilterGroups reports whether a datastore node's Condition
+// Groups panel holds anything, so a node with an empty panel exports as it
+// always has. Anything that is not an empty panel counts, an unreadable one
+// included: the exporter is to say what it cannot carry, not to skip it.
+func datastoreHasFilterGroups(value any) bool {
+	if value == nil {
+		return false
+	}
+	panel, ok := value.(map[string]any)
+	if !ok {
+		return true
+	}
+	if panel["groups"] == nil {
+		return false
+	}
+	groups, isList := panel["groups"].([]any)
+	return !isList || len(groups) > 0
 }
 
 // dataTableToolToN8N writes the datastore tool back as n8n's Data Table Tool.
@@ -7501,15 +7953,6 @@ func rssFeedReadTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 // categories and mode selectors on the chains — so these translators are
 // mostly renames between the two spellings of the same shape, plus the
 // refusals for the operations this server does not run.
-
-// openAiAppToKilas maps n8n's OpenAI node onto the app node. v1's family
-// (1 through 1.8) is the shape the target node mirrors: messages stored under
-// `values`, the binary field named `binaryPropertyName`, penalties in snake
-// case. v2 renamed the wire protocol (Responses API) rather than these keys,
-// and the refusal in the mapping table names what cannot run.
-func openAiAppToKilas(node Node) (map[string]any, []Unsupported) {
-	return appModelToKilas(node, false)
-}
 
 // geminiAppToKilas maps n8n's Google Gemini node, which stores its rows under
 // `values` too and spells the assistant role `model`.
@@ -7682,6 +8125,10 @@ func appMessageRowsToN8N(rows any, gemini bool) any {
 }
 
 func openAiAppToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	node = openAiNativeOperation(node)
+	if parameters, lossy, handled := openAiMediaToN8N(node); handled {
+		return parameters, lossy
+	}
 	return appModelToN8N(node, false)
 }
 
@@ -7690,30 +8137,19 @@ func geminiAppToN8N(node workflow.Node) (map[string]any, []Lossy) {
 }
 
 // refuseUnsupportedOpenAiOperation names the resource/operation pairs this
-// server's app node does not run. The default operation is version-dependent:
-// v1's text default is `message`, v2 renamed the whole protocol to Responses
-// (`response`), so an unset operation is read by the version that wrote it.
+// server's app node does not run. An unset operation is read as the default
+// n8n gives its resource and version (openAiResourceOperation).
 func refuseUnsupportedOpenAiOperation(node Node) string {
-	resource := strings.ToLower(stringParameter(node.Parameters, "resource"))
-	if resource == "" {
-		resource = "text"
-	}
-	operation := strings.ToLower(stringParameter(node.Parameters, "operation"))
-	if operation == "" {
-		if node.TypeVersion >= 2 {
-			operation = "response"
-		} else {
-			operation = "message"
-		}
-	}
+	resource, operation := openAiResourceOperation(node)
 	switch resource + "/" + operation {
-	case "text/message", "image/analyze", "audio/transcribe":
+	case "text/message", "image/analyze", "image/generate", "audio/transcribe", "audio/translate", "audio/generate":
 		return ""
 	}
 	return fmt.Sprintf(
 		"the n8n OpenAI node's %s/%s operation has no equivalent on this server's OpenAI node. "+
-			"It runs a chat completion (text/message), an image reading (image/analyze) and a transcription "+
-			"(audio/transcribe); rebuild the step around one of those or an HTTP Request before activating",
+			"It messages a model (text/message), reads or draws an image (image/analyze, image/generate), and "+
+			"transcribes, translates or speaks audio (audio/transcribe, audio/translate, audio/generate); "+
+			"rebuild the step around one of those or an HTTP Request before activating",
 		resource, operation)
 }
 

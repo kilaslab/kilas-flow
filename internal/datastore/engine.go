@@ -11,6 +11,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/database"
+	"github.com/kilaslab/kilas-flow/internal/fielderr"
 )
 
 // Injection stages for Engine.inject, the test seam that proves the single
@@ -178,22 +179,27 @@ func (e *Engine) Create(ctx context.Context, tenantID, name string, in []ColumnI
 			if err := tx.Create(&row).Error; err != nil {
 				return err
 			}
+			// Reference targets resolve inside the transaction, through the
+			// tenant's own catalogue, so a table of another tenant is
+			// "unknown" rather than reachable and a target dropped
+			// concurrently is not half-referenced.
+			targets, err := e.referenceTargets(tx, tenantID, ds.ID, ds.Table, ds.Name, cols)
+			if err != nil {
+				return err
+			}
 			for _, col := range cols {
-				if err := tx.Create(&datastoreColumnModel{
-					TenantID:    tenantID,
-					DatastoreID: ds.ID,
-					Name:        col.Name,
-					Type:        string(col.Type),
-					Position:    col.Position,
-					Unique:      col.Unique,
-				}).Error; err != nil {
+				model, err := columnModelOf(tenantID, ds.ID, col)
+				if err != nil {
+					return err
+				}
+				if err := tx.Create(&model).Error; err != nil {
 					return err
 				}
 			}
 			if err := e.fail(StageCatalogue); err != nil {
 				return err
 			}
-			statement := createTableStatement(e.dialect(), e.prefix, surrogate, cols)
+			statement := createTableStatement(e.dialect(), e.prefix, surrogate, cols, referencedTables(targets))
 			e.emit(statement)
 			if err := tx.Exec(statement).Error; err != nil {
 				return fmt.Errorf("datastore: create table for %s: %w", ds.ID, err)
@@ -243,7 +249,22 @@ func (e *Engine) Drop(ctx context.Context, tenantID, id string) error {
 	}
 	table := PhysicalTableName(e.prefix, row.Surrogate)
 	return e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Another table's reference column would point at nothing once this
+		// table is gone, and the database's foreign key would refuse the
+		// DROP anyway (PostgreSQL) or leave dangling ids (SQLite drops
+		// silently). Refusing by name says which columns to drop first. A
+		// table's references to itself go with it.
+		holders, err := e.referrers(tx, tenantID, id, false)
+		if err != nil {
+			return err
+		}
+		if len(holders) > 0 {
+			return &ReferencedTableError{DatastoreID: id, Referrers: holders}
+		}
 		if err := tx.Where("tenant_id = ? AND datastore_id = ?", tenantID, id).Delete(&datastoreColumnModel{}).Error; err != nil {
+			return err
+		}
+		if _, err := deleteImportJobs(tx, tenantID, []string{id}); err != nil {
 			return err
 		}
 		if err := tx.Where("tenant_id = ? AND id = ?", tenantID, id).Delete(&datastoreModel{}).Error; err != nil {
@@ -282,29 +303,43 @@ func (e *Engine) AddColumn(ctx context.Context, tenantID, id string, in ColumnIn
 	}
 	table := PhysicalTableName(e.prefix, row.Surrogate)
 	return e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&datastoreColumnModel{
-			TenantID:    tenantID,
-			DatastoreID: id,
-			Name:        added.Name,
-			Type:        string(added.Type),
-			Position:    added.Position,
-			Unique:      added.Unique,
-		}).Error; err != nil {
-			return err
+		if added.Required && added.Default == nil {
+			// Existing rows would hold no value in a column that requires
+			// one. A default backfills them (the physical DEFAULT applies to
+			// every existing row), so only the bare required column on a
+			// table that already has rows is refused.
+			var count int64
+			if err := tx.Table(table).Count(&count).Error; err != nil {
+				return fmt.Errorf("datastore: count rows of %s: %w", id, err)
+			}
+			if count > 0 {
+				return fielderr.New("required",
+					"Column %q is required, but this table already holds %d rows with no value for it. Give it a default, or add it as optional.",
+					added.Name, count)
+			}
 		}
-		typ, err := physicalType(e.dialect(), added.Type)
+		targets, err := e.referenceTargets(tx, tenantID, id, table, row.Name, []ColumnDef{added})
+		if err != nil {
+			return columnRequestError(err)
+		}
+		model, err := columnModelOf(tenantID, id, added)
 		if err != nil {
 			return err
 		}
+		if err := tx.Create(&model).Error; err != nil {
+			return err
+		}
 		statement := "ALTER TABLE " + quoteIdent(e.dialect(), table) +
-			" ADD " + quoteIdent(e.dialect(), added.Name) + " " + typ
+			" ADD " + columnDefinition(e.dialect(), e.prefix, row.Surrogate, added, targets[added.Name].Table)
 		e.emit(statement)
 		if err := tx.Exec(statement).Error; err != nil {
 			return fmt.Errorf("datastore: add column %s to %s: %w", added.Name, id, err)
 		}
 		if added.Unique {
 			// Every row holds NULL in a new column, and NULL never repeats,
-			// so the index always builds.
+			// so the index always builds — unless a default filled every
+			// existing row with the same value, which the index refuses
+			// and the transaction rolls back with the column.
 			index := createUniqueIndexStatement(e.dialect(), e.prefix, row.Surrogate, added)
 			e.emit(index)
 			if err := tx.Exec(index).Error; err != nil {
@@ -334,7 +369,7 @@ func (e *Engine) RenameColumn(ctx context.Context, tenantID, id, oldName, newNam
 			target = &c
 			continue
 		}
-		others = append(others, ColumnInput{Name: col.Name, Type: string(col.Type)})
+		others = append(others, columnInput(col))
 	}
 	if target == nil {
 		if _, reserved := reservedColumns[strings.ToLower(oldName)]; reserved {
@@ -342,7 +377,9 @@ func (e *Engine) RenameColumn(ctx context.Context, tenantID, id, oldName, newNam
 		}
 		return fmt.Errorf("datastore: unknown column %q in %s", oldName, id)
 	}
-	renamed, err := normalizeColumns(append(others, ColumnInput{Name: newName, Type: string(target.Type)}))
+	moved := columnInput(*target)
+	moved.Name = newName
+	renamed, err := normalizeColumns(append(others, moved))
 	if err != nil {
 		return columnRequestError(err)
 	}
@@ -444,7 +481,7 @@ func (e *Engine) lookup(ctx context.Context, tenantID, id string) (*datastoreMod
 	}
 	cols := make([]ColumnDef, 0, len(stored))
 	for _, col := range stored {
-		cols = append(cols, ColumnDef{Name: col.Name, Type: ColumnType(col.Type), Position: col.Position, Unique: col.Unique})
+		cols = append(cols, columnDefOf(col))
 	}
 	return &row, cols, nil
 }
@@ -453,9 +490,34 @@ func (e *Engine) lookup(ctx context.Context, tenantID, id string) (*datastoreMod
 func columnInputs(cols []ColumnDef) []ColumnInput {
 	in := make([]ColumnInput, 0, len(cols))
 	for _, col := range cols {
-		in = append(in, ColumnInput{Name: col.Name, Type: string(col.Type), Unique: col.Unique})
+		in = append(in, columnInput(col))
 	}
 	return in
+}
+
+// columnInput renders one stored column back into an input with every
+// constraint it carries, so revalidating the definition (adding or renaming
+// a sibling) never silently drops a constraint the column already has. The
+// default goes back in its wire form, which normalizeColumns coerces again.
+func columnInput(col ColumnDef) ColumnInput {
+	in := ColumnInput{
+		Name: col.Name, Type: string(col.Type), Unique: col.Unique, Required: col.Required,
+		Options: col.Options, References: col.References,
+	}
+	if col.Default != nil {
+		in.Default = OutputValue(col, col.Default)
+	}
+	return in
+}
+
+// referencedTables reduces resolved reference targets to the physical table
+// each reference column's foreign key names.
+func referencedTables(targets map[string]referenceTarget) map[string]string {
+	tables := make(map[string]string, len(targets))
+	for name, target := range targets {
+		tables[name] = target.Table
+	}
+	return tables
 }
 
 // createTableStatement composes the CREATE TABLE for a datastore: the
@@ -463,7 +525,7 @@ func columnInputs(cols []ColumnDef) []ColumnInput {
 // database-set timestamps last. The primary key carries an explicit name so
 // no index is ever left for PostgreSQL to name. It is a pure function of
 // its arguments so both dialects are assertable without a live server.
-func createTableStatement(dialect, prefix, surrogate string, cols []ColumnDef) string {
+func createTableStatement(dialect, prefix, surrogate string, cols []ColumnDef, referenced map[string]string) string {
 	table := PhysicalTableName(prefix, surrogate)
 	q := func(name string) string { return quoteIdent(dialect, name) }
 
@@ -480,15 +542,11 @@ func createTableStatement(dialect, prefix, surrogate string, cols []ColumnDef) s
 		lines = append(lines, "  "+q("id")+" bigserial,")
 	}
 	for _, col := range cols {
-		typ, err := physicalType(dialect, col.Type)
-		if err != nil {
-			// Unreachable: normalizeColumns accepted every type before
-			// the statement was composed.
-			typ = "TEXT"
-		}
-		// Nullable with no default, matching the Add Column dialog,
-		// which offers no nullability, uniqueness or default.
-		lines = append(lines, "  "+q(col.Name)+" "+typ+",")
+		// Nullable always: required is the engine's rule, not NOT NULL,
+		// so the physical shape of every column stays the one a fleet
+		// rebuild and an added column share. A default and a reference's
+		// foreign key are physical, see columnDefinition.
+		lines = append(lines, "  "+columnDefinition(dialect, prefix, surrogate, col, referenced[col.Name])+",")
 	}
 	// Both timestamps default at the database, so a row inserted with no
 	// values still arrives stamped. Writers set updatedAt on update; that

@@ -143,12 +143,12 @@ test('the execution page retries on either revision, links the run it retries an
 test('the editor links to its own workflow\'s executions', async ({ page, server }) => {
 	const workflow = await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Editor Link'));
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
-	await expect(page.getByTestId('open-executions')).toHaveAttribute('href', `/executions?workflowId=${workflow.id}`);
+	await expect(page.getByTestId('open-executions')).toHaveAttribute('href', `/app/workflows/${workflow.id}/executions`);
 	// Editor | Executions read as two views of the workflow, one click each way.
 	const tabs = page.getByRole('navigation', { name: 'Workflow views' });
 	await expect(tabs.getByRole('link', { name: 'Editor' })).toHaveAttribute('aria-current', 'page');
 	await tabs.getByRole('link', { name: 'Executions' }).click();
-	await expect(page).toHaveURL(new RegExp(`/executions\\?workflowId=${workflow.id}`));
+	await expect(page).toHaveURL(new RegExp(`/app/workflows/${workflow.id}/executions`));
 	const back = page.getByRole('navigation', { name: 'Workflow views' });
 	await expect(back.getByRole('link', { name: 'Executions' })).toHaveAttribute('aria-current', 'page');
 	await back.getByRole('link', { name: 'Editor' }).click();
@@ -596,6 +596,7 @@ test('the theme choice applies at once and is already there on the next load', a
 // retry cannot bring it back (FEAT-tjcr13). The workflow editor already did.
 for (const missing of [
 	{ path: '/app/workflows/wf_doesnotexist', heading: 'This workflow does not exist', back: 'Back to workflows', list: '/app/workflows' },
+	{ path: '/app/workflows/wf_doesnotexist/executions', heading: 'This workflow does not exist', back: 'Back to workflows', list: '/app/workflows' },
 	{ path: '/executions/exec_doesnotexist', heading: 'This execution does not exist', back: 'Back to executions', list: '/executions' },
 	{ path: '/datastores/ds_doesnotexist', heading: 'This data table does not exist', back: 'Back to data tables', list: '/datastores' }
 ]) {

@@ -69,8 +69,8 @@ func TestInvalidColumnNamesAreRefusedBeforeAnySQL(t *testing.T) {
 		// An exact repeat is not a clash of case, and used to be reported as one.
 		{"repeated exactly", []ColumnInput{{Name: "email", Type: "string"}, {Name: "email", Type: "string"}}, "columns[1].name", "already used in this table"},
 		{"reserved id", []ColumnInput{{Name: "id", Type: "string"}}, "columns[0].name", "is reserved"},
-		{"unknown type", []ColumnInput{{Name: "ok", Type: "object"}}, "columns[0].type", "string, number, boolean or date"},
-		{"empty type", []ColumnInput{{Name: "ok", Type: ""}}, "columns[0].type", "string, number, boolean or date"},
+		{"unknown type", []ColumnInput{{Name: "ok", Type: "object"}}, "columns[0].type", "dateOnly, options, json or reference"},
+		{"empty type", []ColumnInput{{Name: "ok", Type: ""}}, "columns[0].type", "dateOnly, options, json or reference"},
 	}
 	for _, c := range cases {
 		_, err := normalizeColumns(c.cols)
@@ -131,14 +131,14 @@ func TestTheSameDefinitionYieldsBothDialectTypeSets(t *testing.T) {
 		}
 	}
 
-	pg := createTableStatement("postgres", "", surrogate, cols)
+	pg := createTableStatement("postgres", "", surrogate, cols, nil)
 	for _, want := range []string{"TEXT", "DOUBLE PRECISION", "BOOLEAN", "TIMESTAMPTZ(3)"} {
 		if !strings.Contains(pg, want) {
 			t.Errorf("postgres DDL lacks %q:\n%s", want, pg)
 		}
 	}
 
-	lite := createTableStatement("sqlite", "", surrogate, cols)
+	lite := createTableStatement("sqlite", "", surrogate, cols, nil)
 	for _, want := range []string{"TEXT", "REAL", "BOOLEAN", "DATETIME(3)"} {
 		if !strings.Contains(lite, want) {
 			t.Errorf("sqlite DDL lacks %q:\n%s", lite, want)
