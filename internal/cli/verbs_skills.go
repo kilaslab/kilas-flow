@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"strconv"
@@ -199,12 +198,13 @@ func resolveSkillsDestination(ctx *Context, target, scope string) (skillsDestina
 func skillsScopeRoot(ctx *Context, scope string) (string, error) {
 	switch scope {
 	case skillsScopeProject:
-		dir, err := os.Getwd()
+		local := ctx.Env.localFS()
+		dir, err := local.WorkingDir()
 		if err != nil {
 			return "", outputWriteError("could not read the working directory: %v", err)
 		}
 
-		return projectRoot(dir), nil
+		return projectRoot(local, dir), nil
 	case skillsScopeUser:
 		home := strings.TrimSpace(getenv(ctx.Env, "HOME"))
 		if home == "" {
@@ -228,9 +228,12 @@ func skillsScopeRoot(ctx *Context, scope string) (string, error) {
 // directory: Claude Code loads <root>/.claude/skills, and an install run from
 // sub/deeper that wrote sub/deeper/.claude/skills would be a nested copy nobody
 // else on the team loads.
-func projectRoot(dir string) string {
+//
+// Over a confined filesystem the walk cannot see above the root, so the root
+// is the farthest it goes.
+func projectRoot(local localFiles, dir string) string {
 	for current := dir; ; {
-		if _, err := os.Lstat(filepath.Join(current, ".git")); err == nil {
+		if _, err := local.Lstat(filepath.Join(current, ".git")); err == nil {
 			return current
 		}
 
@@ -583,6 +586,7 @@ func runSkillsInstall(ctx *Context, args []string) error {
 		return err
 	}
 
+	local := ctx.Env.localFS()
 	files, loaded, err := readBundle()
 	if err != nil {
 		return err
@@ -597,7 +601,7 @@ func runSkillsInstall(ctx *Context, args []string) error {
 	for _, file := range files {
 		dest := filepath.Join(destination.Dir, filepath.FromSlash(file.Path))
 
-		existing, readErr := os.ReadFile(dest)
+		existing, readErr := local.ReadFile(dest)
 		switch {
 		case readErr == nil && bytes.Equal(existing, file.Data):
 			unchanged = append(unchanged, file.Path)
@@ -643,13 +647,13 @@ func runSkillsInstall(ctx *Context, args []string) error {
 		}
 
 		dest := filepath.Join(destination.Dir, filepath.FromSlash(file.Path))
-		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		if err := local.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			return outputWriteError("could not create %s: %v", filepath.Dir(dest), err)
 		}
 		// 0644: the bundle is published documentation that ships inside the
 		// binary, not tenant data, and a harness that cannot read it is a
 		// harness the install failed silently for.
-		if err := os.WriteFile(dest, file.Data, 0o644); err != nil {
+		if err := local.WriteFile(dest, file.Data, 0o644); err != nil {
 			return outputWriteError("could not write %s: %v", dest, err)
 		}
 	}
@@ -748,7 +752,7 @@ func runSkillsCheck(ctx *Context, args []string) error {
 		return err
 	}
 
-	report, err := inspectSkills(destination)
+	report, err := inspectSkills(ctx.Env.localFS(), destination)
 	if err != nil {
 		return err
 	}
@@ -790,7 +794,7 @@ func destinationFlags(destination skillsDestination) string {
 // inspectSkills compares the bundle installed at one destination with the one
 // this binary carries. It is the whole of `skills check` but the verdict's exit
 // code, so the `context` briefing reports the same differences the verb does.
-func inspectSkills(destination skillsDestination) (skillsCheck, error) {
+func inspectSkills(local localFiles, destination skillsDestination) (skillsCheck, error) {
 	files, loaded, err := readBundle()
 	if err != nil {
 		return skillsCheck{}, err
@@ -803,7 +807,7 @@ func inspectSkills(destination skillsDestination) (skillsCheck, error) {
 		SkillsVersion: skills.SkillsVersion,
 	}
 
-	info, statErr := os.Stat(destination.Dir)
+	info, statErr := local.Stat(destination.Dir)
 	switch {
 	case errors.Is(statErr, fs.ErrNotExist):
 		// No directory at all is one finding rather than one per file: what the
@@ -833,9 +837,9 @@ func inspectSkills(destination skillsDestination) (skillsCheck, error) {
 		})
 	default:
 		report.Files = len(files)
-		report.Drift = compareInstalled(destination.Dir, files)
+		report.Drift = compareInstalled(local, destination.Dir, files)
 
-		extras, err := extraSkills(destination.Dir, loaded)
+		extras, err := extraSkills(local, destination.Dir, loaded)
 		if err != nil {
 			report.Drift = append(report.Drift, skillsDrift{
 				Kind:      "unreadable",
@@ -855,12 +859,12 @@ func inspectSkills(destination skillsDestination) (skillsCheck, error) {
 
 // compareInstalled reads every file of the binary's bundle out of the installed
 // tree and reports what is not there, cannot be read, or differs.
-func compareInstalled(dir string, files []skillsFile) []skillsDrift {
+func compareInstalled(local localFiles, dir string, files []skillsFile) []skillsDrift {
 	drift := make([]skillsDrift, 0)
 	for _, file := range files {
 		dest := filepath.Join(dir, filepath.FromSlash(file.Path))
 
-		existing, err := os.ReadFile(dest)
+		existing, err := local.ReadFile(dest)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			drift = append(drift, skillsDrift{
@@ -938,8 +942,8 @@ func compareInstalled(dir string, files []skillsFile) []skillsDrift {
 // not, could reconcile them. So an extra is only a directory that is
 // KilasFlow's own (see kilasflowSkill): a skill some build shipped and this one
 // no longer does.
-func extraSkills(dir string, loaded []skills.Skill) ([]skillsDrift, error) {
-	entries, err := os.ReadDir(dir)
+func extraSkills(local localFiles, dir string, loaded []skills.Skill) ([]skillsDrift, error) {
+	entries, err := local.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -950,13 +954,13 @@ func extraSkills(dir string, loaded []skills.Skill) ([]skillsDrift, error) {
 			continue
 		}
 		body := filepath.Join(dir, entry.Name(), skillsSkillBody)
-		if _, err := os.Stat(body); err != nil {
+		if _, err := local.Stat(body); err != nil {
 			continue
 		}
 		if _, shipped := findSkill(loaded, entry.Name()); shipped {
 			continue
 		}
-		if !kilasflowSkill(entry.Name(), body) {
+		if !kilasflowSkill(local, entry.Name(), body) {
 			continue
 		}
 
@@ -978,12 +982,12 @@ func extraSkills(dir string, loaded []skills.Skill) ([]skillsDrift, error) {
 // router, using-kilasflow-skills, whose name does not start with the prefix. A
 // SKILL.md that cannot be read is judged by its name alone, because a check
 // that cannot see the stamp has no grounds to claim the skill.
-func kilasflowSkill(name, body string) bool {
+func kilasflowSkill(local localFiles, name, body string) bool {
 	if strings.HasPrefix(name, skillsNamePrefix) {
 		return true
 	}
 
-	data, err := os.ReadFile(body)
+	data, err := local.ReadFile(body)
 	if err != nil {
 		return false
 	}
@@ -1101,7 +1105,7 @@ func runSkillsExport(ctx *Context, args []string) error {
 	// 0644, unlike an execution's CSV export: the bundle is published
 	// documentation that already ships inside the binary, and a tarball a team
 	// cannot read is a tarball nobody shares.
-	if err := os.WriteFile(flags.out, body, 0o644); err != nil {
+	if err := ctx.Env.localFS().WriteFile(flags.out, body, 0o644); err != nil {
 		return outputWriteError("could not write %s: %v", flags.out, err)
 	}
 

@@ -231,6 +231,7 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	// only requests those vendors signed; no stub here stands in for either.
 	'kilasflow.slack@2': 'calls the Slack Web API; unit-covered against a stub in nodes/chatops_test.go',
 	'kilasflow.discord@2': 'calls the Discord API; unit-covered against a stub in nodes/chatops_test.go',
+	'kilasflow.airtable@1': 'calls the Airtable REST API; unit-covered against a stub in nodes/airtable_test.go',
 	'kilasflow.whatsApp@1': 'calls the Meta Graph API; unit-covered against a stub in nodes/chatops_test.go',
 	'kilasflow.slackTrigger@1': 'accepts only a Slack-signed request; covered in internal/webhook/chatops_trigger_test.go',
 	'kilasflow.whatsAppTrigger@1': 'accepts only a Meta-signed delivery; covered in internal/webhook/chatops_trigger_test.go',

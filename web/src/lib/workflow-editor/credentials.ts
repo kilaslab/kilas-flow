@@ -1,6 +1,7 @@
 import { getCredential } from '#lib/api/generated/credentials/credentials.js';
 import type { Definition } from '#lib/api/generated/models/index.js';
 import { ApiError } from '#lib/api/http.js';
+import { withDefaults } from './visibility';
 
 /**
  * Which credential types a node can authenticate with, read from the node's own
@@ -23,7 +24,30 @@ export function credentialTypesFor(
 ): string[] {
 	const requirements = definition?.credentials ?? [];
 	if (!parameters) return requirements.map((requirement) => requirement.type);
-	return requirements.filter((requirement) => credentialRequirementVisible(requirement, parameters)).map((requirement) => requirement.type);
+	// A parameter the node never stored reads as its declared default, as the
+	// server reads it: an imported Google Sheets node carries no
+	// Authentication because n8n leaves a default out, and its OAuth2 picker
+	// must still show.
+	const filled = withDefaults(definition?.parameters ?? [], parameters);
+	return requirements.filter((requirement) => credentialRequirementVisible(requirement, filled)).map((requirement) => requirement.type);
+}
+
+/**
+ * The credential an options or columns loader should read with: the one
+ * attached for a type the node's current settings use, so a node switched
+ * from OAuth2 to a service account does not keep reading with the credential
+ * it no longer runs with. Falls back to any attached credential, as before.
+ */
+export function loaderCredentialId(
+	definition: Definition | undefined,
+	parameters: Record<string, unknown>,
+	attached: Record<string, string> | undefined
+): string | undefined {
+	for (const typeID of credentialTypesFor(definition, parameters)) {
+		const id = attached?.[typeID];
+		if (id) return id;
+	}
+	return Object.values(attached ?? {})[0];
 }
 
 /**
