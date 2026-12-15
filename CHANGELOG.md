@@ -23,6 +23,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Editor | Executions tabs. The workflow editor's toolbar switches to the
+  workflow's own executions in one click, and the executions page, while
+  filtered to one workflow, switches back to its editor. Dashboard only; an
+  embedding host keeps its own navigation.
 - Run data reads as a table, as JSON or as a schema. The Input and Output of
   a node run, in the editor's Last run and the execution inspector, now open
   on a switcher: Table (one row per item, one column per field, paged at

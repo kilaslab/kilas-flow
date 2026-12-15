@@ -25,5 +25,8 @@
   "ndv_previous_page": "Previous page",
   "ndv_next_page": "Next page",
   "ndv_page_range": "{from}–{to} of {total}",
-  "ndv_page_size": "Per page"
+  "ndv_page_size": "Per page",
+  "views_aria": "Workflow views",
+  "views_editor": "Editor",
+  "views_executions": "Executions"
 }

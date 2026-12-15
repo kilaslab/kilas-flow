@@ -168,6 +168,7 @@
 	import NodeContextMenu from './node-context-menu.svelte';
 	import NodePicker from './node-picker.svelte';
 	import NodeRunData from './node-run-data.svelte';
+	import WorkflowViewTabs from './workflow-view-tabs.svelte';
 	import PropertiesPanel from './properties-panel.svelte';
 	import RunIssuesToast from './run-issues-toast.svelte';
 	import RunSelector from './run-selector.svelte';
@@ -2096,9 +2097,13 @@
 		{/if}
 		{#if header}
 			<!-- Dashboard-only: embed hosts own execution UX via host events. -->
-			<a href={workflowId ? `/executions?workflowId=${encodeURIComponent(workflowId)}` : '/executions'} data-testid="open-executions" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={m.editor_open_executions()} aria-label={m.editor_open_executions()}>
-				<Activity aria-hidden="true" class="size-3.5" />
-			</a>
+			{#if workflowId}
+				<WorkflowViewTabs {workflowId} current="editor" />
+			{:else}
+				<a href="/executions" data-testid="open-executions" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={m.editor_open_executions()} aria-label={m.editor_open_executions()}>
+					<Activity aria-hidden="true" class="size-3.5" />
+				</a>
+			{/if}
 		{/if}
 		{#if header && !locked}
 			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={m.editor_settings_open()} aria-label={m.editor_settings_open()} aria-haspopup="dialog" aria-expanded={settingsOpen} data-testid="workflow-settings-toolbar" onclick={() => (settingsOpen = true)}>

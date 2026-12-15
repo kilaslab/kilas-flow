@@ -25,5 +25,8 @@
   "ndv_previous_page": "Halaman sebelumnya",
   "ndv_next_page": "Halaman berikutnya",
   "ndv_page_range": "{from}–{to} dari {total}",
-  "ndv_page_size": "Per halaman"
+  "ndv_page_size": "Per halaman",
+  "views_aria": "Tampilan workflow",
+  "views_editor": "Editor",
+  "views_executions": "Eksekusi"
 }
