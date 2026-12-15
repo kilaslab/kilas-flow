@@ -23,7 +23,8 @@ package cli
 // sentence that says what to do instead (mcp_paths.go). This layer is what
 // makes that refusal hold for a path the adapter did not know to look for: a
 // verb whose caller-named path goes straight to the os package would bypass it,
-// and TestMCPHTTPTouchesNoPathWithoutTheOptIn is what fails when one does.
+// and TestVerbsOpenCallerPathsOnlyThroughLocalFiles is what fails when one does
+// (TestMCPHTTPTouchesNoPathWithoutTheOptIn watches only this layer).
 //
 // Not routed through here, deliberately: the CLI's own configuration and token
 // files (--config, --token-file, --http-token-file) are the operator's, named

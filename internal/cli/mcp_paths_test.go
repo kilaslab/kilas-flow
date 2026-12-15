@@ -313,7 +313,8 @@ func TestMCPPathDeclarationsAreTheCommandTree(t *testing.T) {
 func TestMCPHTTPRefusesPathArgumentsWithoutTheOptIn(t *testing.T) {
 	// A working directory of its own: should a regression let an escape
 	// through, what it writes lands in a temporary directory, not the repo.
-	t.Chdir(t.TempDir())
+	working := t.TempDir()
+	t.Chdir(working)
 	fixture := newPathsFixture(t)
 	srv, api := startPathsAPI(t)
 	session := startMCPHTTP(t, srv.URL)
@@ -354,6 +355,7 @@ func TestMCPHTTPRefusesPathArgumentsWithoutTheOptIn(t *testing.T) {
 					t.Errorf("the refused call still sent %d request(s) to the API", requests)
 				}
 				assertNothingWritten(t, fixture)
+				assertEmptyDir(t, working)
 			})
 		}
 	}
@@ -405,7 +407,8 @@ func TestMCPHTTPRefusesPathArgumentsWithoutTheOptIn(t *testing.T) {
 func TestMCPHTTPConfinesPathArgumentsToTheAllowedDirectory(t *testing.T) {
 	// A working directory of its own: should a regression let an escape
 	// through, what it writes lands in a temporary directory, not the repo.
-	t.Chdir(t.TempDir())
+	working := t.TempDir()
+	t.Chdir(working)
 	fixture := newPathsFixture(t)
 	srv, api := startPathsAPI(t)
 	session := startMCPHTTP(t, srv.URL, "--http-allow-paths", fixture.root)
@@ -438,6 +441,7 @@ func TestMCPHTTPConfinesPathArgumentsToTheAllowedDirectory(t *testing.T) {
 					t.Fatalf("the outside file's content reached the API")
 				}
 				assertNothingWritten(t, fixture)
+				assertEmptyDir(t, working)
 			})
 		}
 	}
@@ -525,6 +529,17 @@ func assertNothingWritten(t *testing.T, fixture pathsFixture) {
 	held, err := os.ReadFile(filepath.Join(fixture.outside, "existing.txt"))
 	if err != nil || string(held) != outsideSentinel {
 		t.Fatalf("the outside file was changed: %q %v", held, err)
+	}
+}
+
+// assertEmptyDir checks a refused call left nothing in dir — the server's
+// working directory, where a relative spelling would land if it were resolved
+// by the operating system rather than refused or confined.
+func assertEmptyDir(t *testing.T, dir string) {
+	t.Helper()
+
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("%s holds %v after a refused call (%v)", dir, entries, err)
 	}
 }
 
@@ -812,7 +827,11 @@ var driftBase = map[string]map[string]any{
 // not declared in mcpPathArguments fails here — still refused by deniedFiles,
 // but without the clear message and the honest listing the declaration buys.
 func TestMCPHTTPTouchesNoPathWithoutTheOptIn(t *testing.T) {
-	srv, _ := startPathsAPI(t)
+	// A working directory of its own, so a relative spelling a regression
+	// writes lands in a directory this test can watch.
+	working := t.TempDir()
+	t.Chdir(working)
+	srv, api := startPathsAPI(t)
 	stdio, err := buildMCPCatalogue(registry())
 	if err != nil {
 		t.Fatal(err)
@@ -839,7 +858,35 @@ func TestMCPHTTPTouchesNoPathWithoutTheOptIn(t *testing.T) {
 		files: spy,
 	}
 
-	target := filepath.Join(t.TempDir(), "target.json")
+	// The target exists and holds a sentinel: a verb that opened it some way
+	// other than through the spy — the os package directly — would send it,
+	// echo it or overwrite it, and the checks after each call see that.
+	targetDir := t.TempDir()
+	target := filepath.Join(targetDir, "target.json")
+	targetContent := `{"name":"` + outsideSentinel + `"}`
+	if err := os.WriteFile(target, []byte(targetContent), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	untouched := func(t *testing.T, tool, property string, result mcp.Result) {
+		t.Helper()
+		for _, block := range result.Content {
+			if strings.Contains(block.Text, outsideSentinel) {
+				t.Errorf("%s.%s answered with the target's content: %s", tool, property, block.Text)
+			}
+		}
+		if sent, _ := api.received(outsideSentinel); sent {
+			t.Errorf("%s.%s sent the target's content to the API", tool, property)
+		}
+		api.reset()
+		if held, err := os.ReadFile(target); err != nil || string(held) != targetContent {
+			t.Errorf("%s.%s changed the target: %q %v", tool, property, held, err)
+		}
+		for _, dir := range []string{targetDir, working} {
+			if entries, _ := os.ReadDir(dir); (dir == targetDir && len(entries) != 1) || (dir == working && len(entries) != 0) {
+				t.Errorf("%s.%s created files in %s: %v", tool, property, dir, entries)
+			}
+		}
+	}
 	for _, descriptor := range handler.Tools() {
 		tool := handler.catalogue.byName[descriptor.Name]
 		properties, _ := descriptor.InputSchema["properties"].(map[string]any)
@@ -883,7 +930,8 @@ func TestMCPHTTPTouchesNoPathWithoutTheOptIn(t *testing.T) {
 					arguments[property] = spelling
 				}
 
-				_, _ = handler.Call(descriptor.Name, arguments)
+				result, _ := handler.Call(descriptor.Name, arguments)
+				untouched(t, descriptor.Name, property, result)
 				for _, seen := range spy.take() {
 					if strings.Contains(seen, target) {
 						t.Errorf("%s.%s = %q reached the filesystem as %q: declare it in mcpPathArguments",
