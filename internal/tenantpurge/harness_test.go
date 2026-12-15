@@ -529,6 +529,12 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	if _, _, err := repository.NewEndpointKeyStore(env.db.DB).CreateEndpointKey(ctx, tenant, repository.EndpointKeySpec{Name: "partner"}); err != nil {
 		env.t.Fatalf("CreateEndpointKey(%s) error = %v", id, err)
 	}
+	// One request the tenant's API answered, which goes with its routes.
+	if err := repository.NewEndpointRequestStore(env.db.DB).RecordEndpointRequests(ctx, []repository.EndpointRequest{{
+		TenantID: id, WorkflowID: stored.ID, NodeID: "endpoint", Method: "GET", Pattern: "/v1/orders", Status: 200, At: time.Now(),
+	}}); err != nil {
+		env.t.Fatalf("RecordEndpointRequests(%s) error = %v", id, err)
+	}
 	// One outbound event, which the triggers step claims with the rest of
 	// the tenant's delivery rows.
 	if err := env.db.Exec(

@@ -1,0 +1,87 @@
+package webhook
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/repository"
+)
+
+// EndpointRequestRecorder receives one row for every request an API endpoint
+// answered. Record is called on the request's goroutine after the answer is
+// written, so it must not block: endpointlog.Writer queues and returns.
+type EndpointRequestRecorder interface {
+	Record(request repository.EndpointRequest)
+}
+
+// WithEndpointRequests keeps a log of the requests API endpoints answer.
+func (handler *Handler) WithEndpointRequests(recorder EndpointRequestRecorder) *Handler {
+	handler.endpointRequests = recorder
+	return handler
+}
+
+// endpointTraceContext carries what a request's log row learns along the
+// pipeline that the writer cannot see: the run it queued.
+type endpointTraceContext struct{}
+
+type endpointTrace struct {
+	executionID string
+}
+
+func noteEndpointExecution(r *http.Request, executionID string) {
+	if trace, ok := r.Context().Value(endpointTraceContext{}).(*endpointTrace); ok {
+		trace.executionID = executionID
+	}
+}
+
+// statusWriter remembers the status a response was sent with.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(status int) {
+	// An informational status is followed by the real one.
+	if w.status == 0 && status >= http.StatusOK {
+		w.status = status
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *statusWriter) Write(body []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(body)
+}
+
+// Unwrap lets http.ResponseController reach the underlying writer.
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// recordEndpointRequest hands the log one row for a finished request. Only
+// what identifies the route and how it went is kept; nothing the caller sent.
+func (handler *Handler) recordEndpointRequest(r *http.Request, binding repository.WebhookBinding, status *statusWriter, trace *endpointTrace, started time.Time) {
+	code := status.status
+	if code == 0 {
+		// Nothing was written. A caller that went away is told apart from a
+		// handler that returned without answering, which net/http sends as an
+		// empty 200.
+		code = http.StatusOK
+		if r.Context().Err() != nil {
+			code = repository.StatusClientClosed
+		}
+	}
+	pattern := binding.Route
+	if binding.Endpoint != nil {
+		pattern = binding.Endpoint.Pattern
+	}
+	request := repository.EndpointRequest{
+		TenantID: binding.TenantID, WorkflowID: binding.WorkflowID, WorkflowVersionID: binding.WorkflowVersionID,
+		NodeID: binding.NodeID, Method: r.Method, Pattern: pattern, Status: code,
+		DurationMS: time.Since(started).Milliseconds(), ExecutionID: trace.executionID, At: started.UTC(),
+	}
+	if verified, ok := endpointKeyFrom(r); ok {
+		request.KeyPrefix = verified.key.Prefix
+	}
+	handler.endpointRequests.Record(request)
+}

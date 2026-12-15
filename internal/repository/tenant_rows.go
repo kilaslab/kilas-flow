@@ -131,6 +131,8 @@ func (purger *GORMTenantPurger) PurgeTriggers(ctx context.Context, tenant Tenant
 		// The keys its API's callers held: refused from here on, and gone
 		// with the address they were for.
 		{table: "endpoint_keys", model: &endpointKeyModel{}},
+		// Which routes its API's callers called and how that went.
+		{table: "endpoint_requests", model: &endpointRequestModel{}},
 	})
 }
 

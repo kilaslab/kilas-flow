@@ -211,6 +211,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   activated. The draft is also `GET /api/v1/datastores/{id}/endpoint-workflow`
   (SDK `getDatastoreEndpointWorkflow()`), which saves nothing. See
   [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#a-rest-api-from-a-data-table).
+- API monitoring. The dashboard's new **API** page shows, for each route the
+  workspace serves, its requests, `4xx` and `5xx` counts, median and 95th
+  percentile time to answer and last call over the last hour, day or week,
+  and the newest requests under it, each linked to the run it started. The log
+  keeps no body, header, query or path value, logs a request under the route
+  it matched, skips paths no route matches, and keeps seven days. Also
+  `GET /api/v1/endpoints/stats` and `GET /api/v1/endpoints/requests` (SDK
+  `getEndpointStats()`, `listEndpointRequests()`). An endpoint serves its
+  workflow's published version, so a saved draft changes nothing callers see
+  until it is published, and each logged request names the version that
+  answered. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#monitoring).
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an

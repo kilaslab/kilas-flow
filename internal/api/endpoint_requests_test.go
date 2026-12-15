@@ -1,0 +1,123 @@
+package api_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/api"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+)
+
+// The request log is a workspace's own: its stats and listing show only the
+// asking workspace's requests, the listing pages by id, and the window and
+// filters are checked.
+func TestEndpointRequestLogAPI(t *testing.T) {
+	var store *repository.GORMEndpointRequestStore
+	server, keys := newAuthenticatedAPIWith(t, func(deps *api.Deps) {
+		store = deps.EndpointRequests.(*repository.GORMEndpointRequestStore)
+	}, "acme", "globex")
+	acme, globex := keys["acme"], keys["globex"]
+
+	now := time.Now().UTC()
+	// Rows are listed in the order they were recorded, newest first.
+	// Two days ago: in the week, not in the day.
+	rows := []repository.EndpointRequest{{TenantID: "acme", Method: "POST", Pattern: "/v1/users", Status: 201, At: now.Add(-48 * time.Hour)}}
+	for i := range 5 {
+		rows = append(rows, repository.EndpointRequest{
+			TenantID: "acme", WorkflowID: "wf1", NodeID: "trigger", Method: "GET", Pattern: "/v1/users/:id",
+			Status: []int{200, 200, 404, 500, 200}[i], DurationMS: int64(10 * (i + 1)), KeyPrefix: "abcd1234",
+			ExecutionID: fmt.Sprintf("exec-%d", i), WorkflowVersionID: "v1", At: now.Add(time.Duration(i-10) * time.Minute),
+		})
+	}
+	rows = append(rows, repository.EndpointRequest{TenantID: "globex", Method: "GET", Pattern: "/v1/secret", Status: 200, At: now})
+	if err := store.RecordEndpointRequests(context.Background(), rows); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	decode := func(recorder interface{ Bytes() []byte }) map[string]any {
+		t.Helper()
+		var body map[string]any
+		if err := json.Unmarshal(recorder.Bytes(), &body); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		return body
+	}
+
+	recorder := server.call(t, http.MethodGet, "/api/v1/endpoints/stats", acme, nil)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("stats answered %d (%s)", recorder.Code, recorder.Body)
+	}
+	stats := decode(recorder.Body)
+	items, _ := stats["items"].([]any)
+	if stats["window"] != "24h" || len(items) != 1 {
+		t.Fatalf("stats = %v, want the default day with one route", stats)
+	}
+	route, _ := items[0].(map[string]any)
+	if route["pattern"] != "/v1/users/:id" || route["requests"] != float64(5) || route["clientErrors"] != float64(1) ||
+		route["serverErrors"] != float64(1) || route["p50Ms"] != float64(30) || route["p95Ms"] != float64(50) {
+		t.Errorf("route = %v", route)
+	}
+	week := decode(server.call(t, http.MethodGet, "/api/v1/endpoints/stats?window=7d", acme, nil).Body)
+	if items, _ := week["items"].([]any); len(items) != 2 {
+		t.Errorf("the week = %v, want both routes", week)
+	}
+	if recorder := server.call(t, http.MethodGet, "/api/v1/endpoints/stats?window=30d", acme, nil); recorder.Code != http.StatusUnprocessableEntity {
+		t.Errorf("a window of 30d answered %d, want 422", recorder.Code)
+	}
+
+	other := decode(server.call(t, http.MethodGet, "/api/v1/endpoints/stats?window=7d", globex, nil).Body)
+	if items, _ := other["items"].([]any); len(items) != 1 || items[0].(map[string]any)["pattern"] != "/v1/secret" {
+		t.Errorf("globex's stats = %v, want only its own route", other)
+	}
+
+	// Pages of two: 2, 2, 2, then the last.
+	var seen []string
+	path := "/api/v1/endpoints/requests?limit=2"
+	for page := 0; page < 5; page++ {
+		recorder := server.call(t, http.MethodGet, path, acme, nil)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("list answered %d (%s)", recorder.Code, recorder.Body)
+		}
+		body := decode(recorder.Body)
+		for _, item := range body["items"].([]any) {
+			row := item.(map[string]any)
+			if row["pattern"] == "/v1/secret" {
+				t.Fatal("acme's list shows globex's request")
+			}
+			seen = append(seen, fmt.Sprint(row["status"]))
+		}
+		next, ok := body["next"].(float64)
+		if !ok {
+			break
+		}
+		path = fmt.Sprintf("/api/v1/endpoints/requests?limit=2&before=%d", int64(next))
+	}
+	if got := fmt.Sprint(seen); got != "[200 500 404 200 200 201]" {
+		t.Errorf("paged statuses = %s, want newest first, each once", got)
+	}
+
+	errors := decode(server.call(t, http.MethodGet, "/api/v1/endpoints/requests?outcome=serverError", acme, nil).Body)
+	if items := errors["items"].([]any); len(items) != 1 || items[0].(map[string]any)["executionId"] != "exec-3" || errors["next"] != nil {
+		t.Errorf("server errors = %v", errors)
+	}
+	for _, refused := range []string{"?outcome=teapot", "?limit=0", "?limit=101", "?before=-1"} {
+		if recorder := server.call(t, http.MethodGet, "/api/v1/endpoints/requests"+refused, acme, nil); recorder.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s answered %d, want 422", refused, recorder.Code)
+		}
+	}
+}
+
+// An instance without the log answers 503, not an empty list that reads as
+// "no traffic".
+func TestEndpointRequestLogAPIWithoutAStore(t *testing.T) {
+	server, keys := newAuthenticatedAPIWith(t, func(deps *api.Deps) { deps.EndpointRequests = nil }, "acme")
+	for _, path := range []string{"/api/v1/endpoints/stats", "/api/v1/endpoints/requests"} {
+		if recorder := server.call(t, http.MethodGet, path, keys["acme"], nil); recorder.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s answered %d, want 503", path, recorder.Code)
+		}
+	}
+}

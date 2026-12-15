@@ -34,6 +34,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/endpointdocs"
+	"github.com/kilaslab/kilas-flow/internal/endpointlog"
 	"github.com/kilaslab/kilas-flow/internal/endpoints"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
@@ -909,6 +910,15 @@ func run(args []string) error {
 		sharedKeyLimits = rateLimitStore
 	}
 	webhookHandler.WithEndpointKeys(endpointKeys, sharedKeyLimits)
+	// The endpoint request log: one row per request an API endpoint answered,
+	// written in batches off the request path. Close runs before the database
+	// close registered above, because defers unwind in reverse, so what is
+	// still queued at shutdown is written.
+	endpointRequests := repository.NewEndpointRequestStore(db.DB)
+	endpointRequestLog := endpointlog.New(endpointRequests, endpointlog.Options{Logger: log})
+	go endpointRequestLog.Run(ctx)
+	defer endpointRequestLog.Close()
+	webhookHandler.WithEndpointRequests(endpointRequestLog)
 
 	// Telegram's development delivery mode. The supervisor's context is the
 	// server's, not an activation request's: a poller cancelled when its HTTP
@@ -1025,6 +1035,7 @@ func run(args []string) error {
 	startExecutionPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
 	startUnsavedExecutionSweeper(ctx, executions, runtime.DiscardBinaries, log)
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)
+	go endpointlog.Sweep(ctx, endpointRequests, time.Hour, log, nil)
 	// Expired keys cost disk, not correctness: the claim enforces expiry too.
 	// Stop waits for the sweep in flight and runs before the database close
 	// registered above, because defers unwind in reverse.
@@ -1098,21 +1109,22 @@ func run(args []string) error {
 		return fmt.Errorf("configure tenant purge: %w", err)
 	}
 	server := api.NewServer(api.Deps{
-		Config:          cfg,
-		Logger:          log,
-		DB:              handlers.Pinger(db),
-		NodeRegistry:    nodeRegistry,
-		Workflows:       workflows,
-		Executions:      executions,
-		Binaries:        binaries,
-		Datastores:      datastoreEngine,
-		Schedules:       schedules,
-		Variables:       variables,
-		EndpointKeys:    endpointKeys,
-		Overview:        repository.NewOverviewStore(db.DB),
-		Usage:           repository.NewUsageStore(db.DB),
-		NotificationLog: outbox,
-		Webhook:         webhookHandler,
+		Config:           cfg,
+		Logger:           log,
+		DB:               handlers.Pinger(db),
+		NodeRegistry:     nodeRegistry,
+		Workflows:        workflows,
+		Executions:       executions,
+		Binaries:         binaries,
+		Datastores:       datastoreEngine,
+		Schedules:        schedules,
+		Variables:        variables,
+		EndpointKeys:     endpointKeys,
+		EndpointRequests: endpointRequests,
+		Overview:         repository.NewOverviewStore(db.DB),
+		Usage:            repository.NewUsageStore(db.DB),
+		NotificationLog:  outbox,
+		Webhook:          webhookHandler,
 		Endpoints: endpoints.NewRouter(workflows, webhookHandler, webhook.ApplyCORS).WithLogger(log).
 			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}),
 		Credentials:  credentialsRepo,
