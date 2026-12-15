@@ -3033,6 +3033,8 @@ export type ImportDatastoreRowsParams = {
 
 export type GetDatastoreRow200 = {[key: string]: unknown};
 
+export type GetEndpointsOpenapi200 = {[key: string]: unknown};
+
 export type ListExecutionsParams = {
   /** Only list executions of this workflow */
   workflowId?: string;
@@ -5902,6 +5904,57 @@ export const listEndpoints = async ( options?: RequestInit): Promise<listEndpoin
 
 
 
+export type getEndpointsOpenapiResponse200 = {
+  data: GetEndpointsOpenapi200
+  status: 200
+}
+
+export type getEndpointsOpenapiResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getEndpointsOpenapiResponseSuccess = (getEndpointsOpenapiResponse200) & {
+  headers: Headers;
+};
+export type getEndpointsOpenapiResponseError = (getEndpointsOpenapiResponseDefault) & {
+  headers: Headers;
+};
+
+export type getEndpointsOpenapiResponse = (getEndpointsOpenapiResponseSuccess | getEndpointsOpenapiResponseError)
+
+export const getGetEndpointsOpenapiUrl = () => {
+
+
+
+
+  return `/api/v1/endpoints/openapi.json`
+}
+
+/**
+ * Returns an OpenAPI 3.1 document describing every endpoint an active workflow answers: paths, path and query parameters, the request schemas each endpoint enforces, how callers authenticate, and the answers given before a run (400, 401, 403, 429). Each operation carries x-kilasflow-workflow naming the workflow and node that serve it. A workspace whose operator turned on the endpoints.publicDocs setting also publishes the document, without that extension, at /endpoints/<handle>/openapi.json and a reference page at /endpoints/<handle>/docs.
+ * @summary Get the workspace's API as an OpenAPI document
+ */
+export const getEndpointsOpenapi = async ( options?: RequestInit): Promise<getEndpointsOpenapiResponse> => {
+
+  const res = await fetch(getGetEndpointsOpenapiUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getEndpointsOpenapiResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getEndpointsOpenapiResponse
+}
+
+
+
 export type publishEventResponse202 = {
   data: PublishEventResult
   status: 202
@@ -7462,7 +7515,7 @@ export const getUpdateTenantUrl = (id: string,) => {
 }
 
 /**
- * Changes a tenant's settings. The body's settings object is merged into the stored one section by section, as a JSON merge patch (RFC 7396): a section set to null is removed, so the tenant falls back to the deployment configuration for it; an object is merged field by field, and a field set to null is removed. A section or field this server does not accept is refused with tenant_settings_unknown_key, a value its section rejects with tenant_settings_invalid, both as 422 with one error per problem located at body.settings.<section>.<field>; a patch with any problem writes nothing. A write that changes the document bumps settingsVersion by one, and an unchanged one keeps it. A change applies at once on the process that served it and within 5 s on every other process. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused. Sections this server accepts: limits, nodes, notifications, rateLimit.
+ * Changes a tenant's settings. The body's settings object is merged into the stored one section by section, as a JSON merge patch (RFC 7396): a section set to null is removed, so the tenant falls back to the deployment configuration for it; an object is merged field by field, and a field set to null is removed. A section or field this server does not accept is refused with tenant_settings_unknown_key, a value its section rejects with tenant_settings_invalid, both as 422 with one error per problem located at body.settings.<section>.<field>; a patch with any problem writes nothing. A write that changes the document bumps settingsVersion by one, and an unchanged one keeps it. A change applies at once on the process that served it and within 5 s on every other process. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused. Sections this server accepts: endpoints, limits, nodes, notifications, rateLimit.
  * @summary Update a tenant's settings
  */
 export const updateTenant = async (id: string,

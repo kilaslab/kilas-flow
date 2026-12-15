@@ -740,6 +740,14 @@ listEndpoints(signal?: AbortSignal): Promise<EndpointListResource>
 
 Lists every API Endpoint the caller's tenant has published, sorted by path and method, with the public URL each answers at.
 
+#### `getEndpointsOpenAPI`
+
+```ts
+getEndpointsOpenAPI(signal?: AbortSignal): Promise<Record<string, unknown>>
+```
+
+Returns the tenant's API as an OpenAPI 3.1 document: every endpoint, its parameters and request schemas, how callers authenticate, and the answers given before a run.
+
 #### `listEndpointKeys`
 
 ```ts

@@ -1249,6 +1249,16 @@ export class KilasFlowClient {
 		return this.#transport.request('GET', '/endpoints', { signal });
 	}
 
+	/**
+	 * Returns the tenant's API as an OpenAPI 3.1 document: every endpoint, its
+	 * parameters and request schemas, how callers authenticate, and the answers
+	 * given before a run. Feed it to a client generator or an API reference.
+	 * Refused to embed sessions and to keys bound to one workflow.
+	 */
+	getEndpointsOpenAPI(signal?: AbortSignal): Promise<Record<string, unknown>> {
+		return this.#transport.request('GET', '/endpoints/openapi.json', { signal });
+	}
+
 	/** Lists the keys the tenant's endpoints accept, newest first, without their secrets. */
 	listEndpointKeys(signal?: AbortSignal): Promise<EndpointKeyResource[]> {
 		return this.#transport.request('GET', '/endpoint-keys', { signal });

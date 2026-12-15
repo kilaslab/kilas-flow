@@ -96,6 +96,7 @@ Every other operation is refused to every embed scope, with the sentence below. 
 | [`GET /api/v1/overview`](/reference/api/overview/) | 403 “This embed session cannot read the workspace overview.” |
 | [`GET /api/v1/usage`](/reference/api/usage/) | 403 “This embed session cannot read usage.” |
 | [`GET /api/v1/endpoints`](/reference/api/endpoints/) | 403 “This embed session cannot list the workspace's endpoints.” |
+| [`GET /api/v1/endpoints/openapi.json`](/reference/api/endpoints/) | 403 “This embed session cannot list the workspace's endpoints.” |
 | [`GET /api/v1/endpoint-keys`](/reference/api/endpoints/) | 403 “This embed session cannot manage endpoint keys.” |
 | [`POST /api/v1/endpoint-keys`](/reference/api/endpoints/) | 403 “This embed session cannot manage endpoint keys.” |
 | [`DELETE /api/v1/endpoint-keys/{id}`](/reference/api/endpoints/) | 403 “This embed session cannot manage endpoint keys.” |

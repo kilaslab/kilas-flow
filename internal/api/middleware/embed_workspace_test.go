@@ -93,6 +93,7 @@ func TestAWorkspaceSessionIsRefusedEverythingElse(t *testing.T) {
 		{http.MethodGet, "/api/v1/overview", outside},
 		{http.MethodGet, "/api/v1/usage", outside},
 		{http.MethodGet, "/api/v1/endpoints", outside},
+		{http.MethodGet, "/api/v1/endpoints/openapi.json", outside},
 		{http.MethodGet, "/api/v1/endpoint-keys", outside},
 		{http.MethodDelete, "/api/v1/endpoint-keys/epk_1", outside},
 		{http.MethodGet, "/api/v1/notifications/deliveries", outside},
