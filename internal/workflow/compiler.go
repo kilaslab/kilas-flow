@@ -471,6 +471,7 @@ func Compile(document Document, catalog Catalog) (IR, error) {
 		}
 		validateExecutableTopology(ir, issues)
 		validateChatTriggerUniqueness(ir, issues)
+		validateEndpointStreamNodes(ir, issues)
 		validatePortCardinality(ir, issues)
 		validateAgentToolNames(ir, issues)
 	}

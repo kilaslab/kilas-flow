@@ -289,7 +289,7 @@ function metadataFilter(metadata: Record<string, string | true> | undefined): st
 }
 
 /**
- * A datastore column's declared type: n8n's four wire values, then the six
+ * A datastore column's declared type: n8n's four wire values, then the seven
  * typed columns KilasFlow adds. The server normalises on read so a host never
  * branches on the driver:
  *
@@ -301,6 +301,11 @@ function metadataFilter(metadata: Record<string, string | true> | undefined): st
  *   a calendar day, `YYYY-MM-DD`, that no time zone moves.
  * - `options` holds one of the column's {@link DatastoreColumn.options}.
  * - `json` holds any JSON document and arrives as that document.
+ * - `file` holds one uploaded file per row and arrives as its metadata,
+ *   `{ id, name, size, mimeType, sha256 }`, never its bytes. A row write
+ *   cannot set it: the file is uploaded to, downloaded from and cleared on
+ *   `/datastores/{id}/rows/{rowId}/files/{column}`. The server needs binary
+ *   storage for it.
  */
 export type DatastoreColumnType =
 	| 'string'
@@ -312,7 +317,8 @@ export type DatastoreColumnType =
 	| 'dateOnly'
 	| 'options'
 	| 'json'
-	| 'reference';
+	| 'reference'
+	| 'file';
 
 /**
  * One column of a datastore create or add-column call. Its type and
@@ -321,15 +327,15 @@ export type DatastoreColumnType =
 export interface DatastoreColumn {
 	name: string;
 	type: DatastoreColumnType;
-	/** Refuse a second row with the same non-empty value. Not for boolean or json columns. */
+	/** Refuse a second row with the same non-empty value. Not for boolean, json or file columns. */
 	unique?: boolean;
 	/**
 	 * Every row must hold a value: an insert needs one (or the default) and no
 	 * write may set it to null. Adding a required column to a table that
-	 * already has rows needs a `default`.
+	 * already has rows needs a `default`. Not for file columns.
 	 */
 	required?: boolean;
-	/** The value an inserted row takes when it gives none. Not for reference columns. */
+	/** The value an inserted row takes when it gives none. Not for reference or file columns. */
 	default?: unknown;
 	/** The allowed values of an `options` column, 1 to 100. */
 	options?: string[];
@@ -340,6 +346,12 @@ export interface DatastoreColumn {
 	 * referenced table cannot be deleted until the column is.
 	 */
 	references?: string;
+	/**
+	 * The media types a `file` column accepts, each `type/subtype` or
+	 * `type/*`; a wildcard never admits HTML, SVG, XML or script. Empty or
+	 * absent accepts any type. Only for file columns.
+	 */
+	accept?: string[];
 }
 
 /**
@@ -406,6 +418,11 @@ export function datastoreFilter(
  * instead of the flat triples, not beside them.
  */
 type WithFilterObject<P extends { filter?: string }> = Omit<P, 'filter'> & { filter?: Filter | string };
+
+/** The path of one row's file cell. */
+function datastoreFilePath(datastoreId: string, rowId: number, column: string): string {
+	return `/datastores/${encodeURIComponent(datastoreId)}/rows/${encodeURIComponent(String(rowId))}/files/${encodeURIComponent(column)}`;
+}
 
 /** The formats importDatastoreRows sends, by the media type the server reads. */
 export type DatastoreImportFormat = 'csv' | 'json' | 'ndjson';
@@ -1904,6 +1921,52 @@ export class KilasFlowClient {
 			`/datastores/${encodeURIComponent(datastoreId)}/rows/import/${encodeURIComponent(jobId)}`,
 			{ signal }
 		);
+	}
+
+	/**
+	 * Uploads a file into one row's `file` cell, replacing (and deleting) any
+	 * file it held, and resolves the row with the cell's new metadata. The
+	 * bytes post as they are, never base64-in-JSON. `name` is the file's
+	 * download name; `contentType` is only a claim: the server decides the
+	 * type from the bytes and takes the claim only where they cannot tell (a
+	 * CSV, a .docx). A file over the server's per-file limit is refused with
+	 * 413, a type the column does not accept with 415, and a server without
+	 * binary storage answers 503. Needs `datastore:write`.
+	 */
+	uploadDatastoreFile(
+		datastoreId: string,
+		rowId: number,
+		column: string,
+		file: Blob | ArrayBuffer | ArrayBufferView,
+		options: { name?: string; contentType?: string; signal?: AbortSignal } = {}
+	): Promise<GetDatastoreRow200> {
+		return this.#transport.request('PUT', datastoreFilePath(datastoreId, rowId, column), {
+			body: file,
+			contentType: options.contentType || (file instanceof Blob && file.type) || 'application/octet-stream',
+			query: { name: options.name },
+			signal: options.signal
+		});
+	}
+
+	/**
+	 * Downloads the file a row's `file` cell holds, as a Blob. The cell's
+	 * metadata (name, size, type, SHA-256) is on the row itself; a cell that
+	 * holds no file is refused with 404. Needs `datastore:read`.
+	 */
+	downloadDatastoreFile(datastoreId: string, rowId: number, column: string, signal?: AbortSignal): Promise<Blob> {
+		return this.#transport.request('GET', datastoreFilePath(datastoreId, rowId, column), {
+			accept: '*/*',
+			blob: true,
+			signal
+		});
+	}
+
+	/**
+	 * Empties a row's `file` cell and deletes its file, resolving the row. A
+	 * cell that is already empty stays empty. Needs `datastore:write`.
+	 */
+	clearDatastoreFile(datastoreId: string, rowId: number, column: string, signal?: AbortSignal): Promise<GetDatastoreRow200> {
+		return this.#transport.request('DELETE', datastoreFilePath(datastoreId, rowId, column), { signal });
 	}
 
 	/**

@@ -242,6 +242,14 @@ func jsonDecodeRow(line int, raw []byte, cols []datastore.ColumnDef, maxValueByt
 		if _, repeated := values[column.Name]; repeated {
 			return fail(column.Name, fmt.Sprintf("the row names column %q twice", column.Name))
 		}
+		if column.Type == datastore.ColumnFile {
+			// null is no file, which the row has anyway; anything else is
+			// refused, as a CSV cell is.
+			if object[name] != nil {
+				return fail(column.Name, fileImportRefusal)
+			}
+			continue
+		}
 		value, reason := jsonImportValue(*column, object[name], maxValueBytes)
 		if reason != "" {
 			return fail(column.Name, reason)

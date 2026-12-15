@@ -104,6 +104,11 @@ type Record struct {
 	// $execution.test reads true, so a host API can answer without acting.
 	// A sub-workflow or error workflow a test run starts is a test run too.
 	Test bool `json:"test,omitempty"`
+	// Recovered is set only on the record a claim hands its worker, and only
+	// when that claim took the run over from a worker whose lease expired. It
+	// is a fact about one claim, not about the run, so it is never stored or
+	// served.
+	Recovered bool `json:"-"`
 	// ParentExecutionID is the run that called this one, for a sub-workflow.
 	//
 	// Empty for every other kind. It is what makes a chain of calls readable

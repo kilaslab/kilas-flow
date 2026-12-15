@@ -510,7 +510,7 @@ func TestRowValidationNamesTheColumn(t *testing.T) {
 		{"an exact repeat", http.MethodPost, columns, map[string]any{"name": "title", "type": "string"}, "body.name", "already used in this table"},
 		{"a clash of case", http.MethodPost, columns, map[string]any{"name": "Title", "type": "string"}, "body.name", "upper and lower case"},
 		{"a reserved word", http.MethodPost, columns, map[string]any{"name": "createdAt", "type": "string"}, "body.name", "is reserved"},
-		{"an unknown type", http.MethodPost, columns, map[string]any{"name": "score", "type": "object"}, "body.type", "dateOnly, options, json or reference"},
+		{"an unknown type", http.MethodPost, columns, map[string]any{"name": "score", "type": "object"}, "body.type", "options, json, reference or file"},
 		{"a rename to a space", http.MethodPut, columns + "/title", map[string]any{"name": "the title"}, "body.name", "Start with a letter"},
 		{"a column in a new table", http.MethodPost, "/api/v1/datastores",
 			map[string]any{"name": "Fresh", "columns": []map[string]any{{"name": "ok", "type": "string"}, {"name": "not ok", "type": "string"}}},

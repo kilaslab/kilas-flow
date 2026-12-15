@@ -67,6 +67,9 @@ of it), and are then cancelled and written as cancelled with their
 lease released. 0 cancels in-flight runs at once without waiting for
 them to settle: one still unwritten when the process exits keeps its
 lease until it expires and is then reclaimed, as after a crash.
+A webhook that holds its caller until the workflow answers keeps waiting
+through the drain, stopping a quarter of the window (at most one second)
+before it ends; a caller whose run has not answered by then gets 503.
 
 ### server.public_url
 
@@ -216,6 +219,18 @@ MaxRowsPerDatastore caps the rows of one data table.
 
 MaxValueBytes caps one unbounded value: a string or raw bytes. Numbers,
 booleans and dates bind fixed-width and are exempt.
+
+### datastore.max_file_bytes
+
+- Type: `integer (bytes)`
+- Default: `10485760`
+- Environment: `KILASFLOW_DATASTORE_MAX_FILE_BYTES`
+- Required: no
+
+MaxFileBytes bounds one file uploaded to a data table's file column.
+binary.max_bytes bounds it too: the smaller of the two applies. File
+columns need binary storage (binary.root); without it they cannot be
+created.
 
 ## security
 

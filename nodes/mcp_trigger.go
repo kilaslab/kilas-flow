@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -129,9 +130,10 @@ type mcpTriggerExecutor struct {
 // Execute builds the attached tools and answers the run's MCP request.
 //
 // A tool that ran and failed is an answer, marked as an error, as the agent
-// hands a failed tool back to its model; the run itself still succeeds. A run
-// fails only when the tools cannot be built at all, which the caller is told
-// as the workflow failing.
+// hands a failed tool back to its model; the run itself still succeeds. Unlike
+// the model, the caller is told only that it failed (MCPToolFailed), and the
+// failure itself goes to the run's call log. A run fails only when the tools
+// cannot be built at all, which the caller is told as the workflow failing.
 func (executor mcpTriggerExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	raw, present := request.Input.JSON[webhook.MCPRequestKey]
 	if !present {
@@ -152,12 +154,17 @@ func (executor mcpTriggerExecutor) Execute(ctx context.Context, ir workflow.IRNo
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	tools := make([]ai.Tool, 0, len(descriptors))
+	// The call log is the owner's record of what a caller asked and what the
+	// tool really did, failure text and all; the caller is told less (see
+	// mcpToolCall). It goes through the request's scrub like an agent's.
+	calls := ai.NewCallRecorder(request.Scrub)
 	for _, descriptor := range descriptors {
 		tool, err := executor.agent.toolFrom(ctx, ir, descriptor, request)
 		if err != nil {
 			return nil, err
 		}
 		tools = append(tools, tool)
+		calls.SetToolSource(tool.Definition().Name, textValue(descriptor["nodeName"], ""))
 	}
 
 	var answer webhook.MCPAnswer
@@ -168,7 +175,7 @@ func (executor mcpTriggerExecutor) Execute(ctx context.Context, ir workflow.IRNo
 			answer.Tools = append(answer.Tools, mcpToolOf(tool.Definition()))
 		}
 	case webhook.MCPMethodCall:
-		answer = callMCPTool(ctx, tools, asked)
+		answer = mcpToolCall{ir: ir, request: request, calls: calls}.call(ctx, tools, asked)
 	default:
 		return nil, fmt.Errorf("node %q: MCP method %q does not run the workflow", ir.Name, asked.Method)
 	}
@@ -189,10 +196,42 @@ func (executor mcpTriggerExecutor) Execute(ctx context.Context, ir workflow.IRNo
 	return workflow.NodeOutput{}, nil
 }
 
-// callMCPTool runs the one tool a tools/call names.
-func callMCPTool(ctx context.Context, tools []ai.Tool, asked webhook.MCPRequest) webhook.MCPAnswer {
+// MCPToolFailed is all an MCP client is told about a tool that ran and
+// failed, followed by a reference to the execution when there is one.
+//
+// The caller is whoever holds the endpoint's URL, or a bearer token the
+// workflow's owner handed out, and a tool's own failure text was never written
+// for them: an HTTP tool's names the URL it called and repeats the upstream's
+// error body, a refused request names the internal address it was refused, and
+// a credential, data table or sub-workflow failure names what it could not
+// reach. n8n hands that text to the client verbatim; a server embedded in a
+// multi-tenant product cannot. The full failure is kept in the execution's AI
+// call log, on the trigger's own run, where the owner finds it by the
+// reference. A tool that means to tell its caller something says it in its
+// answer, which reaches the caller unchanged.
+const MCPToolFailed = "The tool failed."
+
+// mcpToolFailure is the tool error a failed call is answered with.
+func mcpToolFailure(executionID string) mcp.Result {
+	text := MCPToolFailed
+	if executionID != "" {
+		text += " Reference: " + executionID
+	}
+	return mcp.Text(text, true)
+}
+
+// mcpToolCall runs the one tool a tools/call names, and records the call in
+// the trigger's AI call log the way an agent records its tool calls.
+type mcpToolCall struct {
+	ir      workflow.IRNode
+	request engine.Request
+	calls   *ai.CallRecorder
+}
+
+func (call mcpToolCall) call(ctx context.Context, tools []ai.Tool, asked webhook.MCPRequest) webhook.MCPAnswer {
 	for _, tool := range tools {
-		if tool.Definition().Name != asked.Name {
+		definition := tool.Definition()
+		if definition.Name != asked.Name {
 			continue
 		}
 		arguments := asked.Arguments
@@ -201,18 +240,53 @@ func callMCPTool(ctx context.Context, tools []ai.Tool, asked webhook.MCPRequest)
 		}
 		encoded, err := json.Marshal(arguments)
 		if err != nil {
-			result := mcp.Text("the arguments could not be read: "+err.Error(), true)
+			// Arguments arrive decoded from JSON, so they always encode; were
+			// one not to, the reason is about this server, not the caller.
+			result := mcpToolFailure(call.request.Execution.ID)
 			return webhook.MCPAnswer{Result: &result}
 		}
+		started := call.calls.StartTool("", 0, definition.Name, encoded)
+		call.emit(ai.Event{Kind: ai.EventToolStarted, Tool: definition.Name, Detail: encoded, Call: started})
+
+		// The arguments are checked against the schema tools/list published
+		// before the tool sees them. A caller who sent the wrong shape is told
+		// how, so it can correct itself, and the telling is built from that
+		// schema alone: a tool's own check of its input would otherwise be
+		// the only one, and its message is the tool's, worded for the owner.
+		if err := ai.ValidateValue(mcpToolOf(definition).InputSchema, map[string]any(arguments), "arguments"); err != nil {
+			message := "The arguments do not match the tool's input schema: " + err.Error()
+			call.emit(ai.Event{Kind: ai.EventToolFailed, Tool: definition.Name, Error: message, Call: call.calls.FinishTool(started, "", message)})
+			result := mcp.Text(message, true)
+			return webhook.MCPAnswer{Result: &result}
+		}
+
 		text, err := tool.Invoke(ctx, encoded)
 		if err != nil {
-			result := mcp.Text(err.Error(), true)
+			call.emit(ai.Event{Kind: ai.EventToolFailed, Tool: definition.Name, Error: err.Error(), Call: call.calls.FinishTool(started, "", err.Error())})
+			result := mcpToolFailure(call.request.Execution.ID)
 			return webhook.MCPAnswer{Result: &result}
 		}
+		call.emit(ai.Event{Kind: ai.EventToolCompleted, Tool: definition.Name, Detail: aiTextDetail(text), Call: call.calls.FinishTool(started, text, "")})
 		result := mcp.Text(text, false)
 		return webhook.MCPAnswer{Result: &result}
 	}
 	return webhook.MCPAnswer{UnknownTool: true}
+}
+
+// emit publishes one AI event from the trigger, which the runner keeps in the
+// trigger run's call log after scrubbing it of the run's resolved secrets.
+func (call mcpToolCall) emit(event ai.Event) {
+	event.At = time.Now().UTC()
+	call.request.Events.Emit(engine.NodeEvent{NodeID: call.ir.ID, Name: string(event.Kind), Detail: eventDetail(event)})
+}
+
+// aiTextDetail is a tool's text answer as an event's JSON detail.
+func aiTextDetail(text string) json.RawMessage {
+	encoded, err := json.Marshal(text)
+	if err != nil {
+		return nil
+	}
+	return encoded
 }
 
 // mcpToolOf publishes a tool's definition as MCP lists one. A tool that takes

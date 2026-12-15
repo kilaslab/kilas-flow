@@ -123,7 +123,9 @@ the type:
 | `discordBotApi` | `discord.com` only |
 | `discordWebhookApi` | `discord.com` and `discordapp.com` |
 | `whatsAppApi` | `graph.facebook.com` only |
+| `facebookGraphApi` | `graph.facebook.com` and `graph-video.facebook.com` |
 | `serpApi` | `serpapi.com` only |
+| `openWeatherMapApi` | `api.openweathermap.org` only |
 | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, and any pack type with no default | any host |
 
 A type whose service lives at one address declares it, and an empty list on that
@@ -413,7 +415,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-33 credential types ship.
+35 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -443,12 +445,14 @@ those are not in this table.
 | `discordWebhookApi` | Discord, through one channel's webhook: the webhook URL, which is the whole secret |
 | `whatsAppApi` | WhatsApp Business Cloud: a Meta access token and the business account ID |
 | `whatsAppTriggerApi` | the WhatsApp Trigger's checks on Meta's requests: the app secret that signs each delivery and the verify token of the callback handshake; never sent anywhere, so it has no test |
+| `facebookGraphApi` | the Facebook Graph API node: a user, page or system-user access token, sent as the `access_token` query parameter; its test reads `GET https://graph.facebook.com/me` |
 | `openAiApi` | OpenAI |
 | `googleGeminiApi` | Google Gemini (the OpenAI-compatible `generativelanguage.googleapis.com/v1beta/openai` endpoint) |
 | `openRouterApi` | OpenRouter |
 | `anthropicApi` | Anthropic, for the Anthropic Chat Model: the API key, sent as `x-api-key` with `anthropic-version`, and an optional base URL for a gateway |
 | `azureOpenAiApi` | Azure OpenAI, for the Azure OpenAI Chat Model: the resource's API key (sent as `api-key`), its resource name, the API version, and an optional custom endpoint |
 | `serpApi` | SerpAPI, for the SerpAPI tool of an AI Agent: the account's API key, sent as the `api_key` query parameter |
+| `openWeatherMapApi` | the OpenWeatherMap node: the account's API key, sent as the `appid` query parameter; its test reads the current weather at 0,0 |
 | `googleDriveOAuth2Api` | Google Drive, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `gmailOAuth2` | Gmail, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsOAuth2Api` | the Google Sheets node, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |

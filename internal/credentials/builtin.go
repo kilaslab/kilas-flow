@@ -435,6 +435,26 @@ func RegisterAll(registry *Registry) error {
 			DefaultDomains: []string{"serpapi.com"},
 		},
 		{
+			// n8n's ID and field key, so an imported OpenWeatherMap node asks
+			// for a credential of the name it was authored against.
+			ID: "openWeatherMapApi", DisplayName: "OpenWeatherMap",
+			Description: "An OpenWeatherMap API key, for the OpenWeatherMap node's current weather and forecast calls.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "accessToken", Label: "API key", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The key listed under API keys in your openweathermap.org account. A new key can take a while to start working.",
+				},
+			},
+			Secrets: []string{"accessToken"},
+			// OpenWeatherMap reads its key from the appid query parameter only.
+			Authenticate: &Authentication{Placement: PlacementQuery, Name: "appid", Value: "{{ accessToken }}"},
+			// One current-weather read at fixed coordinates: it needs no
+			// geocoding, and the API answers 401 to a key it does not know.
+			Test:           &TestRequest{URL: "https://api.openweathermap.org/data/2.5/weather?lat=0&lon=0"},
+			DefaultDomains: []string{"api.openweathermap.org"},
+		},
+		{
 			ID: "smtp", DisplayName: "SMTP",
 			Description: "Sends email through an SMTP server. The field keys are n8n's own, so an imported workflow's credential shape survives the mapping.",
 			Properties: []property.PropertyDefinition{
@@ -636,6 +656,28 @@ func RegisterAll(registry *Registry) error {
 			// the account to belong together, and sends nothing to anyone.
 			Test:           &TestRequest{URL: "https://graph.facebook.com/v21.0/{{ businessAccountId }}/phone_numbers"},
 			DefaultDomains: []string{"graph.facebook.com"},
+		},
+		{
+			// n8n's ID and field key, so an imported Facebook Graph API node asks
+			// for a credential of the name it was authored against.
+			ID: "facebookGraphApi", DisplayName: "Facebook Graph API",
+			Description: "A Meta access token, sent to the Graph API as its access_token query parameter.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "accessToken", Label: "Access token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A user, page or system-user access token from the Meta app, with the permissions the workflow's calls need.",
+				},
+			},
+			Secrets: []string{"accessToken"},
+			// The Graph API reads its token from the query string, and that is
+			// where n8n's node puts it.
+			Authenticate: &Authentication{Placement: PlacementQuery, Name: "access_token", Value: "{{ accessToken }}"},
+			// Reading the token's own user or page needs no permission beyond
+			// the token being valid.
+			Test: &TestRequest{URL: "https://graph.facebook.com/me"},
+			// The Graph API and the host it takes video uploads at.
+			DefaultDomains: []string{"graph.facebook.com", "graph-video.facebook.com"},
 		},
 		{
 			ID: "whatsAppTriggerApi", DisplayName: "WhatsApp Trigger",

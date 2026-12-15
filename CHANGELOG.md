@@ -46,6 +46,55 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   which also lets a Discord node set to a webhook compile without a bot
   credential.
 
+- **Facebook Graph API node.** `kilasflow.facebookGraphApi` sends a GET,
+  POST or DELETE to a Graph API node and edge, or to the API's root for a
+  batch, on `graph.facebook.com` or `graph-video.facebook.com`, with the fields
+  to return for a GET, query parameters as a list or as JSON, and for POST an
+  item's binary file as a multipart upload streamed from the binary store, up
+  to 25 MiB. It signs in with an access token credential (`facebookGraphApi`,
+  held to those two hosts) sent as `access_token`, runs once per item, refuses
+  `.` and `..` path segments, and fails an item with Graph's error (its codes
+  as numbers) on a status outside 2xx. The token never reaches the workflow:
+  it is taken out of a list's paging links and hidden anywhere else in an
+  answer or an error. n8n's Facebook Graph API node imports from versions 1
+  and 1.1, keeping each version's reading of a `%` in the path, and exports
+  back at the version whose reading the node has; OAuth2 and
+  `allowUnauthorizedCerts` import as blocking, and Continue on fail as lossy,
+  because the error fields sit under the error item's `error` object rather
+  than at the top of the item.
+- **The node picker offers a vector store for the role it plays in a slot.**
+  The "+" under an AI Agent's Tools slot now lists Postgres PGVector Store
+  and Vector Store as "(as tool)", and the "+" under a Vector Store Tool's
+  Vector Store slot lists them as "(retrieve)". Choosing one adds the store
+  already in Retrieve as Tool or Retrieve mode, wired to the slot, with its
+  embedding input drawn. A store is never offered in a mode that does not
+  fit the slot, and the general picker still lists each store once.
+- **An API endpoint can stream its AI answer as it is generated.** The
+  new response mode *Streaming AI output as it is generated* answers with a
+  server-sent event stream: a `delta` event with each piece of text an AI
+  Agent or Basic LLM Chain produces, then one `done` event with the run's
+  result shaped by *Response Data*, or an `error` event if the run failed.
+  *Stream From Nodes* limits the stream to the AI nodes named, so a
+  classifier or planning step can stay private, and a name that matches no
+  node is refused on save. Deltas carry text only, never a node or model
+  name; the stream stays open for the run (up to `execution.max_timeout`)
+  rather than the 30-second response timeout, sends a keep-alive every 15
+  seconds, and the generated OpenAPI document describes it as
+  `text/event-stream`. Only the API Endpoint offers it: n8n's Webhook mode of
+  the same name uses another wire format and stays refused. The Basic LLM
+  Chain now batches its streamed tokens a few times a second, as the Agent
+  already did, instead of one event per token.
+- **A streaming endpoint keeps its text when the API and the workers run
+  apart.** With separate API and worker processes on PostgreSQL, the API
+  process used to hear only that an AI node produced text, not the text, so
+  its callers got `done` alone. A delta's text now crosses on the
+  live-event LISTEN/NOTIFY channel (split across notifications when long,
+  kept in order), and the stream waits for the run's last deltas before it
+  sends the result. If the worker dies mid-run and another worker recovers
+  the run, the stream sends a `reset` event before the text starts again, so
+  a caller does not show half an answer followed by the whole one. The
+  `execution.started` event of a recovered run now carries
+  `{"recovered":true}` on every live feed.
 - **A workflow's Executions tab lists its runs beside the run picked.**
   The tab used to open the workspace-wide executions page filtered to the
   workflow, and reading another run meant a trip to its page and back. It
@@ -68,6 +117,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   output stays an error output). The
   status line says how many wires it could not keep, and one Undo brings the
   placeholder back.
+- **OpenWeatherMap node.** `kilasflow.openWeatherMap` reads the current
+  weather or the five-day forecast for a place named by city name, city ID,
+  coordinates or zip code, in metric, imperial or standard units and an
+  optional language, one answer per item, with an OpenWeatherMap API key
+  credential (`openWeatherMapApi`, sent as `appid` and held to
+  `api.openweathermap.org`). An empty or malformed place, or a place or
+  language that is a list or an object, fails its item before any call, and a refusal fails the item with the API's message and never the
+  key. n8n's OpenWeatherMap node imports from versions 1 and 1.1 with n8n's
+  defaults for what the file leaves out and exports back unchanged; an
+  operation, format or location the node does not run imports as blocking,
+  and a parameter it does not read is dropped and named.
 - **n8n Google Sheets steps from versions 1 and 2 import.** Older templates
   name the spreadsheet by its ID and the tab and cells with one A1 range;
   the importer now rewrites that shape onto the native node: the tab from
@@ -125,6 +185,31 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `application/octet-stream` attachment with `nosniff` and a sandboxing
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
+
+- File columns in data tables. A `file` column holds one uploaded file per
+  row in the tenant's binary storage, outside every execution's reach and
+  untouched by execution pruning; rows, the Data table node, the agent tool
+  and exports carry its metadata (`id`, `name`, `size`, `mimeType`,
+  `sha256`), never the bytes. `PUT`, `GET` and `DELETE`
+  `/datastores/{id}/rows/{rowId}/files/{column}` upload (replacing any file
+  the cell held), download and clear a cell, with `datastore:write`,
+  `datastore:read` and `datastore:write`; a datastore embed session reaches
+  only its own table's files. Downloads are always attachments with an RFC
+  6266 filename, `nosniff` and a sandboxing content policy, and HTML, SVG,
+  XML and script are served as `application/octet-stream`. A file's type is
+  read from its bytes; a column's optional `accept` list (media types or
+  `type/*` ranges, which never admit active content) refuses other types
+  with 415, and `datastore.max_file_bytes` (`KILASFLOW_DATASTORE_MAX_FILE_BYTES`,
+  10 MiB by default, never above `binary.max_bytes`) refuses larger files
+  with 413. A file is deleted with its row, the table's rows, the column,
+  the table, a replaced or cleared cell, and the tenant, only after the
+  change commits. A row write or an import cannot fill a file cell (422),
+  file columns filter only on `isEmpty`/`isNotEmpty`, and adding one on a
+  server without binary storage is refused naming `binary.root`. The
+  dashboard grid shows the file's name with download, upload and remove
+  buttons. Migration 000050 adds the `accept_types` column. Reading a cell
+  into a workflow item's binary data, and writing one from it, is not
+  supported yet.
 
 - Google Calendar (`kilasflow.googleCalendar`), Google Calendar Trigger
   (`kilasflow.googleCalendarTrigger`) and Google Docs (`kilasflow.googleDocs`)
@@ -797,6 +882,29 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **A webhook waiting for its workflow's answer no longer gets an empty
+  `200` when the server shuts down.** A trigger in `lastNode` or
+  `responseNode` mode (and an API endpoint that answers from the graph) used
+  to be released with every other request at the signal and returned without
+  writing, which net/http sent as an empty `200`, so the sender recorded a
+  delivery as answered. Such a caller now keeps waiting through the drain,
+  still bounded by `webhook.response_timeout` (`504`), and gets the run's
+  real answer if it finishes in time. It stops waiting a quarter of
+  `server.shutdown_timeout` (at most one second) before the window ends and
+  answers `503` with a problem body and no `Retry-After`, because the run may
+  still finish and an automatic retry would run it twice. A run the shutdown
+  itself interrupts (settled `cancelled`) is answered the same `503`, not the
+  generic `500` of a workflow that failed. A delivery the shutdown reaches
+  before it is accepted (arriving after the signal on an open connection, or
+  still being checked) no longer answers `404` "No active workflow is bound"
+  or `500` with an error logged: it gets `503` with `Retry-After: 5`, because
+  nothing was claimed or queued. A signal or a hang-up between the
+  duplicate-delivery claim and the queue can no longer leave a claim with no
+  execution, which answered every retry in the five-minute window as a
+  duplicate of a run that never existed. The same holds for API endpoints and
+  form submissions. A caller that hangs
+  up is still never written to, and event streams are still released at
+  the signal.
 - A webhook body nested more than 1,000 levels deep, XML elements or JSON
   arrays and objects, is kept as text. A deeper body decoded to an item the
   execution store wrote but could not read back, so the delivery never
@@ -979,6 +1087,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- MCP Server Trigger: a tool that fails tells the MCP client only `The tool
+  failed. Reference: <execution id>`. Its own failure text, which can name
+  credentials, internal hosts and addresses an outbound refusal blocked, and
+  repeat an upstream's error body, used to be sent to whoever held the
+  endpoint's URL; it is now kept in the execution's AI call log on the
+  trigger's run. A tool's answer still reaches the caller unchanged, arguments
+  are checked against the published input schema and refused in its terms, a
+  workflow failure or timeout names the execution too, and a refused
+  credential is `401 Authentication failed.` whichever mode the trigger uses.
 - An error from a model provider, an MCP server, Slack, Discord, WhatsApp
   or the OpenAI media endpoints no longer keeps part of a secret it echoed.
   The error quotes up to 500 bytes of the service's answer, and the answer
