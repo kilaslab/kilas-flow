@@ -526,6 +526,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **A node picker group heading sits flush with the top of the list.** While
+  scrolling, a strip of the rows underneath used to show above the pinned
+  heading.
 - **n8n agents and chains with the output-format switch on and no parser
   connected import ready to run.** n8n treats the parser input as optional
   and answers with the model's text, as the imported node does, so the
