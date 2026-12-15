@@ -229,6 +229,7 @@ Header*).
 | A timestamp outside the tolerance | 401, as a possible replay |
 | The same signed request again (signature, method, path and query), inside the tolerance | 200 or 202 with `"duplicate": true`; the workflow does not run again |
 | The replay check cannot be made, for example the database is unreachable | 503; nothing runs, and the sender can try again |
+| An empty body when the signature covers the body alone | 401: every empty body would carry the same signature |
 | A signature that does not match the body, or a `sha256=` prefix on a SHA-512 endpoint | 401 |
 | A body over the size limit | 413, before it is hashed |
 | A credential missing, of another type, or with a tolerance out of range | 500: the endpoint is closed, never open |
@@ -259,8 +260,10 @@ so know what it does not cover:
   accepted.
 - **A body-only signature has no window.** With the timestamp header empty a
   signed body stays valid for good and two identical bodies both run, since
-  nothing tells a replay from a second genuine event. Use the timestamp
-  whenever the sender can, or make the workflow idempotent.
+  nothing tells a replay from a second genuine event. For the same reason
+  such an endpoint refuses an empty body: its signature would be the same on
+  every request. Use the timestamp whenever the sender can, or make the
+  workflow idempotent.
 - **A signature is valid on every endpoint that uses the same credential**, so
   give each sender its own.
 
@@ -269,7 +272,9 @@ so know what it does not cover:
 The node's *Rate Limit (per caller, per minute)* option caps how often one
 caller may call this endpoint: per key when the endpoint uses API keys,
 otherwise per client address (the connection's own address; `X-Forwarded-For`
-is not trusted). A caller over the limit gets 429 with `Retry-After`.
+is not trusted). An IPv6 client is counted by its `/64`, the block one
+subscriber is usually given, so changing address inside it does not reset the
+count. A caller over the limit gets 429 with `Retry-After`.
 
 - It is counted after authentication. A request with no key, or a bad one, is
   refused with 401 before it is counted, and is held back only by the

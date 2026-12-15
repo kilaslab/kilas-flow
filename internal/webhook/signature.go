@@ -102,6 +102,13 @@ func (handler *Handler) verifyHMACSignature(r *http.Request, fields map[string]s
 	if err != nil {
 		return status, err
 	}
+	// Without a timestamp the signature is over the body alone, so every
+	// request with an empty body carries the same signature: once one has been
+	// seen it would open the endpoint to any method, path and query for as long
+	// as the secret lasts. Senders that sign the body alone always send one.
+	if timestampHeader == "" && len(raw) == 0 {
+		return http.StatusUnauthorized, errors.New("This endpoint's signature covers the body alone, so it needs a non-empty body: send one, or sign with a timestamp.")
+	}
 
 	mac := hmac.New(newHash, []byte(secret))
 	if timestampHeader != "" {
