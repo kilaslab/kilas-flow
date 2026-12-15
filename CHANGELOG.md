@@ -32,14 +32,25 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   optionally appending. It runs only when the operator sets the new
   `files.root` (`KILASFLOW_FILES_ROOT`, empty by default); without it a run
   fails naming the setting. Each tenant works in `<files.root>/<tenant id>/`,
-  a leading `/` meaning that folder; `..` and symbolic links that lead out are
-  refused through Go's `os.Root`. A read returns at most 1,000 files and
-  256 MiB per item, and a file read, written or appended to is at most
-  `binary.max_bytes`. n8n's `readWriteFile` (versions 1 and 1.1) now imports
-  onto it, with a non-blocking note that the server needs `files.root`; an
-  option of the other operation is dropped and reported, an unknown option or
-  operation imports as the placeholder, and a fixed `{a,b}` selector is
-  blocked on `fileSelector`.
+  a leading `/` meaning that folder; `..` and symbolic links that lead out
+  (into another tenant's folder included) are refused through Go's `os.Root`
+  opened on the tenant's folder. `files.root` may not be, contain or sit
+  inside another data folder (`binary.root`, `sql.sqlite_root`, the
+  database's folder, `code.cache_dir`, the sidecar's folders, `packs.dir`),
+  and deleting a tenant removes its folder (a new `files` purge step). As in
+  n8n, `[ ]` and `( )` are literal unless `literalBrackets` is off, and a
+  selector that matches nothing fails the item ("No file(s) found", n8n 1.1)
+  unless the new `allowNoMatch` option is on. A selector has at most 32
+  levels and a walk goes at most 32 deep. A read returns at most 1,000 files
+  and 256 MiB per item, with `fileType` beside `mimeType` and `fileSize` as a
+  number of bytes (n8n's is a text size), and a file read, written or
+  appended to is at most `binary.max_bytes`, concurrent appends included.
+  n8n's `readWriteFile` (versions 1 and 1.1) now imports onto it, with a
+  non-blocking note that the server needs `files.root` and version 1 setting
+  `allowNoMatch`; an option of the other operation is dropped and reported, an
+  unknown option or operation imports as the placeholder, and a fixed `{a,b}`
+  selector (or `(a|b)` with `literalBrackets` off) is blocked on
+  `fileSelector`.
 - **Respond to Webhook answers with a file.** A new Binary file choice sends
   the first item's file, picked automatically or by binary property name, with
   its type and file name as `Content-Type` and `Content-Disposition` unless the

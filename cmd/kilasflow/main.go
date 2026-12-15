@@ -1130,8 +1130,11 @@ func run(args []string) error {
 		Rows:       repository.NewTenantPurger(db.DB),
 		Datastores: datastoreEngine,
 		Binaries:   binaries,
-		Sessions:   agentMemory.tenantForgetter(),
-		Triggers:   triggerCoordinator,
+		// The Read/Write Files from Disk node's folders: without files.root
+		// there is nothing to remove and the step finds nothing.
+		Files:    nodes.NewReadWriteFileExecutor(cfg.Files.Root, cfg.Binary.MaxBytes),
+		Sessions: agentMemory.tenantForgetter(),
+		Triggers: triggerCoordinator,
 		// The same catalogue read the workflow handler's lifecycleIDs does, so
 		// stopping a trigger resolves the hook its activation used.
 		TriggerLifecycles: func() map[string]string {
