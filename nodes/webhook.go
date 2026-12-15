@@ -3,11 +3,15 @@ package nodes
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"mime"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -117,6 +121,18 @@ const (
 	RespondWithBinary            = "binary"
 	RespondWithJWT               = "jwt"
 )
+
+// Where a binary response finds its file, using n8n's names: the item's only
+// file, or the binary property the author names.
+const (
+	ResponseDataSourceAutomatic = "automatic"
+	ResponseDataSourceSet       = "set"
+)
+
+// defaultResponseFileProperty is the binary property a file response reads
+// when the author names none, and the one automatic mode prefers when an item
+// carries several: every node that stores a file writes it there by default.
+const defaultResponseFileProperty = "data"
 
 func webhookTrigger() node.Definition {
 	return node.Definition{
@@ -288,6 +304,7 @@ func respondToWebhookNode() node.Definition {
 					{Label: "First incoming item", Value: RespondWithFirstIncomingItem},
 					{Label: "No data", Value: RespondWithNoData},
 					{Label: "Redirect", Value: RespondWithRedirect},
+					{Label: "Binary file", Value: RespondWithBinary},
 				},
 			},
 			{Key: "responseCode", Label: "Status code", Kind: node.PropertyNumber, Required: true, Default: 200},
@@ -308,6 +325,24 @@ func respondToWebhookNode() node.Definition {
 				Description: "Where the caller is sent. The status code defaults to 307 unless you set one, so a " +
 					"POST stays a POST — a 302 turns it into a GET in every browser.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "respondWith", Equals: RespondWithRedirect}},
+			},
+			{
+				Key: "responseDataSource", Label: "File to send", Kind: node.PropertyOptions, Default: ResponseDataSourceAutomatic,
+				Description: "Which of the first item's files is sent. Its type and name become the Content-Type and " +
+					"Content-Disposition headers unless you set those headers yourself.",
+				Options: []node.PropertyOption{
+					{Label: "The item's file (automatic)", Value: ResponseDataSourceAutomatic},
+					{Label: "A named binary property", Value: ResponseDataSourceSet},
+				},
+				VisibleWhen: []node.VisibilityCondition{{Key: "respondWith", Equals: RespondWithBinary}},
+			},
+			{
+				Key: "inputFieldName", Label: "Binary property", Kind: node.PropertyString, Default: defaultResponseFileProperty,
+				Description: "The binary property of the first item that holds the file to send.",
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "respondWith", Equals: RespondWithBinary},
+					{Key: "responseDataSource", Equals: ResponseDataSourceSet},
+				},
 			},
 			{Key: "responseHeaders", Label: "Headers", Kind: node.PropertyKeyValue},
 			{
@@ -634,8 +669,16 @@ func validateRespondConfiguration(node workflow.Node) error {
 			return fmt.Errorf("a redirect response needs a URL to redirect to")
 		}
 	case RespondWithBinary:
-		return fmt.Errorf("responding with a binary file needs the response streamed from the binary store, " +
-			"which this server does not do yet; respond with JSON carrying a link to the file instead")
+		switch source := textParameter(node.Parameters, "responseDataSource"); source {
+		case "", ResponseDataSourceAutomatic:
+		case ResponseDataSourceSet:
+			if !expression.IsExpression(node.Parameters["inputFieldName"]) && strings.TrimSpace(textParameter(node.Parameters, "inputFieldName")) == "" {
+				return fmt.Errorf("a binary response from a named property needs the property's name")
+			}
+		default:
+			return fmt.Errorf("responseDataSource %q is not supported; use %q or %q",
+				source, ResponseDataSourceAutomatic, ResponseDataSourceSet)
+		}
 	case RespondWithJWT:
 		return fmt.Errorf("responding with a signed JWT needs a signing credential type this server does not " +
 			"have; build the token in a Code node and respond with text")
@@ -824,15 +867,30 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 			headers[key] = textValue(value, "")
 		}
 
-		body, err := respondBody(with, parameters, items, item)
-		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-		}
-		if with == RespondWithRedirect {
-			headers["Location"] = textValue(parameters["redirectURL"], "")
-		}
-		if body, err = wrapResponseKey(body, textValue(parameters["responseKey"], "")); err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		var body string
+		var file *workflow.BinaryRef
+		if with == RespondWithBinary {
+			// Only the first item answers, so only its file is looked for: a
+			// later item without one must not fail a response it takes no
+			// part in.
+			if index == 0 {
+				reference, err := respondFile(parameters, item, request.Binaries)
+				if err != nil {
+					return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+				}
+				fileHeaders(headers, reference)
+				file = &reference
+			}
+		} else {
+			if body, err = respondBody(with, parameters, items, item); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
+			if with == RespondWithRedirect {
+				headers["Location"] = textValue(parameters["redirectURL"], "")
+			}
+			if body, err = wrapResponseKey(body, textValue(parameters["responseKey"], "")); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
 		}
 
 		// The items pass through unchanged. The response is *not* written onto
@@ -844,9 +902,14 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 		// The first item's response is the one the caller receives, which is
 		// what n8n does with several items, so only it is published.
 		if index == 0 {
-			detail, err := json.Marshal(map[string]any{
-				"statusCode": float64(code), "headers": headers, "body": body,
-			})
+			response := map[string]any{"statusCode": float64(code), "headers": headers, "body": body}
+			if file != nil {
+				// The reference, never the bytes: this detail is persisted with
+				// the node's trace row and relayed as an event, and the HTTP
+				// boundary streams the contents from the binary store itself.
+				response["binary"] = file
+			}
+			detail, err := json.Marshal(response)
 			if err != nil {
 				return nil, fmt.Errorf("node %q: encode the response: %w", ir.Name, err)
 			}
@@ -876,6 +939,114 @@ func wrapResponseKey(body, key string) (string, error) {
 		return "", fmt.Errorf("wrap the response under %q: %w", key, err)
 	}
 	return string(wrapped), nil
+}
+
+// respondFile picks the file a binary response sends and checks that this run
+// holds its contents.
+//
+// Automatic mode takes the item's only file. An item with several sends the
+// one under "data" when there is one, the property every file-producing node
+// writes by default; otherwise it is refused rather than guessed at, because
+// an item's properties have no order and the wrong file would answer 200.
+func respondFile(parameters map[string]any, item workflow.Item, store engine.BinaryStore) (workflow.BinaryRef, error) {
+	property := ""
+	switch source := textValue(parameters["responseDataSource"], ResponseDataSourceAutomatic); source {
+	case "", ResponseDataSourceAutomatic:
+		switch names := sortedBinaryNames(item); {
+		case len(names) == 0:
+			return workflow.BinaryRef{}, fmt.Errorf("the first item carries no file to respond with; " +
+				"put one on it (an HTTP Request set to return a file, or Convert to File) before this node")
+		case len(names) == 1:
+			property = names[0]
+		default:
+			if _, found := item.Binary[defaultResponseFileProperty]; !found {
+				return workflow.BinaryRef{}, fmt.Errorf("the first item carries several files (%s); "+
+					"set File to send to a named binary property", strings.Join(names, ", "))
+			}
+			property = defaultResponseFileProperty
+		}
+	case ResponseDataSourceSet:
+		property = strings.TrimSpace(textValue(parameters["inputFieldName"], defaultResponseFileProperty))
+		if property == "" {
+			return workflow.BinaryRef{}, fmt.Errorf("name the binary property that holds the file to respond with")
+		}
+		if _, found := item.Binary[property]; !found {
+			names := sortedBinaryNames(item)
+			if len(names) == 0 {
+				return workflow.BinaryRef{}, fmt.Errorf("the first item has no binary property %q: it carries no file at all", property)
+			}
+			return workflow.BinaryRef{}, fmt.Errorf("the first item has no binary property %q; it carries %s",
+				property, strings.Join(names, ", "))
+		}
+	default:
+		return workflow.BinaryRef{}, fmt.Errorf("responseDataSource %q is not supported", source)
+	}
+	reference := item.Binary[property]
+	if store == nil {
+		return workflow.BinaryRef{}, binary.ErrNotConfigured
+	}
+	// Opened here, not only at the boundary, so a file this run does not hold
+	// fails the run with a reason instead of surfacing as a bare 500 to a
+	// caller who cannot see why.
+	contents, stored, err := store.Get(reference.ID)
+	if errors.Is(err, binary.ErrNotFound) {
+		return workflow.BinaryRef{}, fmt.Errorf("the file in binary property %q is not held by this run "+
+			"(it came from pinned data or another execution), so it cannot be sent", property)
+	}
+	if err != nil {
+		return workflow.BinaryRef{}, fmt.Errorf("read the file in binary property %q: %w", property, err)
+	}
+	_ = contents.Close()
+	// The item's name and type win: a node that renamed or retyped the file
+	// changed the reference on the item, not the stored copy. The size is the
+	// store's, because it is what the boundary will actually send.
+	if reference.FileName == "" {
+		reference.FileName = stored.FileName
+	}
+	if reference.MediaType == "" {
+		reference.MediaType = stored.MediaType
+	}
+	reference.Size = stored.Size
+	return reference, nil
+}
+
+// sortedBinaryNames lists an item's binary properties in a stable order.
+func sortedBinaryNames(item workflow.Item) []string {
+	names := make([]string, 0, len(item.Binary))
+	for name := range item.Binary {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// fileHeaders describes the file in the response's headers, leaving alone any
+// the author set: a header named in the node's own list is the author's choice.
+func fileHeaders(headers map[string]any, reference workflow.BinaryRef) {
+	if !hasHeader(headers, "Content-Type") {
+		contentType := "application/octet-stream"
+		if _, _, err := mime.ParseMediaType(reference.MediaType); err == nil {
+			contentType = reference.MediaType
+		}
+		headers["Content-Type"] = contentType
+	}
+	if !hasHeader(headers, "Content-Disposition") && strings.TrimSpace(reference.FileName) != "" {
+		// FormatMediaType encodes a name outside ASCII as RFC 2231 asks and
+		// answers empty for one it cannot carry, which leaves the header off.
+		if disposition := mime.FormatMediaType("attachment", map[string]string{"filename": reference.FileName}); disposition != "" {
+			headers["Content-Disposition"] = disposition
+		}
+	}
+}
+
+// hasHeader reports whether the author's headers name one, in any case.
+func hasHeader(headers map[string]any, name string) bool {
+	for key := range headers {
+		if strings.EqualFold(strings.TrimSpace(key), name) {
+			return true
+		}
+	}
+	return false
 }
 
 // respondBody renders the response body for one respondWith choice.

@@ -95,6 +95,21 @@ a Schedule Trigger.
 | `n8n-nodes-base.executeWorkflow` | `kilasflow.executeWorkflow` |
 | `n8n-nodes-base.stickyNote` | `kilasflow.stickyNote` |
 
+### Respond to Webhook
+
+Every `respondWith` mode imports except `jwt`, which is blocking: this server
+has no signing credential for it, so build the token in a Code node and respond
+with text. **Binary File** (`respondWith: binary`) answers the caller with a
+file from the first item. `responseDataSource: automatic`, n8n's default, sends
+the item's only file, or the one under `data` when it carries several, and
+fails the run rather than guess when none of them is `data`; `set` sends the
+binary property named by `inputFieldName` (default `data`). The file's type and
+name become `Content-Type` and `Content-Disposition: attachment` unless the
+node's own headers set them. The bytes are streamed from the binary store, so
+binary storage (`binary.root`) has to be configured; without it the run fails
+with an error naming the setting. A file the run did not store itself, such as
+one from pinned data, fails the run too.
+
 ### Forms
 
 A Form Trigger followed by n8n's Form node ("Next Form Page" and "Form

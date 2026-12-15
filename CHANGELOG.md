@@ -26,6 +26,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **Respond to Webhook answers with a file.** A new Binary file choice sends
+  the first item's file, picked automatically or by binary property name, with
+  its type and file name as `Content-Type` and `Content-Disposition` unless the
+  node's headers set them. Only the file's reference is published and kept
+  with the run; the webhook handler streams the bytes from binary storage, so
+  a split API and worker deployment answers with the same file. A run without
+  binary storage, or whose item does not carry the file, fails with a reason.
+  n8n's `respondWith: binary` (automatic or a named `inputFieldName`) now
+  imports instead of blocking, and exports back; `jwt` still blocks.
+
 - **Google Sheets signs in with a service account.** The Google Sheets node
   and trigger have a second Authentication choice, Service Account, backed by
   a new `googleApi` credential type (Google Service Account): the account's
