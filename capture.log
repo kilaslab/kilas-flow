@@ -6,8 +6,8 @@ cd e2e && pnpm test:showcase
 
 Running 26 tests using 2 workers
 
-[1/26] showcase/api-endpoints.spec.ts:38:1 › 18 requests against a published API, and its reference
-[2/26] showcase/api-endpoints.spec.ts:27:1 › 16 an API endpoint in the editor
+[1/26] showcase/api-endpoints.spec.ts:27:1 › 16 an API endpoint in the editor
+[2/26] showcase/api-endpoints.spec.ts:38:1 › 18 requests against a published API, and its reference
 [3/26] showcase/api-endpoints.spec.ts:112:1 › 29 how a published API answered, on the API page
 [4/26] showcase/api-endpoints.spec.ts:169:1 › 30 endpoint keys made on the API page
 [5/26] showcase/tour.spec.ts:115:1 › 01 workflows list
@@ -32,4 +32,4 @@ Running 26 tests using 2 workers
 [24/26] showcase/tour.spec.ts:505:1 › 28 the node picker over a canvas coloured by what each node does
 [25/26] showcase/tour.spec.ts:558:1 › 33 the import report, one entry per cause with the nodes it hit
 [26/26] showcase/tour.spec.ts:568:1 › 34 an unsupported step from an import, with Replace node
-  26 passed (44.9s)
+  26 passed (50.0s)
