@@ -35,15 +35,26 @@ type Sample struct {
 	ServerRSSMB float64 `json:"serverRssMb"`
 }
 
-// fairPickSQL repeats the statement fairClaimTenant builds (no exclusions),
-// so its cost can be watched as the queue grows.
-const fairPickSQL = `SELECT queued.tenant_id FROM executions AS queued
+// fairPickSQL repeats the statement fairClaimTenant sends on PostgreSQL (no
+// exclusions): a walk of the partial index over queued runs, one tenant at a
+// time, so its cost can be watched as the queue grows. Keep it in step with
+// internal/repository/fair_claim.go.
+const fairPickSQL = `WITH RECURSIVE queued_tenants(tenant_id) AS (
+	SELECT MIN(tenant_id) FROM executions WHERE status = 'queued'
+	UNION ALL
+	SELECT (SELECT MIN(peer.tenant_id) FROM executions AS peer
+	        WHERE peer.status = 'queued' AND peer.tenant_id > queued_tenants.tenant_id)
+	FROM queued_tenants WHERE queued_tenants.tenant_id IS NOT NULL
+)
+SELECT queued_tenants.tenant_id FROM queued_tenants
 LEFT JOIN (SELECT tenant_id, COUNT(*) AS in_progress FROM executions
            WHERE status IN ('running','cancelling') AND COALESCE(parent_execution_id, '') = ''
-           GROUP BY tenant_id) AS fair_load ON fair_load.tenant_id = queued.tenant_id
-WHERE queued.status = 'queued'
-GROUP BY queued.tenant_id
-ORDER BY MAX(COALESCE(fair_load.in_progress, 0)) ASC, MIN(queued.started_at) ASC, queued.tenant_id ASC
+           GROUP BY tenant_id) AS fair_load ON fair_load.tenant_id = queued_tenants.tenant_id
+WHERE queued_tenants.tenant_id IS NOT NULL
+ORDER BY COALESCE(fair_load.in_progress, 0) ASC,
+	(SELECT MIN(oldest.started_at) FROM executions AS oldest
+	 WHERE oldest.status = 'queued' AND oldest.tenant_id = queued_tenants.tenant_id) ASC,
+	queued_tenants.tenant_id ASC
 LIMIT 1`
 
 // Sampler polls the database and /proc once a second until stopped.

@@ -64,6 +64,7 @@ func run() error {
 	outDir := flag.String("out", "e2e/loadtest/results", "where result JSON and the summary CSV are written")
 	workDir := flag.String("work", "", "where server configs and logs go (default: a new temp dir)")
 	statStatements := flag.Bool("pg-stat-statements", false, "record the top statements from pg_stat_statements (needs it in shared_preload_libraries; resets its counters, cluster-wide)")
+	allowRemote := flag.Bool("allow-remote-db", false, "allow an -admin-dsn host that is not this machine (the tool creates and drops databases and resets pg_stat_statements there)")
 	keep := flag.Bool("keep-databases", false, "do not drop the scenario databases afterwards")
 	list := flag.Bool("list", false, "print the scenarios of the suite and exit")
 	flag.Parse()
@@ -103,6 +104,9 @@ func run() error {
 	}
 	if *adminDSN == "" {
 		return errors.New("-admin-dsn (or KILASFLOW_LOADTEST_ADMIN_DSN) is required: a postgres:// URL of a throwaway server")
+	}
+	if err := checkAdminHost(*adminDSN, *allowRemote); err != nil {
+		return err
 	}
 	if _, err := os.Stat(*binary); err != nil {
 		return fmt.Errorf("kilasflow binary: %w (build it with `make build-server` or pass -bin)", err)
@@ -151,17 +155,20 @@ func run() error {
 
 // Environment is the machine and software every result was measured on.
 type Environment struct {
-	Date        string            `json:"date"`
-	Commit      string            `json:"commit"`
-	CPUModel    string            `json:"cpuModel"`
-	Cores       int               `json:"cores"`
-	MemoryGiB   float64           `json:"memoryGiB"`
-	Kernel      string            `json:"kernel"`
-	GoVersion   string            `json:"goVersion"`
-	Binary      string            `json:"kilasflowVersion"`
-	Postgres    string            `json:"postgres"`
-	PGSettings  map[string]string `json:"postgresSettings"`
-	SameMachine string            `json:"note"`
+	Date      string  `json:"date"`
+	Commit    string  `json:"commit"`
+	CPUModel  string  `json:"cpuModel"`
+	Cores     int     `json:"cores"`
+	MemoryGiB float64 `json:"memoryGiB"`
+	Kernel    string  `json:"kernel"`
+	GoVersion string  `json:"goVersion"`
+	Binary    string  `json:"kilasflowVersion"`
+	// BinaryCommit is the commit the tested binary was built from, read from
+	// its Go build information; Commit is the harness's own checkout.
+	BinaryCommit string            `json:"binaryCommit,omitempty"`
+	Postgres     string            `json:"postgres"`
+	PGSettings   map[string]string `json:"postgresSettings"`
+	SameMachine  string            `json:"note"`
 }
 
 // DescribeEnvironment records what the numbers were measured on.
@@ -182,6 +189,9 @@ func DescribeEnvironment(ctx context.Context, adminDSN, binary string) (Environm
 	if out, err := exec.Command(binary, "--version").CombinedOutput(); err == nil {
 		environment.Binary = strings.TrimSpace(string(out))
 	}
+	// The commit above is the harness's checkout; the server under test may
+	// have been built from another one, and that is the one the numbers are of.
+	environment.BinaryCommit = binaryRevision(binary)
 	if data, err := os.ReadFile("/proc/cpuinfo"); err == nil {
 		for _, line := range strings.Split(string(data), "\n") {
 			if value, ok := strings.CutPrefix(line, "model name"); ok {
@@ -386,6 +396,20 @@ func waitForDrain(ctx context.Context, instance *Instance, limit time.Duration) 
 	}
 }
 
+// censorAfter forgets what happened to a run after the measurement was cut
+// off. The executions are read while the server is still working, so a run
+// can start or finish between the cut-off and the read; counting that would
+// make an undrained queue look better than it was when it was measured.
+func censorAfter(row ExecutionRow, cutoff time.Time) ExecutionRow {
+	if row.Finished != nil && row.Finished.After(cutoff) {
+		row.Finished = nil
+	}
+	if row.FirstStart != nil && row.FirstStart.After(cutoff) {
+		row.FirstStart = nil
+	}
+	return row
+}
+
 func analyse(result *Result, scenario Scenario, tenants []ProvisionedTenant, sends []SendResult, rows []ExecutionRow, samples []Sample, start, loadEnd, cutoff time.Time) {
 	total := loadEnd.Sub(start)
 	windowStart := start.Add(scenario.Warmup)
@@ -442,6 +466,7 @@ func analyse(result *Result, scenario Scenario, tenants []ProvisionedTenant, sen
 	seconds := int(cutoff.Sub(start).Seconds()) + 1
 	result.CompletedPerS = make([]int, seconds)
 	for _, row := range rows {
+		row = censorAfter(row, cutoff)
 		result.StatusCounts[row.Status]++
 		if row.Finished == nil {
 			result.UnfinishedAtEnd++

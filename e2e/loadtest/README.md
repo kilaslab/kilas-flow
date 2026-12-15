@@ -15,7 +15,9 @@ merge gate and a good investigation tool.
 It needs a **throwaway** PostgreSQL server and a role with `CREATEDB`. Every
 scenario creates a fresh UTF8 database named `kf_loadtest_<scenario>`, boots
 its own kilasflow process on it, and drops the database afterwards. Nothing
-outside that prefix is touched.
+outside that prefix is touched. The admin URL must point at this machine
+(loopback or a Unix socket); `-allow-remote-db` lifts that for a throwaway
+server elsewhere.
 
 ```sh
 export KILASFLOW_LOADTEST_ADMIN_DSN='postgres://postgres@127.0.0.1:55432/postgres?sslmode=disable'
@@ -87,9 +89,18 @@ runuser -u postgres -- $PG/pg_ctl -D /tmp/ltpg -o "-p 55432 -c max_connections=2
 
 `results/<scenario>.json` holds the scenario, the environment (CPU, cores,
 memory, kernel, Go, kilasflow version, PostgreSQL version and settings,
-commit), the server configuration with the DSN removed, and every number
+the harness's commit and, as `binaryCommit`, the commit the tested binary
+was built from), the server configuration with the DSN removed, and every number
 above, plus the per-second samples. `results/summary-<suite>.csv` is one row
-per scenario. The committed files are from the run the docs page quotes.
+per scenario. The committed files are from the runs the docs page quotes;
+`results/before-187/` holds the same scenarios against the last commit
+before the claim fix. Each sample's `fairPickMs` is the harness timing the
+fair-claim tenant pick, CPU queueing included. In `breaking-point.json` and
+`fair-noisy.json` (both folders) it times the recursive pick the server
+sends since #187; the other files were measured while the harness still
+timed the older grouped query, so their `fairPickMs` says nothing about the
+server after #187. `pg_stat_statements` (`topStatements`) is the server-side
+figure.
 
 ## Caveats
 

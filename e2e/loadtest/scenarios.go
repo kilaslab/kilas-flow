@@ -77,11 +77,13 @@ func rateLimitScenario() Scenario {
 }
 
 func breakingPointScenario() Scenario {
-	scenario := base("breaking-point", "10 tenants, light, 10 workers: 100, 200, 400, 800/s for 15 s each, then 45 s with no arrivals", "light", 10,
+	scenario := base("breaking-point", "10 tenants, light, 10 workers: 100, 200, 400, 800/s for 15 s each, then up to 60 s with no arrivals to drain", "light", 10,
 		ramp("t", 10, 15*time.Second, 100, 200, 400, 800))
-	scenario.Groups[0].Stages = append(scenario.Groups[0].Stages, Stage{Duration: 45 * time.Second, Rate: 0})
 	scenario.Warmup = 0
-	scenario.Drain = 30 * time.Second
+	// The drain is the recovery half of the test: with no arrivals, how fast
+	// does the backlog go? Long enough to see it, short enough to cut off a
+	// queue that is not recovering.
+	scenario.Drain = 60 * time.Second
 	return scenario
 }
 
