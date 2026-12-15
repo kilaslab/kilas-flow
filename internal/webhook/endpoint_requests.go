@@ -25,8 +25,14 @@ func (handler *Handler) WithEndpointRequests(recorder EndpointRequestRecorder) *
 // pipeline that the writer cannot see: the run it queued.
 type endpointTraceContext struct{}
 
+// endpointTrace is what the pipeline learns about a request that the record
+// written after it needs. It travels as a pointer in the request's context,
+// so a step that runs on a copy of the request (serveBinding runs on one the
+// shutdown signal does not end) still writes to the same trace.
 type endpointTrace struct {
 	executionID string
+	// keyPrefix is the verified endpoint key's prefix, never the secret.
+	keyPrefix string
 }
 
 func noteEndpointExecution(r *http.Request, executionID string) {
@@ -88,6 +94,7 @@ func (handler *Handler) recordEndpointRequest(r *http.Request, binding repositor
 		NodeID: binding.NodeID, Method: strings.ToUpper(r.Method), Pattern: pattern, Status: code,
 		DurationMS: time.Since(started).Milliseconds(), ExecutionID: trace.executionID, At: started.UTC(),
 	}
+	request.KeyPrefix = trace.keyPrefix
 	if verified, ok := endpointKeyFrom(r); ok {
 		request.KeyPrefix = verified.key.Prefix
 	}

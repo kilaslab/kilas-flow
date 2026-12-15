@@ -739,6 +739,7 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 	var claimedPlan *executionPlanModel
 	var document workflow.Document
 	found := false
+	recovered := false
 	now := time.Now().UTC()
 	var settledCrashed []execution.Record
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -871,6 +872,7 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 				return err
 			}
 			claimed, document, found = candidate, storedVersion.Document, true
+			recovered = reclaimingExpiredLease
 			// A partial run's plan, and the draft a run of an unsaved canvas
 			// executes instead of the revision beside it.
 			planned, err := findExecutionPlan(tx, candidate.TenantID, candidate.ID)
@@ -901,6 +903,7 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 	}
 	record := executionFromModel(claimed)
 	claimedPlan.describe(&record)
+	record.Recovered = recovered
 	return record, document, true, nil
 }
 

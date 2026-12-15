@@ -220,6 +220,9 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	// Redis dials a Redis server through the outbound guard, which no HTTP stub
 	// can stand in for; unit-covered against an in-process server.
 	'kilasflow.redis@1': 'needs a live Redis server; unit-covered in nodes/redis_test.go and internal/redisclient',
+	// OpenWeatherMap calls one fixed vendor address, which no stub here stands
+	// in for.
+	'kilasflow.openWeatherMap@1': 'calls the OpenWeatherMap API; unit-covered against a stub in nodes/openweathermap_test.go',
 	// The chat-ops nodes call Slack, Discord and Meta, and their triggers accept
 	// only requests those vendors signed; no stub here stands in for either.
 	'kilasflow.slack@2': 'calls the Slack Web API; unit-covered against a stub in nodes/chatops_test.go',
@@ -227,6 +230,9 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	'kilasflow.whatsApp@1': 'calls the Meta Graph API; unit-covered against a stub in nodes/chatops_test.go',
 	'kilasflow.slackTrigger@1': 'accepts only a Slack-signed request; covered in internal/webhook/chatops_trigger_test.go',
 	'kilasflow.whatsAppTrigger@1': 'accepts only a Meta-signed delivery; covered in internal/webhook/chatops_trigger_test.go',
+	'kilasflow.wordpress@1': 'calls the REST API of a WordPress site; unit-covered against a stand-in in nodes/wordpress_test.go',
+	'kilasflow.facebookGraphApi@1':
+		'calls the Meta Graph API; unit-covered against a stub in nodes/facebook_graph_test.go and nodes/facebook_graph_run_test.go',
 	// The host-event trigger starts from an event a host publishes through the
 	// tenant-authenticated events API, not from anything a workflow-shaped run
 	// can feed it. Covered where that surface lives: the fan-out and item

@@ -131,6 +131,34 @@ the problem code `rate_limited`, before any execution existed. The second
 tenant had all 141 accepted. The allowance is per tenant and behaves as
 [documented](/operate/configuration-reference/#ratelimitwebhook_per_minute).
 
+## Per-tenant queue bound
+
+`execution.max_queued_per_tenant` stops one tenant's webhook deliveries from
+growing the shared queue without bound: once that tenant has that many runs
+waiting, its next delivery answers `429` with `Retry-After: 30` and nothing
+is queued. An MCP Server Trigger answers its tool list and tool calls the
+same way. Schedules, polls (Telegram's included) and runs started from the
+editor or the API are never refused by it, since nothing would retry them. One tenant offered 600/s for 20 s beside another at
+5/s, with 10 workers (`results/queue-bound*.json`):
+
+| | Bound 1,000 | Default bound 10,000 |
+| --- | ---: | ---: |
+| Flood deliveries accepted / refused | 4,226 / 7,918 | 11,990 / 154 |
+| Deepest queue | 1,004 | 9,881 |
+| Completed /s during the flood | 166 | 105 |
+| Flood wait p99 | 8.6 s | 31.3 s |
+| Calm tenant wait p99 | 43 ms | 128 ms |
+| Calm tenant refused | 0 of 110 | 0 of 110 |
+| Backlog finished after the flood stopped | 3 s | 31.5 s |
+
+A refusal took about 3 ms. The queue stopped at 1,004 rather than 1,000
+because the count and the insert are separate statements, so concurrent
+deliveries can pass the bound by a few. A shallower queue was also a faster
+one: the workers completed more runs per second with 1,000 waiting than with
+10,000, and the quiet tenant's wait fell with it. The default is deep enough
+not to refuse an ordinary burst; a deployment with many tenants sharing few
+workers can lower it.
+
 ## Breaking point
 
 Ten tenants, 10 workers, offered 100, 200, 400 and 800 deliveries/s for 15 s
@@ -149,8 +177,10 @@ by collapsing:
 
 - Ingress never pushed back. Every delivery was accepted (`2xx`) at up to
   812/s, no 5xx, no transport error, no warning or error in the server log,
-  and the server process stayed up. There is no bound on queue depth, so
-  past capacity the queue grows for as long as the overload lasts.
+  and the server process stayed up. Spread over ten tenants, no tenant's
+  queue reached the per-tenant bound (measured before it existed, and its
+  default of 10,000 would not have been reached), so past capacity the
+  queue grows for as long as the overload lasts.
 - **After #187 the server keeps working through a backlog and recovers on
   its own.** Stage 4 completions averaged 218/s (single seconds as low as
 176) with 10,000 runs queued, and
@@ -179,7 +209,8 @@ by collapsing:
 | `execution.max_concurrent` | Raises the ceiling of I/O-bound workflows (50 ms call: 150/s peak at 10 workers, 293/s sustained at 32). For cheap workflows CPU was the limit: 4 and 32 workers sustained the same 205/s. |
 | `database.max_open_conns` | Derived as workers plus headroom (at most 50). Connections to the database peaked at 13 to 41 of PostgreSQL's 200. The test did not measure time spent waiting for a pooled connection. |
 | `limits.maxConcurrentExecutions` | Bounds one tenant's share of the workers. It protected quiet tenants' p99 (39 → 25 ms, first run) but leaves workers idle when that tenant has most of the work, and does not bound its queue. |
-| `ratelimit.webhook_per_minute` (and the tenant's `rateLimit.webhookPerMinute`) | The only ingress bound. Size it under the queue's sustained rate: it is what keeps a flood from becoming a backlog. |
+| `ratelimit.webhook_per_minute` (and the tenant's `rateLimit.webhookPerMinute`) | Bounds a tenant's delivery rate. Size it under the queue's sustained rate: it is what keeps a flood from becoming a backlog. |
+| `execution.max_queued_per_tenant` | Bounds how deep one tenant's backlog may get from webhooks. At 1,000 against a 600/s flood it kept the queue at about 1,000, raised completions from 105/s to 166/s and cut the backlog's recovery from 31.5 s to 3 s. |
 | CPU for PostgreSQL | With the claim fixed, the server and the database together saturate four cores near 300 runs a second. A database on its own cores, rather than beside the server and the generator, would move it. |
 
 These are one machine's numbers: a different disk, a separate database

@@ -7,6 +7,15 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: data table file cells. `DatastoreColumnType` gains `file`
+  and `DatastoreColumn` gains `accept`. The new `uploadDatastoreFile(datastoreId,
+  rowId, column, file, { name, contentType })` puts a `Blob`, `ArrayBuffer`
+  or typed array into a row's file cell, `downloadDatastoreFile` resolves its
+  bytes as a `Blob`, and `clearDatastoreFile` empties the cell. The
+  transport sends a binary body as it is (as `application/octet-stream`
+  unless a type is given) and can read an answer as a `Blob`; JSON and
+  string bodies are unchanged.
+
 - **Additive**: `importDatastoreRows` takes an array of row objects, sent
   as JSON, or as NDJSON with `format: 'ndjson'`; a string is still CSV
   unless `format` says otherwise. With `async: true` it resolves a

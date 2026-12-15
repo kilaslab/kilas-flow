@@ -1026,6 +1026,13 @@ func (executor *DatastoreExecutor) datastoreSchema(ctx context.Context, tenant, 
 			ID: column.Name, DisplayName: column.Name + " (" + string(column.Type) + ")",
 			Type: datastoreMapperType(string(column.Type)), CanBeUsedToMatch: true,
 		}
+		if column.Type == datastore.ColumnFile {
+			// A file cell is written by uploading to it, never by a row
+			// write, and no comparison matches its metadata: read it, and
+			// filter it on isEmpty or isNotEmpty.
+			field.ReadOnly = true
+			field.CanBeUsedToMatch = false
+		}
 		for _, option := range column.Options {
 			field.Options = append(field.Options, property.PropertyOption{Label: option, Value: option})
 		}
@@ -2291,6 +2298,10 @@ func (tool *datastoreTool) columnSummary() string {
 			detail = "dateOnly, as YYYY-MM-DD"
 		case "reference":
 			detail = "reference, a row id of another data table"
+		case "file":
+			// The cell reads as the file's metadata. A row write cannot
+			// set it, and a filter tests only whether it holds a file.
+			detail = "file, read-only metadata {id, name, size, mimeType, sha256}; filter it only with isEmpty or isNotEmpty"
 		case "options":
 			detail = "options: " + strings.Join(column.Options, " | ")
 		}
@@ -2311,7 +2322,7 @@ func (tool *datastoreTool) columnSummary() string {
 func (tool *datastoreTool) sortableNames() []string {
 	names := make([]string, 0, len(tool.columns))
 	for _, column := range tool.columns {
-		if column.Type != "json" {
+		if column.Type != "json" && column.Type != "file" {
 			names = append(names, column.Name)
 		}
 	}

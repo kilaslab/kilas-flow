@@ -64,7 +64,9 @@ An MCP Server Trigger keeps its path, its authentication (none, bearer or
 header) and its attached tools, and exports back at n8n version 2. Its credential
 is re-bound like any other. Before version 2 n8n's trigger served the legacy SSE
 transport at `<path>/sse`; this server speaks Streamable HTTP only, at the
-trigger's own URL, and an import from those versions says so. See
+trigger's own URL, and an import from those versions says so. A tool that
+fails tells the MCP client `The tool failed.` and the execution's id, where
+n8n's sends the failure's own text; the text is on the execution. See
 [MCP Server Trigger](/concepts/webhooks/#mcp-server-trigger).
 
 The legacy Cron and Interval triggers map onto Schedule Trigger, which is what
@@ -287,12 +289,15 @@ for records that need to persist.
 | `n8n-nodes-base.postgres` | `kilasflow.postgres` |
 | `n8n-nodes-base.mySql` | `kilasflow.mysql` |
 | `n8n-nodes-base.redis` | `kilasflow.redis` |
+| `n8n-nodes-base.openWeatherMap` | `kilasflow.openWeatherMap` |
 | `n8n-nodes-base.telegram` | `pack.telegram` |
 | `n8n-nodes-base.slack` | `kilasflow.slack` |
 | `n8n-nodes-base.discord` | `kilasflow.discord` |
 | `n8n-nodes-base.whatsApp` | `kilasflow.whatsApp` |
+| `n8n-nodes-base.wordpress` | `kilasflow.wordpress` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
+| `n8n-nodes-base.facebookGraphApi` | `kilasflow.facebookGraphApi` |
 | `n8n-nodes-base.googleCalendar` | `kilasflow.googleCalendar` |
 | `n8n-nodes-base.googleDocs` | `kilasflow.googleDocs` |
 | `n8n-nodes-base.gmail` | `kilasflow.gmail` (messages, threads, drafts, labels) |
@@ -426,6 +431,39 @@ imports as a placeholder.
   whole. A plain decimal becomes a number and a version such as `7.2.4` stays
   text.
 
+**OpenWeatherMap** imports from versions 1 and 1.1 with n8n's parameter names
+and n8n's defaults, so a node that sets only a city, as most templates do, reads
+the current weather in metric units by city name here too, and goes back out
+with the same parameters at the version it came from. It runs both operations,
+Current Weather and 5 Day Forecast, in metric, imperial or standard
+(Scientific) units, for a place named by city name, city ID, coordinates or zip
+code, with an optional language. Each input item gives one output item holding
+the API's JSON answer as it came; a forecast stays one item with its `list`. It
+signs in with an **OpenWeatherMap** credential (`openWeatherMapApi`, field
+`accessToken`), whose key is sent as the `appid` query parameter and is held to
+`api.openweathermap.org`.
+
+- **The address is fixed.** The node always calls
+  `api.openweathermap.org/data/2.5`. n8n uses a base URL set on the credential,
+  such as an AI gateway, on both versions of its node; the credential here has
+  no such field, so a node whose n8n credential named another address reaches
+  OpenWeatherMap directly.
+- **A place that is not one fails before the call.** An empty city name or zip
+  code, a coordinate that is not a number or is out of range, and a city ID that
+  is not a positive whole number fail the item with the reason; n8n would send
+  them and get a 400 back. So does a place or language that an expression
+  turned into a list or an object rather than one value.
+- **A refusal fails the item** with the status and OpenWeatherMap's own message,
+  such as `404 … city not found`, and never with the key. Under Continue on
+  fail the item becomes an error item and the others are read.
+- **An expression for the operation is worked out per item.** n8n reads the
+  operation once, from the first item; the import notes the difference.
+- **A parameter the node does not know** is dropped and named, and an operation,
+  format or location selection outside the lists above imports as blocking.
+
+The OpenWeatherMap Tool form for an AI Agent is not mapped and imports as a
+placeholder.
+
 **Slack, Discord and WhatsApp Business Cloud** import with n8n's own parameter
 names, so a node these cover runs as it was written: the channel and user
 locators, the options collections and the expressions inside them cross
@@ -456,6 +494,73 @@ workflow written by hand that asks for one fails on that node with its name.
 - **History is bounded.** Return All stops with an error after 500 pages of 200
   messages. Narrow a longer history with Oldest and Latest.
 
+**The Facebook Graph API node** imports from n8n's versions 1 and 1.1 under its
+own parameter names: Host URL, HTTP Request Method, Graph API Version, Node,
+Edge, Send Binary File with its Input Binary Field, and the Fields, Query
+Parameters and Query Parameters JSON options. It signs in with a **Facebook
+Graph API** credential (`facebookGraphApi`, field `accessToken`), sent as the
+`access_token` query parameter and held to `graph.facebook.com` and
+`graph-video.facebook.com`. A query parameter named `access_token` in the step
+replaces the credential's token for that request, which is how a page token
+read earlier in the workflow is used.
+
+- **One request per item**, and the item is Graph's JSON answer, error objects
+  in a 2xx answer included (a batch answer reports each call's error that
+  way). An answer that is not an object, such as `true`, arrives as
+  `{"data": ...}`. The token never reaches the item: Graph writes it into a
+  list's `paging.next` and `paging.previous` links, and the node takes the
+  `access_token` parameter out of them, keeping the cursors, and replaces it
+  with `**hidden**` anywhere else it appears.
+- **The path is built from its parts.** The version comes first when it is set,
+  then the node split at `/` with each part escaped, then the edge as one
+  segment, so an edge holding `/` is sent as `%2F`. A `.` or `..` part is
+  refused rather than sent. An empty Node calls the API's root
+  (`https://graph.facebook.com/`, or `/v22.0/` with a version), which is what a
+  batch request posts to. With no version, Meta answers with the app's default
+  API version.
+- **A `%` in the node or edge is read as the source version read it.** Version
+  1.1 of n8n's node sends it as it is (`100%` goes as `100%25`), and so does a
+  node made here; version 1 reads `%XX` as an escape first (`a%2Fb` stays one
+  segment). The importer records which on the node, and the export writes the
+  version whose reading the node has, so a node goes back to n8n behaving as it
+  does here.
+- **Query parameters are applied in order**: the fields joined with commas (for
+  GET only, as n8n shows them only for GET), then the Query Parameters list,
+  then the Query Parameters JSON, each replacing a name set before it. Query
+  Parameters JSON that does not parse, or that is a list, a text or a number
+  rather than an object, fails the item. n8n sends the request without JSON
+  that does not parse, and spreads a list or a text into parameters named by
+  position, `0=…&1=…`.
+- **A file goes up as multipart form data** with POST, under the field `file`, or
+  the one named before a colon (`source:data`), with the binary's file name and
+  content type. It is streamed from the binary store, and one request carries at
+  most 25 MiB, which the default 30-second outbound timeout can carry; a larger
+  video belongs in Meta's resumable upload, which n8n's node does not send
+  either.
+- **A Graph error fails the item** with Graph's message, type, code, subcode and
+  trace ID. The token is never in the error.
+- **Continue on fail puts them in a different place.** n8n's node continues
+  with an item holding `statusCode` and Graph's error fields (`message`,
+  `type`, `code`, `error_subcode`, `fbtrace_id`) at the top of its JSON. Here
+  they are under the item's `error` object, beside the message and the node,
+  with the status as `httpCode` written as text (`"400"`) and `code` and
+  `error_subcode` as Graph's numbers. A flow that branches on `{{ $json.code }}`
+  or `{{ $json.statusCode }}` after this node reads `{{ $json.error.code }}`
+  and `{{ $json.error.httpCode }}` instead; the importer flags every such node.
+
+What imports as an issue to resolve, rather than silently:
+
+| From n8n | Import |
+| --- | --- |
+| OAuth2 (`facebookGraphApiOAuth2Api`) | Blocking: attach an access token credential instead. |
+| `allowUnauthorizedCerts` on, or set by an expression | Blocking: certificates are always verified. |
+| A host other than the two Graph hosts, a method other than GET, POST or DELETE, or a version that is not like `v22.0` | Blocking. |
+| Query Parameters JSON that does not parse or is not an object | Blocking. |
+| Continue on fail, or On Error set to continue | Lossy: the error fields are under `error`, the status as text. |
+| Send Binary File with GET or DELETE | Lossy: the request goes without the file. |
+| The Fields option with POST or DELETE | Dropped: n8n sends it for GET only. |
+| An option n8n's node does not read | Dropped. |
+
 **The Slack Trigger** receives Slack's Events API. Activate the workflow, paste
 its webhook URL into the Slack app's Event Subscriptions page, and put the app's
 Signing Secret in the `slackApi` credential. Every request is checked against
@@ -482,6 +587,59 @@ yourself, which the import says. Each selected change in a delivery becomes one
 item: the change's value with its `field` beside it. The message status option
 is not applied, so status updates arrive with the `messages` field; filter them
 with an If node.
+
+**WordPress** (version 1) imports with n8n's own parameter names, so a post or
+page node runs as written: the title, the Additional Fields and Update Fields,
+the options and the expressions inside them cross unchanged, and the defaults
+n8n leaves out of an export (a post, Create, and a limit of 5 when Return All
+is off) are written down. It calls the site's REST API at
+`<Site URL>/wp-json/wp/v2/`, so a site installed in a subdirectory works, and
+signs in with a `wordpressApi` credential: the site URL, a username and an
+application password (made under Users, Profile, Application Passwords in the
+site's admin), sent as HTTP basic auth and held to the site URL's host.
+
+| Runs | Imports as a placeholder |
+| --- | --- |
+| Post and Page: Create, Get, Get Many (Return All, or a limit, with n8n's filters), Update and Delete (to the trash, or for good with Force). One item out per post or page. | OAuth2 sign-in. The User resource. A field or option the node does not send. A node that switches certificate checks off or may (`allowUnauthorizedCerts` as `true`, `"true"` or an expression). The agent-tool form, `n8n-nodes-base.wordpressTool`, which has no native counterpart yet. |
+
+- **A create with no title blocks.** WordPress needs one and n8n would not run
+  it either, so the node imports with a blocking diagnostic on `title` and no
+  title is made up.
+- **Only fields that hold something are sent**, as n8n's node does: an empty
+  content, a `false` Sticky or an empty category list is left out
+  rather than sent as a change. The Template collection is the exception, as
+  it is in n8n: once it is there it is sent, and an empty template puts the
+  theme's default back.
+- **Get Many asks for no more than it needs.** A limit above 100 (WordPress's
+  most per request) pages through, and Return All reads 100 at a time until the
+  site's `X-WP-TotalPages`. n8n's node asks for the limit in one request, which
+  WordPress refuses above 100.
+- **IDs are numbers.** A post, page, author, parent, media, category or tag ID
+  that is not a whole number of at least 1 fails that item with its name; an
+  author, parent or media ID left at the number 0 counts as not set and is not
+  sent, as n8n leaves it out. A menu order is a position, not an ID, and may
+  be zero or below.
+- **Categories, tags and authors are typed as IDs.** There are no pickers that
+  list the site's: each is a text field that takes the IDs separated by
+  commas (`3, 9`), or an expression that gives a list or such text. n8n saves
+  a picked list as `[3, 9]`; it imports as `3, 9` and exports back as the
+  list.
+- **A write is not sent on through a redirect.** Go, like most HTTP clients,
+  repeats a create, update or delete answered with a 301 or 302 as a read,
+  which would report the change as made when nothing changed. So a write
+  that WordPress answers with a redirect fails the item, naming the status
+  and where the site pointed, and, when that is the REST API, the site URL to
+  set on the credential. Reads still follow redirects on the site's own host.
+- **Certificates are always checked.** n8n's credential can skip the site's
+  certificate check; this server's has no such field, so give the site a valid
+  certificate.
+- **The site URL must be `https://`.** Basic auth puts the application
+  password on every request, so over `http://` it would cross the network
+  unencrypted. The node refuses an `http://` site URL unless the site is on
+  this machine (`localhost`, a `.localhost` name or a loopback address).
+- **A post delete exports with a note.** n8n's node runs it, but n8n's editor
+  lists Delete for pages only, so the export says the operation will not show
+  among a post's operations there.
 
 ### AI
 
@@ -796,25 +954,30 @@ lists every such construct.
 
 n8n runs a workflow whose nodes route back to an earlier node. A common case is
 a poll that waits, asks a service again and checks the answer. Another is a
-branch that returns to the If that decided it. KilasFlow runs a loop only when
-its back edge closes onto a Loop Over Items (`splitInBatches`, imported as
-`kilasflow.loop`) node, because that node has a bound on how many times it
-goes round. Any other loop is refused by run and activate with
-`workflow.invalid_topology`.
+branch that returns to the If that decided it. KilasFlow runs two kinds of loop:
+
+- one whose back edge closes onto a Loop Over Items (`splitInBatches`, imported
+  as `kilasflow.loop`) node, which bounds how many times it goes round;
+- one that passes through a Wait, so every pass pauses. The poll above imports
+  and runs as it did in n8n, unless a Merge sits on the loop. One execution may
+  go round such a loop at most 100 times, and the run fails with a message on
+  the next pass ([why](/concepts/execution-model/)).
+
+Any other loop is refused by run and activate with `workflow.invalid_topology`.
 
 The import reports each such loop as `blocking`, with `field` set to
 `connections`. The issue is attached to the node where the flow enters the
 loop, and the reason names the whole loop in order:
 
-> these nodes connect in a loop: "Get Task" → "Is Ready" → "Wait a Minute" →
+> these nodes connect in a loop: "Get Task" → "Is Ready" → "Retry" →
 > "Get Task". …
 
 The check is the compiler's own rule, run on the document the import saves. The
 report cannot name a loop that run would accept, or miss one that run would
 refuse. The compiler reports only one loop, and only once nothing else in the
 workflow is wrong. The import reports one entry for each separate loop, beside
-whatever else it found. To fix one, remove the edge that closes it or rebuild
-the loop around Loop Over Items.
+whatever else it found. To fix one, remove the edge that closes it, rebuild
+the loop around Loop Over Items, or put a Wait on it.
 
 ### Document-level elements
 
@@ -887,7 +1050,7 @@ and moved on".
 
 | Severity | Meaning | What to do |
 | --- | --- | --- |
-| `blocking` | The workflow cannot run as imported. | Fix it. The workflow will not activate until you do. This is an unsupported node type, a Python Code node or JavaScript that uses something the runtime refuses, a credential that must be re-bound, an unavailable `typeVersion`, a loop that does not close onto Loop Over Items, or a parameter the mapped node genuinely cannot express. |
+| `blocking` | The workflow cannot run as imported. | Fix it. The workflow will not activate until you do. This is an unsupported node type, a Python Code node or JavaScript that uses something the runtime refuses, a credential that must be re-bound, an unavailable `typeVersion`, a loop that neither closes onto Loop Over Items nor passes through a Wait (or has a Merge on it), or a parameter the mapped node genuinely cannot express. |
 | `lossy` | The element was carried, but differently. | Read it and decide. The workflow will activate. Whether the difference matters is a judgement only you can make — a query replacement split into three bound values is fine if the values had no commas in them and wrong if they did. |
 | `dropped` | The element was not carried at all. | Decide whether you need it. Nothing about it survived, and calling it lossy would imply a setting was applied in some reduced form when it was ignored entirely. A dropped `webhookId` means this installation minted its own binding for the node. |
 

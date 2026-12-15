@@ -88,6 +88,33 @@ func TestTheDraftIsAValidWorkflowWithFiveRoutes(t *testing.T) {
 	}
 }
 
+// A file column is written by uploading to its cell, never by a row write:
+// the engine refuses a value for one. The draft's body schema leaves it out,
+// so the endpoint answers such a field 400 before the workflow runs, and its
+// published reference does not advertise the column as writable.
+func TestTheBodySchemaLeavesFileColumnsOut(t *testing.T) {
+	table := productsTable()
+	table.Columns = append(table.Columns, datastore.ColumnDef{Name: "manual", Type: datastore.ColumnFile, Position: 4})
+	document, err := endpointcrud.Build(table, endpointcrud.Options{})
+	if err != nil {
+		t.Fatalf("Build() error = %v", err)
+	}
+	routes := endpointsOf(document)
+	for _, route := range []string{"POST /products", "PATCH /products/:id"} {
+		schema := schemaOf(t, routes[route], "bodySchema")
+		properties := schema["properties"].(map[string]any)
+		if _, ok := properties["manual"]; ok {
+			t.Errorf("%s body schema lets a caller write the file column: %v", route, properties)
+		}
+		if _, ok := properties["sku"]; !ok || len(properties) != 4 {
+			t.Errorf("%s body schema = %v, want the four writable columns", route, properties)
+		}
+		if schema["additionalProperties"] != false {
+			t.Errorf("%s body schema allows unknown fields", route)
+		}
+	}
+}
+
 func TestTheBodySchemaFollowsTheColumnsAndRefusesOthers(t *testing.T) {
 	document, err := endpointcrud.Build(productsTable(), endpointcrud.Options{})
 	if err != nil {
