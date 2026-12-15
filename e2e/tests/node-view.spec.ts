@@ -173,9 +173,14 @@ test('hovering an item marks the same item on the other side of the node', async
 	await view.getByRole('heading', { name: 'Shape' }).hover();
 	await expect.poll(() => paired('in')).toEqual([]);
 	// So does a search that takes the hovered row away under a still pointer.
+	// The search matches nothing, so no other row moves under the pointer:
+	// one that did would rightly be hovered in its place, and whether the
+	// browser reports that before or after the search lands is timing, not
+	// behaviour.
 	await rows('out').nth(0).hover();
 	await expect.poll(() => paired('in')).toEqual([0]);
-	await view.locator('[data-node-view-column="out"]').getByRole('textbox', { name: 'Search Output' }).fill('6');
+	await view.locator('[data-node-view-column="out"]').getByRole('textbox', { name: 'Search Output' }).fill('no such value');
+	await expect(rows('out')).toHaveCount(0);
 	await expect.poll(() => paired('in')).toEqual([]);
 	await close();
 
