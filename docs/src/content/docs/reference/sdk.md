@@ -740,6 +740,30 @@ listEndpoints(signal?: AbortSignal): Promise<EndpointListResource>
 
 Lists every API Endpoint the caller's tenant has published, sorted by path and method, with the public URL each answers at.
 
+#### `listEndpointKeys`
+
+```ts
+listEndpointKeys(signal?: AbortSignal): Promise<EndpointKeyResource[]>
+```
+
+Lists the keys the tenant's endpoints accept, newest first, without their secrets.
+
+#### `createEndpointKey`
+
+```ts
+createEndpointKey(key: EndpointKeyBody, signal?: AbortSignal): Promise<CreatedEndpointKeyResource>
+```
+
+Mints a key for the callers of the tenant's API endpoints.
+
+#### `deleteEndpointKey`
+
+```ts
+deleteEndpointKey(keyId: string, signal?: AbortSignal): Promise<void>
+```
+
+Revokes a key: its holder is refused from the next request on.
+
 
 ### Variables
 

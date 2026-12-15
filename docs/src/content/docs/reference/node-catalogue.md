@@ -191,7 +191,7 @@ Parameters:
 | `version` | string | no | `v1` | The first path segment, so v1 and v2 of one endpoint can be live together. Leave empty for none. |
 | `path` | string | yes | `/` | The path after the version. Name a variable segment with a colon, as in /users/:id; the workflow reads it as {{ $json.params.id }}. |
 | `summary` | string | no | — | One line describing the endpoint, shown in the endpoint list and the API docs. |
-| `authentication` | options | yes | `none` | An authenticated endpoint needs a credential of the matching type attached before the workflow can be activated. Options: `none`, `basicAuth`, `headerAuth`, `jwtAuth`. |
+| `authentication` | options | yes | `none` | API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as {{ $json.apiKey.name }}. Basic, header and JWT auth need a credential of the matching type attached before the workflow can be activated. Options: `none`, `apiKey`, `basicAuth`, `headerAuth`, `jwtAuth`. |
 | `responseMode` | options | yes | `responseNode` |  Options: `responseNode`, `lastNode`, `immediate`. |
 | `responseData` | options | no | `firstEntryJson` |  Options: `firstEntryJson`, `allEntries`, `noData`. |
 | `options` | collection | no | — |  |
@@ -199,6 +199,7 @@ Parameters:
 | `options.responseHeaders` | keyValue | no | — | Headers added to every response from this endpoint. |
 | `options.allowedOrigins` | string | no | `*` | Comma-separated origins a browser page may call this endpoint from. `*` accepts any. |
 | `options.ipWhitelist` | string | no | — | Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller. |
+| `options.rateLimit` | number | no | — | How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. Further requests get 429 with Retry-After. Empty or 0 is no limit of its own. |
 
 ## kilasflow.calculator
 

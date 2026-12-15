@@ -134,3 +134,29 @@ func TestTheMemoryStoreIsBounded(t *testing.T) {
 	}
 	_ = seen
 }
+
+// A bounded store holds its own ceiling. Failing closed it refuses a new key
+// past it; failing open it admits one untracked, while every key it already
+// tracks keeps being limited.
+func TestABoundedMemoryStoreFailsTheWayItWasBuilt(t *testing.T) {
+	now := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	for _, open := range []bool{false, true} {
+		store := NewBoundedMemoryStore(3, open)
+		for _, key := range []string{"a", "b", "c"} {
+			if allowed, _, _ := store.Spend(context.Background(), "t", key, 1, 1.0/60.0, now); !allowed {
+				t.Fatalf("open=%v: Spend(%s) refused before the ceiling", open, key)
+			}
+		}
+		if allowed, _, _ := store.Spend(context.Background(), "t", "d", 1, 1.0/60.0, now); allowed != open {
+			t.Errorf("open=%v: Spend(past the ceiling) = %v, want %v", open, allowed, open)
+		}
+		// A key admitted untracked is not remembered, and a tracked key is
+		// still refused once it is spent.
+		if allowed, _, _ := store.Spend(context.Background(), "t", "a", 1, 1.0/60.0, now); allowed {
+			t.Errorf("open=%v: a tracked, spent key was admitted", open)
+		}
+		if len(store.buckets) != 3 {
+			t.Errorf("open=%v: store tracks %d buckets, want 3", open, len(store.buckets))
+		}
+	}
+}

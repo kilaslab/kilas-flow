@@ -107,6 +107,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   (refused to embed sessions and workflow-bound keys), and a workflow's address
   list shows the endpoint URL. See
   [API endpoints](docs/src/content/docs/concepts/api-endpoints.md).
+- Endpoint keys and rate limits. An API Endpoint node set to **API key**
+  authentication accepts the workspace's endpoint keys (`kfk1_…`), sent as
+  `X-API-Key` or `Authorization: Bearer`. A key can be limited to some
+  endpoints (`GET /v1/users/:id`; parameter names do not matter) and to a
+  number of requests a minute, and the workflow reads who called as
+  `$json.apiKey.name`; the key itself is redacted from the stored run. A
+  missing or unknown key is 401 with a `Bearer` challenge, a key outside its
+  scope 403, both before a run is queued. Separately, the node's *Rate Limit*
+  option caps requests a minute per caller (per key, or per address for an
+  open endpoint) with 429 and `Retry-After`. Keys are managed at
+  `/api/v1/endpoint-keys` (list, create, revoke); only the hash is stored, the
+  token is shown once, a workspace holds at most 100, and they open nothing
+  under `/api/v1`. Embed sessions and workflow-bound keys cannot see them, and
+  scoped keys may only list them.
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
