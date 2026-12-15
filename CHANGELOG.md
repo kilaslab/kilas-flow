@@ -26,6 +26,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **View and download a run's files.** Every file a node produced now has
+  Download in the run's attachments, in the editor's last run and on the
+  execution page, and View for images, PDF, text and JSON (a long text file
+  shows its first 256 kB). The bytes come from the new
+  `GET /api/v1/executions/{id}/binary/{binaryId}`, which checks the caller
+  may read the execution, embed sessions included. Only those safe types are
+  served inline; HTML, SVG and any other type arrive as an
+  `application/octet-stream` attachment with `nosniff` and a sandboxing
+  content policy, so a stored file never runs in the editor. Files from
+  pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
 - Documentation: [Build a WASM module pack](docs/src/content/docs/guides/wasm-module-pack.md),
   a tutorial that takes `pkg/sdk/example/fetch` from `sdk.MainCall` through
