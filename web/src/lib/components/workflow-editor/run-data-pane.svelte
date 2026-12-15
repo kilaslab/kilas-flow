@@ -21,7 +21,7 @@
 	import Search from '@lucide/svelte/icons/search';
 	import ToggleLeft from '@lucide/svelte/icons/toggle-left';
 	import Type from '@lucide/svelte/icons/type';
-	import type { Component } from 'svelte';
+	import { untrack, type Component } from 'svelte';
 
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -97,6 +97,26 @@
 	let showLineage = $state(false);
 	let pageSize = $state<number>(PAGE_SIZES[0]);
 	let page = $state(0);
+
+	// The row under the pointer, so it can say so while its partner is marked.
+	let hoveredIndex = $state<number | null>(null);
+	function hoverRow(index: number | null, lineage: string[] | null) {
+		hoveredIndex = index;
+		onHoverItem?.(lineage);
+	}
+
+	// A search, another page, branch or view can take the hovered row off
+	// screen without the pointer leaving it, so the marking is dropped too.
+	$effect(() => {
+		void query;
+		void page;
+		void branch;
+		void mode;
+		void value;
+		untrack(() => {
+			if (hoveredIndex !== null) hoverRow(null, null);
+		});
+	});
 
 	// A new node or a new search starts on the first page.
 	let lastResetKey = '';
@@ -264,8 +284,7 @@
 		{:else if mode === 'schema'}
 			<ul class="p-1" aria-label={m.ndv_mode_schema()}>{@render schemaRows(schema, 0)}</ul>
 		{:else}
-			<!-- svelte-ignore a11y_no_noninteractive_element_interactions (leaving the table only clears the partner marking) -->
-			<table class="w-full border-collapse text-xs" data-testid="run-table" onmouseleave={onHoverItem ? () => onHoverItem?.(null) : undefined}>
+			<table class="w-full border-collapse text-xs" data-testid="run-table">
 				<thead class="sticky top-0 z-10 bg-card">
 					<tr class="border-b border-border text-left">
 						<th scope="col" class="w-8 px-2 py-1 font-medium text-muted-foreground">#</th>
@@ -280,17 +299,19 @@
 						{/if}
 					</tr>
 				</thead>
-				<tbody>
+				<!-- svelte-ignore a11y_no_noninteractive_element_interactions (leaving the rows only clears the partner marking) -->
+				<tbody onmouseleave={onHoverItem ? () => hoverRow(null, null) : undefined}>
 					{#each pageIndexes as index (index)}
 						{@const item = branch.items[index]}
 						{@const record = item.json !== null && typeof item.json === 'object' && !Array.isArray(item.json) ? (item.json as Record<string, unknown>) : null}
 						{@const paired = pairedWith(pairedLineage, item.lineage)}
 						<!-- svelte-ignore a11y_no_noninteractive_element_interactions (hovering a row only marks its partner on the other side; the data is the same without it) -->
 						<tr
-							class="border-b border-border last:border-b-0 {paired ? 'bg-primary/10' : 'hover:bg-muted/50'}"
+							class="border-b border-border last:border-b-0 {paired ? 'bg-(--kf-selection-row) shadow-[inset_2px_0_0_var(--kf-selection)]' : 'hover:bg-muted/50'}"
 							data-item-index={index}
 							data-paired={paired ? 'true' : undefined}
-							onmouseenter={onHoverItem ? () => onHoverItem?.(item.lineage ?? null) : undefined}
+							data-hovered={hoveredIndex === index ? 'true' : undefined}
+							onmouseenter={onHoverItem ? () => hoverRow(index, item.lineage ?? null) : undefined}
 						>
 							<td class="px-2 py-1 align-top text-muted-foreground tabular-nums">{index + 1}</td>
 							{#if columns.scalar && columns.columns.length === 0}

@@ -48,9 +48,11 @@
 	// marked, so one item can be followed through the node.
 	const hover = new PairedHover();
 
-	// Another node, or another run of this one, starts with nothing marked:
-	// the row that was hovered may not be on screen to say it was left.
+	// Another node, another run of this one, or the view opened again starts
+	// with nothing marked: the row that was hovered may not be on screen to
+	// say it was left (Escape closes the view under a still pointer).
 	$effect(() => {
+		void open;
 		void nodeKey;
 		void run;
 		hover.clear();

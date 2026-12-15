@@ -6,7 +6,7 @@
  * pane as its hover callback and `partnerOf(side)` as what to mark.
  */
 export class PairedHover {
-	#hovered = $state<{ side: 'in' | 'out'; lineage: string[] } | null>(null);
+	#hovered = $state.raw<{ side: 'in' | 'out'; lineage: string[] } | null>(null);
 
 	/** The hover callback for the pane on `side`. */
 	from(side: 'in' | 'out'): (lineage: string[] | null) => void {

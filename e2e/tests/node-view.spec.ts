@@ -113,7 +113,10 @@ const LINEAGE_DOCUMENT = {
 	name: 'Paired items',
 	nodes: [
 		{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
-		code('prepare', 'Prepare', 240, 'return [1, 2, 3].map((n) => ({ json: { n } }))'),
+		// The trigger's one item is empty, which the pane shows as a line rather
+		// than a table, so a seed gives Prepare an item with something in it.
+		code('seed', 'Seed', 120, 'return [{ json: { list: [1, 2, 3] } }]'),
+		code('prepare', 'Prepare', 240, 'return items[0].json.list.map((n) => ({ json: { n } }))'),
 		code('shape', 'Shape', 480, 'return items.map((item) => ({ json: { doubled: item.json.n * 2 } }))'),
 		// Dropping an item leaves the engine unable to say which output came
 		// from which input, so it marks them lost.
@@ -121,7 +124,8 @@ const LINEAGE_DOCUMENT = {
 		code('tag', 'Tag', 960, "return items.map((item) => ({ json: { tagged: 'k' + item.json.kept } }))")
 	],
 	connections: [
-		{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'prepare', port: 'main' } },
+		{ id: 'c0', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'seed', port: 'main' } },
+		{ id: 'c1', kind: 'main', source: { nodeId: 'seed', port: 'main' }, target: { nodeId: 'prepare', port: 'main' } },
 		{ id: 'c2', kind: 'main', source: { nodeId: 'prepare', port: 'main' }, target: { nodeId: 'shape', port: 'main' } },
 		{ id: 'c3', kind: 'main', source: { nodeId: 'shape', port: 'main' }, target: { nodeId: 'trim', port: 'main' } },
 		{ id: 'c4', kind: 'main', source: { nodeId: 'trim', port: 'main' }, target: { nodeId: 'tag', port: 'main' } }
@@ -160,12 +164,18 @@ test('hovering an item marks the same item on the other side of the node', async
 	await rows('in').nth(1).hover();
 	await expect.poll(() => paired('out')).toEqual([1]);
 	// The hovered side marks nothing of its own.
+	await expect(rows('in').nth(1)).toHaveAttribute('data-hovered', 'true');
 	expect(await paired('in')).toEqual([]);
 	await rows('out').nth(2).hover();
 	await expect.poll(() => paired('in')).toEqual([2]);
 	await expect.poll(() => paired('out')).toEqual([]);
-	// Leaving the table clears the marking.
+	// Leaving the rows clears the marking.
 	await view.getByRole('heading', { name: 'Shape' }).hover();
+	await expect.poll(() => paired('in')).toEqual([]);
+	// So does a search that takes the hovered row away under a still pointer.
+	await rows('out').nth(0).hover();
+	await expect.poll(() => paired('in')).toEqual([0]);
+	await view.locator('[data-node-view-column="out"]').getByRole('textbox', { name: 'Search Output' }).fill('6');
 	await expect.poll(() => paired('in')).toEqual([]);
 	await close();
 
@@ -181,10 +191,13 @@ test('hovering an item marks the same item on the other side of the node', async
 	// Lost lineage marks nothing rather than guessing.
 	await open('trim');
 	await expect(rows('out')).toHaveCount(2);
+	// The hovered row says so once the hover has landed, so the empty marking
+	// on the other side is read after it, not before.
 	await rows('in').first().hover();
-	await expect(rows('in').first()).toHaveAttribute('data-item-index', '0');
+	await expect(rows('in').first()).toHaveAttribute('data-hovered', 'true');
 	expect(await paired('out')).toEqual([]);
 	await rows('out').first().hover();
+	await expect(rows('out').first()).toHaveAttribute('data-hovered', 'true');
 	expect(await paired('in')).toEqual([]);
 	await close();
 
@@ -194,4 +207,12 @@ test('hovering an item marks the same item on the other side of the node', async
 	await expect.poll(() => paired('out')).toEqual([1]);
 	await rows('out').first().hover();
 	await expect.poll(() => paired('in')).toEqual([0]);
+
+	// Escape closes the view under a still pointer; opening it again starts
+	// with nothing marked.
+	await page.keyboard.press('Escape');
+	await expect(view).toHaveCount(0);
+	await open('tag');
+	expect(await paired('in')).toEqual([]);
+	expect(await paired('out')).toEqual([]);
 });
