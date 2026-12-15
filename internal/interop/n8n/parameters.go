@@ -7574,15 +7574,6 @@ func rssFeedReadTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 // mostly renames between the two spellings of the same shape, plus the
 // refusals for the operations this server does not run.
 
-// openAiAppToKilas maps n8n's OpenAI node onto the app node. v1's family
-// (1 through 1.8) is the shape the target node mirrors: messages stored under
-// `values`, the binary field named `binaryPropertyName`, penalties in snake
-// case. v2 renamed the wire protocol (Responses API) rather than these keys,
-// and the refusal in the mapping table names what cannot run.
-func openAiAppToKilas(node Node) (map[string]any, []Unsupported) {
-	return appModelToKilas(node, false)
-}
-
 // geminiAppToKilas maps n8n's Google Gemini node, which stores its rows under
 // `values` too and spells the assistant role `model`.
 func geminiAppToKilas(node Node) (map[string]any, []Unsupported) {
@@ -7754,6 +7745,10 @@ func appMessageRowsToN8N(rows any, gemini bool) any {
 }
 
 func openAiAppToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	node = openAiNativeOperation(node)
+	if parameters, lossy, handled := openAiMediaToN8N(node); handled {
+		return parameters, lossy
+	}
 	return appModelToN8N(node, false)
 }
 
@@ -7762,30 +7757,19 @@ func geminiAppToN8N(node workflow.Node) (map[string]any, []Lossy) {
 }
 
 // refuseUnsupportedOpenAiOperation names the resource/operation pairs this
-// server's app node does not run. The default operation is version-dependent:
-// v1's text default is `message`, v2 renamed the whole protocol to Responses
-// (`response`), so an unset operation is read by the version that wrote it.
+// server's app node does not run. An unset operation is read as the default
+// n8n gives its resource and version (openAiResourceOperation).
 func refuseUnsupportedOpenAiOperation(node Node) string {
-	resource := strings.ToLower(stringParameter(node.Parameters, "resource"))
-	if resource == "" {
-		resource = "text"
-	}
-	operation := strings.ToLower(stringParameter(node.Parameters, "operation"))
-	if operation == "" {
-		if node.TypeVersion >= 2 {
-			operation = "response"
-		} else {
-			operation = "message"
-		}
-	}
+	resource, operation := openAiResourceOperation(node)
 	switch resource + "/" + operation {
-	case "text/message", "image/analyze", "audio/transcribe":
+	case "text/message", "image/analyze", "image/generate", "audio/transcribe", "audio/translate", "audio/generate":
 		return ""
 	}
 	return fmt.Sprintf(
 		"the n8n OpenAI node's %s/%s operation has no equivalent on this server's OpenAI node. "+
-			"It runs a chat completion (text/message), an image reading (image/analyze) and a transcription "+
-			"(audio/transcribe); rebuild the step around one of those or an HTTP Request before activating",
+			"It messages a model (text/message), reads or draws an image (image/analyze, image/generate), and "+
+			"transcribes, translates or speaks audio (audio/transcribe, audio/translate, audio/generate); "+
+			"rebuild the step around one of those or an HTTP Request before activating",
 		resource, operation)
 }
 

@@ -689,3 +689,27 @@ func TestMCPClientToolAHiddenToolCannotBeCalledThroughTheAgent(t *testing.T) {
 		t.Fatalf("the hidden tool reached the server with %#v", args)
 	}
 }
+
+// An MCP server's refusal that echoes a secret is scrubbed before the body is
+// cut to its 512 bytes: cut first, the secret's first part would survive, and
+// the run's exact-match scrubbing would not find it.
+func TestMCPClientToolScrubsARefusalBeforeTheCut(t *testing.T) {
+	t.Parallel()
+
+	const secret = "mcp-ABCDEFGHIJKLMNOPQRSTUVWX"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = fmt.Fprint(w, strings.Repeat("x", 500)+" "+secret+" and more")
+	}))
+	t.Cleanup(server.Close)
+	request := mcpToolRequest()
+	request.ScrubSecrets = func(text string) string { return strings.ReplaceAll(text, secret, "[withheld]") }
+
+	_, err := nodes.NewMCPClientToolExecutor(localPolicy()).Execute(context.Background(), mcpToolIR(server.URL+"/mcp", nil), workflow.NodeInput{}, request)
+	if err == nil || !strings.Contains(err.Error(), "status 500") {
+		t.Fatalf("Execute() error = %v, want the status failure", err)
+	}
+	if strings.Contains(err.Error(), secret[:6]) {
+		t.Errorf("Execute() error = %q keeps part of the secret", err)
+	}
+}

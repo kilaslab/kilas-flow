@@ -2,9 +2,7 @@
 	"editor_aria_label": "Workflow editor",
 	"editor_add_step": "Add step",
 	"editor_undo": "Undo",
-	"editor_undo_title": "Undo (⌘Z)",
 	"editor_redo": "Redo",
-	"editor_redo_title": "Redo (⌘⇧Z)",
 	"editor_tidy_up": "Tidy up",
 	"editor_saving": "Saving…",
 	"editor_running": "Running…",
@@ -253,5 +251,21 @@
 	"editor_run_unsaved_hint": "Runs the canvas as it is, unsaved changes included, without saving.",
 	"editor_active_switch": "Workflow active",
 	"editor_required_parameter": "“{label}” is required and empty",
-	"editor_required_parameters": "{count} required fields are empty: {labels}"
+	"editor_required_parameters": "{count} required fields are empty: {labels}",
+	"editor_replaced": "Replaced with {type}. It kept the name {name}, so expressions that read it still find it. Undo brings the old node back.",
+	"editor_replaced_dropped": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Replaced with {type}. 1 connection had no matching port on it and was removed. Undo brings the old node back.",
+				"countPlural=other": "Replaced with {type}. {count} connections had no matching port on it and were removed. Undo brings the old node back."
+			}
+		}
+	]
 }

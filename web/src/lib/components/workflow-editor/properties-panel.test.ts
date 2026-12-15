@@ -259,6 +259,38 @@ describe('a node whose credential the server deleted', () => {
 	});
 });
 
+describe('credentials that share a name', () => {
+	const first = { id: 'cred_live', name: 'Header auth', type: 'httpHeaderAuth', allowedDomains: ['api.partner.test'], createdAt: '2026-12-01T09:00:00Z' } as CredentialResource;
+	const second = { id: 'cred_stage', name: 'Header auth', type: 'httpHeaderAuth', allowedDomains: ['staging.partner.test'], createdAt: '2026-12-02T09:00:00Z' } as CredentialResource;
+
+	it('offers each one under a label that tells it apart', () => {
+		const markup = html({ client: probed({ cred_live: 'present' }), definition: HTTP_DEFINITION, node: httpNode('cred_live'), credentials: [first, second] });
+
+		expect(markup).toContain('>Header auth · api.partner.test</option>');
+		expect(markup).toContain('>Header auth · staging.partner.test</option>');
+		expect(markup).not.toContain('>Header auth</option>');
+	});
+
+	it('names the chosen one in full on the picker, for a label the select cuts short', () => {
+		const markup = html({ client: probed({ cred_stage: 'present' }), definition: HTTP_DEFINITION, node: httpNode('cred_stage'), credentials: [first, second] });
+
+		expect(markup).toMatch(/<select[^>]*title="Header auth · staging\.partner\.test"[^>]*data-testid="credential-select"/);
+	});
+
+	it('leaves a name that appears once as it is', () => {
+		const markup = html({ client: probed({ cred_live: 'present' }), definition: HTTP_DEFINITION, node: httpNode('cred_live'), credentials: [first] });
+
+		expect(markup).toContain('>Header auth</option>');
+	});
+
+	it('keeps the credential block to the panel width however long a name is', () => {
+		const markup = html({ client: probed({ cred_live: 'present' }), definition: HTTP_DEFINITION, node: httpNode('cred_live'), credentials: [first] });
+
+		expect(markup).toMatch(/class="grid grid-cols-\[minmax\(0,1fr\)\][^"]*"[^>]*data-credential-block/);
+		expect(markup).toMatch(/<select[^>]*class="[^"]*\bw-full\b[^"]*\btruncate\b[^"]*"[^>]*data-testid="credential-select"/);
+	});
+});
+
 describe('which credentials the panel asks the server about', () => {
 	/** The ids the panel keyed its probe by, read from the query it registered. */
 	function probedKeys(client: QueryClient): unknown[] {
@@ -377,5 +409,54 @@ describe('a required field left empty', () => {
 		const markup = html({ client: seededClient(), node: empty, savedNode: empty, pinned: true });
 		expect(markup).not.toContain('property-required-empty');
 		expect(markup).not.toContain('aria-invalid="');
+	});
+});
+
+/**
+ * An API Endpoint node, declared the way the server declares it: each
+ * credential shows only for the Authentication mode that uses it.
+ */
+describe('an API endpoint node', () => {
+	const ENDPOINT_DEFINITION: Definition = {
+		...WEBHOOK_DEFINITION,
+		displayName: 'API Endpoint',
+		type: 'kilasflow.apiEndpoint',
+		credentials: [
+			{ type: 'httpBasicAuth', visibleWhen: [{ key: 'authentication', equals: 'basicAuth' }] },
+			{ type: 'httpHeaderAuth', visibleWhen: [{ key: 'authentication', equals: 'headerAuth' }] },
+			{ type: 'jwtAuth', visibleWhen: [{ key: 'authentication', equals: 'jwtAuth' }] },
+			{ type: 'hmacAuth', visibleWhen: [{ key: 'authentication', equals: 'hmacAuth' }] }
+		]
+	};
+	function endpointNode(authentication: string): Node {
+		return { ...webhookNode('orders'), name: 'Orders', type: 'kilasflow.apiEndpoint', parameters: { path: 'orders', authentication } };
+	}
+	const BASIC = { id: 'cred_basic', name: 'Partner login', type: 'httpBasicAuth' } as CredentialResource;
+
+	it('names its address the endpoint URL', () => {
+		const markup = html({ client: seededClient(BOUND), definition: ENDPOINT_DEFINITION, node: endpointNode('apiKey') });
+		expect(markup).toContain('Endpoint URL');
+		expect(markup).not.toContain('Webhook URL');
+	});
+
+	it('shows no credential picker for API key or no authentication', () => {
+		for (const mode of ['apiKey', 'none']) {
+			const markup = html({ client: seededClient(BOUND), definition: ENDPOINT_DEFINITION, node: endpointNode(mode), credentials: [BASIC] });
+			expect(markup).not.toMatch(/data-testid="credential-auth-type"/);
+			expect(markup).not.toMatch(/id="credential-(httpBasicAuth|httpHeaderAuth|jwtAuth|hmacAuth)"/);
+		}
+	});
+
+	it('shows only the picker of the chosen mode, with no second way to choose', () => {
+		const markup = html({ client: seededClient(BOUND), definition: ENDPOINT_DEFINITION, node: endpointNode('basicAuth'), credentials: [BASIC] });
+		expect(markup).not.toMatch(/data-testid="credential-auth-type"/);
+		expect(markup).toMatch(/id="credential-httpBasicAuth"/);
+		expect(markup).not.toMatch(/id="credential-(httpHeaderAuth|jwtAuth|hmacAuth)"/);
+	});
+
+	it('leaves a plain webhook named as one', () => {
+		const markup = html({ client: seededClient(BOUND) });
+		expect(markup).toContain('Webhook URL');
+		expect(markup).not.toContain('Endpoint URL');
 	});
 });

@@ -17,6 +17,7 @@
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
 	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
+	import EndpointKeys from '#lib/endpoints/endpoint-keys.svelte';
 	import { errorShare, formatDuration, mergeRoutes, routeKey, statusFamily, type RouteRow } from '#lib/endpoints/monitor.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { formatTimestamp } from '#lib/workflow-editor/execution.js';
@@ -287,5 +288,9 @@
 				</section>
 			</div>
 		</ListStates>
+	</div>
+
+	<div class="mt-6">
+		<EndpointKeys endpoints={endpoints.isSuccess ? (endpoints.data?.items ?? []) : null} />
 	</div>
 </section>

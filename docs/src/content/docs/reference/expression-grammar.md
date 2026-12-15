@@ -167,10 +167,13 @@ multi-item flow — a Split Out followed by `$node["Split Out"].json.v` returned
 the first value three times instead of a, b, c.
 
 `.item` is checked against [paired-item lineage](/concepts/items-and-lineage/)
-and gives you the paired item or nothing: when the runtime could not establish
-the correspondence it **fails with the reason** — a node that merged unrelated
-streams, one that changed the item count, or one that emitted several items with
-no lineage — rather than falling back to the first item. To reach one of several,
+and gives you the paired item or nothing. It follows the item back hop by hop
+through the nodes that handed it on, so it resolves exactly after IF, Set,
+Filter, Merge and loops; when the runtime could not establish the
+correspondence it **fails with the reason** — an item combined from several of
+the node's items, one from an earlier run of a node in a loop, or a node that
+changed the item count without recording how — rather than falling back to the
+first item. To reach one of several,
 use `.all()`, `.first()` or `.last()`.
 
 `$('Name')` and `$items('Name')` naming a node that has not produced output in
