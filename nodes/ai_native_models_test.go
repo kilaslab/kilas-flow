@@ -1,6 +1,7 @@
 package nodes_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -10,9 +11,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/loadoptions"
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -404,5 +409,60 @@ func TestAnAzureKeyStaysOnAzureUnlessItsOwnerWidensTheScope(t *testing.T) {
 	}
 	if hits != 0 {
 		t.Fatalf("the non-Azure server was called %d times, want none", hits)
+	}
+}
+
+// anthropicRecord resolves an anthropicApi credential for the model picker.
+type anthropicRecord struct{ url string }
+
+func (record anthropicRecord) Resolve(_ context.Context, _ string) (credentials.Record, map[string]string, error) {
+	parsed, _ := url.Parse(record.url)
+	return credentials.Record{ID: "cred-key", Name: "Anthropic", Type: nodes.AnthropicCredentialType, AllowedDomains: []string{parsed.Hostname()}},
+		map[string]string{"apiKey": "sk-ant-secret", "url": record.url}, nil
+}
+
+// TestTheAnthropicModelPickerListsTheWholeCatalogueSigned: the registered
+// loader asks for Anthropic's models signed the way the API requires
+// (x-api-key and anthropic-version, no bearer), in one page rather than the
+// API's default 20, and offers their ids.
+func TestTheAnthropicModelPickerListsTheWholeCatalogueSigned(t *testing.T) {
+	t.Parallel()
+	var path, query string
+	var header http.Header
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path, query, header = r.URL.Path, r.URL.RawQuery, r.Header.Clone()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"id":"claude-opus-5-5","type":"model"},{"id":"claude-haiku-5-5","type":"model"}],"has_more":false}`))
+	}))
+	defer server.Close()
+
+	definition, _ := aiRegistry(t).Get(nodes.AnthropicChatModelNodeType, workflow.V(1))
+	var loader *property.OptionsLoader
+	for _, parameter := range definition.Parameters {
+		if parameter.Key == "model" {
+			for _, mode := range parameter.Modes {
+				if mode.LoadOptions != nil {
+					loader = mode.LoadOptions
+				}
+			}
+		}
+	}
+	if loader == nil {
+		t.Fatal("the Anthropic model parameter has no options loader")
+	}
+	resolver := loadoptions.NewResolver(localPolicy(), time.Second)
+	result, err := resolver.Load(context.Background(), *loader,
+		loadoptions.Scope{TenantID: "t1", Dependencies: map[string]string{"baseUrl": server.URL}}, "cred-key", anthropicRecord{url: server.URL})
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if len(result.Options) != 2 || result.Options[0].Value != "claude-opus-5-5" {
+		t.Errorf("options = %#v (%s), want the catalogue's ids", result.Options, result.Reason)
+	}
+	if path != "/v1/models" || query != "limit=1000" {
+		t.Errorf("request = %s?%s, want /v1/models?limit=1000", path, query)
+	}
+	if header.Get("x-api-key") != "sk-ant-secret" || header.Get("anthropic-version") != ai.AnthropicAPIVersion || header.Get("Authorization") != "" {
+		t.Errorf("headers = %v, want x-api-key and anthropic-version only", header)
 	}
 }

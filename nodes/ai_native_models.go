@@ -94,7 +94,9 @@ func anthropicChatModelNode() node.Definition {
 							BaseURLParameter: "baseUrl",
 							// The credential signs it with x-api-key and
 							// anthropic-version, as it signs every call.
-							Endpoint:       "/v1/models",
+							// Anthropic pages its catalogue 20 at a time by
+							// default; 1000 is its maximum, one page.
+							Endpoint:       "/v1/models?limit=1000",
 							CredentialType: provider.credentialType,
 							ItemsPath:      "data",
 							ValueField:     "id",
