@@ -343,6 +343,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   predefined types KilasFlow lacks by name, and its credential diagnostic now
   names the KilasFlow credential type to create. The credentials page offers
   Connect for `oAuth2Api`, and the editor offers the predefined type's picker.
+  Two predefined types n8n's templates name often are added under n8n's IDs
+  and fields: `githubApi` (a personal access token, held to the GitHub server's
+  host) and `googleAnalyticsOAuth2Api` (Google OAuth2, `analytics.readonly`).
 - Qdrant Vector Store (`kilasflow.vectorStoreQdrant`) and a `qdrantApi`
   credential type: insert (creating the collection when absent, sized to the
   embeddings with cosine distance), Get Many, retrieve for a Vector Store Tool

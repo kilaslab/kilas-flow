@@ -32,8 +32,11 @@ const (
 	// The Google Calendar node and its trigger share one type, as in n8n.
 	GoogleCalendarOAuthType = "googleCalendarOAuth2Api"
 	GoogleDocsOAuthType     = "googleDocsOAuth2Api"
-	googleTokenURL          = "https://oauth2.googleapis.com/token"
-	googleAuthURL           = "https://accounts.google.com/o/oauth2/v2/auth"
+	// n8n's Google Analytics type. No node here uses it yet: an HTTP Request
+	// in Predefined Credential Type mode signs with it, as n8n's templates do.
+	GoogleAnalyticsOAuthType = "googleAnalyticsOAuth2Api"
+	googleTokenURL           = "https://oauth2.googleapis.com/token"
+	googleAuthURL            = "https://accounts.google.com/o/oauth2/v2/auth"
 )
 
 // GoogleDefaultDomains is the host allowlist every Google credential gets when
@@ -110,11 +113,21 @@ func googleDocsOAuthType(id, display, description, scope string) Type {
 	return credentialType
 }
 
+// googleAnalyticsOAuthType is a Google type whose Test button lists one of the
+// signed-in user's Analytics account summaries, a call the read-only Analytics
+// scope answers. Its account address is not looked up: no call under that
+// scope names it.
+func googleAnalyticsOAuthType(id, display, description, scope string) Type {
+	credentialType := googleOAuthType(id, display, description, scope)
+	credentialType.Test = &TestRequest{URL: "https://analyticsadmin.googleapis.com/v1beta/accountSummaries?pageSize=1"}
+	return credentialType
+}
+
 // IsGoogleOAuth reports whether a stored credential type talks to Google.
 func IsGoogleOAuth(typeID string) bool {
 	switch typeID {
 	case GoogleDriveOAuthType, GmailOAuthType, GoogleSheetsOAuthType, GoogleSheetsTriggerOAuthType,
-		GoogleCalendarOAuthType, GoogleDocsOAuthType:
+		GoogleCalendarOAuthType, GoogleDocsOAuthType, GoogleAnalyticsOAuthType:
 		return true
 	default:
 		return false

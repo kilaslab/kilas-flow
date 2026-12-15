@@ -223,3 +223,33 @@ func TestHTTPRequestExportsGenericModeWithoutATypeAsN8NReadsIt(t *testing.T) {
 		})
 	}
 }
+
+// Templates 2783 and 13270's shape: an HTTP Request in Predefined Credential
+// Type mode signed with n8n's Google Analytics or GitHub credential imports as
+// a credential to attach, not as a node that cannot run.
+func TestPredefinedGitHubAndGoogleAnalyticsImportAsRunnable(t *testing.T) {
+	t.Parallel()
+	for _, typeID := range []string{"githubApi", credentials.GoogleAnalyticsOAuthType} {
+		t.Run(typeID, func(t *testing.T) {
+			t.Parallel()
+			result := importFixture(t, httpFixture("4.2", `{
+			  "method": "GET", "url": "https://api.example.test/x",
+			  "authentication": "predefinedCredentialType", "nodeCredentialType": "`+typeID+`"
+			}`, `{"`+typeID+`":{"id":"3","name":"Account"}}`))
+			named, found := issueOn(result, "nodeCredentialType")
+			if !found || named.Severity == n8n.SeverityBlocking {
+				t.Fatalf("nodeCredentialType issue = %+v, want a credential to create, not a blocker", named)
+			}
+			document := result.Document
+			document.ID = "wf_predefined"
+			for index := range document.Nodes {
+				if document.Nodes[index].Name == "Call" {
+					document.Nodes[index].Credentials = map[string]string{typeID: "cred-1"}
+				}
+			}
+			if _, err := workflow.Compile(document, registry(t)); err != nil {
+				t.Fatalf("Compile() with %s attached error = %v", typeID, err)
+			}
+		})
+	}
+}

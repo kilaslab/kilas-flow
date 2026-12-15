@@ -391,3 +391,54 @@ func TestHTTPRequestPredefinedCredentialIsHeldToItsTypesDefaultHosts(t *testing.
 		t.Fatalf("Execute() error = %v, server called = %v; want no httpHeaderAuth credential reported", err, called)
 	}
 }
+
+// The two types n8n's templates name most in Predefined Credential Type mode
+// that KilasFlow lacked (template coverage regressed on them): GitHub signs
+// with n8n's "token" header, Google Analytics with its OAuth access token.
+func TestHTTPRequestSignsWithGitHubAndGoogleAnalyticsCredentials(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		typeID string
+		fields map[string]string
+		want   string
+	}{
+		{"githubApi", map[string]string{"accessToken": "ghp_1", "user": "octo"}, "token ghp_1"},
+		{credentials.GoogleAnalyticsOAuthType, map[string]string{"access_token": "ya29.a", "expiry": "2999-01-01T00:00:00Z"}, "Bearer ya29.a"},
+	} {
+		t.Run(test.typeID, func(t *testing.T) {
+			t.Parallel()
+			server, seen := authorizationEcho(t)
+			resolver := &stubCredentials{credential: engine.Credential{
+				ID: "cred-1", Name: "Account", Type: test.typeID, Fields: test.fields, AllowedDomains: []string{"127.0.0.1"},
+			}}
+			ir := httpNode(map[string]any{
+				"method": "GET", "url": server.URL,
+				"authentication": nodes.HTTPAuthPredefined, "nodeCredentialType": test.typeID,
+			})
+			ir.Credentials = map[string]string{test.typeID: "cred-1"}
+			if _, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), ir, workflow.NodeInput{}, engine.Request{Credentials: resolver}); err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			if *seen != test.want {
+				t.Fatalf("Authorization = %q, want %q", *seen, test.want)
+			}
+		})
+	}
+}
+
+// A GitHub token is held to the API host its server field names: github.com's
+// API by default, an Enterprise host when one is typed, and never both.
+func TestAGitHubTokenStaysOnItsServersHost(t *testing.T) {
+	t.Parallel()
+	public := credentials.Record{Type: "githubApi", Fields: map[string]string{"accessToken": "t"}}
+	if got := credentials.DefaultDomains(public); len(got) != 1 || got[0] != "api.github.com" {
+		t.Fatalf("DefaultDomains() = %v, want api.github.com", got)
+	}
+	if public.AllowsHost("github.com") || public.AllowsHost("api.github.com.attacker.test") {
+		t.Fatal("a github.com token is allowed off the API host")
+	}
+	enterprise := credentials.Record{Type: "githubApi", Fields: map[string]string{"accessToken": "t", "server": "https://git.example.test/api/v3"}}
+	if !enterprise.AllowsHost("git.example.test") || enterprise.AllowsHost("api.github.com") {
+		t.Fatalf("enterprise scope = %v, want its own host only", credentials.DefaultDomains(enterprise))
+	}
+}
