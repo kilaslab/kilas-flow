@@ -323,3 +323,35 @@ func contains(values []string, want string) bool {
 	}
 	return false
 }
+
+// The authorization URL is the credential's own text, so it may carry the
+// parameters that bind a sign-in itself. They are replaced, never kept beside
+// the server's: a provider reading the first state or redirect_uri would
+// otherwise send the code where the URL's author chose, in the implicit flow.
+func TestOAuth2AuthorizeURLReplacesBindingParametersTheURLCarries(t *testing.T) {
+	t.Parallel()
+	raw, err := credentials.OAuth2AuthorizeURL(map[string]string{
+		"authUrl": "https://id.example.com/authorize?state=evil&redirect_uri=https://evil.example/cb&response_type=token" +
+			"&code_challenge=attacker&code_challenge_method=plain&client_id=other&scope=admin#fragment",
+		"clientId": "cid",
+	}, "https://app.test/cb", "state-1", "challenge-1", nil)
+	if err != nil {
+		t.Fatalf("OAuth2AuthorizeURL() error = %v", err)
+	}
+	parsed, _ := url.Parse(raw)
+	query := parsed.Query()
+	for key, want := range map[string]string{
+		"state": "state-1", "redirect_uri": "https://app.test/cb", "response_type": "code",
+		"code_challenge": "challenge-1", "code_challenge_method": "S256", "client_id": "cid",
+	} {
+		if got := query[key]; len(got) != 1 || got[0] != want {
+			t.Errorf("%s = %q, want only %q", key, got, want)
+		}
+	}
+	if _, kept := query["scope"]; kept {
+		t.Errorf("scope = %q, want the URL's own scope dropped when the credential names none", query["scope"])
+	}
+	if parsed.Fragment != "" {
+		t.Errorf("fragment = %q, want none", parsed.Fragment)
+	}
+}
