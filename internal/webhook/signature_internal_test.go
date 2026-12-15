@@ -95,10 +95,11 @@ func TestHMACSignatureAcceptsWhatTheSenderSigned(t *testing.T) {
 			t.Errorf("%s: a body-only signature named its request %q", name, signed.id)
 		case test.stamp != "" && !named:
 			t.Errorf("%s: a timestamped signature did not name its request", name)
-		case named && signed.id != wantSignedID(test.signature, http.MethodPost, "/endpoints/h/v1/hooks", ""):
-			// The prefix and case of the header must not matter: the same
-			// signature sent as "SHA256=ABC" and "abc" is one request.
-			t.Errorf("%s: the request is named %q, want the hash of the lower-case digest, method, path and query", name, signed.id)
+		case named && signed.id != wantSignedID(test.signature):
+			// With a body the digest alone names the request, and the prefix
+			// and case of the header must not matter: "SHA256=ABC" and "abc"
+			// are one request.
+			t.Errorf("%s: the request is named %q, want the hash of the lower-case digest", name, signed.id)
 		case named && (len(signed.id) > 128 || strings.Contains(signed.id, strings.ToLower(test.signature))):
 			t.Errorf("%s: the request is named %q, want a hash that fits the claim column", name, signed.id)
 		case named && signed.window != 2*hmacMaxTolerance:
@@ -231,40 +232,67 @@ func TestHMACSignatureHonoursTheBodyLimit(t *testing.T) {
 	}
 }
 
-// wantSignedID is the replay guard's name for a request, worked out here from
-// the header's own text rather than from the code under test.
-func wantSignedID(signature, method, path, query string) string {
+// wantSignedID is the replay guard's name for a request with a body, worked
+// out here from the header's own text rather than from the code under test.
+func wantSignedID(signature string) string {
 	digest := strings.ToLower(signature)
 	if _, after, found := strings.Cut(digest, "="); found {
 		digest = after
 	}
-	sum := sha256.Sum256([]byte(digest + "\x00" + method + "\x00" + path + "\x00" + query + "\x00"))
+	sum := sha256.Sum256([]byte(digest + "\x00"))
 	return "hmac:" + hex.EncodeToString(sum[:])
 }
 
-func TestASignedRequestIsNamedByItsMethodPathAndQuery(t *testing.T) {
+func TestASignedRequestIsNamedByItsBodyOrItsAddress(t *testing.T) {
 	const digest = "9f2c"
-	name := func(method, target string) string {
-		return signedDeliveryID(digest, httptest.NewRequest(method, target, nil))
+	name := func(emptyBody bool, method, target string) string {
+		return signedDeliveryID(digest, emptyBody, httptest.NewRequest(method, target, nil))
 	}
-	base := name(http.MethodGet, "https://api.test/endpoints/h/v1/users/1?expand=team")
+
+	// With an empty body the digest covers only the timestamp, so the address
+	// tells two genuine calls apart.
+	base := name(true, http.MethodGet, "https://api.test/endpoints/h/v1/users/1?expand=team&page=2")
 	for label, other := range map[string]string{
-		"another path parameter": name(http.MethodGet, "https://api.test/endpoints/h/v1/users/2?expand=team"),
-		"another query":          name(http.MethodGet, "https://api.test/endpoints/h/v1/users/1?expand=org"),
-		"no query":               name(http.MethodGet, "https://api.test/endpoints/h/v1/users/1"),
-		"another method":         name(http.MethodDelete, "https://api.test/endpoints/h/v1/users/1?expand=team"),
+		"another path parameter": name(true, http.MethodGet, "https://api.test/endpoints/h/v1/users/2?expand=team&page=2"),
+		"another query value":    name(true, http.MethodGet, "https://api.test/endpoints/h/v1/users/1?expand=org&page=2"),
+		"no query":               name(true, http.MethodGet, "https://api.test/endpoints/h/v1/users/1"),
+		"another method":         name(true, http.MethodDelete, "https://api.test/endpoints/h/v1/users/1?expand=team&page=2"),
 		// Separators keep the parts apart: a path that ends where the query
 		// begins must not collide with one split elsewhere.
-		"the same text split differently": name(http.MethodGet, "https://api.test/endpoints/h/v1/users/1expand=team"),
+		"the same text split differently": name(true, http.MethodGet, "https://api.test/endpoints/h/v1/users/1expand=team&page=2"),
 	} {
 		if other == base {
 			t.Errorf("%s: named %q, the same as the original request", label, other)
 		}
 	}
-	if again := name(http.MethodGet, "https://api.test/endpoints/h/v1/users/1?expand=team"); again != base {
-		t.Errorf("the same request was named %q then %q, want one name", base, again)
+	// Spellings of the same address are the same request, or a replay could
+	// slip past by reordering the query or escaping the path.
+	for label, same := range map[string]string{
+		"the same request":    name(true, http.MethodGet, "https://api.test/endpoints/h/v1/users/1?expand=team&page=2"),
+		"a reordered query":   name(true, http.MethodGet, "https://api.test/endpoints/h/v1/users/1?page=2&expand=team"),
+		"an escaped path":     name(true, http.MethodGet, "https://api.test/endpoints/h/v1/%75sers/1?expand=team&page=2"),
+		"an escaped query":    name(true, http.MethodGet, "https://api.test/endpoints/h/v1/users/1?expand=t%65am&page=2"),
+		"another host":        name(true, http.MethodGet, "https://other.test/endpoints/h/v1/users/1?expand=team&page=2"),
+		"a lower-case method": name(true, "get", "https://api.test/endpoints/h/v1/users/1?expand=team&page=2"),
+	} {
+		if same != base {
+			t.Errorf("%s: named %q, want %q", label, same, base)
+		}
 	}
-	if host := name(http.MethodGet, "https://other.test/endpoints/h/v1/users/1?expand=team"); host != base {
-		t.Errorf("a request through another host was named %q, want %q: the route already scopes the claim", host, base)
+
+	// With a body the signature covers what the workflow acts on, and the
+	// unsigned address must not make a replay new.
+	withBody := name(false, http.MethodPost, "https://api.test/endpoints/h/v1/hooks")
+	for label, other := range map[string]string{
+		"an added query": name(false, http.MethodPost, "https://api.test/endpoints/h/v1/hooks?x=1"),
+		"another path":   name(false, http.MethodPost, "https://api.test/endpoints/h/v1/users/9"),
+		"another method": name(false, http.MethodPut, "https://api.test/endpoints/h/v1/hooks"),
+	} {
+		if other != withBody {
+			t.Errorf("a request with a body under %s was named %q, want %q", label, other, withBody)
+		}
+	}
+	if withBody == name(true, http.MethodPost, "https://api.test/endpoints/h/v1/hooks") {
+		t.Error("a request with a body and one without share a name")
 	}
 }

@@ -466,9 +466,12 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		// compile, a version that was archived — is invisible to the operator.
 		handler.logger.Error("a webhook delivery could not be queued",
 			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
-		if deliveryID != "" {
+		if deliveryID != "" && r.Context().Err() == nil {
 			// Nothing ran, so the claim must not stand: the sender's retry of
 			// the same delivery would be answered as a duplicate of nothing.
+			// Kept when the caller went away mid-queue, because then the
+			// execution may have been stored after all, and a retry running a
+			// second time is worse than one answered as a duplicate.
 			if releaseErr := handler.bindings.ReleaseDelivery(context.WithoutCancel(r.Context()), binding.TenantID, binding.Route, deliveryID); releaseErr != nil {
 				handler.logger.Warn("a delivery claim could not be released after queueing failed",
 					"route", binding.Route, "error", releaseErr)

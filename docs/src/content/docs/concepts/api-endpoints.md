@@ -227,7 +227,7 @@ Header*).
 | --- | --- |
 | No signature, or no timestamp when one is required | 401 |
 | A timestamp outside the tolerance | 401, as a possible replay |
-| The same signed request again (signature, method, path and query), inside the tolerance | 200 or 202 with `"duplicate": true`; the workflow does not run again |
+| The same signed request again, inside the tolerance (see below for what counts as the same) | 200 or 202 with `"duplicate": true`; the workflow does not run again |
 | The replay check cannot be made, for example the database is unreachable | 503; nothing runs, and the sender can try again |
 | An empty body when the signature covers the body alone | 401: every empty body would carry the same signature |
 | A signature that does not match the body, or a `sha256=` prefix on a SHA-512 endpoint | 401 |
@@ -241,23 +241,23 @@ the name the credential gives it.
 The signature covers the body, as the services that send signed webhooks do,
 so know what it does not cover:
 
-- **The method, path and query are not signed.** Someone who holds one
-  signed request can send the same body to another path parameter or query
-  string while the timestamp is accepted, and it runs: two genuine requests
-  such as `GET /users/1` and `GET /users/2` in the same second carry the same
-  signature, so they cannot be told from a replay. Put everything the
-  workflow acts on in the body, and use HMAC for `POST` endpoints that
-  receive events; for reads, use API keys.
-- **A timestamped request runs once.** The same request, with the same
-  signature, method, path and query, sent again while its timestamp is still
-  inside the tolerance is answered as a duplicate and runs nothing. The answer
-  carries the first run's execution id once it is known, and its status once
-  it can be read; it does not repeat the workflow's own response body, so a
-  sender that retries should sign the retry again with a new timestamp. A
-  request whose run could not be queued has not run, so its retry runs. The
-  record is kept in the database, so the guard holds across server
-  processes, and it is cleared once the timestamp could no longer be
-  accepted.
+- **The method, path and query are not signed.** Put everything the
+  workflow acts on in the body, and use HMAC for `POST` endpoints that receive
+  events; for reads, use API keys.
+- **A timestamped request runs once.** Sent again while its timestamp is
+  still inside the tolerance, it is answered as a duplicate and runs nothing.
+  With a body, the same signature is the same request whatever method, path
+  or query it arrives with, so a captured request cannot be replayed under
+  another address. With an empty body the signature covers only the
+  timestamp, so the method, path and query (in any order or escaping) tell
+  two calls apart: `GET /users/1` and `GET /users/2` in the same second both
+  run. The duplicate answer carries the first run's execution id once it is
+  known, and its status once it can be read; it does not repeat the
+  workflow's own response, so a sender that retries should sign the retry
+  again with a new timestamp. A request whose run could not be queued has
+  not run, so its retry runs. The record is kept in the database, so the
+  guard holds across server processes, and it is cleared once the timestamp
+  could no longer be accepted.
 - **A body-only signature has no window.** With the timestamp header empty a
   signed body stays valid for good and two identical bodies both run, since
   nothing tells a replay from a second genuine event. For the same reason

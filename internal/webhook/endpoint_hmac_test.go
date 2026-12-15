@@ -274,34 +274,43 @@ func (h harness) signedSender(router http.Handler, base, secret string) signedSe
 
 func asSigned(header string) string { return header }
 
-// The method, path and query are not signed, so two genuine requests can carry
-// the same signature: both must run. The same request again, however its
-// header is spelled, is still a replay.
-func TestAPIEndpointTellsSignedRequestsApartByTheirAddress(t *testing.T) {
+// The method, path and query are not signed. With a body, the signature
+// covers what the workflow acts on, so replaying it under another query is
+// still a replay. With an empty body the signature covers only the timestamp,
+// and two genuine calls in the same second differ only by address: both run,
+// while respelling one is still a replay.
+func TestAPIEndpointTellsSignedRequestsApartOnlyWhereTheBodyCannot(t *testing.T) {
 	h := newHarness(t)
 	const secret = "address-guard-secret-08"
 	router, base := h.signedEndpoint(t, h.hmacCredential(t, h.tenant, secret))
 	send := h.signedSender(router, base, secret)
 	stamp := strconv.FormatInt(time.Now().Unix(), 10)
-	const body = `{"event":"order.synced"}`
-
-	runs := h.queuedCount()
-	for _, target := range []string{"/v1/hooks?shop=1", "/v1/hooks?shop=2", "/v1/hooks"} {
-		if recorder := send(target, stamp, body, asSigned); recorder.Code != http.StatusAccepted {
-			t.Fatalf("%s = %d %s, want 202: a different address is a different request", target, recorder.Code, recorder.Body)
+	duplicate := func(label string, recorder *httptest.ResponseRecorder) {
+		t.Helper()
+		if recorder.Code != http.StatusOK && recorder.Code != http.StatusAccepted || !strings.Contains(recorder.Body.String(), `"duplicate":true`) {
+			t.Errorf("%s = %d %s, want a duplicate answer", label, recorder.Code, recorder.Body)
 		}
 	}
-	if h.queuedCount() != runs+3 {
-		t.Fatalf("queued %d runs, want %d", h.queuedCount(), runs+3)
+
+	const body = `{"event":"order.synced"}`
+	runs := h.queuedCount()
+	if first := send("/v1/hooks", stamp, body, asSigned); first.Code != http.StatusAccepted {
+		t.Fatalf("the first request = %d %s, want 202", first.Code, first.Body)
+	}
+	duplicate("the same request under an added query", send("/v1/hooks?x=1", stamp, body, asSigned))
+	duplicate("the same request with an upper-case header", send("/v1/hooks", stamp, body, strings.ToUpper))
+	if h.queuedCount() != runs+1 {
+		t.Fatalf("queued %d runs, want %d: a replay with a body ran again", h.queuedCount(), runs+1)
 	}
 
-	shouting := func(header string) string { return strings.ToUpper(header) }
-	if replay := send("/v1/hooks?shop=1", stamp, body, shouting); replay.Code != http.StatusOK && replay.Code != http.StatusAccepted ||
-		!strings.Contains(replay.Body.String(), `"duplicate":true`) {
-		t.Errorf("the same request with an upper-case header = %d %s, want a duplicate answer", replay.Code, replay.Body)
+	for _, target := range []string{"/v1/hooks?shop=1&page=2", "/v1/hooks?shop=2&page=2"} {
+		if recorder := send(target, stamp, "", asSigned); recorder.Code != http.StatusAccepted {
+			t.Fatalf("an empty body to %s = %d %s, want 202: a different address is a different call", target, recorder.Code, recorder.Body)
+		}
 	}
+	duplicate("an empty-body request with its query reordered", send("/v1/hooks?page=2&shop=1", stamp, "", asSigned))
 	if h.queuedCount() != runs+3 {
-		t.Errorf("a respelled replay queued a run (%d queued, want %d)", h.queuedCount(), runs+3)
+		t.Errorf("queued %d runs, want %d", h.queuedCount(), runs+3)
 	}
 }
 
