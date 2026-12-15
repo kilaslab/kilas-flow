@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/fielderr"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
@@ -487,6 +489,92 @@ func OAuth2NeedsToken(fields map[string]string, now time.Time) bool {
 		return true
 	}
 	return !expiry.After(now.Add(2 * time.Minute))
+}
+
+// oAuth2SecretBoundURLs are the URL fields whose origin a stored client secret
+// was saved for, with the label the form shows for each. The secret is sent to
+// the token endpoint; the authorization URL is the same authorization server's
+// front door, and an edit that moves it to another server is moving the
+// credential to another provider, whose client this secret is not.
+var oAuth2SecretBoundURLs = []struct{ key, label string }{
+	{"accessTokenUrl", "Access token URL"},
+	{"authUrl", "Authorization URL"},
+}
+
+// RequireOAuth2SecretOnNewOrigin refuses an update to a generic OAuth2
+// credential that moves its access token URL or its authorization URL to
+// another origin (scheme, host and port) while keeping the stored client
+// secret.
+//
+// Update keeps a secret the request leaves out or sends as the redaction
+// placeholder, which is what the form sends for a secret nobody retyped. So
+// without this, anyone allowed to edit the credential could point the token
+// URL at a server they run, leave the secret alone, and have the next refresh
+// (or Connect, or client-credentials fetch) post the stored client_secret
+// there: a way to read a secret the API never shows. The secret has to be sent
+// again in the same update — or cleared with an empty string — so whoever moves
+// the credential to another server already knows the secret that goes there.
+// The tokens are dropped for the same edit by ForgetStaleOAuth2Tokens.
+//
+// stored is the payload before the update, sent the fields the request sent,
+// and merged the payload about to be stored. A path, query or fragment change
+// on the same origin keeps the secret: the same server answers it. A URL set
+// where none was stored (an authorization URL added when the grant moves from
+// client credentials to authorization code), or one cleared, points the secret
+// nowhere new and is not refused here. Nothing is refused when no secret is
+// stored. The refusal names the clientSecret field, so the form shows it
+// under the field that has to be filled.
+func RequireOAuth2SecretOnNewOrigin(typeID string, stored, sent, merged map[string]string) error {
+	if !IsOAuth2(typeID) || strings.TrimSpace(stored["clientSecret"]) == "" {
+		return nil
+	}
+	if value, present := sent["clientSecret"]; present && value != RedactedValue {
+		return nil
+	}
+	for _, field := range oAuth2SecretBoundURLs {
+		before := strings.TrimSpace(stored[field.key])
+		after := strings.TrimSpace(merged[field.key])
+		if before == "" || after == "" || before == after || sameURLOrigin(before, after) {
+			continue
+		}
+		return fielderr.New(FieldPath("clientSecret"),
+			"Client secret must be entered again: this change moves the %s to another server (scheme, host or port), "+
+				"and the stored secret is only sent to the server it was saved for.", field.label)
+	}
+	return nil
+}
+
+// sameURLOrigin reports whether two absolute URLs share an origin: scheme,
+// host and port, compared case-insensitively, a trailing dot on the host
+// ignored, and an omitted port read as the scheme's default. A URL that does
+// not parse, or names no host, shares an origin with nothing, so an edit that
+// cannot be read as staying put is treated as moving.
+func sameURLOrigin(left, right string) bool {
+	a, okA := urlOrigin(left)
+	b, okB := urlOrigin(right)
+	return okA && okB && a == b
+}
+
+func urlOrigin(raw string) (string, bool) {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" {
+		return "", false
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	host := strings.TrimSuffix(strings.ToLower(parsed.Hostname()), ".")
+	if host == "" {
+		return "", false
+	}
+	port := parsed.Port()
+	if port == "" {
+		switch scheme {
+		case "https":
+			port = "443"
+		case "http":
+			port = "80"
+		}
+	}
+	return scheme + "://" + net.JoinHostPort(host, port), true
 }
 
 // oAuth2IdentityFields are the generic OAuth2 fields that decide which
