@@ -89,10 +89,10 @@ What `listWorkflows` keeps. `metadata` filters by the host's own labels: a strin
 #### `DatastoreColumnType`
 
 ```ts
-export type DatastoreColumnType = | 'string' | 'number' | 'boolean' | 'date' | 'integer' | 'decimal' | 'dateOnly' | 'options' | 'json' | 'reference'
+export type DatastoreColumnType = | 'string' | 'number' | 'boolean' | 'date' | 'integer' | 'decimal' | 'dateOnly' | 'options' | 'json' | 'reference' | 'file'
 ```
 
-A datastore column's declared type: n8n's four wire values, then the six typed columns KilasFlow adds.
+A datastore column's declared type: n8n's four wire values, then the seven typed columns KilasFlow adds.
 
 #### `DatastoreColumn`
 
@@ -1053,6 +1053,30 @@ getDatastoreImport(datastoreId: string, jobId: string, signal?: AbortSignal): Pr
 ```
 
 Reads an asynchronous import's job: `state` is `queued` or `running` while it is pending, `succeeded` once every row is written, and `failed` when none was — with the same per-row report in `failed` a synchronous import would have answered with.
+
+#### `uploadDatastoreFile`
+
+```ts
+uploadDatastoreFile( datastoreId: string, rowId: number, column: string, file: Blob | ArrayBuffer | ArrayBufferView, options: { name?: string; contentType?: string; signal?: AbortSignal } = {} ): Promise<GetDatastoreRow200>
+```
+
+Uploads a file into one row's `file` cell, replacing (and deleting) any file it held, and resolves the row with the cell's new metadata.
+
+#### `downloadDatastoreFile`
+
+```ts
+downloadDatastoreFile(datastoreId: string, rowId: number, column: string, signal?: AbortSignal): Promise<Blob>
+```
+
+Downloads the file a row's `file` cell holds, as a Blob.
+
+#### `clearDatastoreFile`
+
+```ts
+clearDatastoreFile(datastoreId: string, rowId: number, column: string, signal?: AbortSignal): Promise<GetDatastoreRow200>
+```
+
+Empties a row's `file` cell and deletes its file, resolving the row.
 
 #### `insertDatastoreRow`
 

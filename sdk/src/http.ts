@@ -145,11 +145,19 @@ export class Transport {
 			 * so existing callers are unaffected.
 			 */
 			contentType?: string;
+			/**
+			 * Reads a successful answer as bytes (a Blob) rather than JSON or
+			 * text. A file cell's download asks for this; refusals are still
+			 * read as problem details.
+			 */
+			responseType?: 'blob';
 		} = {}
 	): Promise<T> {
 		const headers = new Headers(this.#headers);
 		headers.set('Accept', options.accept ?? 'application/json');
-		if (options.body !== undefined) headers.set('Content-Type', options.contentType ?? 'application/json');
+		const bytes = isBinaryBody(options.body);
+		if (options.body !== undefined)
+			headers.set('Content-Type', options.contentType ?? (bytes ? 'application/octet-stream' : 'application/json'));
 		for (const [name, value] of Object.entries(options.headers ?? {})) headers.set(name, value);
 
 		// A caller's own signal and the SDK's timeout both have to abort the
@@ -157,8 +165,10 @@ export class Transport {
 		const timeout = AbortSignal.timeout(this.#timeoutMs);
 		const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
 
-		const raw = options.body !== undefined && typeof options.body === 'string' && options.contentType !== undefined;
-		const encodedBody = options.body === undefined ? undefined : raw ? (options.body as string) : JSON.stringify(options.body);
+		// Bytes (a file cell's upload) always go verbatim, under the given
+		// Content-Type; a string goes verbatim only when one is given.
+		const raw = bytes || (options.body !== undefined && typeof options.body === 'string' && options.contentType !== undefined);
+		const encodedBody = options.body === undefined ? undefined : raw ? (options.body as BodyInit) : JSON.stringify(options.body);
 		const response = await this.#fetch(this.url(path, options.query), {
 			method,
 			headers,
@@ -168,11 +178,19 @@ export class Transport {
 
 		if (response.status === 204) return undefined as T;
 		if (!response.ok) throw await problemFrom(response);
+		if (options.responseType === 'blob') return (await response.blob()) as T;
 		if (response.headers.get('Content-Type')?.includes('json') === false) {
 			return (await response.text()) as T;
 		}
 		return (await response.json()) as T;
 	}
+}
+
+/** Whether a request body is bytes, which are sent as they are rather than as JSON. */
+function isBinaryBody(body: unknown): body is Blob | ArrayBuffer | ArrayBufferView {
+	return (
+		(typeof Blob !== 'undefined' && body instanceof Blob) || body instanceof ArrayBuffer || ArrayBuffer.isView(body)
+	);
 }
 
 async function problemFrom(response: Response): Promise<KilasFlowError> {
