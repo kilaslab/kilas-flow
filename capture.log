@@ -6,8 +6,8 @@ cd e2e && pnpm test:showcase
 
 Running 12 tests using 2 workers
 
-[1/12] showcase/tour.spec.ts:123:1 › 02 editor with an AI agent
-[2/12] showcase/tour.spec.ts:115:1 › 01 workflows list
+[1/12] showcase/tour.spec.ts:115:1 › 01 workflows list
+[2/12] showcase/tour.spec.ts:123:1 › 02 editor with an AI agent
 [3/12] showcase/tour.spec.ts:130:1 › 03 editor after a run, node detail open
 [4/12] showcase/tour.spec.ts:141:1 › 05 executions list and one run
 [5/12] showcase/tour.spec.ts:155:1 › 07 credentials
@@ -18,4 +18,4 @@ Running 12 tests using 2 workers
 [10/12] showcase/tour.spec.ts:222:1 › 13 a webhook run asks for a sample request
 [11/12] showcase/tour.spec.ts:254:1 › 14 a data table sorted by a column
 [12/12] showcase/tour.spec.ts:276:1 › 15 run history embedded in a host page
-  12 passed (29.5s)
+  12 passed (39.9s)
