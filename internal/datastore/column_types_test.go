@@ -419,3 +419,81 @@ func TestIncrementAnIntegerColumn(t *testing.T) {
 		})
 	}
 }
+
+// Every integer, not only a JSON number, must lie in the range a JSON reader
+// keeps exactly: the CSV and JSON imports and a node's expressions hand the
+// engine Go integers, and a read hands each one back as a JSON number.
+func TestIntegerColumnRefusesGoIntegersPastTheExactRange(t *testing.T) {
+	col := ColumnDef{Name: "qty", Type: ColumnInteger}
+	for _, value := range []any{int64(maxSafeInteger + 1), int64(-maxSafeInteger - 1), uint64(maxSafeInteger + 1), int64(1) << 62} {
+		if bound, err := coerceColumnValue(col, value); err == nil || !strings.Contains(err.Error(), "exact range") {
+			t.Errorf("coerce %T(%v) = %v, %v; want the exact-range refusal", value, value, bound, err)
+		}
+	}
+	for _, value := range []any{int64(maxSafeInteger), int64(-maxSafeInteger), uint64(maxSafeInteger), 7} {
+		if _, err := coerceColumnValue(col, value); err != nil {
+			t.Errorf("coerce %T(%v): %v", value, value, err)
+		}
+	}
+	// A reference is a row id, not a counted value, and keeps its own rule.
+	if _, err := coerceColumnValue(ColumnDef{Name: "r", Type: ColumnReference}, int64(maxSafeInteger+1)); err != nil {
+		t.Errorf("reference id past 2^53: %v", err)
+	}
+}
+
+// A text default is spelt into DDL. PostgreSQL reads a backslash in a plain
+// literal as an escape when standard_conforming_strings is off, so text that
+// holds one is written as an escape string meaning the same text either way;
+// SQLite never escapes and keeps the plain literal.
+func TestTextDefaultLiteralSurvivesBackslashes(t *testing.T) {
+	text := `a\'); DROP TABLE x; --`
+	if got, want := defaultLiteral("postgres", text), `E'a\\''); DROP TABLE x; --'`; got != want {
+		t.Errorf("postgres literal = %s, want %s", got, want)
+	}
+	if got, want := defaultLiteral("sqlite", text), `'a\''); DROP TABLE x; --'`; got != want {
+		t.Errorf("sqlite literal = %s, want %s", got, want)
+	}
+	if got, want := defaultLiteral("postgres", "it's"), `'it''s'`; got != want {
+		t.Errorf("postgres literal without a backslash = %s, want %s", got, want)
+	}
+	for _, drv := range testDrivers() {
+		t.Run(drv.name, func(t *testing.T) {
+			eng, ds := mustCreateRowStore(t, drv, "defaults", []ColumnInput{{Name: "note", Type: "string", Default: text}, {Name: "n", Type: "integer"}})
+			row := mustInsertRow(t, eng, ds, map[string]any{"n": float64(1)})
+			if row["note"] != text {
+				t.Errorf("defaulted cell = %#v, want %#v", row["note"], text)
+			}
+		})
+	}
+}
+
+// like and ilike compile to LIKE, which PostgreSQL refuses on BIGINT,
+// NUMERIC and DATE columns as a server error. The new types stored that way
+// refuse a pattern by name on both drivers; options and json are text and
+// keep it.
+func TestPatternConditionsOnTypedColumns(t *testing.T) {
+	cols, err := normalizeColumns([]ColumnInput{
+		{Name: "qty", Type: "integer"}, {Name: "price", Type: "decimal"}, {Name: "due", Type: "dateOnly"},
+		{Name: "owner", Type: "reference", References: "datastore_x"},
+		{Name: "stage", Type: "options", Options: []string{"todo"}}, {Name: "meta", Type: "json"},
+	})
+	if err != nil {
+		t.Fatalf("normalizeColumns: %v", err)
+	}
+	for _, dialect := range []string{"sqlite", "postgres"} {
+		for _, cond := range []Condition{CondLike, CondILike} {
+			for _, column := range []string{"qty", "price", "due", "owner"} {
+				filter := &Filter{Type: "and", Conditions: []FilterCondition{{Column: column, Condition: cond, Value: "1%"}}}
+				if _, _, err := buildFilterClause(dialect, cols, filter); err == nil || !strings.Contains(err.Error(), `"`+column+`"`) {
+					t.Errorf("%s %s on %s: err = %v, want a refusal naming the column", dialect, cond, column, err)
+				}
+			}
+			for _, column := range []string{"stage", "meta"} {
+				filter := &Filter{Type: "and", Conditions: []FilterCondition{{Column: column, Condition: cond, Value: "%o%"}}}
+				if _, _, err := buildFilterClause(dialect, cols, filter); err != nil {
+					t.Errorf("%s %s on %s: %v", dialect, cond, column, err)
+				}
+			}
+		}
+	}
+}

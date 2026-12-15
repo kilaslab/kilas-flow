@@ -41,7 +41,9 @@ conditions (`gt`, `gte`, `lt`, `lte`) and sorting compare numbers as numbers,
 decimals as numbers (exactly on PostgreSQL), dates and days in time order,
 and text in the database's text order. A `json` column cannot be compared by
 order or sorted on: a document has no order a person would expect. `like` and
-`ilike` match a `json` column's canonical text.
+`ilike` match a `json` column's canonical text and an `options` column's
+value; an `integer`, `decimal`, `dateOnly` or `reference` column refuses them,
+naming the column, because PostgreSQL does not pattern-match those types.
 
 ## Querying
 

@@ -185,11 +185,24 @@ func OutputValue(col ColumnDef, bound any) any {
 }
 
 // coerceInteger binds an integer column's value. A JSON number must be
-// whole and inside the exact range; a Go integer is taken as is.
+// whole; every value, a Go integer included, must lie inside the exact range
+// of a JSON number, because every read hands the value back as one and a
+// larger integer would come back as a different number. A Go integer reaches
+// here from the CSV and JSON imports and from a node's expressions, none of
+// which went through a float.
 func coerceInteger(column string, value any) (any, error) {
+	outside := func(shown any) error {
+		return fmt.Errorf("datastore: column %q is an integer, and %v is past the exact range of a JSON number (+/-%d)", column, shown, int64(maxSafeInteger))
+	}
+	inRange := func(v int64) (any, error) {
+		if v > maxSafeInteger || v < -maxSafeInteger {
+			return nil, outside(v)
+		}
+		return v, nil
+	}
 	switch v := value.(type) {
 	case int:
-		return int64(v), nil
+		return inRange(int64(v))
 	case int8:
 		return int64(v), nil
 	case int16:
@@ -197,7 +210,7 @@ func coerceInteger(column string, value any) (any, error) {
 	case int32:
 		return int64(v), nil
 	case int64:
-		return v, nil
+		return inRange(v)
 	case uint:
 		return coerceInteger(column, uint64(v))
 	case uint8:
@@ -207,8 +220,8 @@ func coerceInteger(column string, value any) (any, error) {
 	case uint32:
 		return int64(v), nil
 	case uint64:
-		if v > math.MaxInt64 {
-			return nil, fmt.Errorf("datastore: column %q is an integer, and %d is past its range", column, v)
+		if v > maxSafeInteger {
+			return nil, outside(v)
 		}
 		return int64(v), nil
 	case float32:
@@ -218,7 +231,7 @@ func coerceInteger(column string, value any) (any, error) {
 			return nil, fmt.Errorf("datastore: column %q is an integer, got %v", column, v)
 		}
 		if math.Abs(v) > maxSafeInteger {
-			return nil, fmt.Errorf("datastore: column %q is an integer, and %v is past the exact range of a JSON number (+/-%d)", column, v, int64(maxSafeInteger))
+			return nil, outside(v)
 		}
 		return int64(v), nil
 	default:

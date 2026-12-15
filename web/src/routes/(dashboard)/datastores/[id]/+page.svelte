@@ -270,7 +270,13 @@
 		const trimmed = search.trim();
 		if (!trimmed) return base;
 		const textColumns = userColumns.filter((column) => column.type === 'text' || column.type === 'string');
-		const targets = textColumns.length > 0 ? textColumns : userColumns;
+		// integer, decimal, dateOnly and reference columns refuse a pattern
+		// (PostgreSQL cannot match one against them), so the fallback for a
+		// table with no text column leaves them out.
+		const patternColumns = userColumns.filter(
+			(column) => !['integer', 'decimal', 'dateOnly', 'reference'].includes(column.type)
+		);
+		const targets = textColumns.length > 0 ? textColumns : patternColumns;
 		if (targets.length === 0) return base;
 		// The store speaks ilike, not contains: a wrapped %pattern% keeps the
 		// search a substring match on both drivers.

@@ -373,6 +373,13 @@ func buildFilterGroup(dialect string, cols []ColumnDef, filter *Filter, depth in
 			if err != nil {
 				return "", nil, err
 			}
+			if (c.Condition == CondLike || c.Condition == CondILike) && !patternMatchable(col.Type) {
+				// PostgreSQL stores these as BIGINT, NUMERIC or DATE, which
+				// LIKE does not take: the statement would fail there as a
+				// server error while SQLite, storing them as text or
+				// integers, answered. Refused on both, so the drivers agree.
+				return "", nil, fmt.Errorf("datastore: column %q is a %s column; filter it with eq, neq, gt, gte, lt, lte, isEmpty or isNotEmpty, not %q", col.Name, col.Type, string(c.Condition))
+			}
 			if dialect == "sqlite" && (c.Condition == CondLike || c.Condition == CondILike) {
 				pattern, ok := arg.(string)
 				if !ok {
@@ -414,6 +421,19 @@ func buildFilterGroup(dialect string, cols []ColumnDef, filter *Filter, depth in
 		args = append(args, groupArgs...)
 	}
 	return "(" + strings.Join(parts, joiner) + ")", args, nil
+}
+
+// patternMatchable reports whether like and ilike may filter a column of
+// this type. The four n8n types keep the behaviour they always had; of the
+// types FEAT-z90r5a added, the ones PostgreSQL stores as text (options and
+// json) take a pattern and the rest do not.
+func patternMatchable(typ ColumnType) bool {
+	switch typ {
+	case ColumnInteger, ColumnDecimal, ColumnDateOnly, ColumnReference:
+		return false
+	default:
+		return true
+	}
 }
 
 // isOrdering reports whether a condition compares by order rather than by

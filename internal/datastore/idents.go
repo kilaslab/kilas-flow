@@ -438,12 +438,25 @@ func columnDefinition(dialect, prefix, surrogate string, col ColumnDef, referenc
 
 // defaultLiteral renders a bound default as SQL text. DDL cannot bind a
 // placeholder, so this is the one place a stored value is spelt into a
-// statement: text is single-quoted with every quote doubled (neither driver
-// treats a backslash specially here), numbers are Go's own spelling, and a
-// time is the text the driver itself writes, so a defaulted cell reads back
-// exactly like a written one. normalizeColumnMeta already refused a NUL.
+// statement: text is single-quoted with every quote doubled, numbers are Go's
+// own spelling, and a time is the text the driver itself writes, so a
+// defaulted cell reads back exactly like a written one. normalizeColumnMeta
+// already refused a NUL.
+//
+// A backslash is literal in SQLite and in PostgreSQL's standard strings, but
+// a PostgreSQL server running with standard_conforming_strings off reads
+// a backslash before a quote as an escaped quote, so the literal would end
+// at a quote the tenant chose and the rest of their default would run as
+// SQL. So on PostgreSQL text holding a backslash is written as an escape string, E'...', with every backslash
+// doubled: that spelling means the same text whatever the setting.
 func defaultLiteral(dialect string, value any) string {
-	quote := func(text string) string { return "'" + strings.ReplaceAll(text, "'", "''") + "'" }
+	quote := func(text string) string {
+		quoted := "'" + strings.ReplaceAll(text, "'", "''") + "'"
+		if dialect != "sqlite" && strings.Contains(text, `\`) {
+			quoted = "E'" + strings.ReplaceAll(strings.ReplaceAll(text, `\`, `\\`), "'", "''") + "'"
+		}
+		return quoted
+	}
 	switch v := value.(type) {
 	case bool:
 		if dialect == "sqlite" {
