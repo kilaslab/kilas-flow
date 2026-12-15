@@ -23,6 +23,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- n8n template coverage scoreboard. `make templates` fetches the most-viewed
+  public templates from n8n.io (never committed, pinned by digest) and
+  `make templates-check` reports how many import with no blocking node and
+  which n8n node types block the rest, ranked by templates each would unlock.
+  CI measures it on every change and fails if a template that imported clean
+  stops doing so.
 - Per-workflow execution saving: the engine honours n8n's
   `saveDataErrorExecution`, `saveDataSuccessExecution` (`"all"` or `"none"`),
   `saveManualExecutions` and `saveExecutionProgress` in a workflow's
