@@ -2841,6 +2841,11 @@ export interface WorkflowPublishEventResource {
   actorKind?: WorkflowPublishEventResourceActorKind;
   /** The actor's email address, API key name, or the display name a host gave its embed session's user, where one is known */
   actorLabel?: string;
+  /**
+     * What the caller reported using to make the write, from the X-KilasFlow-Skills-Used header
+     * @nullable
+     */
+  actorMeta?: string[] | null;
   createdAt: string;
   reason?: string;
   /** For a restore, the revision that was restored from */

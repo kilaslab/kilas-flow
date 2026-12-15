@@ -162,7 +162,10 @@ type credentialBody struct {
 }
 
 type createCredentialInput struct {
-	Body credentialBody
+	// SkillsUsed is what the caller reported using to make this write,
+	// recorded on the row it appends to the credential's audit trail.
+	SkillsUsed string `header:"X-KilasFlow-Skills-Used" doc:"Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail"`
+	Body       credentialBody
 }
 
 type credentialPathInput struct {
@@ -170,8 +173,11 @@ type credentialPathInput struct {
 }
 
 type updateCredentialInput struct {
-	ID   string `path:"id" minLength:"1" doc:"Credential identifier"`
-	Body credentialBody
+	ID string `path:"id" minLength:"1" doc:"Credential identifier"`
+	// SkillsUsed is what the caller reported using to make this write,
+	// recorded on the row it appends to the credential's audit trail.
+	SkillsUsed string `header:"X-KilasFlow-Skills-Used" doc:"Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail"`
+	Body       credentialBody
 }
 
 type credentialOutput struct {
@@ -214,6 +220,9 @@ type deletedCredentialOutput struct {
 type deleteCredentialInput struct {
 	ID    string `path:"id" minLength:"1" doc:"Credential identifier"`
 	Force bool   `query:"force" doc:"Delete the credential even though workflows attach it. Without it, deleting a credential in use is refused with 409 and the workflows named."`
+	// SkillsUsed is what the caller reported using to make this write,
+	// recorded on the row it appends to the credential's audit trail.
+	SkillsUsed string `header:"X-KilasFlow-Skills-Used" doc:"Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail"`
 }
 
 // Register wires credential types and CRUD.
@@ -407,7 +416,7 @@ func (handler *Credentials) Create(ctx context.Context, input *createCredentialI
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	handler.audit(ctx, tenant, created, repository.CredentialEventCreated, "", requestActor(ctx))
+	handler.audit(ctx, tenant, created, repository.CredentialEventCreated, "", reportedActor(ctx, input.SkillsUsed))
 	return &createdCredentialOutput{
 		Status: http.StatusCreated, Location: "/api/v1/credentials/" + created.ID,
 		Body: credentialResource(created),
@@ -537,7 +546,7 @@ func (handler *Credentials) Update(ctx context.Context, input *updateCredentialI
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	handler.audit(ctx, tenant, record, repository.CredentialEventUpdated, "", requestActor(ctx))
+	handler.audit(ctx, tenant, record, repository.CredentialEventUpdated, "", reportedActor(ctx, input.SkillsUsed))
 	return &credentialOutput{Body: credentialResource(record)}, nil
 }
 
@@ -578,7 +587,7 @@ func (handler *Credentials) Delete(ctx context.Context, input *deleteCredentialI
 		}
 		detail = fmt.Sprintf("forced; used by %d %s", len(users), noun)
 	}
-	handler.audit(ctx, tenant, record, repository.CredentialEventDeleted, detail, requestActor(ctx))
+	handler.audit(ctx, tenant, record, repository.CredentialEventDeleted, detail, reportedActor(ctx, input.SkillsUsed))
 	return &deletedCredentialOutput{Status: http.StatusNoContent}, nil
 }
 
@@ -681,6 +690,9 @@ func credentialResource(record credentials.Record) CredentialResource {
 // testCredentialInput identifies the credential to probe.
 type testCredentialInput struct {
 	ID string `path:"id"`
+	// SkillsUsed is what the caller reported using to make this write,
+	// recorded on the row it appends to the credential's audit trail.
+	SkillsUsed string `header:"X-KilasFlow-Skills-Used" doc:"Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail"`
 }
 
 // testPayloadInput carries an unsaved credential to probe.
@@ -749,7 +761,7 @@ func (handler *Credentials) Test(ctx context.Context, input *testCredentialInput
 	probeCtx, cancel := handler.bounded(ctx)
 	defer cancel()
 	output := handler.runProbe(probeCtx, tenant, record, fields, nil)
-	handler.audit(ctx, tenant, record, repository.CredentialEventTested, testVerdict(output), requestActor(ctx))
+	handler.audit(ctx, tenant, record, repository.CredentialEventTested, testVerdict(output), reportedActor(ctx, input.SkillsUsed))
 	return output, nil
 }
 
