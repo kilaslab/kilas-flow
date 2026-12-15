@@ -285,3 +285,159 @@ func TestExtractFromFileImportLiftsTheDelimiter(t *testing.T) {
 		t.Fatalf("xlsx issues = %#v, want the delimiter named as not carried", result.Unsupported)
 	}
 }
+
+// A fixed delimiter the native node cannot read with blocks the imported
+// node with the reason, as on the legacy node, rather than importing clean and
+// failing to compile.
+func TestExtractFromFileImportRefusesADelimiterTheNodeCannotReadWith(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct{ parameters, needle string }{
+		"two characters": {`{"operation":"csv","options":{"delimiter":";;"}}`, `the delimiter ";;"`},
+		"a quote":        {`{"options":{"delimiter":"\""}}`, `the delimiter "\""`},
+		"a number":       {`{"operation":"csv","options":{"delimiter":5}}`, "sets the delimiter to 5, which is not text"},
+	} {
+		imported, result := importNode(t, "n8n-nodes-base.extractFromFile", 1, test.parameters)
+		if imported.Parameters["delimiter"] != nil {
+			t.Errorf("%s: parameters = %#v, want no delimiter carried", name, imported.Parameters)
+		}
+		blocking := blockingFor(result, "Legacy")
+		if len(blocking) != 1 || blocking[0].Field != "options.delimiter" || !strings.Contains(blocking[0].Reason, test.needle) {
+			t.Errorf("%s: blocking = %#v, want the delimiter refused naming %q", name, blocking, test.needle)
+		}
+	}
+
+	// An expression is checked per item at run time, so it carries.
+	imported, result := importNode(t, "n8n-nodes-base.extractFromFile", 1, `{"operation":"csv","options":{"delimiter":"={{ $json.sep }}"}}`)
+	if imported.Parameters["delimiter"] == nil || len(blockingFor(result, "Legacy")) != 0 {
+		t.Fatalf("expression: parameters = %#v, issues %#v, want it carried with nothing blocking", imported.Parameters, result.Unsupported)
+	}
+	compileImported(t, result.Document, registry(t))
+}
+
+// The options n8n's CSV and XLSX readers have and the native ones do not
+// block the node, because the run would read other data; ones that change
+// nothing, or ask for what the native readers do anyway, carry.
+func TestExtractFromFileImportBlocksReadOptionsTheNativeNodeIgnores(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		parameters string
+		blocked    string
+	}{
+		"no header row":               {`{"operation":"csv","options":{"headerRow":false}}`, "headerRow"},
+		"start at a later line":       {`{"options":{"fromLine":3}}`, "fromLine"},
+		"a capped row count":          {`{"operation":"csv","options":{"maxRowCount":10}}`, "maxRowCount"},
+		"a named sheet":               {`{"operation":"xlsx","options":{"sheetName":"Data"}}`, "sheetName"},
+		"two at once":                 {`{"operation":"csv","options":{"headerRow":false,"fromLine":2,"delimiter":";"}}`, "fromLine, headerRow"},
+		"a header row":                {`{"operation":"csv","options":{"headerRow":true}}`, ""},
+		"empty cells as empty text":   {`{"operation":"csv","options":{"includeEmptyCells":true}}`, ""},
+		"empty cells left out":        {`{"operation":"xlsx","options":{"includeEmptyCells":false}}`, ""},
+		"a PDF read's own options":    {`{"operation":"pdf","options":{"joinPages":true}}`, ""},
+		"an empty encoding on a read": {`{"operation":"csv","options":{"encoding":""}}`, ""},
+	} {
+		_, result := importNode(t, "n8n-nodes-base.extractFromFile", 1, test.parameters)
+		var blocked []n8n.ImportIssue
+		for _, issue := range blockingFor(result, "Legacy") {
+			if issue.Field == "options" {
+				blocked = append(blocked, issue)
+			}
+		}
+		if test.blocked == "" {
+			if len(blocked) != 0 {
+				t.Errorf("%s: blocking = %#v, want none", name, blocked)
+			}
+			continue
+		}
+		if len(blocked) != 1 || !strings.Contains(blocked[0].Reason, "the option "+test.blocked+",") {
+			t.Errorf("%s: blocking = %#v, want the options %q named", name, blocked, test.blocked)
+		}
+	}
+}
+
+// The legacy node says the same: a read without a header row is refused, not
+// imported to read its first row as column names, and asking for empty cells
+// as empty text asks for what the native readers do.
+func TestSpreadsheetFileReadOptionsMatchExtractFromFile(t *testing.T) {
+	t.Parallel()
+
+	imported, result := importNode(t, "n8n-nodes-base.spreadsheetFile", 2, `{"fileFormat":"csv","options":{"headerRow":false}}`)
+	if blocking := blockingFor(result, "Legacy"); imported.Type != n8n.UnsupportedNodeType || len(blocking) != 1 ||
+		!strings.Contains(blocking[0].Reason, "the option headerRow,") {
+		t.Fatalf("headerRow false: imported as %q with %#v, want the placeholder naming headerRow", imported.Type, blocking)
+	}
+	imported, result = importNode(t, "n8n-nodes-base.spreadsheetFile", 2, `{"fileFormat":"csv","options":{"includeEmptyCells":true}}`)
+	if imported.Type != n8n.ExtractFromFileNodeType || len(blockingFor(result, "Legacy")) != 0 {
+		t.Fatalf("includeEmptyCells: imported as %q with %#v, want Extract From File", imported.Type, result.Unsupported)
+	}
+}
+
+// An autodetecting read's note says how the rows differ from n8n's: every
+// cell as text, and an empty cell as "" unless n8n was asked for that too.
+// A delimiter on it is named as applying where n8n's did not.
+func TestSpreadsheetFileAutodetectNotesHowTheRowsDiffer(t *testing.T) {
+	t.Parallel()
+
+	note := func(result n8n.ImportResult, field string) string {
+		for _, issue := range lossyFor(result, "Legacy") {
+			if issue.Field == field {
+				return issue.Reason
+			}
+		}
+		return ""
+	}
+	_, result := importNode(t, "n8n-nodes-base.spreadsheetFile", 2, `{}`)
+	if reason := note(result, "fileFormat"); !strings.Contains(reason, `an empty cell comes out as ""`) || !strings.Contains(reason, "a number or date comes out as text") {
+		t.Fatalf("fileFormat note = %q, want empty cells and numbers named", reason)
+	}
+	if reason := note(result, "options.delimiter"); reason != "" {
+		t.Fatalf("delimiter note = %q, want none without a delimiter", reason)
+	}
+
+	_, result = importNode(t, "n8n-nodes-base.spreadsheetFile", 2, `{"options":{"includeEmptyCells":true,"delimiter":";"}}`)
+	if reason := note(result, "fileFormat"); strings.Contains(reason, "empty cell") || !strings.Contains(reason, "a number or date comes out as text") {
+		t.Fatalf("includeEmptyCells: fileFormat note = %q, want numbers named and empty cells not", reason)
+	}
+	if reason := note(result, "options.delimiter"); !strings.Contains(reason, "text/csv") || !strings.Contains(reason, "a .tsv file's tabs included") {
+		t.Fatalf("delimiter note = %q, want where n8n applied it and the .tsv override named", reason)
+	}
+
+	// Going back out, the delimiter is named as applying more narrowly in n8n.
+	exported, err := n8n.Export(result.Document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	said := false
+	for _, issue := range exported.Lossy {
+		if issue.NodeName == "Legacy" && issue.Severity == n8n.SeverityLossy && issue.Field == "delimiter" && strings.Contains(issue.Reason, "text/csv") {
+			said = true
+		}
+	}
+	if !said {
+		t.Fatalf("export issues = %#v, want the delimiter named as lossy", exported.Lossy)
+	}
+	_, plain := importNode(t, "n8n-nodes-base.spreadsheetFile", 2, `{}`)
+	if exported, err = n8n.Export(plain.Document, registry(t)); err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	for _, issue := range exported.Lossy {
+		if issue.NodeName == "Legacy" {
+			t.Fatalf("export issues = %#v, want none without a delimiter", exported.Lossy)
+		}
+	}
+}
+
+// An expression delimiter on n8n's Extract From File arrives in n8n's
+// dialect and goes back out in it.
+func TestExtractFromFileImportCarriesAnExpressionDelimiter(t *testing.T) {
+	t.Parallel()
+
+	imported, result := importNode(t, "n8n-nodes-base.extractFromFile", 1, `{"operation":"csv","options":{"delimiter":"={{ $json.sep }}"}}`)
+	if want := map[string]any{"mode": "expression", "value": "{{ $json.sep }}"}; !reflect.DeepEqual(imported.Parameters["delimiter"], want) {
+		t.Fatalf("delimiter = %#v, want %#v", imported.Parameters["delimiter"], want)
+	}
+	compileImported(t, result.Document, registry(t))
+	if returned := exportedLegacyNode(t, result); !reflect.DeepEqual(returned.Parameters["options"], map[string]any{"delimiter": "={{ $json.sep }}"}) {
+		t.Fatalf("exported options = %#v, want the expression back in n8n's dialect", returned.Parameters["options"])
+	}
+}

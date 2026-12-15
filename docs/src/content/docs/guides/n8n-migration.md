@@ -242,12 +242,19 @@ imports as that default.
   (`.xls`, `.ods`, HTML, RTF) fails its item with the reason named, rather than
   being guessed. The `delimiter` option carries onto Extract From File's
   `delimiter` (one character, or `\t` for a tab); a delimiter on an XLSX read
-  has no effect and is reported as not carried. A read that names another
-  format, writing XLS (n8n's writing default) or another format, and options
-  the native nodes lack (`range`, `rawData`, `readAsString`, `headerRow` off and
-  the like) import as a placeholder that says why. Cells read from an XLSX file
-  come back as text. A detect-per-file read exports back as the legacy node
-  reading with autodetect, since n8n's Extract From File has no such choice.
+  has no effect and is reported as not carried. On a detecting read the
+  delimiter splits every file read as CSV, a `.tsv` file included, where n8n
+  applied it only to a file labelled `text/csv` and found the separator itself
+  for other text files; the import and the export both say so. A read that
+  names another format, writing XLS (n8n's writing default) or another format,
+  and options the native nodes lack (`range`, `rawData`, `readAsString`,
+  `fromLine`, `headerRow` off and the like) import as a placeholder that says
+  why; the same options, or a delimiter that is not one character, block an
+  imported n8n Extract From File. `includeEmptyCells` on carries. Every cell
+  comes back as text, and an empty cell as `""` where n8n left the field out
+  unless `includeEmptyCells` was on. A detect-per-file read exports back as the
+  legacy node reading with autodetect, since n8n's Extract From File has no
+  such choice.
 
 - **Edit Image** resizes (all six of n8n's resize options), crops, rotates,
   blurs, adds a border, writes text, lays a second picture over the first

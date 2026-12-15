@@ -1,6 +1,7 @@
 package nodes_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"strings"
@@ -194,6 +195,77 @@ func TestExtractFromFileDelimiter(t *testing.T) {
 		err := definition.Validate(workflow.Node{Parameters: test.parameters})
 		if (test.needle == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), test.needle)) {
 			t.Errorf("%s: Validate() = %v, want %q", label, err, test.needle)
+		}
+	}
+}
+
+// A name taken from a URL keeps its query or fragment; the extension is read
+// past them, and a name that only holds a "?" still reads by its own.
+func TestExtractFromFileAutoReadsTheExtensionPastAQueryOrFragment(t *testing.T) {
+	t.Parallel()
+
+	comma := []byte("name,role\nAda,engineer\n")
+	for label, file := range map[string]spreadsheetFile{
+		"a query":                   {name: "https://files.example.test/people.csv?v=2", contents: comma},
+		"a fragment":                {name: "people.csv#top", contents: comma},
+		"a query and a fragment":    {name: "people.csv?v=2#top", contents: comma},
+		"a workbook with a query":   {name: "book.xlsx?download=1", contents: xlsxBytes(t)},
+		"a query naming another":    {name: "people.csv?as=report.xlsx", contents: comma},
+		"a question mark in a name": {name: "who?.csv", contents: comma},
+	} {
+		output, err := runExtract(t, map[string]any{"operation": "auto"}, file)
+		if err != nil {
+			t.Errorf("%s: Execute() error = %v", label, err)
+			continue
+		}
+		if len(output[0]) == 0 || output[0][0].JSON["name"] == nil {
+			t.Errorf("%s: output = %#v, want the file's rows", label, output[0])
+		}
+	}
+}
+
+// Only a CSV read resolves the delimiter: an expression that resolves to
+// something no CSV reader takes cannot fail an operation that has no columns.
+func TestExtractFromFileResolvesTheDelimiterOnlyForCSV(t *testing.T) {
+	t.Parallel()
+
+	parameters := map[string]any{"operation": "text", "delimiter": map[string]any{"mode": "expression", "value": "{{ $json.sep }}"}}
+	output, err := runExtract(t, parameters, spreadsheetFile{name: "note.txt", mediaType: "text/plain", contents: []byte("hello"), json: map[string]any{"sep": ";;"}})
+	if err != nil {
+		t.Fatalf("Execute() error = %v, want the text read without a delimiter", err)
+	}
+	if len(output[0]) != 1 || output[0][0].JSON["text"] != "hello" {
+		t.Fatalf("output = %#v", output[0])
+	}
+}
+
+// A small file named .xlsx whose sheet unpacks past the cap is refused
+// before it is inflated into memory.
+func TestExtractFromFileRefusesAWorkbookPartThatUnpacksPastTheCap(t *testing.T) {
+	t.Parallel()
+
+	var archive bytes.Buffer
+	writer := zip.NewWriter(&archive)
+	part, err := writer.Create("xl/worksheets/sheet1.xml")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	chunk := make([]byte, 1<<20)
+	for written := 0; written <= nodes.XLSXMaxPartBytesForTest; written += len(chunk) {
+		if _, err := part.Write(chunk); err != nil {
+			t.Fatalf("Write() error = %v", err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+	if archive.Len() > 1<<20 {
+		t.Fatalf("the crafted workbook is %d bytes, want a small file", archive.Len())
+	}
+	for _, operation := range []string{"xlsx", "auto"} {
+		_, err := runExtract(t, map[string]any{"operation": operation}, spreadsheetFile{name: "bomb.xlsx", contents: archive.Bytes()})
+		if err == nil || !strings.Contains(err.Error(), `the workbook part "xl/worksheets/sheet1.xml" unpacks to more than 128 MiB`) {
+			t.Errorf("%s: error = %v, want the part refused past the cap", operation, err)
 		}
 	}
 }

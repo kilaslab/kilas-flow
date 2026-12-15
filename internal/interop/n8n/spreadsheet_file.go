@@ -56,24 +56,13 @@ func refuseUnsupportedSpreadsheetFile(node Node) string {
 			return "this Spreadsheet File node reads " + format + " files, which KilasFlow does not: Extract From File (kilasflow.extractFromFile) reads CSV and XLSX, " +
 				"chosen or detected per file" + tail
 		}
-		unsupported := make([]string, 0)
-		for _, key := range sortedKeys(options) {
-			// The header row is how both native readers name their columns.
-			if key == "headerRow" && textOf(options[key]) != "false" {
-				continue
-			}
-			if key == "delimiter" {
-				// A workbook has no delimiter to read with: the import drops it.
-				if reason := spreadsheetFileDelimiterRefusal(options[key]); reason != "" && format != "xlsx" {
-					return reason + tail
-				}
-				continue
-			}
-			if !ignorableMarkdownOption(options[key]) {
-				unsupported = append(unsupported, key)
+		// A workbook has no delimiter to read with: the import drops it.
+		if delimiter, set := options["delimiter"]; set && format != "xlsx" {
+			if reason := spreadsheetFileDelimiterRefusal("this Spreadsheet File node", delimiter); reason != "" {
+				return reason + tail
 			}
 		}
-		if len(unsupported) > 0 {
+		if unsupported := spreadsheetReadUnsupportedOptions(options); len(unsupported) > 0 {
 			return "this Spreadsheet File node sets the option " + strings.Join(unsupported, ", ") +
 				", which Extract From File (kilasflow.extractFromFile) does not implement" + tail
 		}
@@ -97,20 +86,50 @@ func refuseUnsupportedSpreadsheetFile(node Node) string {
 	return ""
 }
 
+// spreadsheetReadUnsupportedOptions names the read options, other than the
+// delimiter, that Extract From File's CSV and XLSX readers do not implement,
+// so the data would differ from n8n's. A header row is how both native
+// readers name their columns, so headerRow carries unless it is false, and
+// includeEmptyCells on asks n8n for what the native readers always do: an
+// empty cell comes out as "". An option left at its off value changes nothing.
+func spreadsheetReadUnsupportedOptions(options map[string]any) []string {
+	unsupported := make([]string, 0)
+	for _, key := range sortedKeys(options) {
+		switch key {
+		case "delimiter":
+			continue
+		case "headerRow":
+			if textOf(options[key]) != "false" {
+				continue
+			}
+			unsupported = append(unsupported, key)
+			continue
+		case "includeEmptyCells":
+			if options[key] == true {
+				continue
+			}
+		}
+		if !ignorableMarkdownOption(options[key]) {
+			unsupported = append(unsupported, key)
+		}
+	}
+	return unsupported
+}
+
 // spreadsheetFileDelimiterRefusal names why a read's delimiter cannot carry
 // across, or empty when it can. An expression carries as itself and is checked
 // per item at run time; a fixed value is checked here, where the author can
-// still see the node it came from.
-func spreadsheetFileDelimiterRefusal(raw any) string {
+// still see the node it came from. subject names that node in the reason.
+func spreadsheetFileDelimiterRefusal(subject string, raw any) string {
 	text, isText := raw.(string)
 	if !isText {
-		return fmt.Sprintf("this Spreadsheet File node sets the delimiter to %v, which is not text", raw)
+		return fmt.Sprintf("%s sets the delimiter to %v, which is not text", subject, raw)
 	}
 	if strings.HasPrefix(text, "=") || text == "" {
 		return ""
 	}
 	if _, err := nodes.ParseCSVDelimiter(text); err != nil {
-		return fmt.Sprintf("this Spreadsheet File node reads with the delimiter %q, and Extract From File (kilasflow.extractFromFile) separates columns with one character", text)
+		return fmt.Sprintf("%s reads with the delimiter %q, and Extract From File (kilasflow.extractFromFile) separates columns with one character", subject, text)
 	}
 	return ""
 }
@@ -149,6 +168,12 @@ func spreadsheetFileToKilas(node Node) (map[string]any, []Unsupported) {
 			})
 		} else {
 			converted["delimiter"] = fromN8NValue(delimiter)
+			if format == "autodetect" {
+				issues = append(issues, Unsupported{
+					Severity: SeverityLossy, Field: "options.delimiter",
+					Reason: autodetectDelimiterNote + "; here it separates the columns of every file read as CSV, a .tsv file's tabs included",
+				})
+			}
 		}
 	}
 	switch format {
@@ -158,14 +183,24 @@ func spreadsheetFileToKilas(node Node) (map[string]any, []Unsupported) {
 			Reason: "this node read numbers and dates from the workbook as typed values; Extract From File reads every cell as text",
 		})
 	case "autodetect":
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "fileFormat",
-			Reason: "this node detected each file's format; Extract From File detects CSV (.csv, .tsv, .txt) and XLSX from the file's media type and name, " +
-				"fails an item whose file says neither or is another format n8n also read (XLS, ODS, HTML, RTF), and reads every workbook cell as text",
-		})
+		reason := "this node detected each file's format; Extract From File detects CSV (.csv, .tsv, .txt) and XLSX from the file's media type and name, " +
+			"fails an item whose file says neither or is another format n8n also read (XLS, ODS, HTML, RTF), and reads every cell as text: " +
+			"a number or date comes out as text, where n8n typed those in a workbook and in a text file it did not label text/csv"
+		if options["includeEmptyCells"] != true {
+			reason += `, and an empty cell comes out as "", where n8n left the field out`
+		}
+		issues = append(issues, Unsupported{Severity: SeverityLossy, Field: "fileFormat", Reason: reason})
 	}
 	return converted, issues
 }
+
+// autodetectDelimiterNote says where n8n's autodetecting read applies a
+// delimiter: only a file it hands to its CSV parser, one labelled text/csv
+// (or text/plain and named .csv). Any other text file, a .tsv among them,
+// goes to its spreadsheet reader, which ignores the delimiter and finds the
+// separator itself.
+const autodetectDelimiterNote = "n8n's autodetecting read applies a delimiter only to a file labelled text/csv (or text/plain and named .csv), " +
+	"and reads any other text file, a .tsv among them, with a separator it finds itself"
 
 // spreadsheetFileExportMapping sends an Extract From File that detects its
 // format per file back out as the legacy Spreadsheet File node reading with
@@ -191,8 +226,14 @@ func spreadsheetFileToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if name, present := node.Parameters["binaryPropertyName"]; present {
 		written["binaryPropertyName"] = toN8NValue(name)
 	}
+	var issues []Lossy
 	if delimiter, present := node.Parameters["delimiter"]; present && delimiter != nil && delimiter != "" {
 		written["options"] = map[string]any{"delimiter": toN8NValue(delimiter)}
+		issues = append(issues, Lossy{
+			Severity: SeverityLossy, Field: "delimiter",
+			Reason: "this node separates the columns of every file it reads as CSV with the delimiter; " + autodetectDelimiterNote +
+				", so a file with another media type or name may split differently there",
+		})
 	}
-	return written, nil
+	return written, issues
 }

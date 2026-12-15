@@ -36,6 +36,9 @@ const (
 	ExtractOperationToBinary = "binaryToProperty"
 )
 
+// extractMaxFileBytes is how much of an input file the node reads.
+const extractMaxFileBytes = 32 << 20
+
 func extractFromFileNode() node.Definition {
 	return node.Definition{
 		Type:        ExtractFromFileNodeType,
@@ -167,9 +170,15 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 	}
 	output := make([]workflow.Item, 0, len(items))
 	for index, item := range items {
-		delimiter, err := extractDelimiter(ir.Parameters["delimiter"], expressionContext(item, input, request, index))
-		if err != nil {
-			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+		// Only a CSV read has a delimiter, so another operation never resolves
+		// one, and an expression left over from a CSV read cannot fail it.
+		var delimiter rune
+		if operation == ExtractOperationCSV || operation == ExtractOperationAuto {
+			var resolveErr error
+			delimiter, resolveErr = extractDelimiter(ir.Parameters["delimiter"], expressionContext(item, input, request, index))
+			if resolveErr != nil {
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, resolveErr)
+			}
 		}
 		ref, found := firstBinary(item, propertyName)
 		if !found {
@@ -193,7 +202,7 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 				delimiter = '\t'
 			}
 		}
-		payload, readErr := io.ReadAll(io.LimitReader(body, 32<<20))
+		payload, readErr := io.ReadAll(io.LimitReader(body, extractMaxFileBytes))
 		_ = body.Close()
 		if readErr != nil {
 			return nil, fmt.Errorf("node %q: item %d could not be read: %w", ir.Name, index+1, readErr)
@@ -539,11 +548,38 @@ func findZipFile(archive *zip.Reader, name string) (*zip.File, bool) {
 	return nil, false
 }
 
+// xlsxMaxPartBytes caps what one workbook part may unpack to. A workbook's
+// XML compresses well, often ten to one, but the parts this node reads are the
+// shared strings and one sheet, and an input file is already capped at
+// extractMaxFileBytes; four times that cap leaves room for any honest
+// workbook the node can take, and stops a small file named .xlsx from
+// unpacking into gigabytes of memory.
+const xlsxMaxPartBytes = 4 * extractMaxFileBytes
+
+// errZipPartTooLarge reports a workbook part that unpacks past the cap.
+func errZipPartTooLarge(name string) error {
+	return fmt.Errorf("the workbook part %q unpacks to more than %d MiB, more than Extract From File reads; the file is not a workbook this node can read",
+		name, xlsxMaxPartBytes>>20)
+}
+
+// readZipFile reads one part of a workbook, refusing one that says it unpacks
+// past xlsxMaxPartBytes before inflating it, and one that unpacks past it
+// while saying otherwise.
 func readZipFile(file *zip.File) ([]byte, error) {
+	if file.UncompressedSize64 > xlsxMaxPartBytes {
+		return nil, errZipPartTooLarge(file.Name)
+	}
 	handle, err := file.Open()
 	if err != nil {
 		return nil, err
 	}
 	defer handle.Close()
-	return io.ReadAll(handle)
+	data, err := io.ReadAll(io.LimitReader(handle, xlsxMaxPartBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > xlsxMaxPartBytes {
+		return nil, errZipPartTooLarge(file.Name)
+	}
+	return data, nil
 }

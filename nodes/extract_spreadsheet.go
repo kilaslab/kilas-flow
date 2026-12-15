@@ -93,7 +93,7 @@ func detectSpreadsheetFormat(fileName, mediaType string) (string, bool, error) {
 	if parsed, _, err := mime.ParseMediaType(media); err == nil {
 		media = parsed
 	}
-	extension := strings.ToLower(path.Ext(strings.TrimSpace(fileName)))
+	extension := spreadsheetExtension(fileName)
 	fromName, nameKnown := spreadsheetExtensions[extension]
 	fromMedia, mediaKnown := spreadsheetMediaTypes[media]
 	describe := fmt.Sprintf("%q (media type %q)", fileName, mediaType)
@@ -138,6 +138,24 @@ func detectSpreadsheetFormat(fileName, mediaType string) (string, bool, error) {
 		return "", false, fmt.Errorf("the file %s is %s, which Extract From File does not read: it reads CSV and XLSX; save the file as one of those", describe, chosen.format)
 	}
 	return chosen.format, chosen.tabs, nil
+}
+
+// spreadsheetExtension reads the extension on a file's name. A name taken
+// from a URL can still carry its query or fragment ("report.csv?v=2",
+// "book.xlsx#Sheet1"), so the extension is read from the name without them
+// first; the whole name is the last resort, so a name that only happens to
+// hold a "?" or "#" ("what?.csv") still reads by its own extension.
+func spreadsheetExtension(fileName string) string {
+	name := strings.TrimSpace(fileName)
+	withoutQuery, _, _ := strings.Cut(name, "?")
+	withoutFragment, _, _ := strings.Cut(withoutQuery, "#")
+	for _, candidate := range []string{withoutQuery, withoutFragment, name} {
+		extension := strings.ToLower(path.Ext(candidate))
+		if _, known := spreadsheetExtensions[extension]; known {
+			return extension
+		}
+	}
+	return strings.ToLower(path.Ext(withoutFragment))
 }
 
 func kindName(kind spreadsheetKind) string {

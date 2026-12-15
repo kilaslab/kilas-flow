@@ -37,7 +37,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   templates use, now imports onto it instead of a placeholder, its `delimiter`
   option carries across (also from n8n's Extract From File), and the node
   exports back as the legacy node reading with autodetect. Writing XLS stays
-  refused.
+  refused. A delimiter the node cannot read with, and read options it does not
+  implement (`headerRow` off, `fromLine`, `sheetName` and the like), now block
+  an imported n8n Extract From File as they already refused the legacy node;
+  `includeEmptyCells` on carries, since the native readers always give an empty
+  cell as `""`. A workbook part that unpacks past 128 MiB fails the item rather
+  than inflating into memory, and a file name's query or fragment
+  (`report.csv?v=2`) no longer hides its extension.
 - **Summarization Chain imports from n8n and chunks long text.** Version 2 of
   `kilasflow.chainSummarization` writes one summary per item from the item's
   text values (or a text you name) or from a Default Data Loader on its
