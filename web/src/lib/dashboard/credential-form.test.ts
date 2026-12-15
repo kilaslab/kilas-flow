@@ -240,4 +240,12 @@ describe('which credentials sign in through Connect (FEAT-c81kp3)', () => {
 		}
 		expect(serverWrittenField('microsoftOutlookOAuth2Api', 'tenantId')).toBe(false);
 	});
+
+	it('connects Google Analytics and YouTube like the other Google types, and hides what Connect writes', () => {
+		for (const typeID of ['googleAnalyticsOAuth2Api', 'youTubeOAuth2Api']) {
+			expect(isGoogleOAuthType(typeID)).toBe(true);
+			expect(usesConnect(typeID, {})).toBe(true);
+			expect(serverWrittenField(typeID, 'refresh_token')).toBe(true);
+		}
+	});
 });

@@ -45,6 +45,60 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   written, version 1 rewritten where it reads the same); other sign-ins,
   resources, operations and options import as the placeholder with the reason
   named.
+- **LinkedIn node and n8n import.** `kilasflow.linkedIn` publishes a post as a
+  member or an organization through LinkedIn's Posts API: text, an article link
+  with an optional uploaded thumbnail, or an image from the item, uploaded
+  through the Images API to an address that must be https on linkedin.com or
+  licdn.com. It returns the new post's URN as n8n does. A new
+  `linkedInOAuth2Api` credential holds a pasted member access token, confined
+  to LinkedIn's hosts. n8n's `n8n-nodes-base.linkedIn` version 1 imports onto
+  it under its own parameter names; another resource, operation, media
+  category or additional field imports as the blocking placeholder, and an
+  article with no Original URL, an organization post naming no organization or
+  an unknown visibility blocks activation. Each imported node notes that the
+  token is pasted, with the scopes it needs, and expires after about 60 days.
+- **Read/Write Files from Disk node, off by default.** `kilasflow.readWriteFile`
+  reads the files a path or a pattern (`*`, `?`, `[abc]`, `**`) matches into
+  binary data, one item each, and writes an item's binary data to a file,
+  optionally appending. It runs only when the operator sets the new
+  `files.root` (`KILASFLOW_FILES_ROOT`, empty by default); without it a run
+  fails naming the setting. Each tenant works in `<files.root>/<tenant id>/`,
+  a leading `/` meaning that folder; `..` and symbolic links that lead out
+  (into another tenant's folder included) are refused through Go's `os.Root`
+  opened on the tenant's folder. `files.root` may not be, contain or sit
+  inside another data folder (`binary.root`, `sql.sqlite_root`, the
+  database's folder, `code.cache_dir`, the sidecar's folders, `packs.dir`),
+  and deleting a tenant removes its folder (a new `files` purge step). As in
+  n8n, `[ ]` and `( )` are literal unless `literalBrackets` is off, and a
+  selector that matches nothing fails the item ("No file(s) found", n8n 1.1)
+  unless the new `allowNoMatch` option is on. A selector has at most 32
+  levels and a walk goes at most 32 deep. A read returns at most 1,000 files
+  and 256 MiB per item, with `fileType` beside `mimeType` and `fileSize` as a
+  number of bytes (n8n's is a text size), and a file read, written or
+  appended to is at most `binary.max_bytes`, concurrent appends included.
+  n8n's `readWriteFile` (versions 1 and 1.1) now imports onto it, with a
+  non-blocking note that the server needs `files.root` and version 1 setting
+  `allowNoMatch`; an option of the other operation is dropped and reported, an
+  unknown option or operation imports as the placeholder, and a fixed `{a,b}`
+  selector (or `(a|b)` with `literalBrackets` off) is blocked on
+  `fileSelector`.
+- **YouTube node.** `kilasflow.youTube` reads channels; creates, reads, lists,
+  updates and deletes playlists; adds, reads, lists and deletes playlist items;
+  reads, searches, updates, rates, deletes and uploads videos; and lists video
+  categories through the YouTube Data API v3, signed in with a new
+  `youTubeOAuth2Api` Google OAuth2 credential (n8n's type name). Listings page
+  through `nextPageToken` for limits above 50 and Return All; an upload sends
+  an item's binary field from the run's binary store with YouTube's resumable
+  upload, resending what YouTube did not keep and resuming from what the
+  session has after a server error or dropped connection (with capped
+  exponential backoff and a bounded number of retries), and refuses a session
+  on another host. Updates send only the parts they have something for, and a video
+  update that sets a status field reads the video first and keeps the status
+  settings it does not name, so its privacy is never reset. n8n's YouTube node
+  (version 1) imports onto it with n8n's defaults written down and exports back
+  in n8n's shape; channel update, banner upload and any member a collection
+  does not apply import as the blocking placeholder, and a video update with no
+  category imports with a blocking issue on `categoryId`.
 - **Pinecone vector store.** `kilasflow.vectorStorePinecone` inserts, searches
   (Get Many), serves a Vector Store Tool (retrieve) and answers an agent
   directly (retrieve as tool) against a Pinecone serverless index over its REST
@@ -1159,6 +1213,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **A Google Analytics credential has its Connect button in the dashboard.**
+  The credential editor did not count `googleAnalyticsOAuth2Api` as a Google
+  type, so it showed no Connect button and showed the token fields Connect
+  writes. It now signs in like the other Google types.
 - **`workflow validate` catches broken expressions and missing nodes.** It
   accepted `{{ $('Nope').item.json.x }}` and `{{ $json.path + }}` as valid.
   Every expression is now read without running it, and a template that does

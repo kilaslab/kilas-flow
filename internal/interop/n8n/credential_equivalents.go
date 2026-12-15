@@ -15,6 +15,9 @@ type credentialEquivalent struct {
 	n8nType   string
 	kilasType string
 	local     []string
+	// note, when set, is said in place of the usual "holding the same
+	// secret", for a local type that holds something else to the same end.
+	note string
 }
 
 // credentialEquivalents is the table. A pair is listed only where this
@@ -32,6 +35,13 @@ var credentialEquivalents = []credentialEquivalent{
 	{n8nType: "xAiApi", kilasType: "kilasflow.chatModel", local: []string{"httpBearerAuth"}},
 	// The Embeddings node takes the Gemini key in a credential of its own.
 	{n8nType: "googlePalmApi", kilasType: EmbeddingsNodeType, local: []string{"googleGeminiApi"}},
+	// n8n's LinkedIn node signs in with one of two OAuth2 credentials by the
+	// kind of LinkedIn app. Neither's sign-in carries over: the local type
+	// holds a member access token pasted by hand, which for a Community
+	// Management app is a token issued to that app.
+	{n8nType: "linkedInCommunityManagementOAuth2Api", kilasType: "kilasflow.linkedIn", local: []string{"linkedInOAuth2Api"},
+		note: "n8n's linkedInCommunityManagementOAuth2Api signed in through LinkedIn's OAuth2 flow, which does not carry over: " +
+			"attach a local linkedInOAuth2Api credential in its place, holding a member access token issued to that Community Management app"},
 	// n8n's MySQL credential is spelled mySql; the fields are the same.
 	{n8nType: "mySql", kilasType: "kilasflow.mysql", local: []string{"mysql"}},
 }
@@ -62,6 +72,11 @@ func localCredentialNote(n8nType, kilasType string) string {
 	local := LocalCredentialTypes(n8nType, kilasType)[1:]
 	if len(local) == 0 {
 		return ""
+	}
+	for _, equivalent := range credentialEquivalents {
+		if equivalent.n8nType == n8nType && equivalent.kilasType == kilasType && equivalent.note != "" {
+			return equivalent.note
+		}
 	}
 	note := "attach a local " + local[0]
 	for _, other := range local[1:] {
