@@ -128,6 +128,14 @@ func (google *GoogleClient) do(ctx context.Context, request engine.Request, ir w
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
+	// An ID is escaped into one path segment, but escaping leaves "." and
+	// ".." as they are, and a server that resolves them would act on another
+	// resource than the one named (DELETE …/labels/.. is not a label).
+	for _, segment := range strings.Split(target.EscapedPath(), "/") {
+		if segment == "." || segment == ".." {
+			return nil, nil, fmt.Errorf("node %q: %q is not a valid ID", ir.Name, segment)
+		}
+	}
 	if query != nil {
 		existing := target.Query()
 		for key, values := range query {

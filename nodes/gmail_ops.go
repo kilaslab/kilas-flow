@@ -30,6 +30,11 @@ const (
 	// gmailMaxListed bounds a Get Many, Return All included: each listed
 	// message or draft costs one more request to read it.
 	gmailMaxListed = 500
+	// maxGmailAttachmentsBytes bounds what one outgoing message attaches in
+	// all: Gmail refuses to send more than 25 MB of attachments, and each
+	// byte is held in memory about three times over while the message is
+	// encoded.
+	maxGmailAttachmentsBytes = 25 << 20
 	// gmailAttachmentPrefix is n8n's default binary property prefix for a
 	// downloaded attachment (attachment_0, attachment_1, …).
 	gmailAttachmentPrefix = "attachment_"
@@ -313,19 +318,19 @@ func (outgoing gmailMail) raw(ir workflow.IRNode) ([]byte, error) {
 		_, _ = fmt.Fprintf(&out, format+"\r\n", arguments...)
 	}
 	if outgoing.from != "" {
-		write("From: %s", outgoing.from)
+		write("From: %s", gmailEncodeAddresses(outgoing.from))
 	}
-	write("To: %s", outgoing.to)
+	write("To: %s", gmailEncodeAddresses(outgoing.to))
 	if outgoing.cc != "" {
-		write("Cc: %s", outgoing.cc)
+		write("Cc: %s", gmailEncodeAddresses(outgoing.cc))
 	}
 	// Gmail reads Bcc from the raw message to deliver it and strips it from
 	// what the recipients see.
 	if outgoing.bcc != "" {
-		write("Bcc: %s", outgoing.bcc)
+		write("Bcc: %s", gmailEncodeAddresses(outgoing.bcc))
 	}
 	if outgoing.replyTo != "" {
-		write("Reply-To: %s", outgoing.replyTo)
+		write("Reply-To: %s", gmailEncodeAddresses(outgoing.replyTo))
 	}
 	write("Subject: %s", gmailEncodeHeader(outgoing.subject))
 	if outgoing.inReplyTo != "" {
@@ -334,18 +339,20 @@ func (outgoing gmailMail) raw(ir workflow.IRNode) ([]byte, error) {
 	if outgoing.references != "" {
 		write("References: %s", outgoing.references)
 	}
+	write("MIME-Version: 1.0")
 	contentType := "text/plain"
 	if outgoing.html {
 		contentType = "text/html"
 	}
 	if len(outgoing.attachments) == 0 {
+		// Gmail's API takes the 8-bit body as written.
 		write("Content-Type: %s; charset=utf-8", contentType)
+		write("Content-Transfer-Encoding: 8bit")
 		write("")
 		out.WriteString(outgoing.body)
 		return out.Bytes(), nil
 	}
 	boundary := boundaryOf("mixed")
-	write("MIME-Version: 1.0")
 	write("Content-Type: multipart/mixed; boundary=%q", boundary)
 	write("")
 	write("--%s", boundary)
@@ -356,10 +363,12 @@ func (outgoing gmailMail) raw(ir workflow.IRNode) ([]byte, error) {
 		return nil, err
 	}
 	for _, attachment := range outgoing.attachments {
+		// FormatMediaType quotes a plain name and writes any other (non-ASCII,
+		// a quote, a control character) as an RFC 2231 parameter.
 		write("--%s", boundary)
-		write("Content-Type: %s; name=%q", attachment.mediaType, attachment.fileName)
+		write("Content-Type: %s", mime.FormatMediaType(attachment.mediaType, map[string]string{"name": attachment.fileName}))
 		write("Content-Transfer-Encoding: base64")
-		write("Content-Disposition: attachment; filename=%q", attachment.fileName)
+		write("Content-Disposition: %s", mime.FormatMediaType("attachment", map[string]string{"filename": attachment.fileName}))
 		write("")
 		if err := writeBase64(&out, attachment.contents); err != nil {
 			return nil, err
@@ -378,6 +387,39 @@ func gmailEncodeHeader(value string) string {
 		}
 	}
 	return value
+}
+
+// gmailEncodeAddresses leaves an ASCII address list as it is and writes one
+// with a non-ASCII display name with that name as an RFC 2047 word. A list
+// net/mail cannot parse goes as written; Gmail reads UTF-8 headers.
+func gmailEncodeAddresses(value string) string {
+	ascii := true
+	for _, character := range value {
+		if character > 0x7e {
+			ascii = false
+			break
+		}
+	}
+	if ascii {
+		return value
+	}
+	parsed, err := mail.ParseAddressList(value)
+	if err != nil {
+		return value
+	}
+	out := make([]string, 0, len(parsed))
+	for _, address := range parsed {
+		out = append(out, address.String())
+	}
+	return strings.Join(out, ", ")
+}
+
+// gmailUnfold reads a header value of the message being answered as one
+// line. Gmail hands long headers (References above all) back folded, and a
+// line break in a header this node writes is refused.
+func gmailUnfold(value string) string {
+	value = strings.ReplaceAll(value, "\r\n", "")
+	return strings.TrimSpace(strings.NewReplacer("\r", " ", "\n", " ").Replace(value))
 }
 
 // composeMail reads the options every outgoing message shares: copies,
@@ -455,6 +497,7 @@ func gmailAttachments(ir workflow.IRNode, item workflow.Item, request engine.Req
 		return nil, nil
 	}
 	attachments := make([]emailAttachment, 0, len(properties))
+	total := 0
 	for _, property := range properties {
 		reference, present := item.Binary[property]
 		if !present || reference.ID == "" {
@@ -479,12 +522,17 @@ func gmailAttachments(ir workflow.IRNode, item workflow.Item, request engine.Req
 				ir.Name, property, maxEmailAttachmentBytes>>20)
 		}
 		name := strings.TrimSpace(reference.FileName)
-		if name == "" || strings.ContainsAny(name, "\r\n\"") {
+		if name == "" {
 			name = property
 		}
-		media := reference.MediaType
-		if media == "" || strings.ContainsAny(media, "\r\n\"") {
+		media, _, err := mime.ParseMediaType(reference.MediaType)
+		if err != nil || media == "" {
 			media = "application/octet-stream"
+		}
+		total += len(contents)
+		if total > maxGmailAttachmentsBytes {
+			return nil, fmt.Errorf("node %q: the attachments come to more than the %d MiB Gmail sends in one message",
+				ir.Name, maxGmailAttachmentsBytes>>20)
 		}
 		attachments = append(attachments, emailAttachment{fileName: name, mediaType: media, contents: contents, disposition: "attachment"})
 	}
@@ -512,6 +560,9 @@ func (executor *GmailExecutor) reply(ctx context.Context, ir workflow.IRNode, it
 	}
 	payload, _ := original["payload"].(map[string]any)
 	headers := gmailHeaderMap(payload)
+	for name, value := range headers {
+		headers[name] = gmailUnfold(textValue(value, ""))
+	}
 	if threadID == "" {
 		threadID = textValue(original["threadId"], "")
 	}
@@ -544,7 +595,7 @@ func (executor *GmailExecutor) reply(ctx context.Context, ir workflow.IRNode, it
 	}
 	if originalID := strings.TrimSpace(textValue(headers["message-id"], "")); originalID != "" {
 		outgoing.inReplyTo = originalID
-		outgoing.references = strings.TrimSpace(strings.TrimSpace(textValue(headers["references"], "")) + " " + originalID)
+		outgoing.references = strings.Join(append(strings.Fields(textValue(headers["references"], "")), originalID), " ")
 	}
 	raw, err := outgoing.raw(ir)
 	if err != nil {

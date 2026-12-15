@@ -6,12 +6,16 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/mail"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -122,7 +126,7 @@ func TestGmailSendAttachesBinaryPropertiesWithCopies(t *testing.T) {
 	raw := decodedRaw(t, fake.last(t, http.MethodPost, "/users/me/messages/send").body)
 	for _, want := range []string{
 		"To: ops@example.com\r\n", "Cc: cc@example.com\r\n", "Bcc: hidden@example.com\r\n",
-		"Content-Type: multipart/mixed;", `Content-Disposition: attachment; filename="report.pdf"`,
+		"Content-Type: multipart/mixed;", "Content-Disposition: attachment; filename=report.pdf\r\n",
 		base64.StdEncoding.EncodeToString([]byte("%PDF-report")),
 		base64.StdEncoding.EncodeToString([]byte("See attached.")),
 	} {
@@ -390,5 +394,185 @@ func TestGmailLabelOperations(t *testing.T) {
 
 	if _, err := fake.try(map[string]any{"resource": "label", "operation": "send"}, item, nil); err == nil {
 		t.Fatal("an operation the label resource lacks ran")
+	}
+}
+
+// Gmail hands long headers of the message being answered back folded. A
+// reply reads them as one line each instead of refusing the line break as a
+// header injection; the References chain stays whole.
+func TestGmailReplyUnfoldsTheOriginalsHeaders(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{
+		"GET /users/me/messages/m1": `{"id":"m1","threadId":"t1","payload":{"headers":[
+		  {"name":"From","value":"Alice <alice@example.com>"},
+		  {"name":"To","value":"me@example.com,\r\n bob@example.com,\r\n\tcarol@example.com"},
+		  {"name":"Subject","value":"A subject long enough\r\n to be folded"},
+		  {"name":"Message-ID","value":"\r\n <orig@example.com>"},
+		  {"name":"References","value":"<first@example.com>\r\n <second@example.com>\r\n  <third@example.com>"}]}}`,
+		"GET /users/me/profile":        `{"emailAddress":"me@example.com"}`,
+		"POST /users/me/messages/send": `{"id":"r1","threadId":"t1"}`,
+	})
+	fake.run(t, map[string]any{"operation": "reply", "messageId": "m1", "message": "ok"}, workflow.Item{JSON: map[string]any{}}, nil)
+	raw := decodedRaw(t, fake.last(t, http.MethodPost, "/users/me/messages/send").body)
+	head, _, _ := strings.Cut(raw, "\r\n\r\n")
+	for _, line := range strings.Split(head, "\r\n") {
+		if strings.ContainsAny(line, "\r\n") || strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
+			t.Errorf("header block has a folded or broken line %q:\n%s", line, head)
+		}
+	}
+	for _, want := range []string{
+		"Subject: Re: A subject long enough to be folded\r\n",
+		"In-Reply-To: <orig@example.com>\r\n",
+		"References: <first@example.com> <second@example.com> <third@example.com> <orig@example.com>\r\n",
+	} {
+		if !strings.Contains(head, want) {
+			t.Errorf("reply lacks %q:\n%s", want, head)
+		}
+	}
+	toLine := ""
+	for _, line := range strings.Split(head, "\r\n") {
+		if strings.HasPrefix(line, "To: ") {
+			toLine = line
+		}
+	}
+	for _, want := range []string{"alice@example.com", "bob@example.com", "carol@example.com"} {
+		if !strings.Contains(toLine, want) {
+			t.Errorf("To %q lacks %s", toLine, want)
+		}
+	}
+	if strings.Contains(toLine, "me@example.com,") || strings.Contains(toLine, "<me@example.com>") {
+		t.Errorf("To %q names this mailbox", toLine)
+	}
+}
+
+// Non-ASCII subjects, display names and file names are encoded the way mail
+// clients decode them, and a file name cannot start a header of its own.
+func TestGmailEncodesNonASCIIHeadersAndAttachmentNames(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{
+		"GET /users/me/profile":        `{"emailAddress":"me@example.com"}`,
+		"POST /users/me/messages/send": `{"id":"sent-1"}`,
+	})
+	store := binaryStore(t)
+	accented, err := store.Put(`résumé "v2".pdf`, "application/pdf; charset=binary", strings.NewReader("%PDF"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostile, err := store.Put("evil\r\nBcc: outsider@example.com\r\n.txt", "text/plain\r\nBcc: outsider@example.com", strings.NewReader("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"cv": accented, "bad": hostile}}
+	fake.run(t, map[string]any{
+		"operation": "send", "to": "José Ñúñez <jose@example.com>, plain@example.com", "subject": "Résumé ✓ für dich",
+		"message": "Hallo", "options": map[string]any{
+			"senderName":    "Dévi",
+			"attachmentsUi": map[string]any{"attachmentsBinary": []any{map[string]any{"property": "cv, bad"}}},
+		},
+	}, item, store)
+	raw := decodedRaw(t, fake.last(t, http.MethodPost, "/users/me/messages/send").body)
+
+	message, err := mail.ReadMessage(strings.NewReader(raw))
+	if err != nil {
+		t.Fatalf("the raw message does not parse: %v\n%s", err, raw)
+	}
+	if bcc := message.Header.Get("Bcc"); bcc != "" {
+		t.Fatalf("a file name or type wrote a Bcc header %q:\n%s", bcc, raw)
+	}
+	for name, value := range message.Header {
+		for _, entry := range value {
+			for _, character := range entry {
+				if character > 0x7e {
+					t.Errorf("header %s carries a raw non-ASCII value %q", name, entry)
+					break
+				}
+			}
+		}
+	}
+	decoder := new(mime.WordDecoder)
+	if subject, err := decoder.DecodeHeader(message.Header.Get("Subject")); err != nil || subject != "Résumé ✓ für dich" {
+		t.Errorf("Subject decodes to %q (%v)", subject, err)
+	}
+	to, err := message.Header.AddressList("To")
+	if err != nil || len(to) != 2 || to[0].Name != "José Ñúñez" || to[0].Address != "jose@example.com" || to[1].Address != "plain@example.com" {
+		t.Errorf("To = %#v (%v)", to, err)
+	}
+	from, err := message.Header.AddressList("From")
+	if err != nil || len(from) != 1 || from[0].Name != "Dévi" || from[0].Address != "me@example.com" {
+		t.Errorf("From = %#v (%v)", from, err)
+	}
+
+	_, params, err := mime.ParseMediaType(message.Header.Get("Content-Type"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := multipart.NewReader(message.Body, params["boundary"])
+	var names, types []string
+	for {
+		part, err := reader.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("multipart: %v", err)
+		}
+		if part.FileName() != "" {
+			names = append(names, part.FileName())
+			mediaType, _, _ := mime.ParseMediaType(part.Header.Get("Content-Type"))
+			types = append(types, mediaType)
+		}
+	}
+	if len(names) != 2 || names[0] != `résumé "v2".pdf` || names[1] != "evil\r\nBcc: outsider@example.com\r\n.txt" {
+		t.Errorf("attachment names decode to %q", names)
+	}
+	if len(types) != 2 || types[0] != "application/pdf" || types[1] != "application/octet-stream" {
+		t.Errorf("attachment types = %q, want the parsed type and octet-stream for a malformed one", types)
+	}
+}
+
+// Each attachment is read into memory and encoded twice more, so what one
+// message attaches in all is bounded, and nothing is sent past it.
+func TestGmailRefusesAttachmentsPastGmailsTotal(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{})
+	backing, err := binary.NewFileStore(t.TempDir(), 16<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := binary.For(backing, "tenant-a", "exec-1")
+	binaries := map[string]workflow.BinaryRef{}
+	chunk := strings.Repeat("a", 9<<20)
+	for _, name := range []string{"one", "two", "three"} {
+		reference, err := store.Put(name+".bin", "application/octet-stream", strings.NewReader(chunk))
+		if err != nil {
+			t.Fatal(err)
+		}
+		binaries[name] = reference
+	}
+	_, err = fake.try(map[string]any{
+		"operation": "send", "to": "ops@example.com", "subject": "big",
+		"options": map[string]any{"attachmentsUi": map[string]any{"attachmentsBinary": []any{map[string]any{"property": "one,two,three"}}}},
+	}, workflow.Item{JSON: map[string]any{}, Binary: binaries}, store)
+	if err == nil || !strings.Contains(err.Error(), "25 MiB") {
+		t.Fatalf("error = %v, want the 25 MiB total named", err)
+	}
+	if len(fake.requests) != 0 {
+		t.Fatalf("Gmail was called: %#v", fake.requests)
+	}
+}
+
+// An ID of "." or ".." escapes to itself, and a server resolving it would act
+// on the collection above the named resource. It is refused before any call.
+func TestGmailRefusesADotSegmentAsAnID(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{})
+	item := workflow.Item{JSON: map[string]any{}}
+	for _, parameters := range []map[string]any{
+		{"operation": "delete", "messageId": ".."},
+		{"resource": "label", "operation": "delete", "labelId": "."},
+		{"resource": "thread", "operation": "trash", "threadId": ".."},
+	} {
+		if _, err := fake.try(parameters, item, nil); err == nil || !strings.Contains(err.Error(), "not a valid ID") {
+			t.Errorf("%v: error = %v", parameters, err)
+		}
+	}
+	if len(fake.requests) != 0 {
+		t.Fatalf("Gmail was called: %#v", fake.requests)
 	}
 }
