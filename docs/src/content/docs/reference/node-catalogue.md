@@ -927,7 +927,7 @@ Parameters:
 
 ## kilasflow.gmail
 
-Gets and sends Gmail messages. Drafts, labels, replies and attachments are not supported yet.
+Works with Gmail messages, drafts, labels and threads: get, list, send and reply to mail, mark it read or unread, add and remove labels, trash and delete. Attachments are not supported yet.
 
 | | |
 | --- | --- |
@@ -943,19 +943,43 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `resource` | options | no | `message` |  Options: `message`. |
-| `operation` | options | no | `get` |  Options: `get`, `getAll`, `send`. |
-| `messageId` | string | no | — |  |
-| `simple` | boolean | no | `true` |  |
-| `to` | string | no | — |  |
+| `resource` | options | no | `message` |  Options: `message`, `draft`, `label`, `thread`. |
+| `operation` | options | no | `get` | Message: get, get many, send, reply, delete, mark as read or unread, add or remove labels. Draft: create, get, get many, delete. Label: create, get, get many, delete. Thread: get, get many, reply, delete, trash, untrash, add or remove labels. Options: `get`, `getAll`, `send`, `reply`, `create`, `delete`, `markAsRead`, `markAsUnread`, `addLabels`, `removeLabels`, `trash`, `untrash`. |
+| `messageId` | string | no | — | The message to act on. Left empty, Get, Reply, Mark and the label operations use the incoming item's id; Delete never does. |
+| `threadId` | string | no | — | The thread to act on. Left empty, every operation but Delete uses the incoming item's threadId. |
+| `replyToMessageId` | string | no | — | The message in the thread to answer. Left empty, the thread's last message. |
+| `draftId` | string | no | — |  |
+| `labelId` | string | no | — |  |
+| `labelIds` | string | no | — | Label IDs, separated by commas (INBOX, UNREAD, Label_12…), or an expression that returns a list. |
+| `name` | string | no | — |  |
+| `labelListVisibility` | options | no | `labelShow` |  Options: `labelShow`, `labelShowIfUnread`, `labelHide`. |
+| `messageListVisibility` | options | no | `show` |  Options: `show`, `hide`. |
+| `simple` | boolean | no | `true` | Return the headers, subject and text of each message instead of Gmail's full answer. |
+| `returnOnlyMessages` | boolean | no | `true` | Output one item per message in the thread instead of one item for the thread. |
+| `to` | string | no | — | Recipients, separated by commas. Optional on a draft. |
+| `cc` | string | no | — | Copied recipients, separated by commas. |
+| `bcc` | string | no | — | Blind-copied recipients, separated by commas. |
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
-| `q` | string | no | — |  |
+| `draftThreadId` | string | no | — | Files the draft in this thread. |
+| `replyToSenderOnly` | boolean | no | `false` | Address only the sender. Off, the reply also goes to the original's other To and CC recipients, leaving out this mailbox's own address. |
+| `replyToRecipientsOnly` | boolean | no | `false` | Address the original's other recipients and leave the sender out. |
+| `q` | string | no | — | A Gmail search, as typed in Gmail's search box. When set it replaces the filters' search terms; their label list and spam and trash setting still apply. |
+| `filters` | collection | no | — |  |
+| `filters.q` | string | no | — |  |
+| `filters.sender` | string | no | — |  |
+| `filters.labelIds` | string | no | — | Only mail with every one of these label IDs, separated by commas. |
+| `filters.readStatus` | options | no | `both` |  Options: `both`, `unread`, `read`. |
+| `filters.receivedAfter` | dateTime | no | — |  |
+| `filters.receivedBefore` | dateTime | no | — |  |
+| `filters.includeSpamTrash` | boolean | no | `false` |  |
+| `returnAll` | boolean | no | `false` |  |
+| `limit` | number | no | `50` | How many to return at most. |
 
 ## kilasflow.gmailTool
 
-Lets an AI Agent get, list and send Gmail messages through the Gmail node.
+Lets an AI Agent read, send and answer Gmail mail and work with its drafts, labels and threads through the Gmail node. You choose the resource and operation; the model only fills in values.
 
 | | |
 | --- | --- |
@@ -973,15 +997,39 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
-| `resource` | options | no | `message` |  Options: `message`. |
-| `operation` | options | no | `get` |  Options: `get`, `getAll`, `send`. |
-| `messageId` | string | no | — |  |
-| `simple` | boolean | no | `true` |  |
-| `to` | string | no | — |  |
+| `resource` | options | no | `message` |  Options: `message`, `draft`, `label`, `thread`. |
+| `operation` | options | no | `get` | Message: get, get many, send, reply, delete, mark as read or unread, add or remove labels. Draft: create, get, get many, delete. Label: create, get, get many, delete. Thread: get, get many, reply, delete, trash, untrash, add or remove labels. Options: `get`, `getAll`, `send`, `reply`, `create`, `delete`, `markAsRead`, `markAsUnread`, `addLabels`, `removeLabels`, `trash`, `untrash`. |
+| `messageId` | string | no | — | The message to act on. Left empty, Get, Reply, Mark and the label operations use the incoming item's id; Delete never does. |
+| `threadId` | string | no | — | The thread to act on. Left empty, every operation but Delete uses the incoming item's threadId. |
+| `replyToMessageId` | string | no | — | The message in the thread to answer. Left empty, the thread's last message. |
+| `draftId` | string | no | — |  |
+| `labelId` | string | no | — |  |
+| `labelIds` | string | no | — | Label IDs, separated by commas (INBOX, UNREAD, Label_12…), or an expression that returns a list. |
+| `name` | string | no | — |  |
+| `labelListVisibility` | options | no | `labelShow` |  Options: `labelShow`, `labelShowIfUnread`, `labelHide`. |
+| `messageListVisibility` | options | no | `show` |  Options: `show`, `hide`. |
+| `simple` | boolean | no | `true` | Return the headers, subject and text of each message instead of Gmail's full answer. |
+| `returnOnlyMessages` | boolean | no | `true` | Output one item per message in the thread instead of one item for the thread. |
+| `to` | string | no | — | Recipients, separated by commas. Optional on a draft. |
+| `cc` | string | no | — | Copied recipients, separated by commas. |
+| `bcc` | string | no | — | Blind-copied recipients, separated by commas. |
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
-| `q` | string | no | — |  |
+| `draftThreadId` | string | no | — | Files the draft in this thread. |
+| `replyToSenderOnly` | boolean | no | `false` | Address only the sender. Off, the reply also goes to the original's other To and CC recipients, leaving out this mailbox's own address. |
+| `replyToRecipientsOnly` | boolean | no | `false` | Address the original's other recipients and leave the sender out. |
+| `q` | string | no | — | A Gmail search, as typed in Gmail's search box. When set it replaces the filters' search terms; their label list and spam and trash setting still apply. |
+| `filters` | collection | no | — |  |
+| `filters.q` | string | no | — |  |
+| `filters.sender` | string | no | — |  |
+| `filters.labelIds` | string | no | — | Only mail with every one of these label IDs, separated by commas. |
+| `filters.readStatus` | options | no | `both` |  Options: `both`, `unread`, `read`. |
+| `filters.receivedAfter` | dateTime | no | — |  |
+| `filters.receivedBefore` | dateTime | no | — |  |
+| `filters.includeSpamTrash` | boolean | no | `false` |  |
+| `returnAll` | boolean | no | `false` |  |
+| `limit` | number | no | `50` | How many to return at most. |
 
 ## kilasflow.gmailTrigger
 

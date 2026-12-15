@@ -23,6 +23,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Gmail (`kilasflow.gmail`) works on drafts, labels and threads as well as
+  messages. Messages gain Reply (threaded under the original with
+  `In-Reply-To`, `References` and its `threadId`, `Re:` added once; reply to
+  the sender only, or to everyone but the sender), Delete, Mark as Read, Mark
+  as Unread, Add Labels and Remove Labels, and Send takes Cc and Bcc. Drafts
+  can be created (optionally in a thread), read, listed and deleted; labels
+  created with their visibility, read, listed and deleted; threads read (as
+  their messages or as one thread), listed, answered, trashed, restored,
+  relabelled and deleted. Lists take Return All or a limit and page through
+  Gmail's results, and filter by search, sender, label, read status and
+  received date. A line break in a recipient, subject or reply header is
+  refused rather than written into the mail. Permanent delete needs a
+  credential with the `https://mail.google.com/` scope, and Gmail's refusal
+  says so. The Gmail Tool offers the same operations to an agent. n8n's Gmail
+  versions 1, 2 and 2.1 import these operations under their own parameter
+  names (v1's `messageLabel` becomes Add or Remove Labels) and export them
+  back; Send and Wait for Response and version 1's Reply still block the
+  import with the reason, and options this node does not carry are named.
 - Anthropic Chat Model (`kilasflow.lmChatAnthropic`) and an `anthropicApi`
   credential type: a native adapter for Anthropic's Messages API rather than
   its OpenAI-compatible endpoint. The system prompt goes top-level, the agent's
