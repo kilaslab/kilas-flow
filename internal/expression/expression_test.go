@@ -650,6 +650,10 @@ func TestStringBuildersRefuseACountTheyCannotBuild(t *testing.T) {
 		"{{ 'a'.repeat(100000000000) }}",
 		"{{ 'x'.padStart(4611686018427387904) }}",
 		"{{ 'x'.padEnd(100000000000, 'ab') }}",
+		// Beyond int's range a float used to convert per CPU: on amd64 these
+		// quietly built nothing, on arm64 they were refused.
+		"{{ 'a'.repeat(1e300) }}",
+		"{{ 'x'.padStart(1e300) }}",
 	} {
 		if value, err := expression.Evaluate(template, testContext()); err == nil {
 			t.Errorf("Evaluate(%q) = %d bytes, want a refusal", template, len(fmt.Sprint(value)))
@@ -675,6 +679,7 @@ func TestStringBuildersRefuseACountTheyCannotBuild(t *testing.T) {
 		"{{ JSON.stringify({a:1}, null, 4611686018427387904) }}": "{\n          \"a\": 1\n}",
 		"{{ JSON.stringify({a:1}, null, 'abcdefghijklmn') }}":    "{\nabcdefghij\"a\": 1\n}",
 		"{{ JSON.stringify({a:1}, null, 2) }}":                   "{\n  \"a\": 1\n}",
+		"{{ JSON.stringify({a:1}, null, 1e300) }}":               "{\n          \"a\": 1\n}",
 	} {
 		got, err := expression.Evaluate(template, testContext())
 		if err != nil || got != want {
