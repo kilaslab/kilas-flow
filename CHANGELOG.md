@@ -132,6 +132,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   token is shown once, a workspace holds at most 100, and they open nothing
   under `/api/v1`. Embed sessions and workflow-bound keys cannot see them, and
   scoped keys may only list them.
+- Request validation for API endpoints. The API Endpoint node takes a JSON
+  Schema for the body, the query string and the path parameters. A request
+  that does not match gets `400` with code `invalid_request` and every failing
+  field (`body.items[2].sku`), before a run is queued; values are never echoed.
+  Query and path values are converted to the declared integer, number or
+  boolean, so the workflow reads `$json.params.id` as a number. The schemas
+  are a strict JSON Schema 2020-12 subset, and anything outside it (`$ref`,
+  `oneOf`, a misspelt type) is refused when the workflow is saved rather than
+  skipped. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#request-validation).
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
