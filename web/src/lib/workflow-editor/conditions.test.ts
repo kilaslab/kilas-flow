@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
 	moveCondition,
 	newCondition,
+	OPERATIONS_BY_TYPE,
+	operationsFor,
+	operatorForType,
 	readConditions,
 	readFilterValue,
 	removeCondition,
@@ -130,5 +133,86 @@ describe('removeCondition', () => {
 describe('newCondition', () => {
 	it('starts at the control defaults', () => {
 		expect(newCondition()).toEqual({ leftValue: '', operator: { type: 'string', operation: 'equals' }, rightValue: '' });
+	});
+});
+
+describe('operators by type', () => {
+	it('offers each type only the operations that compare in it', () => {
+		const string = operationsFor('string');
+		expect(string).toContain('startsWith');
+		expect(string).not.toContain('true');
+		expect(string).not.toContain('after');
+		expect(string).not.toContain('gt');
+
+		expect(operationsFor('number')).toEqual(['equals', 'notEquals', 'gt', 'lt', 'gte', 'lte', 'empty', 'notEmpty', 'exists', 'notExists']);
+		expect(operationsFor('boolean').slice(0, 2)).toEqual(['true', 'false']);
+		expect(operationsFor('dateTime')).toContain('afterOrEquals');
+		expect(operationsFor('array')).toContain('lengthGt');
+		expect(operationsFor('array')).not.toContain('startsWith');
+		expect(operationsFor('object')).toEqual(['empty', 'notEmpty', 'exists', 'notExists']);
+	});
+
+	it('lists every operation under some type, and every type can test presence', () => {
+		const listed = new Set(Object.values(OPERATIONS_BY_TYPE).flat());
+		for (const operation of ['equals', 'regex', 'gte', 'true', 'before', 'beforeOrEquals', 'lengthLte'] as const) expect(listed.has(operation)).toBe(true);
+		for (const operations of Object.values(OPERATIONS_BY_TYPE)) {
+			expect(operations).toContain('exists');
+			expect(operations).toContain('notExists');
+			expect(new Set(operations).size).toBe(operations.length);
+		}
+	});
+
+	it('keeps a stored operation the type does not run at the top of the list', () => {
+		expect(operationsFor('string', 'gt')[0]).toBe('gt');
+		expect(operationsFor('string', 'contains').filter((operation) => operation === 'contains')).toHaveLength(1);
+	});
+
+	it('keeps the operation across a type change when the new type runs it, and picks the first one otherwise', () => {
+		expect(operatorForType('number', 'equals')).toEqual({ type: 'number', operation: 'equals' });
+		expect(operatorForType('array', 'contains')).toEqual({ type: 'array', operation: 'contains' });
+		expect(operatorForType('number', 'startsWith')).toEqual({ type: 'number', operation: 'equals' });
+		expect(operatorForType('string', 'gt')).toEqual({ type: 'string', operation: 'equals' });
+		expect(operatorForType('boolean', 'contains')).toEqual({ type: 'boolean', operation: 'true' });
+		expect(operatorForType('object', 'equals')).toEqual({ type: 'object', operation: 'empty' });
+		expect(operatorForType('array', 'startsWith')).toEqual({ type: 'array', operation: 'contains' });
+	});
+
+	it('carries the same question to a type that asks it in its own words', () => {
+		expect(operatorForType('dateTime', 'gt')).toEqual({ type: 'dateTime', operation: 'after' });
+		expect(operatorForType('number', 'beforeOrEquals')).toEqual({ type: 'number', operation: 'lte' });
+		expect(operatorForType('array', 'gte')).toEqual({ type: 'array', operation: 'lengthGte' });
+		expect(operatorForType('array', 'equals')).toEqual({ type: 'array', operation: 'lengthEquals' });
+		expect(operatorForType('number', 'lengthNotEquals')).toEqual({ type: 'number', operation: 'notEquals' });
+		expect(operatorForType('dateTime', 'lengthLt')).toEqual({ type: 'dateTime', operation: 'before' });
+	});
+
+	it('lists only what a field declares it runs, in its order, whatever the type', () => {
+		expect(operationsFor('string', 'equals', ['equals', 'gt', 'like', 'ilike'])).toEqual(['equals', 'gt', 'like', 'ilike']);
+		expect(operationsFor('boolean', 'equals', ['equals', 'gt'])).toEqual(['equals', 'gt']);
+		// A stored operation the field does not run stays visible, first.
+		expect(operationsFor('string', 'startsWith', ['equals', 'like'])).toEqual(['startsWith', 'equals', 'like']);
+		// Names the editor does not know are dropped rather than shown raw.
+		expect(operationsFor('string', 'equals', ['equals', 'sounds-like'])).toEqual(['equals']);
+		// An empty declaration means no narrowing.
+		expect(operationsFor('number', undefined, [])).toEqual(operationsFor('number'));
+		expect(operationsFor('number', undefined, null)).toEqual(operationsFor('number'));
+	});
+
+	it('reads LIKE and ILIKE as written', () => {
+		const [like, ilike] = readConditions([
+			{ leftValue: 'name', operator: { type: 'string', operation: 'like' }, rightValue: 'A%' },
+			{ leftValue: 'name', operator: { type: 'string', operation: 'ilike' }, rightValue: 'a%' }
+		]);
+		expect(like!.operator).toEqual({ type: 'string', operation: 'like' });
+		expect(ilike!.operator).toEqual({ type: 'string', operation: 'ilike' });
+	});
+
+	it('reads date and list-length operations as written, instead of turning them into equals', () => {
+		const [length, onOrAfter] = readConditions([
+			{ leftValue: '={{ $json.tags }}', operator: { type: 'array', operation: 'lengthGt' }, rightValue: 2 },
+			{ leftValue: '={{ $json.at }}', operator: { type: 'dateTime', operation: 'afterOrEquals' }, rightValue: '2026-01-01' }
+		]);
+		expect(length!.operator).toEqual({ type: 'array', operation: 'lengthGt' });
+		expect(onOrAfter!.operator).toEqual({ type: 'dateTime', operation: 'afterOrEquals' });
 	});
 });

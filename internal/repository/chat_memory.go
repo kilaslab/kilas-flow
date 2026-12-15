@@ -204,9 +204,14 @@ func (store *GORMChatMemoryStore) AppendWithPolicy(ctx context.Context, session 
 			return err
 		}
 		// Taken before the insert and held to commit, so the tenant's writes
-		// are checked against the cap one at a time on every process. The
-		// transaction holds no other lock yet, so the wait closes no cycle.
+		// are checked against the cap one at a time on every process. Every
+		// append takes the tenant lock before the conversation's lock, and
+		// DeleteLast takes only the conversation's, so no two transactions
+		// wait on each other in opposite orders.
 		if _, err := lockTenantQuota(tx, quotaLockChatMemory, session.TenantID, true); err != nil {
+			return fmt.Errorf("write agent memory: %w", err)
+		}
+		if err := lockChatSession(tx, session); err != nil {
 			return fmt.Errorf("write agent memory: %w", err)
 		}
 		if err := tx.Create(&rows).Error; err != nil {
@@ -357,6 +362,9 @@ func (store *GORMChatMemoryStore) DeleteLast(ctx context.Context, session ai.Ses
 		return nil
 	}
 	return store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockChatSession(tx, session); err != nil {
+			return fmt.Errorf("delete agent memory: %w", err)
+		}
 		var ids []uint
 		if err := store.scoped(tx.Model(&chatMemoryMessageModel{}), session).
 			Order("id DESC").Limit(count).Pluck("id", &ids).Error; err != nil {
@@ -437,6 +445,40 @@ func (store *GORMChatMemoryStore) effective(retention ai.Retention) (ai.Retentio
 func (store *GORMChatMemoryStore) scoped(db *gorm.DB, session ai.SessionKey) *gorm.DB {
 	return db.Where("tenant_id = ? AND workflow_id = ? AND session_id = ?",
 		session.TenantID, session.WorkflowID, storedSessionID(session.SessionID))
+}
+
+// chatSessionLock is the first key of the PostgreSQL advisory lock that
+// serialises the writes to one conversation (see lockTenantQuota for the
+// other classes in the same space).
+const chatSessionLock int32 = 0x4b460004
+
+// lockChatSession serialises the appends and deletions of one conversation
+// across every process sharing the database, until tx ends.
+//
+// Without it, two turns of one session written at once on PostgreSQL break
+// the window two ways. Each transaction trims against its own snapshot, so
+// neither sees the other's rows and the session ends above its maximum; and
+// the sequence hands out ids row by row as concurrent inserts ask, so one
+// turn's question and answer can be numbered around another turn's, and the
+// window read back by id pairs a question with someone else's answer. Held
+// from before the insert to commit, the lock makes the next writer's insert
+// draw later ids and its trim (a new statement under READ COMMITTED) see the
+// rows the previous writer kept. On SQLite the store runs on one connection,
+// so the transaction already excludes every other writer.
+//
+// The second key is a digest computed here, not hashtext over the raw ids:
+// a tenant or workflow id PostgreSQL's text type refuses must not fail the
+// lock. A collision costs a wait between two conversations, never a wrong
+// window.
+func lockChatSession(tx *gorm.DB, session ai.SessionKey) error {
+	if !isPostgres(tx) {
+		return nil
+	}
+	sum := sha256.Sum256([]byte(tablePrefix(tx) + "\x00" + session.TenantID + "\x00" + session.WorkflowID + "\x00" + storedSessionID(session.SessionID)))
+	if err := tx.Exec("SELECT pg_advisory_xact_lock(?::integer, hashtext(?))", chatSessionLock, hex.EncodeToString(sum[:])).Error; err != nil {
+		return fmt.Errorf("lock conversation: %w", err)
+	}
+	return nil
 }
 
 // storedSessionID is the session key as the column holds it: as given when it

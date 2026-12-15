@@ -119,6 +119,7 @@ func mysqlV2Node() node.Definition {
 			},
 			{
 				Key: "where", Label: "Conditions", Kind: node.PropertyConditions,
+				TypeOptions: &node.TypeOptions{Operations: sqlWhereOperations},
 				Description: "Which rows this acts on. Deleting rows needs at least one; " +
 					"use the truncate command to empty the whole table.",
 				VisibleWhen: shownFor(PostgresOperationSelect, PostgresOperationDeleteTable),

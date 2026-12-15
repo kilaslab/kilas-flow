@@ -312,7 +312,7 @@ func TestAFreshPostgresDatabaseGetsTheWholeBaselineSchema(t *testing.T) {
 	assertBaselineSchema(t, db)
 }
 
-// queueIndexes are what 000004 adds, and what the execution table's two
+// queueIndexes are what 000004 and 000051 add, and what the execution table's
 // whole-table scans need.
 //
 // They are created by a migration rather than a struct tag: after the move off
@@ -321,6 +321,7 @@ func TestAFreshPostgresDatabaseGetsTheWholeBaselineSchema(t *testing.T) {
 var queueIndexes = []string{
 	"idx_executions_status_started",
 	"idx_executions_finished_at",
+	"idx_executions_queued_tenant",
 }
 
 func assertQueueIndexes(t *testing.T, db *DB) {
@@ -356,8 +357,9 @@ func TestAFreshPostgresDatabaseGetsTheExecutionQueueIndexes(t *testing.T) {
 //
 // An index that exists and an index the planner chooses are different claims,
 // and only the second one makes the queue cheap. Against 5,001 rows this plan
-// is a bitmap scan of idx_executions_status_started; drop that index and the
-// same query at the same size is a sequential scan, which is what every idle
+// reads a queue index (idx_executions_status_started, or since 000051 the
+// partial idx_executions_queued_tenant); with neither, the same query at the
+// same size is a sequential scan, which is what every idle
 // worker was running ten times a second. Measured separately against 500,003
 // rows, the difference was 23.583 ms and 18,188 buffers against 0.123 ms and 13.
 //
@@ -372,10 +374,12 @@ func TestThePostgresClaimPlanUsesTheQueueIndexRatherThanASequentialScan(t *testi
 	}
 	seedPostgresExecutionHistory(t, db, 5000)
 
+	// The queued half of the claim when fair claiming falls back to any
+	// tenant. The statements fair claiming runs are checked plan by plan in
+	// internal/repository (TestThePostgresClaimStatementsReadIndexesNotTheTable).
 	const claim = `SELECT * FROM "executions" ` +
-		`WHERE status = 'queued' OR ((status = 'running' OR status = 'cancelling') ` +
-		`AND lease_expires_at IS NOT NULL AND lease_expires_at <= now()) ` +
-		`ORDER BY started_at ASC, id ASC, "executions"."id" LIMIT 1`
+		`WHERE status = 'queued' ` +
+		`ORDER BY started_at ASC, id ASC, "executions"."id" LIMIT 1 FOR UPDATE SKIP LOCKED`
 
 	var lines []string
 	if err := db.Raw("EXPLAIN " + claim).Scan(&lines).Error; err != nil {
@@ -383,8 +387,8 @@ func TestThePostgresClaimPlanUsesTheQueueIndexRatherThanASequentialScan(t *testi
 	}
 	plan := strings.Join(lines, "\n")
 
-	if !strings.Contains(plan, "idx_executions_status_started") {
-		t.Errorf("the claim plan does not use idx_executions_status_started:\n%s", plan)
+	if !strings.Contains(plan, "idx_executions_status_started") && !strings.Contains(plan, "idx_executions_queued_tenant") {
+		t.Errorf("the claim plan uses neither queue index:\n%s", plan)
 	}
 	if strings.Contains(plan, "Seq Scan on executions") {
 		t.Errorf("the claim plan still scans the executions table:\n%s", plan)

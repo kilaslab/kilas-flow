@@ -171,3 +171,79 @@ func TestValidateReportsEveryModuleProblemAtOnceWithPaths(t *testing.T) {
 		t.Errorf("%d issues reported, want 7 (one per problem)", len(issues))
 	}
 }
+
+// A module pack is the third kind a pack may be, so the validator accepts one
+// that declares neither resources nor a trigger, as the loader does.
+func TestValidateAcceptsAModulePackWithoutResourcesOrTrigger(t *testing.T) {
+	if issues := Validate(modulePack(t, []byte("bytes"), nil), "pack.json"); len(issues) != 0 {
+		t.Errorf("Validate(module pack) = %v, want no issues", issues)
+	}
+}
+
+// Accepting module packs must not open a hole for a pack that is none of the
+// three: no resources, no trigger and no module (absent or null) is still
+// refused, and an empty module object is refused on its own fields rather
+// than waved through as "a module".
+func TestValidateStillRefusesAPackThatIsNoneOfTheThree(t *testing.T) {
+	const head = `{"type":"pack.none","version":1,"displayName":"None","category":"Transform"`
+	for name, source := range map[string]string{
+		"no module":                      head + `}`,
+		"null module":                    head + `,"module":null}`,
+		"no resources and an empty list": head + `,"resources":[]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			issues := ValidateBytes([]byte(source), "pack.json")
+			found := false
+			for _, issue := range issues {
+				if issue.Path == "$.resources" && strings.Contains(issue.Message, "declares neither resources, a trigger nor a module") {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("ValidateBytes(%s) = %v, want the neither-of-the-three refusal at $.resources", source, issues)
+			}
+		})
+	}
+
+	t.Run("empty module object", func(t *testing.T) {
+		issues := ValidateBytes([]byte(head+`,"module":{}}`), "pack.json")
+		paths := map[string]bool{}
+		for _, issue := range issues {
+			paths[issue.Path] = true
+		}
+		for _, want := range []string{"$.module.file", "$.module.sha256", "$.module.abi"} {
+			if !paths[want] {
+				t.Errorf("no issue at %s: %v", want, issues)
+			}
+		}
+	})
+}
+
+// What the server refuses when it registers a module pack, the validator
+// refuses too: before, Validate stopped at checkModule, so a module pack whose
+// subtitle or parameters the registry rejects was called valid and then
+// refused the boot.
+func TestValidateRefusesAModulePackTheRegistryWouldRefuse(t *testing.T) {
+	cases := map[string]func(*Pack){
+		"unclosed subtitle template": func(pack *Pack) { pack.Subtitle = "={{ $parameter[\"url\"] " },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			pack := modulePack(t, []byte("bytes"), mutate)
+
+			// The server's own path for a module pack, minus the module bytes:
+			// load, then register.
+			definition, _, err := Load(pack)
+			if err == nil {
+				err = node.NewRegistry().RegisterFrom(node.SourcePack, definition)
+			}
+			if err == nil {
+				t.Fatalf("the server path accepted the pack; this case no longer exercises a refusal")
+			}
+
+			if issues := Validate(pack, "pack.json"); len(issues) == 0 {
+				t.Errorf("Validate() = no issues, but the server refuses the pack: %v", err)
+			}
+		})
+	}
+}

@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{{ 'x'.padStart(4611686018427387904) }}")
