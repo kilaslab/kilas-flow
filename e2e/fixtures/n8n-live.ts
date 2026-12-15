@@ -178,6 +178,7 @@ export const EDITOR_VALIDATED = [
 	'kilasflow.vectorStore@1',
 	'kilasflow.vectorStorePGVector@1',
 	'kilasflow.vectorStoreQdrant@1',
+	'kilasflow.vectorStoreSupabase@1',
 	'kilasflow.extractFromFile@1',
 	'kilasflow.googleDrive@1',
 	'kilasflow.googleDriveTrigger@1',
@@ -217,6 +218,7 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	'kilasflow.informationExtractor@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
 	'kilasflow.textClassifier@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
 	'kilasflow.chainSummarization@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
+	'kilasflow.chainSummarization@2': 'needs a live model endpoint; unit-covered in nodes/ai_summarization_test.go',
 	'kilasflow.chainRetrievalQa@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
 	'kilasflow.sentimentAnalysis@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
 	// The email pair dials a mail server, which the HTTP stub tier cannot
@@ -239,6 +241,8 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	'kilasflow.slackTrigger@1': 'accepts only a Slack-signed request; covered in internal/webhook/chatops_trigger_test.go',
 	'kilasflow.whatsAppTrigger@1': 'accepts only a Meta-signed delivery; covered in internal/webhook/chatops_trigger_test.go',
 	'kilasflow.wordpress@1': 'calls the REST API of a WordPress site; unit-covered against a stand-in in nodes/wordpress_test.go',
+	'kilasflow.github@1':
+		'calls the GitHub REST API; unit-covered against a stand-in in nodes/github_test.go and nodes/github_run_test.go',
 	'kilasflow.facebookGraphApi@1':
 		'calls the Meta Graph API; unit-covered against a stub in nodes/facebook_graph_test.go and nodes/facebook_graph_run_test.go',
 	// The host-event trigger starts from an event a host publishes through the
