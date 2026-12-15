@@ -49,9 +49,9 @@ export const TOKEN_PAIRS: ContrastPair[] = [
 	line('--kf-selection', '--kf-hover'),
 	// FEAT-kpn0m3: the Fixed | Expression switch is a hover-surface track whose
 	// idle segment is muted text and whose expression segment is accent text
-	// on the selection row, both read on the inspector panel.
+	// on the selection row, which is translucent over that track.
 	text('--kf-fg-muted', '--kf-hover', '--kf-panel'),
-	text('--kf-accent-text', '--kf-selection-row', '--kf-panel')
+	text('--kf-accent-text', '--kf-selection-row', '--kf-hover')
 ];
 
 /**
