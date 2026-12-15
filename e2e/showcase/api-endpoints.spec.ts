@@ -109,7 +109,7 @@ async function v1(baseURL: string, method: string, path: string, body?: unknown,
 	return text ? JSON.parse(text) : undefined;
 }
 
-test('21 how a published API answered, on the API page', async ({ page, server }) => {
+test('29 how a published API answered, on the API page', async ({ page, server }) => {
 	const workflow = await createWorkflow(server.baseURL, ordersApiDocument());
 	await v1(server.baseURL, 'POST', `/workflows/${workflow.id}/activate`);
 	const listed = await v1(server.baseURL, 'GET', '/endpoints');
@@ -163,5 +163,5 @@ test('21 how a published API answered, on the API page', async ({ page, server }
 		console.log(`browser errors:\n${browserErrors.join('\n')}`);
 		throw error;
 	}
-	await shoot(page, '21-api-monitoring');
+	await shoot(page, '29-api-monitoring');
 });
