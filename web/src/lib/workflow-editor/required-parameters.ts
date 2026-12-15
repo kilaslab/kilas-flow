@@ -35,16 +35,19 @@ export function missingRequiredParameters(node: WorkflowNode, definition: Defini
 export function missingRequiredProperties(properties: PropertyDefinition[], stored: Record<string, unknown>, typeVersion: string): PropertyDefinition[] {
 	const shown = withDefaults(properties, stored);
 	return properties.filter(
-		(property) =>
-			property.required &&
-			property.kind !== 'notice' &&
-			// The compiler asks only for a required field with no default of its
-			// own (or one that holds a list); one with a default runs on that
-			// default when nothing is stored, as an imported or API-made node does.
-			(property.default == null || property.typeOptions?.multipleValues === true) &&
-			propertyVisible(property, shown, typeVersion) &&
-			requiredValueMissing(property, stored[property.key])
+		(property) => asksFor(property) && propertyVisible(property, shown, typeVersion) && requiredValueMissing(property, stored[property.key])
 	);
+}
+
+/**
+ * Whether the rule asks for a property at all, before its visibility and its
+ * value: required, not a notice, and with no default of its own (or one that
+ * holds a list). One with a default runs on that default when nothing is
+ * stored, as an imported or API-made node does, so the compiler does not ask
+ * for it either.
+ */
+function asksFor(property: PropertyDefinition): boolean {
+	return property.required === true && property.kind !== 'notice' && (property.default == null || property.typeOptions?.multipleValues === true);
 }
 
 /**
@@ -71,13 +74,35 @@ export function requiredValueMissing(property: Pick<PropertyDefinition, 'kind' |
 	return false;
 }
 
+/**
+ * Every character blank text may consist of: the port of Go's
+ * `property.BlankCharacters`. An explicit class, not `String.prototype.trim`,
+ * because JavaScript's white space and Go's differ (U+0085 is Go's only,
+ * U+FEFF JavaScript's only), and both sides have to count the same text as
+ * blank. The list is both.
+ */
+const BLANK_CHARACTERS = '\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff';
+const BLANK_TEXT = new RegExp(`^[${BLANK_CHARACTERS}]*$`);
+const BLANK_PLACEHOLDER = new RegExp(`\\{\\{[${BLANK_CHARACTERS}]*\\}\\}`, 'g');
+
 /** The part of the rule every kind shares. */
 function blank(value: unknown): boolean {
 	if (value === undefined || value === null) return true;
-	if (typeof value === 'string') return value.trim() === '';
+	if (typeof value === 'string') return BLANK_TEXT.test(value);
 	if (Array.isArray(value)) return value.length === 0;
-	if (isExpressionMarker(value)) return value.value.trim() === '';
+	if (isExpressionMarker(value)) return blankTemplate(value.value);
 	return false;
+}
+
+/**
+ * An expression body with nothing to evaluate: blank, or only `{{ }}`
+ * placeholders with blank between the braces (what typing `=` into an empty
+ * field stores), after an optional leading `=`. The port of Go's
+ * blankTemplate.
+ */
+function blankTemplate(body: string): boolean {
+	const rest = body.startsWith('=') ? body.slice(1) : body;
+	return BLANK_TEXT.test(rest.replace(BLANK_PLACEHOLDER, ''));
 }
 
 /** A group holding something other than a list counts as an entry, as on the server. */
@@ -130,12 +155,24 @@ function cachedMissing(node: WorkflowNode, definitions: Definition[]): PropertyD
  *
  * The compiler's own required-parameter issue names a node and a field
  * (`config.required` at `/nodes/N/parameters/url`), and the live check asks the
- * same question by the same rule. So wherever the editor can answer it (the
- * node is on the canvas and its type is in the catalogue) the live answer
- * stands in for the server's: while the field is still unfilled, the server's
- * line becomes the readable one ("Call API: URL is required"); once it is
- * filled, the line goes, without waiting for the next save or run. A server
- * issue the editor cannot answer is kept as the server wrote it.
+ * same question by the same rule. So where the live check actually answered
+ * for that field, its answer stands in for the server's: while the field is
+ * still unfilled, the server's line becomes the readable one ("Call API: URL is
+ * required"); once it is filled, the line goes, without waiting for the next
+ * save or run.
+ *
+ * The live check answers only for a node it looked at: on the canvas, of a
+ * type the catalogue has, a field the catalogue declares as required, and
+ * neither disabled nor pinned. Activation compiles without pins
+ * (CompileUnpinned), so it refuses a pinned node's empty field that the live
+ * check, which follows the manual run, skips; such a refusal, and any other
+ * the live check could not have answered, stays listed (readably where the
+ * node and field are known) and on the node's badge. A server issue about
+ * nothing the editor knows is kept as the server wrote it.
+ *
+ * When the server's sentence says more than "<key> is required" (the node's
+ * validator gave a reason: "toolDescription is required so the model knows
+ * when to call it"), the readable line keeps that reason after the label.
  *
  * `list` is what the issue list and the run toast show: the server's issues,
  * so a field only the live check found is not listed until the server says
@@ -145,29 +182,55 @@ function cachedMissing(node: WorkflowNode, definitions: Definition[]): PropertyD
 export function mergeRequiredIssues(
 	server: CanvasValidationIssue[],
 	live: CanvasValidationIssue[],
-	document: Pick<Document, 'nodes'>,
+	document: Pick<Document, 'nodes' | 'pinData'>,
 	definitions: Definition[]
 ): { list: CanvasValidationIssue[]; canvas: CanvasValidationIssue[] } {
 	const liveByField = new Map(live.filter((issue) => issue.nodeID && issue.parameter).map((issue) => [fieldKey(issue.nodeID!, issue.parameter!), issue]));
 	const nodes = new Map((document.nodes ?? []).map((node) => [node.id, node]));
+	const pinned = new Set(Object.keys(document.pinData ?? {}));
 	const listed = new Set<string>();
 	const list: CanvasValidationIssue[] = [];
 	const canvas: CanvasValidationIssue[] = [...live];
 	for (const issue of server) {
 		const node = issue.code === SERVER_REQUIRED_CODE && issue.nodeID && issue.parameter ? nodes.get(issue.nodeID) : undefined;
-		if (!node || !resolveDefinition(node.type, node.typeVersion, definitions)) {
+		const definition = node ? resolveDefinition(node.type, node.typeVersion, definitions) : undefined;
+		const property = definition?.parameters?.find((entry) => entry.key === issue.parameter);
+		if (!node || !property) {
 			list.push(issue);
 			canvas.push(issue);
 			continue;
 		}
-		const key = fieldKey(node.id, issue.parameter!);
+		const key = fieldKey(node.id, property.key);
+		if (listed.has(key)) continue;
+		const answered = asksFor(property) && !node.disabled && !pinned.has(node.name);
 		const current = liveByField.get(key);
-		// Filled since the server answered, or already listed once.
-		if (!current || listed.has(key)) continue;
+		// Filled since the server answered.
+		if (answered && !current) continue;
 		listed.add(key);
-		list.push({ ...current, code: SERVER_REQUIRED_CODE, message: m.editor_issue_on_node({ node: node.name, message: current.message }) });
+		const message = m.editor_required_parameter({ label: property.label }) + restatedReason(issue.message, property.key);
+		const readable: CanvasValidationIssue = { code: SERVER_REQUIRED_CODE, nodeID: node.id, parameter: property.key, message };
+		list.push({ ...readable, message: m.editor_issue_on_node({ node: node.name, message }) });
+		if (!current) canvas.push(readable);
+		else if (current.message !== message) canvas[canvas.indexOf(current)] = { ...current, message };
 	}
 	return { list, canvas };
+}
+
+/**
+ * What a server `config.required` sentence says after "<key> is required",
+ * when it says more: the node validator's reason, which the compiler keeps
+ * when it folds that sentence into the field's issue (restatedRequirement in
+ * internal/workflow/compiler.go reads the same shape). "" when the sentence is
+ * the bare requirement or another sentence altogether.
+ */
+export function restatedReason(serverMessage: string, key: string): string {
+	// The compiler writes `node "<id>": …`; withNodeNames may have put the
+	// node's name in its place. Either is a Go-quoted string.
+	const sentence = serverMessage.replace(/^node "(?:[^"\\]|\\.)*": /, '');
+	const bare = `${key} is required`;
+	if (!sentence.startsWith(bare)) return '';
+	const rest = sentence.slice(bare.length);
+	return rest.startsWith(' ') || rest.startsWith(':') ? rest : '';
 }
 
 function fieldKey(nodeID: string, parameter: string): string {

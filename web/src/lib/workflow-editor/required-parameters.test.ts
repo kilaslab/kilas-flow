@@ -11,7 +11,8 @@ import {
 	missingRequiredParameters,
 	missingRequiredProperties,
 	requiredParameterIssues,
-	requiredValueMissing
+	requiredValueMissing,
+	restatedReason
 } from './required-parameters';
 import type { CanvasValidationIssue } from './validation';
 
@@ -37,6 +38,22 @@ describe('the required-field rule, against the shared fixture', () => {
 			expect(requiredValueMissing(testCase.property, 'value' in testCase ? testCase.value : undefined)).toBe(testCase.missing);
 		});
 	}
+
+	// Every code point, against the fixture's list: JavaScript's trim and Go's
+	// TrimSpace disagree on U+0085 and U+FEFF, so both sides use one explicit
+	// list, and the Go side checks the same list the same way.
+	it('counts exactly the fixture’s blank characters as blank text', () => {
+		const { blankCharacters } = fixture as unknown as { blankCharacters: string };
+		expect(blankCharacters).toContain('\u0085');
+		expect(blankCharacters).toContain('\ufeff');
+		const wrong: string[] = [];
+		for (let code = 0; code <= 0x10ffff; code++) {
+			if (code >= 0xd800 && code <= 0xdfff) continue;
+			const character = String.fromCodePoint(code);
+			if (requiredValueMissing({ kind: 'string' }, character) !== blankCharacters.includes(character)) wrong.push(code.toString(16));
+		}
+		expect(wrong).toEqual([]);
+	});
 
 	for (const testCase of nodes) {
 		it(`node: ${testCase.name}`, () => {
@@ -241,5 +258,75 @@ describe('mergeRequiredIssues', () => {
 		const { list, canvas } = mergeRequiredIssues(other, live, withUnknown, [http]);
 		expect(list).toEqual(other);
 		expect(canvas).toEqual([...live, ...other]);
+	});
+
+	// Activation compiles without pins, so it refuses a pinned node's empty
+	// field that the live check (which follows the manual run) never looks at.
+	// Dropping that refusal for want of a live issue left the run refused with
+	// nothing listed and no badge.
+	it('keeps a refusal for a pinned node, which the live check did not look at, listed readably and on the node', () => {
+		const doc = document([node({ method: 'GET' })], { 'Call API': [{ json: {} }] });
+		const live = requiredParameterIssues(doc, [http]);
+		expect(live).toEqual([]);
+		const { list, canvas } = mergeRequiredIssues([serverRequired('url'), serverRequired('url')], live, doc, [http]);
+		expect(list).toEqual([{ code: SERVER_REQUIRED_CODE, nodeID: 'n1', parameter: 'url', message: 'Call API: URL is required' }]);
+		expect(canvas).toEqual([{ code: SERVER_REQUIRED_CODE, nodeID: 'n1', parameter: 'url', message: 'URL is required' }]);
+	});
+
+	it('keeps a refusal for a pinned node even once the field looks filled, since the live check did not answer for it', () => {
+		const doc = document([node({ method: 'GET', url: 'https://example.com' })], { 'Call API': [{ json: {} }] });
+		const { list } = mergeRequiredIssues([serverRequired('url')], requiredParameterIssues(doc, [http]), doc, [http]);
+		expect(list).toHaveLength(1);
+	});
+
+	it('keeps a refusal for a disabled node, which the live check does not look at either', () => {
+		const doc = document([node({ method: 'GET' }, { disabled: true })]);
+		const { list, canvas } = mergeRequiredIssues([serverRequired('url')], requiredParameterIssues(doc, [http]), doc, [http]);
+		expect(list).toEqual([{ code: SERVER_REQUIRED_CODE, nodeID: 'n1', parameter: 'url', message: 'Call API: URL is required' }]);
+		expect(canvas).toHaveLength(1);
+	});
+
+	it('keeps a refusal for a field the catalogue does not declare as the server wrote it, and one it does not ask for readably', () => {
+		const doc = document([node({ method: 'GET', url: 'x' })]);
+		const live = requiredParameterIssues(doc, [http]);
+		const undeclared = serverRequired('timeout');
+		// `retries` is declared with a default, so the live check never asks for it.
+		const defaulted = serverRequired('retries');
+		const { list, canvas } = mergeRequiredIssues([undeclared, defaulted], live, doc, [http]);
+		expect(list).toEqual([undeclared, { code: SERVER_REQUIRED_CODE, nodeID: 'n1', parameter: 'retries', message: 'Call API: RETRIES is required' }]);
+		expect(canvas).toHaveLength(2);
+	});
+
+	it('keeps the reason the server gave after the requirement, on the list and on the badge', () => {
+		const doc = document([node({ method: 'GET' })]);
+		const live = requiredParameterIssues(doc, [http]);
+		const withReason = { ...serverRequired('url'), message: 'node "Call API": url is required so the request knows where to go' };
+		const { list, canvas } = mergeRequiredIssues([withReason], live, doc, [http]);
+		expect(list).toEqual([
+			{ code: SERVER_REQUIRED_CODE, nodeID: 'n1', parameter: 'url', message: 'Call API: URL is required so the request knows where to go' }
+		]);
+		expect(canvas).toEqual([{ ...live[0], message: 'URL is required so the request knows where to go' }]);
+		// The live issue the editor keeps is not changed in place.
+		expect(live[0].message).toBe('URL is required');
+	});
+
+	it('still drops a refusal that carried a reason once the field is filled', () => {
+		const doc = document([node({ method: 'GET', url: 'https://example.com' })]);
+		const withReason = { ...serverRequired('url'), message: 'node "Call API": url is required so the request knows where to go' };
+		expect(mergeRequiredIssues([withReason], requiredParameterIssues(doc, [http]), doc, [http]).list).toEqual([]);
+	});
+});
+
+describe('restatedReason', () => {
+	it.each([
+		['the bare requirement', 'node "x": url is required', ''],
+		['a reason after a space', 'node "x": url is required so it can be called', ' so it can be called'],
+		['a reason after a colon', 'node "x": url is required: give an https address', ': give an https address'],
+		['a node name with a quote in it', 'node "say \\"hi\\"": url is required for this', ' for this'],
+		['a sentence without the node prefix', 'url is required here', ' here'],
+		['another field whose key starts the same', 'node "x": urlBase is required', ''],
+		['another sentence altogether', 'node "x": url must use https', '']
+	])('%s', (_name, message, reason) => {
+		expect(restatedReason(message, 'url')).toBe(reason);
 	});
 });

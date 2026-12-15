@@ -946,26 +946,53 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 - **A required field is reported once, by its label, and the badge and the
-  run agree on what "empty" means.** The compiler now counts a required
-  parameter as missing when it is absent, blank text, an expression with
-  nothing in it, a resource locator with nothing chosen, an empty list, or a
+  run agree on what "empty" means.** A required parameter now counts as
+  missing when it is absent, blank text, an expression with nothing to
+  evaluate (empty, or only `{{ }}`, which is what typing `=` into an empty
+  field leaves), a resource locator with nothing chosen, an empty list, or a
   list-valued fixedCollection with no entry (`config.required`; before, only
   an absent or null value was, so `url: ""` passed the compiler and failed in
-  the node's validator or the run). The editor's live check is a port of the
-  same rule, and both read one shared fixture
+  the node's validator or the run). "Blank" is one explicit set of white-space
+  characters on both sides. The editor's live check is a port of the same
+  rule, and both read one shared fixture
   (`internal/property/testdata/required.json`), so a node badged while you
-  edit is exactly a node a run refuses. The issue reads `node "http": url is
-  required` instead of `node "http" requires parameter "url"`, and when the
+  edit is exactly a node activation refuses. The issue reads `node "http": url
+  is required` instead of `node "http" requires parameter "url"`, and when the
   node's own validator only says the same thing (`url is required`, or
   `toolDescription is required so the model knows when to call it`) it is
   folded into that one issue, keeping the validator's wording, instead of a
   second `configuration is invalid` line. In the editor each empty field is
-  its own issue named by its label ("Tool description is required"); a node
-  with several lists them all on its badge and accessible name; a field the
-  server refused is listed once ("Call API: URL is required") and leaves the
-  list the moment it is filled, without a save or a run. The Data table
-  node's table picker is hidden, and no longer required, for Table: Create
-  and Table: List, which act on no one table.
+  its own issue named by its label ("Tool description is required"), with the
+  validator's reason kept after it when the server gave one; a node with
+  several lists them all on its badge and accessible name; a field the server
+  refused is listed once ("Call API: URL is required") and leaves the list the
+  moment it is filled, without a save or a run. A refusal for a pinned or
+  disabled node, which the live check does not look at, stays listed until
+  the server is asked again. Fields where a blank value has a meaning at run
+  time are no longer required: the Question and Answer chain's Question, the
+  Information Extractor's Text, the Text Classifier's and Sentiment Analysis's
+  Input Text (left empty, each reads the item's `chatInput`), Host Event's
+  Events (left empty, the trigger listens for nothing), and PostgreSQL's
+  Schema (left empty, the table name is not qualified and the connection's
+  `search_path` decides). The Data table node's table picker is hidden, and
+  no longer required, for Table: Create and Table: List, which act on no one
+  table.
+
+  **Upgrade:** the stricter rule applies where a person is checking a version
+  on its way in: `POST /workflows/validate`, activation, publishing a version
+  (rolling back to an earlier one included) and a manual run. There a
+  workflow with a blank required field, on any branch, is now refused with a
+  `config.required` issue naming the field, where before it was accepted
+  (and the node failed only if it ran). A version that is already active is
+  not refused at run time: its webhook, schedule, poll, host-event,
+  sub-workflow and error-workflow runs, a resumed wait and the retry of such
+  a run recompile it under the earlier rule (only an absent field is
+  missing), so nothing that runs today stops after the upgrade. Its next
+  activation or publish applies the new rule, so open such a workflow in the
+  editor, where every blank required field is badged, and fill or remove it
+  before publishing. Anything that matches the compiler's message text should
+  now look for `<field> is required` instead of `requires parameter
+  "<field>"`; the `config.required` code and the issue's path are unchanged.
 - **A credential's name is capped at 120 characters.** Creating a
   credential, or renaming one, through the API, the dashboard or an embedded
   editor is now refused with a 422 on `name` ("Name must be at most 120

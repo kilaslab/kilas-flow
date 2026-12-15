@@ -77,8 +77,9 @@ like `{}` — it does not default to `{}`.
   in**, which is why a rule reading a key nobody ever stored
   still shows the right field.
 - A hidden property is not required, so required-ness is computed per node. The compiler
-  refuses a missing one (absent, blank text, a locator with nothing chosen, an
-  empty list) as `config.required` at `/nodes/N/parameters/<key>`, and
+  refuses a missing one (absent, blank text, an empty expression, a locator with
+  nothing chosen, an empty list) as `config.required` at
+  `/nodes/N/parameters/<key>`, and
   a missing credential as `config.required` at `/nodes/N/credentials/<type>`.
 
 ## Resource locator

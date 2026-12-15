@@ -14,7 +14,18 @@ import (
 // issues about that node.
 func compileIssues(t *testing.T, target workflow.Node, catalogue workflow.Catalog) []workflow.ValidationError {
 	t.Helper()
-	_, err := workflow.Compile(workflow.Document{
+	return compileIssuesWith(t, workflow.Compile, target, catalogue, nil)
+}
+
+// compileIssuesWith is compileIssues through one of the compile entry points,
+// with the target's pinned items when pinned is not nil.
+func compileIssuesWith(t *testing.T, compile func(workflow.Document, workflow.Catalog) (workflow.IR, error), target workflow.Node, catalogue workflow.Catalog, pinned []workflow.Item) []workflow.ValidationError {
+	t.Helper()
+	var pinData map[string][]workflow.Item
+	if pinned != nil {
+		pinData = map[string][]workflow.Item{target.Name: pinned}
+	}
+	_, err := compile(workflow.Document{
 		SchemaVersion: workflow.CurrentSchemaVersion,
 		ID:            "wf_required",
 		Name:          "Required fields",
@@ -28,6 +39,7 @@ func compileIssues(t *testing.T, target workflow.Node, catalogue workflow.Catalo
 			Target: workflow.Endpoint{NodeID: target.ID, Port: "main"},
 		}},
 		Settings: map[string]any{},
+		PinData:  pinData,
 	}, catalogue)
 	if err == nil {
 		return nil
