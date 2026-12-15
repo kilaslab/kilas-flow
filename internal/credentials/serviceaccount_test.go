@@ -137,11 +137,13 @@ func TestAServiceAccountAssertionIsAnRS256JWTForGooglesTokenEndpoint(t *testing.
 	}
 	iat, _ := claims["iat"].(float64)
 	exp, _ := claims["exp"].(float64)
-	if int64(iat) != now.Unix() {
-		t.Errorf("iat = %v, want %d", claims["iat"], now.Unix())
+	// Issued ten seconds back, so a clock a little ahead of Google's is not
+	// read as an assertion from the future; still an hour long at most.
+	if int64(iat) != now.Unix()-10 {
+		t.Errorf("iat = %v, want %d", claims["iat"], now.Unix()-10)
 	}
-	if lifetime := exp - iat; lifetime <= 0 || lifetime > 3600 {
-		t.Errorf("exp - iat = %v, want a positive lifetime of at most an hour", lifetime)
+	if lifetime := exp - iat; lifetime != 3600 {
+		t.Errorf("exp - iat = %v, want an hour", lifetime)
 	}
 	if _, present := claims["sub"]; present {
 		t.Errorf("claims = %v, want no sub when no user is impersonated", claims)
@@ -407,6 +409,75 @@ func TestConcurrentCallsForOneServiceAccountTokenMintOnce(t *testing.T) {
 	for _, token := range results {
 		if token != results[0] || token == "" {
 			t.Fatalf("tokens = %v, want one token shared", results)
+		}
+	}
+	if fake.hits.Load() != 1 {
+		t.Errorf("mints = %d, want 1", fake.hits.Load())
+	}
+}
+
+// A caller waiting on an exchange another caller started does not inherit
+// that caller's cancellation: when the first gives up, the waiter, whose own
+// context is still live, mints the token itself.
+func TestAWaiterIsNotFailedByTheCancelledCallerItWaitedOn(t *testing.T) {
+	t.Parallel()
+	keyA, _ := serviceAccountKeys(t)
+	fake := newFakeTokenServer(t, &keyA.PublicKey)
+	fake.delay = 300 * time.Millisecond
+	tokens := credentials.NewServiceAccountTokens(safehttp.NewClient(endpointPolicy(t, fake.server.URL)), fake.server.URL)
+	fields := serviceAccountFields(pkcs8PEM(t, keyA), "")
+
+	first, cancel := context.WithCancel(context.Background())
+	firstErr := make(chan error, 1)
+	go func() {
+		_, err := tokens.Token(first, fields, credentials.GoogleSheetsScope)
+		firstErr <- err
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for fake.hits.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	waiter := make(chan struct {
+		token string
+		err   error
+	}, 1)
+	go func() {
+		token, err := tokens.Token(context.Background(), fields, credentials.GoogleSheetsScope)
+		waiter <- struct {
+			token string
+			err   error
+		}{token, err}
+	}()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+
+	if err := <-firstErr; !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled caller: error = %v, want context.Canceled", err)
+	}
+	got := <-waiter
+	if got.err != nil || !strings.HasPrefix(got.token, "tok-") {
+		t.Fatalf("waiter = %q, %v; want a token of its own", got.token, got.err)
+	}
+	if fake.hits.Load() != 2 {
+		t.Errorf("mints = %d, want 2: the abandoned one and the waiter's", fake.hits.Load())
+	}
+}
+
+// A credential that fails to parse is not remembered as failing: once it is
+// corrected, the same token source mints with it.
+func TestACorrectedServiceAccountKeyIsReadAfresh(t *testing.T) {
+	t.Parallel()
+	keyA, _ := serviceAccountKeys(t)
+	fake := newFakeTokenServer(t, &keyA.PublicKey)
+	tokens := credentials.NewServiceAccountTokens(safehttp.NewClient(endpointPolicy(t, fake.server.URL)), fake.server.URL)
+	broken := serviceAccountFields("-----BEGIN PRIVATE KEY-----\nnot a key\n-----END PRIVATE KEY-----", "")
+	if _, err := tokens.Token(context.Background(), broken, credentials.GoogleSheetsScope); err == nil {
+		t.Fatal("Token() with a broken key succeeded")
+	}
+	fixed := serviceAccountFields(pkcs8PEM(t, keyA), "")
+	for range 2 {
+		if _, err := tokens.Token(context.Background(), fixed, credentials.GoogleSheetsScope); err != nil {
+			t.Fatalf("Token() with the corrected key = %v", err)
 		}
 	}
 	if fake.hits.Load() != 1 {

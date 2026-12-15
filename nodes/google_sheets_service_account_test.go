@@ -291,6 +291,12 @@ func TestSheetsUsesOnlyTheCredentialOfItsAuthentication(t *testing.T) {
 			map[string]string{nodes.GoogleSheetsCredentialType: "oauth"}, "googleApi"},
 		{"OAuth with a service account", map[string]any{"authentication": "oAuth2"},
 			map[string]string{"googleApi": "sa"}, nodes.GoogleSheetsCredentialType},
+		// A blank value is the default, as the configuration check and the
+		// compiler read it, and a padded one is the value inside.
+		{"blank authentication with a service account", map[string]any{"authentication": "  "},
+			map[string]string{"googleApi": "sa"}, nodes.GoogleSheetsCredentialType},
+		{"padded service account with an OAuth credential", map[string]any{"authentication": " serviceAccount "},
+			map[string]string{nodes.GoogleSheetsCredentialType: "oauth"}, "googleApi"},
 	} {
 		ir := serviceAccountIR(sheetsParams("read", test.parameters), test.credentials)
 		_, err := executor.Execute(context.Background(), ir, workflow.NodeInput{"main": sheetItems(map[string]any{})}, setup.request)

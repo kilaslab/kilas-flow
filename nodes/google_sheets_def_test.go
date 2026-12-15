@@ -281,7 +281,11 @@ func TestGoogleSheetsCompilesWithTheCredentialOfItsAuthentication(t *testing.T) 
 			"documentId": map[string]any{"__rl": true, "mode": "id", "value": "doc-1"},
 			"sheetName":  map[string]any{"__rl": true, "mode": "name", "value": "Sheet1"},
 		}
-		if authentication != "" {
+		switch authentication {
+		case "":
+		case "<empty>":
+			parameters["authentication"] = ""
+		default:
 			parameters["authentication"] = authentication
 		}
 		return parameters
@@ -301,6 +305,14 @@ func TestGoogleSheetsCompilesWithTheCredentialOfItsAuthentication(t *testing.T) 
 		{"trigger, OAuth2 by default", nodes.GoogleSheetsTriggerNodeType, "", map[string]string{"googleSheetsTriggerOAuth2Api": "c"}, ""},
 		{"trigger, service account", nodes.GoogleSheetsTriggerNodeType, "serviceAccount", map[string]string{"googleApi": "c"}, ""},
 		{"trigger, service account without one", nodes.GoogleSheetsTriggerNodeType, "serviceAccount", nil, "googleApi"},
+		// Stored as an empty or blank string, Authentication is the default,
+		// so the default's credential is still required; padded, it is the
+		// value inside.
+		{"action, empty authentication without OAuth", nodes.GoogleSheetsNodeType, "<empty>", map[string]string{"googleApi": "c"}, "googleSheetsOAuth2Api"},
+		{"action, blank authentication without OAuth", nodes.GoogleSheetsNodeType, "   ", nil, "googleSheetsOAuth2Api"},
+		{"action, padded service account without one", nodes.GoogleSheetsNodeType, " serviceAccount ", map[string]string{"googleSheetsOAuth2Api": "c"}, "googleApi"},
+		{"action, padded service account", nodes.GoogleSheetsNodeType, " serviceAccount ", map[string]string{"googleApi": "c"}, ""},
+		{"trigger, empty authentication without OAuth", nodes.GoogleSheetsTriggerNodeType, "<empty>", nil, "googleSheetsTriggerOAuth2Api"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

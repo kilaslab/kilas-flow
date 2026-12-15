@@ -286,6 +286,17 @@ func (run *sheetsRun) call(method, rawURL string, query url.Values, body any, de
 // both. A service account's token is minted for the least each node needs:
 // reading and writing cells, or, for the trigger, reading them.
 func sheetsAuth(authentication string, trigger bool) (googleAuth, error) {
+	// The configuration check trims the value and reads an empty one as the
+	// default, OAuth2; so does the compiler when it decides which credential
+	// is required. Reading it any other way here would run a node with a
+	// different credential than the one it was compiled to need.
+	authentication = strings.TrimSpace(authentication)
+	if authentication == "" {
+		authentication = SheetsAuthOAuth2
+		if trigger {
+			authentication = SheetsAuthTriggerOAuth2
+		}
+	}
 	switch {
 	case authentication == SheetsAuthServiceAccount && trigger:
 		return googleAuth{credentialType: credentials.GoogleServiceAccountType, scope: credentials.GoogleSheetsReadonlyScope}, nil

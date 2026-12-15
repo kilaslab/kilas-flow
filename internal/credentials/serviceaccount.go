@@ -61,6 +61,10 @@ const (
 	// and subject; a server holding more than this many live at once mints
 	// again for the overflow rather than growing without end.
 	serviceAccountCacheLimit = 1024
+	// serviceAccountClockSkew is how far back an assertion's issue time is set,
+	// so a server whose clock runs a little ahead of Google's is not told its
+	// assertion was issued in the future.
+	serviceAccountClockSkew = 10 * time.Second
 )
 
 // The scopes the Google Sheets node asks a service-account token for. A
@@ -300,12 +304,13 @@ func (key ServiceAccountKey) Assertion(scope string, now time.Time) (string, err
 	if err != nil {
 		return "", err
 	}
+	issued := now.Add(-serviceAccountClockSkew)
 	claims := map[string]any{
 		"iss":   key.email,
 		"scope": scope,
 		"aud":   GoogleServiceAccountTokenURL,
-		"iat":   now.Unix(),
-		"exp":   now.Add(serviceAccountAssertionLifetime).Unix(),
+		"iat":   issued.Unix(),
+		"exp":   issued.Add(serviceAccountAssertionLifetime).Unix(),
 	}
 	if key.subject != "" {
 		claims["sub"] = key.subject
@@ -341,6 +346,9 @@ type ServiceAccountTokens struct {
 	mu       sync.Mutex
 	tokens   map[[32]byte]cachedServiceAccountToken
 	inflight map[[32]byte]*serviceAccountMint
+	// keys holds parsed keys by a digest of the fields they came from, so a
+	// node that polls does not decode and check an RSA key on every call.
+	keys map[[32]byte]ServiceAccountKey
 }
 
 type cachedServiceAccountToken struct {
@@ -354,6 +362,10 @@ type serviceAccountMint struct {
 	done  chan struct{}
 	token string
 	err   error
+	// abandoned is set when the caller running the exchange had its own
+	// context end before the exchange finished, so its error says nothing
+	// about the token and a waiter should ask again.
+	abandoned bool
 }
 
 // NewServiceAccountTokens builds a token source over an HTTP client that must
@@ -367,7 +379,51 @@ func NewServiceAccountTokens(client *http.Client, tokenURL string) *ServiceAccou
 		client: client, tokenURL: tokenURL, now: time.Now,
 		tokens:   map[[32]byte]cachedServiceAccountToken{},
 		inflight: map[[32]byte]*serviceAccountMint{},
+		keys:     map[[32]byte]ServiceAccountKey{},
 	}
+}
+
+// parse answers the key for a credential's fields, decoding it only the first
+// time those exact fields are seen. A failure is not kept, so a corrected
+// credential is read afresh.
+func (source *ServiceAccountTokens) parse(fields map[string]string) (ServiceAccountKey, error) {
+	names := make([]string, 0, len(fields))
+	for name := range fields {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	digest := sha256.New()
+	for _, part := range append([]string{"kilasflow/google-service-account-fields/v1"}, names...) {
+		var length [8]byte
+		binary.BigEndian.PutUint64(length[:], uint64(len(part)))
+		digest.Write(length[:])
+		digest.Write([]byte(part))
+		if value, isField := fields[part]; isField {
+			binary.BigEndian.PutUint64(length[:], uint64(len(value)))
+			digest.Write(length[:])
+			digest.Write([]byte(value))
+		}
+	}
+	var sum [32]byte
+	copy(sum[:], digest.Sum(nil))
+
+	source.mu.Lock()
+	key, found := source.keys[sum]
+	source.mu.Unlock()
+	if found {
+		return key, nil
+	}
+	key, err := ParseServiceAccount(fields)
+	if err != nil {
+		return ServiceAccountKey{}, err
+	}
+	source.mu.Lock()
+	if len(source.keys) >= serviceAccountCacheLimit {
+		clear(source.keys)
+	}
+	source.keys[sum] = key
+	source.mu.Unlock()
+	return key, nil
 }
 
 // setClock replaces the clock a cached token's expiry is read against.
@@ -397,7 +453,7 @@ func (source *ServiceAccountTokens) Token(ctx context.Context, fields map[string
 	if source == nil || source.client == nil {
 		return "", fmt.Errorf("the Google token client is not configured")
 	}
-	key, err := ParseServiceAccount(fields)
+	key, err := source.parse(fields)
 	if err != nil {
 		return "", err
 	}
@@ -406,13 +462,25 @@ func (source *ServiceAccountTokens) Token(ctx context.Context, fields map[string
 		return "", fmt.Errorf("a service-account token needs at least one scope")
 	}
 	cacheKey := source.cacheKey(key, scope)
+	for {
+		token, err, retry := source.tokenOnce(ctx, key, scope, cacheKey)
+		if !retry {
+			return token, err
+		}
+	}
+}
 
+// tokenOnce answers a cached token, waits for an exchange another caller has
+// started, or runs one itself. retry is true when the exchange it waited for
+// failed only because that other caller gave up: its context ended, not this
+// one's, so this caller asks again instead of inheriting the cancellation.
+func (source *ServiceAccountTokens) tokenOnce(ctx context.Context, key ServiceAccountKey, scope string, cacheKey [32]byte) (token string, err error, retry bool) {
 	source.mu.Lock()
 	now := source.now()
 	if cached, found := source.tokens[cacheKey]; found {
 		if now.Add(serviceAccountRefreshMargin).Before(cached.expiry) {
 			source.mu.Unlock()
-			return cached.accessToken, nil
+			return cached.accessToken, nil, false
 		}
 		delete(source.tokens, cacheKey)
 	}
@@ -420,9 +488,12 @@ func (source *ServiceAccountTokens) Token(ctx context.Context, fields map[string
 		source.mu.Unlock()
 		select {
 		case <-mint.done:
-			return mint.token, mint.err
+			if mint.err != nil && mint.abandoned && ctx.Err() == nil {
+				return "", nil, true
+			}
+			return mint.token, mint.err, false
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return "", ctx.Err(), false
 		}
 	}
 	mint := &serviceAccountMint{done: make(chan struct{})}
@@ -441,8 +512,9 @@ func (source *ServiceAccountTokens) Token(ctx context.Context, fields map[string
 	}
 	source.mu.Unlock()
 	mint.token, mint.err = token, err
+	mint.abandoned = err != nil && ctx.Err() != nil
 	close(mint.done)
-	return token, err
+	return token, err, false
 }
 
 // store keeps one token, first dropping expired ones and, when the cache is
@@ -502,6 +574,9 @@ func (source *ServiceAccountTokens) exchange(ctx context.Context, key ServiceAcc
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, 64<<10))
 	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return "", 0, ctxErr
+		}
 		return "", 0, fmt.Errorf("the Google token response could not be read")
 	}
 	var decoded struct {

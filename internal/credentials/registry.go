@@ -244,6 +244,16 @@ func cloneType(credentialType Type) Type {
 	return credentialType
 }
 
+// SignsAnyRequest reports whether the type can authenticate an arbitrary HTTP
+// request it is handed. A type with no authentication cannot, and neither can
+// a Google service account, whose token is minted for the scopes of the one
+// node that uses it; ApplyAuthentication refuses both, so a caller that checks
+// a type up front (a pack being loaded, say) asks this instead of looking at
+// Authenticate alone.
+func (credentialType Type) SignsAnyRequest() bool {
+	return credentialType.Authenticate != nil && credentialType.Authenticate.Placement != PlacementGoogleServiceAccount
+}
+
 // ApplyAuthentication signs a request from a type's declared descriptor.
 //
 // A type with no descriptor is refused by absence: postgres and mysql do not
