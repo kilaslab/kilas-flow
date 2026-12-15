@@ -5,7 +5,8 @@
  * `check-snippets.mjs` (type checks and source comparisons, `make
  * docs-snippets-check`) and the Playwright specs that run a page's commands
  * against a real server (`e2e/tests/embed-quickstart.spec.ts`,
- * `e2e/tests/saas-playbook.spec.ts`). It has no dependencies on purpose.
+ * `e2e/tests/saas-playbook.spec.ts`, `e2e/tests/first-workflow.spec.ts`). It
+ * has no dependencies on purpose.
  *
  * A block says how it is verified with an HTML comment on the line above its
  * opening fence. Starlight renders nothing for it:
