@@ -413,10 +413,16 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	for _, node := range document.Nodes {
 		nodeTypes[node.ID] = node.Type
 	}
-	service.publish(events.Event{
+	started := events.Event{
 		TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
 		Type: events.ExecutionStarted, Status: execution.StatusRunning,
-	})
+	}
+	if record.Recovered {
+		// Said on the event so a live consumer that showed the dead worker's
+		// output as it streamed knows that output is about to come again.
+		started.Data = events.RecoveredStartData()
+	}
+	service.publish(started)
 	if service.metrics != nil {
 		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
 	}
