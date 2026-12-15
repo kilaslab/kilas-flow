@@ -670,6 +670,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **Save is the editor toolbar's one filled button while there is something
+  to save.** It now carries its label and fills with the accent colour as
+  soon as the workflow has unsaved changes; once saved it drops back to an
+  outline, so the canvas Execute is the only filled control left. The back
+  arrow beside the workflow name shows a tooltip like the other icon buttons.
 - **The import report reads each cause once, and a node's name shows the
   node.** The report was a five-column table that put the reason past the
   right edge of the drawer, and a workflow with five nodes of one unsupported
@@ -772,6 +777,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- A webhook body nested more than 1,000 levels deep, XML elements or JSON
+  arrays and objects, is kept as text. A deeper body decoded to an item the
+  execution store wrote but could not read back, so the delivery never
+  became a run. An MCP Server Trigger tool call whose arguments nest that
+  deep is refused before a run is queued; it used to wait out the response
+  timeout.
 
 - A number column in a data table refuses `NaN`, `Inf` and `Infinity`, from
   CSV import and from every writer that sets a value. CSV import accepted

@@ -71,6 +71,7 @@ var (
 	errMCPTimeout        = errors.New("the workflow did not answer before the response timeout")
 	errMCPQueue          = errors.New("the workflow could not be queued")
 	errMCPAnswerUnread   = errors.New("the workflow's answer could not be read")
+	errMCPTooDeep        = fmt.Errorf("the tool's arguments nest more than %d levels deep", maxBodyDepth)
 )
 
 // serveMCP answers one request to an MCP Server Trigger's endpoint. It is
@@ -157,6 +158,11 @@ func (handler *Handler) runMCP(ctx context.Context, binding repository.WebhookBi
 	payload, err := json.Marshal(map[string]any{MCPRequestKey: request})
 	if err != nil {
 		return MCPAnswer{}, errMCPQueue
+	}
+	// Arguments nested near encoding/json's own limit encode, but the run
+	// could never read them back; refuse them before a run is queued.
+	if jsonDepth(payload) > maxBodyDepth {
+		return MCPAnswer{}, errMCPTooDeep
 	}
 	record, err := handler.runner.QueueWebhook(ctx, binding, payload)
 	if err != nil {

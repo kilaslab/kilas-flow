@@ -132,6 +132,24 @@ func TestTheMCPEndpointListsAndCallsTheWorkflowsTools(t *testing.T) {
 	}
 }
 
+// Tool arguments nested near encoding/json's own limit parse, but wrapped in
+// the run's request they could never be read back. They are refused before a
+// run is queued.
+func TestAnMCPToolCallWithDeeplyNestedArgumentsQueuesNothing(t *testing.T) {
+	h := newHarness(t)
+	active := h.activate(t, mcpDocument(map[string]any{"path": "tools", "authentication": "none"}))
+	arguments := `{"expression":` + strings.Repeat(`[`, 9990) + `1` + strings.Repeat(`]`, 9990) + `}`
+	message := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"calculator","arguments":` + arguments + `}}`
+	boundary := webhook.NewHandler(h.workflows, h.runner, h.credentials, nil, webhook.DefaultLimits()).WithTriggers(mcpTriggers(t))
+	response, called := h.rpc(t, boundary, h.url(t, active), message, nil)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "nest more than 1000 levels") {
+		t.Fatalf("tools/call = %d %v, want the arguments refused for their depth", response.Code, called)
+	}
+	if h.queuedCount() != 0 {
+		t.Fatalf("queued %d executions, want none", h.queuedCount())
+	}
+}
+
 func TestTheMCPEndpointRefusesTheSSETransportClearly(t *testing.T) {
 	h := newHarness(t)
 	active := h.activate(t, mcpDocument(map[string]any{"path": "tools"}))
