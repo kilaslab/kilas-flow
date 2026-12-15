@@ -456,6 +456,9 @@ func (p *parser) expect(text string) error {
 	if p.accept(text) {
 		return nil
 	}
+	if p.peek().kind == tokenEOF {
+		return fmt.Errorf("expression ends where %q is expected", text)
+	}
 	return fmt.Errorf("expression expected %q at %q", text, strings.TrimSpace(p.source[p.peek().pos:]))
 }
 
@@ -732,6 +735,11 @@ func (p *parser) parsePrimary() (node, error) {
 			}
 		}
 		return object, nil
+	}
+	// "unsupported syntax at """ was the message for `{{ $json.a + }}`: the
+	// text after the operator is empty, so quoting it said nothing.
+	if next.kind == tokenEOF {
+		return nil, fmt.Errorf("expression ends where a value is expected")
 	}
 	return nil, fmt.Errorf("expression contains unsupported syntax at %q", strings.TrimSpace(p.source[next.pos:]))
 }

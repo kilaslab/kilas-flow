@@ -10,6 +10,7 @@ package fielderr
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Error is one refused field.
@@ -40,4 +41,39 @@ func At(err error, field string) error {
 		return err
 	}
 	return &Error{Field: field, Message: failure.Message}
+}
+
+// List is several refused fields from one check, each placed under its own
+// field. It unwraps to its entries, so a caller that asks errors.As for an
+// *Error still finds the first one.
+type List []*Error
+
+// Error joins the entries' sentences, so a reader of the text alone loses none.
+func (list List) Error() string {
+	messages := make([]string, 0, len(list))
+	for _, failure := range list {
+		messages = append(messages, failure.Message)
+	}
+	return strings.Join(messages, " ")
+}
+
+// Unwrap returns the entries.
+func (list List) Unwrap() []error {
+	errs := make([]error, 0, len(list))
+	for _, failure := range list {
+		errs = append(errs, failure)
+	}
+	return errs
+}
+
+// Of returns the refusals as one error: nil for none, the entry itself for one
+// (the shape a single refusal always had), and a List for more.
+func Of(failures []*Error) error {
+	switch len(failures) {
+	case 0:
+		return nil
+	case 1:
+		return failures[0]
+	}
+	return List(append([]*Error(nil), failures...))
 }

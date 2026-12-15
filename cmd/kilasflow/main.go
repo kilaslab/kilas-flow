@@ -540,6 +540,9 @@ func run(args []string) error {
 		// A generic OAuth2 credential names its own token endpoint, so it
 		// passes the same pre-flight check a node's request does.
 		repository.WithTokenURLPolicy(outboundPolicy(cfg.Outbound)),
+		// And a refresh token is spent under a lease every replica sees, so
+		// two of them never send one a rotating provider retires on use.
+		repository.WithRenewalLease(repository.NewIdempotencyStore(db.DB)),
 	)
 
 	// Embedding is opt-in: with no signing key the endpoints report that
