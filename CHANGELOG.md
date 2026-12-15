@@ -37,6 +37,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- **Empty required fields are marked while you edit.** A node whose shown,
+  required field is empty (an HTTP Request with no URL, a Webhook with no
+  path) gets the error badge on the canvas at once, its accessible name says
+  which field, and the field itself is outlined with a line saying it is
+  required. Before, nothing showed until a run or activation was refused.
+  Disabled and pinned nodes are not marked, since they never run. Like the
+  server, only a required field with no default of its own (or a list) is
+  asked for, so an imported node that leaves defaults out is not flagged;
+  blank text counts as empty.
+
 - Documentation: [Build a WASM module pack](docs/src/content/docs/guides/wasm-module-pack.md),
   a tutorial that takes `pkg/sdk/example/fetch` from `sdk.MainCall` through
   its capabilities, credential and manifest to a sealed, installed pack and a
@@ -336,6 +346,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- A claim no longer gets slower as the queue grows. The fair-claiming pick
+  grouped every queued run to choose a tenant, and the candidate select read
+  every execution the tenant had ever run, finished ones included, so on
+  PostgreSQL a claim cost more the deeper the backlog and the longer the
+  history: about 8 to 13 ms at 3,000 queued runs over 20,000 finished ones,
+  and the load test's throughput fell from 188 to 54 runs a second as its
+  backlog grew. Migration 000051 adds a partial index over queued runs
+  (`idx_executions_queued_tenant`), the pick walks it one tenant at a time,
+  and the queued and expired-lease halves of the candidate select are two
+  indexed queries; the same claim now takes under 1 ms. Claim order and
+  fairness are unchanged. SQLite keeps the grouped pick.
 - `nodepackgen validate` refused every module pack ("declares neither
   resources, a trigger nor a module") although the server loads them; it now
   accepts what the loader accepts, and refuses what the loader's registration
@@ -386,6 +407,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   nodes as well. Their SMTP and IMAP dials applied the private-address guard
   but not the host list, so a tenant could point a mail credential at any
   public host on a deployment that restricts outbound hosts.
+- `outbound.allowed_hosts` now bounds every outbound request, the first one
+  included. It was applied to redirect hops and to callers that checked the
+  URL themselves, so a credential's **Test** button and a trigger's webhook
+  registration at the tenant's own service could reach hosts outside the list
+  (the private-address guard still held). A credential test refused this way
+  now says the URL is outside the deployment's outbound policy. A deployment
+  that sets an allowlist has to list every host its integrations call,
+  including token endpoints such as `oauth2.googleapis.com` (a
+  `*.googleapis.com` entry covers it).
+- The private-address guard now also refuses `0.0.0.0/8` and the IPv6 ranges that carry an IPv4 address (6to4, Teredo,
+  IPv4-compatible and IPv4-translated), so an internal address cannot be
+  reached through them. `outbound.allow_private_networks` still opens them.
 - An embed session's confinement now covers the workflow's error workflow
   (`settings.errorWorkflow`). A session could save or run a document that named
   any workflow of the tenant there, and a failed run would start it. The error
