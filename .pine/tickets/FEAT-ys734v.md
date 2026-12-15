@@ -10,7 +10,7 @@ labels:
     - visual-revamp
 parent: EPIC-3en6xr
 created: "2026-09-23T03:05:16Z"
-updated: "2026-12-15T07:20:00Z"
+updated: "2026-12-15T11:50:00Z"
 ---
 
 # Description
@@ -20,8 +20,8 @@ The node picker is a centred modal that pops in with no transition and a backdro
 # Acceptance Criteria
 - [x] No backdrop-filter is applied while the picker is open (computed style check); the canvas stays visible and unblurred.
 - [ ] The picker opens with translate plus opacity over --kf-dur-panel using --kf-ease-out and closes over --kf-dur-exit; no frame exceeds 33 ms while opening on the 300-node fixture.
-- [ ] Rows are 40 px, glyph chips use category tokens, and the keyboard-highlighted row shows --kf-hover plus a 2 px --kf-selection rule that is visible in both themes (≥3:1 against the row background).
-- [ ] The Tab/N shortcut and the '+' on a node open the picker without shifting the canvas viewport (the selected node's screen position is unchanged).
+- [x] Rows are 40 px, glyph chips use category tokens, and the keyboard-highlighted row shows --kf-hover plus a 2 px --kf-selection rule that is visible in both themes (≥3:1 against the row background).
+- [x] The Tab/N shortcut and the '+' on a node open the picker without shifting the canvas viewport (the selected node's screen position is unchanged).
 
 # Implementation Plan
 
@@ -29,7 +29,11 @@ Reuse the Sheet primitive with side=right and the v2 timing. Keep the command-pa
 
 # Notes
 
+- 2026-12-15: AC4 is pinned by e2e/tests/picker-keeps-viewport.spec.ts (Tab, N and the + after a node each leave the node where it was on screen, read through the picker entrance).
+
 2026-12-15 (UI parity thread, #152): the picker is now a full-height right panel with a visible heading and close button, no backdrop or blur, and a slide-in entrance that motion-reduce turns off. Not done yet: 40 px rows with category glyph chips, the --kf-hover/--kf-selection row treatment, the exit timing and the 300-node frame budget, and the viewport-unchanged check.
+
+2026-12-15 (UI parity thread, #201): rows are 40 px with category-coloured glyphs, the keyboard row is --kf-hover plus a 2 px --kf-selection inset rule (contrast pair --kf-selection on --kf-hover is in the token test), and group headings stay pinned while the list scrolls. Still open: the exit timing, the 300-node frame budget and the viewport-unchanged check.
 
 Source: the 2026-09-23 frontend visual audit. The owner chose direction A, "Kunyit", after rejecting "Nila" for resembling qonflo.ai. The full audit and draft tokens are attached to the parent epic.
 

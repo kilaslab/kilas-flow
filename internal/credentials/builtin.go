@@ -102,6 +102,41 @@ func RegisterAll(registry *Registry) error {
 			NeverSentOverHTTP: true,
 		},
 		{
+			ID: "hmacAuth", DisplayName: "HMAC Signature",
+			Description: "Holds the shared secret that verifies HMAC-signed requests arriving at an API endpoint.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "secret", Label: "Secret", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The shared secret the caller signs each request with.",
+				},
+				{
+					Key: "signatureHeader", Label: "Signature Header", Kind: property.KindString, Required: true, Default: "X-Signature",
+					Description: "The header carrying the hex digest, bare or prefixed as sha256=… or sha512=….",
+				},
+				{
+					Key: "algorithm", Label: "Algorithm", Kind: property.KindOptions, Required: true, Default: "sha256",
+					Options: []property.PropertyOption{
+						{Label: "HMAC-SHA256", Value: "sha256"}, {Label: "HMAC-SHA512", Value: "sha512"},
+					},
+				},
+				{
+					Key: "timestampHeader", Label: "Timestamp Header", Kind: property.KindString, Default: "X-Signature-Timestamp",
+					Description: "The header carrying the time of signing in unix seconds. The signature then covers \"<timestamp>.<body>\", " +
+						"and a request signed outside the tolerance is refused, so a captured request cannot be replayed later. " +
+						"Leave empty for senders that sign the body alone.",
+				},
+				{
+					Key: "tolerance", Label: "Tolerance (seconds)", Kind: property.KindNumber, Default: "300",
+					Description: "How far the timestamp may be from this server's clock, 1 to 3600. Defaults to 300.",
+				},
+			},
+			Secrets: []string{"secret"},
+			// No Authenticate descriptor: this credential verifies callers
+			// arriving at us, it does not sign our outbound requests.
+			NeverSentOverHTTP: true,
+		},
+		{
 			ID: "httpQueryAuth", DisplayName: "HTTP Query Auth",
 			Description: "Sends a fixed query parameter, for example ?api_key=…",
 			Properties: []property.PropertyDefinition{

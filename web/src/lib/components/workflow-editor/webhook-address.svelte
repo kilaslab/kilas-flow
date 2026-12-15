@@ -15,9 +15,12 @@
 	 */
 	let {
 		address,
+		endpoint = false,
 		onRetry
 	}: {
 		address: WebhookAddress;
+		/** An API endpoint's address is the API's own URL, not a webhook's, so it is named that way. */
+		endpoint?: boolean;
 		/** Offered when the lookup failed, which is the one state the user can act on from here. */
 		onRetry?: () => void;
 	} = $props();
@@ -51,7 +54,7 @@
 </script>
 
 <div class="grid gap-2 rounded-lg border border-border bg-background/40 p-2" data-testid="webhook-address">
-	<p class="text-[0.6875rem] font-medium uppercase tracking-wider text-muted-foreground">{m.properties_webhook_url()}</p>
+	<p class="text-[0.6875rem] font-medium uppercase tracking-wider text-muted-foreground">{endpoint ? m.properties_endpoint_url() : m.properties_webhook_url()}</p>
 	{#if address.kind === 'ready'}
 		<div class="flex items-start gap-2">
 			<!-- Wrapped rather than truncated: the tail of the URL is the minted

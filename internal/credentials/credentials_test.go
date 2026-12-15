@@ -519,6 +519,7 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 		"httpHeaderAuth":       {"name", "value"},
 		"httpBearerAuth":       {"token"},
 		"jwtAuth":              {"keyType", "secret", "publicKey", "privateKey", "algorithm"},
+		"hmacAuth":             {"secret", "signatureHeader", "algorithm", "timestampHeader", "tolerance"},
 		"httpQueryAuth":        {"name", "value"},
 		"httpCustomAuth":       {"json"},
 		"postgres":             {"host", "port", "database", "user", "password", "sslMode"},

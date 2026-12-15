@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**30 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**31 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -23,6 +23,7 @@ sidebar:
 | [`googleGeminiApi`](#googlegeminiapi) | Google Gemini | `apiKey` | yes |
 | [`googleSheetsOAuth2Api`](#googlesheetsoauth2api) | Google Sheets OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleSheetsTriggerOAuth2Api`](#googlesheetstriggeroauth2api) | Google Sheets Trigger OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
+| [`hmacAuth`](#hmacauth) | HMAC Signature | `secret`, `signatureHeader`, `algorithm`, `timestampHeader`, `tolerance` | no |
 | [`httpBasicAuth`](#httpbasicauth) | HTTP Basic Auth | `user`, `password` | no |
 | [`httpBearerAuth`](#httpbearerauth) | HTTP Bearer Auth | `token` | no |
 | [`httpCustomAuth`](#httpcustomauth) | HTTP Custom Auth | `json` | no |
@@ -193,6 +194,22 @@ Connects the Google Sheets Trigger. Client ID and secret can be from your Google
 An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## hmacAuth
+
+Holds the shared secret that verifies HMAC-signed requests arriving at an API endpoint.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `secret` | yes | yes | — | The shared secret the caller signs each request with. |
+| `signatureHeader` | yes | no | `X-Signature` | The header carrying the hex digest, bare or prefixed as sha256=… or sha512=…. |
+| `algorithm` | yes | no | `sha256` |  |
+| `timestampHeader` | no | no | `X-Signature-Timestamp` | The header carrying the time of signing in unix seconds. The signature then covers "<timestamp>.<body>", and a request signed outside the tolerance is refused, so a captured request cannot be replayed later. Leave empty for senders that sign the body alone. |
+| `tolerance` | no | no | `300` | How far the timestamp may be from this server's clock, 1 to 3600. Defaults to 300. |
+
+An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
+
+This type answers `untestable` on the test endpoints — there is no probe that proves it.
 
 ## httpBasicAuth
 

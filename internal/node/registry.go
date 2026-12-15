@@ -849,6 +849,9 @@ func validateProperties(nodeType, group string, properties []PropertyDefinition)
 		if err := propertypkg.ValidateEditor(declared.Kind, declared.TypeOptions); err != nil {
 			return fmt.Errorf("node definition %q %s %q: %w", nodeType, group, declared.Key, err)
 		}
+		if err := propertypkg.ValidateOperations(declared.Kind, declared.TypeOptions); err != nil {
+			return fmt.Errorf("node definition %q %s %q: %w", nodeType, group, declared.Key, err)
+		}
 		if err := validateProperties(nodeType, group+"."+declared.Key, declared.Fields); err != nil {
 			return err
 		}
@@ -1049,6 +1052,9 @@ func cloneProperties(properties []PropertyDefinition) []PropertyDefinition {
 			if declared.TypeOptions.NumberPrecision != nil {
 				value := *declared.TypeOptions.NumberPrecision
 				options.NumberPrecision = &value
+			}
+			if declared.TypeOptions.Operations != nil {
+				options.Operations = append([]string(nil), declared.TypeOptions.Operations...)
 			}
 			cloned[index].TypeOptions = &options
 		}

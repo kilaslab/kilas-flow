@@ -17,9 +17,11 @@ const (
 )
 
 // googleSheetsPublishedVersions are the typeVersions of n8n's Google Sheets
-// node that this server reads and writes. n8n also publishes 3, whose
-// parameters are a different shape (a data mode, a column to match on, a list of
-// fields); an import of it is blocked and an export never writes it.
+// node that this server reads and writes. Versions 1 and 2 are read too, by
+// googleSheetsV1ToKilas, and go back out at 4.7 in the shape they became. n8n
+// also publishes 3, whose parameters are a different shape (a data mode, a
+// column to match on, a list of fields); an import of it is blocked and an
+// export never writes it.
 var googleSheetsPublishedVersions = []float64{4, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7}
 
 // googleSheetsExportVersion is the version a node goes back out at, by the
@@ -90,6 +92,9 @@ func googleSheetsIssue(field, reason string, severity IssueSeverity) Unsupported
 // version decided and a native node has one meaning for: the operation a
 // missing key defaults to, the way filters combine, and the first-match option.
 func googleSheetsToKilas(node Node) (map[string]any, []Unsupported) {
+	if version := node.TypeVersion; version >= 1 && version < 3 {
+		return googleSheetsV1ToKilas(node)
+	}
 	issues := make([]Unsupported, 0)
 	parameters := make(map[string]any, len(node.Parameters)+2)
 	for key, value := range node.Parameters {
