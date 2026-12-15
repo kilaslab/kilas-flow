@@ -604,9 +604,15 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		RequiredFor: func(parameters map[string]any, typeVersion workflow.TypeVersion) []string {
 			return visibleRequiredParameters(definition.Parameters, parameters, typeVersion.String())
 		},
-		PortsFor:             definition.PortsFor,
-		RequiredInputsFor:    definition.RequiredInputsFor,
-		RequiredCredentials:  requiredCredentials(definition),
+		PortsFor:            definition.PortsFor,
+		RequiredInputsFor:   definition.RequiredInputsFor,
+		RequiredCredentials: requiredCredentials(definition),
+		// A requirement shown only for some parameter values — the credential
+		// of one Authentication choice — is asked of a node only when its
+		// configuration shows it.
+		RequiredCredentialsFor: func(parameters map[string]any, typeVersion workflow.TypeVersion) []string {
+			return visibleRequiredCredentials(definition, parameters, typeVersion.String())
+		},
 		CredentialTypes:      declaredCredentials(definition),
 		ExecutorID:           definition.ExecutorID,
 		Validate:             definition.Validate,
@@ -640,6 +646,47 @@ func requiredCredentials(definition Definition) []string {
 		return nil
 	}
 	return required
+}
+
+// visibleRequiredCredentials lists the required credential types whose
+// visibility rule a node's parameters satisfy, read with the parameters'
+// declared defaults filled in, as a parameter's rule is.
+func visibleRequiredCredentials(definition Definition, parameters map[string]any, typeVersion string) []string {
+	parameters = propertypkg.WithDefaults(definition.Parameters, settledChoices(parameters))
+	required := make([]string, 0, len(definition.Credentials))
+	for _, declared := range definition.Credentials {
+		if !declared.Required {
+			continue
+		}
+		if !propertypkg.VisibleProperty(propertypkg.PropertyDefinition{VisibleWhen: declared.VisibleWhen}, parameters, typeVersion) {
+			continue
+		}
+		required = append(required, declared.Type)
+	}
+	if len(required) == 0 {
+		return nil
+	}
+	return required
+}
+
+// settledChoices copies parameters the way a node reads a choice: a string is
+// trimmed, and one left empty is absent, so the declared default stands in for
+// it. Without this an Authentication stored as "" would match neither of a
+// node's credential rules, and the node would compile needing no credential
+// though it runs with its default one.
+func settledChoices(parameters map[string]any) map[string]any {
+	settled := make(map[string]any, len(parameters))
+	for key, value := range parameters {
+		if text, isText := value.(string); isText {
+			text = strings.TrimSpace(text)
+			if text == "" {
+				continue
+			}
+			value = text
+		}
+		settled[key] = value
+	}
+	return settled
 }
 
 // declaredCredentials lists every credential type a node declares, whatever

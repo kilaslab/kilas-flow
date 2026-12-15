@@ -36,6 +36,11 @@ type fakeSheets struct {
 	// failOnly, when set, narrows failWith to the calls whose "METHOD path"
 	// matches it.
 	failOnly *regexp.Regexp
+	// bearer is the token every call must carry: the stub OAuth credential's
+	// unless a test signs in some other way.
+	bearer string
+	// bearers are the tokens the calls carried, in order.
+	bearers []string
 }
 
 type fakeTab struct {
@@ -167,7 +172,13 @@ func (fake *fakeSheets) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	fake.calls = append(fake.calls, fakeCall{Method: r.Method, Path: r.URL.Path, Query: r.URL.Query(), Body: body})
 
-	if got := r.Header.Get("Authorization"); got != "Bearer token" {
+	want := "token"
+	if fake.bearer != "" {
+		want = fake.bearer
+	}
+	got := r.Header.Get("Authorization")
+	fake.bearers = append(fake.bearers, got)
+	if got != "Bearer "+want {
 		fake.t.Errorf("Authorization = %q, want the credential's bearer token", got)
 	}
 	if fake.failWith != 0 && (fake.failOnly == nil || fake.failOnly.MatchString(r.Method+" "+r.URL.Path)) {
