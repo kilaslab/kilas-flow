@@ -11,7 +11,7 @@ life, which is what makes compiled graphs and the metadata served to the editor
 deterministic.
 
 <!-- generated:catalogue-size -->
-A default install serves 118 distinct node types across 126 type-and-version pairs: 114 types (120 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
+A default install serves 122 distinct node types across 130 type-and-version pairs: 118 types (124 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
 <!-- /generated:catalogue-size -->
 
 A pack loaded from `packs.dir` adds to that. The list of record is

@@ -3,11 +3,16 @@ package endpointcrud_test
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/apiroute"
+	"github.com/kilaslab/kilas-flow/internal/apischema"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/endpointcrud"
+	"github.com/kilaslab/kilas-flow/internal/endpointdocs"
+	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -254,5 +259,134 @@ func TestErrorAnswersDoNotNameTheTable(t *testing.T) {
 		if strings.Contains(string(encoded), "Secret") || strings.Contains(string(encoded), "$json.error") {
 			t.Errorf("%s answers with %s", node.Name, encoded)
 		}
+	}
+}
+
+// everyTypeTable has one column of every data table type.
+func everyTypeTable() datastore.Datastore {
+	columns := []datastore.ColumnDef{
+		{Name: "text", Type: datastore.ColumnString},
+		{Name: "amount", Type: datastore.ColumnNumber},
+		{Name: "qty", Type: datastore.ColumnInteger},
+		{Name: "price", Type: datastore.ColumnDecimal},
+		{Name: "paid", Type: datastore.ColumnBoolean},
+		{Name: "due", Type: datastore.ColumnDate},
+		{Name: "day", Type: datastore.ColumnDateOnly},
+		{Name: "status", Type: datastore.ColumnOptions, Options: []string{"new", "shipped"}},
+		{Name: "meta", Type: datastore.ColumnJSON},
+		{Name: "supplier", Type: datastore.ColumnReference, References: "ds_suppliers"},
+		{Name: "manual", Type: datastore.ColumnFile},
+	}
+	for index := range columns {
+		columns[index].Position = index
+	}
+	return datastore.Datastore{ID: "ds_products", TenantID: "acme", Name: "Products", Columns: columns}
+}
+
+// wantColumnSchemas is the request schema each column type is given, as the
+// published document spells it.
+var wantColumnSchemas = map[string]map[string]any{
+	"text":     {"type": []any{"string", "null"}},
+	"amount":   {"type": []any{"number", "null"}},
+	"qty":      {"type": []any{"integer", "null"}},
+	"price":    {"type": []any{"string", "number", "null"}},
+	"paid":     {"type": []any{"boolean", "null"}},
+	"due":      {"type": []any{"string", "null"}},
+	"day":      {"type": []any{"string", "null"}, "format": "date"},
+	"status":   {"type": []any{"string", "null"}, "enum": []any{"new", "shipped", nil}},
+	"meta":     {},
+	"supplier": {"type": []any{"integer", "null"}, "minimum": float64(1)},
+}
+
+func checkColumnSchemas(t *testing.T, where string, properties map[string]any) {
+	t.Helper()
+	if _, ok := properties["manual"]; ok {
+		t.Errorf("%s: the file column is writable", where)
+	}
+	if len(properties) != len(wantColumnSchemas) {
+		t.Errorf("%s: properties = %v, want the %d writable columns", where, keysOf(properties), len(wantColumnSchemas))
+	}
+	for column, want := range wantColumnSchemas {
+		got, _ := properties[column].(map[string]any)
+		if got == nil {
+			t.Errorf("%s: no schema for %s", where, column)
+			continue
+		}
+		for keyword, value := range want {
+			if !reflect.DeepEqual(got[keyword], value) {
+				t.Errorf("%s: %s %s = %#v, want %#v", where, column, keyword, got[keyword], value)
+			}
+		}
+		if column == "meta" {
+			if _, typed := got["type"]; typed {
+				t.Errorf("%s: the json column is typed %v; it takes any JSON value", where, got["type"])
+			}
+		}
+	}
+	if pattern, _ := properties["price"].(map[string]any)["pattern"].(string); pattern == "" {
+		t.Errorf("%s: the decimal column has no pattern", where)
+	}
+}
+
+func keysOf(object map[string]any) []string {
+	names := make([]string, 0, len(object))
+	for name := range object {
+		names = append(names, name)
+	}
+	return names
+}
+
+// Each column type is given the schema of what its column takes, in the
+// draft's body schemas and in the OpenAPI document built from the live
+// endpoints, which publishes those same schemas.
+func TestEveryColumnTypeGetsItsOwnSchemaInTheDraftAndTheOpenAPIDocument(t *testing.T) {
+	document, err := endpointcrud.Build(everyTypeTable(), endpointcrud.Options{})
+	if err != nil {
+		t.Fatalf("Build() error = %v", err)
+	}
+	if err := workflow.ValidateDraftWithServerID(document); err != nil {
+		t.Fatalf("ValidateDraftWithServerID() error = %v", err)
+	}
+	routes := endpointsOf(document)
+	var bindings []repository.WebhookBinding
+	for _, route := range []string{"POST /products", "PATCH /products/:id"} {
+		node := routes[route]
+		checkColumnSchemas(t, route+" bodySchema", schemaOf(t, node, "bodySchema")["properties"].(map[string]any))
+		options := node.Parameters["options"].(map[string]any)
+		decoded, ok, err := apischema.Decode(options["bodySchema"])
+		if err != nil || !ok {
+			t.Fatalf("%s bodySchema does not decode: %v", route, err)
+		}
+		if _, err := apischema.Compile(decoded); err != nil {
+			t.Fatalf("%s bodySchema does not compile: %v", route, err)
+		}
+		pattern, err := apiroute.Parse("v1", node.Parameters["path"].(string))
+		if err != nil {
+			t.Fatalf("Parse(%s) error = %v", route, err)
+		}
+		bindings = append(bindings, repository.WebhookBinding{
+			TenantID: "acme", WorkflowID: "wf_products", NodeID: node.ID, Method: node.Parameters["method"].(string),
+			Parameters: node.Parameters,
+			Endpoint:   &repository.EndpointRoute{Version: pattern.Version, Pattern: pattern.Display, Key: pattern.Key},
+		})
+	}
+
+	encoded, err := json.Marshal(endpointdocs.Build(endpointdocs.Options{Title: "Products API", Server: "/endpoints/h1"}, bindings))
+	if err != nil {
+		t.Fatalf("the OpenAPI document does not encode: %v", err)
+	}
+	var openAPI map[string]any
+	if err := json.Unmarshal(encoded, &openAPI); err != nil {
+		t.Fatal(err)
+	}
+	paths, _ := openAPI["paths"].(map[string]any)
+	for _, operation := range []struct{ path, method string }{{"/v1/products", "post"}, {"/v1/products/{id}", "patch"}} {
+		item, _ := paths[operation.path].(map[string]any)
+		described, _ := item[operation.method].(map[string]any)
+		if described == nil {
+			t.Fatalf("the OpenAPI document has no %s %s: %v", operation.method, operation.path, keysOf(paths))
+		}
+		schema := described["requestBody"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)
+		checkColumnSchemas(t, "OpenAPI "+operation.method+" "+operation.path, schema["properties"].(map[string]any))
 	}
 }

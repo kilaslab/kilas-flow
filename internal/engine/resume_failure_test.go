@@ -82,9 +82,9 @@ func TestEveryRefusedResumeRecordsAFailedRunOnTheWait(t *testing.T) {
 		{
 			name: "a resume output with more streams than the wait returns",
 			refuse: func(t *testing.T, _ *database.DB, worker *engine.Service, tenant repository.TenantScope, wait repository.Wait) {
-				if _, _, err := worker.ResumeCall(t.Context(), tenant.ID, wait.ResumeToken,
-					json.RawMessage(`[[{"json":{"a":1}}],[{"json":{"b":2}}]]`), false); err != nil {
-					t.Fatalf("ResumeCall() error = %v", err)
+				if _, _, err := worker.ResumeItems(t.Context(), tenant.ID, wait.ResumeToken,
+					workflow.NodeOutput{{{JSON: map[string]any{"a": 1}}}, {{JSON: map[string]any{"b": 2}}}}, false); err != nil {
+					t.Fatalf("ResumeItems() error = %v", err)
 				}
 			},
 			node: "hold", wantError: `resume output has 2 streams, node "hold" returns 1`,
