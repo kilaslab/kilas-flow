@@ -141,7 +141,7 @@ export function modeVariants(definition: Definition, kind: string): CatalogEntry
 			variant: {
 				mode: option.value,
 				parameters: { [MODE_PARAMETER]: option.value },
-				label: roleLabel(definition.displayName, option.value, option.label)
+				label: roleLabel(definition.displayName, kind, option.label || option.value)
 			}
 		};
 		// Judged on exactly the node choosing the entry creates: defaults and all.
@@ -156,15 +156,24 @@ export function modeVariants(definition: Definition, kind: string): CatalogEntry
 	return variants;
 }
 
-/** The modes whose role has a name of its own; any other mode is named by its option's label. */
-function roleLabel(name: string, mode: string, optionLabel: string): string {
-	switch (mode) {
-		case 'retrieve':
+/**
+ * A variant's label: the type's name and the role it plays in the slot.
+ *
+ * Named by the slot's kind rather than by the mode's spelling, because the kind
+ * is what the variant was offered for and Go reads several spellings of one
+ * mode (`retrieve-as-tool`, `retrieveAsTool`, padded or capitalised). A slot
+ * kind with no role message of its own is named by the mode option's label.
+ * One type is offered at most once per port shape for a slot, and today every
+ * mode that provides a kind resolves one shape, so the label stays unique.
+ */
+export function roleLabel(name: string, kind: string, optionLabel: string): string {
+	switch (kind) {
+		case 'ai_vectorStore':
 			return m.canvas_picker_role_retrieve({ name });
-		case 'retrieve-as-tool':
+		case 'ai_tool':
 			return m.canvas_picker_role_tool({ name });
 		default:
-			return m.canvas_picker_role_mode({ name, mode: optionLabel || mode });
+			return m.canvas_picker_role_mode({ name, mode: optionLabel });
 	}
 }
 

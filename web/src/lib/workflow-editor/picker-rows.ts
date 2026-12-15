@@ -40,9 +40,11 @@ export function buildPickerRows(entries: CatalogEntry[]): { flat: PickerRow[]; g
 /**
  * A row's element id, which the keyed list and aria-activedescendant both
  * rely on being unique. A plain entry keeps the id it has always had; a mode
- * variant appends its mode, so one type offered in two roles is two rows.
+ * variant appends its mode, so one type offered in two roles is two rows. The
+ * mode is an option value from the server, so it is encoded: an id may not
+ * hold a space, and aria-activedescendant names exactly one id.
  */
 export function pickerRowID(entry: CatalogEntry): string {
 	const id = `node-option-${entry.type}@${entry.version}`;
-	return entry.variant ? `${id}~${entry.variant.mode}` : id;
+	return entry.variant ? `${id}~${encodeURIComponent(entry.variant.mode)}` : id;
 }

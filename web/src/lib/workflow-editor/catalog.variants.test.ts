@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition, Document, Node, Port, PropertyDefinition } from '#lib/api/generated/models/index.js';
 
-import { catalogEntries, entryLabel, matchedAlias, modeVariants, searchCatalog, withVariant, type CatalogEntry } from './catalog';
+import { catalogEntries, entryLabel, matchedAlias, modeVariants, roleLabel, searchCatalog, withVariant, type CatalogEntry } from './catalog';
 import { createWorkflowNode } from './document';
 import { buildPickerRows, pickerRowID } from './picker-rows';
 import { connectionForPickedNode, resolvedPorts, staleConnections } from './ports';
@@ -114,10 +114,18 @@ describe('catalogEntries for a slot a store fits only in some mode', () => {
 		expect(tool.displayName).toBe('Postgres PGVector Store');
 	});
 
-	it('names a mode without a role message of its own by its option label', () => {
-		const custom = definitionOf('kilasflow.vectorStore', 'Test Store', [modeProperty([{ label: 'Retrieve Fast', value: 'retrieveAsTool' }])]);
-		// retrieveAsTool is an alias Go reads as retrieve-as-tool.
-		expect(modeVariants(custom, TOOL).map(entryLabel)).toEqual(['Test Store (Retrieve Fast)']);
+	it('names the role by the slot it fits, however the mode is spelled', () => {
+		// retrieveAsTool and a padded value are spellings Go reads as retrieve-as-tool.
+		for (const value of ['retrieveAsTool', ' retrieve-as-tool ', 'RETRIEVE_AS_TOOL']) {
+			const custom = definitionOf('kilasflow.vectorStore', 'Test Store', [modeProperty([{ label: 'Retrieve Fast', value }])]);
+			expect(modeVariants(custom, TOOL).map(entryLabel)).toEqual(['Test Store (as tool)']);
+		}
+		const store = definitionOf('kilasflow.vectorStore', 'Test Store', [modeProperty([{ label: 'R', value: 'Retrieve' }])]);
+		expect(modeVariants(store, VECTOR_STORE).map(entryLabel)).toEqual(['Test Store (retrieve)']);
+	});
+
+	it('names a role with no message of its own by the mode option', () => {
+		expect(roleLabel('Test Store', 'ai_memory', 'Remember')).toBe('Test Store (Remember)');
 	});
 
 	it('offers one entry per port shape, however many option values resolve to it', () => {
@@ -183,6 +191,13 @@ describe('searching and listing variants', () => {
 		const both = [...modeVariants(pgvector, TOOL), ...modeVariants(pgvector, VECTOR_STORE)];
 		const ids = buildPickerRows(both).flat.map((row) => row.id);
 		expect(new Set(ids).size).toBe(2);
+	});
+
+	it('keeps a variant id a valid element id whatever the mode value holds', () => {
+		const padded = modeVariants(definitionOf('kilasflow.vectorStore', 'Padded', [modeProperty([{ label: 'As tool', value: ' retrieve-as-tool ' }])]), TOOL);
+		expect(padded).toHaveLength(1);
+		expect(pickerRowID(padded[0])).toBe('node-option-kilasflow.vectorStore@1~%20retrieve-as-tool%20');
+		expect(pickerRowID(padded[0])).not.toMatch(/\s/);
 	});
 });
 
