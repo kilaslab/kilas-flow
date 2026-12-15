@@ -1622,7 +1622,8 @@ var n8nEnums = map[string]map[string][]string{
 		"httpMethod":   {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"},
 	},
 	"n8n-nodes-base.respondToWebhook": {
-		"respondWith": {"text", "json", "binary", "redirect", "noData"},
+		"respondWith":        {"text", "json", "binary", "redirect", "noData"},
+		"responseDataSource": {"automatic", "set"},
 	},
 	"n8n-nodes-base.set": {
 		"mode": {"manual", "raw"},
@@ -2976,10 +2977,11 @@ func TestARespondNodeCarriesItsWholeRespondWithSet(t *testing.T) {
 		"firstIncomingItem": {respondWith: "firstIncomingItem"},
 		"noData":            {respondWith: "noData"},
 		"redirect":          {respondWith: "redirect"},
-		// Refused rather than downgraded: a response silently turned from a
-		// file into a JSON body is a broken integration that returns 200.
-		"binary": {respondWith: "binary", blocking: true},
-		"jwt":    {respondWith: "jwt", blocking: true},
+		// The node answers with the item's file, streamed from the store.
+		"binary": {respondWith: "binary"},
+		// Refused rather than downgraded: a signed token silently turned into
+		// a plain body is a broken integration that returns 200.
+		"jwt": {respondWith: "jwt", blocking: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fixture := `{
@@ -3009,6 +3011,110 @@ func TestARespondNodeCarriesItsWholeRespondWithSet(t *testing.T) {
 			}
 			if blocking != testCase.blocking {
 				t.Errorf("blocking = %v, want %v (%#v)", blocking, testCase.blocking, result.Unsupported)
+			}
+		})
+	}
+}
+
+// TestARespondNodeAnsweringWithAFileCarriesWhereTheFileIs covers n8n's binary
+// response: the default automatic choice (written or omitted), a named
+// property (written, defaulted, or an expression), and a source this server
+// cannot honour, which blocks rather than picks a file.
+func TestARespondNodeAnsweringWithAFileCarriesWhereTheFileIs(t *testing.T) {
+	t.Parallel()
+
+	for name, testCase := range map[string]struct {
+		parameters   string
+		wantSource   string
+		wantProperty any
+		blocking     bool
+	}{
+		"automatic omitted":    {parameters: `{}`, wantSource: "automatic"},
+		"automatic written":    {parameters: `{"responseDataSource":"automatic"}`, wantSource: "automatic"},
+		"set with a name":      {parameters: `{"responseDataSource":"set","inputFieldName":"invoice"}`, wantSource: "set", wantProperty: "invoice"},
+		"set with the default": {parameters: `{"responseDataSource":"set"}`, wantSource: "set", wantProperty: "data"},
+		"set from an expression": {
+			parameters: `{"responseDataSource":"set","inputFieldName":"={{ $json.field }}"}`,
+			wantSource: "set", wantProperty: map[string]any{"mode": "expression", "value": "{{ $json.field }}"},
+		},
+		"unknown source": {parameters: `{"responseDataSource":"fromUrl"}`, wantSource: "fromUrl", blocking: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var extra map[string]any
+			if err := json.Unmarshal([]byte(testCase.parameters), &extra); err != nil {
+				t.Fatal(err)
+			}
+			parameters := map[string]any{"respondWith": "binary",
+				"options": map[string]any{"responseHeaders": map[string]any{"entries": []any{
+					map[string]any{"name": "Cache-Control", "value": "no-cache"},
+				}}}}
+			for key, value := range extra {
+				parameters[key] = value
+			}
+			encoded, err := json.Marshal(parameters)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fixture := `{
+			  "name": "File responder",
+			  "nodes": [
+			    {"id":"a","name":"Webhook","type":"n8n-nodes-base.webhook","typeVersion":2,"position":[0,0],
+			     "parameters":{"path":"file","httpMethod":"GET","responseMode":"responseNode"}},
+			    {"id":"b","name":"Respond","type":"n8n-nodes-base.respondToWebhook","typeVersion":1.1,"position":[220,0],
+			     "parameters":` + string(encoded) + `}
+			  ],
+			  "connections": {"Webhook": {"main": [[{"node":"Respond","type":"main","index":0}]]}}
+			}`
+			result := importFixture(t, fixture)
+			respond := nodeByName(result.Document, "Respond")
+			if respond.Parameters["respondWith"] != "binary" {
+				t.Errorf("respondWith = %#v, want binary", respond.Parameters["respondWith"])
+			}
+			if respond.Parameters["responseDataSource"] != testCase.wantSource {
+				t.Errorf("responseDataSource = %#v, want %q", respond.Parameters["responseDataSource"], testCase.wantSource)
+			}
+			if !reflect.DeepEqual(respond.Parameters["inputFieldName"], testCase.wantProperty) {
+				t.Errorf("inputFieldName = %#v, want %#v", respond.Parameters["inputFieldName"], testCase.wantProperty)
+			}
+			headers, _ := respond.Parameters["responseHeaders"].(map[string]any)
+			if headers["Cache-Control"] != "no-cache" {
+				t.Errorf("responseHeaders = %#v, want the author's header carried", respond.Parameters["responseHeaders"])
+			}
+			var blocking []n8n.Unsupported
+			for _, issue := range result.Unsupported {
+				if issue.Severity == n8n.SeverityBlocking {
+					blocking = append(blocking, issue)
+				}
+			}
+			if (len(blocking) > 0) != testCase.blocking {
+				t.Fatalf("blocking issues = %#v, want blocking %v", blocking, testCase.blocking)
+			}
+			if testCase.blocking {
+				if blocking[0].Field != "responseDataSource" {
+					t.Errorf("blocking field = %q, want responseDataSource", blocking[0].Field)
+				}
+				return
+			}
+			document := result.Document
+			document.ID = "wf_file_responder"
+			if _, err := workflow.Compile(document, registry(t)); err != nil {
+				t.Fatalf("Compile() error = %v, want the imported file response to compile", err)
+			}
+			// And back: n8n reads the same choice from the exported node.
+			exported, err := n8n.Export(document, registry(t))
+			if err != nil {
+				t.Fatalf("Export() error = %v", err)
+			}
+			for _, node := range exported.Document.Nodes {
+				if node.Name != "Respond" {
+					continue
+				}
+				if node.Parameters["respondWith"] != "binary" || node.Parameters["responseDataSource"] != testCase.wantSource {
+					t.Errorf("exported %#v, want binary from %q", node.Parameters, testCase.wantSource)
+				}
+				if testCase.wantProperty != nil && node.Parameters["inputFieldName"] == nil {
+					t.Errorf("exported %#v, want the binary property carried back", node.Parameters)
+				}
 			}
 		})
 	}
