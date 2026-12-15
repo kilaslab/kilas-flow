@@ -1191,6 +1191,7 @@ type AgentExecutor struct {
 	vectors   VectorStore
 	embedder  *EmbeddingsExecutor
 	sqlGuard  sqlnode.Guard
+	pinecone  *pineconeAPI // nil builds one from the policy (pinecone_exec.go)
 	// forms runs tool forms (tool_form.go): the base node's own executor,
 	// found through the catalogue when the tool is built.
 	forms toolFormRuntime
@@ -3569,6 +3570,7 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 		embeddingColumn:  textValue(descriptor["embeddingColumn"], "embedding"),
 		credentialID:     textValue(descriptor["credentialId"], ""),
 		distanceStrategy: textValue(descriptor["distanceStrategy"], ""),
+		pinecone:         executor.pineconeToolTargetOf(descriptor),
 	}, nil
 }
 
@@ -3583,6 +3585,7 @@ type vectorStoreTool struct {
 	tableName, idColumn, contentColumn, metadataColumn, embeddingColumn, credentialID string
 	// distanceStrategy is the customer PGVector store's; empty is cosine.
 	distanceStrategy string
+	pinecone         *pineconeToolTarget // the Pinecone store's index, for backend pinecone
 }
 
 func (tool *vectorStoreTool) Definition() ai.ToolDefinition {
@@ -3628,6 +3631,8 @@ func (tool *vectorStoreTool) Invoke(ctx context.Context, arguments json.RawMessa
 	var matches []VectorMatch
 	if tool.backend == "postgres" {
 		matches, err = searchCustomerPGVector(ctx, tool, vectors[0])
+	} else if tool.backend == pineconeBackend {
+		matches, err = searchPineconeTool(ctx, tool, vectors[0])
 	} else {
 		if tool.store == nil {
 			return "", fmt.Errorf("node %q: tool %q: the vector store is not configured on this install", tool.agentNode, tool.name)

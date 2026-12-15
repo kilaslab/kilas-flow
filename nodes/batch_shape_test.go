@@ -44,7 +44,7 @@ var perItemNodes = map[string]bool{
 	nodes.FilterNodeType: true, nodes.GmailNodeType: true, nodes.GoogleDriveNodeType: true, "kilasflow.httpRequest": true,
 	"kilasflow.if": true, nodes.MySQLNodeType: true, nodes.NoOpNodeType: true, nodes.PostgresNodeType: true,
 	"kilasflow.set": true, nodes.SplitOutNodeType: true, nodes.SQLiteNodeType: true, nodes.StopAndErrorNodeType: true,
-	"kilasflow.switch": true, nodes.VectorStorePGVectorNodeType: true, nodes.WaitNodeType: true,
+	"kilasflow.switch": true, nodes.VectorStorePGVectorNodeType: true, nodes.VectorStorePineconeNodeType: true, nodes.WaitNodeType: true,
 	nodes.AgentNodeType: true, nodes.ChainNodeType: true, nodes.DocumentLoaderNodeType: true,
 	nodes.OpenAIAppNodeType: true, nodes.GoogleGeminiAppNodeType: true,
 	nodes.InformationExtractorNodeType: true, nodes.TextClassifierNodeType: true,

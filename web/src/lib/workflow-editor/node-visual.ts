@@ -79,6 +79,7 @@ import Split from '@lucide/svelte/icons/split';
 import SquareTerminal from '@lucide/svelte/icons/square-terminal';
 import StickyNote from '@lucide/svelte/icons/sticky-note';
 import Table from '@lucide/svelte/icons/table';
+import TreePine from '@lucide/svelte/icons/tree-pine';
 import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 import Type from '@lucide/svelte/icons/type';
 import Ungroup from '@lucide/svelte/icons/ungroup';
@@ -280,6 +281,7 @@ const GLYPHS: Record<string, Component> = {
 	'square-terminal': SquareTerminal,
 	'sticky-note': StickyNote,
 	table: Table,
+	'tree-pine': TreePine,
 	type: Type,
 	ungroup: Ungroup,
 	webhook: Webhook,
