@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+
+import type { GridColumn } from './columns';
+import {
+	compileRows,
+	conditionsFor,
+	containsPattern,
+	filterParam,
+	gridFilter,
+	needsValue,
+	newFilterRow,
+	retargetRow,
+	searchConditions,
+	type FilterRow
+} from './grid-filter';
+
+const columns: GridColumn[] = [
+	{ name: 'id', type: '', system: true },
+	{ name: 'email', type: 'string', system: false },
+	{ name: 'seats', type: 'number', system: false },
+	{ name: 'active', type: 'boolean', system: false },
+	{ name: 'renews', type: 'date', system: false },
+	{ name: 'createdAt', type: '', system: true },
+	{ name: 'updatedAt', type: '', system: true }
+];
+
+function row(column: string, condition: FilterRow['condition'], value = ''): FilterRow {
+	return { id: 1, column, condition, value };
+}
+
+describe('conditionsFor', () => {
+	it('offers each column only the operators its type can answer', () => {
+		expect(conditionsFor(columns[1]!)).toEqual(['eq', 'neq', 'ilike', 'like', 'isEmpty', 'isNotEmpty']);
+		expect(conditionsFor(columns[2]!)).toEqual(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'isEmpty', 'isNotEmpty']);
+		expect(conditionsFor(columns[3]!)).toEqual(['eq', 'neq', 'isEmpty', 'isNotEmpty']);
+		// System columns are filterable too: id as a number, the stamps as dates.
+		expect(conditionsFor(columns[0]!)).toContain('gt');
+		expect(conditionsFor(columns[5]!)).toContain('lte');
+	});
+
+	it('asks for no value on the emptiness operators', () => {
+		expect(needsValue('isEmpty')).toBe(false);
+		expect(needsValue('isNotEmpty')).toBe(false);
+		expect(needsValue('eq')).toBe(true);
+	});
+});
+
+describe('compileRows', () => {
+	it('sends typed values in the API condition shape', () => {
+		const compiled = compileRows(
+			[
+				row('email', 'eq', 'a@example.com'),
+				row('seats', 'gte', ' 10 '),
+				row('active', 'eq', 'yes'),
+				row('renews', 'lt', '2026-12-31T00:00:00Z'),
+				row('id', 'gt', '5'),
+				row('email', 'isEmpty', 'ignored')
+			],
+			columns
+		);
+		expect(compiled).toEqual({
+			ok: true,
+			conditions: [
+				{ columnName: 'email', condition: 'eq', value: 'a@example.com' },
+				{ columnName: 'seats', condition: 'gte', value: 10 },
+				{ columnName: 'active', condition: 'eq', value: true },
+				{ columnName: 'renews', condition: 'lt', value: '2026-12-31T00:00:00.000Z' },
+				{ columnName: 'id', condition: 'gt', value: 5 },
+				{ columnName: 'email', condition: 'isEmpty' }
+			]
+		});
+	});
+
+	it('wraps a contains value as a substring match unless it is already a pattern', () => {
+		expect(containsPattern('acme')).toBe('%acme%');
+		expect(containsPattern('acme%')).toBe('acme%');
+		expect(containsPattern('a_me')).toBe('a_me');
+		const compiled = compileRows([row('email', 'ilike', 'acme')], columns);
+		expect(compiled.ok && compiled.conditions).toEqual([{ columnName: 'email', condition: 'ilike', value: '%acme%' }]);
+	});
+
+	it('refuses a value that does not fit its column, naming the column', () => {
+		const compiled = compileRows([row('seats', 'gt', 'many')], columns);
+		expect(compiled.ok).toBe(false);
+		expect(!compiled.ok && compiled.error).toMatch(/seats/);
+	});
+
+	it('refuses an operator the column cannot answer', () => {
+		expect(compileRows([row('active', 'gt', 'true')], columns).ok).toBe(false);
+	});
+
+	it('skips a row whose column is gone rather than sending a query the server refuses', () => {
+		expect(compileRows([row('dropped', 'eq', 'x')], columns)).toEqual({ ok: true, conditions: [] });
+	});
+});
+
+describe('gridFilter', () => {
+	const mine = [{ columnName: 'seats', condition: 'gt' as const, value: 1 }];
+	const search = searchConditions('acme', columns);
+
+	it('searches the text columns by ilike, OR-ed', () => {
+		expect(search).toEqual([{ columnName: 'email', condition: 'ilike', value: '%acme%' }]);
+		expect(searchConditions('   ', columns)).toEqual([]);
+	});
+
+	it('searches every user column when the table has no text column', () => {
+		const numeric = columns.filter((column) => column.name !== 'email');
+		expect(searchConditions('7', numeric).map((condition) => condition.columnName)).toEqual(['seats', 'active', 'renews']);
+	});
+
+	it('sends no filter at all when nothing filters', () => {
+		expect(gridFilter('and', [], [])).toBeNull();
+		expect(filterParam(null)).toEqual({});
+	});
+
+	it('joins the conditions by their match, and the search as a nested OR group', () => {
+		expect(gridFilter('or', mine, [])).toEqual({ type: 'or', filters: mine });
+		expect(gridFilter('and', [], search)).toEqual({ type: 'or', filters: search });
+		const both = gridFilter('or', mine, search);
+		expect(both).toEqual({ type: 'and', filters: [], groups: [{ type: 'or', filters: mine }, { type: 'or', filters: search }] });
+		// The query parameter is the API's JSON filter, read by the server as one value.
+		expect(JSON.parse(filterParam(both).filter!)).toEqual(both);
+	});
+});
+
+describe('filter rows', () => {
+	it('starts on the first user column with its first operator', () => {
+		expect(newFilterRow(3, columns)).toEqual({ id: 3, column: 'email', condition: 'eq', value: '' });
+	});
+
+	it('keeps the operator when the new column takes it, and resets it otherwise', () => {
+		expect(retargetRow(row('email', 'eq', 'x'), columns[2]!)).toMatchObject({ column: 'seats', condition: 'eq', value: 'x' });
+		expect(retargetRow(row('email', 'ilike', 'x'), columns[2]!)).toMatchObject({ column: 'seats', condition: 'eq' });
+	});
+});

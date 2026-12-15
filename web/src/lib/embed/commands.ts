@@ -32,6 +32,7 @@ export type CommandFailureCode =
 	| 'save-failed'
 	| 'conflict'
 	| 'run-failed'
+	| 'refresh-failed'
 	| 'unavailable';
 
 export type CommandReply =
@@ -73,8 +74,9 @@ export function parseHostCommand(data: unknown): ParsedCommand | null {
  * the page lives. `unavailable` tells the host the frame heard it and which
  * end the refusal came from.
  */
-export function refuseOutsideEditor(command: ParsedCommand, surface: 'trace' | 'executions'): CommandReply {
-	const where = surface === 'trace' ? 'a read-only trace of one run' : 'the run list';
+export function refuseOutsideEditor(command: ParsedCommand, surface: 'trace' | 'executions' | 'datastore'): CommandReply {
+	const where =
+		surface === 'trace' ? 'a read-only trace of one run' : surface === 'executions' ? 'the run list' : 'a data table grid';
 	const name = command.command === 'unknown' ? command.name : command.command;
 	return {
 		requestId: command.requestId,
@@ -82,4 +84,15 @@ export function refuseOutsideEditor(command: ParsedCommand, surface: 'trace' | '
 		code: command.command === 'unknown' ? 'unknown-command' : 'unavailable',
 		message: `This frame shows ${where}, which has no '${name}' command.`
 	};
+}
+
+/**
+ * Whether a parsed command is the data table grid's `refresh` (FEAT-9ep5pw).
+ *
+ * The grid's one command is not in `HostCommand`, which is the editor's
+ * vocabulary: the parser reads it as a well-formed unknown command, and the
+ * grid claims it by name, so the editor keeps answering `refresh` as unknown.
+ */
+export function isRefreshCommand(command: ParsedCommand): command is UnknownCommand & { name: 'refresh' } {
+	return command.command === 'unknown' && command.name === 'refresh';
 }
