@@ -159,6 +159,69 @@ Every request is an ordinary execution: it goes through the durable queue, is
 listed under Executions with trigger `webhook`, and counts toward usage like
 any other run.
 
+### Streaming AI output
+
+**Streaming AI output as it is generated** answers with a server-sent event
+stream (`text/event-stream`), so a chat front end can show an AI node's answer
+word by word instead of waiting for the whole run:
+
+```text
+event: delta
+data: {"text":"Halo"}
+
+event: delta
+data: {"text":", apa kabar?"}
+
+event: done
+data: {"text":"Halo, apa kabar?"}
+```
+
+- **`delta`** carries a piece of text an AI Agent or Basic LLM Chain
+  generated, in order. Its model must have **Stream output** on (the default
+  for the chat model nodes); an Agent also streams when its own **Enable
+  streaming** is on. Pieces arrive a few times a second, not one per token.
+- **`done`** comes last, once, with the run's result shaped by *Response
+  Data*, exactly as **When the last node finishes** would answer: the first
+  item, every item as an array, or `{}` for *No data*.
+- **`error`** comes instead of `done` when the run fails or is cancelled
+  (`{"message":"Error in workflow"}`), when the last node produced nothing, or
+  when the stream reaches its time limit.
+- A `: ping` comment every 15 seconds keeps proxies from closing a quiet
+  stream. The response sets `X-Accel-Buffering: no` so nginx passes each event
+  on at once.
+
+Only the text goes out: a delta never names the node or model it came from,
+and a failure is the same generic message the other modes give.
+
+**Stream From Nodes** (under *Options*) limits the stream to the AI nodes you
+name, comma-separated. Leave it empty to stream every AI node in the run; name
+the one that writes the answer when another, such as a classifier or a
+planning step, should stay private. A name that matches no node is refused
+when the workflow is saved.
+
+The stream stays open while the run goes on, not just for the webhook
+response timeout, and is capped by
+[`execution.max_timeout`](/operate/configuration-reference/#executionmax_timeout)
+(an hour when that is 0). If the caller disconnects the run carries on and its
+result is in Executions.
+
+Treat the deltas as a preview and `done` as the answer:
+
+- A caller that reads too slowly can miss deltas; `done` is always whole.
+- When the API and the workers run as separate processes, the API process
+  hears only that events happened, not their text, so the caller gets `done`
+  alone.
+- AI nodes inside a sub-workflow called with Execute Workflow do not stream.
+- A Basic LLM Chain whose output parser asks the model to repair its answer
+  streams the repair attempt too.
+- A Respond to Webhook node in the workflow is not used: the stream is the
+  answer. A run that pauses on a Wait node holds the stream open until it
+  resumes or the limit is reached.
+
+A plain Webhook trigger does not offer this mode. n8n's Webhook has a mode
+named "streaming" with a different wire format, so an imported workflow that
+uses it is refused rather than answered in a format its callers do not read.
+
 ## Authentication, origins and addresses
 
 The node takes the same *Authentication* modes as a Webhook node (basic, header

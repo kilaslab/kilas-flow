@@ -26,6 +26,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **An API endpoint can stream its AI answer as it is generated.** The
+  new response mode *Streaming AI output as it is generated* answers with a
+  server-sent event stream: a `delta` event with each piece of text an AI
+  Agent or Basic LLM Chain produces, then one `done` event with the run's
+  result shaped by *Response Data*, or an `error` event if the run failed.
+  *Stream From Nodes* limits the stream to the AI nodes named, so a
+  classifier or planning step can stay private, and a name that matches no
+  node is refused on save. Deltas carry text only, never a node or model
+  name; the stream stays open for the run (up to `execution.max_timeout`)
+  rather than the 30-second response timeout, sends a keep-alive every 15
+  seconds, and the generated OpenAPI document describes it as
+  `text/event-stream`. Only the API Endpoint offers it: n8n's Webhook mode of
+  the same name uses another wire format and stays refused. The Basic LLM
+  Chain now batches its streamed tokens a few times a second, as the Agent
+  already did, instead of one event per token.
 - **A workflow's Executions tab lists its runs beside the run picked.**
   The tab used to open the workspace-wide executions page filtered to the
   workflow, and reading another run meant a trip to its page and back. It
