@@ -32,5 +32,8 @@
   "ndv_no_input_body": "Jalankan langkah sebelumnya, atau langkah ini, untuk melihat data yang masuk ke sini.",
   "ndv_no_output_title": "Belum ada data keluar",
   "ndv_no_output_body": "Jalankan langkah ini untuk melihat hasilnya.",
-  "ndv_drag_hint": "Seret field dari Masukan ke parameter untuk memakai nilainya."
+  "ndv_drag_hint": "Seret field dari Masukan ke parameter untuk memakai nilainya.",
+  "views_aria": "Tampilan workflow",
+  "views_editor": "Editor",
+  "views_executions": "Eksekusi"
 }

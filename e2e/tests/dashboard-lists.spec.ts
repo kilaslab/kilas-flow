@@ -144,6 +144,15 @@ test('the editor links to its own workflow\'s executions', async ({ page, server
 	const workflow = await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Editor Link'));
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
 	await expect(page.getByTestId('open-executions')).toHaveAttribute('href', `/executions?workflowId=${workflow.id}`);
+	// Editor | Executions read as two views of the workflow, one click each way.
+	const tabs = page.getByRole('navigation', { name: 'Workflow views' });
+	await expect(tabs.getByRole('link', { name: 'Editor' })).toHaveAttribute('aria-current', 'page');
+	await tabs.getByRole('link', { name: 'Executions' }).click();
+	await expect(page).toHaveURL(new RegExp(`/executions\\?workflowId=${workflow.id}`));
+	const back = page.getByRole('navigation', { name: 'Workflow views' });
+	await expect(back.getByRole('link', { name: 'Executions' })).toHaveAttribute('aria-current', 'page');
+	await back.getByRole('link', { name: 'Editor' }).click();
+	await expect(page).toHaveURL(new RegExp(`/app/workflows/${workflow.id}$`));
 });
 
 test('auto-refresh keeps working while more pages exist', async ({ page, server }) => {

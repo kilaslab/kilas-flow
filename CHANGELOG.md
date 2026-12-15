@@ -23,6 +23,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Editor | Executions tabs. The workflow editor's toolbar switches to the
+  workflow's own executions in one click, and the executions page, while
+  filtered to one workflow, switches back to its editor. Dashboard only; an
+  embedding host keeps its own navigation.
 - Node view. A double click, Enter, or Open in a node's menu opens the node
   over the canvas in three columns: Input on the left, its parameters in the
   middle and Output on the right, all from the last run in this editor, with
