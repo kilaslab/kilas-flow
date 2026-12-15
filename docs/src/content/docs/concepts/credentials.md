@@ -59,6 +59,65 @@ Creating a credential refuses the redaction placeholder as a value. There is no
 stored value for it to stand for, so storing it would make eight bullet
 characters the secret.
 
+### Moving a credential needs its secrets again
+
+Merging has a consequence: whoever edits a credential need not know its
+secrets, yet they would follow the edit. Without a further rule, anyone allowed
+to edit an OpenAI credential could point its **Base URL** at a server they run,
+leave the key as the placeholder, and read it off the next run or credential
+test — a way to read a secret the API never shows. So an update that **moves
+where the stored secrets are sent** must send them again in the same request.
+
+The update moves them when any of these changes:
+
+- a URL that names the service — the field the type's default scope is read
+  from (`defaultDomainsFrom`), or a field called `url` or `baseUrl` — now
+  points at another **origin** (scheme, host or port);
+- `host` or `port`, for a type that has a host field (PostgreSQL, MySQL, SMTP,
+  IMAP, Redis), now names another server;
+- the type's own test URL, built from the fields before and after the edit,
+  points at another origin — which catches a field that is only part of the
+  host, such as Azure OpenAI's **Resource name**, and ignores one that is only
+  in the path, such as WhatsApp's business account ID;
+- for the generic `oAuth2Api`, the access token URL or the authorization URL
+  points at another origin (see [Generic OAuth2](#generic-oauth2));
+- the scope widens: the allowed domains the credential will hold (its type's
+  default when the list is empty) admit a host the stored scope did not. A
+  stored scope that is already unrestricted cannot widen, and a database, mail,
+  file or JWT credential, which is never placed on a request whose URL a node
+  chooses, is not compared on its scope.
+
+These are read from the type's own declaration, so a node pack's type is held
+to the same rule through its `defaultDomainsFrom`, its test URL and any
+`host`, `port`, `url` or `baseUrl` field, with no list to keep up to date. The
+type's authentication descriptor adds nothing: it says how a secret is placed
+on a request, never which host the request goes to.
+
+Origins are compared the way a browser compares them: scheme, host and port,
+host case and a trailing dot ignored, a port left out read as the scheme's
+default. A field left empty reads as its declared default, so writing
+`https://api.openai.com/v1` into an empty OpenAI Base URL, or `6379` into an
+empty Redis port, moves nothing. A port with no declared default (PostgreSQL's,
+MySQL's) is compared as written. A value that does not parse, or names no host,
+is a move, and so is a URL cleared where it has no default. Another path,
+query or fragment on the same origin is not: the same server answers it.
+
+When the update moves the secrets, every secret field that would still be
+stored must be in the request, typed again or cleared with an empty string.
+Each one that is not is refused with `422` and its own error located on
+`fields.<key>`, so the form shows the sentence under each input that has to be
+filled, and nothing is stored. The tokens **Connect** wrote for a Google or
+generic OAuth2 credential are not typed by anyone, so a move drops them instead
+(and the account Connect recorded), and the credential must be connected again;
+its client secret, which a person typed, is asked for like any other.
+
+Changing `allowedDomains` alone is held to the rule because the scope, not the
+credential's own address, is what binds where a run may send the secret. An
+HTTP Request node with a predefined credential type, or an OpenAI Chat Model
+with its own Base URL, sends the stored key to any host the scope admits, so
+adding a host to it moves the key as surely as moving the Base URL. Narrowing
+the scope, or sending back the default the form was shown, needs nothing.
+
 ## Encryption
 
 AES-256-GCM, with a fresh random nonce per encryption — so two identical
@@ -353,10 +412,13 @@ the server fills the placeholder from the stored credential. Three rules keep
 that from becoming a way to read a stored secret:
 
 - **The target must not move.** A placeholder is filled only while the edit's
-  `host`, `port`, `baseUrl` and `url` match the stored values. An edit that
-  changes one is refused with a 422 until the secret is typed again or the
-  credential is saved: otherwise the stored password would go to whatever host
-  the caller just typed.
+  target fields — `host`, `port`, `baseUrl`, `url`, the type's
+  `defaultDomainsFrom` field and every readable field its test URL reads, the
+  same fields [an update](#moving-a-credential-needs-its-secrets-again) checks
+  — match the stored values exactly. An edit that changes one is refused with a
+  422 until the secret is typed again: otherwise the stored password would go
+  to whatever host the caller just typed. (Saving the edit instead is held to
+  the update rule, which compares where those fields point.)
 - **The stored scope applies.** Once a stored secret is in the payload, the
   probe runs under the intersection of the stored credential's effective scope
   (its `allowedDomains`, or its type's default when none were saved) and the
@@ -825,16 +887,16 @@ not issue it; rotating the client secret keeps them. A credential that has not
 been connected yet is refused before a request is signed, with a message that
 says to press **Connect**, rather than sending an empty bearer token.
 
-**Moving a URL to another server needs the client secret again.** An update
-keeps a secret it leaves out or sends as the redaction placeholder, which is
-what the form does with a secret nobody retyped. Without a further rule,
-whoever can edit the credential could point the access token URL at a server
-they run, save, and receive the stored `client_secret` with the next token
-request — the next client-credentials fetch, or the next **Connect**'s code
-exchange. So an update that changes the origin (scheme, host or port) of the
-access token URL or the authorization URL must send `clientSecret` in the same
-request, typed again or cleared with an empty string; otherwise it is refused
-with `422`, located on `fields.clientSecret`, and nothing is stored. Such a
+**Moving a URL to another server needs the client secret again.** This is
+the general rule of [moving a credential](#moving-a-credential-needs-its-secrets-again)
+applied to the generic type's own URLs. Whoever can edit the credential could
+otherwise point the access token URL at a server they run, save, and receive
+the stored `client_secret` with the next token request — the next
+client-credentials fetch, or the next **Connect**'s code exchange. So an update
+that changes the origin (scheme, host or port) of the access token URL or the
+authorization URL must send `clientSecret` in the same request, typed again or
+cleared with an empty string; otherwise it is refused with `422`, located on
+`fields.clientSecret`, and nothing is stored. Such a
 move also clears the tokens, as any URL change does, so the credential must be
 connected again. A change that stays on the same origin — another path or
 query, or the default port written out (`https://id.example.com/v2/token`,
@@ -842,7 +904,10 @@ query, or the default port written out (`https://id.example.com/v2/token`,
 the tokens: one host can serve
 several issuers (a realm or tenant per path), and a refresh token belongs to
 one. Setting an authorization URL where none was stored, or clearing one, is
-not a move.
+not a move: the client secret goes to the token endpoint, never to the
+authorization URL. Widening the allowed domains is a move too, since the access
+token goes wherever they admit: the update needs `clientSecret` again and drops
+the tokens.
 
 **One refresh per refresh token, across replicas.** Many providers rotate
 refresh tokens: the old one is retired as the new one is issued, and some
@@ -913,6 +978,7 @@ API is not enabled in the account's Cloud project.
 `Authentication`, `ApplyAuthentication`, `RunTest`),
 `internal/credentials/builtin.go` (the built-in types, including Google Drive, Gmail and Google Sheets OAuth2),
 `internal/credentials/oauth2.go` (the generic `oAuth2Api` type, its authorize URL and token requests),
+`internal/credentials/destination.go` (`TargetFields`, `RequireSecretsOnNewTarget`: which fields say where a secret goes, and the update rule),
 `internal/repository/refresh.go` (renewing an OAuth token on `Resolve`),
 
 `internal/credentials/serviceaccount.go` (the `googleApi` type, its key parsing,

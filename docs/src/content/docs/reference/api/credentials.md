@@ -320,7 +320,7 @@ Embed: Deny — `403` “This embed session cannot use this endpoint.” Creatin
 
 `PUT /api/v1/credentials/{id}`
 
-Replaces the name, and the scope and fields the request sends. A field or scope the request leaves out keeps its stored value. A generic OAuth2 credential (oAuth2Api) whose accessTokenUrl or authUrl moves to another origin (scheme, host or port) must send clientSecret again in the same request, or the update is refused with 422 on fields.clientSecret: a stored secret is not sent to a server it was not saved for. Such a move clears the stored tokens.
+Replaces the name, and the scope and fields the request sends. A field or scope the request leaves out keeps its stored value. An update that moves where the stored secrets are sent must send every stored secret again in the same request (typed again, or cleared with an empty string), or it is refused with 422 and one error on each fields.<key> not sent: a stored secret is not sent where it was not saved for. It moves them when a field the type declares as its address (its defaultDomainsFrom field, url, baseUrl, host, port, or a field its test URL builds the host from; for oAuth2Api, accessTokenUrl and authUrl) points at another origin (scheme, host or port), or when allowedDomains admits a host the stored scope did not. Such a move clears the tokens Connect stored for a Google or OAuth2 credential.
 
 Parameters:
 
