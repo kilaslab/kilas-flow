@@ -122,6 +122,7 @@
 	import { convertN8n, copySelection, pasteInto, readClipboard, type PastePayload } from '#lib/workflow-editor/clipboard.js';
 	import { diagnosticSummaryLabel } from '#lib/workflow-editor/import-diagnostics.js';
 	import { message as apiMessage } from '#lib/api/http.js';
+	import { previewFieldPaths, previewItemCount, runEvaluator, type ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import PasteReportSheet from './paste-report-sheet.svelte';
 	import RailGrip from './rail-grip.svelte';
 	import { emptyHistory, record as recordHistory, redo as redoHistory, undo as undoHistory, type History as DocumentHistory } from '#lib/workflow-editor/history.js';
@@ -1981,6 +1982,24 @@
 		Math.min(lastRunPick ?? Math.max(0, selectedLastRuns.indexOf(preferredNodeRun(selectedLastRuns) ?? selectedLastRuns.at(-1)!)), selectedLastRuns.length - 1)
 	);
 	const selectedLastRun = $derived(selectedLastRuns[lastRunIndex] ?? null);
+	// What the selected node's expressions complete and preview against: the
+	// items its last run received (or, before it ran, what its parents put
+	// out), and the server's evaluation of a template for one of them.
+	const selectedFieldPaths = $derived.by(() => {
+		if (!selectedNodeID) return [];
+		const parents = (displayed.connections ?? [])
+			.filter((connection) => connection.kind === 'main' && connection.target.nodeId === selectedNodeID)
+			.map((connection) => (lastRunGroups.get(connection.source.nodeId) ?? []).at(-1)?.output);
+		return previewFieldPaths(selectedLastRun?.input, parents);
+	});
+	const selectedExpressionPreview = $derived.by((): ExpressionPreviewSource | undefined => {
+		if (!selectedNodeID) return undefined;
+		if (!lastRun || !selectedLastRun) return 'not-run';
+		const items = previewItemCount(selectedLastRun.input);
+		// A trigger receives nothing: there is no item for $json to be.
+		if (items === 0) return undefined;
+		return { items, evaluate: runEvaluator(lastRun.id, selectedNodeID, selectedLastRun.runIndex) };
+	});
 	let lastRunOpen = $state(true);
 	const showAiLogs = $derived(!previewing && (aiLog.calls.size > 0 || hasAiNodes(displayed.connections)));
 	// A chat model or tool attached to an agent shows the agent's calls
@@ -2488,7 +2507,7 @@
 				<RailGrip />
 				<div class="flex h-full min-h-0 flex-col">
 					<div class="min-h-0 flex-1">
-						<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+						<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
 					</div>
 					{@render lastRunSection(false)}
 					{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
@@ -2533,7 +2552,7 @@
 				onRunStep={() => selectedNode && void runStep(selectedNode.id, 'inclusive')}
 			>
 				{#snippet parameters()}
-					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
 				{/snippet}
 				{#snippet runPicker()}
 					{#if selectedNode && selectedLastRuns.length > 1}
@@ -2547,7 +2566,7 @@
 			<div bind:this={propertyDialog} class="focus-region absolute inset-x-2 bottom-2 z-30 flex max-h-[min(28rem,calc(100%-1rem))] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
 				<div class="flex shrink-0 justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
 				<div class="flex min-h-0 flex-1 flex-col">
-					<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+					<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
 				</div>
 				{@render lastRunSection(true)}
 				{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}

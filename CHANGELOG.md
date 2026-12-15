@@ -26,6 +26,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **An expression shows its result as you type.** Under an expression field
+  the editor now shows what the template gives for an item of the node's last
+  run, worked out by the server through
+  `POST /api/v1/executions/{id}/eval` a moment after typing pauses, with
+  arrows to step through the items. A broken template shows the server's
+  reason in red instead of a value; before the first run the field says to
+  run the workflow. The suggestions list now offers the `$json` fields the
+  node received (or, before it ran, the fields its parents put out).
 - **View and download a run's files.** Every file a node produced now has
   Download in the run's attachments, in the editor's last run and on the
   execution page, and View for images, PDF, text and JSON (a long text file

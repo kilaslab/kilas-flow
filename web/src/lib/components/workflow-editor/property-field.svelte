@@ -31,7 +31,8 @@
 		type AssignmentType
 	} from '#lib/workflow-editor/assignments.js';
 import { validateExpressionShape } from '#lib/workflow-editor/expression-grammar.js';
-import { assistKey, completionInsertion, expressionCompletions, previewStep, type CompletionCandidate } from '#lib/workflow-editor/expression-assist.js';
+import { assistKey, completionInsertion, expressionCompletions, type CompletionCandidate } from '#lib/workflow-editor/expression-assist.js';
+	import { needsEvaluation, previewScheduler, type ExpressionPreviewSource, type PreviewAnswer } from '#lib/workflow-editor/expression-preview.js';
 	import {
 		VALUELESS_OPERATORS,
 		moveCondition,
@@ -94,7 +95,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		ownerKey = '',
 		upstreamNodeNames = [],
 		upstreamFieldPaths = [],
-		resolvedValues = [],
+		preview,
 		missing = false
 	}: {
 		property: PropertyDefinition;
@@ -121,8 +122,12 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		upstreamNodeNames?: string[];
 		/** Dotted `$json` paths from the last run, for field completions. */
 		upstreamFieldPaths?: string[];
-		/** Server-resolved values of this template per item, when the host has them. */
-		resolvedValues?: string[];
+		/**
+		 * What an expression here can be previewed against: the items of the
+		 * node's last run and a way to evaluate a template for one of them, or
+		 * `not-run` when the last run never reached the node.
+		 */
+		preview?: ExpressionPreviewSource;
 		/** A required field the node shows and leaves empty: outlined, with a line saying so. */
 		missing?: boolean;
 	} = $props();
@@ -453,8 +458,29 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		assistList?.querySelector(`#${assistOptionID(assistActive)}`)?.scrollIntoView({ block: 'nearest' });
 	});
 
+	// The live Result line. The template is evaluated by the server against
+	// one item of the node's last run; a new keystroke or item cancels the
+	// pending request, so the line shows only the latest template's answer.
 	let previewIndex = $state(0);
-	const preview = $derived(previewStep(resolvedValues, previewIndex));
+	let previewAnswer = $state<PreviewAnswer | null>(null);
+	const previewTotal = $derived(expressionMode && typeof preview === 'object' ? preview.items : 0);
+	const previewAt = $derived(Math.min(previewIndex, Math.max(0, previewTotal - 1)));
+	$effect(() => {
+		const source = expressionMode ? preview : undefined;
+		const text = template;
+		const item = previewAt;
+		if (typeof source !== 'object' || source.items === 0) {
+			previewAnswer = null;
+			return;
+		}
+		if (!needsEvaluation(text)) {
+			previewAnswer = { state: 'value', text };
+			return;
+		}
+		const scheduler = previewScheduler(source.evaluate, (answer) => (previewAnswer = answer));
+		scheduler.request(text, item);
+		return () => scheduler.cancel();
+	});
 	const stringValue = $derived(typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value));
 
 	// The three views of an options collection: what is set, what can still be
@@ -756,15 +782,17 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				{/each}
 			</div>
 		{/if}
-		{#if preview.total > 0}
-			<div class="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-2 py-1">
-				<span class="text-[0.6875rem] text-muted-foreground">{preview.total > 1 ? m.properties_result_position({ position: `${preview.index + 1}/${preview.total}` }) : m.properties_result()}</span>
-				<code class="min-w-0 flex-1 truncate font-mono text-[0.6875rem]" title={preview.value}>{preview.value}</code>
-				{#if preview.total > 1}
-					<button type="button" class="shrink-0 rounded border border-border px-1 text-[0.6875rem]" disabled={preview.index <= 0} onclick={() => (previewIndex = preview.index - 1)} aria-label={m.properties_previous_item()}>‹</button>
-					<button type="button" class="shrink-0 rounded border border-border px-1 text-[0.6875rem]" disabled={preview.index >= preview.total - 1} onclick={() => (previewIndex = preview.index + 1)} aria-label={m.properties_next_item()}>›</button>
+		{#if previewTotal > 0}
+			<div class="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-2 py-1" data-testid="expression-result">
+				<span class="shrink-0 text-[0.6875rem] leading-4 text-muted-foreground">{previewTotal > 1 ? m.properties_result_position({ position: `${previewAt + 1}/${previewTotal}` }) : m.properties_result()}</span>
+				<output for={`property-${fieldID}`} aria-live="polite" class="min-w-0 flex-1 font-mono text-[0.6875rem] leading-4 break-words whitespace-pre-wrap {previewAnswer?.state === 'error' ? 'text-destructive' : ''}" title={previewAnswer?.text}>{previewAnswer ? (previewAnswer.state === 'error' ? m.properties_result_error({ reason: previewAnswer.text }) : previewAnswer.text === '' ? m.properties_result_empty() : previewAnswer.text) : '…'}</output>
+				{#if previewTotal > 1}
+					<button type="button" class="shrink-0 rounded border border-border px-1 text-[0.6875rem]" disabled={previewAt <= 0} onclick={() => (previewIndex = previewAt - 1)} aria-label={m.properties_previous_item()}>‹</button>
+					<button type="button" class="shrink-0 rounded border border-border px-1 text-[0.6875rem]" disabled={previewAt >= previewTotal - 1} onclick={() => (previewIndex = previewAt + 1)} aria-label={m.properties_next_item()}>›</button>
 				{/if}
 			</div>
+		{:else if expressionMode && preview === 'not-run'}
+			<p class="text-[0.6875rem] leading-4 text-muted-foreground" data-testid="expression-result-unavailable">{m.properties_result_not_run()}</p>
 		{/if}
 		<p id={`property-${fieldID}-hint`} class="text-[0.6875rem] leading-4 {expressionHint(template) ? 'text-destructive' : 'text-muted-foreground'}">
 			{expressionHint(template) ?? m.properties_expression_hint_default({ example: expressionExample })}
@@ -890,6 +918,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 							{ownerKey}
 							{upstreamNodeNames}
 							{upstreamFieldPaths}
+							{preview}
 							onChange={(next: unknown) => updateGroupEntry(index, field.key, next)}
 							{loadOptions}
 						/>
@@ -929,6 +958,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						{ownerKey}
 						{upstreamNodeNames}
 						{upstreamFieldPaths}
+						{preview}
 						onChange={(next: unknown) => onChange(setOption(value, field.key, next))}
 						{loadOptions}
 					/>
