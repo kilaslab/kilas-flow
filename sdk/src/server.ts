@@ -278,19 +278,57 @@ function metadataFilter(metadata: Record<string, string | true> | undefined): st
 }
 
 /**
- * A datastore column's declared type, matching n8n's four wire values. The
- * server normalises on read — numbers arrive as JSON numbers, booleans as
- * JSON booleans (SQLite stores 0/1 underneath), dates as strings — so a host
- * never branches on the driver.
+ * A datastore column's declared type: n8n's four wire values, then the six
+ * typed columns KilasFlow adds. The server normalises on read so a host never
+ * branches on the driver:
+ *
+ * - `number` and `integer` arrive as JSON numbers (an integer is whole and
+ *   within ±2^53−1); `reference` as the referenced row's id, a JSON number.
+ * - `decimal` arrives as its canonical text (`"12.5"`), so no digit is lost
+ *   to a float; send it as text or a number.
+ * - `date` is an instant (`datetime` is accepted as an alias); `dateOnly` is
+ *   a calendar day, `YYYY-MM-DD`, that no time zone moves.
+ * - `options` holds one of the column's {@link DatastoreColumn.options}.
+ * - `json` holds any JSON document and arrives as that document.
  */
-export type DatastoreColumnType = 'string' | 'number' | 'boolean' | 'date';
+export type DatastoreColumnType =
+	| 'string'
+	| 'number'
+	| 'boolean'
+	| 'date'
+	| 'integer'
+	| 'decimal'
+	| 'dateOnly'
+	| 'options'
+	| 'json'
+	| 'reference';
 
-/** One column of a datastore create or add-column call. */
+/**
+ * One column of a datastore create or add-column call. Its type and
+ * constraints are set here and read back on {@link DatastoreResource}.
+ */
 export interface DatastoreColumn {
 	name: string;
 	type: DatastoreColumnType;
-	/** Refuse a second row with the same non-empty value. Not for boolean columns. */
+	/** Refuse a second row with the same non-empty value. Not for boolean or json columns. */
 	unique?: boolean;
+	/**
+	 * Every row must hold a value: an insert needs one (or the default) and no
+	 * write may set it to null. Adding a required column to a table that
+	 * already has rows needs a `default`.
+	 */
+	required?: boolean;
+	/** The value an inserted row takes when it gives none. Not for reference columns. */
+	default?: unknown;
+	/** The allowed values of an `options` column, 1 to 100. */
+	options?: string[];
+	/**
+	 * The id of the data table, in the same workspace, that a `reference`
+	 * column points into. Deleting a referenced row empties an optional
+	 * reference and is refused (409) while a required one points at it; a
+	 * referenced table cannot be deleted until the column is.
+	 */
+	references?: string;
 }
 
 /**
@@ -1463,8 +1501,8 @@ export class KilasFlowClient {
 
 	/**
 	 * Creates a datastore; columns may arrive with it or be added afterwards
-	 * through {@link addDatastoreColumn}. The column types are closed —
-	 * string, number, boolean or date — matching what the server stores.
+	 * through {@link addDatastoreColumn}. The column types are closed — see
+	 * {@link DatastoreColumnType} — matching what the server stores.
 	 */
 	createDatastore(input: { name: string; columns?: DatastoreColumn[] }, signal?: AbortSignal): Promise<DatastoreResource> {
 		const body: CreateDatastoreInputBody = {

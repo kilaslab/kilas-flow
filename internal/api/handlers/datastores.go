@@ -49,6 +49,14 @@ type DatastoreColumnResource struct {
 	// runs as a single statement, so concurrent upserts of a key make one
 	// row between them.
 	Unique bool `json:"unique,omitempty" doc:"No two rows may hold the same non-empty value"`
+	// Required, Default, Options and References are the constraints
+	// FEAT-z90r5a added; each is set at creation (or when the column is
+	// added) and read back here so a client can build a form from the
+	// definition alone.
+	Required   bool     `json:"required,omitempty" doc:"Every row must hold a value: an insert needs one (or the default) and no write may set it to null"`
+	Default    any      `json:"default,omitempty" doc:"Value an inserted row takes when it gives none"`
+	Options    []string `json:"options,omitempty" doc:"Allowed values of an options column, in display order"`
+	References string   `json:"references,omitempty" doc:"Id of the data table a reference column points into"`
 }
 
 // DatastoreResource is one datastore with its live columns in definition
@@ -64,9 +72,29 @@ type datastorePathInput struct {
 }
 
 type datastoreColumnInput struct {
-	Name   string `json:"name" minLength:"1" doc:"Column name"`
-	Type   string `json:"type" minLength:"1" doc:"Column type: string, number, boolean or date"`
-	Unique bool   `json:"unique,omitempty" doc:"Refuse a second row with the same non-empty value. Not for boolean columns"`
+	Name       string   `json:"name" minLength:"1" doc:"Column name"`
+	Type       string   `json:"type" minLength:"1" doc:"Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json or reference"`
+	Unique     bool     `json:"unique,omitempty" doc:"Refuse a second row with the same non-empty value. Not for boolean or json columns"`
+	Required   bool     `json:"required,omitempty" doc:"Every row must hold a value. Adding a required column to a table that has rows needs a default"`
+	Default    any      `json:"default,omitempty" doc:"Value an inserted row takes when it gives none; it must fit the column type. Not for reference columns"`
+	Options    []string `json:"options,omitempty" maxItems:"100" doc:"Allowed values of an options column, 1 to 100, each at most 255 bytes. Only for options columns"`
+	References string   `json:"references,omitempty" doc:"Id of the data table in the same workspace a reference column points into; the column holds that table's row ids. Only for reference columns"`
+}
+
+// columnInput is the engine's form of one requested column.
+func (column datastoreColumnInput) columnInput() datastore.ColumnInput {
+	return datastore.ColumnInput{
+		Name: column.Name, Type: column.Type, Unique: column.Unique, Required: column.Required,
+		Default: column.Default, Options: column.Options, References: column.References,
+	}
+}
+
+// columnResource renders one column definition for the API.
+func columnResource(column datastore.ColumnDef) DatastoreColumnResource {
+	return DatastoreColumnResource{
+		Name: column.Name, Type: string(column.Type), Unique: column.Unique, Required: column.Required,
+		Default: datastore.OutputValue(column, column.Default), Options: column.Options, References: column.References,
+	}
 }
 
 type createDatastoreInput struct {
@@ -269,7 +297,7 @@ type incrementRowsInput struct {
 	ID   string `path:"id" minLength:"1" doc:"Datastore identifier"`
 	Body struct {
 		Filter datastore.Filter `json:"filter" doc:"Rows to increment; an empty filter is refused"`
-		Column string           `json:"column" minLength:"1" doc:"The number column to add to"`
+		Column string           `json:"column" minLength:"1" doc:"The number or integer column to add to"`
 		Amount *float64         `json:"amount,omitempty" doc:"Added to the column in one statement; negative subtracts; absent means 1"`
 	}
 }
@@ -389,7 +417,11 @@ func (handler *Datastores) Create(ctx context.Context, input *createDatastoreInp
 	}
 	columns := make([]datastore.ColumnInput, 0, len(input.Body.Columns))
 	for _, column := range input.Body.Columns {
-		columns = append(columns, datastore.ColumnInput{Name: column.Name, Type: column.Type, Unique: column.Unique})
+		// No reference confinement here: schema work is refused to every
+		// scoped credential at the gate (middleware/scope.go), so only the
+		// tenant itself names a target, and the engine resolves it in the
+		// tenant's own catalogue.
+		columns = append(columns, column.columnInput())
 	}
 	definition, err := handler.store.Create(ctx, handler.tenants.Resolve(ctx).ID, input.Body.Name, columns)
 	if err != nil {
@@ -471,8 +503,18 @@ func (handler *Datastores) AddColumn(ctx context.Context, input *addDatastoreCol
 		return nil, huma.Error503ServiceUnavailable("datastore storage unavailable")
 	}
 	tenant := handler.tenants.Resolve(ctx).ID
-	if err := handler.store.AddColumn(ctx, tenant, input.ID, datastore.ColumnInput{Name: input.Body.Name, Type: input.Body.Type, Unique: input.Body.Unique}); err != nil {
+	if err := handler.store.AddColumn(ctx, tenant, input.ID, input.Body.columnInput()); err != nil {
 		return nil, handler.problem(ctx, err)
+	}
+	// Read back rather than echoed, so the type answers in its canonical
+	// spelling and the default in the form a read returns it.
+	definition, err := handler.store.GetDatastore(ctx, tenant, input.ID)
+	if err == nil {
+		for _, column := range definition.Columns {
+			if strings.EqualFold(column.Name, input.Body.Name) {
+				return &datastoreColumnOutput{Body: columnResource(column)}, nil
+			}
+		}
 	}
 	return &datastoreColumnOutput{Body: DatastoreColumnResource{Name: input.Body.Name, Type: input.Body.Type, Unique: input.Body.Unique}}, nil
 }
@@ -493,7 +535,7 @@ func (handler *Datastores) SetColumnUnique(ctx context.Context, input *setDatast
 	}
 	for _, column := range definition.Columns {
 		if strings.EqualFold(column.Name, input.Name) {
-			return &datastoreColumnOutput{Body: DatastoreColumnResource{Name: column.Name, Type: string(column.Type), Unique: column.Unique}}, nil
+			return &datastoreColumnOutput{Body: columnResource(column)}, nil
 		}
 	}
 	return nil, huma.Error404NotFound("column not found")
@@ -968,6 +1010,41 @@ func (handler *Datastores) problem(ctx context.Context, err error) error {
 			Errors: []*huma.ErrorDetail{{Message: message, Location: location}},
 		}
 	}
+	// A row or table another table's reference still points at conflicts with
+	// that reference, the way a repeated key conflicts with its holder. An
+	// embed session is confined to one table and is not told the names of
+	// the others.
+	var heldRow *datastore.ReferencedRowError
+	if errors.As(err, &heldRow) {
+		message := strings.TrimPrefix(heldRow.Error(), "datastore: ")
+		if _, embedded := middleware.EmbedSessionFrom(ctx); embedded {
+			message = strings.TrimPrefix((&datastore.ReferencedRowError{}).Error(), "datastore: ")
+		}
+		return huma.Error409Conflict(message)
+	}
+	var heldTable *datastore.ReferencedTableError
+	if errors.As(err, &heldTable) {
+		return huma.Error409Conflict(fmt.Sprintf("This data table cannot be deleted while the reference column %s points into it. Delete that column first.",
+			strings.Join(heldTable.Referrers, ", ")))
+	}
+	// A missing required value and a reference to a missing row are the
+	// caller's to fix, placed on the column they name.
+	var required *datastore.RequiredValueError
+	if errors.As(err, &required) {
+		message := strings.TrimPrefix(required.Error(), "datastore: ")
+		return &huma.ErrorModel{
+			Status: http.StatusUnprocessableEntity, Title: "Unprocessable Entity", Detail: message,
+			Errors: []*huma.ErrorDetail{{Message: message, Location: "body." + required.Column}},
+		}
+	}
+	var dangling *datastore.ReferenceError
+	if errors.As(err, &dangling) {
+		message := strings.TrimPrefix(dangling.Error(), "datastore: ")
+		return &huma.ErrorModel{
+			Status: http.StatusUnprocessableEntity, Title: "Unprocessable Entity", Detail: message,
+			Errors: []*huma.ErrorDetail{{Message: message, Location: "body." + dangling.Column}},
+		}
+	}
 	if datastore.IsUnknown(err) {
 		return huma.Error404NotFound("datastore not found")
 	}
@@ -1035,7 +1112,7 @@ func (handler *Datastores) ownsDatastore(ctx context.Context, datastoreID string
 func datastoreResource(definition datastore.Datastore) DatastoreResource {
 	columns := make([]DatastoreColumnResource, 0, len(definition.Columns))
 	for _, column := range definition.Columns {
-		columns = append(columns, DatastoreColumnResource{Name: column.Name, Type: string(column.Type), Unique: column.Unique})
+		columns = append(columns, columnResource(column))
 	}
 	return DatastoreResource{ID: definition.ID, Name: definition.Name, Columns: columns}
 }

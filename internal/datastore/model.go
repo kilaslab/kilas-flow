@@ -55,6 +55,16 @@ type datastoreColumnModel struct {
 	// column (PhysicalIndexName at Position). The column is named is_unique
 	// because UNIQUE is a reserved word on both drivers.
 	Unique bool `gorm:"column:is_unique;not null;default:false"`
+	// Required, DefaultValue, AllowedValues and ReferenceDatastoreID are the
+	// column constraints of migration 000045 (FEAT-z90r5a). DefaultValue
+	// and AllowedValues are JSON text — the default as reads return it, the
+	// options as a list — and NULL for a column that has none, which is every
+	// column written before the migration, so existing columns keep exactly
+	// the meaning they had.
+	Required             bool    `gorm:"column:is_required;not null;default:false"`
+	DefaultValue         *string `gorm:"column:default_value"`
+	AllowedValues        *string `gorm:"column:allowed_values"`
+	ReferenceDatastoreID string  `gorm:"column:reference_datastore_id;not null;size:64;default:''"`
 }
 
 func (datastoreColumnModel) TableName(namer schema.Namer) string {

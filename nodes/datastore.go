@@ -877,10 +877,14 @@ func (executor *DatastoreExecutor) datastoreSchema(ctx context.Context, tenant, 
 		{ID: "updatedAt", DisplayName: "updatedAt (date)", Type: "dateTime", ReadOnly: true, CanBeUsedToMatch: true},
 	}
 	for _, column := range definition.Columns {
-		fields = append(fields, property.MapperField{
+		field := property.MapperField{
 			ID: column.Name, DisplayName: column.Name + " (" + string(column.Type) + ")",
 			Type: datastoreMapperType(string(column.Type)), CanBeUsedToMatch: true,
-		})
+		}
+		for _, option := range column.Options {
+			field.Options = append(field.Options, property.PropertyOption{Label: option, Value: option})
+		}
+		fields = append(fields, field)
 	}
 	return fields, nil
 }
@@ -890,13 +894,20 @@ func (executor *DatastoreExecutor) datastoreSchema(ctx context.Context, tenant, 
 // one serves the executor, which cannot import the editor's seam.
 func datastoreMapperType(wire string) string {
 	switch strings.ToLower(strings.TrimSpace(wire)) {
-	case "number":
+	case "number", "integer", "reference":
 		return "number"
 	case "boolean":
 		return "boolean"
 	case "date", "datetime":
 		return "dateTime"
+	case "options":
+		return "options"
+	case "json":
+		return "object"
 	default:
+		// string, and decimal and dateOnly: a decimal is typed as text so
+		// its digits survive the form exactly, and a calendar day as text so
+		// no time zone moves it.
 		return "string"
 	}
 }
@@ -975,9 +986,36 @@ func refuseEmptyNodeFilter(filter *datastore.Filter) error {
 func datastoreTableJSON(definition datastore.Datastore) map[string]any {
 	columns := make([]any, 0, len(definition.Columns))
 	for _, column := range definition.Columns {
-		columns = append(columns, map[string]any{"name": column.Name, "type": string(column.Type)})
+		columns = append(columns, datastoreColumnJSON(column))
 	}
 	return map[string]any{"id": definition.ID, "name": definition.Name, "columns": columns}
+}
+
+// datastoreColumnJSON renders one column with the constraints it carries,
+// in the API's own field names, leaving out the ones it does not have so a
+// four-type table renders exactly as it did before they existed.
+func datastoreColumnJSON(column datastore.ColumnDef) map[string]any {
+	out := map[string]any{"name": column.Name, "type": string(column.Type)}
+	if column.Unique {
+		out["unique"] = true
+	}
+	if column.Required {
+		out["required"] = true
+	}
+	if column.Default != nil {
+		out["default"] = datastore.OutputValue(column, column.Default)
+	}
+	if len(column.Options) > 0 {
+		options := make([]any, len(column.Options))
+		for i, option := range column.Options {
+			options[i] = option
+		}
+		out["options"] = options
+	}
+	if column.References != "" {
+		out["references"] = column.References
+	}
+	return out
 }
 
 // isTrue tolerates the forms a boolean parameter can arrive in.
@@ -1436,7 +1474,7 @@ func (executor *DatastoreToolExecutor) Execute(ctx context.Context, ir workflow.
 	}
 	columns := make([]any, 0, len(definition.Columns))
 	for _, column := range definition.Columns {
-		columns = append(columns, map[string]any{"name": column.Name, "type": string(column.Type)})
+		columns = append(columns, datastoreColumnJSON(column))
 	}
 	// The parameters travel as the workflow tool's do: a write substitutes
 	// the model's $fromAI arguments into them and runs the step executor.
@@ -1490,9 +1528,13 @@ func datastoreToolExecutorOf(settings executorSettings) engine.Executor {
 }
 
 // datastoreToolColumn is one frozen column the tool's schema enumerates.
+// Required and Options ride along so the description can tell the model what
+// a write must carry and which values an options column takes.
 type datastoreToolColumn struct {
-	Name string
-	Type string
+	Name     string
+	Type     string
+	Required bool
+	Options  []string
 }
 
 // datastoreToolColumns reads the frozen column list back out of a descriptor.
@@ -1514,7 +1556,16 @@ func datastoreToolColumns(value any) []datastoreToolColumn {
 			continue
 		}
 		columnType, _ := record["type"].(string)
-		columns = append(columns, datastoreToolColumn{Name: name, Type: columnType})
+		column := datastoreToolColumn{Name: name, Type: columnType}
+		column.Required, _ = record["required"].(bool)
+		if options, ok := record["options"].([]any); ok {
+			for _, option := range options {
+				if text, ok := option.(string); ok {
+					column.Options = append(column.Options, text)
+				}
+			}
+		}
+		columns = append(columns, column)
 	}
 	return columns
 }
@@ -1564,7 +1615,7 @@ func (tool *datastoreTool) Definition() ai.ToolDefinition {
 	}
 	description := tool.description
 	if tool.datastoreName != "" {
-		description += " Queries the " + strconv.Quote(tool.datastoreName) + " data table (columns: " + strings.Join(names, ", ") + ")."
+		description += " Queries the " + strconv.Quote(tool.datastoreName) + " data table (columns: " + tool.columnSummary() + ")."
 	}
 	conditionSchema := map[string]any{
 		"type": "object",
@@ -1633,7 +1684,7 @@ func (tool *datastoreTool) Definition() ai.ToolDefinition {
 						"properties": map[string]any{
 							"column": map[string]any{
 								"type":        "string",
-								"enum":        datastoreToolSortColumns(names),
+								"enum":        datastoreToolSortColumns(tool.sortableNames()),
 								"description": "The column to order by.",
 							},
 							"direction": map[string]any{
@@ -1672,7 +1723,7 @@ func (tool *datastoreTool) writeDefinition(names []string) ai.ToolDefinition {
 	parameters["additionalProperties"] = false
 	description := tool.description
 	if tool.datastoreName != "" {
-		table := strconv.Quote(tool.datastoreName) + " data table (columns: " + strings.Join(names, ", ") + ")"
+		table := strconv.Quote(tool.datastoreName) + " data table (columns: " + tool.columnSummary() + ")"
 		switch tool.operation {
 		case DatastoreOperationInsert:
 			description += " Inserts one row into the " + table + "."
@@ -1819,7 +1870,7 @@ func (tool *datastoreTool) Invoke(ctx context.Context, arguments json.RawMessage
 		limit = datastoreToolMaxLimit
 	}
 	sortable := map[string]bool{}
-	for _, name := range datastoreToolSortColumns(tool.columnNames()) {
+	for _, name := range datastoreToolSortColumns(tool.sortableNames()) {
 		sortable[name] = true
 	}
 	sortKeys := make([]datastore.SortKey, 0, len(args.Sort))
@@ -1983,6 +2034,48 @@ func checkDatastoreToolArgument(call ai.FromAIArgument, value any) error {
 		}
 	}
 	return nil
+}
+
+// columnSummary renders the frozen columns for the tool's description, each
+// with its type so the model sends a value of the right shape: a decimal as
+// text, a calendar day as YYYY-MM-DD, a reference as a row id, an options
+// column's allowed values, and which columns a new row must carry.
+func (tool *datastoreTool) columnSummary() string {
+	parts := make([]string, 0, len(tool.columns))
+	for _, column := range tool.columns {
+		detail := column.Type
+		switch column.Type {
+		case "decimal":
+			detail = "decimal, as text such as \"12.50\""
+		case "dateOnly":
+			detail = "dateOnly, as YYYY-MM-DD"
+		case "reference":
+			detail = "reference, a row id of another data table"
+		case "options":
+			detail = "options: " + strings.Join(column.Options, " | ")
+		}
+		if column.Required {
+			detail += ", required"
+		}
+		if detail == "" {
+			parts = append(parts, column.Name)
+			continue
+		}
+		parts = append(parts, column.Name+" ("+detail+")")
+	}
+	return strings.Join(parts, ", ")
+}
+
+// sortableNames lists the frozen columns a sort may name: every one but a
+// json column, which the engine refuses to order by.
+func (tool *datastoreTool) sortableNames() []string {
+	names := make([]string, 0, len(tool.columns))
+	for _, column := range tool.columns {
+		if column.Type != "json" {
+			names = append(names, column.Name)
+		}
+	}
+	return names
 }
 
 // columnNames lists the frozen columns for refusal messages, so a refused

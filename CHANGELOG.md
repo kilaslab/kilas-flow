@@ -23,6 +23,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Data table column types and constraints: `integer` (whole, within
+  ±2^53−1), `decimal` (exact, up to 38 digits, read back as text),
+  `dateOnly` (a `YYYY-MM-DD` day no time zone moves), `options` (one of up to
+  100 allowed values), `json` (any document) and `reference` (a row id of
+  another data table in the same workspace, held by a foreign key), beside
+  string, number, boolean and date. Any column can be `required` and carry a
+  `default`. Deleting a referenced row empties an optional reference and is
+  refused (409) while a required one points at it; a referenced table cannot
+  be deleted until the column is. Refusals name the column, and in an import
+  the line. The API, SDK types, CSV import and export, the Data table node's
+  column mapper, the data table agent tool and the dashboard's Add column
+  dialog all know the new types. Existing columns keep their types; migration
+  000045 adds the constraint columns to the catalogue.
 - SerpAPI Tool (`kilasflow.serpApiTool`) and a `serpApi` credential type: an
   AI Agent searches Google through serpapi.com and gets back the answer
   LangChain's SerpAPI tool would pick (answer box, then the specialised result

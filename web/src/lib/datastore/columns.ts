@@ -18,14 +18,30 @@ import { formatTimestamp } from '#lib/workflow-editor/execution.js';
 export const SYSTEM_COLUMNS = ['id', 'createdAt', 'updatedAt'] as const;
 
 /**
- * The add-column types, verbatim from the n8n dropdown (shot 22): `string`,
- * `number`, `boolean`, `datetime`. `datetime` is the dialog label; the wire
+ * The add-column types. The first four are verbatim from the n8n dropdown
+ * (shot 22): `string`, `number`, `boolean`, `datetime`; the rest are the
+ * typed columns KilasFlow adds (FEAT-z90r5a), after them so an n8n user finds
+ * the dropdown they know at the top. `datetime` is the dialog label; the wire
  * carries `date` and the server normalises the alias, so this module maps
  * between the two at exactly one boundary.
  */
-export const COLUMN_TYPES = ['string', 'number', 'boolean', 'datetime'] as const;
+export const COLUMN_TYPES = [
+	'string',
+	'number',
+	'boolean',
+	'datetime',
+	'integer',
+	'decimal',
+	'dateOnly',
+	'options',
+	'json',
+	'reference'
+] as const;
 
 export type ColumnTypeLabel = (typeof COLUMN_TYPES)[number];
+
+/** The most allowed values an options column takes (internal/datastore MaxColumnOptions). */
+export const MAX_COLUMN_OPTIONS = 100;
 
 export interface GridColumn {
 	name: string;
@@ -34,6 +50,10 @@ export interface GridColumn {
 	system: boolean;
 	/** Set only on a user column that refuses repeated values. */
 	unique?: boolean;
+	/** Set only on a user column every row must fill. */
+	required?: boolean;
+	/** An options column's allowed values. */
+	options?: string[];
 }
 
 export function isSystemColumn(name: string): boolean {
@@ -64,7 +84,9 @@ export function gridColumns(userColumns: DatastoreColumnResource[]): GridColumn[
 			name: column.name,
 			type: column.type,
 			system: false,
-			...(column.unique ? { unique: true } : {})
+			...(column.unique ? { unique: true } : {}),
+			...(column.required ? { required: true } : {}),
+			...(column.options && column.options.length > 0 ? { options: column.options } : {})
 		})),
 		{ name: 'createdAt', type: '', system: true },
 		{ name: 'updatedAt', type: '', system: true }
@@ -91,6 +113,8 @@ function dateInstant(value: unknown, column: GridColumn): string | null {
  */
 export function cellText(value: unknown, column: GridColumn): string {
 	if (value === null || value === undefined) return '';
+	// A json cell holds a document; its text is the JSON, never "[object Object]".
+	if (column.type === 'json' || (typeof value === 'object' && !(value instanceof Date))) return JSON.stringify(value);
 	const instant = dateInstant(value, column);
 	return instant === null ? String(value) : formatTimestamp(instant);
 }
@@ -135,7 +159,7 @@ export type CoercedValue = { ok: true; value: unknown } | { ok: false; error: st
  * the failure surfaces as a correct-looking empty grid, so the refusal
  * happens here, in the dialog, naming the column.
  */
-export function coerceValue(wire: string, column: string, raw: string): CoercedValue {
+export function coerceValue(wire: string, column: string, raw: string, options: readonly string[] = []): CoercedValue {
 	const text = raw.trim();
 	switch (wire) {
 		case 'number': {
@@ -144,6 +168,27 @@ export function coerceValue(wire: string, column: string, raw: string): CoercedV
 			if (!Number.isFinite(parsed))
 				return { ok: false, error: m.datastores_column_needs_number({ column }) };
 			return { ok: true, value: parsed };
+		}
+		case 'integer':
+		case 'reference': {
+			// A JSON number past 2^53 is not the integer it was typed as, so the
+			// engine refuses it; so does this, before the request.
+			const parsed = /^[+-]?\d+$/.test(text) ? Number(text) : Number.NaN;
+			const ok = Number.isSafeInteger(parsed) && (wire === 'integer' || parsed >= 1);
+			if (!ok)
+				return {
+					ok: false,
+					error: wire === 'integer' ? m.datastores_column_needs_integer({ column }) : m.datastores_column_needs_reference({ column })
+				};
+			return { ok: true, value: parsed };
+		}
+		case 'decimal': {
+			// Sent as text: a decimal's digits are exact on the server, and a
+			// JavaScript number would round them before they left the browser.
+			// The server's spelling (internal/datastore decimalPattern), exponent included.
+			if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d{1,4})?$/.test(text))
+				return { ok: false, error: m.datastores_column_needs_decimal({ column }) };
+			return { ok: true, value: text };
 		}
 		case 'boolean': {
 			if (/^(true|1|yes)$/i.test(text)) return { ok: true, value: true };
@@ -158,9 +203,115 @@ export function coerceValue(wire: string, column: string, raw: string): CoercedV
 				return { ok: false, error: m.datastores_column_needs_datetime({ column }) };
 			return { ok: true, value: new Date(parsed).toISOString() };
 		}
+		case 'dateOnly': {
+			// A calendar day stays the text typed: converting it through Date
+			// would move it by the reader's time zone.
+			if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || !calendarDay(text))
+				return { ok: false, error: m.datastores_column_needs_date_only({ column }) };
+			return { ok: true, value: text };
+		}
+		case 'options': {
+			// Matched exactly, as the server matches: an option is a value, not a label.
+			if (!options.includes(raw)) return { ok: false, error: m.datastores_column_needs_option({ column, options: options.join(', ') }) };
+			return { ok: true, value: raw };
+		}
+		case 'json': {
+			try {
+				return { ok: true, value: JSON.parse(text) };
+			} catch {
+				return { ok: false, error: m.datastores_column_needs_json({ column }) };
+			}
+		}
 		default:
 			return { ok: true, value: raw };
 	}
+}
+
+/** Whether YYYY-MM-DD names a day the calendar has (not 2026-02-30). */
+function calendarDay(text: string): boolean {
+	const [year, month, day] = text.split('-').map(Number);
+	const date = new Date(Date.UTC(year, month - 1, day));
+	return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+/** Whether the engine takes a unique flag on a column of this type: not boolean, not json. */
+export function uniqueAllowed(type: string): boolean {
+	return type !== 'boolean' && type !== 'json';
+}
+
+/** The fields of the Add column dialog, as typed. */
+export interface ColumnForm {
+	name: string;
+	/** The dialog label (`datetime`, not `date`). */
+	type: string;
+	unique: boolean;
+	required: boolean;
+	/** The default as typed; empty for none. */
+	defaultText: string;
+	/** An options column's allowed values, one per line. */
+	optionsText: string;
+	/** The id of the data table a reference column points into. */
+	references: string;
+}
+
+/** The add-column request body, wire-shaped. */
+export interface ColumnSpec {
+	name: string;
+	type: string;
+	unique?: boolean;
+	required?: boolean;
+	default?: unknown;
+	options?: string[];
+	references?: string;
+}
+
+export type ColumnSpecResult =
+	| { ok: true; value: ColumnSpec }
+	| { ok: false; field: 'options' | 'references' | 'default'; error: string };
+
+/** The allowed values typed one per line: blank lines dropped, spaces kept inside a value. */
+export function parseOptions(text: string): string[] {
+	return text
+		.split(/\r?\n/)
+		.map((line) => line.trim())
+		.filter((line) => line !== '');
+}
+
+/**
+ * The add-column request for what the dialog holds, or the field to fix.
+ *
+ * It says the engine's rules before the request: an options column needs
+ * values and takes at most 100, none twice; a reference column needs the
+ * table it points into and takes no default; a default must fit the type.
+ * Constraints a type does not take are left out rather than sent, so a
+ * leftover default typed under another type cannot reach the server.
+ */
+export function columnSpec(form: ColumnForm): ColumnSpecResult {
+	const type = wireType(form.type);
+	const spec: ColumnSpec = { name: form.name.trim(), type };
+	if (form.unique && uniqueAllowed(type)) spec.unique = true;
+	if (form.required) spec.required = true;
+	let options: string[] = [];
+	if (type === 'options') {
+		options = parseOptions(form.optionsText);
+		if (options.length === 0) return { ok: false, field: 'options', error: m.datastores_error_options_required() };
+		if (options.length > MAX_COLUMN_OPTIONS)
+			return { ok: false, field: 'options', error: m.datastores_error_options_too_many({ max: String(MAX_COLUMN_OPTIONS) }) };
+		const repeated = options.find((option, index) => options.indexOf(option) !== index);
+		if (repeated !== undefined) return { ok: false, field: 'options', error: m.datastores_error_options_repeated({ option: repeated }) };
+		spec.options = options;
+	}
+	if (type === 'reference') {
+		if (!form.references) return { ok: false, field: 'references', error: m.datastores_error_references_required() };
+		spec.references = form.references;
+		return { ok: true, value: spec };
+	}
+	if (form.defaultText.trim() !== '' || (type === 'string' && form.defaultText !== '')) {
+		const coerced = coerceValue(type, spec.name, form.defaultText, options);
+		if (!coerced.ok) return { ok: false, field: 'default', error: coerced.error };
+		spec.default = coerced.value;
+	}
+	return { ok: true, value: spec };
 }
 
 /** Names the engine keeps for itself, in any case (internal/datastore/idents.go reservedColumns). */

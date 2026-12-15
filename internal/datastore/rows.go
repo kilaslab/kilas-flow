@@ -134,6 +134,14 @@ func quotedProjection(dialect string, cols []ColumnDef) string {
 	return strings.Join(quoted, ",")
 }
 
+// CoerceValue checks one value against a column the way every write does and
+// returns it in the form the write binds, for a caller that validates a whole
+// batch before handing it to the engine (the CSV and JSON imports). Nil stays
+// nil; required is a row rule and is not checked here.
+func CoerceValue(col ColumnDef, value any) (any, error) {
+	return coerceColumnValue(col, value)
+}
+
 // coerceColumnValue maps a caller-supplied value to the driver's bind type
 // for the column. Nil stays nil (NULL). Anything else must fit the wire
 // type; a mismatch is an error, never a silent format.
@@ -202,6 +210,18 @@ func coerceColumnValue(col ColumnDef, value any) (any, error) {
 		default:
 			return nil, fmt.Errorf("datastore: column %q is a date, got %T", col.Name, value)
 		}
+	case ColumnInteger:
+		return coerceInteger(col.Name, value)
+	case ColumnDecimal:
+		return coerceDecimal(col.Name, value)
+	case ColumnDateOnly:
+		return coerceDateOnly(col.Name, value)
+	case ColumnOptions:
+		return coerceOption(col, value)
+	case ColumnJSON:
+		return CanonicalJSON(col.Name, value)
+	case ColumnReference:
+		return coerceReference(col.Name, value)
 	default:
 		return nil, fmt.Errorf("datastore: unknown column type %q for column %q", string(col.Type), col.Name)
 	}
@@ -368,6 +388,9 @@ func normaliseValue(name string, col ColumnDef, raw any) any {
 		}
 		return raw
 	default:
+		if value, ok := normaliseTyped(col, raw); ok {
+			return value
+		}
 		return raw
 	}
 }
@@ -474,10 +497,16 @@ func (e *Engine) Insert(ctx context.Context, tenantID, dsID string, values map[s
 	if err != nil {
 		return nil, err
 	}
+	if err := checkRequired(cols, bound, true); err != nil {
+		return nil, err
+	}
 	// Both bounds refuse before any value is bound to SQL: the byte bound is
 	// free to check, and the row probe stops at the limit-th row rather than
 	// scanning the table behind SQLite's single connection.
 	if err := checkValueSizes(bound, e.limits.MaxValueBytes); err != nil {
+		return nil, err
+	}
+	if err := e.checkRowReferences(ctx, tenantID, dsID, cols, bound); err != nil {
 		return nil, err
 	}
 	limits, err := e.limitsFor(ctx, tenantID)
@@ -501,11 +530,11 @@ func (e *Engine) Insert(ctx context.Context, tenantID, dsID string, values map[s
 	e.emit(statement)
 	sqlRows, err := e.db.WithContext(ctx).Raw(statement, args...).Rows()
 	if err != nil {
-		return nil, e.uniqueViolation(fmt.Errorf("datastore: insert row: %w", err), dsID, table, cols)
+		return nil, e.writeViolation(fmt.Errorf("datastore: insert row: %w", err), dsID, table, cols)
 	}
 	rows, err := scanRows(sqlRows, cols)
 	if err != nil {
-		return nil, e.uniqueViolation(err, dsID, table, cols)
+		return nil, e.writeViolation(err, dsID, table, cols)
 	}
 	if len(rows) == 0 {
 		return nil, fmt.Errorf("datastore: insert row: the statement returned no row")
@@ -570,10 +599,16 @@ func (e *Engine) InsertAll(ctx context.Context, tenantID, dsID string, rows []ma
 		if err != nil {
 			return 0, &BatchRowError{Index: index, Err: err}
 		}
+		if err := checkRequired(cols, canonical, true); err != nil {
+			return 0, &BatchRowError{Index: index, Err: err}
+		}
 		if err := checkValueSizes(canonical, e.limits.MaxValueBytes); err != nil {
 			return 0, &BatchRowError{Index: index, Err: err}
 		}
 		bound[index] = canonical
+	}
+	if err := e.checkReferences(ctx, tenantID, dsID, cols, bound); err != nil {
+		return 0, err
 	}
 	limits, err := e.limitsFor(ctx, tenantID)
 	if err != nil {
@@ -588,7 +623,7 @@ func (e *Engine) InsertAll(ctx context.Context, tenantID, dsID string, rows []ma
 			statement, args := insertStatement(dialect, table, cols, values)
 			e.emit(statement)
 			if err := tx.Exec(statement, args...).Error; err != nil {
-				return &BatchRowError{Index: index, Err: e.uniqueViolation(fmt.Errorf("datastore: insert row: %w", err), dsID, table, cols)}
+				return &BatchRowError{Index: index, Err: e.writeViolation(fmt.Errorf("datastore: insert row: %w", err), dsID, table, cols)}
 			}
 		}
 		return nil
@@ -755,9 +790,15 @@ func (e *Engine) Update(ctx context.Context, tenantID, dsID string, filter *Filt
 	if err != nil {
 		return nil, err
 	}
+	if err := checkRequired(cols, bound, false); err != nil {
+		return nil, err
+	}
 	// An update binds values too, so the byte bound applies here as well —
 	// still before any SQL is composed.
 	if err := checkValueSizes(bound, e.limits.MaxValueBytes); err != nil {
+		return nil, err
+	}
+	if err := e.checkRowReferences(ctx, tenantID, dsID, cols, bound); err != nil {
 		return nil, err
 	}
 	dialect := e.dialect()
@@ -805,7 +846,7 @@ func (e *Engine) Update(ctx context.Context, tenantID, dsID string, filter *Filt
 	e.emit(statement)
 	res := e.db.WithContext(ctx).Exec(statement, append(args, filterArgs...)...)
 	if res.Error != nil {
-		return nil, e.uniqueViolation(fmt.Errorf("datastore: update rows: %w", res.Error), dsID, table, cols)
+		return nil, e.writeViolation(fmt.Errorf("datastore: update rows: %w", res.Error), dsID, table, cols)
 	}
 	ids := make([]int64, 0, len(before))
 	for _, row := range before {
@@ -853,7 +894,7 @@ func (e *Engine) Delete(ctx context.Context, tenantID, dsID string, filter *Filt
 	e.emit(statement)
 	res := e.db.WithContext(ctx).Exec(statement, args...)
 	if res.Error != nil {
-		return nil, fmt.Errorf("datastore: delete rows: %w", res.Error)
+		return nil, e.deleteViolation(ctx, fmt.Errorf("datastore: delete rows: %w", res.Error), tenantID, dsID)
 	}
 	return &DeleteResult{Deleted: res.RowsAffected, Rows: before}, nil
 }
@@ -941,7 +982,7 @@ func (e *Engine) Clear(ctx context.Context, tenantID, dsID string) (int64, error
 	e.emit(statement)
 	res := e.db.WithContext(ctx).Exec(statement)
 	if res.Error != nil {
-		return 0, fmt.Errorf("datastore: clear table: %w", res.Error)
+		return 0, e.deleteViolation(ctx, fmt.Errorf("datastore: clear table: %w", res.Error), tenantID, dsID)
 	}
 	return res.RowsAffected, nil
 }

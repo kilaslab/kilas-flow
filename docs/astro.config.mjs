@@ -102,6 +102,7 @@ const sidebar = [
 			{ label: 'Credentials', slug: 'concepts/credentials' },
 			{ label: 'Triggers and webhooks', slug: 'concepts/webhooks' },
 			{ label: 'Safety boundaries', slug: 'concepts/safety-boundaries' },
+			{ label: 'Data tables', slug: 'guides/data-tables' },
 			{ label: 'Datastore concurrency', slug: 'concepts/datastore-concurrency' },
 			{ label: 'Code (JavaScript)', slug: 'guides/code-javascript' },
 		],

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"gorm.io/gorm"
 )
@@ -76,15 +77,8 @@ func (e *Engine) PurgeTenant(ctx context.Context, tenantID string) (PurgeResult,
 			ids = append(ids, row.ID)
 			tables = append(tables, PhysicalTableName(e.prefix, row.Surrogate))
 		}
-		for _, table := range tables {
-			// IF EXISTS because an interrupted purge leaves the catalogue
-			// naming a table that is already gone: a retry that failed on the
-			// table it removed itself would never converge.
-			statement := "DROP TABLE IF EXISTS " + quoteIdent(e.dialect(), table)
-			e.emit(statement)
-			if err := tx.Exec(statement).Error; err != nil {
-				return fmt.Errorf("datastore: drop table for purge: %w", err)
-			}
+		if err := e.dropPurgedTables(tx, tenantID, rows, tables); err != nil {
+			return err
 		}
 		// The columns of the datastores just read, by their ids, so the count
 		// is exactly what this call removed. The list is bounded by the
@@ -123,4 +117,72 @@ func (e *Engine) PurgeTenant(ctx context.Context, tenantID string) (PurgeResult,
 		return PurgeResult{}, err
 	}
 	return result, nil
+}
+
+// dropPurgedTables drops the tables a purge read. Reference columns tie them
+// together with foreign keys, and each driver refuses a lone DROP of a table
+// another one still references, in its own way:
+//
+//   - PostgreSQL refuses to drop a referenced table at all, so the tables go
+//     in one DROP statement, which may drop a table with the tables that
+//     reference it. A table created while the purge ran and referencing one
+//     of these still refuses the statement, and the purge fails rather than
+//     strip that table's foreign key the way CASCADE would.
+//   - SQLite drops a table by deleting its rows first, which runs every
+//     foreign key action, so a required reference (NO ACTION) in a table
+//     not yet dropped refuses. Every reference column of the purged tables
+//     is emptied first, which no foreign key refuses, and then the tables
+//     drop in any order.
+//
+// IF EXISTS because an interrupted purge leaves the catalogue naming a table
+// that is already gone: a retry that failed on the table it removed itself
+// would never converge.
+func (e *Engine) dropPurgedTables(tx *gorm.DB, tenantID string, rows []datastoreModel, tables []string) error {
+	if len(tables) == 0 {
+		return nil
+	}
+	dialect := e.dialect()
+	if dialect != "sqlite" {
+		quoted := make([]string, len(tables))
+		for i, table := range tables {
+			quoted[i] = quoteIdent(dialect, table)
+		}
+		statement := "DROP TABLE IF EXISTS " + strings.Join(quoted, ", ")
+		e.emit(statement)
+		if err := tx.Exec(statement).Error; err != nil {
+			return fmt.Errorf("datastore: drop tables for purge: %w", err)
+		}
+		return nil
+	}
+	tableOf := make(map[string]string, len(rows))
+	ids := make([]string, 0, len(rows))
+	for i, row := range rows {
+		tableOf[row.ID] = tables[i]
+		ids = append(ids, row.ID)
+	}
+	var refs []datastoreColumnModel
+	if err := tx.Where("tenant_id = ? AND datastore_id IN ? AND type = ?", tenantID, ids, string(ColumnReference)).
+		Find(&refs).Error; err != nil {
+		return fmt.Errorf("datastore: list reference columns for purge: %w", err)
+	}
+	for _, ref := range refs {
+		table := tableOf[ref.DatastoreID]
+		if !tx.Migrator().HasTable(table) {
+			// Already dropped by an interrupted purge.
+			continue
+		}
+		statement := "UPDATE " + quoteIdent(dialect, table) + " SET " + quoteIdent(dialect, ref.Name) + " = NULL"
+		e.emit(statement)
+		if err := tx.Exec(statement).Error; err != nil {
+			return fmt.Errorf("datastore: empty reference column %s for purge: %w", ref.Name, err)
+		}
+	}
+	for _, table := range tables {
+		statement := "DROP TABLE IF EXISTS " + quoteIdent(dialect, table)
+		e.emit(statement)
+		if err := tx.Exec(statement).Error; err != nil {
+			return fmt.Errorf("datastore: drop table for purge: %w", err)
+		}
+	}
+	return nil
 }

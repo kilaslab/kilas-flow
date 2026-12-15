@@ -45,7 +45,13 @@ Response (skeleton — every field, placeholder values):
     {
       "columns": [
         {
+          "default": null,
           "name": "string",
+          "options": [
+            "string"
+          ],
+          "references": "string",
+          "required": false,
           "type": "string",
           "unique": false
         }
@@ -108,7 +114,13 @@ Response (skeleton — every field, placeholder values):
 {
   "columns": [
     {
+      "default": null,
       "name": "string",
+      "options": [
+        "string"
+      ],
+      "references": "string",
+      "required": false,
       "type": "string",
       "unique": false
     }
@@ -177,7 +189,13 @@ Response (skeleton — every field, placeholder values):
 {
   "columns": [
     {
+      "default": null,
       "name": "string",
+      "options": [
+        "string"
+      ],
+      "references": "string",
+      "required": false,
       "type": "string",
       "unique": false
     }
@@ -243,7 +261,13 @@ Response (skeleton — every field, placeholder values):
 {
   "columns": [
     {
+      "default": null,
       "name": "string",
+      "options": [
+        "string"
+      ],
+      "references": "string",
+      "required": false,
       "type": "string",
       "unique": false
     }
@@ -306,9 +330,13 @@ Request fields:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `default` | no |  | Value an inserted row takes when it gives none; it must fit the column type. Not for reference columns |
 | `name` | yes | `string` | Column name |
-| `type` | yes | `string` | Column type: string, number, boolean or date |
-| `unique` | no | `boolean` | Refuse a second row with the same non-empty value. Not for boolean columns |
+| `options` | no | `array or null` | Allowed values of an options column, 1 to 100, each at most 255 bytes. Only for options columns |
+| `references` | no | `string` | Id of the data table in the same workspace a reference column points into; the column holds that table's row ids. Only for reference columns |
+| `required` | no | `boolean` | Every row must hold a value. Adding a required column to a table that has rows needs a default |
+| `type` | yes | `string` | Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json or reference |
+| `unique` | no | `boolean` | Refuse a second row with the same non-empty value. Not for boolean or json columns |
 
 Responses:
 
@@ -321,7 +349,11 @@ Fields of the `DatastoreColumnResource` body:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `default` | no |  | Value an inserted row takes when it gives none |
 | `name` | yes | `string` | — |
+| `options` | no | `array or null` | Allowed values of an options column, in display order |
+| `references` | no | `string` | Id of the data table a reference column points into |
+| `required` | no | `boolean` | Every row must hold a value: an insert needs one (or the default) and no write may set it to null |
 | `type` | yes | `string` | — |
 | `unique` | no | `boolean` | No two rows may hold the same non-empty value |
 
@@ -338,7 +370,13 @@ Response (skeleton — every field, placeholder values):
 
 ```json
 {
+  "default": null,
   "name": "string",
+  "options": [
+    "string"
+  ],
+  "references": "string",
+  "required": false,
   "type": "string",
   "unique": false
 }
@@ -385,7 +423,11 @@ Fields of the `DatastoreColumnResource` body:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `default` | no |  | Value an inserted row takes when it gives none |
 | `name` | yes | `string` | — |
+| `options` | no | `array or null` | Allowed values of an options column, in display order |
+| `references` | no | `string` | Id of the data table a reference column points into |
+| `required` | no | `boolean` | Every row must hold a value: an insert needs one (or the default) and no write may set it to null |
 | `type` | yes | `string` | — |
 | `unique` | no | `boolean` | No two rows may hold the same non-empty value |
 
@@ -401,7 +443,13 @@ Response (skeleton — every field, placeholder values):
 
 ```json
 {
+  "default": null,
   "name": "string",
+  "options": [
+    "string"
+  ],
+  "references": "string",
+  "required": false,
   "type": "string",
   "unique": false
 }
@@ -448,7 +496,11 @@ Fields of the `DatastoreColumnResource` body:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `default` | no |  | Value an inserted row takes when it gives none |
 | `name` | yes | `string` | — |
+| `options` | no | `array or null` | Allowed values of an options column, in display order |
+| `references` | no | `string` | Id of the data table a reference column points into |
+| `required` | no | `boolean` | Every row must hold a value: an insert needs one (or the default) and no write may set it to null |
 | `type` | yes | `string` | — |
 | `unique` | no | `boolean` | No two rows may hold the same non-empty value |
 
@@ -464,7 +516,13 @@ Response (skeleton — every field, placeholder values):
 
 ```json
 {
+  "default": null,
   "name": "string",
+  "options": [
+    "string"
+  ],
+  "references": "string",
+  "required": false,
   "type": "string",
   "unique": false
 }
@@ -938,7 +996,7 @@ Request fields:
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
 | `amount` | no | `number` | Added to the column in one statement; negative subtracts; absent means 1 |
-| `column` | yes | `string` | The number column to add to |
+| `column` | yes | `string` | The number or integer column to add to |
 | `filter` | yes | `Filter` | Rows to increment; an empty filter is refused |
 | `filter.filters` | yes | `array or null` | — |
 | `filter.groups` | no | `array or null` | Nested groups, each {type, filters, groups}, joined to the filters by this level's type. At most 4 levels deep and 100 conditions in all |

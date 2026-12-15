@@ -326,6 +326,23 @@ func buildFilterGroup(dialect string, cols []ColumnDef, filter *Filter, depth in
 					arg = pattern
 				}
 			}
+			if isOrdering(c.Condition) {
+				if col.Type == ColumnJSON {
+					// Two documents have no order a person would expect,
+					// and the text order of their canonical form would
+					// answer anyway, silently.
+					return "", nil, fmt.Errorf("datastore: column %q is a json column; filter it with eq, neq, like, ilike, isEmpty or isNotEmpty, not %q", col.Name, string(c.Condition))
+				}
+				if col.Type == ColumnDecimal && dialect == "sqlite" {
+					// SQLite keeps a decimal as its canonical text, whose
+					// order is not numeric ("10" < "9"), so the range
+					// conditions compare it as a number. Equality stays on
+					// the text, which is exact because the text is canonical.
+					parts = append(parts, "CAST("+quoted+" AS REAL) "+strings.TrimSuffix(fragment, "?")+"CAST(? AS REAL)")
+					args = append(args, arg)
+					continue
+				}
+			}
 			parts = append(parts, quoted+" "+fragment)
 			args = append(args, arg)
 		}
@@ -339,6 +356,12 @@ func buildFilterGroup(dialect string, cols []ColumnDef, filter *Filter, depth in
 		args = append(args, groupArgs...)
 	}
 	return "(" + strings.Join(parts, joiner) + ")", args, nil
+}
+
+// isOrdering reports whether a condition compares by order rather than by
+// equality or pattern.
+func isOrdering(cond Condition) bool {
+	return cond == CondGt || cond == CondGte || cond == CondLt || cond == CondLte
 }
 
 // coerceFilterValue coerces a filter value the way the write path coerces

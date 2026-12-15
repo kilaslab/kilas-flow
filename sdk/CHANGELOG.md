@@ -7,6 +7,15 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: data table column types and constraints.
+  `DatastoreColumnType` gains `integer`, `decimal`, `dateOnly`, `options`,
+  `json` and `reference`, and `DatastoreColumn` gains `required`, `default`,
+  `options` and `references`; the generated `DatastoreColumnInput` and
+  `DatastoreColumnResource` carry them, so `createDatastore`,
+  `addDatastoreColumn` and `getDatastore` send and read them. A decimal reads
+  back as a string, a `dateOnly` as `YYYY-MM-DD`, a `json` cell as the
+  document, a reference as a row id.
+
 - **Additive**: `createEmbedSession({ workspace: { key, value } })` mints a
   workspace session for one host metadata folder: it lists, reads, creates
   and duplicates the workflows filed under `key=value`, with `workflow:read`

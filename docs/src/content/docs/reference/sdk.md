@@ -89,10 +89,10 @@ What `listWorkflows` keeps. `metadata` filters by the host's own labels: a strin
 #### `DatastoreColumnType`
 
 ```ts
-export type DatastoreColumnType = 'string' | 'number' | 'boolean' | 'date'
+export type DatastoreColumnType = | 'string' | 'number' | 'boolean' | 'date' | 'integer' | 'decimal' | 'dateOnly' | 'options' | 'json' | 'reference'
 ```
 
-A datastore column's declared type, matching n8n's four wire values.
+A datastore column's declared type: n8n's four wire values, then the six typed columns KilasFlow adds.
 
 #### `DatastoreColumn`
 

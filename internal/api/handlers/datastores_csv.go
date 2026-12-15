@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -168,6 +169,12 @@ func (handler *Datastores) ExportRows(ctx context.Context, input *exportDatastor
 		return nil, handler.problem(ctx, err)
 	}
 	header := csvExportHeader(input.IncludeSystemColumns, definition.Columns)
+	jsonColumns := map[string]bool{}
+	for _, col := range definition.Columns {
+		if col.Type == datastore.ColumnJSON {
+			jsonColumns[col.Name] = true
+		}
+	}
 	first, err := handler.store.List(ctx, tenant, input.ID, datastore.RowQuery{Limit: csvExportPageSize})
 	if err != nil {
 		return nil, handler.problem(ctx, err)
@@ -184,7 +191,7 @@ func (handler *Datastores) ExportRows(ctx context.Context, input *exportDatastor
 			page := first
 			for {
 				for _, row := range page.Rows {
-					if err := writer.Write(csvExportRecord(header, row)); err != nil {
+					if err := writer.Write(csvExportRecord(header, jsonColumns, row)); err != nil {
 						return
 					}
 				}
@@ -385,10 +392,20 @@ func csvExportHeader(includeSystem bool, cols []datastore.ColumnDef) []string {
 // csvExportRecord renders one row against the header. Nil reads as the empty
 // field; every other value renders in its column's own spelling so the file
 // re-imports to the identical value.
-func csvExportRecord(header []string, row datastore.Row) []string {
+//
+// A json column's cell is the document's canonical text, so a document that
+// is itself a string ("abc") exports quoted and re-imports as that string.
+func csvExportRecord(header []string, jsonColumns map[string]bool, row datastore.Row) []string {
 	record := make([]string, 0, len(header))
 	for _, name := range header {
-		record = append(record, csvExportCell(name, row[name]))
+		value := row[name]
+		if jsonColumns[name] && value != nil {
+			if text, err := datastore.CanonicalJSON(name, value); err == nil {
+				record = append(record, csvNeutraliseCell(text))
+				continue
+			}
+		}
+		record = append(record, csvExportCell(name, value))
 	}
 	return record
 }
@@ -535,6 +552,14 @@ func decodeCSVImport(body []byte, cols []datastore.ColumnDef, maxValueBytes int)
 		seen[lowered] = cell
 		targets[index] = *match
 	}
+	for _, col := range cols {
+		// A required column the file does not carry leaves every row empty
+		// there unless the column has a default, which is a fault of the
+		// file's shape, not of any one row.
+		if _, carried := seen[strings.ToLower(col.Name)]; !carried && col.Required && col.Default == nil {
+			return nil, 0, nil, fmt.Errorf("csv import header does not name required column %q: every row needs a value in it", col.Name)
+		}
+	}
 	var rows []csvDecodedRow
 	var failed []CSVImportIssue
 	skipped := 0
@@ -635,8 +660,52 @@ func csvDecodeRecord(line int, record, header []string, targets []datastore.Colu
 				return fail(column.Name, fmt.Sprintf("value %q is not a date", cell))
 			}
 			values[column.Name] = parsed
+		case datastore.ColumnInteger, datastore.ColumnReference:
+			parsed, err := strconv.ParseInt(text, 10, 64)
+			if err != nil {
+				noun := "an integer"
+				if column.Type == datastore.ColumnReference {
+					noun = "a row id"
+				}
+				return fail(column.Name, fmt.Sprintf("value %q is not %s", cell, noun))
+			}
+			bound, err := datastore.CoerceValue(column, parsed)
+			if err != nil {
+				return fail(column.Name, strings.TrimPrefix(err.Error(), "datastore: "))
+			}
+			values[column.Name] = bound
+		case datastore.ColumnJSON:
+			// A json cell holds the document's own text, so a sheet carries
+			// what the export wrote ({"a":1}, [1,2], "text", 3).
+			var document any
+			if err := json.Unmarshal([]byte(text), &document); err != nil {
+				return fail(column.Name, fmt.Sprintf("value %q is not JSON", cell))
+			}
+			if _, err := datastore.CoerceValue(column, document); err != nil {
+				return fail(column.Name, strings.TrimPrefix(err.Error(), "datastore: "))
+			}
+			// The document, not its bound text: the write binds it again,
+			// and a string reaching a json column is a string document.
+			values[column.Name] = document
+		case datastore.ColumnDecimal, datastore.ColumnDateOnly, datastore.ColumnOptions:
+			// Each is text on the wire too, so the engine's own rule reads
+			// the cell: a decimal's digits, a calendar day, an allowed value.
+			bound, err := datastore.CoerceValue(column, text)
+			if err != nil {
+				return fail(column.Name, strings.TrimPrefix(err.Error(), "datastore: "))
+			}
+			values[column.Name] = bound
 		default:
 			return fail(column.Name, fmt.Sprintf("column has unknown type %q", string(column.Type)))
+		}
+	}
+	for _, column := range targets {
+		// An empty cell in a required column reads as no value (a string
+		// keeps "" and so has one) and takes the default when there is one.
+		// The engine would refuse the row too, but only the first and with
+		// no line, so it is caught here per row.
+		if _, present := values[column.Name]; !present && column.Required && column.Default == nil {
+			return fail(column.Name, "the column is required, but this row leaves it empty")
 		}
 	}
 	return values, nil

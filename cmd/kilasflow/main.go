@@ -722,7 +722,7 @@ func run(args []string) error {
 			}
 			columns := make([]loadoptions.DatastoreColumn, 0, len(definition.Columns))
 			for _, column := range definition.Columns {
-				columns = append(columns, loadoptions.DatastoreColumn{Name: column.Name, Type: string(column.Type)})
+				columns = append(columns, loadoptions.DatastoreColumn{Name: column.Name, Type: string(column.Type), Options: column.Options})
 			}
 			return columns, nil
 		})); err != nil {

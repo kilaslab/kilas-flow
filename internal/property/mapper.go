@@ -56,8 +56,8 @@ type ResourceMapperDeclaration struct {
 type MapperField struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
-	// Type is the column's own type: string, number, boolean, dateTime, object
-	// or array. An unrecognised type renders as text with a warning rather than
+	// Type is the column's own type: string, number, boolean, dateTime, object,
+	// array or options. An unrecognised type renders as text with a warning rather than
 	// disappearing from the form.
 	Type     string `json:"type,omitempty"`
 	Required bool   `json:"required,omitempty"`
@@ -82,9 +82,11 @@ type MapperSchema struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-// KnownMapperTypes is the closed set a column may declare.
+// KnownMapperTypes is the closed set a column may declare. options is a
+// column of fixed values, which the editor offers as a choice list from the
+// field's Options (a data table's options column).
 func KnownMapperTypes() []string {
-	return []string{"string", "number", "boolean", "dateTime", "object", "array"}
+	return []string{"string", "number", "boolean", "dateTime", "object", "array", "options"}
 }
 
 // KnownMapperType reports a type the editor has a control for.

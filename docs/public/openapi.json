@@ -1596,18 +1596,40 @@
             "readOnly": true,
             "type": "string"
           },
+          "default": {
+            "description": "Value an inserted row takes when it gives none; it must fit the column type. Not for reference columns"
+          },
           "name": {
             "description": "Column name",
             "minLength": 1,
             "type": "string"
           },
+          "options": {
+            "description": "Allowed values of an options column, 1 to 100, each at most 255 bytes. Only for options columns",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "references": {
+            "description": "Id of the data table in the same workspace a reference column points into; the column holds that table's row ids. Only for reference columns",
+            "type": "string"
+          },
+          "required": {
+            "description": "Every row must hold a value. Adding a required column to a table that has rows needs a default",
+            "type": "boolean"
+          },
           "type": {
-            "description": "Column type: string, number, boolean or date",
+            "description": "Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json or reference",
             "minLength": 1,
             "type": "string"
           },
           "unique": {
-            "description": "Refuse a second row with the same non-empty value. Not for boolean columns",
+            "description": "Refuse a second row with the same non-empty value. Not for boolean or json columns",
             "type": "boolean"
           }
         },
@@ -1629,8 +1651,29 @@
             "readOnly": true,
             "type": "string"
           },
+          "default": {
+            "description": "Value an inserted row takes when it gives none"
+          },
           "name": {
             "type": "string"
+          },
+          "options": {
+            "description": "Allowed values of an options column, in display order",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "references": {
+            "description": "Id of the data table a reference column points into",
+            "type": "string"
+          },
+          "required": {
+            "description": "Every row must hold a value: an insert needs one (or the default) and no write may set it to null",
+            "type": "boolean"
           },
           "type": {
             "type": "string"
@@ -3417,7 +3460,7 @@
             "type": "number"
           },
           "column": {
-            "description": "The number column to add to",
+            "description": "The number or integer column to add to",
             "minLength": 1,
             "type": "string"
           },
