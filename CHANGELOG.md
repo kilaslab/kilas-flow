@@ -188,6 +188,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- The node view's empty Input and Output panes carry an Execute step
+  button, so a step can be run from the place that says it has no data yet.
 - A step that can sign in more than one way (HTTP Request: basic, header,
   bearer, query or custom auth) asks for the way first, under
   Authentication, and then shows the saved credentials of that way only,
