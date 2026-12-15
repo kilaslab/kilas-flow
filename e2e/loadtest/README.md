@@ -94,13 +94,17 @@ was built from), the server configuration with the DSN removed, and every number
 above, plus the per-second samples. `results/summary-<suite>.csv` is one row
 per scenario. The committed files are from the runs the docs page quotes;
 `results/before-187/` holds the same scenarios against the last commit
-before the claim fix. Each sample's `fairPickMs` is the harness timing the
-fair-claim tenant pick, CPU queueing included. In `breaking-point.json` and
-`fair-noisy.json` (both folders) it times the recursive pick the server
-sends since #187; the other files were measured while the harness still
-timed the older grouped query, so their `fairPickMs` says nothing about the
-server after #187. `pg_stat_statements` (`topStatements`) is the server-side
-figure.
+before the claim fix, and `results/first-run/` the first run of the two
+scenarios that were measured twice. Each sample's `fairPickMs` is the
+harness timing the fair-claim tenant pick, CPU queueing included. Only in
+the after-#187 `breaking-point.json` and `fair-noisy.json` does it time the
+recursive pick the server sends. In `before-187/` it times a query that
+binary never sent, on a schema without the index it relies on, and the
+other files were measured while the harness still timed the older grouped
+query; ignore it there. `pg_stat_statements` (`topStatements`) is the
+server-side figure. Before runs are censored at the cut-off, but
+`executionStatus` in the committed files was read after it, so a few runs
+there show as finished that `unfinishedAtCutoff` counts as not.
 
 ## Caveats
 

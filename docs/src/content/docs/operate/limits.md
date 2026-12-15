@@ -7,7 +7,7 @@ This page records what the execution queue did under load on one machine, so
 an operator can size a deployment from a measurement instead of a guess. Every
 number below was measured by `e2e/loadtest` in the run whose raw files are
 committed under `e2e/loadtest/results/`; the runs marked *before #187* are in
-`e2e/loadtest/results/before-187/`. **They are single-machine numbers
+`e2e/loadtest/results/before-187/`, and the first run of the two scenarios measured twice is in `e2e/loadtest/results/first-run/`. **They are single-machine numbers
 from a small VM, not SLAs and not capacity promises.** Measure your own
 hardware with the same command.
 
@@ -50,7 +50,7 @@ than one second of arrivals was left queued. The method is in
 | | |
 | --- | --- |
 | Machine | VM, 4 vCPU (Intel Xeon @ 2.10 GHz), 15.7 GiB RAM, Linux 6.18; local ext4 with a fast fsync (about 50 µs) |
-| Software | Go 1.27.5, PostgreSQL 16.15. KilasFlow after the claim fix (#187) for every table below; the *before* columns ran commit `62715ed`, the last one without it, on the same machine and settings, the same day (each result file records the tested binary's commit as `binaryCommit`) |
+| Software | Go 1.27.5, PostgreSQL 16.15. KilasFlow after the claim fix (#187) for every table below; the *before* columns ran commit `62715ed`, the last one without it, on the same machine and settings, the same day. The *after* runs used `main` at `8854b57` (#187 and #171 in); the remeasured breaking-point and fair-noisy files record the tested binary's commit as `binaryCommit`, a pre-rebase build of the load-test branch whose server code is that commit |
 | PostgreSQL | `max_connections=200`, `shared_buffers=1GB`, `work_mem=16MB`, `synchronous_commit=on`, `fsync=on`, `pg_stat_statements` loaded |
 | KilasFlow | `auth.enabled`, `ratelimit.webhook_per_minute=1000000` (except the rate-limit scenario), `execution.max_concurrent` as stated, `database.max_open_conns` derived (workers + headroom, at most 50) |
 | Shared | the load generator, KilasFlow and PostgreSQL ran on the same four cores and nothing else was running. The per-process CPU figures in the result files are approximate (summed from `/proc` for the processes alive at each sample, steal time counted as busy) |
@@ -110,13 +110,13 @@ quiet tenant's p99 wait rose from 8 ms to 61 ms, and the noisy tenant's
 backlog of 3,400 runs drained once its flood stopped. Before #187 the quiet
 p99 rose to 1.2 s, because each claim got slower as the noisy tenant's
 backlog grew; the whole server completed 90 runs a second instead of 275,
-and 1,900 runs were still waiting when the measurement was cut off. (An
-earlier run of the same scenario after #187 measured a quiet p99 of 39 ms
-and 292 completions a second; runs past capacity vary by about that much
+and about 1,900 runs were still unfinished when the measurement was cut off. (An
+earlier run of the same scenario after #187, in `results/first-run/`,
+measured a quiet p99 of 39 ms and 292 completions a second; runs past capacity vary by about that much
 on this VM.)
 
 Capping the noisy tenant's concurrency cut the quiet p99 further, to 25 ms
-(measured in the earlier run),
+(measured alongside that earlier run, `fair-noisy-quota.json`),
 but it also cut the server's completions to 141/s: with two of ten workers
 allowed to the tenant that has almost all the work, the rest sit idle. The cap
 protects other tenants; it does not shrink the capped tenant's backlog.
@@ -136,7 +136,7 @@ tenant had all 141 accepted. The allowance is per tenant and behaves as
 Ten tenants, 10 workers, offered 100, 200, 400 and 800 deliveries/s for 15 s
 each, then nothing while the server drains, for up to 60 s:
 
-| Stage | Offered /s | Completed /s | Queued at stage end | Wait p50 | Completed /s *before #187* | Queued *before* | Wait p50 *before* |
+| Stage | Offered /s | Completed /s | Queued at stage end | Wait p50 | Completed /s *before #187* | Queued (drain: unfinished) *before* | Wait p50 *before* |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | 102 | 102 | 0 | 4 ms | 102 | 0 | 4 ms |
 | 2 | 200 | 200 | 1 | 5 ms | 200 | 1 | 6 ms |
@@ -152,18 +152,21 @@ by collapsing:
   and the server process stayed up. There is no bound on queue depth, so
   past capacity the queue grows for as long as the overload lasts.
 - **After #187 the server keeps working through a backlog and recovers on
-  its own.** Completions stayed above 200/s with 10,000 runs queued, and
+  its own.** Stage 4 completions averaged 218/s (single seconds as low as
+176) with 10,000 runs queued, and
   once arrivals stopped it finished the whole backlog in 30 s; all 22,760
   runs succeeded. Before #187 completions fell to 102/s at stage 4, and
   1,120 runs were still unfinished 60 s after the last arrival. Stage 4 is
-  the noisiest number here: an earlier run after #187 completed 274/s there.
+  the noisiest number here: the first run after #187 (`results/first-run/`)
+  completed 274/s there.
 - In `pg_stat_statements`, the fair-claim tenant pick was 58% of the
   database's execution time before #187 (mean 4.3 ms a call, a grouped scan
   of every queued run) and the claim candidate select another 23% (mean
   1.9 ms). After it, the pick averaged 0.8 ms. Under this overload it was
   still the largest single statement (43% of database time, writing node
   runs next at 15%), so it is the next thing to make cheaper.
-- Measured separately with `EXPLAIN ANALYZE` on an idle database, the pick's
+- Measured separately with `EXPLAIN ANALYZE` on an idle database (not in
+  the result files), the pick's
   cost follows the number of **tenants with queued work**, not the depth of
   the queue: it reads one index entry per such tenant, about 1.5 ms with
   100 tenants holding 60 queued runs each. PostgreSQL connections stayed
@@ -175,7 +178,7 @@ by collapsing:
 | --- | --- |
 | `execution.max_concurrent` | Raises the ceiling of I/O-bound workflows (50 ms call: 150/s peak at 10 workers, 293/s sustained at 32). For cheap workflows CPU was the limit: 4 and 32 workers sustained the same 205/s. |
 | `database.max_open_conns` | Derived as workers plus headroom (at most 50). Connections to the database peaked at 13 to 41 of PostgreSQL's 200. The test did not measure time spent waiting for a pooled connection. |
-| `limits.maxConcurrentExecutions` | Bounds one tenant's share of the workers. It protected quiet tenants' p99 (39 → 25 ms in the same run) but leaves workers idle when that tenant has most of the work, and does not bound its queue. |
+| `limits.maxConcurrentExecutions` | Bounds one tenant's share of the workers. It protected quiet tenants' p99 (39 → 25 ms, first run) but leaves workers idle when that tenant has most of the work, and does not bound its queue. |
 | `ratelimit.webhook_per_minute` (and the tenant's `rateLimit.webhookPerMinute`) | The only ingress bound. Size it under the queue's sustained rate: it is what keeps a flood from becoming a backlog. |
 | CPU for PostgreSQL | With the claim fixed, the server and the database together saturate four cores near 300 runs a second. A database on its own cores, rather than beside the server and the generator, would move it. |
 

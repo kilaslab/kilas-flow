@@ -145,7 +145,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   tenant and quiet ones, the per-tenant webhook allowance and the breaking
   point; the numbers from one 4-core machine are on the new
   [Queue limits](/operate/limits/) page: about 200 light runs a second
-  sustained, and at 812 offered a second the queue kept completing over 200
+  sustained, and at 812 offered a second the queue kept completing about 220
   a second and finished the whole backlog 30 seconds after the flood
   stopped. The admin URL must name this machine unless `-allow-remote-db`
   is given.

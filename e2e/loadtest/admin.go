@@ -4,8 +4,9 @@ import (
 	"debug/buildinfo"
 	"fmt"
 	"net"
-	"net/url"
 	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // checkAdminHost refuses an admin URL that points anywhere but this machine
@@ -15,20 +16,23 @@ func checkAdminHost(dsn string, allowRemote bool) error {
 	if allowRemote {
 		return nil
 	}
-	parsed, err := url.Parse(dsn)
-	if err != nil || (parsed.Scheme != "postgres" && parsed.Scheme != "postgresql") {
-		return fmt.Errorf("-admin-dsn must be a postgres:// URL")
+	// Ask pgx where it would connect, not net/url: pgx reads userinfo, a
+	// host= parameter, service files and PGHOST the way libpq does, and
+	// net/url would be fooled by any of them.
+	config, err := pgconn.ParseConfig(dsn)
+	if err != nil {
+		return fmt.Errorf("-admin-dsn: %w", err)
 	}
-	host := parsed.Hostname()
-	if host == "" {
-		// No host means a Unix socket, which is this machine; a host= query
-		// parameter can still name another one.
-		host = parsed.Query().Get("host")
+	hosts := []string{config.Host}
+	for _, fallback := range config.Fallbacks {
+		hosts = append(hosts, fallback.Host)
 	}
-	if isLocalHost(host) {
-		return nil
+	for _, host := range hosts {
+		if !isLocalHost(host) {
+			return fmt.Errorf("-admin-dsn connects to %q, which is not this machine; pass -allow-remote-db if it really is a throwaway server", host)
+		}
 	}
-	return fmt.Errorf("-admin-dsn host %q is not this machine; pass -allow-remote-db if it really is a throwaway server", host)
+	return nil
 }
 
 func isLocalHost(host string) bool {

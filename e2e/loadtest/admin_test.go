@@ -22,6 +22,12 @@ func TestTheAdminDatabaseMustBeOnThisMachine(t *testing.T) {
 		{"postgres:///postgres?host=db.example.com", false, false},
 		{"postgres://postgres@localhost.example.com/postgres", false, false},
 		{"mysql://root@127.0.0.1/x", false, false},
+		{"postgres://127.0.0.1?x=@db.example.com/postgres", false, false},
+		{"postgres://127.0.0.1#@db.example.com/postgres", false, false},
+		{"postgres://127.0.0.1/postgres?host=db.example.com", false, false},
+		{"postgres://127.0.0.1,db.example.com/postgres", false, false},
+		{"host=db.example.com dbname=postgres", false, false},
+		{"host=127.0.0.1 dbname=postgres", false, true},
 		{"postgres://postgres@db.example.com/postgres", true, true},
 	}
 	for _, c := range cases {
@@ -29,6 +35,17 @@ func TestTheAdminDatabaseMustBeOnThisMachine(t *testing.T) {
 		if (err == nil) != c.ok {
 			t.Errorf("checkAdminHost(%q, %v) = %v, want ok=%v", c.dsn, c.remote, err, c.ok)
 		}
+	}
+}
+
+func TestTheAdminHostFromTheEnvironmentIsChecked(t *testing.T) {
+	t.Setenv("PGHOST", "db.example.com")
+	if err := checkAdminHost("postgres:///postgres", false); err == nil {
+		t.Fatal("PGHOST naming another machine was accepted")
+	}
+	t.Setenv("PGHOST", "127.0.0.1")
+	if err := checkAdminHost("postgres:///postgres", false); err != nil {
+		t.Fatalf("PGHOST on this machine refused: %v", err)
 	}
 }
 
@@ -44,7 +61,7 @@ func TestWhatHappenedAfterTheCutOffIsNotCounted(t *testing.T) {
 		t.Fatalf("a run that started after the cut-off: got start %v finish %v", row.FirstStart, row.Finished)
 	}
 	exactly := cutoff
-	row = censorAfter(ExecutionRow{FirstStart: &before, Finished: &exactly}, cutoff)
+	row = censorAfter(ExecutionRow{Status: "succeeded", FirstStart: &before, Finished: &exactly}, cutoff)
 	if row.Finished == nil {
 		t.Fatal("a run that finished at the cut-off itself was dropped")
 	}

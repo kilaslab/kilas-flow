@@ -401,11 +401,21 @@ func waitForDrain(ctx context.Context, instance *Instance, limit time.Duration) 
 // can start or finish between the cut-off and the read; counting that would
 // make an undrained queue look better than it was when it was measured.
 func censorAfter(row ExecutionRow, cutoff time.Time) ExecutionRow {
+	censored := false
 	if row.Finished != nil && row.Finished.After(cutoff) {
 		row.Finished = nil
+		censored = true
 	}
 	if row.FirstStart != nil && row.FirstStart.After(cutoff) {
 		row.FirstStart = nil
+		censored = true
+	}
+	if censored {
+		// Report the status the run had at the cut-off, not when it was read.
+		row.Status = "running"
+		if row.FirstStart == nil {
+			row.Status = "queued"
+		}
 	}
 	return row
 }
@@ -465,8 +475,10 @@ func analyse(result *Result, scenario Scenario, tenants []ProvisionedTenant, sen
 	completedInWindow := 0
 	seconds := int(cutoff.Sub(start).Seconds()) + 1
 	result.CompletedPerS = make([]int, seconds)
+	for i := range rows {
+		rows[i] = censorAfter(rows[i], cutoff)
+	}
 	for _, row := range rows {
-		row = censorAfter(row, cutoff)
 		result.StatusCounts[row.Status]++
 		if row.Finished == nil {
 			result.UnfinishedAtEnd++
