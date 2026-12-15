@@ -6105,6 +6105,136 @@ func toolSerpAPIToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	return map[string]any{"options": options}, lossy
 }
 
+// mcpTriggerToKilas maps n8n's MCP Server Trigger.
+//
+// The path is the route label, as a Webhook's is. The authentication modes are
+// n8n's own three, and the credential each needs is re-bound like any other.
+// What does not carry is n8n's legacy transport: before version 2 the node
+// served server-sent events at <path>/sse, and this server speaks Streamable
+// HTTP alone, so a client configured for the SSE address has to be pointed at
+// the new one.
+func mcpTriggerToKilas(node Node) (map[string]any, []Unsupported) {
+	issues := make([]Unsupported, 0)
+	parameters := map[string]any{"path": strings.Trim(stringParameter(node.Parameters, "path"), "/")}
+	switch authentication := stringParameter(node.Parameters, "authentication"); authentication {
+	case "", "none":
+		parameters["authentication"] = "none"
+	case "bearerAuth", "headerAuth":
+		parameters["authentication"] = authentication
+	default:
+		// Kept, so validation refuses to activate it, rather than opened up
+		// as an unauthenticated endpoint.
+		parameters["authentication"] = authentication
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "authentication",
+			Reason: fmt.Sprintf("the MCP Server Trigger authentication mode %q is not supported; choose None, Bearer auth or Header auth", authentication),
+		})
+	}
+	if version := node.TypeVersion; version > 0 && version < 2 {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "typeVersion",
+			Reason: "this MCP Server Trigger served n8n's legacy SSE transport at <path>/sse; this server speaks " +
+				"Streamable HTTP only, at the trigger's own URL, so point MCP clients at that URL",
+		})
+	}
+	return parameters, issues
+}
+
+// mcpTriggerToN8N writes the trigger back at n8n's current version, which
+// serves Streamable HTTP as this one does.
+func mcpTriggerToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
+	return map[string]any{
+		"path":           stringParameter(node.Parameters, "path"),
+		"authentication": defaultString(stringParameter(node.Parameters, "authentication"), "none"),
+	}, nil
+}
+
+// codeToolSchemaKeys are the Code Tool's input-schema parameters, which carry
+// over under n8n's own names in both directions.
+var codeToolSchemaKeys = []string{"specifyInputSchema", "schemaType", "jsonSchemaExample", "inputSchema"}
+
+// toolCodeToKilas maps n8n's Code Tool onto the native one, parameter for
+// parameter: n8n's `name` and `description` become the tool name and the
+// description every tool here carries, and the code and its schema are copied
+// raw, so an export gives them back byte for byte.
+//
+// JavaScript runs, on the Code node's runtime. A Python tool is kept, source
+// and all, and refused the way a Python Code node is: blocking, in the same
+// sentence the node's validation gives, because a tool the agent relies on
+// that quietly did nothing would leave a hole in every answer.
+func toolCodeToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters := map[string]any{}
+	// n8n's typeVersion 1 and 1.1 carry the name; later ones take it from
+	// the canvas name, which is also what a blank one means.
+	if name := strings.TrimSpace(stringParameter(node.Parameters, "name")); name != "" {
+		parameters["toolName"] = nodes.NormalizeToolName(name)
+	} else {
+		parameters["toolName"] = nodes.NormalizeToolName(node.Name)
+	}
+	if description := node.Parameters["description"]; description != nil && description != "" {
+		parameters["toolDescription"] = fromN8NValue(description)
+	} else {
+		// Required here, and n8n's own default is empty: the same stand-in the
+		// Workflow Tool gets, so the tool still activates.
+		parameters["toolDescription"] = "Calls " + node.Name + "."
+	}
+	for _, key := range codeToolSchemaKeys {
+		if value, present := node.Parameters[key]; present {
+			parameters[key] = value
+		}
+	}
+	language := stringParameter(node.Parameters, "language")
+	if language != "" {
+		parameters["language"] = language
+	}
+	var issues []Unsupported
+	if codeIsJavaScript(language) {
+		// No jsCode is n8n's default body, which its export leaves out;
+		// writing it in shows the author what runs.
+		source := nodes.DefaultCodeToolJS
+		if value, present := node.Parameters["jsCode"]; present {
+			source, _ = value.(string)
+		}
+		parameters["jsCode"] = source
+		if err := nodes.AnalyzeCodeTool(source); err != nil {
+			var refused *jsrun.UnsupportedError
+			if errors.As(err, &refused) {
+				issues = append(issues, Unsupported{Severity: SeverityBlocking, Field: "jsCode", Reason: refused.Error()})
+			} else {
+				issues = append(issues, Unsupported{Severity: SeverityBlocking, Field: "jsCode", Reason: "this tool's code does not parse: " + err.Error()})
+			}
+		}
+	} else {
+		for _, key := range []string{"jsCode", "pythonCode"} {
+			if value, present := node.Parameters[key]; present {
+				parameters[key] = value
+			}
+		}
+		issues = append(issues, Unsupported{Severity: SeverityBlocking, Field: "pythonCode", Reason: nodes.CodeToolPythonRefusal()})
+	}
+	if _, err := nodes.CodeToolInputSchema(parameters); err != nil {
+		issues = append(issues, Unsupported{Severity: SeverityBlocking, Field: "inputSchema", Reason: "this tool's " + err.Error()})
+	}
+	return parameters, issues
+}
+
+// toolCodeToN8N writes n8n's Code Tool back at typeVersion 1.1, the newest
+// that still stores the tool's name, so a name that differs from the canvas
+// name survives the trip.
+func toolCodeToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	parameters := map[string]any{
+		"name":        toN8NValue(node.Parameters["toolName"]),
+		"description": toN8NValue(node.Parameters["toolDescription"]),
+		"language":    defaultString(stringParameter(node.Parameters, "language"), nodes.CodeToolLanguageJavaScript),
+	}
+	for _, key := range append([]string{"jsCode", "pythonCode"}, codeToolSchemaKeys...) {
+		if value, present := node.Parameters[key]; present {
+			parameters[key] = value
+		}
+	}
+	return parameters, nil
+}
+
 // toolWikipediaToKilas maps n8n's Wikipedia tool. n8n's node has no
 // parameters: the model-facing description is LangChain's, and the edition is
 // English, which is what this server's node defaults to as well.
@@ -7564,7 +7694,45 @@ func dataTableToN8NParams(node workflow.Node, tool bool) (map[string]any, []Loss
 				"It was not exported; map the columns again in n8n",
 		})
 	}
-	if filters, ok := node.Parameters["filters"].(map[string]any); ok {
+	// n8n's Data table node is flat: one list of conditions under one Any
+	// or All. A KilasFlow filter with condition groups leaves as that flat
+	// list when it has an exact flat equivalent — every group joining the
+	// way its parent does, or holding one condition — and otherwise keeps
+	// its top-level conditions with a blocking diagnostic, because n8n
+	// would then read or write other rows than this node does.
+	flatMatch := ""
+	exportFilters := node.Parameters["filters"]
+	if datastoreHasFilterGroups(node.Parameters["filterGroups"]) {
+		filter, err := nodes.DatastoreParametersFilter(node.Parameters)
+		flat, flattens := filter.Flatten()
+		switch {
+		case err != nil:
+			lossy = append(lossy, Lossy{
+				Severity: SeverityBlocking, Field: "filterGroups",
+				Reason: "this node carried condition groups this exporter cannot read (" + err.Error() + "). " +
+					"They were not exported: n8n would match other rows than this node does, so rebuild the conditions in n8n",
+			})
+		case flattens && flat != nil:
+			rows := make([]any, 0, len(flat.Conditions))
+			for _, condition := range flat.Conditions {
+				rows = append(rows, map[string]any{
+					"keyName": condition.Column, "condition": defaultString(string(condition.Condition), "eq"), "keyValue": condition.Value,
+				})
+			}
+			exportFilters = map[string]any{"conditions": rows}
+			flatMatch = "any"
+			if flat.Type == "and" {
+				flatMatch = "all"
+			}
+		default:
+			lossy = append(lossy, Lossy{
+				Severity: SeverityBlocking, Field: "filterGroups",
+				Reason: "this node's condition groups mix any and all, which n8n's Data table node cannot express: it takes one flat list of conditions. " +
+					"Only the top-level conditions were exported, so n8n would match other rows than this node does; rebuild the conditions in n8n before running it",
+			})
+		}
+	}
+	if filters, ok := exportFilters.(map[string]any); ok {
 		entries, _ := filters["conditions"].([]any)
 		rows := make([]any, 0, len(entries))
 		for _, entry := range entries {
@@ -7591,6 +7759,21 @@ func dataTableToN8NParams(node workflow.Node, tool bool) (map[string]any, []Loss
 			parameters[key] = value
 		}
 	}
+	if flatMatch != "" {
+		parameters["match"] = flatMatch
+	}
+	// Order By has no counterpart this exporter writes, and a dropped sort
+	// changes which rows a limited read returns, so it is named rather than
+	// lost without a word.
+	if orderBy, ok := node.Parameters["orderBy"].(map[string]any); ok {
+		if keys, _ := orderBy["values"].([]any); len(keys) > 0 {
+			lossy = append(lossy, Lossy{
+				Severity: SeverityLossy, Field: "orderBy",
+				Reason: "this node ordered the rows it reads, which this exporter does not write to n8n's Data table node. " +
+					"The order was not exported; rows come back in n8n's default order",
+			})
+		}
+	}
 	if tool {
 		parameters["toolDescription"] = toN8NValue(node.Parameters["toolDescription"])
 		// The name the model calls is the node's canvas name in n8n and a
@@ -7606,6 +7789,25 @@ func dataTableToN8NParams(node workflow.Node, tool bool) (map[string]any, []Loss
 		}
 	}
 	return parameters, lossy
+}
+
+// datastoreHasFilterGroups reports whether a datastore node's Condition
+// Groups panel holds anything, so a node with an empty panel exports as it
+// always has. Anything that is not an empty panel counts, an unreadable one
+// included: the exporter is to say what it cannot carry, not to skip it.
+func datastoreHasFilterGroups(value any) bool {
+	if value == nil {
+		return false
+	}
+	panel, ok := value.(map[string]any)
+	if !ok {
+		return true
+	}
+	if panel["groups"] == nil {
+		return false
+	}
+	groups, isList := panel["groups"].([]any)
+	return !isList || len(groups) > 0
 }
 
 // dataTableToolToN8N writes the datastore tool back as n8n's Data Table Tool.

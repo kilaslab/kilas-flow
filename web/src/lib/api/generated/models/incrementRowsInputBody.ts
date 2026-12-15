@@ -13,7 +13,7 @@ export interface IncrementRowsInputBody {
   /** Added to the column in one statement; negative subtracts; absent means 1 */
   amount?: number;
   /**
-     * The number column to add to
+     * The number or integer column to add to
      * @minLength 1
      */
   column: string;

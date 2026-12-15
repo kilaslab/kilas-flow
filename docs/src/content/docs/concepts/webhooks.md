@@ -294,7 +294,9 @@ behind a form trigger, exactly as on n8n.
 
 A trigger may require basic auth, a fixed header, or a JSON Web Token, checked
 against a stored [credential](/concepts/credentials/) with a constant-time
-comparison. There is also HMAC signature verification for triggers that declare
+comparison. The [MCP Server Trigger](#mcp-server-trigger) also offers a bearer
+token (`bearerAuth`, an `httpBearerAuth` credential), which is what MCP clients
+send. There is also HMAC signature verification for triggers that declare
 it, with a missing or empty signature counting as a refusal.
 
 The JWT mode (`jwtAuth`) reads a `Bearer` token from `Authorization` and verifies
@@ -460,6 +462,53 @@ first, and re-activating a webhook trigger puts it back.
 Either way the bot token is a `telegramApi` credential. Its Base URL field is
 normally empty; set it only if you run [Telegram's own local Bot API
 server](https://core.telegram.org/bots/api#using-a-local-bot-api-server).
+
+## MCP Server Trigger
+
+**MCP Server Trigger** (`kilasflow.mcpTrigger`) publishes the tools attached to
+it as an [MCP](https://modelcontextprotocol.io) server, so an MCP client such as
+Claude Desktop, an IDE or another agent can list and call them. It takes tool
+sub-nodes on its Tools input, the same ones an AI Agent takes, and has no
+output.
+
+Its endpoint is the trigger's webhook route, `/webhook/<route>`, and it is a
+webhook in every way that protects the server: it exists only while the
+workflow is active, the route is opaque and per tenant, and a request faces the
+same rate limit, body limit, `webhook.require_auth` switch and authentication
+as any other delivery. Authentication is None, Bearer auth (the
+caller sends `Authorization: Bearer <token>`, checked against an
+`httpBearerAuth` credential's `token`) or Header auth (an `httpHeaderAuth`
+credential).
+
+The endpoint speaks the **Streamable HTTP** transport (MCP revisions 2025-03-26
+to 2025-11-25): each POST carries one JSON-RPC message and is answered with one
+JSON object, or `202` with no body for a notification; a message without an
+`id` is a notification whatever its method, so a `tools/call` sent without one
+runs nothing. It is stateless and
+issues no session id. A `GET`, which opens an event stream in both of the
+protocol's HTTP transports, is answered `405` naming the transport: the legacy
+HTTP+SSE transport that n8n's trigger served before its version 2 is not
+supported, so point clients at the trigger's own URL.
+
+What runs:
+
+- `initialize`, `ping` and notifications are answered by the endpoint, with no
+  execution.
+- `tools/list` and `tools/call` each queue **one execution** of the workflow,
+  started from the trigger. Its tools are built by the engine exactly as an AI
+  Agent's are and called through the same executors, so the outbound policy,
+  credential domain scopes and limits that hold for an agent hold here. The
+  execution is on the record like any webhook run, which makes every call a
+  client makes auditable; n8n records only calls, and listing here costs one
+  short execution too.
+- A tool that runs and fails is answered as a tool error (`isError: true`)
+  with its message, as an agent's model would see it. An unknown tool is
+  JSON-RPC invalid params. A workflow that fails before answering, or does not
+  answer within `webhook.response_timeout`, is an internal error with a generic
+  message that names no node.
+
+The answer travels the way a Respond to Webhook node's does, so a split
+api+worker deployment answers from the answer recorded on the trigger's run.
 
 ## Scheduling
 

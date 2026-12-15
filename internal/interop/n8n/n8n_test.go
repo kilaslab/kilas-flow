@@ -741,6 +741,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"@n8n/n8n-nodes-langchain.lmChatXAiGrok ↔ kilasflow.chatModel",
 		"@n8n/n8n-nodes-langchain.lmOllama ↔ kilasflow.chatModel",
 		"@n8n/n8n-nodes-langchain.mcpClientTool ↔ kilasflow.mcpClientTool",
+		"@n8n/n8n-nodes-langchain.mcpTrigger ↔ kilasflow.mcpTrigger",
 		"@n8n/n8n-nodes-langchain.memoryBufferWindow ↔ kilasflow.memoryBuffer",
 		"@n8n/n8n-nodes-langchain.memoryManager ↔ kilasflow.memoryManager",
 		"@n8n/n8n-nodes-langchain.memoryPostgresChat ↔ kilasflow.memoryPostgresChat",
@@ -751,8 +752,11 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"@n8n/n8n-nodes-langchain.outputParserStructured ↔ kilasflow.outputParser",
 		"@n8n/n8n-nodes-langchain.sentimentAnalysis ↔ kilasflow.sentimentAnalysis",
 		"@n8n/n8n-nodes-langchain.textClassifier ↔ kilasflow.textClassifier",
+		"@n8n/n8n-nodes-langchain.textSplitterCharacterTextSplitter ↔ kilasflow.characterTextSplitter",
 		"@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter ↔ kilasflow.textSplitter",
+		"@n8n/n8n-nodes-langchain.textSplitterTokenSplitter ↔ kilasflow.tokenTextSplitter",
 		"@n8n/n8n-nodes-langchain.toolCalculator ↔ kilasflow.calculatorTool",
+		"@n8n/n8n-nodes-langchain.toolCode ↔ kilasflow.codeTool",
 		"@n8n/n8n-nodes-langchain.toolHttpRequest ↔ kilasflow.httpTool",
 		"@n8n/n8n-nodes-langchain.toolSerpApi ↔ kilasflow.serpApiTool",
 		"@n8n/n8n-nodes-langchain.toolThink ↔ kilasflow.thinkTool",
@@ -920,6 +924,8 @@ func TestMirroredNodeTypesMatchTheNodePack(t *testing.T) {
 		"vector store":         {n8n.VectorStoreNodeType, nodes.VectorStoreNodeType},
 		"document loader":      {n8n.DocumentLoaderNodeType, nodes.DocumentLoaderNodeType},
 		"text splitter":        {n8n.TextSplitterNodeType, nodes.TextSplitterNodeType},
+		"character splitter":   {n8n.CharacterTextSplitterNodeType, nodes.CharacterTextSplitterNodeType},
+		"token splitter":       {n8n.TokenTextSplitterNodeType, nodes.TokenTextSplitterNodeType},
 		"extract from file":    {n8n.ExtractFromFileNodeType, nodes.ExtractFromFileNodeType},
 		"google drive":         {n8n.GoogleDriveNodeType, nodes.GoogleDriveNodeType},
 		"google drive trigger": {n8n.GoogleDriveTriggerNodeType, nodes.GoogleDriveTriggerNodeType},
@@ -5209,5 +5215,115 @@ func TestDatastoreIncrementExportsWithABlockingDiagnostic(t *testing.T) {
 	}
 	if !reported {
 		t.Fatalf("export diagnostics = %#v, want a blocking one on operation naming increment", exported.Lossy)
+	}
+}
+
+// TestDatastoreConditionGroupsExportFlatOrBlocking pins how the node's
+// condition groups leave for n8n, whose Data table node is flat: a filter
+// with an exact flat equivalent exports as that flat list with its join, and
+// one that mixes any and all keeps its top-level conditions behind a blocking
+// diagnostic, because n8n would match other rows.
+func TestDatastoreConditionGroupsExportFlatOrBlocking(t *testing.T) {
+	t.Parallel()
+	cond := func(column, value string) map[string]any {
+		return map[string]any{"keyName": column, "condition": "eq", "keyValue": value}
+	}
+	group := func(match string, rows ...any) map[string]any {
+		return map[string]any{"match": match, "filters": map[string]any{"conditions": rows}}
+	}
+	export := func(parameters map[string]any) (map[string]any, []n8n.Lossy) {
+		t.Helper()
+		parameters["resource"] = "row"
+		parameters["dataTableId"] = "datastore_1"
+		document := workflow.Document{
+			SchemaVersion: workflow.CurrentSchemaVersion,
+			ID:            "wf_groups", Name: "Groups",
+			Nodes: []workflow.Node{
+				{ID: "a", Name: "Manual", Type: "kilasflow.manual", TypeVersion: workflow.V(1)},
+				{ID: "b", Name: "Rows", Type: nodes.DatastoreNodeType, TypeVersion: workflow.V(1), Parameters: parameters},
+			},
+			Connections: []workflow.Connection{{
+				ID: "c1", Kind: workflow.ConnectionMain,
+				Source: workflow.Endpoint{NodeID: "a", Port: "main"},
+				Target: workflow.Endpoint{NodeID: "b", Port: "main"},
+			}},
+			Settings: map[string]any{},
+		}
+		exported, err := n8n.Export(document, registry(t))
+		if err != nil {
+			t.Fatalf("Export() error = %v", err)
+		}
+		for _, node := range exported.Document.Nodes {
+			if node.Name == "Rows" {
+				return node.Parameters, exported.Lossy
+			}
+		}
+		t.Fatal("the Rows node was not exported")
+		return nil, nil
+	}
+	columns := func(parameters map[string]any) string {
+		filters, _ := parameters["filters"].(map[string]any)
+		rows, _ := filters["conditions"].([]any)
+		var names []string
+		for _, row := range rows {
+			names = append(names, fmt.Sprint(row.(map[string]any)["keyName"]))
+		}
+		return strings.Join(names, ",")
+	}
+	groupIssue := func(lossy []n8n.Lossy) *n8n.Lossy {
+		for i := range lossy {
+			if lossy[i].Field == "filterGroups" {
+				return &lossy[i]
+			}
+		}
+		return nil
+	}
+
+	// a AND (b AND c) is a flat all: exported whole, nothing reported.
+	flat, lossy := export(map[string]any{
+		"operation": nodes.DatastoreOperationDelete, "match": "all",
+		"filters":      map[string]any{"conditions": []any{cond("status", "open")}},
+		"filterGroups": map[string]any{"groups": []any{group("all", cond("tier", "pro"), cond("plan", "x"))}},
+	})
+	if got := columns(flat); got != "status,tier,plan" || flat["match"] != "all" {
+		t.Errorf("flattenable filter exported as %s matching %v, want status,tier,plan matching all", got, flat["match"])
+	}
+	if issue := groupIssue(lossy); issue != nil {
+		t.Errorf("flattenable filter reported %+v, want nothing", *issue)
+	}
+
+	// A lone group lends its join: the top's "any" becomes the group's all.
+	lone, _ := export(map[string]any{
+		"operation": nodes.DatastoreOperationGet, "match": "any",
+		"filterGroups": map[string]any{"groups": []any{group("all", cond("tier", "pro"), cond("plan", "x"))}},
+	})
+	if got := columns(lone); got != "tier,plan" || lone["match"] != "all" {
+		t.Errorf("lone group exported as %s matching %v, want tier,plan matching all", got, lone["match"])
+	}
+
+	// a AND (b OR c) has no flat form: top-level conditions, and blocking.
+	mixed, lossy := export(map[string]any{
+		"operation": nodes.DatastoreOperationDelete, "match": "all",
+		"filters":      map[string]any{"conditions": []any{cond("status", "open")}},
+		"filterGroups": map[string]any{"groups": []any{group("any", cond("tier", "pro"), cond("plan", "x"))}},
+	})
+	if got := columns(mixed); got != "status" || mixed["match"] != "all" {
+		t.Errorf("mixed filter exported as %s matching %v, want status matching all", got, mixed["match"])
+	}
+	if issue := groupIssue(lossy); issue == nil || issue.Severity != n8n.SeverityBlocking || !strings.Contains(issue.Reason, "mix any and all") {
+		t.Errorf("mixed filter diagnostics = %+v, want a blocking one on filterGroups", lossy)
+	}
+
+	// An order is named rather than dropped without a word.
+	_, lossy = export(map[string]any{
+		"operation": nodes.DatastoreOperationGet,
+		"orderBy":   map[string]any{"values": []any{map[string]any{"keyName": "score", "direction": "desc"}}},
+	})
+	var ordered bool
+	for _, issue := range lossy {
+		ordered = ordered || issue.Field == "orderBy"
+	}
+	if !ordered {
+		t.Errorf("ordered read diagnostics = %+v, want one on orderBy", lossy)
 	}
 }

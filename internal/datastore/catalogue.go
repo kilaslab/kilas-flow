@@ -186,7 +186,7 @@ func (e *Engine) columnsByDatastore(ctx context.Context, tenantID string, ids []
 	}
 	for _, col := range stored {
 		grouped[col.DatastoreID] = append(grouped[col.DatastoreID],
-			ColumnDef{Name: col.Name, Type: ColumnType(col.Type), Position: col.Position, Unique: col.Unique})
+			columnDefOf(col))
 	}
 	return grouped, nil
 }
@@ -277,7 +277,7 @@ func (e *Engine) columnsOf(ctx context.Context, tenantID, id string) ([]ColumnDe
 	}
 	cols := make([]ColumnDef, 0, len(stored))
 	for _, col := range stored {
-		cols = append(cols, ColumnDef{Name: col.Name, Type: ColumnType(col.Type), Position: col.Position, Unique: col.Unique})
+		cols = append(cols, columnDefOf(col))
 	}
 	return cols, nil
 }

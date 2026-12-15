@@ -7,6 +7,28 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: `importDatastoreRows` takes an array of row objects, sent
+  as JSON, or as NDJSON with `format: 'ndjson'`; a string is still CSV
+  unless `format` says otherwise. With `async: true` it resolves a
+  `DatastoreImportJobResource`, and the new `getDatastoreImport(datastoreId,
+  jobId)` reads the job's state, counts and per-row report. Existing calls
+  with a CSV string, `{ upsertOn }` or a bare signal are unchanged.
+
+- **Fix**: the row writes (`updateDatastoreRows`, `deleteDatastoreRows`,
+  `upsertDatastoreRow`, `incrementDatastoreRows`) refused a filter whose
+  conditions sit only in `groups` as empty, although the server accepts it.
+  The client-side check now looks through groups, the way the server does; a
+  filter of empty groups is still refused without being sent.
+
+- **Additive**: data table column types and constraints.
+  `DatastoreColumnType` gains `integer`, `decimal`, `dateOnly`, `options`,
+  `json` and `reference`, and `DatastoreColumn` gains `required`, `default`,
+  `options` and `references`; the generated `DatastoreColumnInput` and
+  `DatastoreColumnResource` carry them, so `createDatastore`,
+  `addDatastoreColumn` and `getDatastore` send and read them. A decimal reads
+  back as a string, a `dateOnly` as `YYYY-MM-DD`, a `json` cell as the
+  document, a reference as a row id.
+
 - **Additive**: `getExecutionBinary(executionId, binaryId, { download })`
   downloads a file a node produced or received during an execution and
   resolves it as a `Blob`, bytes intact, typed with the media type the server

@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **107 distinct node types** across **114 type-and-version pairs**: 103 types (108 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **110 distinct node types** across **117 type-and-version pairs**: 106 types (111 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -25,9 +25,11 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.chainLlm`](#kilasflowchainllm) | Basic LLM Chain | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.chainLlm` |
 | [`kilasflow.chainRetrievalQa`](#kilasflowchainretrievalqa) | Question and Answer Chain | 1 | AI | builtin | — |
 | [`kilasflow.chainSummarization`](#kilasflowchainsummarization) | Summarization Chain | 1 | AI | builtin | — |
+| [`kilasflow.characterTextSplitter`](#kilasflowcharactertextsplitter) | Character Text Splitter | 1 | AI | builtin | — |
 | [`kilasflow.chatModel`](#kilasflowchatmodel) | OpenAI-Compatible Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOllama`, `@n8n/n8n-nodes-langchain.lmOllama`, `@n8n/n8n-nodes-langchain.lmChatGoogleGemini`, `@n8n/n8n-nodes-langchain.lmChatDeepSeek`, `@n8n/n8n-nodes-langchain.lmChatGroq`, `@n8n/n8n-nodes-langchain.lmChatMistralCloud`, `@n8n/n8n-nodes-langchain.lmChatXAiGrok` |
 | [`kilasflow.chatTrigger`](#kilasflowchattrigger) | When chat message received | 1 | Triggers | builtin | — |
 | [`kilasflow.code`](#kilasflowcode) | Code | 1 | Core | builtin | — |
+| [`kilasflow.codeTool`](#kilasflowcodetool) | Code Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolCode` |
 | [`kilasflow.compareDatasets`](#kilasflowcomparedatasets) | Compare Datasets | 1 | Transform | builtin | — |
 | [`kilasflow.compression`](#kilasflowcompression) | Compression | 1 | Transform | builtin | — |
 | [`kilasflow.convertToFile`](#kilasflowconverttofile) | Convert to File | 1 | Transform | builtin | — |
@@ -47,7 +49,6 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.extractFromFile`](#kilasflowextractfromfile) | Extract From File | 1 | Core | builtin | — |
 | [`kilasflow.filter`](#kilasflowfilter) | Filter | 1 | Flow | builtin | — |
 | [`kilasflow.foreignCode`](#kilasflowforeigncode) | Code (JavaScript or Python) | 1 | Core | builtin | — |
-| [`kilasflow.form`](#kilasflowform) | Form Page | 1 | Flow | builtin | — |
 | [`kilasflow.formTrigger`](#kilasflowformtrigger) | Form | 1 | Triggers | builtin | — |
 | [`kilasflow.gmail`](#kilasflowgmail) | Gmail | 1 | Communication | builtin | — |
 | [`kilasflow.gmailTool`](#kilasflowgmailtool) | Gmail Tool | 1 | AI | builtin | — |
@@ -74,6 +75,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.manual`](#kilasflowmanual) | Manual Trigger | 1 | Triggers | builtin | `n8n-nodes-base.manualTrigger` |
 | [`kilasflow.markdown`](#kilasflowmarkdown) | Markdown | 1 | Transform | builtin | — |
 | [`kilasflow.mcpClientTool`](#kilasflowmcpclienttool) | MCP Client Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.mcpClientTool` |
+| [`kilasflow.mcpTrigger`](#kilasflowmcptrigger) | MCP Server Trigger | 1 | Triggers | builtin | `@n8n/n8n-nodes-langchain.mcpTrigger` |
 | [`kilasflow.memoryBuffer`](#kilasflowmemorybuffer) | Simple Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryBufferWindow` |
 | [`kilasflow.memoryManager`](#kilasflowmemorymanager) | Chat Memory Manager | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryManager` |
 | [`kilasflow.memoryPostgresChat`](#kilasflowmemorypostgreschat) | Postgres Chat Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryPostgresChat` |
@@ -109,6 +111,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.textClassifier`](#kilasflowtextclassifier) | Text Classifier | 1 | AI | builtin | — |
 | [`kilasflow.textSplitter`](#kilasflowtextsplitter) | Recursive Character Text Splitter | 1 | AI | builtin | — |
 | [`kilasflow.thinkTool`](#kilasflowthinktool) | Think Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolThink` |
+| [`kilasflow.tokenTextSplitter`](#kilasflowtokentextsplitter) | Token Splitter | 1 | AI | builtin | — |
 | [`kilasflow.unsupported`](#kilasflowunsupported) | Unsupported node | 1, 2, 4, 8 | Imported | builtin | — |
 | [`kilasflow.vectorStore`](#kilasflowvectorstore) | Vector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStorePGVector`](#kilasflowvectorstorepgvector) | Postgres PGVector Store | 1 | AI | builtin | — |
@@ -320,6 +323,28 @@ Parameters:
 | `options` | collection | no | — |  |
 | `options.systemPromptTemplate` | string | no | `You are an expert summarizer. You write a summary that keeps every fact and loses every repetition, in fewer words than the text you are given.` | The system turn sent before the prompt. Supports expressions. |
 
+## kilasflow.characterTextSplitter
+
+Splits documents on one separator, then joins the pieces into chunks of at most Chunk size characters.
+
+| | |
+| --- | --- |
+| Display name | Character Text Splitter |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `splitter` (ai_textSplitter) |
+| Credentials | — |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `separator` | string | no | — | Text the document is split on before pieces are joined into chunks. Empty splits between every character. |
+| `chunkSize` | number | no | `1000` | Maximum characters in one chunk. A single piece longer than this stays one chunk. |
+| `chunkOverlap` | number | no | `0` | Characters of whole pieces repeated from the previous chunk. |
+
 ## kilasflow.chatModel
 
 Supplies an OpenAI-compatible chat model to an AI Agent.
@@ -393,6 +418,45 @@ Parameters:
 | `mode` | options | no | `runOnceForAllItems` | Running once for each item calls the same compiled artifact per item, so it costs one build either way — only the number of sandbox calls changes. Options: `runOnceForAllItems`, `runOnceForEachItem`. |
 | `scriptTimeoutSeconds` | number | no | `10` |  |
 | `memoryMB` | number | no | `16` |  |
+
+## kilasflow.codeTool
+
+Lets an AI Agent call JavaScript you write. The code reads the model's input as `query` and returns the answer as a string.
+
+| | |
+| --- | --- |
+| Display name | Code Tool |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `tool` (ai_tool) |
+| Credentials | — |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.toolCode` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | — | What the tool does, written for the model. |
+| `language` | options | no | `javaScript` | JavaScript runs. Python is kept as it was imported so it can be ported; a tool written in it cannot run. Options: `javaScript`, `python`. |
+| `jsCode` | string | yes | `// Example: convert the incoming query to uppercase and return it
+return query.toUpperCase()` | The body of an async function. The model's input is in `query`: a string, or an object when an input schema is set. Return a string; a number is turned into one, anything else is an error. require() and this.helpers.httpRequest work as in the Code (JavaScript) node. |
+| `pythonCode` | string | no | — | The original Python, kept exactly as it arrived. It is not run. |
+| `specifyInputSchema` | boolean | no | `false` | Ask the model for structured input. Its arguments are checked against the schema, and `query` is then the object it sent. |
+| `schemaType` | options | no | `fromJson` |  Options: `fromJson`, `manual`. |
+| `jsonSchemaExample` | string | no | `{
+	"some_input": "some_value"
+}` | One example of the input; the schema is inferred from it. |
+| `inputSchema` | string | no | `{
+"type": "object",
+"properties": {
+	"some_input": {
+		"type": "string",
+		"description": "Some input to the function"
+		}
+	}
+}` | The input as a JSON Schema object. |
 
 ## kilasflow.compareDatasets
 
@@ -531,6 +595,7 @@ Parameters:
 | `amount` | number | no | `1` | Added in one statement; negative subtracts; an empty cell counts as zero. |
 | `match` | options | no | `any` | Whether any or all of the conditions must hold for a row to match. Options: `any`, `all`. |
 | `filters` | fixedCollection | no | — | Which rows this acts on. Column is the column, condition defaults to equals, value supports expressions. |
+| `filterGroups` | fixedCollection | no | — | Groups of conditions, each joined to the conditions beside it by that level's Must Match, for filters that mix any and all, such as status is open and (tier is pro or seats over 10). Groups nest up to 4 levels, counting the top, and hold at most 100 conditions in all. |
 | `orderBy` | fixedCollection | no | — | The order rows come back in, first key first, at most five. Rows that tie on every key, or with no key, come in id order. An empty cell sorts first ascending and last descending. |
 | `returnAll` | boolean | no | `false` |  |
 | `limitPerInputRow` | number | no | `50` | How many rows one input item reads at most. |
@@ -565,6 +630,7 @@ Parameters:
 | `amount` | number | no | `1` | Added in one statement; negative subtracts; an empty cell counts as zero. |
 | `match` | options | no | `any` | Whether any or all of the conditions must hold for a row to match. Options: `any`, `all`. |
 | `filters` | fixedCollection | no | — | Which rows this acts on. Column is the column, condition defaults to equals, value supports expressions. |
+| `filterGroups` | fixedCollection | no | — | Groups of conditions, each joined to the conditions beside it by that level's Must Match, for filters that mix any and all, such as status is open and (tier is pro or seats over 10). Groups nest up to 4 levels, counting the top, and hold at most 100 conditions in all. |
 | `orderBy` | fixedCollection | no | — | The order rows come back in, first key first, at most five. Rows that tie on every key, or with no key, come in id order. An empty cell sorts first ascending and last descending. |
 | `returnAll` | boolean | no | `false` |  |
 | `limitPerInputRow` | number | no | `50` | How many rows one input item reads at most. |
@@ -901,39 +967,6 @@ Parameters:
 | `functionCode` | string | no | — | The original n8n Function or Function Item node body, kept exactly as it arrived. It is not run. |
 | `replacement` | notice | no | — | What this server suggests instead of the Python, worked out from the source when it recognised a common shape. |
 
-## kilasflow.form
-
-Adds a further page, or the ending, to a form that starts at a Form trigger. The run waits for the page to be submitted.
-
-| | |
-| --- | --- |
-| Display name | Form Page |
-| Category | Flow (transform) |
-| Versions | `1` |
-| Inputs | `main` (main) |
-| Outputs | `main` (main) |
-| Credentials | — |
-| n8n equivalent | — |
-
-Parameters:
-
-| Parameter | Kind | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `operation` | options | yes | `page` | A page waits for the person to fill it in; the ending is the last screen they see. Options: `page`, `completion`. |
-| `defineForm` | options | no | `fields` |  Options: `fields`, `json`. |
-| `jsonOutput` | json | no | — | An array of fields in the same shape as the rows below, such as [{"fieldLabel": "Name", "requiredField": true}]. Supports expressions. |
-| `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
-| `respondWith` | options | no | `text` |  Options: `text`, `redirect`, `showText`. |
-| `redirectUrl` | string | no | — | Where the browser is sent. Only an absolute http or https address is followed. |
-| `completionTitle` | string | no | — |  |
-| `completionMessage` | string | no | — |  |
-| `responseText` | string | no | — | Shown as text: markup is not rendered. |
-| `options` | collection | no | — |  |
-| `options.formTitle` | string | no | — | The page's heading and its browser title. |
-| `options.formDescription` | string | no | — | Shown under the title on a page. |
-| `options.buttonLabel` | string | no | `Submit` |  |
-| `options.appendAttribution` | boolean | no | `true` |  |
-
 ## kilasflow.formTrigger
 
 Shows a form at the workflow's URL and starts the workflow when someone submits it.
@@ -967,7 +1000,7 @@ Parameters:
 
 ## kilasflow.gmail
 
-Gets and sends Gmail messages. Drafts, labels, replies and attachments are not supported yet.
+Gets, sends and replies to Gmail messages, with attachments, and manages threads, drafts and labels.
 
 | | |
 | --- | --- |
@@ -983,19 +1016,27 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `resource` | options | no | `message` |  Options: `message`. |
-| `operation` | options | no | `get` |  Options: `get`, `getAll`, `send`. |
-| `messageId` | string | no | — |  |
+| `resource` | options | no | `message` |  Options: `message`, `thread`, `draft`, `label`. |
+| `operation` | options | no | `get` | Message: get, getAll, send, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, `delete`. |
+| `messageId` | string | no | — | The message's ID; for a draft, the draft's ID. |
+| `threadId` | string | no | — |  |
+| `labelId` | string | no | — |  |
+| `labelIds` | string | no | — | Label IDs to add or remove, as a list or separated by commas. |
+| `name` | string | no | — | The new label's name. |
 | `simple` | boolean | no | `true` |  |
 | `to` | string | no | — |  |
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
 | `q` | string | no | — |  |
+| `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
+| `limit` | number | no | `50` |  |
+| `filters` | collection | no | — | q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash. |
+| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. |
 
 ## kilasflow.gmailTool
 
-Lets an AI Agent get, list and send Gmail messages through the Gmail node.
+Lets an AI Agent read, send and reply to Gmail messages, and manage threads, drafts and labels, through the Gmail node.
 
 | | |
 | --- | --- |
@@ -1013,15 +1054,23 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
-| `resource` | options | no | `message` |  Options: `message`. |
-| `operation` | options | no | `get` |  Options: `get`, `getAll`, `send`. |
-| `messageId` | string | no | — |  |
+| `resource` | options | no | `message` |  Options: `message`, `thread`, `draft`, `label`. |
+| `operation` | options | no | `get` | Message: get, getAll, send, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, `delete`. |
+| `messageId` | string | no | — | The message's ID; for a draft, the draft's ID. |
+| `threadId` | string | no | — |  |
+| `labelId` | string | no | — |  |
+| `labelIds` | string | no | — | Label IDs to add or remove, as a list or separated by commas. |
+| `name` | string | no | — | The new label's name. |
 | `simple` | boolean | no | `true` |  |
 | `to` | string | no | — |  |
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
 | `q` | string | no | — |  |
+| `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
+| `limit` | number | no | `50` |  |
+| `filters` | collection | no | — | q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash. |
+| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. |
 
 ## kilasflow.gmailTrigger
 
@@ -1048,7 +1097,7 @@ Parameters:
 
 ## kilasflow.googleDrive
 
-Searches, downloads, moves and manages files in Google Drive. Shared drives are not supported yet.
+Searches, downloads, moves and manages files in Google Drive, My Drive and shared drives, and manages shared drives.
 
 | | |
 | --- | --- |
@@ -1064,18 +1113,24 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `resource` | options | no | `file` |  Options: `file`, `folder`, `fileFolder`. |
-| `operation` | options | no | `search` |  Options: `search`, `download`, `move`, `copy`, `create`, `createFromText`, `delete`, `share`, `update`, `upload`. |
+| `resource` | options | no | `file` |  Options: `file`, `folder`, `fileFolder`, `drive`. |
+| `operation` | options | no | `search` |  Options: `search`, `download`, `move`, `copy`, `create`, `createFromText`, `delete`, `share`, `update`, `upload`, `get`, `list`, …. |
 | `fileId` | string | no | — |  |
 | `folderId` | string | no | — |  |
+| `driveId` | string | no | — | A shared drive's ID. Empty, root or My Drive work in My Drive. |
+| `corpora` | options | no | — | Which files a search covers. A shared drive in Drive searches that drive alone. Options: `user`, `domain`, `drive`, `allDrives`. |
+| `searchMethod` | options | no | — |  Options: `query`, `name`. |
 | `queryString` | string | no | — |  |
+| `filter` | collection | no | — | driveId, folderId, whatToSearch (files, folders or all) and includeTrashed, as n8n names them. |
 | `name` | string | no | — |  |
 | `content` | string | no | — |  |
 | `binaryPropertyName` | string | no | `data` |  |
+| `returnAll` | boolean | no | `false` |  |
+| `limit` | number | no | `100` |  |
 
 ## kilasflow.googleDriveTrigger
 
-Starts a workflow when a file in a Google Drive folder is created or updated. Shared drives are not supported yet.
+Starts a workflow when a file or folder in Google Drive is created or updated, in My Drive or a shared drive.
 
 | | |
 | --- | --- |
@@ -1091,8 +1146,12 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `event` | options | no | `fileUpdated` |  Options: `fileCreated`, `fileUpdated`. |
+| `triggerOn` | options | no | `specificFolder` |  Options: `specificFile`, `specificFolder`, `anyFileFolder`. |
+| `event` | options | no | `fileUpdated` |  Options: `fileCreated`, `fileUpdated`, `folderCreated`, `folderUpdated`, `watchFolderUpdated`. |
+| `fileToWatch` | string | no | — |  |
 | `folderToWatch` | string | no | — |  |
+| `driveToWatch` | string | no | — | A shared drive's ID; empty or My Drive watches My Drive. |
+| `options` | collection | no | — | fileType: a MIME type to watch, or all. |
 | `pollTimes` | collection | no | — |  |
 
 ## kilasflow.googleGemini
@@ -1690,6 +1749,27 @@ Parameters:
 | `tools` | string | no | — | Comma-separated server tool names to expose. Leave empty to expose every tool the server lists. |
 | `excludeTools` | string | no | — | Comma-separated server tool names the agent must not see, applied after Tools to expose. A name the server does not list is ignored. |
 | `requestTimeoutSeconds` | number | no | `30` | Time budget for listing the server's tools and for each tool call. It can only tighten the deployment's ceiling, never raise it. |
+
+## kilasflow.mcpTrigger
+
+Publishes the tools connected to it as an MCP server, for MCP clients to list and call.
+
+| | |
+| --- | --- |
+| Display name | MCP Server Trigger |
+| Category | Triggers (trigger) |
+| Versions | `1` |
+| Inputs | `tools` (ai_tool, Tools) |
+| Outputs | — |
+| Credentials | `httpBearerAuth`, `httpHeaderAuth` |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.mcpTrigger` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `path` | string | yes | — | A label for this endpoint. The public URL uses an opaque route minted on activation. |
+| `authentication` | options | yes | `none` | How MCP clients prove who they are. An authenticated endpoint needs a credential of the matching type attached before the workflow can be activated. Options: `none`, `bearerAuth`, `headerAuth`. |
 
 ## kilasflow.memoryBuffer
 
@@ -2636,6 +2716,27 @@ Parameters:
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | `Use the tool to think about something. It will not obtain new information or change the database, but just append the thought to the log. Use it when complex reasoning or some cache memory is needed.` | What the tool does, written for the model. |
 
+## kilasflow.tokenTextSplitter
+
+Splits documents into chunks of at most Chunk size tokens. Tokens are estimated, not counted with a model's tokenizer.
+
+| | |
+| --- | --- |
+| Display name | Token Splitter |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `splitter` (ai_textSplitter) |
+| Credentials | — |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `chunkSize` | number | no | `1000` | Maximum estimated tokens in one chunk. A word, a run of up to three digits, a run of punctuation or a run of whitespace is one token; a piece longer than 8 characters is one token per 4 characters. |
+| `chunkOverlap` | number | no | `0` | Estimated tokens repeated from the end of the previous chunk. |
+
 ## kilasflow.unsupported
 
 An imported node KilasFlow has no equivalent for. Replace it before running this workflow.
@@ -2762,12 +2863,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `resume` | options | yes | `timeInterval` | How the wait ends. A webhook call resumes when something posts to the run's $execution.resumeUrl. A form submission resumes when someone submits the form at $execution.resumeFormUrl, and its fields become the items; a form with no fields resumes from this installation's approval page instead, where a human approves or rejects. All of them park the execution in storage, so nothing holds a worker while they wait. Options: `timeInterval`, `specificTime`, `webhook`, `form`. |
-| `formTitle` | string | no | `Form` |  |
-| `formDescription` | string | no | — | Shown under the title on the page. Supports expressions. |
-| `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
-| `buttonLabel` | string | no | `Submit` |  |
-| `appendAttribution` | boolean | no | `true` |  |
+| `resume` | options | yes | `timeInterval` | How the wait ends. A webhook call resumes when something posts to the run's $execution.resumeUrl; a form submission resumes from this installation's approval page, where a human approves or rejects. Both park the execution in storage, so nothing holds a worker while they wait. Options: `timeInterval`, `specificTime`, `webhook`, `form`. |
 | `amount` | number | no | `1` |  |
 | `unit` | options | no | `hours` |  Options: `seconds`, `minutes`, `hours`, `days`. |
 | `dateTime` | string | no | — | When to resume. A time already past resumes immediately. Supports expressions. |

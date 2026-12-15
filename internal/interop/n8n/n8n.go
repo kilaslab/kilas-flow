@@ -690,6 +690,14 @@ var mappings = []mapping{
 		exportTypeVersion: 1, toKilas: toolSerpAPIToKilas, toN8N: toolSerpAPIToN8N,
 	},
 	{
+		n8nType: "@n8n/n8n-nodes-langchain.toolCode", kilasType: "kilasflow.codeTool", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, toKilas: toolCodeToKilas, toN8N: toolCodeToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.mcpTrigger", kilasType: "kilasflow.mcpTrigger", kilasVersion: workflow.V(1),
+		exportTypeVersion: 2, toKilas: mcpTriggerToKilas, toN8N: mcpTriggerToN8N,
+	},
+	{
 		n8nType: "@n8n/n8n-nodes-langchain.mcpClientTool", kilasType: "kilasflow.mcpClientTool", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, toKilas: mcpClientToolToKilas, toN8N: mcpClientToolToN8N,
 	},
@@ -727,6 +735,16 @@ var mappings = []mapping{
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter", kilasType: TextSplitterNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: packToKilas, toN8N: packToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.textSplitterCharacterTextSplitter", kilasType: CharacterTextSplitterNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: packToKilas, toN8N: packToN8N,
+	},
+	// n8n counts tokens with cl100k_base; this server estimates them, so the
+	// import says the chunk boundaries move.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.textSplitterTokenSplitter", kilasType: TokenTextSplitterNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: tokenSplitterToKilas, toN8N: packToN8N,
 	},
 	{
 		n8nType: "n8n-nodes-base.extractFromFile", kilasType: ExtractFromFileNodeType, kilasVersion: workflow.V(1),
@@ -1014,6 +1032,13 @@ const (
 	GoogleDriveTriggerNodeType  = "kilasflow.googleDriveTrigger"
 	GmailNodeType               = "kilasflow.gmail"
 	GmailTriggerNodeType        = "kilasflow.gmailTrigger"
+)
+
+// CharacterTextSplitterNodeType and TokenTextSplitterNodeType are n8n's
+// character and token splitters, mirrored from the node pack.
+const (
+	CharacterTextSplitterNodeType = "kilasflow.characterTextSplitter"
+	TokenTextSplitterNodeType     = "kilasflow.tokenTextSplitter"
 )
 
 // The email pair's canonical types, mirrored from nodes.EmailSendNodeType and

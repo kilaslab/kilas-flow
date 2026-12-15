@@ -52,7 +52,9 @@ export function groupDiagnostics(rows: readonly DiagnosticRow[]): DiagnosticGrou
 			groups.set(key, group);
 		}
 		group.count++;
-		if (row.typeVersion !== undefined && !group.versions.includes(row.typeVersion)) {
+		// A version is a version of a type: a row with none (a translator or
+		// connection issue) carries the importer's zero, which read as "v0".
+		if (row.type && row.typeVersion !== undefined && !group.versions.includes(row.typeVersion)) {
 			group.versions.push(row.typeVersion);
 			group.versions.sort((a, b) => a - b);
 		}
