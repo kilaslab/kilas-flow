@@ -90,10 +90,38 @@ func (flags *mcpServeFlags) checkStdioFlags(provided func(string) bool) error {
 	return nil
 }
 
+// mcpOperatorFile is a file of the operator's own that a lent directory must
+// not hold: the label names it in the refusal.
+type mcpOperatorFile struct {
+	label, path string
+}
+
+// mcpOperatorFiles are the files the server and its tool calls read their
+// credentials and endpoint from. Each tool call reads the configuration file
+// again (from HOME, or --config), and --token-file and --http-token-file hold a
+// credential; inside a lent directory a caller could read them into a request
+// or a parse error, or overwrite them with a response body and redirect the
+// operator's next command.
+func mcpOperatorFiles(ctx *Context, flags *mcpServeFlags) []mcpOperatorFile {
+	files := []mcpOperatorFile{{"the CLI configuration file", defaultConfigPath(ctx.Env)}}
+	if ctx.Flags != nil && ctx.Flags.wasProvided("config") {
+		files = append(files, mcpOperatorFile{"the --config file", ctx.Flags.Config})
+	}
+	if ctx.Flags != nil && ctx.Flags.wasProvided("token-file") {
+		files = append(files, mcpOperatorFile{"the --token-file", ctx.Flags.TokenFile})
+	}
+	if flags.tokenFile != "" {
+		files = append(files, mcpOperatorFile{"the --http-token-file", flags.tokenFile})
+	}
+
+	return files
+}
+
 // mcpPathPolicy is how an HTTP server treats path arguments, and the
 // filesystem its tool calls open them through: none at all, unless
-// --http-allow-paths names a directory to confine them to.
-func mcpPathPolicy(flags *mcpServeFlags, provided func(string) bool) (mcpPaths, *rootedFiles, error) {
+// --http-allow-paths names a directory to confine them to, and one that does
+// not hold any of operatorFiles.
+func mcpPathPolicy(flags *mcpServeFlags, provided func(string) bool, operatorFiles []mcpOperatorFile) (mcpPaths, *rootedFiles, error) {
 	dir := strings.TrimSpace(flags.allowPaths)
 	if dir == "" {
 		if provided("http-allow-paths") {
@@ -106,6 +134,14 @@ func mcpPathPolicy(flags *mcpServeFlags, provided func(string) bool) (mcpPaths, 
 	rooted, err := openRootedFiles(dir)
 	if err != nil {
 		return 0, nil, usageError("--http-allow-paths %s: %s", dir, err.Error())
+	}
+	for _, file := range operatorFiles {
+		if rooted.holds(file.path) {
+			_ = rooted.root.Close()
+
+			return 0, nil, usageError("--http-allow-paths %s holds %s (%s), which a tool call could then read or "+
+				"overwrite: lend a directory that does not contain it", dir, file.label, file.path)
+		}
 	}
 
 	return mcpPathsConfined, rooted, nil
@@ -124,7 +160,7 @@ func runMCPServeHTTP(ctx *Context, handler *mcpHandler, flags *mcpServeFlags) er
 		return err
 	}
 
-	paths, rooted, err := mcpPathPolicy(flags, ctx.Flags.wasProvided)
+	paths, rooted, err := mcpPathPolicy(flags, ctx.Flags.wasProvided, mcpOperatorFiles(ctx, flags))
 	if err != nil {
 		return err
 	}

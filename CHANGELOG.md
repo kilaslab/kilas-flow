@@ -604,8 +604,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   use, are not listed, and `auth_logout` is never a tool over HTTP. An
   operator who wants file access passes `--http-allow-paths <dir>`: paths then
   resolve inside that one directory through `os.Root`, so `..`, an absolute
-  path elsewhere and a symbolic link that leads out are refused. Over stdio
-  nothing changes.
+  path elsewhere and a symbolic link that leads out are refused, and a
+  directory that holds the CLI configuration file or a token file is refused
+  at start. Over stdio nothing changes.
 - An MCP tool's positional argument can no longer be read as a flag: a
   workflow id of `--url=…`, `--token-file=<path>`, `--config=<path>` or
   `--yes` was parsed as the global flag, pointing the server's credential at

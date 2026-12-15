@@ -162,6 +162,49 @@ func openRootedFiles(dir string) (*rootedFiles, error) {
 	return &rootedFiles{root: root, dirs: dirs, dir: canonical}, nil
 }
 
+// holds reports whether path, as the operating system resolves it, is the
+// root or lies under it: the test for a file of the operator's own (the CLI
+// configuration, a token file) that a tool call must not be able to reach.
+//
+// The file need not exist — `auth login` creates the configuration file later
+// — so the symbolic links of the longest part of the path that does exist are
+// resolved and the rest is appended, and the path as written is checked too.
+func (r *rootedFiles) holds(path string) bool {
+	if strings.TrimSpace(path) == "" {
+		return false
+	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+
+	spellings := []string{absolute}
+	existing, rest := absolute, []string(nil)
+	for {
+		if resolved, err := filepath.EvalSymlinks(existing); err == nil {
+			spellings = append(spellings, filepath.Join(append([]string{resolved}, rest...)...))
+
+			break
+		}
+		parent := filepath.Dir(existing)
+		if parent == existing {
+			break
+		}
+		rest = append([]string{filepath.Base(existing)}, rest...)
+		existing = parent
+	}
+
+	for _, spelling := range spellings {
+		for _, dir := range r.dirs {
+			if inside, err := filepath.Rel(dir, spelling); err == nil && (inside == "." || filepath.IsLocal(inside)) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
 // relative is name as a path inside the root, or an error that says it is
 // not one.
 func (r *rootedFiles) relative(op, name string) (string, error) {

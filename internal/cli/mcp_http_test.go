@@ -305,3 +305,71 @@ func TestMCPServeHTTPServesTheToolsBehindTheToken(t *testing.T) {
 		t.Errorf("a stopped server exited %d, want 0: %s", code, session.stderr.String())
 	}
 }
+
+// A lent directory must not hold the files the server and every tool call read
+// the endpoint and credential from: inside it, a caller could read the
+// configuration's token into a request or overwrite it with a response body,
+// and the operator's next command would talk to an endpoint the caller chose.
+// The configuration file need not exist yet (`auth login` writes it later), and
+// a symbolic link to the directory is the same directory.
+func TestMCPServeHTTPRefusesToLendTheOperatorsOwnFiles(t *testing.T) {
+	// A server that wrongly starts stops at once and exits 0, so a
+	// regression fails here instead of hanging the run.
+	previous := mcpServeContext
+	mcpServeContext = func(parent context.Context) (context.Context, context.CancelFunc) {
+		stopped, cancel := context.WithCancel(parent)
+		cancel()
+
+		return stopped, cancel
+	}
+	t.Cleanup(func() { mcpServeContext = previous })
+
+	home := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, ".config"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(home, alias); err != nil {
+		t.Fatal(err)
+	}
+
+	lent := t.TempDir()
+	secret := filepath.Join(lent, "secret")
+	if err := os.WriteFile(secret, []byte(mcpHTTPTestToken+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	configFile := filepath.Join(lent, "kilasflow.toml")
+	writeTestConfig(t, configFile, "http://127.0.0.1:1", "config-token")
+
+	withToken := map[string]string{mcpTokenEnvVar: mcpHTTPTestToken}
+	for _, test := range []struct {
+		name string
+		args []string
+		env  map[string]string
+		want string
+	}{
+		{"the home directory", []string{"--http-allow-paths", home}, withToken, "the CLI configuration file"},
+		{"the configuration directory, not yet written", []string{"--http-allow-paths", filepath.Join(home, ".config")}, withToken, "the CLI configuration file"},
+		{"the home directory through a link", []string{"--http-allow-paths", alias}, withToken, "the CLI configuration file"},
+		{"the --config file", []string{"--config", configFile, "--http-allow-paths", lent}, withToken, "the --config file"},
+		{"the --token-file", []string{"--token-file", secret, "--http-allow-paths", lent}, withToken, "the --token-file"},
+		{"the --http-token-file", []string{"--http-token-file", secret, "--http-allow-paths", lent}, nil, "the --http-token-file"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			args := append([]string{"mcp", "serve", "--url", "http://127.0.0.1:1", "--json", "--http", "0"}, test.args...)
+			code, _, stdout, stderr := runCLI(t, Env{Args: args, Getenv: homeEnv(home, test.env)})
+			if code != ExitUsage {
+				t.Fatalf("exit = %d, want %d (stdout=%q stderr=%q)", code, ExitUsage, stdout, stderr)
+			}
+			if !strings.Contains(stdout+stderr, test.want) || !strings.Contains(stdout+stderr, "does not contain it") {
+				t.Errorf("output = %q %q, want it to name %s", stdout, stderr, test.want)
+			}
+			if strings.Contains(stdout+stderr, "listening on") {
+				t.Errorf("the server started: %q", stderr)
+			}
+			if strings.Contains(stdout+stderr, mcpHTTPTestToken) || strings.Contains(stdout+stderr, "config-token") {
+				t.Errorf("the refusal printed a credential: %q %q", stdout, stderr)
+			}
+		})
+	}
+}

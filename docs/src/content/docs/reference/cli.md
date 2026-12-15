@@ -987,7 +987,10 @@ kilasflow mcp serve --http 8765   # serves http://127.0.0.1:8765/mcp until stopp
   from parent`). `skills install` and `check` take the directory as their
   project scope. The tool list says so on every path property, and the server
   prints the directory on stderr when it starts. The directory must exist; the
-  flag is a usage error without `--http`. Tools still run as the user who
+  flag is a usage error without `--http`, and so is a directory that holds the
+  CLI configuration file (`~/.config/kilasflow/config.toml`, or `--config`),
+  the `--token-file` or the `--http-token-file`, which a call could otherwise
+  read or overwrite. Tools still run as the user who
   started the server: lend a directory that holds only what clients should
   read and write, and give the token only to clients you would give that
   directory.
