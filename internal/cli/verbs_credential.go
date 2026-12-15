@@ -244,7 +244,7 @@ func credentialDocument(ctx *Context, verb string) ([]byte, error) {
 		return nil, usageError("no document: pass --file <path>, or --file - to read it from stdin")
 	}
 
-	return readDocument(flags.file, ctx.Env.Stdin)
+	return readDocument(ctx.Env.localFS(), flags.file, ctx.Env.Stdin)
 }
 
 // credentialVerdict reads the probe's pass/fail out of the response.

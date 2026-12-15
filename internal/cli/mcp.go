@@ -132,7 +132,7 @@ func runMCPServe(ctx *Context, args []string) error {
 		flags = &mcpServeFlags{}
 	}
 	if flags.http == "" {
-		if err := flags.checkStdioFlags(); err != nil {
+		if err := flags.checkStdioFlags(ctx.Flags.wasProvided); err != nil {
 			return err
 		}
 	}
@@ -185,6 +185,12 @@ type mcpHandler struct {
 	// version is the binary version a tool call reports, so `version` answers
 	// with the same number the CLI would.
 	version string
+	// paths is how this server treats an argument that names a file: the
+	// caller's own over stdio, refused or confined over HTTP (mcp_paths.go).
+	paths mcpPaths
+	// files is where a tool call opens the paths its arguments name: nil, the
+	// operating system, over stdio; deniedFiles or rootedFiles over HTTP.
+	files localFiles
 }
 
 // newMCPHandler generates the tool list and the dispatch index for one run of
@@ -214,7 +220,7 @@ func (h *mcpHandler) info() mcp.Info {
 		Name:         "kilasflow",
 		Title:        "KilasFlow",
 		Version:      h.version,
-		Instructions: mcpInstructions,
+		Instructions: mcpInstructions + mcpHTTPInstructions[h.paths],
 	}
 }
 
@@ -270,6 +276,12 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 		return mcp.Result{}, mcp.ErrUnknownTool
 	}
 
+	if h.paths == mcpPathsRefused {
+		if refusal, refused := tool.pathRefusal(arguments); refused {
+			return refusal, nil
+		}
+	}
+
 	call, err := tool.argv(arguments, h.forward)
 	if err != nil {
 		return mcp.Result{}, err
@@ -286,7 +298,7 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 	// document is the one thing a call may hand the verb that way, and it is
 	// handed over in memory, so a credential sent inline is never written to
 	// this machine's disk.
-	var input io.Reader = mcpStdin{}
+	var input io.Reader = mcpStdin{pathsRefused: h.paths == mcpPathsRefused}
 	if call.stdin != nil {
 		input = bytes.NewReader(call.stdin)
 	}
@@ -299,6 +311,7 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 		Getenv:  h.getenv,
 		TTY:     false,
 		Version: h.version,
+		files:   h.files,
 	}
 
 	code, _ := run(registry(), env)
@@ -348,11 +361,18 @@ func localRefusal(verb Verb, refusal string) mcp.Result {
 //
 // On `mcp serve` that stream is the protocol's: a verb reading it would swallow
 // the next request and answer with nothing. The failure names the way out, so an
-// agent that asked for `--file -` learns to pass a path.
-type mcpStdin struct{}
+// agent that asked for `--file -` learns to pass a path — or, over an HTTP
+// server that refuses paths, learns that inline is the one way.
+type mcpStdin struct {
+	pathsRefused bool
+}
 
 // Read implements io.Reader by refusing.
-func (mcpStdin) Read([]byte) (int, error) {
+func (stdin mcpStdin) Read([]byte) (int, error) {
+	if stdin.pathsRefused {
+		return 0, errors.New("standard input is not available to a tool call: pass the document inline as document instead of -")
+	}
+
 	return 0, errors.New("standard input is the MCP transport here: pass the document inline as document, or a file path, instead of -")
 }
 
@@ -529,7 +549,7 @@ func mcpToolFor(verb Verb, globals map[string]bool, skillNames []string) (*mcpTo
 			}
 			properties[mcpDocumentProperty] = map[string]any{
 				"type":        "object",
-				"description": mcpDocumentDescription(flag.usage),
+				"description": mcpDocumentDescription(flag.usage, true),
 			}
 		}
 	}
@@ -917,8 +937,9 @@ func mcpArgDescription(name string) string {
 // own usage sentence, which names the kind of document the verb takes.
 //
 // The usage reads "workflow document to send: a path, or - for stdin"; the
-// part before " to " is the kind.
-func mcpDocumentDescription(usage string) string {
+// part before " to " is the kind. withFile says whether the tool also offers
+// file, which an HTTP server that refuses paths does not.
+func mcpDocumentDescription(usage string, withFile bool) string {
 	kind, _, _ := strings.Cut(usage, ":")
 	kind, _, _ = strings.Cut(kind, " to ")
 	kind = strings.TrimPrefix(strings.TrimSpace(kind), "the ")
@@ -927,7 +948,12 @@ func mcpDocumentDescription(usage string) string {
 	}
 
 	description := "The " + kind + " itself, as a JSON object, instead of file; nothing is written to disk."
-	if strings.HasPrefix(kind, "credential") {
+	if !withFile {
+		description = "The " + kind + " itself, as a JSON object; nothing is written to disk."
+	}
+	if strings.HasPrefix(kind, "credential") && !withFile {
+		description += " Its secret fields become part of the client's transcript."
+	} else if strings.HasPrefix(kind, "credential") {
 		// A credential document carries its secret, and an argument is part
 		// of the client's transcript. Inline is still offered — a client
 		// that cannot reach this disk has no other way — but the choice is
@@ -981,7 +1007,14 @@ func (t *mcpTool) argv(arguments map[string]any, forward []string) (mcpCall, err
 			return mcpCall{}, mcp.BadParamsf("%s must be a string", argument.property)
 		}
 
-		argv = append(argv, text)
+		// "--" before every positional: a value that starts with a dash is
+		// still the argument, never a flag. Without it the CLI's parser,
+		// which reads flags anywhere after the verb, took a workflow id of
+		// "--url=http://elsewhere" or "--token-file=<path>" as the global
+		// flag — the server's own endpoint and credential, chosen by the
+		// caller — and "--yes" as the consent confirm exists to ask for.
+		// parseFlags ends flag parsing for the one token after each "--".
+		argv = append(argv, "--", text)
 	}
 
 	for _, flag := range t.flags {
