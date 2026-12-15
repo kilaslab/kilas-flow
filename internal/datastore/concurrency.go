@@ -259,15 +259,15 @@ func (e *Engine) DeleteWithPrecondition(ctx context.Context, tenantID, dsID stri
 	approvedID := before[0]["id"].(int64)
 	condition, stamp := preconditionPredicate(dialect, approvedID, expectedUpdatedAt)
 	statement := "DELETE FROM " + quoteIdent(dialect, table) + condition
-	e.emit(statement)
-	res := e.db.WithContext(ctx).Exec(statement, approvedID, stamp)
-	if res.Error != nil {
-		return nil, e.deleteViolation(ctx, fmt.Errorf("datastore: preconditioned delete: %w", res.Error), tenantID, dsID)
+	deleted, released, err := e.deleteReleasingFiles(e.db.WithContext(ctx), statement, cols, approvedID, stamp)
+	if err != nil {
+		return nil, e.deleteViolation(ctx, fmt.Errorf("datastore: preconditioned delete: %w", err), tenantID, dsID)
 	}
+	e.removeFiles(tenantID, dsID, released)
 	switch {
-	case res.RowsAffected == 1:
+	case deleted == 1:
 		return &DeleteResult{Deleted: 1, Rows: before}, nil
-	case res.RowsAffected == 0:
+	case deleted == 0:
 		current, err := e.rowsByIDs(ctx, dialect, table, cols, []int64{approvedID})
 		if err != nil {
 			return nil, err
@@ -277,7 +277,7 @@ func (e *Engine) DeleteWithPrecondition(ctx context.Context, tenantID, dsID stri
 		}
 		return nil, &PreconditionError{DatastoreID: dsID, Expected: expectedUpdatedAt, Current: latestUpdatedAt(current)}
 	default:
-		return nil, fmt.Errorf("datastore: preconditioned delete affected %d rows, want exactly the approved one", res.RowsAffected)
+		return nil, fmt.Errorf("datastore: preconditioned delete affected %d rows, want exactly the approved one", deleted)
 	}
 }
 

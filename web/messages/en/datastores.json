@@ -211,6 +211,16 @@
 	"datastores_error_options_repeated": "“{option}” is listed twice.",
 	"datastores_error_references_required": "Choose the data table this column points into.",
 	"datastores_choose_option": "Choose a value",
+	"datastores_error_accept_too_many": "List at most {max} accepted types.",
+	"datastores_accept_label": "Accepted file types",
+	"datastores_accept_hint": "Media types such as application/pdf or image/*, one per line or separated by commas. Leave it empty to take any file. The file's bytes decide its type, and a wildcard never takes HTML, SVG or scripts.",
+	"datastores_row_file_note": "File columns are filled after the row is added: upload a file to the row's cell in the grid.",
+	"datastores_file_download_aria": "Download {name} from {column} in row {row}",
+	"datastores_file_upload": "Upload a file",
+	"datastores_file_uploading": "Working…",
+	"datastores_file_upload_aria": "Upload a file to {column} in row {row}",
+	"datastores_file_clear": "Remove the file",
+	"datastores_file_clear_aria": "Remove the file from {column} in row {row}",
 	"datastores_rows_of_total": [
 		{
 			"declarations": ["input count", "input total", "local totalPlural = total: plural"],

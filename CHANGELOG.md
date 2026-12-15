@@ -139,6 +139,31 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- File columns in data tables. A `file` column holds one uploaded file per
+  row in the tenant's binary storage, outside every execution's reach and
+  untouched by execution pruning; rows, the Data table node, the agent tool
+  and exports carry its metadata (`id`, `name`, `size`, `mimeType`,
+  `sha256`), never the bytes. `PUT`, `GET` and `DELETE`
+  `/datastores/{id}/rows/{rowId}/files/{column}` upload (replacing any file
+  the cell held), download and clear a cell, with `datastore:write`,
+  `datastore:read` and `datastore:write`; a datastore embed session reaches
+  only its own table's files. Downloads are always attachments with an RFC
+  6266 filename, `nosniff` and a sandboxing content policy, and HTML, SVG,
+  XML and script are served as `application/octet-stream`. A file's type is
+  read from its bytes; a column's optional `accept` list (media types or
+  `type/*` ranges, which never admit active content) refuses other types
+  with 415, and `datastore.max_file_bytes` (`KILASFLOW_DATASTORE_MAX_FILE_BYTES`,
+  10 MiB by default, never above `binary.max_bytes`) refuses larger files
+  with 413. A file is deleted with its row, the table's rows, the column,
+  the table, a replaced or cleared cell, and the tenant, only after the
+  change commits. A row write or an import cannot fill a file cell (422),
+  file columns filter only on `isEmpty`/`isNotEmpty`, and adding one on a
+  server without binary storage is refused naming `binary.root`. The
+  dashboard grid shows the file's name with download, upload and remove
+  buttons. Migration 000050 adds the `accept_types` column. Reading a cell
+  into a workflow item's binary data, and writing one from it, is not
+  supported yet.
+
 - Google Calendar (`kilasflow.googleCalendar`), Google Calendar Trigger
   (`kilasflow.googleCalendarTrigger`) and Google Docs (`kilasflow.googleDocs`)
   nodes, with `googleCalendarOAuth2Api` and `googleDocsOAuth2Api` credential

@@ -9,6 +9,12 @@
 export interface DatastoreColumnInput {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /**
+     * Media types a file column accepts, each type/subtype (application/pdf) or type/* (image/*); a range never admits HTML, SVG, XML or script, which must be named. Empty accepts any type. Only for file columns
+     * @maxItems 50
+     * @nullable
+     */
+  accept?: string[] | null;
   /** Value an inserted row takes when it gives none; it must fit the column type. Not for reference columns */
   default?: unknown;
   /**
@@ -27,7 +33,7 @@ export interface DatastoreColumnInput {
   /** Every row must hold a value. Adding a required column to a table that has rows needs a default */
   required?: boolean;
   /**
-     * Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json or reference
+     * Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json, reference or file (one uploaded file per row; needs binary storage)
      * @minLength 1
      */
   type: string;
