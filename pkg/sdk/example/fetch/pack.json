@@ -1,0 +1,34 @@
+{
+  "type": "example.fetch",
+  "version": 1,
+  "displayName": "Fetch (example)",
+  "description": "Fetches a URL once per input item through the host, authenticated with the attached HTTP Header Auth credential.",
+  "category": "Developer",
+  "parameters": [
+    {
+      "key": "url",
+      "label": "URL",
+      "description": "The URL to fetch. If the credential carries a baseUrl field, this is a path under it.",
+      "kind": "string",
+      "required": true
+    },
+    {
+      "key": "credential",
+      "label": "Credential type",
+      "description": "Which attached credential the host applies to the request.",
+      "kind": "options",
+      "required": true,
+      "default": "httpHeaderAuth",
+      "options": [{ "value": "httpHeaderAuth", "label": "HTTP Header Auth" }]
+    }
+  ],
+  "module": {
+    "file": "fetch.wasm",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "abi": "v1",
+    "mode": "item",
+    "capabilities": ["http"],
+    "credentials": [{ "type": "httpHeaderAuth", "required": true }],
+    "limits": { "timeoutSeconds": 30, "maxHostCalls": 10 }
+  }
+}

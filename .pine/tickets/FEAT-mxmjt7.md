@@ -1,7 +1,7 @@
 ---
 id: FEAT-mxmjt7
 title: 'Parameter editing: live required-field checks with node badges, type-aware IF/Filter operators, Set/HTTP field polish'
-status: todo
+status: doing
 priority: medium
 labels:
     - editor
@@ -115,14 +115,18 @@ none
 
 # Acceptance Criteria
 - [ ] Required fields are checked live on the client, with a node badge and one readable issue per field
-- [ ] IF/Filter operator lists are filtered by the chosen type (`typeForOperation`)
-- [ ] Typing "{{" or "=" switches consistently to expression mode, the type select is readable (no "stri"), and toggles are labelled On/Off
+- [x] IF/Filter operator lists are filtered by the chosen type (`typeForOperation`)
+- [x] Typing "{{" or "=" switches consistently to expression mode, the type select is readable (no "stri"), and toggles are labelled On/Off
 
 # Implementation Plan
 
 See each finding's suggested fix above.
 
 # Notes
+
+- 2026-12-15: UXE-14 client half shipped (`web/src/lib/workflow-editor/required-parameters.ts`): a shown, required parameter with no default (or a multi-value list) that is absent, null or blank marks the node's badge and accessible name and outlines the field. Same visibility port and stored-value rule as the compiler; checked against all 108 registered node types with picker defaults, and against nodes that store nothing (imports, API), where a field with a default is left alone as `visibleRequiredParameters` does. Still open for AC1: the server reports a missing field twice when the node's own validator re-checks it (`requires parameter "url"` and `configuration is invalid: url is required`); de-duplicating in the compiler changes the messages of ten tool nodes the e2e suite pins, so it wants its own change.
+- 2026-12-15: UXE-19 shipped (#185): a condition row's operators follow its type, the same question carries across a type change, and `typeOptions.operations` narrows the Postgres/MySQL WHERE builder to what it writes (no type select there).
+- 2026-12-15: UXE-24 shipped (#194): typing `{{` (caret placed inside the braces) or `=` in an empty field switches plain fields, Set rows and key/value rows to an expression; a literal `{{` already in a fixed value stays fixed; Set rows show the type in full with the switch beside the value; yes/no fields read On/Off.
 
 # Related Files
 

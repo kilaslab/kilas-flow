@@ -1,0 +1,63 @@
+import { test, expect } from '../fixtures';
+import { createWorkflow } from '../helpers/seed';
+
+// FEAT-mxmjt7 UXE-19: a condition row's operator list is its type's own, and
+// an operation only some types have (an array's length, a date's "on or
+// after") is kept through a save rather than read back as "equals".
+
+const DOCUMENT = {
+	schemaVersion: 1,
+	name: 'Condition Operators',
+	nodes: [
+		{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+		{ id: 'if', name: 'Check', type: 'kilasflow.if', typeVersion: 1, position: { x: 240, y: 0 }, parameters: {} }
+	],
+	connections: [{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'if', port: 'main' } }],
+	settings: {}
+};
+
+test('the operator list follows the row’s type, and a length check survives a save', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, DOCUMENT);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await page.locator('[data-testid="workflow-canvas"] .svelte-flow__node[aria-label^="Check"]').click();
+
+	const panel = page.getByRole('region', { name: 'Check properties' });
+	await panel.getByRole('button', { name: 'Add condition' }).click();
+	const type = panel.getByLabel('Conditions type 1', { exact: true });
+	const operator = panel.getByLabel('Conditions operator 1', { exact: true });
+
+	// A new row is a string row: text operators, no numbers or dates.
+	await expect(operator).toHaveValue('equals');
+	await expect(operator.locator('option', { hasText: 'starts with' })).toHaveCount(1);
+	await expect(operator.locator('option', { hasText: 'larger than' })).toHaveCount(0);
+	await expect(operator.locator('option', { hasText: 'is true' })).toHaveCount(0);
+
+	// Number keeps "equals" and offers the comparisons, not the text checks.
+	await type.selectOption('number');
+	await expect(operator).toHaveValue('equals');
+	await expect(operator.locator('option', { hasText: 'larger than' })).toHaveCount(1);
+	await expect(operator.locator('option', { hasText: 'starts with' })).toHaveCount(0);
+
+	// A list asks "larger than" of its length, so the question carries over.
+	await operator.selectOption('gt');
+	await type.selectOption('array');
+	await expect(operator).toHaveValue('lengthGt');
+	await expect(operator.locator('option', { hasText: 'starts with' })).toHaveCount(0);
+	await panel.getByLabel('Conditions right value 1', { exact: true }).fill('2');
+
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect
+		.poll(async () => {
+			const response = await page.request.get(`${server.baseURL}/api/v1/workflows/${workflow.id}`);
+			const saved = await response.json();
+			const node = saved.latestVersion.document.nodes.find((entry: { id: string }) => entry.id === 'if');
+			return node?.parameters?.conditions?.conditions?.[0]?.operator;
+		})
+		.toEqual({ type: 'array', operation: 'lengthGt' });
+
+	await page.reload();
+	await page.locator('[data-testid="workflow-canvas"] .svelte-flow__node[aria-label^="Check"]').click();
+	const reloaded = page.getByRole('region', { name: 'Check properties' });
+	await expect(reloaded.getByLabel('Conditions operator 1', { exact: true })).toHaveValue('lengthGt');
+	await expect(reloaded.getByLabel('Conditions type 1', { exact: true })).toHaveValue('array');
+});

@@ -356,7 +356,7 @@ answers `409` as before.
 Not every type has a test. OpenAI (`GET {url}/models`), OpenRouter, Telegram
 (`GET {baseUrl}/bot<token>/getMe`) and the Google types are probed over HTTP,
 and the database types by connecting. A type with neither — the generic HTTP
-types and `jwtAuth` — answers `untestable: true` rather than a failure, and
+types, `jwtAuth` and `hmacAuth` — answers `untestable: true` rather than a failure, and
 `GET /api/v1/credential-types` marks each type `testable` so the editor leaves
 Test off one it cannot probe. An optional field left empty is probed at its
 declared default, so a Telegram credential with no Base URL tests against
@@ -428,6 +428,7 @@ those are not in this table.
 | `httpQueryAuth` | any fixed-query-parameter API — the parameter name is a field |
 | `httpCustomAuth` | n8n's Custom Auth: a JSON template naming several headers and query parameters at once |
 | `jwtAuth` | verifying inbound JSON Web Tokens — a passphrase for HS, a PEM public key for RS, PS and ES |
+| `hmacAuth` | verifying inbound HMAC-signed requests at an API endpoint — the shared secret, the signature and timestamp headers, the algorithm and the replay tolerance |
 | `postgres` | PostgreSQL connections from a workflow |
 | `mysql` | MySQL and MariaDB connections from a workflow |
 | `sqlite` | a SQLite file in the tenant's own directory (see [SQLite files](#sqlite-files)) |
@@ -491,7 +492,7 @@ fixed list, for a service at one address (`openAiApi`, `openRouterApi`, the
 Google types). `DefaultDomainsFrom` names a field whose URL host is the default,
 for a type that carries its own address (`telegramApi` and `wahaApi` name
 `baseUrl`). `NeverSentOverHTTP` marks a type the host never places on a request
-whose URL a node chooses — the database types, SQLite and `jwtAuth` — so it is
+whose URL a node chooses — the database types, SQLite, `jwtAuth` and `hmacAuth` — so it is
 never counted as unscoped. A type that sets none of them has no default, and an
 empty list means any host.
 

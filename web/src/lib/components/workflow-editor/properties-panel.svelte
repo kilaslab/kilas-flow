@@ -7,6 +7,7 @@
 	import { loadNodePropertyOptions, loadNodePropertySchema } from '#lib/api/generated/nodes/nodes.js';
 	import { testCredential } from '#lib/api/generated/credentials/credentials.js';
 	import { createListWorkflowWebhooks, getListWorkflowWebhooksQueryKey } from '#lib/api/generated/workflows/workflows.js';
+	import { missingRequiredParameters } from '#lib/workflow-editor/required-parameters.js';
 	import { propertyVisible, withDefaults } from '#lib/workflow-editor/visibility.js';
 	import type { CredentialResource, CredentialTypeResource, Definition, Node, PropertyDefinition, WebhookRouteResource } from '#lib/api/generated/models/index.js';
 	import type { PropertyScope } from '#lib/workflow-editor/document.js';
@@ -19,8 +20,10 @@
 	import NodeIcon from './node-icon.svelte';
 	import PropertyField from './property-field.svelte';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
+	import type { ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import { STICKY_SWATCHES } from '#lib/workflow-editor/sticky.js';
 	import WebhookAddress from './webhook-address.svelte';
+	import { Switch } from '#lib/components/ui/switch/index.js';
 
 	let {
 		node,
@@ -32,6 +35,10 @@
 		savedNode = null,
 		active = false,
 		upstreamNodeNames = [],
+		upstreamFieldPaths = [],
+		workflowNodeNames = [],
+		expressionPreview,
+		pinned = false,
 		onChange,
 		onRename,
 		onCredentialChange,
@@ -53,6 +60,14 @@
 		active?: boolean;
 		/** Names of the nodes that run before this one, for `$('Name')` completions. */
 		upstreamNodeNames?: string[];
+		/** `$json` field paths from the last run, for completions. */
+		upstreamFieldPaths?: string[];
+		/** Every node name in the workflow, to flag a `$('Name')` that names none. */
+		workflowNodeNames?: string[];
+		/** What the node's expressions preview against, from its last run. */
+		expressionPreview?: ExpressionPreviewSource;
+		/** Whether the node's output is pinned, which is what it emits instead of running. */
+		pinned?: boolean;
 		onChange: (scope: PropertyScope, key: string, value: unknown) => void;
 		/** Renames the node and rewrites the expressions that address it. */
 		onRename?: (name: string) => void;
@@ -273,6 +288,9 @@
 			propertyVisible(property, withDefaults(properties, values), String(node.typeVersion ?? ''))
 		)
 	);
+	// The required parameters this node shows and leaves empty, which the
+	// canvas marks with its badge; the field says so under itself.
+	const missingKeys = $derived(new Set(pinned ? [] : missingRequiredParameters(node, definition).map((property) => property.key)));
 </script>
 
 <section aria-label={m.properties_panel_aria({ name: node.name })} class="flex h-full min-h-0 flex-col bg-card">
@@ -394,10 +412,10 @@
 				<div class="grid gap-2 rounded-lg border border-border bg-background/40 p-2" data-node-state>
 					<p class="text-[0.6875rem] font-medium uppercase tracking-wider text-muted-foreground">{m.properties_state_heading()}</p>
 					{#if onDisabledChange}
-						<label class="flex items-center gap-2 text-xs">
-							<input type="checkbox" class="size-3.5" data-node-disabled checked={Boolean(node.disabled)} aria-describedby={`node-disabled-hint-${node.id}`} onchange={(event) => onDisabledChange?.(event.currentTarget.checked)} />
-							<span class="font-medium">{m.properties_disabled_label()}</span>
-						</label>
+						<div class="flex min-h-7 items-center justify-between gap-3 text-xs">
+							<span id={`node-disabled-label-${node.id}`} class="font-medium">{m.properties_disabled_label()}</span>
+							<Switch data-node-disabled checked={Boolean(node.disabled)} aria-labelledby={`node-disabled-label-${node.id}`} aria-describedby={`node-disabled-hint-${node.id}`} onCheckedChange={(checked) => onDisabledChange?.(checked)} />
+						</div>
 						<p id={`node-disabled-hint-${node.id}`} class="text-[0.6875rem] leading-4 text-muted-foreground">{m.properties_disabled_hint()}</p>
 					{/if}
 					{#if onNoteChange}
@@ -411,10 +429,10 @@
 							oninput={(event) => onNoteChange?.({ text: event.currentTarget.value })}
 						></textarea>
 						<p id={`node-notes-hint-${node.id}`} class="text-[0.6875rem] leading-4 text-muted-foreground">{m.properties_notes_hint()}</p>
-						<label class="flex items-center gap-2 text-xs">
-							<input type="checkbox" class="size-3.5" data-node-notes-in-flow checked={note.inFlow} aria-describedby={`node-notes-flow-hint-${node.id}`} onchange={(event) => onNoteChange?.({ inFlow: event.currentTarget.checked })} />
-							<span class="font-medium">{m.properties_notes_in_flow()}</span>
-						</label>
+						<div class="flex min-h-7 items-center justify-between gap-3 text-xs">
+							<span id={`node-notes-flow-label-${node.id}`} class="font-medium">{m.properties_notes_in_flow()}</span>
+							<Switch data-node-notes-in-flow checked={note.inFlow} aria-labelledby={`node-notes-flow-label-${node.id}`} aria-describedby={`node-notes-flow-hint-${node.id}`} onCheckedChange={(checked) => onNoteChange?.({ inFlow: checked })} />
+						</div>
 						<p id={`node-notes-flow-hint-${node.id}`} class="text-[0.6875rem] leading-4 text-muted-foreground">{m.properties_notes_in_flow_hint()}</p>
 					{/if}
 				</div>
@@ -446,7 +464,7 @@
 							</div>
 						</div>
 					{:else}
-						<PropertyField {property} value={values[property.key] ?? property.default} siblings={values} contextKey={loaderContext} ownerKey={node.id} {upstreamNodeNames} onChange={(value) => onChange(activeTab, property.key, value)} loadOptions={activeTab === 'parameters' ? loadOptions : undefined} loadSchema={activeTab === 'parameters' ? loadSchema : undefined} />
+						<PropertyField {property} value={values[property.key] ?? property.default} missing={activeTab === 'parameters' && missingKeys.has(property.key)} siblings={values} contextKey={loaderContext} ownerKey={node.id} {upstreamNodeNames} {upstreamFieldPaths} {workflowNodeNames} preview={activeTab === 'parameters' ? expressionPreview : undefined} onChange={(value) => onChange(activeTab, property.key, value)} loadOptions={activeTab === 'parameters' ? loadOptions : undefined} loadSchema={activeTab === 'parameters' ? loadSchema : undefined} />
 					{/if}
 				{/each}
 			{/if}

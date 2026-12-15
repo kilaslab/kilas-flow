@@ -32,12 +32,19 @@ type Pipeline interface {
 // CORSApplier sets a binding's CORS answer on a preflight.
 type CORSApplier func(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding)
 
+// DocsPolicy says whether a tenant publishes its endpoint reference.
+type DocsPolicy interface {
+	Enabled(ctx context.Context, tenantID string) bool
+}
+
 // Router matches /endpoints requests to bindings.
 type Router struct {
-	store    repository.EndpointRepository
-	pipeline Pipeline
-	cors     CORSApplier
-	logger   *slog.Logger
+	store     repository.EndpointRepository
+	pipeline  Pipeline
+	cors      CORSApplier
+	logger    *slog.Logger
+	docs      DocsPolicy
+	published *published
 }
 
 // NewRouter builds the router. cors may be nil, in which case a preflight is
@@ -51,6 +58,15 @@ func (router *Router) WithLogger(logger *slog.Logger) *Router {
 	if logger != nil {
 		router.logger = logger
 	}
+	return router
+}
+
+// WithPublicDocs serves /endpoints/<handle>/openapi.json and
+// /endpoints/<handle>/docs for the tenants policy allows. An endpoint the
+// tenant built at either path is matched first and keeps it.
+func (router *Router) WithPublicDocs(policy DocsPolicy) *Router {
+	router.docs = policy
+	router.published = newPublished()
 	return router
 }
 
@@ -104,6 +120,9 @@ func (router *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusMethodNotAllowed, "This endpoint does not answer "+method+".")
 		return
 	default:
+		if errors.Is(err, errNotFound) && router.serveDocs(w, r, tenantID, handle, method, path) {
+			return
+		}
 		router.fault(err, "match endpoint")
 		problem(w, http.StatusNotFound, "No endpoint answers this path.")
 		return

@@ -1516,21 +1516,23 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			PresencePenalty:  model.presencePenalty,
 			ReasoningEffort:  model.reasoningEffort,
 		}
-		if hasMemory && executor.memory != nil {
-			sessionID, policy, err := resolveMemorySession(ir.Name, memoryDescriptor, item, input, request, index)
+		if hasMemory {
+			// Simple Memory resolves to this deployment's own store; Postgres
+			// and Redis Chat Memory to the customer's, through their
+			// credential and the same outbound guards their nodes use.
+			sources := memorySources{builtin: executor.memory, sqlGuard: executor.sqlGuard, policy: executor.policy}
+			binding, bound, err := sources.bind(ir.Name, memoryDescriptor, item, input, request, index)
 			if err != nil {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
-			agentRequest.Memory = executor.memory
-			agentRequest.Session = ai.SessionKey{
-				TenantID:   request.Execution.TenantID,
-				WorkflowID: request.Execution.WorkflowID,
-				SessionID:  sessionID,
+			if bound {
+				agentRequest.Memory = binding.memory
+				agentRequest.Session = binding.session
+				// The bounds the memory node declared travel beside the key,
+				// so two memory nodes with different bounds retain different
+				// amounts. Zero means the memory's own defaults.
+				agentRequest.SessionPolicy = binding.policy
 			}
-			// The bounds the memory node declared travel beside the key, so
-			// two memory nodes with different bounds retain different
-			// amounts. Zero means the memory's own defaults.
-			agentRequest.SessionPolicy = policy
 		}
 
 		// The parameter's declared default is on, so a document that never
@@ -3763,11 +3765,15 @@ func mcpClientToolNode() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "serverUrl", Label: "Server URL", Kind: node.PropertyString, Required: true,
-				Description: "The MCP server's streamable HTTP endpoint. Supports expressions.",
+				Description: "The MCP server's streamable HTTP endpoint (often ending in /mcp). The older SSE transport is not supported. Supports expressions.",
 			},
 			{
 				Key: "tools", Label: "Tools to expose", Kind: node.PropertyString,
 				Description: "Comma-separated server tool names to expose. Leave empty to expose every tool the server lists.",
+			},
+			{
+				Key: "excludeTools", Label: "Tools to hide", Kind: node.PropertyString,
+				Description: "Comma-separated server tool names the agent must not see, applied after Tools to expose. A name the server does not list is ignored.",
 			},
 			{
 				Key: "requestTimeoutSeconds", Label: "Request timeout (seconds)", Kind: node.PropertyNumber, Default: 30,
@@ -3874,13 +3880,19 @@ func (executor *MCPClientToolExecutor) Execute(ctx context.Context, ir workflow.
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	wanted := mcpToolAllowlist(resolved)
+	hidden := mcpToolNameSet(resolved["excludeTools"])
 	items := make([]workflow.Item, 0, len(listed))
 	seen := make(map[string]bool, len(listed))
 	for _, tool := range listed {
 		if wanted != nil && !wanted[tool.name] {
 			continue
 		}
+		// Recorded before the exclusion: a name both lists carry is one the
+		// server has, so it is hidden, not reported as missing.
 		seen[tool.name] = true
+		if hidden[tool.name] {
+			continue
+		}
 		credentials := make(map[string]any, len(ir.Credentials))
 		for typeID, id := range ir.Credentials {
 			credentials[typeID] = id
@@ -3922,7 +3934,19 @@ func (executor *MCPClientToolExecutor) Execute(ctx context.Context, ir workflow.
 // be populated once dynamic load-options exist, and a select that cannot be
 // populated would lie about what it offers.
 func mcpToolAllowlist(parameters map[string]any) map[string]bool {
-	raw := strings.TrimSpace(textValue(parameters["tools"], ""))
+	return mcpToolNameSet(parameters["tools"])
+}
+
+// mcpToolNameSet parses one comma-separated list of server tool names; nil
+// when the list is empty.
+//
+// The exclusion list goes through the same parsing but is read differently: a
+// name it carries that the server does not list is ignored rather than an
+// error. Hiding a tool the server has since dropped leaves the agent exactly
+// as safe as the author meant, whereas exposing a tool that is gone would
+// leave the agent without something it was promised.
+func mcpToolNameSet(value any) map[string]bool {
+	raw := strings.TrimSpace(textValue(value, ""))
 	if raw == "" {
 		return nil
 	}
@@ -3959,11 +3983,7 @@ type mcpListedTool struct {
 // notification, then tools/list — and returns what the server publishes.
 // Resources and prompts are out of scope: this node exposes tools only.
 func (executor *MCPClientToolExecutor) listTools(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint string) ([]mcpListedTool, error) {
-	_, session, err := executor.mcpCall(ctx, ir, request, endpoint, "", "initialize", map[string]any{
-		"protocolVersion": mcpProtocolVersion,
-		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "kilasflow", "version": "1"},
-	})
+	session, err := executor.initialize(ctx, ir, request, endpoint)
 	if err != nil {
 		return nil, err
 	}
@@ -4007,11 +4027,7 @@ func (executor *MCPClientToolExecutor) listTools(ctx context.Context, ir workflo
 // session cache with expiry and invalidation to get wrong — and MCP
 // initialize is cheap beside a model turn.
 func (executor *MCPClientToolExecutor) callTool(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint, name string, arguments map[string]any) (string, error) {
-	_, session, err := executor.mcpCall(ctx, ir, request, endpoint, "", "initialize", map[string]any{
-		"protocolVersion": mcpProtocolVersion,
-		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "kilasflow", "version": "1"},
-	})
+	session, err := executor.initialize(ctx, ir, request, endpoint)
 	if err != nil {
 		return "", err
 	}
@@ -4058,6 +4074,75 @@ func (executor *MCPClientToolExecutor) callTool(ctx context.Context, ir workflow
 	return joined, nil
 }
 
+// initialize opens a session and returns its id. When the server refuses the
+// POST outright, it asks whether the URL is a legacy SSE endpoint, so the
+// failure names the transport mismatch rather than quoting the 404 page an
+// SSE server answers a POST with.
+func (executor *MCPClientToolExecutor) initialize(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint string) (string, error) {
+	_, session, err := executor.mcpCall(ctx, ir, request, endpoint, "", "initialize", map[string]any{
+		"protocolVersion": mcpProtocolVersion,
+		"capabilities":    map[string]any{},
+		"clientInfo":      map[string]any{"name": "kilasflow", "version": "1"},
+	})
+	var refused *mcpStatusError
+	if errors.As(err, &refused) && mcpRefusedPost(refused.status) && executor.looksLikeSSE(ctx, ir, request, endpoint) {
+		return "", fmt.Errorf("this looks like an SSE endpoint (the older HTTP+SSE MCP transport, which this node does not speak): "+
+			"use the server's streamable HTTP endpoint, usually /mcp, as the Server URL (initialize answered status %d)", refused.status)
+	}
+	return session, err
+}
+
+// mcpRefusedPost is the set of statuses a legacy SSE server answers a POST to
+// its stream URL with: it routes only GET there, so the POST is not found,
+// not allowed, or a request it cannot parse.
+func mcpRefusedPost(status int) bool {
+	return status == http.StatusNotFound || status == http.StatusMethodNotAllowed || status == http.StatusBadRequest
+}
+
+// looksLikeSSE asks the endpoint for an event stream the way an SSE client
+// would. A legacy SSE endpoint answers a GET with text/event-stream at once;
+// the stream itself is never read — its headers are the answer — and the
+// connection is dropped as soon as they arrive.
+//
+// It is called only after the POST already failed, so a working server never
+// sees the probe, and it goes through the same client, policy and credential
+// as every other request: it can reach nothing the POST could not.
+func (executor *MCPClientToolExecutor) looksLikeSSE(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint string) bool {
+	probeCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	httpRequest, err := http.NewRequestWithContext(probeCtx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return false
+	}
+	httpRequest.Header.Set("Accept", "text/event-stream")
+	if err := request.Authenticate(ctx, ir, httpRequest); err != nil {
+		return false
+	}
+	response, err := executor.client.Do(httpRequest)
+	if err != nil {
+		return false
+	}
+	// Cancel before Close: closing an open event stream would otherwise
+	// wait to drain a body that never ends.
+	cancel()
+	_ = response.Body.Close()
+	return response.StatusCode >= 200 && response.StatusCode < 300 &&
+		strings.Contains(strings.ToLower(response.Header.Get("Content-Type")), "text/event-stream")
+}
+
+// mcpStatusError is a non-2xx answer to one JSON-RPC request. It carries the
+// status so initialize can tell a refused POST from any other failure; its
+// text is the one every MCP failure has always had.
+type mcpStatusError struct {
+	method  string
+	status  int
+	snippet string
+}
+
+func (err *mcpStatusError) Error() string {
+	return fmt.Sprintf("MCP %s failed with status %d: %s", err.method, err.status, err.snippet)
+}
+
 // mcpCall posts one JSON-RPC request and returns its result. Authentication
 // goes through the runtime's Authenticate, exactly as an HTTP Request node's
 // does: ownership, type and domain scope are checked before the secret
@@ -4096,7 +4181,7 @@ func (executor *MCPClientToolExecutor) mcpCall(ctx context.Context, ir workflow.
 		return nil, "", fmt.Errorf("MCP %s: read response: %w", method, err)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, "", fmt.Errorf("MCP %s failed with status %d: %s", method, response.StatusCode, mcpErrorSnippet(body))
+		return nil, "", &mcpStatusError{method: method, status: response.StatusCode, snippet: mcpErrorSnippet(body)}
 	}
 	envelope, err := mcpEnvelopeFor(method, response, body)
 	if err != nil {

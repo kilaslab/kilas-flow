@@ -1,0 +1,179 @@
+package webhook
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/hex"
+	"hash"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// signedAt is the instant every signature test judges timestamps against.
+var signedAt = time.Unix(1_800_000_000, 0)
+
+func hmacHex(newHash func() hash.Hash, secret, message string) string {
+	mac := hmac.New(newHash, []byte(secret))
+	mac.Write([]byte(message))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func hmacFields(overrides map[string]string) map[string]string {
+	fields := map[string]string{
+		"secret": "shared-secret-7f", "signatureHeader": "X-Signature", "algorithm": "sha256",
+		"timestampHeader": "X-Signature-Timestamp", "tolerance": "300",
+	}
+	for key, value := range overrides {
+		fields[key] = value
+	}
+	return fields
+}
+
+func signedRequest(body string, headers map[string]string) *http.Request {
+	request := httptest.NewRequest(http.MethodPost, "https://api.test/endpoints/h/v1/hooks", strings.NewReader(body))
+	for name, value := range headers {
+		request.Header.Set(name, value)
+	}
+	return request
+}
+
+func signatureHandler(maxBody int64) *Handler {
+	return &Handler{limits: Limits{MaxBodyBytes: maxBody}}
+}
+
+func TestHMACSignatureAcceptsWhatTheSenderSigned(t *testing.T) {
+	const body = `{"event":"paid","amount":120}`
+	stamp := strconv.FormatInt(signedAt.Unix(), 10)
+	timed := hmacHex(sha256.New, "shared-secret-7f", stamp+"."+body)
+
+	for name, test := range map[string]struct {
+		fields    map[string]string
+		signature string
+		stamp     string
+	}{
+		"bare hex":                         {hmacFields(nil), timed, stamp},
+		"algorithm prefix":                 {hmacFields(nil), "sha256=" + timed, stamp},
+		"upper-case hex and prefix":        {hmacFields(nil), "SHA256=" + strings.ToUpper(timed), stamp},
+		"sha512":                           {hmacFields(map[string]string{"algorithm": "sha512"}), "sha512=" + hmacHex(sha512.New, "shared-secret-7f", stamp+"."+body), stamp},
+		"body alone when no timestamp":     {hmacFields(map[string]string{"timestampHeader": ""}), hmacHex(sha256.New, "shared-secret-7f", body), ""},
+		"just inside the default window":   {hmacFields(nil), hmacHex(sha256.New, "shared-secret-7f", "1799999701."+body), "1799999701"},
+		"just inside the window, ahead":    {hmacFields(nil), hmacHex(sha256.New, "shared-secret-7f", "1800000299."+body), "1800000299"},
+		"unset algorithm means sha256":     {hmacFields(map[string]string{"algorithm": ""}), timed, stamp},
+		"unset tolerance means 300s":       {hmacFields(map[string]string{"tolerance": ""}), hmacHex(sha256.New, "shared-secret-7f", "1799999701."+body), "1799999701"},
+		"unset header means X-Signature":   {hmacFields(map[string]string{"signatureHeader": ""}), timed, stamp},
+		"a custom header the sender names": {hmacFields(map[string]string{"signatureHeader": "X-Hub-Signature-256"}), timed, stamp},
+	} {
+		header := test.fields["signatureHeader"]
+		if header == "" {
+			header = "X-Signature"
+		}
+		headers := map[string]string{header: test.signature}
+		if test.stamp != "" {
+			headers["X-Signature-Timestamp"] = test.stamp
+		}
+		request := signedRequest(body, headers)
+		if status, err := signatureHandler(1<<20).verifyHMACSignature(request, test.fields, signedAt); err != nil {
+			t.Errorf("%s: refused (%d %v), want accepted", name, status, err)
+			continue
+		}
+		if verifiedHeader(request) != header {
+			t.Errorf("%s: the verified signature header is %q, want %q withheld", name, verifiedHeader(request), header)
+		}
+		// The body was read to be hashed and must reach the run unchanged.
+		if rest, _ := io.ReadAll(request.Body); string(rest) != body {
+			t.Errorf("%s: the body left for the run is %q, want %q", name, rest, body)
+		}
+	}
+}
+
+func TestHMACSignatureRefusesEverythingElse(t *testing.T) {
+	const body = `{"event":"paid","amount":120}`
+	stamp := strconv.FormatInt(signedAt.Unix(), 10)
+	good := hmacHex(sha256.New, "shared-secret-7f", stamp+"."+body)
+
+	for name, test := range map[string]struct {
+		fields  map[string]string
+		body    string
+		headers map[string]string
+	}{
+		"no signature":           {hmacFields(nil), body, map[string]string{"X-Signature-Timestamp": stamp}},
+		"no timestamp":           {hmacFields(nil), body, map[string]string{"X-Signature": good}},
+		"timestamp not seconds":  {hmacFields(nil), body, map[string]string{"X-Signature": good, "X-Signature-Timestamp": "2026-12-15T10:00:00Z"}},
+		"stale":                  {hmacFields(nil), body, map[string]string{"X-Signature": hmacHex(sha256.New, "shared-secret-7f", "1799999699."+body), "X-Signature-Timestamp": "1799999699"}},
+		"from the future":        {hmacFields(nil), body, map[string]string{"X-Signature": hmacHex(sha256.New, "shared-secret-7f", "1800000301."+body), "X-Signature-Timestamp": "1800000301"}},
+		"outside a 60s window":   {hmacFields(map[string]string{"tolerance": "60"}), body, map[string]string{"X-Signature": hmacHex(sha256.New, "shared-secret-7f", "1799999939."+body), "X-Signature-Timestamp": "1799999939"}},
+		"another secret":         {hmacFields(nil), body, map[string]string{"X-Signature": hmacHex(sha256.New, "not-the-secret", stamp+"."+body), "X-Signature-Timestamp": stamp}},
+		"a changed body":         {hmacFields(nil), `{"event":"paid","amount":1200}`, map[string]string{"X-Signature": good, "X-Signature-Timestamp": stamp}},
+		"a moved timestamp":      {hmacFields(nil), body, map[string]string{"X-Signature": good, "X-Signature-Timestamp": strconv.FormatInt(signedAt.Unix()-1, 10)}},
+		"body alone, timed mode": {hmacFields(nil), body, map[string]string{"X-Signature": hmacHex(sha256.New, "shared-secret-7f", body), "X-Signature-Timestamp": stamp}},
+		"the other algorithm":    {hmacFields(nil), body, map[string]string{"X-Signature": hmacHex(sha512.New, "shared-secret-7f", stamp+"."+body), "X-Signature-Timestamp": stamp}},
+		"a prefix naming sha512": {hmacFields(nil), body, map[string]string{"X-Signature": "sha512=" + good, "X-Signature-Timestamp": stamp}},
+		"a truncated digest":     {hmacFields(nil), body, map[string]string{"X-Signature": good[:32], "X-Signature-Timestamp": stamp}},
+		"the wrong header":       {hmacFields(nil), body, map[string]string{"X-Other-Signature": good, "X-Signature-Timestamp": stamp}},
+	} {
+		status, err := signatureHandler(1<<20).verifyHMACSignature(signedRequest(test.body, test.headers), test.fields, signedAt)
+		if err == nil || status != http.StatusUnauthorized {
+			t.Errorf("%s: (%d, %v), want 401", name, status, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "shared-secret-7f") {
+			t.Errorf("%s: the refusal names the secret: %v", name, err)
+		}
+	}
+}
+
+// A credential this server cannot verify with is the endpoint's
+// misconfiguration: it is answered 500, never treated as open.
+func TestHMACSignatureRefusesACredentialItCannotUse(t *testing.T) {
+	const body = `{}`
+	stamp := strconv.FormatInt(signedAt.Unix(), 10)
+	headers := map[string]string{"X-Signature": hmacHex(sha256.New, "shared-secret-7f", stamp+"."+body), "X-Signature-Timestamp": stamp}
+	for name, overrides := range map[string]map[string]string{
+		"no secret":            {"secret": ""},
+		"an unknown algorithm": {"algorithm": "md5"},
+		"a zero tolerance":     {"tolerance": "0"},
+		"a negative tolerance": {"tolerance": "-5"},
+		"over an hour":         {"tolerance": "3601"},
+		"a fractional second":  {"tolerance": "1.5"},
+		"not a number":         {"tolerance": "five minutes"},
+		// Large enough to wrap round if it were made a Duration first.
+		"wrapping seconds":  {"tolerance": "18446744073"},
+		"wrapping exponent": {"tolerance": "9.223372036854776e15"},
+	} {
+		status, err := signatureHandler(1<<20).verifyHMACSignature(signedRequest(body, headers), hmacFields(overrides), signedAt)
+		if err == nil || status != http.StatusInternalServerError {
+			t.Errorf("%s: (%d, %v), want 500", name, status, err)
+		}
+	}
+}
+
+// The body is read within the limit the run itself enforces, so a large body
+// is refused before it is hashed, and an empty body is signable.
+func TestHMACSignatureHonoursTheBodyLimit(t *testing.T) {
+	stamp := strconv.FormatInt(signedAt.Unix(), 10)
+	large := strings.Repeat("a", 17)
+	headers := map[string]string{"X-Signature": hmacHex(sha256.New, "shared-secret-7f", stamp+"."+large), "X-Signature-Timestamp": stamp}
+	if status, err := signatureHandler(16).verifyHMACSignature(signedRequest(large, headers), hmacFields(nil), signedAt); err == nil || status != http.StatusRequestEntityTooLarge {
+		t.Errorf("a body over the limit = (%d, %v), want 413", status, err)
+	}
+
+	exact := strings.Repeat("a", 16)
+	headers["X-Signature"] = hmacHex(sha256.New, "shared-secret-7f", stamp+"."+exact)
+	if status, err := signatureHandler(16).verifyHMACSignature(signedRequest(exact, headers), hmacFields(nil), signedAt); err != nil {
+		t.Errorf("a body at the limit = (%d, %v), want accepted", status, err)
+	}
+
+	headers["X-Signature"] = hmacHex(sha256.New, "shared-secret-7f", stamp+".")
+	empty := httptest.NewRequest(http.MethodDelete, "https://api.test/endpoints/h/v1/hooks/1", nil)
+	for name, value := range headers {
+		empty.Header.Set(name, value)
+	}
+	if status, err := signatureHandler(16).verifyHMACSignature(empty, hmacFields(nil), signedAt); err != nil {
+		t.Errorf("an empty body = (%d, %v), want accepted", status, err)
+	}
+}
