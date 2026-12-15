@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **106 distinct node types** across **113 type-and-version pairs**: 102 types (107 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **107 distinct node types** across **114 type-and-version pairs**: 103 types (108 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -111,6 +111,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.unsupported`](#kilasflowunsupported) | Unsupported node | 1, 2, 4, 8 | Imported | builtin | — |
 | [`kilasflow.vectorStore`](#kilasflowvectorstore) | Vector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStorePGVector`](#kilasflowvectorstorepgvector) | Postgres PGVector Store | 1 | AI | builtin | — |
+| [`kilasflow.vectorStoreQdrant`](#kilasflowvectorstoreqdrant) | Qdrant Vector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStoreTool`](#kilasflowvectorstoretool) | Vector Store Tool | 1 | AI | builtin | — |
 | [`kilasflow.wait`](#kilasflowwait) | Wait | 1 | Flow | builtin | — |
 | [`kilasflow.webhook`](#kilasflowwebhook) | Webhook | 1 | Triggers | builtin | `n8n-nodes-base.webhook` |
@@ -2679,6 +2680,36 @@ Parameters:
 | `toolDescription` | string | no | — |  |
 | `topK` | number | no | `4` |  |
 | `query` | string | no | — | Search text used with an embeddings sub-node in Get Many mode. |
+
+## kilasflow.vectorStoreQdrant
+
+Inserts and retrieves documents in a Qdrant collection over its REST API. Insert creates the collection when it is absent, sized to the embeddings and ranked by cosine.
+
+| | |
+| --- | --- |
+| Display name | Qdrant Vector Store |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `qdrantApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `mode` | options | no | `insert` |  Options: `insert`, `getMany`, `retrieve-as-tool`, `retrieve`. |
+| `qdrantCollection` | resourceLocator | yes | — | The Qdrant collection, by name. Insert creates it when it does not exist. Modes: `list`, `id`. |
+| `prompt` | string | no | — | The search text Get Many embeds with the Embeddings sub-node. Empty reads the first input item's text. |
+| `topK` | number | no | `4` | How many documents a search returns, from 1 to 100. |
+| `toolName` | string | no | — |  |
+| `toolDescription` | string | no | — |  |
+| `options` | collection | no | — |  |
+| `options.contentPayloadKey` | string | no | `content` | The payload key a document's text is stored under. |
+| `options.metadataPayloadKey` | string | no | `metadata` | The payload key a document's metadata is stored under. |
+| `options.collectionConfig` | json | no | — | The body Insert creates an absent collection with, in Qdrant's own shape. Without a `vectors` entry the collection is sized to the embeddings and ranked by cosine. |
+| `options.searchFilterJson` | json | no | — | A Qdrant filter object every search applies, for example {"must": [{"key": "metadata.source", "match": {"value": "handbook"}}]}. |
 
 ## kilasflow.vectorStoreTool
 
