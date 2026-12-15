@@ -26,6 +26,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **An expression shows its result as you type.** Under an expression field
+  the editor now shows what the template gives for an item of the node's last
+  run, worked out by the server through
+  `POST /api/v1/executions/{id}/eval` a moment after typing pauses, with
+  arrows to step through the items. A broken template shows the server's
+  reason in red instead of a value; before the first run the field says to
+  run the workflow. The suggestions list now offers the `$json` fields the
+  node received (or, before it ran, the fields its parents put out).
 - **n8n imports name the local credential to attach.** A Gemini, Mistral,
   Groq, DeepSeek or xAI chat model now says to attach an HTTP Bearer Auth
   credential holding the same API key (each provider's OpenAI-compatible
@@ -172,6 +180,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   re-importing after export, and is seeded from the fixtures and test cases
   already in the repository; `make test` runs every seed. CONTRIBUTING.md
   says how to fuzz one.
+- An execution-queue load test for PostgreSQL. `make load-test` (with
+  `KILASFLOW_LOADTEST_ADMIN_DSN` naming a throwaway server) measures completed
+  executions per second, queue wait percentiles, fairness between a noisy
+  tenant and quiet ones, the per-tenant webhook allowance and the breaking
+  point; the numbers from one 4-core machine are on the new
+  [Queue limits](/operate/limits/) page: about 200 light runs a second
+  sustained, and at 812 offered a second the queue kept completing about 220
+  a second and finished the whole backlog 30 seconds after the flood
+  stopped. The admin URL must name this machine unless `-allow-remote-db`
+  is given.
 - n8n template coverage scoreboard. `make templates` fetches the most-viewed
   public templates from n8n.io (never committed, pinned by digest) and
   `make templates-check` reports how many import ready to run once you attach
@@ -402,6 +420,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   updatedAt.
 
 ### Changed
+- **Node colours say what a node does, and the tile around it stays neutral.**
+  The building blocks are drawn in six family colours (trigger, AI, flow,
+  data, utility, and integrations), so a canvas reads by role at a glance;
+  an integration such as Slack or Postgres keeps its brand hue, evened out to
+  the theme's glyph lightness so a black or neon brand colour still reads.
+  The tile outline and the ports no longer take the node's colour: every
+  tile idles in one neutral outline, ports match the edges, and a port you
+  hover or drag from lights in the selection colour. Node picker rows are
+  40 px tall, the row the keyboard is on shows a selection rule on its left
+  edge in both themes, and a category's heading stays in view while you
+  scroll through its rows.
 
 - **Typing `{{` turns a text field into an expression everywhere.** A plain
   field, a Set row and a key-value row now follow one rule: typing `{{`
@@ -457,6 +486,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   connected and did not import still blocks. This was the agent's biggest
   blocker in n8n's most-viewed templates (14 of them).
 
+- End-to-end suite: each PostgreSQL-backed test server now gets a database
+  of its own, created and dropped by the harness
+  (`e2e/fixtures/pg-database-driver.go`). Servers that shared one database
+  were one install, so parallel tests executed each other's runs, and a server
+  stopped at the end of its test settled another test's run as cancelled
+  (`datastore-pg.spec.ts` "rename-table holds on postgres" failed once that
+  way). The DSN's role now needs CREATEDB.
 - A claim no longer gets slower as the queue grows. The fair-claiming pick
   grouped every queued run to choose a tenant, and the candidate select read
   every execution the tenant had ever run, finished ones included, so on

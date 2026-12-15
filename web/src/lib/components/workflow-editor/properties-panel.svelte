@@ -20,6 +20,7 @@
 	import NodeIcon from './node-icon.svelte';
 	import PropertyField from './property-field.svelte';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
+	import type { ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import { STICKY_SWATCHES } from '#lib/workflow-editor/sticky.js';
 	import WebhookAddress from './webhook-address.svelte';
 
@@ -33,6 +34,8 @@
 		savedNode = null,
 		active = false,
 		upstreamNodeNames = [],
+		upstreamFieldPaths = [],
+		expressionPreview,
 		pinned = false,
 		onChange,
 		onRename,
@@ -55,6 +58,10 @@
 		active?: boolean;
 		/** Names of the nodes that run before this one, for `$('Name')` completions. */
 		upstreamNodeNames?: string[];
+		/** `$json` field paths from the last run, for completions. */
+		upstreamFieldPaths?: string[];
+		/** What the node's expressions preview against, from its last run. */
+		expressionPreview?: ExpressionPreviewSource;
 		/** Whether the node's output is pinned, which is what it emits instead of running. */
 		pinned?: boolean;
 		onChange: (scope: PropertyScope, key: string, value: unknown) => void;
@@ -453,7 +460,7 @@
 							</div>
 						</div>
 					{:else}
-						<PropertyField {property} value={values[property.key] ?? property.default} missing={activeTab === 'parameters' && missingKeys.has(property.key)} siblings={values} contextKey={loaderContext} ownerKey={node.id} {upstreamNodeNames} onChange={(value) => onChange(activeTab, property.key, value)} loadOptions={activeTab === 'parameters' ? loadOptions : undefined} loadSchema={activeTab === 'parameters' ? loadSchema : undefined} />
+						<PropertyField {property} value={values[property.key] ?? property.default} missing={activeTab === 'parameters' && missingKeys.has(property.key)} siblings={values} contextKey={loaderContext} ownerKey={node.id} {upstreamNodeNames} {upstreamFieldPaths} preview={activeTab === 'parameters' ? expressionPreview : undefined} onChange={(value) => onChange(activeTab, property.key, value)} loadOptions={activeTab === 'parameters' ? loadOptions : undefined} loadSchema={activeTab === 'parameters' ? loadSchema : undefined} />
 					{/if}
 				{/each}
 			{/if}

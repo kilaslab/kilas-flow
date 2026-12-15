@@ -194,7 +194,7 @@
 							role="option"
 							tabindex="-1"
 							aria-selected="true"
-							class="flex w-full items-center gap-3 rounded-lg px-2 py-1 text-left transition-colors aria-selected:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+							class="flex min-h-10 w-full items-center gap-3 rounded-lg px-2 py-1 text-left transition-colors aria-selected:bg-(--kf-hover) aria-selected:shadow-[inset_2px_0_0_var(--kf-selection)] focus-visible:bg-(--kf-hover) focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
 							onclick={() => choose(row.definition)}
 						>
 							<NodeIcon definition={row.definition} />
@@ -209,7 +209,9 @@
 				{:else}
 					{#each rows.groups as group (group.category)}
 						<div role="group" aria-labelledby={`node-category-${group.category}`}>
-							<h3 id={`node-category-${group.category}`} class="px-2 pb-1 pt-2 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">{group.category}</h3>
+							<!-- Sticky, so a long group still says which category the rows under
+							     the pointer belong to. -->
+							<h3 id={`node-category-${group.category}`} class="sticky top-0 z-10 bg-popover px-2 pb-1 pt-2 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">{group.category}</h3>
 							{#each group.rows as row (row.id)}
 								{@const alias = matchedAlias(row.definition, query)}
 								<button
@@ -218,7 +220,7 @@
 									role="option"
 									tabindex="-1"
 									aria-selected={row.index === activeIndex}
-									class="flex w-full items-center gap-3 rounded-lg px-2 py-1 text-left transition-colors aria-selected:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+									class="flex min-h-10 w-full items-center gap-3 rounded-lg px-2 py-1 text-left transition-colors aria-selected:bg-(--kf-hover) aria-selected:shadow-[inset_2px_0_0_var(--kf-selection)] focus-visible:bg-(--kf-hover) focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
 									onclick={() => choose(row.definition)}
 									onmousemove={() => (activeIndex = row.index)}
 								>
