@@ -39,8 +39,10 @@ The decision, as a walk:
 3. **The pack is for one customer, not the whole deployment** — the same pack
    plus a visibility scope: [Tenant-scoped nodes](/guides/tenant-scoped-nodes/).
 4. **A call needs computation, or your signing scheme is bespoke** — the pack
-   format is deliberately data and refuses it. Write a
-   [WASM module pack](/reference/node-packs/#module-packs).
+   format is deliberately data and refuses it. Write a WASM module pack:
+   [Build a WASM module pack](/guides/wasm-module-pack/) walks one through,
+   and [the format reference](/reference/node-packs/#module-packs) has every
+   field.
 5. **You need an existing n8n community package, not your own node** — the
    [JavaScript sidecar](/operate/javascript-sidecar/) runs it, opt-in, at a
    cost the linked page states plainly.
