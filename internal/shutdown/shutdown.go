@@ -91,14 +91,65 @@ func Release(stopping context.Context, next http.Handler) http.Handler {
 		client := r.Context()
 		ctx, cancel := context.WithCancelCause(context.WithValue(client, clientKey{}, client))
 		defer cancel(context.Canceled)
-		// A request that arrives after the signal — on a connection that was
-		// already open — is released at once: AfterFunc on a done context runs
-		// immediately.
-		unhook := context.AfterFunc(stopping, func() { cancel(context.Cause(stopping)) })
-		defer unhook()
+		if stopping.Err() != nil {
+			// A request that arrives after the signal — on a connection that
+			// was already open — is released before the handler sees it.
+			// AfterFunc would run the cancel on another goroutine, and in the
+			// meantime the handler could take the request for one the server
+			// still accepts.
+			cancel(context.Cause(stopping))
+		} else {
+			unhook := context.AfterFunc(stopping, func() { cancel(context.Cause(stopping)) })
+			defer unhook()
+		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
+
+// Unstopped returns a context with ctx's values that the shutdown signal does
+// not end: it ends when the client goes away, or when release is called.
+//
+// It is for the work a handler does before it decides whether to accept a
+// request — routing, authentication, rate limits. Those are reads, and a read
+// the signal cut short would be answered as whatever its failure means (a 404
+// for a route that could not be resolved, a 500 for a credential that could not
+// be read) when nothing was wrong with the request. Run on this context they
+// finish, and the handler asks Stopping of the request's own context once, at
+// the point where it would accept.
+//
+// A ctx that did not come through Release has no client of its own on it and
+// is returned as it is.
+func Unstopped(ctx context.Context) (unstopped context.Context, release context.CancelFunc) {
+	client, found := ctx.Value(clientKey{}).(context.Context)
+	if !found {
+		return ctx, func() {}
+	}
+	detached, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
+	if client.Err() != nil {
+		// Decided here, as in Hold, so the caller never sees a live context
+		// for a client that has already gone.
+		cancel(context.Cause(client))
+	}
+	unhook := context.AfterFunc(client, func() { cancel(context.Cause(client)) })
+	return detached, func() {
+		unhook()
+		cancel(context.Canceled)
+	}
+}
+
+// RetryAfter is the Retry-After a stopping server sends with a request it
+// refused before accepting anything for it.
+//
+// Nothing was done for such a request, so a retry is safe and is the only way
+// it gets through: to another instance behind the same address at once, or to
+// this one once it has restarted. The value is a floor, not a promise of when
+// the server is back — no process knows that about its own restart — and is
+// short enough that a sender which honours it does not give up on a rolling
+// deploy.
+const RetryAfter = 5 * time.Second
+
+// NotAcceptedDetail is the problem detail that goes with RetryAfter.
+const NotAcceptedDetail = "The server is shutting down and did not accept this request: nothing was run. Send it again."
 
 // Stopping reports whether ctx ended because the server is shutting down.
 func Stopping(ctx context.Context) bool {

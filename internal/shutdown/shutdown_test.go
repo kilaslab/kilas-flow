@@ -79,12 +79,11 @@ func TestARequestArrivingAfterTheSignalIsReleasedAtOnce(t *testing.T) {
 	stop(shutdown.Cause(time.Now(), 10*time.Second))
 
 	serveOnce(t, stopping, context.Background(), func(ctx context.Context) {
-		// AfterFunc on a done context runs on its own goroutine, so "at once"
-		// is "without waiting for anything else to happen".
-		select {
-		case <-ctx.Done():
-		case <-time.After(5 * time.Second):
-			t.Fatal("a request served after the signal was never released")
+		// Already ended when the handler first looks, not a moment later: a
+		// handler that checks on entry must never take a request that arrived
+		// after the signal for one the server still accepts.
+		if ctx.Err() == nil {
+			t.Fatal("a request served after the signal reached the handler with a live context")
 		}
 		if !shutdown.Stopping(ctx) {
 			t.Errorf("cause = %v, want ErrStopping", context.Cause(ctx))
@@ -247,4 +246,111 @@ func TestReleasingAHoldIsNotTheWindowClosing(t *testing.T) {
 			t.Error("release was reported as the window closing")
 		}
 	})
+}
+
+func TestUnstoppedOutlivesTheSignalAndKeepsTheRequestsValues(t *testing.T) {
+	stopping, stop := context.WithCancelCause(context.Background())
+	defer stop(nil)
+	client, leave := context.WithCancel(context.Background())
+	defer leave()
+
+	request := httptest.NewRequest(http.MethodPost, "/webhook/x", nil).WithContext(client)
+	shutdown.Release(stopping, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		// A value a middleware added after Release, as a router does.
+		ctx := context.WithValue(r.Context(), valueKey{}, "kept")
+		unstopped, release := shutdown.Unstopped(ctx)
+		defer release()
+
+		stop(shutdown.Cause(time.Now(), time.Hour))
+		<-ctx.Done()
+		if !shutdown.Stopping(ctx) {
+			t.Fatalf("the request context ended with %v, want the stop", context.Cause(ctx))
+		}
+		if unstopped.Err() != nil {
+			t.Fatalf("the signal ended the unstopped context: %v", context.Cause(unstopped))
+		}
+		if got, _ := unstopped.Value(valueKey{}).(string); got != "kept" {
+			t.Errorf("value = %q, want the request's own values carried over", got)
+		}
+		// Hold still sees the request as released by the stop: Unstopped
+		// changes nothing about the request's own context.
+		if _, releaseHold, ok := shutdown.Hold(ctx); !ok {
+			t.Error("Hold declined the request after Unstopped was taken from it")
+		} else {
+			releaseHold()
+		}
+	})).ServeHTTP(httptest.NewRecorder(), request)
+}
+
+func TestUnstoppedEndsWhenTheClientLeaves(t *testing.T) {
+	stopping, stop := context.WithCancelCause(context.Background())
+	defer stop(nil)
+	client, leave := context.WithCancelCause(context.Background())
+	defer leave(nil)
+	gone := errors.New("the client hung up")
+
+	serveOnce(t, stopping, client, func(ctx context.Context) {
+		unstopped, release := shutdown.Unstopped(ctx)
+		defer release()
+		// The stop first, then the client: only the second ends it.
+		stop(shutdown.Cause(time.Now(), time.Hour))
+		<-ctx.Done()
+		if unstopped.Err() != nil {
+			t.Fatalf("the signal ended the unstopped context: %v", context.Cause(unstopped))
+		}
+		leave(gone)
+		select {
+		case <-unstopped.Done():
+		case <-time.After(5 * time.Second):
+			t.Fatal("the unstopped context outlived its client")
+		}
+		if !errors.Is(context.Cause(unstopped), gone) {
+			t.Errorf("cause = %v, want the client's own", context.Cause(unstopped))
+		}
+		if shutdown.Stopping(unstopped) {
+			t.Error("a client leaving was reported as the server stopping")
+		}
+	})
+}
+
+func TestUnstoppedOfAClientAlreadyGoneIsDoneBeforeItReturns(t *testing.T) {
+	stopping, stop := context.WithCancelCause(context.Background())
+	defer stop(nil)
+	client, leave := context.WithCancel(context.Background())
+
+	serveOnce(t, stopping, client, func(ctx context.Context) {
+		leave()
+		unstopped, release := shutdown.Unstopped(ctx)
+		defer release()
+		if unstopped.Err() == nil {
+			t.Fatal("Unstopped returned a live context for a client that had already left")
+		}
+	})
+}
+
+func TestReleasingUnstoppedEndsIt(t *testing.T) {
+	stopping, stop := context.WithCancelCause(context.Background())
+	defer stop(nil)
+
+	serveOnce(t, stopping, context.Background(), func(ctx context.Context) {
+		unstopped, release := shutdown.Unstopped(ctx)
+		release()
+		if unstopped.Err() == nil {
+			t.Fatal("release left the unstopped context running")
+		}
+	})
+}
+
+func TestUnstoppedLeavesAContextThatDidNotComeThroughReleaseAsItIs(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), valueKey{}, "own"))
+	unstopped, release := shutdown.Unstopped(ctx)
+	defer release()
+	if unstopped != ctx {
+		t.Fatal("Unstopped replaced a context that has no client of its own")
+	}
+	// It is the caller's context, so its cancellation is still the caller's.
+	cancel()
+	if unstopped.Err() == nil {
+		t.Error("the returned context ignored its own cancellation")
+	}
 }

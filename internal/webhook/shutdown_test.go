@@ -1,9 +1,11 @@
 package webhook_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -63,17 +65,35 @@ type stoppableServer struct {
 	returned chan struct{}
 	wrote    *atomic.Bool
 	stop     func(window time.Duration)
+	// requests carries each request's context as the server handed it over,
+	// so a store fake inside the handler can wait until the stop or a hang-up
+	// has actually reached the request before it goes on.
+	requests chan context.Context
+	// logged is what the handler logged at warning level and above. Read it
+	// only after the handler has returned.
+	logged *bytes.Buffer
+}
+
+// stoppableOptions swaps the stores the handler reads, so a test can act at an
+// exact point inside the request. Each is built from the server before it
+// starts serving, so a fake can reach the server's requests and its stop.
+type stoppableOptions struct {
+	bindings    func(server stoppableServer, real repository.WebhookRepository) repository.WebhookRepository
+	credentials func(server stoppableServer, real repository.CredentialRepository) repository.CredentialRepository
 }
 
 func (h harness) stoppable(t *testing.T, limits webhook.Limits) stoppableServer {
+	return h.stoppableWith(t, limits, stoppableOptions{})
+}
+
+func (h harness) stoppableWith(t *testing.T, limits webhook.Limits, options stoppableOptions) stoppableServer {
 	t.Helper()
 	triggers := webhook.NewRegistry()
 	if err := nodes.RegisterTriggerKinds(triggers); err != nil {
 		t.Fatalf("RegisterTriggerKinds() error = %v", err)
 	}
+	logged := &bytes.Buffer{}
 	runner := signallingRunner{Service: h.runtime, queued: make(chan string, 4)}
-	boundary := webhook.NewHandler(h.workflows, runner, h.credentials, h.broker, limits).WithTriggers(triggers)
-
 	stopping, stop := context.WithCancelCause(context.Background())
 	t.Cleanup(func() { stop(context.Canceled) })
 	server := stoppableServer{
@@ -81,9 +101,24 @@ func (h harness) stoppable(t *testing.T, limits webhook.Limits) stoppableServer 
 		returned: make(chan struct{}, 4),
 		wrote:    &atomic.Bool{},
 		stop:     func(window time.Duration) { stop(shutdown.Cause(time.Now(), window)) },
+		requests: make(chan context.Context, 16),
+		logged:   logged,
 	}
+
+	var bindings repository.WebhookRepository = h.workflows
+	if options.bindings != nil {
+		bindings = options.bindings(server, h.workflows)
+	}
+	var creds repository.CredentialRepository = h.credentials
+	if options.credentials != nil {
+		creds = options.credentials(server, h.credentials)
+	}
+	boundary := webhook.NewHandler(bindings, runner, creds, h.broker, limits).WithTriggers(triggers).
+		WithLogger(slog.New(slog.NewTextHandler(logged, &slog.HandlerOptions{Level: slog.LevelWarn})))
+
 	listener := httptest.NewServer(shutdown.Release(stopping, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() { server.returned <- struct{}{} }()
+		server.requests <- r.Context()
 		boundary.ServeHTTP(watchedWriter{ResponseWriter: w, wrote: server.wrote}, r)
 	})))
 	t.Cleanup(listener.Close)
@@ -100,24 +135,14 @@ type answer struct {
 // post sends one delivery in the background and returns where its answer
 // lands, once the execution it queued exists.
 func (server stoppableServer) post(t *testing.T, ctx context.Context, path string) (string, <-chan answer) {
+	return server.postWith(t, ctx, path, nil)
+}
+
+// postWith is post with extra request headers.
+func (server stoppableServer) postWith(t *testing.T, ctx context.Context, path string, header http.Header) (string, <-chan answer) {
 	t.Helper()
 	answers := make(chan answer, 1)
-	go func() {
-		request, err := http.NewRequestWithContext(ctx, http.MethodPost, server.url+path, strings.NewReader(`{"id":7}`))
-		if err != nil {
-			answers <- answer{err: err}
-			return
-		}
-		request.Header.Set("Content-Type", "application/json")
-		response, err := http.DefaultClient.Do(request)
-		if err != nil {
-			answers <- answer{err: err}
-			return
-		}
-		defer response.Body.Close()
-		body, err := io.ReadAll(response.Body)
-		answers <- answer{response: response, body: string(body), err: err}
-	}()
+	go func() { answers <- server.send(ctx, path, header, `{"id":7}`) }()
 	select {
 	case id := <-server.queued:
 		return id, answers
@@ -127,6 +152,26 @@ func (server stoppableServer) post(t *testing.T, ctx context.Context, path strin
 		t.Fatal("the delivery never queued an execution")
 	}
 	return "", nil
+}
+
+// send delivers one request and returns its answer, or the error the client
+// saw.
+func (server stoppableServer) send(ctx context.Context, path string, header http.Header, payload string) answer {
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, server.url+path, strings.NewReader(payload))
+	if err != nil {
+		return answer{err: err}
+	}
+	request.Header.Set("Content-Type", "application/json")
+	for name, values := range header {
+		request.Header[name] = values
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return answer{err: err}
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	return answer{response: response, body: string(body), err: err}
 }
 
 // stillWaiting fails if the handler has returned. It can only prove the
