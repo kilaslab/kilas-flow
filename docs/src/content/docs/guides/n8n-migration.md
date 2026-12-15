@@ -677,6 +677,54 @@ signs in with an **OpenWeatherMap** credential (`openWeatherMapApi`, field
 The OpenWeatherMap Tool form for an AI Agent is not mapped and imports as a
 placeholder.
 
+**LinkedIn** (version 1) imports with n8n's own parameter names and defaults,
+and goes back out as it came. It creates a post as a person or as an
+organization, with text alone (`NONE`), a link to an article (`ARTICLE`:
+Original URL, title, description and an optional thumbnail uploaded from the
+item) or one image from the item's binary field (`IMAGE`, with an optional
+title), through LinkedIn's versioned Posts and Images APIs. Each item gives one
+output item, `{"urn": "urn:li:share:…"}`, the new post's URN as n8n gives it.
+It signs in with a **LinkedIn OAuth2** credential (`linkedInOAuth2Api`, field
+`accessToken`), held to `*.linkedin.com` and `*.licdn.com`.
+
+- **The token is pasted, not connected.** n8n runs LinkedIn's sign-in flow to
+  fill its credential; here you paste a member access token for your LinkedIn
+  app (for example from the OAuth token tool in LinkedIn's developer portal)
+  granted `openid`, `profile` and `w_member_social`, plus
+  `w_organization_social` to post as a page you administer. LinkedIn's member
+  tokens last about 60 days and must then be pasted again; there is no Connect
+  button for LinkedIn yet. Both of n8n's authentication choices, Standard and
+  Community Management (a token issued to that app), import onto this one
+  credential, and every imported LinkedIn node carries a note saying so, with
+  the scopes the node as written needs.
+- **The person may be left empty.** n8n requires the person; an empty one here
+  posts as the member the token belongs to, read from LinkedIn's userinfo
+  (which needs `openid` and `profile`). A person may be the member ID or a
+  `urn:li:person:` URN, and an organization its number or a
+  `urn:li:organization:` URN.
+- **The image upload goes only to LinkedIn.** The token is sent to the upload
+  address LinkedIn hands out only when it is `https` on `linkedin.com` or
+  `licdn.com`; any other address fails the item before a byte is sent, and no
+  post is made. A file above 32 MiB is refused.
+- **The text is escaped as n8n escapes it.** The characters LinkedIn's post
+  markup reserves (`| { } @ [ ] ( ) < > \ * _ ~`) show as typed; a `#` that
+  opens a word (`#launch`) still starts a hashtag, and any other `#` (`C#`,
+  `# `) is escaped so it shows as typed.
+- **API version.** Requests carry `LinkedIn-Version: 202604` and
+  `X-Restli-Protocol-Version: 2.0.0`. LinkedIn retires a version about a year
+  on and then answers 426; the node's **LinkedIn API Version** setting moves it
+  to a newer one. The setting is not exported to n8n.
+- **A refusal fails the item** with LinkedIn's status, code and message and a
+  hint (an expired token, a missing scope, a retired version), never the
+  token. Redirects are not followed, so a post is never repeated as a read.
+- **What is refused.** Another resource, operation, media category or
+  authentication, and an additional field the node does not send, import as
+  the blocking placeholder. An article with no Original URL, an organization
+  post naming no organization, and a visibility other than `PUBLIC` or
+  `CONNECTIONS` import as the node and block activation until fixed. The API
+  version must be `YYYYMM` with a month from 01 to 12. An organization's post is always
+  public, as in n8n; a member's visibility set on one is noted.
+
 **Slack, Discord and WhatsApp Business Cloud** import with n8n's own parameter
 names, so a node these cover runs as it was written: the channel and user
 locators, the options collections and the expressions inside them cross

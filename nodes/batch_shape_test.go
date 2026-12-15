@@ -60,6 +60,7 @@ var perItemNodes = map[string]bool{
 	nodes.GitHubNodeType:           true,
 	nodes.FacebookGraphAPINodeType: true,
 	nodes.OpenWeatherMapNodeType:   true,
+	nodes.LinkedInNodeType:         true,
 	nodes.GoogleCalendarNodeType:   true, nodes.GoogleDocsNodeType: true,
 	nodes.YouTubeNodeType: true,
 }

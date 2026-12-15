@@ -819,6 +819,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.interval ↔ kilasflow.schedule",
 		"n8n-nodes-base.itemLists ↔ kilasflow.splitOut",
 		"n8n-nodes-base.limit ↔ kilasflow.limit",
+		"n8n-nodes-base.linkedIn ↔ kilasflow.linkedIn",
 		"n8n-nodes-base.manualTrigger ↔ kilasflow.manual",
 		"n8n-nodes-base.markdown ↔ kilasflow.markdown",
 		"n8n-nodes-base.merge ↔ kilasflow.merge",

@@ -26,6 +26,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **LinkedIn node and n8n import.** `kilasflow.linkedIn` publishes a post as a
+  member or an organization through LinkedIn's Posts API: text, an article link
+  with an optional uploaded thumbnail, or an image from the item, uploaded
+  through the Images API to an address that must be https on linkedin.com or
+  licdn.com. It returns the new post's URN as n8n does. A new
+  `linkedInOAuth2Api` credential holds a pasted member access token, confined
+  to LinkedIn's hosts. n8n's `n8n-nodes-base.linkedIn` version 1 imports onto
+  it under its own parameter names; another resource, operation, media
+  category or additional field imports as the blocking placeholder, and an
+  article with no Original URL, an organization post naming no organization or
+  an unknown visibility blocks activation. Each imported node notes that the
+  token is pasted, with the scopes it needs, and expires after about 60 days.
 - **Read/Write Files from Disk node, off by default.** `kilasflow.readWriteFile`
   reads the files a path or a pattern (`*`, `?`, `[abc]`, `**`) matches into
   binary data, one item each, and writes an item's binary data to a file,

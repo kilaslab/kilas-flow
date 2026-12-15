@@ -954,6 +954,14 @@ var mappings = []mapping{
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: wordPressToKilas, toN8N: wordPressToN8N, refuseKilas: refuseUnsupportedWordPress,
 	},
+	// LinkedIn posts. The native node reads n8n's names and defaults; another
+	// resource, operation or media category, or an additional field it does
+	// not send, arrives as the placeholder; see linkedin.go.
+	{
+		n8nType: "n8n-nodes-base.linkedIn", kilasType: "kilasflow.linkedIn", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: linkedInToKilas, toN8N: linkedInToN8N, refuseKilas: refuseUnsupportedLinkedIn,
+	},
 	// YouTube channels, playlists, playlist items, videos and video
 	// categories, under n8n's own parameter names. Channel update, banner
 	// upload and any member a collection does not apply to an operation are
