@@ -86,8 +86,10 @@ func IsMicrosoftOAuth(typeID string) bool {
 	return typeID == MicrosoftOutlookOAuthType
 }
 
-// IsConnectOAuth reports whether a credential type is connected with the
-// Connect popup: a Google type or a Microsoft one.
+// IsConnectOAuth reports whether a credential type is one of the
+// provider-fixed types connected with the Connect popup: a Google type or a
+// Microsoft one. The generic OAuth2 type also uses the popup (see UsesConnect)
+// but names its own endpoints.
 func IsConnectOAuth(typeID string) bool {
 	return IsGoogleOAuth(typeID) || IsMicrosoftOAuth(typeID)
 }

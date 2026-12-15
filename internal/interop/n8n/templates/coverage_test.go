@@ -105,6 +105,9 @@ type templateScore struct {
 	// Blockers are the node types with a gap: anything blocking but an
 	// attachable credential.
 	Blockers []string `json:"blockers,omitempty"`
+	// why holds what blocked each node, for the message a regression prints.
+	// It is not pinned in coverage.json.
+	why []string
 	// Refusal is the importer's own sentence when it refused the file.
 	Refusal string `json:"refusal,omitempty"`
 }
@@ -305,6 +308,7 @@ func measure(fixtures []fixture, catalog workflow.Catalog) coverage {
 			}
 			entry.Instances++
 			entry.Reasons[reason]++
+			score.why = append(score.why, fmt.Sprintf("%s: %s, %.160s", issue.NodeName, reason, issue.Reason))
 			if found && name != graphBlocker {
 				entry.Versions[original.TypeVersion]++
 				entry.Operations[operationOf(original)]++
@@ -571,7 +575,12 @@ func describeBlockers(score templateScore) string {
 	if !score.Imported {
 		return "an import refusal: " + score.Refusal
 	}
-	return strings.Join(score.Blockers, ", ")
+	described := strings.Join(score.Blockers, ", ")
+	if len(score.why) > 0 {
+		sort.Strings(score.why)
+		described += " (" + strings.Join(score.why, "; ") + ")"
+	}
+	return described
 }
 
 func percent(count, total int) float64 {

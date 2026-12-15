@@ -545,6 +545,33 @@ func RegisterAll(registry *Registry) error {
 			DefaultDomainsFrom: "qdrantUrl",
 		},
 		{
+			ID: "githubApi", DisplayName: "GitHub",
+			Description: "A GitHub personal access token, for an HTTP Request that signs with n8n's GitHub credential. The id and fields are n8n's, so an imported node asks for the same credential.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "server", Label: "GitHub server", Kind: property.KindString, Default: "https://api.github.com",
+					Description: "The REST API's base URL. Change it only for GitHub Enterprise Server, for example https://github.example.com/api/v3.",
+				},
+				{
+					Key: "user", Label: "User", Kind: property.KindString,
+					Description: "Your GitHub username. Kept for n8n compatibility; the token alone signs requests.",
+				},
+				{
+					Key: "accessToken", Label: "Access token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A personal access token (classic or fine-grained) with the scopes your requests need.",
+				},
+			},
+			Secrets: []string{"accessToken"},
+			// GitHub's REST API, as n8n signs it.
+			Authenticate: &Authentication{Placement: PlacementHeader, Name: "Authorization", Value: "token {{ accessToken }}"},
+			// The signed-in user: free, changes nothing, and 401 for a bad token.
+			Test: &TestRequest{URL: "{{ server }}/user"},
+			// The token goes wherever the server field says: api.github.com
+			// unless an Enterprise host was typed, and no other host.
+			DefaultDomainsFrom: "server",
+		},
+		{
 			ID: "serpApi", DisplayName: "SerpAPI",
 			Description: "A SerpAPI key, for the SerpAPI tool's Google searches. The id and field are n8n's, so an imported node asks for the same credential.",
 			Properties: []property.PropertyDefinition{
@@ -702,6 +729,14 @@ func RegisterAll(registry *Registry) error {
 		googleDocsOAuthType(GoogleDocsOAuthType, "Google Docs OAuth2",
 			"Connects to Google Docs. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file"),
+		// Google Analytics, read only: n8n's HTTP Request templates sign GA4
+		// Data API reports with it (Predefined Credential Type).
+		googleAnalyticsOAuthType(GoogleAnalyticsOAuthType, "Google Analytics OAuth2",
+			"Connects to Google Analytics, read only. Client ID and secret can be from your Google Cloud project or the platform app.",
+			"https://www.googleapis.com/auth/analytics.readonly"),
+		// n8n's generic OAuth2 client (FEAT-c81kp3), under its ID and field
+		// keys, for the HTTP Request node's escape hatch to any OAuth2 API.
+		oAuth2CredentialType(),
 		// n8n's Outlook type, signed in through the Microsoft identity platform
 		// with the same Connect popup as the Google types.
 		microsoftOutlookOAuthType(),

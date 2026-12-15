@@ -7,10 +7,15 @@ import {
 	fieldControl,
 	fieldPath,
 	fieldProblems,
+	isGoogleOAuthType,
+	isMicrosoftOAuthType,
 	jsonProblem,
+	OAUTH2_TYPE,
 	redirectReach,
 	selectOptions,
-	shownFields
+	serverWrittenField,
+	shownFields,
+	usesConnect
 } from './credential-form';
 
 // A file of its own: the closest tests, credential-test.test.ts and
@@ -195,5 +200,44 @@ describe('the fields a form shows for the values it holds', () => {
 describe('where a credential field sits in the request', () => {
 	it('is the path the server locates a refusal on', () => {
 		expect(fieldPath('host')).toBe('fields.host');
+	});
+});
+
+describe('which credentials sign in through Connect (FEAT-c81kp3)', () => {
+	it('connects every Google type and a generic OAuth2 credential that signs a person in', () => {
+		expect(usesConnect('gmailOAuth2', {})).toBe(true);
+		expect(usesConnect(OAUTH2_TYPE, {})).toBe(true);
+		expect(usesConnect(OAUTH2_TYPE, { grantType: 'authorizationCode' })).toBe(true);
+		expect(usesConnect(OAUTH2_TYPE, { grantType: 'pkce' })).toBe(true);
+	});
+
+	it('has no Connect for client credentials, whose token the server fetches, or for other types', () => {
+		expect(usesConnect(OAUTH2_TYPE, { grantType: 'clientCredentials' })).toBe(false);
+		expect(usesConnect('httpBearerAuth', {})).toBe(false);
+	});
+
+	it('never shows a field the server writes, on a Google or a generic OAuth2 credential', () => {
+		for (const key of ['access_token', 'refresh_token', 'expiry']) {
+			expect(serverWrittenField(OAUTH2_TYPE, key)).toBe(true);
+			expect(serverWrittenField('googleDriveOAuth2Api', key)).toBe(true);
+		}
+		expect(serverWrittenField(OAUTH2_TYPE, 'clientSecret')).toBe(false);
+		expect(serverWrittenField('httpHeaderAuth', 'access_token')).toBe(false);
+	});
+
+	it('says Google only for a Google type', () => {
+		expect(isGoogleOAuthType('googleSheetsTriggerOAuth2Api')).toBe(true);
+		expect(isGoogleOAuthType(OAUTH2_TYPE)).toBe(false);
+	});
+
+	it('connects the Outlook type with Microsoft and never shows the fields Connect writes on it', () => {
+		expect(usesConnect('microsoftOutlookOAuth2Api', {})).toBe(true);
+		expect(isMicrosoftOAuthType('microsoftOutlookOAuth2Api')).toBe(true);
+		expect(isGoogleOAuthType('microsoftOutlookOAuth2Api')).toBe(false);
+		expect(isMicrosoftOAuthType(OAUTH2_TYPE)).toBe(false);
+		for (const key of ['access_token', 'refresh_token', 'expiry', 'account']) {
+			expect(serverWrittenField('microsoftOutlookOAuth2Api', key)).toBe(true);
+		}
+		expect(serverWrittenField('microsoftOutlookOAuth2Api', 'tenantId')).toBe(false);
 	});
 });

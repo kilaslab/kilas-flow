@@ -77,8 +77,14 @@ type NodeDefinition struct {
 	// request whose URL the editor chose. RequiredCredentials count as declared
 	// whether or not they are repeated here.
 	CredentialTypes []string
-	ExecutorID      string
-	Validate        ConfigValidator
+	// AcceptsCredential admits a type CredentialTypes does not list, for a
+	// node that names the type it signs with in its own parameters — the HTTP
+	// Request node's predefined credential type. It is asked with the node's
+	// parameters, so an attachment is accepted only while the node is
+	// configured to use exactly that type. Nil admits nothing more.
+	AcceptsCredential func(parameters map[string]any, credentialType string) bool
+	ExecutorID        string
+	Validate          ConfigValidator
 	// WebhookPathParameter is the parameter key holding this trigger's route
 	// label, when it declares an inbound webhook.
 	//
@@ -861,6 +867,7 @@ func cloneNodeDefinition(definition NodeDefinition) NodeDefinition {
 		RequiredCredentials:    append([]string(nil), definition.RequiredCredentials...),
 		RequiredCredentialsFor: definition.RequiredCredentialsFor,
 		CredentialTypes:        append([]string(nil), definition.CredentialTypes...),
+		AcceptsCredential:      definition.AcceptsCredential,
 		ExecutorID:             definition.ExecutorID,
 		Validate:               definition.Validate,
 	}
@@ -907,9 +914,13 @@ func undeclaredCredentials(index int, node Node, definition NodeDefinition) []Va
 		if strings.TrimSpace(id) == "" {
 			continue
 		}
-		if _, known := declared[credentialType]; !known {
-			attached = append(attached, credentialType)
+		if _, known := declared[credentialType]; known {
+			continue
 		}
+		if definition.AcceptsCredential != nil && definition.AcceptsCredential(node.Parameters, credentialType) {
+			continue
+		}
+		attached = append(attached, credentialType)
 	}
 	sort.Strings(attached)
 	issues := make([]ValidationError, 0, len(attached))

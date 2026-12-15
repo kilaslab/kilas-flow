@@ -553,6 +553,11 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	want["facebookGraphApi"] = []string{"accessToken"}
 	// The SerpAPI tool's key (FEAT-nq1vsx), under n8n's ID and field.
 	want["serpApi"] = []string{"apiKey"}
+	// The generic OAuth2 credential (FEAT-c81kp3), under n8n's ID and keys.
+	want["oAuth2Api"] = []string{
+		"grantType", "authUrl", "accessTokenUrl", "clientId", "clientSecret", "scope",
+		"authQueryParameters", "authentication", "access_token", "refresh_token", "expiry",
+	}
 	// The Qdrant vector store's instance (FEAT-bvyc0b), under n8n's ID and fields.
 	want["qdrantApi"] = []string{"apiKey", "qdrantUrl"}
 	// The OpenWeatherMap node's key, under n8n's ID and field.
@@ -575,6 +580,10 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	// A WordPress site and its application password, under n8n's ID and
 	// fields, without n8n's switch that skips certificate checks.
 	want["wordpressApi"] = []string{"url", "username", "password"}
+	// The types an HTTP Request in Predefined Credential Type mode signs
+	// with in n8n's templates (FEAT-c81kp3), under n8n's IDs and fields.
+	want["githubApi"] = []string{"server", "user", "accessToken"}
+	want["googleAnalyticsOAuth2Api"] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"}
 	// An Outlook mailbox through Microsoft Graph, under n8n's ID; connected
 	// with the same popup as the Google types.
 	want["microsoftOutlookOAuth2Api"] = []string{"clientId", "clientSecret", "tenantId", "access_token", "refresh_token",

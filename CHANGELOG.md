@@ -39,10 +39,35 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   refreshes its token there, and is held to `graph.microsoft.com`; it can act on
   a shared mailbox. A reconnect, for any Connect credential, that signs in as
   another account and brings no refresh token no longer keeps the previous
-  account's. n8n's Microsoft Outlook node imports onto it (version 2 and 2.1 as
+  account's; a generic `oAuth2Api` credential, whose account is never known,
+  drops the stored refresh token on such a reconnect but stays connected on
+  its new access token. n8n's Microsoft Outlook node imports onto it (version 2 and 2.1 as
   written, version 1 rewritten where it reads the same); other sign-ins,
   resources, operations and options import as the placeholder with the reason
   named.
+- **Gmail sends a question and waits for the answer.** The Gmail node's
+  Send and Wait for Response (n8n's `sendAndWait`) mails one recipient the
+  message with links to the run's own hosted page and parks the run until they
+  answer: an approval (approve only, or approve and disapprove) resumes it
+  with `{data: {approved, respondedAt}}`, free text with
+  `{data: {text, respondedAt}}`, n8n's shapes. The links are the wait's own
+  single-use `/form-waiting/{token}` page; opening one records nothing, and
+  only the page's button does, so a mail scanner fetching the links cannot
+  answer for the recipient. A second answer is refused, a page accepts only
+  the choices it offers, and a form trigger's submitter is never sent on to
+  it. `options.limitWaitTime` holds the wait as a timer that passes the input
+  items on at the limit. With no limit, where n8n waits for ever, the wait
+  lasts the longest one may here, seven days, and a mail still unanswered
+  then fails the run by name. The node refuses before sending anything when
+  the server has no public URL (the links would name no server) and inside a
+  called sub-workflow (which cannot wait), so no mail goes out with links
+  nobody can answer. n8n's node imports and exports with its own names;
+  a custom form, and a send and wait on the Gmail tool, import as blocking.
+- **The Gmail Trigger starts runs with the whole message.** Each new message
+  is fetched and emitted as the Gmail node's Get emits it: simplified by
+  default, Gmail's own message with every part when Simplify is off, rather
+  than only its id and threadId. `options.downloadAttachments` stores each
+  attachment as a binary property when the run starts.
 - **Respond to Webhook answers with a file.** A new Binary file choice sends
   the first item's file, picked automatically or by binary property name, with
   its type and file name as `Content-Type` and `Content-Disposition` unless the
@@ -315,6 +340,31 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- HTTP Request authentication and multipart bodies (FEAT-c81kp3). A generic
+  `oAuth2Api` credential under n8n's ID and fields: authorization code and PKCE
+  sign in through the same Connect popup as the Google types (signed,
+  browser-bound, single-use state; S256 PKCE always) against the credential's
+  own authorization and token URLs, and refresh like a Google token; client
+  credentials are fetched, cached sealed and renewed on expiry by the server.
+  Both URLs pass the outbound policy, token requests use the guarded client,
+  and errors carry only the status and OAuth error code, never a token, the
+  client secret or the answer's body. It has no default domain scope, like
+  `httpHeaderAuth`. The HTTP Request node (and its AI tool) gains n8n's
+  `authentication` parameter: `genericCredentialType` with `genericAuthType`
+  (the default, so existing nodes sign as before), `predefinedCredentialType`
+  with `nodeCredentialType`, which signs with any stored type that can sign a
+  request — OpenAI, the Google OAuth2 types, a pack's type — and admits only
+  that type at compile time, and `none`. A new `multipart` body type sends
+  `formParts` text fields and files streamed from binary storage with a
+  `Content-Length`, replayable across a 307/308. The n8n importer carries all
+  of these as runnable (including pre-v3 `authentication` values and
+  `multipart-form-data` bodies), exports them back, blocks digest, OAuth1 and
+  predefined types KilasFlow lacks by name, and its credential diagnostic now
+  names the KilasFlow credential type to create. The credentials page offers
+  Connect for `oAuth2Api`, and the editor offers the predefined type's picker.
+  Two predefined types n8n's templates name often are added under n8n's IDs
+  and fields: `githubApi` (a personal access token, held to the GitHub server's
+  host) and `googleAnalyticsOAuth2Api` (Google OAuth2, `analytics.readonly`).
 - Qdrant Vector Store (`kilasflow.vectorStoreQdrant`) and a `qdrantApi`
   credential type: insert (creating the collection when absent, sized to the
   embeddings with cosine distance), Get Many, retrieve for a Vector Store Tool
@@ -914,6 +964,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **A credential's name is capped at 120 characters.** Creating a
+  credential, or renaming one, through the API, the dashboard or an embedded
+  editor is now refused with a 422 on `name` ("Name must be at most 120
+  characters; this one has N.") when the name, trimmed of surrounding
+  whitespace, is longer than 120 characters. Characters are counted, not
+  bytes, so a name in a non-Latin script gets the same 120. A credential
+  saved earlier with a longer name keeps it: it still lists, runs and
+  refreshes, and an update that sends the same name back is accepted. In a
+  node's credential picker a long name stays inside the panel, cut off with
+  an ellipsis, with the full name in the select's tooltip.
+- **The Gmail Trigger emits the whole message, not only its id and
+  threadId.** With Simplify on (the default) each item is the simplified
+  message the Gmail node's Get emits, which still carries `id` and
+  `threadId`, so expressions that read them keep working. With
+  `simple: false` the item is Gmail's own full message resource (`payload`,
+  `headers`, every part), not n8n's parsed-mail shape (`text`, `html`,
+  `from.value`…), so expressions written for n8n's unsimplified trigger
+  output need rewriting.
 - **Save is the editor toolbar's one filled button while there is something
   to save.** It now carries its label and fills with the accent colour as
   soon as the workflow has unsaved changes; once saved it drops back to an
@@ -1021,6 +1089,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **Every n8n import issue about a node names its n8n type and version.**
+  Issues raised by a node's parameter translator, the connection pass and the
+  graph checks carried no type, so the import report read "CheckCommand · v0"
+  or "Workflow · v0". Each now carries the node's n8n `type` and `typeVersion`
+  as n8n wrote it (4.2 stays 4.2). An issue about no node, or about a node that
+  named no version, leaves `typeVersion` out of the JSON instead of sending 0,
+  and the report shows no version for it.
+- **A condition row's values can be expressions.** In the If and Filter
+  editors (and a trigger's "Only run when"), typing `{{ $json.total }}` into a
+  condition's left or right value saved it as plain text, so the run compared
+  the literal `{{ $json.total }}` with the other side and "is greater than
+  100" never matched. Typing `{{` (or a lone `=`, or pasting n8n's `={{ … }}`) into a
+  condition value now turns it into an expression, as in every other field,
+  and each value has its own Fixed/Expression switch; a stored expression
+  shows as its template rather than `[object Object]`. It is saved in the same
+  shape the n8n importer writes, so an editor-made If and an imported one run
+  and export alike. A value already saved as text stays text: switch it to
+  Expression to have it evaluated.
 - **A Wait set to resume "On webhook call" resumes on any body.** Posting an
   ordinary JSON body such as `{"ok":1}` to `$execution.resumeUrl` answered
   `500 wait.failed "approval resume failed"`; only an empty body or the
@@ -1090,6 +1176,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   deep is refused before a run is queued; it used to wait out the response
   timeout.
 
+- Connect works on an OAuth credential whose refresh token has stopped
+  working. Connect read the credential through the token refresh, so a Google
+  (or generic OAuth2) credential whose refresh token was revoked, expired or
+  rotated away answered Connect with that refresh's own error and could only
+  be reconnected after editing it. Connect now reads the credential as
+  stored, and replaces its tokens.
 - A number column in a data table refuses `NaN`, `Inf` and `Infinity`, from
   CSV import and from every writer that sets a value. CSV import accepted
   them: SQLite stored NaN as an empty value without a failure in the report,

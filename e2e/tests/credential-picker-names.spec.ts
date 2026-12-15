@@ -8,7 +8,10 @@ test('the credential picker tells same-name credentials apart and keeps long nam
 	const fields = { name: 'X-Api-Key', value: 'v' };
 	await createCredential(server.baseURL, { name: 'Partner key', type: 'httpHeaderAuth', fields, allowedDomains: ['api.partner.test'] });
 	const staging = await createCredential(server.baseURL, { name: 'Partner key', type: 'httpHeaderAuth', fields, allowedDomains: ['staging.partner.test'] });
-	const longName = `Header for the ${'very '.repeat(30)}long integration`;
+	// 120 characters: the longest name the server accepts, and still far wider
+	// than the panel.
+	const longName = `Header for the ${'very '.repeat(17)}long integration key`;
+	expect(longName).toHaveLength(120);
 	const long = await createCredential(server.baseURL, { name: longName, type: 'httpHeaderAuth', fields });
 
 	const workflow = await createWorkflow(server.baseURL, {
