@@ -545,3 +545,62 @@ func TestSummarizationV2ValidatesAndDeclaresItsPorts(t *testing.T) {
 		}
 	}
 }
+
+// The document-loader shape through the runner: two items go into the
+// loader, its splitter cuts each into chunks, and the chain writes one
+// summary per item from that item's chunks alone.
+func TestSummarizationV2SummarizesEachLoadedItemThroughTheRunner(t *testing.T) {
+	t.Parallel()
+
+	provider := startSummaryProvider(t, "first", "second")
+	document := workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_summary", Name: "wf_summary", Settings: map[string]any{},
+		Nodes: []workflow.Node{
+			{ID: "trigger", Name: "Manual Trigger", Type: "kilasflow.manual", TypeVersion: workflow.V(1)},
+			{ID: "split", Name: "Split Out", Type: nodes.SplitOutNodeType, TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"fieldToSplitOut": "notes"}},
+			{ID: "loader", Name: "Default Data Loader", Type: nodes.DocumentLoaderNodeType, TypeVersion: workflow.V(1)},
+			{ID: "splitter", Name: "Character Splitter", Type: nodes.CharacterTextSplitterNodeType, TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"separator": "|", "chunkSize": float64(5), "chunkOverlap": float64(0)}},
+			{ID: "model", Name: "Chat Model", Type: nodes.ChatModelNodeType, TypeVersion: workflow.V(1),
+				Parameters:  map[string]any{"model": "gpt-test", "baseUrl": provider.server.URL, "stream": false},
+				Credentials: map[string]string{"httpBearerAuth": "cred-key"}},
+			{ID: "chain", Name: "Summarize", Type: nodes.ChainSummarizationNodeType, TypeVersion: nodes.ChainSummarizationV2Version,
+				Parameters: map[string]any{
+					"operationMode": nodes.SummaryInputDocuments, "summarizationMethod": nodes.SummaryMethodStuff, "stuffPrompt": "{text}",
+				}},
+		},
+		Connections: []workflow.Connection{
+			ragEdge("c1", workflow.ConnectionMain, "trigger", "main", "split", "main"),
+			ragEdge("c2", workflow.ConnectionMain, "split", "main", "loader", "main"),
+			ragEdge("c3", workflow.ConnectionTextSplitter, "splitter", "splitter", "loader", "splitter"),
+			ragEdge("c4", workflow.ConnectionDocument, "loader", "document", "chain", "document"),
+			ragEdge("c5", workflow.ConnectionLanguageModel, "model", "model", "chain", "model"),
+		},
+	}
+	ir, err := workflow.Compile(document, aiRegistry(t))
+	if err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	executors := engine.NewRegistry()
+	if err := nodes.RegisterExecutors(executors, answerToolPolicy(t, provider.server.URL), sqlGuard(), ai.NewLoopRuntime(), nil, nil); err != nil {
+		t.Fatalf("RegisterExecutors() error = %v", err)
+	}
+	result, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{
+		Input: workflow.Item{JSON: map[string]any{"notes": []any{
+			map[string]any{"text": "aaaa|bbbb"},
+			map[string]any{"text": "cccc|dddd|eeee"},
+		}}},
+		Credentials: answerToolCredentials(),
+	})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if calls := provider.calls(); len(calls) != 2 || calls[0] != "aaaa\n\nbbbb" || calls[1] != "cccc\n\ndddd\n\neeee" {
+		t.Fatalf("calls = %q, want one summary per loaded item, from its own chunks", calls)
+	}
+	output := result.Output["chain"]
+	if len(output) != 1 || len(output[0]) != 2 || summaryOf(t, output[0][1], nodes.SummaryOutputResponse) != "second" {
+		t.Fatalf("chain output = %#v, want two summaries", output)
+	}
+}

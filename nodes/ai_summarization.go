@@ -520,11 +520,11 @@ func itemTexts(value any, texts []string) []string {
 	return texts
 }
 
-// documentJobs groups the loader's documents by the item they came from: the
-// loader writes the chunks of one item one after another, each carrying that
-// item's lineage, so a change of lineage starts the next item's summary.
-// Documents with no lineage at all are one summary, which is what a loader
-// that is not tied to items hands over.
+// documentJobs groups the loader's documents by the item they came from. The
+// loader writes the chunks of one item one after another, and the runner
+// records each chunk as made from that item, so a change of item starts the
+// next summary. Documents with no lineage at all are one summary, which is
+// what a loader that is not tied to items hands over.
 func documentJobs(documents []workflow.Item) []summaryJob {
 	jobs := make([]summaryJob, 0)
 	last := ""
@@ -533,11 +533,12 @@ func documentJobs(documents []workflow.Item) []summaryJob {
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
-		key := pairingKey(document.Paired)
+		source := documentSource(document.Paired)
+		key := originKey(source)
 		if len(jobs) == 0 || key != last {
 			var paired *workflow.PairedItem
-			if document.Paired != nil {
-				copied := *document.Paired
+			if source != nil {
+				copied := *source
 				paired = &copied
 			}
 			jobs = append(jobs, summaryJob{item: workflow.Item{JSON: document.JSON}, paired: paired})
@@ -548,21 +549,27 @@ func documentJobs(documents []workflow.Item) []summaryJob {
 	return jobs
 }
 
-// pairingKey names an item's origin for grouping: where it was made and the
-// hop it took to get here.
-func pairingKey(paired *workflow.PairedItem) string {
+// documentSource is the item a document was made from: the origin a fan-out
+// records as its parent, or the document's own origin when the loader made one
+// document of the item.
+func documentSource(paired *workflow.PairedItem) *workflow.PairedItem {
 	if paired == nil {
+		return nil
+	}
+	if paired.Parent != nil {
+		return paired.Parent
+	}
+	return paired
+}
+
+// originKey names an origin for grouping. The hop is left out: every
+// delivered copy records a hop of its own, and the origin is what two chunks
+// of one item share.
+func originKey(origin *workflow.PairedItem) string {
+	if origin == nil {
 		return ""
 	}
-	var key strings.Builder
-	fmt.Fprintf(&key, "%s|%s|%d|%d|%t", paired.SourceNodeID, paired.SourcePort, paired.RunIndex, paired.ItemIndex, paired.Lost)
-	for _, hop := range paired.From {
-		fmt.Fprintf(&key, "|%s:%s:%d:%d:%d", hop.NodeID, hop.Port, hop.Output, hop.Run, hop.Index)
-	}
-	for parent := paired.Parent; parent != nil; parent = parent.Parent {
-		fmt.Fprintf(&key, "^%s:%s:%d:%d", parent.SourceNodeID, parent.SourcePort, parent.RunIndex, parent.ItemIndex)
-	}
-	return key.String()
+	return fmt.Sprintf("%s|%s|%d|%d|%t", origin.SourceNodeID, origin.SourcePort, origin.RunIndex, origin.ItemIndex, origin.Lost)
 }
 
 // executeChainSummarizationV2 writes one summary per item (or per loader
