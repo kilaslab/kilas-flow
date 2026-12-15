@@ -436,3 +436,180 @@ func TestAPerItemWaitInsideALoopIsOneRunPerBatch(t *testing.T) {
 		t.Errorf("the done branch holds %q, want every batch once: %q", got, want)
 	}
 }
+
+// aiPerItemRun is a per-item AI node: Ask resolves one item at a time
+// (continueRegularOutput), makes one model call per item through a call
+// recorder of its own invocation — as a chain does — and suspends on an item
+// labelled "wait…" without calling the model. events is everything the run
+// forwarded to its subscribers.
+type aiPerItemRun struct {
+	ir        workflow.IR
+	executors *engine.Registry
+	events    []engine.NodeEvent
+}
+
+func newAIPerItemRun(t *testing.T, labels ...string) *aiPerItemRun {
+	t.Helper()
+	catalog := testCatalog(t, startType("test.start", "Start"), stepType("test.ask", "Ask"))
+	run := &aiPerItemRun{
+		ir: compileDoc(t, catalog, workflow.Document{
+			SchemaVersion: workflow.CurrentSchemaVersion,
+			ID:            "wf_ai_per_item", Name: "AI per item",
+			Nodes: []workflow.Node{
+				{ID: "start", Name: "Start", Type: "test.start", TypeVersion: workflow.V(1)},
+				{ID: "ask", Name: "Ask", Type: "test.ask", TypeVersion: workflow.V(1),
+					Settings: map[string]any{"onError": "continueRegularOutput"}},
+			},
+			Connections: []workflow.Connection{mainEdge("c1", "start", "main", "ask")},
+			Settings:    map[string]any{},
+		}),
+		executors: engine.NewRegistry(),
+	}
+	if err := run.executors.Register("test.start", engine.ExecutorFunc(func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+		items := make([]workflow.Item, 0, len(labels))
+		for _, label := range labels {
+			items = append(items, workflow.Item{JSON: map[string]any{"p": label}})
+		}
+		return workflow.NodeOutput{items}, nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if err := run.executors.Register("test.ask", engine.ExecutorFunc(func(_ context.Context, node workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+		label, _ := input["main"][0].JSON["p"].(string)
+		if strings.HasPrefix(label, "wait") {
+			return nil, &engine.SuspendError{Mode: engine.WaitModeApproval}
+		}
+		// The executor sees its one item at index 0, exactly as a chain run
+		// per item does; the runner is what knows where the item sits.
+		calls := ai.NewCallRecorder(request.Scrub)
+		calls.BeginItem(0)
+		started := calls.StartModelFor(ai.CallAnswer, 1, "gpt-test", []ai.Message{{Role: ai.RoleUser, Content: label}})
+		emitCall(t, request, node.ID, ai.EventModelStarted, *started)
+		usage := ai.Usage{PromptTokens: 10, CompletionTokens: 5, TotalTokens: 15}
+		finished := calls.FinishModel(started, ai.ModelResponse{Message: ai.Message{Content: "ok " + label}, Usage: usage}, nil)
+		emitCall(t, request, node.ID, ai.EventModelCompleted, *finished)
+		return workflow.NodeOutput{{{JSON: map[string]any{"p": label}}}}, nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	return run
+}
+
+func (run *aiPerItemRun) request() engine.Request {
+	return engine.Request{
+		Input:  workflow.Item{JSON: map[string]any{}},
+		Events: func(event engine.NodeEvent) { run.events = append(run.events, event) },
+	}
+}
+
+// askLog is the call log on Ask's one trace row.
+func askLog(t *testing.T, rows []engine.NodeRun) ai.CallLog {
+	t.Helper()
+	var ask []engine.NodeRun
+	for _, row := range rows {
+		if row.NodeID == "ask" {
+			ask = append(ask, row)
+		}
+	}
+	if len(ask) != 1 {
+		t.Fatalf("Ask has %d trace rows, want the one written when it completed", len(ask))
+	}
+	var log ai.CallLog
+	if err := json.Unmarshal(ask[0].AILog, &log); err != nil {
+		t.Fatalf("decode Ask's call log %s: %v", ask[0].AILog, err)
+	}
+	return log
+}
+
+// assertItemCalls checks a log holds one completed answer per listed item, in
+// order, each with its own id and its tokens.
+func assertItemCalls(t *testing.T, log ai.CallLog, items ...int) {
+	t.Helper()
+	if len(log.Entries) != len(items) {
+		t.Fatalf("call log has %d entries, want one for each of items %v: %+v", len(log.Entries), items, log.Entries)
+	}
+	seen := map[string]bool{}
+	for index, entry := range log.Entries {
+		if entry.Item != items[index] || entry.Status != ai.CallCompleted || entry.Purpose != ai.CallAnswer {
+			t.Errorf("entry %d = item %d, %s, %q; want item %d's completed answer", index, entry.Item, entry.Status, entry.Purpose, items[index])
+		}
+		if entry.Usage == nil || entry.Usage.TotalTokens != 15 || entry.Response == nil {
+			t.Errorf("entry %d = %+v, want its response and tokens", index, entry)
+		}
+		if seen[entry.ID] {
+			t.Errorf("entry %d repeats id %q", index, entry.ID)
+		}
+		seen[entry.ID] = true
+	}
+}
+
+// TestAPerItemAINodeNamesEachCallsOwnItem: a node resolved one item at a time
+// is invoked with a single item, so every call it logs says item 0. The runner
+// moves each call to its item's place, in the stored row and in the live
+// event, or two items' calls to the same model would differ only in order.
+func TestAPerItemAINodeNamesEachCallsOwnItem(t *testing.T) {
+	run := newAIPerItemRun(t, "ask-a", "ask-b", "ask-c")
+	result, err := engine.NewRunner(run.executors).Run(context.Background(), run.ir, run.request())
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	assertItemCalls(t, askLog(t, result.NodeRuns), 0, 1, 2)
+
+	var live []int
+	for _, event := range run.events {
+		if event.Name != string(ai.EventModelCompleted) {
+			continue
+		}
+		var detail ai.Event
+		if err := json.Unmarshal(event.Detail, &detail); err != nil || detail.Call == nil {
+			t.Fatalf("live event %s: %v", event.Detail, err)
+		}
+		live = append(live, detail.Call.Item)
+	}
+	if fmt.Sprint(live) != "[0 1 2]" {
+		t.Errorf("live completed calls name items %v, want [0 1 2]: the feed and the row must agree", live)
+	}
+}
+
+// TestAPerItemAINodesCallLogSurvivesItsSuspendCheckpoint is AC3 of
+// FEAT-vdkkjx: the calls an item made before another item suspended exist
+// only in the checkpoint, and the row written when the node completes on the
+// resume has them beside the calls made after it, each under its own item.
+// Metering reads that row, so a call lost here is a call nobody pays for.
+func TestAPerItemAINodesCallLogSurvivesItsSuspendCheckpoint(t *testing.T) {
+	run := newAIPerItemRun(t, "ask-a", "wait-b", "ask-c")
+	runner := engine.NewRunner(run.executors)
+	first, err := runner.Run(context.Background(), run.ir, run.request())
+	var suspended *engine.SuspendError
+	if !errors.As(err, &suspended) {
+		t.Fatalf("Run() error = %v, want the second item's suspension", err)
+	}
+	for _, row := range first.NodeRuns {
+		if row.NodeID == "ask" {
+			t.Fatalf("Ask wrote a row before it completed: %+v", row)
+		}
+	}
+	// Only what the suspension persisted survives: decoded from its bytes.
+	var checkpoint engine.Checkpoint
+	if err := json.Unmarshal(suspended.Checkpoint, &checkpoint); err != nil {
+		t.Fatalf("decode checkpoint: %v", err)
+	}
+	if checkpoint.Partial == nil {
+		t.Fatal("the checkpoint carries no partial run")
+	}
+	var carried ai.CallLog
+	if err := json.Unmarshal(checkpoint.Partial.AILog, &carried); err != nil {
+		t.Fatalf("decode the checkpoint's call log %s: %v", checkpoint.Partial.AILog, err)
+	}
+	assertItemCalls(t, carried, 0)
+
+	resumed, err := runner.Resume(context.Background(), run.ir, run.request(), checkpoint, approveIt(checkpoint))
+	if err != nil {
+		t.Fatalf("Resume() error = %v", err)
+	}
+	log := askLog(t, resumed.NodeRuns)
+	assertItemCalls(t, log, 0, 2)
+	if log.Entries[0].ID != carried.Entries[0].ID {
+		t.Errorf("the first call is %q on the row and %q in the checkpoint, want the same call", log.Entries[0].ID, carried.Entries[0].ID)
+	}
+}
