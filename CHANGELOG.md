@@ -920,7 +920,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   item of `{headers, params, query, body}`, as n8n's Wait does. A body shaped
   like items stays a body. The call takes `webhook.max_body_bytes` (`413`
   past it), `Authorization` and `Cookie` reach the item as `[redacted]`, and
-  an output that cannot be stored answers `400` rather than `500`.
+  an output that cannot be stored answers `400` rather than `500`. A caller
+  that posted the `[[{"json":…}]]` shape, or an empty body that used to
+  resume with one empty item, now finds its payload under `body` of the one
+  item, so read `$json.body` after the Wait.
 - **An imported n8n PGVector store keeps its column names and distance
   strategy.** `options.columnNames` now sets the node's ID, Embedding,
   Content and Metadata columns, where a template with custom columns used to
