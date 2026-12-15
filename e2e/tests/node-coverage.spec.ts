@@ -133,6 +133,7 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.outputParser@1',
 	'kilasflow.mcpClientTool@1',
 	'kilasflow.vectorStorePGVector@1',
+	'kilasflow.vectorStoreQdrant@1',
 	'kilasflow.vectorStoreTool@1',
 	'kilasflow.googleDrive@1',
 	'kilasflow.googleDriveTrigger@1',
@@ -1392,7 +1393,7 @@ test('document loader and text splitter run as a cluster', async ({ server }) =>
 	}
 });
 
-test('extract from file, customer pgvector and google nodes fail closed without their inputs', async ({ server }) => {
+test('extract from file, customer pgvector, qdrant and google nodes fail closed without their inputs', async ({ server }) => {
 	const extractId = await createWorkflow(
 		server.baseURL,
 		'Coverage Extract',
@@ -1413,6 +1414,13 @@ test('extract from file, customer pgvector and google nodes fail closed without 
 	const pgAttempt = await startRun(server.baseURL, pgId);
 	expect(pgAttempt.status).toBe(422);
 	expect(errorText(pgAttempt.body)).toContain('postgres');
+
+	// The Qdrant store reaches a server the operator runs, so a bare node is
+	// refused up front until a qdrantApi credential is bound to it.
+	const qdrantId = await createWorkflow(server.baseURL, 'Coverage Qdrant Bare', [manual(), node('store', 'Qdrant', 'kilasflow.vectorStoreQdrant', 1, {})], []);
+	const qdrantAttempt = await startRun(server.baseURL, qdrantId);
+	expect(qdrantAttempt.status).toBe(422);
+	expect(errorText(qdrantAttempt.body)).toContain('requires a qdrantApi credential');
 
 	// The Sheets nodes also need a document and a tab before the missing
 	// credential is the only thing wrong with them.

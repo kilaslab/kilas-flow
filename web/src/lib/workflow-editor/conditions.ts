@@ -6,7 +6,14 @@
  * — the shape the runtime executes and the importer writes. A bare array of
  * legacy `{field, operator, value}` rows (what this editor used to write) is
  * still read, so old documents keep opening.
+ *
+ * A row's left and right values are parameters like any other: fixed unless
+ * they carry the expression marker `{"mode":"expression","value":"…"}`, which
+ * is what the engine resolves per item and what the n8n importer writes for
+ * n8n's `={{ … }}` (and the exporter writes back).
  */
+
+import { expressionFromTyping, isExpression } from './parameter.js';
 
 export type ConditionOperator =
 	| 'equals'
@@ -269,4 +276,40 @@ export function moveCondition(rows: Condition[], index: number, offset: number):
 	const [row] = moved.splice(index, 1);
 	moved.splice(target, 0, row);
 	return moved;
+}
+
+/** One side of a condition row. */
+export type ConditionOperand = 'leftValue' | 'rightValue';
+
+/**
+ * The text an operand's box shows: an expression's template, a fixed value
+ * as itself. An expression is never shown as its marker's JSON (or as
+ * `[object Object]`), which the first keystroke would write back as text.
+ */
+export function operandText(value: unknown): string {
+	if (isExpression(value)) return value.value;
+	if (value === undefined || value === null) return '';
+	return typeof value === 'object' ? JSON.stringify(value) : String(value);
+}
+
+/**
+ * What typing `text` into an operand that held `previous` stores, and where
+ * the caret goes when the text was rewritten.
+ *
+ * The rule is every other text field's (see `expressionFromTyping`): an
+ * expression stays one and takes the new template; a fixed value becomes an
+ * expression when `{{` (or a lone `=`, or a pasted `={{ … }}`) is typed into
+ * it; anything else stays fixed text. A fixed value that already held `{{`
+ * stays fixed, which is how a literal `{{` is kept.
+ */
+export function operandFromTyping(previous: unknown, text: string, caret: number = text.length): { value: unknown; caret?: number } {
+	if (isExpression(previous)) return { value: { mode: 'expression', value: text } };
+	const turned = expressionFromTyping(operandText(previous), text, caret);
+	if (!turned) return { value: text };
+	return turned.value.value === text ? { value: turned.value } : { value: turned.value, caret: turned.caret };
+}
+
+/** Flips an operand between Fixed and Expression, keeping its text. */
+export function toggleOperand(value: unknown): unknown {
+	return isExpression(value) ? value.value : { mode: 'expression', value: operandText(value) };
 }

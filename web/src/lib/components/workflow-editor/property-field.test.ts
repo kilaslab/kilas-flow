@@ -385,6 +385,34 @@ describe('a conditions property', () => {
 		// Without a declaration the type is picked as usual.
 		expect(html(CONDITIONS, rowWith('number', 'gt'))).toContain('aria-label="Conditions type 1"');
 	});
+
+	// The left and right values are parameters with the same Fixed/Expression
+	// switch as an assignment row: a stored expression shows as its template
+	// with the switch on, never as "[object Object]".
+	it('shows an expression operand as its template, with its switch on', () => {
+		const markup = html(CONDITIONS, {
+			combinator: 'and',
+			conditions: [{ leftValue: { mode: 'expression', value: '{{ $json.total }}' }, operator: { type: 'number', operation: 'gt' }, rightValue: { mode: 'expression', value: '{{ $json.limit }}' } }],
+			options: { caseSensitive: true }
+		});
+		expect(markup).not.toContain('[object Object]');
+		expect(markup).toMatch(/<input aria-label="Conditions left value 1" value="{{ \$json.total }}"/);
+		expect(markup).toMatch(/<input aria-label="Conditions right value 1" value="{{ \$json.limit }}"/);
+		expect(markup).toMatch(/aria-checked="true" aria-label="Conditions left value 1: expression mode"/);
+		expect(markup).toMatch(/aria-checked="true" aria-label="Conditions right value 1: expression mode"/);
+	});
+
+	it('leaves a fixed operand fixed, even one with braces in its text', () => {
+		const markup = html(CONDITIONS, {
+			combinator: 'and',
+			conditions: [{ leftValue: 'literal {{ text }}', operator: { type: 'string', operation: 'equals' }, rightValue: 100 }],
+			options: { caseSensitive: true }
+		});
+		expect(markup).toMatch(/<input aria-label="Conditions left value 1" value="literal {{ text }}"/);
+		expect(markup).toMatch(/<input aria-label="Conditions right value 1" value="100"/);
+		expect(markup).toMatch(/aria-checked="false" aria-label="Conditions left value 1: expression mode"/);
+		expect(markup).toMatch(/aria-checked="false" aria-label="Conditions right value 1: expression mode"/);
+	});
 });
 
 describe('a field marked missing', () => {

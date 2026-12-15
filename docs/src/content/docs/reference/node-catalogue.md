@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **124 distinct node types** across **131 type-and-version pairs**: 120 types (125 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **125 distinct node types** across **132 type-and-version pairs**: 121 types (126 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -128,6 +128,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.unsupported`](#kilasflowunsupported) | Unsupported node | 1, 2, 4, 8 | Imported | builtin | — |
 | [`kilasflow.vectorStore`](#kilasflowvectorstore) | Vector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStorePGVector`](#kilasflowvectorstorepgvector) | Postgres PGVector Store | 1 | AI | builtin | — |
+| [`kilasflow.vectorStoreQdrant`](#kilasflowvectorstoreqdrant) | Qdrant Vector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStoreTool`](#kilasflowvectorstoretool) | Vector Store Tool | 1 | AI | builtin | — |
 | [`kilasflow.wait`](#kilasflowwait) | Wait | 1 | Flow | builtin | — |
 | [`kilasflow.webhook`](#kilasflowwebhook) | Webhook | 1 | Triggers | builtin | `n8n-nodes-base.webhook` |
@@ -1227,7 +1228,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `message` |  Options: `message`, `thread`, `draft`, `label`. |
-| `operation` | options | no | `get` | Message: get, getAll, send, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, `delete`. |
+| `operation` | options | no | `get` | Message: get, getAll, send, sendAndWait, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, …. |
 | `messageId` | string | no | — | The message's ID; for a draft, the draft's ID. |
 | `threadId` | string | no | — |  |
 | `labelId` | string | no | — |  |
@@ -1238,11 +1239,13 @@ Parameters:
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
+| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), or a page with a text box. The run waits until they answer, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
+| `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
 | `q` | string | no | — |  |
 | `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
 | `limit` | number | no | `50` |  |
 | `filters` | collection | no | — | q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash. |
-| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. |
+| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. Send and wait: limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
 
 ## kilasflow.gmailTool
 
@@ -1265,7 +1268,7 @@ Parameters:
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `resource` | options | no | `message` |  Options: `message`, `thread`, `draft`, `label`. |
-| `operation` | options | no | `get` | Message: get, getAll, send, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, `delete`. |
+| `operation` | options | no | `get` | Message: get, getAll, send, sendAndWait, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, …. |
 | `messageId` | string | no | — | The message's ID; for a draft, the draft's ID. |
 | `threadId` | string | no | — |  |
 | `labelId` | string | no | — |  |
@@ -1276,15 +1279,17 @@ Parameters:
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
+| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), or a page with a text box. The run waits until they answer, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
+| `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
 | `q` | string | no | — |  |
 | `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
 | `limit` | number | no | `50` |  |
 | `filters` | collection | no | — | q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash. |
-| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. |
+| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. Send and wait: limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
 
 ## kilasflow.gmailTrigger
 
-Starts a workflow when a new email arrives in Gmail. Each email starts the workflow once.
+Starts a workflow when a new email arrives in Gmail. Each email starts the workflow once, with the whole message: simplified, or Gmail's own message when Simplify is off.
 
 | | |
 | --- | --- |
@@ -1300,9 +1305,10 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `simple` | boolean | no | `true` |  |
+| `simple` | boolean | no | `true` | On: the message's id, threadId, labels, headers, subject, text and html. Off: the whole message as Gmail returns it, with its payload and every part. |
 | `filters` | collection | no | — |  |
 | `q` | string | no | — |  |
+| `options` | collection | no | — | downloadAttachments (each attachment as a binary property when the run starts), dataPropertyAttachmentsPrefixName (default attachment_). |
 | `pollTimes` | collection | no | — |  |
 
 ## kilasflow.googleCalendar
@@ -2709,11 +2715,13 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `respondWith` | options | yes | `firstIncomingItem` |  Options: `text`, `json`, `allIncomingItems`, `firstIncomingItem`, `noData`, `redirect`. |
+| `respondWith` | options | yes | `firstIncomingItem` |  Options: `text`, `json`, `allIncomingItems`, `firstIncomingItem`, `noData`, `redirect`, `binary`. |
 | `responseCode` | number | yes | `200` |  |
 | `responseBody` | string | no | — | JSON or text returned to the caller. Supports expressions. |
 | `responseBodyJSON` | json | no | — | The JSON returned to the caller. Supports expressions. |
 | `redirectURL` | string | no | — | Where the caller is sent. The status code defaults to 307 unless you set one, so a POST stays a POST — a 302 turns it into a GET in every browser. |
+| `responseDataSource` | options | no | `automatic` | Which of the first item's files is sent. Its type and name become the Content-Type and Content-Disposition headers unless you set those headers yourself. Options: `automatic`, `set`. |
+| `inputFieldName` | string | no | `data` | The binary property of the first item that holds the file to send. |
 | `responseHeaders` | keyValue | no | — |  |
 | `responseKey` | string | no | — | Wrap a JSON response under this key, so the caller receives `{"key": …}` rather than a bare object or array. |
 
@@ -3325,6 +3333,36 @@ Parameters:
 | `toolDescription` | string | no | — |  |
 | `topK` | number | no | `4` |  |
 | `query` | string | no | — | Search text used with an embeddings sub-node in Get Many mode. |
+
+## kilasflow.vectorStoreQdrant
+
+Inserts and retrieves documents in a Qdrant collection over its REST API. Insert creates the collection when it is absent, sized to the embeddings and ranked by cosine.
+
+| | |
+| --- | --- |
+| Display name | Qdrant Vector Store |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `qdrantApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `mode` | options | no | `insert` |  Options: `insert`, `getMany`, `retrieve-as-tool`, `retrieve`. |
+| `qdrantCollection` | resourceLocator | yes | — | The Qdrant collection, by name. Insert creates it when it does not exist. Modes: `list`, `id`. |
+| `prompt` | string | no | — | The search text Get Many embeds with the Embeddings sub-node. Empty reads the first input item's text. |
+| `topK` | number | no | `4` | How many documents a search returns, from 1 to 100. |
+| `toolName` | string | no | — |  |
+| `toolDescription` | string | no | — |  |
+| `options` | collection | no | — |  |
+| `options.contentPayloadKey` | string | no | `content` | The payload key a document's text is stored under. |
+| `options.metadataPayloadKey` | string | no | `metadata` | The payload key a document's metadata is stored under. |
+| `options.collectionConfig` | json | no | — | The body Insert creates an absent collection with, in Qdrant's own shape. Without a `vectors` entry the collection is sized to the embeddings and ranked by cosine. |
+| `options.searchFilterJson` | json | no | — | A Qdrant filter object every search applies, for example {"must": [{"key": "metadata.source", "match": {"value": "handbook"}}]}. |
 
 ## kilasflow.vectorStoreTool
 

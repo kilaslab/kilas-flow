@@ -95,6 +95,23 @@ a Schedule Trigger.
 | `n8n-nodes-base.executeWorkflow` | `kilasflow.executeWorkflow` |
 | `n8n-nodes-base.stickyNote` | `kilasflow.stickyNote` |
 
+### Respond to Webhook
+
+Every `respondWith` mode imports except `jwt`, which is blocking: this server
+has no signing credential for it, so build the token in a Code node and respond
+with text. **Binary File** (`respondWith: binary`) answers the caller with a
+file from the first item. `responseDataSource: automatic`, n8n's default, sends
+the item's only file, or the one under `data` when it carries several, and
+fails the run rather than guess when none of them is `data`; `set` sends the
+binary property named by `inputFieldName` (default `data`). The file's type and
+name become `Content-Type` and `Content-Disposition: attachment` unless the
+node's own headers set them; a file without a name is still sent as an
+attachment. The bytes are streamed from the binary store, so binary storage
+(`binary.root`) has to be configured, on storage shared by the API and worker
+processes when they run apart; without it the run fails with an error naming
+the setting. A file the run did not store itself, such as
+one from pinned data, fails the run too.
+
 ### Forms
 
 A Form Trigger followed by n8n's Form node ("Next Form Page" and "Form
@@ -337,8 +354,8 @@ no n8n equivalent and is named in the export report. The Docs credential asks
 only for `drive.file` access, so Create can put a document only in a folder
 this app made.
 
-**Gmail carries every resource of n8n's version 2 but Send and Wait.** Messages
-get, list, send, reply, add and remove labels, mark read or unread and delete;
+**Gmail carries every resource of n8n's version 2.** Messages
+get, list, send, send and wait, reply, add and remove labels, mark read or unread and delete;
 threads get, list, reply, add and remove labels, trash, untrash and delete;
 drafts and labels create, get, list and delete. The options keep n8n's names:
 `attachmentsUi` attaches the item's binary properties, `ccList`, `bccList`,
@@ -351,6 +368,32 @@ original's thread. One Get Many returns at most 500 results, Return All
 included. KilasFlow appends no attribution line, so a send or reply exports with
 `appendAttribution: false`. An option the node does not read (a draft's
 `format`, for one) is reported as **dropped**.
+
+Send and Wait (`sendAndWait`) imports with n8n's names: `sendTo`, `subject`,
+`message`, `responseType` (`approval` or `freeText`), `approvalOptions.values`
+(`approvalType`, `approveLabel`, `disapproveLabel` and the button styles) and
+the options `limitWaitTime`, `appendAttribution`, `messageButtonLabel`,
+`responseFormTitle`, `responseFormDescription` and `responseFormButtonLabel`.
+It answers with n8n's `{data: {approved}}` or `{data: {text}}` (each with
+`respondedAt`), and passes the input items on when its limit passes. Three
+differences: an approval link opens a page whose button records the decision,
+rather than recording it on the click itself, so a mail scanner cannot answer
+for the recipient; `responseFormCustomCss` is dropped, because the page is
+KilasFlow's own; and with no `limitWaitTime`, n8n waits for ever, while
+KilasFlow waits at most seven days and then fails the run with
+`wait.expired` (set a limit to pass the items on instead). The node also needs
+the server's public URL set, so the mailed links name a server. A custom form (`responseType: customForm`) and a Send and Wait
+on the Gmail tool import as **blocking**. See
+[Send and wait](/concepts/webhooks/#send-and-wait).
+
+The Gmail Trigger starts each run with the whole message, fetched as the Get
+operation fetches it: simplified (id, threadId, labels, headers, subject, text
+and html) by default, and Gmail's own message, with its payload and every part,
+when `simple` is off. n8n's raw mode parses the MIME source instead, so a
+workflow that reads n8n's parsed fields (`from.value`, `textAsHtml`) reads
+Gmail's `payload` here. `options.downloadAttachments` stores each attachment as
+binary `attachment_0`, `attachment_1` and so on (or under
+`dataPropertyAttachmentsPrefixName`) when the run starts.
 
 **Google Drive works in shared drives.** Every Drive call says it supports
 shared drives, and every listing includes their items. A search whose
@@ -745,6 +788,7 @@ site's admin), sent as HTTP basic auth and held to the site URL's host.
 | `n8n-nodes-base.googleDocsTool` | `kilasflow.googleDocsTool` |
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
 | `@n8n/n8n-nodes-langchain.vectorStorePGVector` | `kilasflow.vectorStorePGVector` (modes insert, load, retrieve, retrieve-as-tool) |
+| `@n8n/n8n-nodes-langchain.vectorStoreQdrant` | `kilasflow.vectorStoreQdrant` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` | `kilasflow.vectorStore` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.embeddingsOllama` | `kilasflow.embeddings` |
 | `@n8n/n8n-nodes-langchain.documentDefaultDataLoader` | `kilasflow.documentLoader` |
@@ -831,6 +875,21 @@ and the import says so as a **lossy** diagnostic. Point such a store at a table
 that holds only that collection's rows. The node's own Collection parameter is
 a different filter, on a `metadata.collection` value, which rows n8n wrote do
 not carry.
+
+A Qdrant Vector Store imports onto the Qdrant store, which talks to your Qdrant
+server over its REST API. The collection keeps the resource locator n8n saved,
+and the content and metadata payload keys, the collection config and the search
+filter (Qdrant filter JSON) come across as they are; a store saved with no
+`mode` is in retrieve mode, as with PGVector, and n8n's `load` is Get Many.
+Insert creates the collection when it is absent, sized to the embeddings'
+dimension with cosine distance unless the collection config says otherwise. The
+store asks for a `qdrantApi` credential, the URL and optional API key n8n keeps,
+which arrives unbound like every credential: create one and attach it. The key
+goes only to the URL's host, and a Qdrant on the same host or a private network
+is refused until the operator lists its `host:port` in
+`outbound.allowed_private_endpoints`. A store in update mode imports as an
+unsupported placeholder, and a reranker is not carried. On export the store goes
+back as n8n's Qdrant Vector Store at version 1.3.
 
 A Simple Vector Store imports onto the server's own vector store, which runs on
 the default SQLite install. Its memory key becomes the collection, read from
