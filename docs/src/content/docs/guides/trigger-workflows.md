@@ -209,7 +209,11 @@ Use a real `authentication` mode in production. `none` only keeps the example sh
 - **Size.** A body over `webhook.max_body_bytes` (1 MiB by default) answers `413`.
 - **Waiting.** A caller that waits for an answer is cut off after
   `webhook.response_timeout` (30 seconds by default) with a `504`. The run keeps
-  going. Only the synchronous answer is abandoned.
+  going. Only the synchronous answer is abandoned. If the server shuts down
+  while the caller waits, the caller keeps waiting for the run inside
+  `server.shutdown_timeout`, and gets `503` with no `Retry-After` if the run has
+  not answered when that window is about to close. The run may still finish,
+  so check its outcome before you send the delivery again.
 - **Rate.** Each tenant has a webhook allowance of `ratelimit.webhook_per_minute`
   (600 by default). Over it, the caller gets `429` with `Retry-After`, before any
   execution exists.

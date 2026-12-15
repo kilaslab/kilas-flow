@@ -39,6 +39,9 @@ type harness struct {
 	registry    *node.Registry
 	tenant      repository.TenantScope
 	db          *database.DB
+	// broker is the one the engine publishes to and the handler reads, so a
+	// test that builds a second boundary can hand it the same feed.
+	broker *events.Broker
 }
 
 // recordingRunner remembers what a delivery queued.
@@ -158,6 +161,7 @@ func newHarness(t *testing.T) harness {
 		registry:    registry,
 		tenant:      repository.TenantScope{ID: repository.DefaultTenantID},
 		db:          db,
+		broker:      broker,
 	}
 }
 

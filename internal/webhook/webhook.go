@@ -23,6 +23,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/triggerfilter"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -1041,6 +1042,15 @@ type stateReader interface {
 //
 // The durable record is still watched, because a run that fails before reaching
 // any Respond node has to be answered too, and the broker is optional.
+//
+// A done request context means one of two things, and they are answered
+// differently. The client went away: there is nobody to answer, so nothing is
+// written. The server is shutting down: the caller is still connected and
+// still owed an answer, so the wait carries on through shutdown.Hold, bounded
+// by the response timeout as before and now also by the shutdown window. If the
+// window closes first the caller gets 503 rather than nothing, because nothing
+// is what net/http sends as an empty 200 — a delivery the sender would record
+// as answered.
 func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, record execution.Record) {
 	var subscription *events.Subscription
 	if handler.events != nil {
@@ -1050,6 +1060,13 @@ func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, bi
 		defer subscription.Close()
 	}
 
+	ctx := r.Context()
+	held := false
+	// answer is a Respond node's response that arrived in the same instant the
+	// request context ended, kept until it is known whether anyone is still
+	// there to receive it. Dropping it would leave a responseNode caller
+	// waiting for the end of a run that already answered.
+	var answer *nodeResponse
 	deadline := time.Now().Add(handler.limits.ResponseTimeout)
 	ticker := time.NewTicker(25 * time.Millisecond)
 	defer ticker.Stop()
@@ -1063,26 +1080,61 @@ func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, bi
 					subscription = nil
 					continue
 				}
-				if response, found := responseFromEvent(event); found {
+				response, found := responseFromEvent(event)
+				if !found {
+					continue
+				}
+				if ctx.Err() == nil {
 					writeResponse(w, response)
 					return
 				}
-				continue
+				answer = &response
 			case <-ticker.C:
-			case <-r.Context().Done():
-				return
+			case <-ctx.Done():
 			}
 		} else {
 			select {
 			case <-ticker.C:
-			case <-r.Context().Done():
-				return
+			case <-ctx.Done():
 			}
 		}
 
-		if status, err := handler.executionStatus(r.Context(), tenant, record.ID); err == nil && terminal(status) {
-			finished, err := handler.runner.Get(r.Context(), tenant, record.ID)
+		if ctx.Err() != nil && !held {
+			if hold, release, ok := shutdown.Hold(ctx); ok {
+				defer release()
+				ctx, held = hold, true
+			}
+		}
+		if ctx.Err() != nil {
+			if shutdown.WindowClosed(ctx) {
+				if answer != nil {
+					writeResponse(w, *answer)
+				} else {
+					problem(w, http.StatusServiceUnavailable, shutdownDetail)
+				}
+			}
+			// Anything else is the client gone, before the signal or during
+			// the hold, and a response written now would reach nobody.
+			return
+		}
+		if answer != nil {
+			writeResponse(w, *answer)
+			return
+		}
+
+		status, err := handler.executionStatus(ctx, tenant, record.ID)
+		if ctx.Err() != nil {
+			// The read was cut short by the wait ending, not by the store: the
+			// top of the loop decides what that owes, and a timeout answered
+			// here could go to a client that has already left.
+			continue
+		}
+		if err == nil && terminal(status) {
+			finished, err := handler.runner.Get(ctx, tenant, record.ID)
 			if err != nil {
+				if ctx.Err() != nil {
+					continue
+				}
 				problem(w, http.StatusInternalServerError, "The execution could not be read.")
 				return
 			}
@@ -1095,6 +1147,19 @@ func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, bi
 		}
 	}
 }
+
+// shutdownDetail is the 503 a held caller gets when the server stops before the
+// workflow answers.
+//
+// It sends no Retry-After, deliberately. The delivery was accepted and its
+// execution queued, and that run may still finish — in this process before it
+// exits, or in another one — so a header inviting an automatic retry invites a
+// second run of the same delivery and every side effect it has. A sender that
+// sets a delivery identifier is protected by the duplicate check, but most do
+// not, and the server cannot tell which a caller is. Telling it to check the
+// outcome first is the honest instruction.
+const shutdownDetail = "The server is shutting down and the workflow did not answer before it had to stop waiting. " +
+	"The delivery was accepted and its execution may still finish: check its outcome before sending it again."
 
 // executionStatus reads just the status, through the cheap reader when the
 // runner offers one.

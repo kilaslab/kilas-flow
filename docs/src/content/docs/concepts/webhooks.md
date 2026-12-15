@@ -93,6 +93,16 @@ to read the delivery, since the handler maps every error from that step to the
 same status. A workflow that does not finish inside the response timeout gets
 `504`; the execution keeps running, only the synchronous answer is abandoned.
 
+A caller held for the workflow's answer is not cut off when the server shuts
+down. Event streams and other requests are released at the signal, but a held
+webhook keeps waiting through `server.shutdown_timeout`, and gets the run's real
+answer if the run finishes in time. It stops waiting a quarter of that window
+(at most one second) before the window ends. If the run has not answered by
+then, the caller gets `503` with a problem body. A caller that hangs up is never
+answered. The `503` carries no `Retry-After`, because the delivery was accepted
+and its run may still finish: a sender that retried on its own would run the
+workflow a second time unless it sets a delivery ID.
+
 The five-minute deduplication window is a constant rather than a setting because
 it has to outlast the *sender's* whole retry sequence, and those are known
 quantities: WAHA retries fifteen times at two-second intervals, so thirty seconds

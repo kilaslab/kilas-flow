@@ -105,7 +105,11 @@ not set is chosen from the body: `application/json` when it parses,
 reaching the node is **200 with an empty body**; a failed one is the generic 500
 above. A run that has not finished within `webhook.response_timeout` (30 s) gets
 **504** while the execution keeps running, and a delivery that could not be
-queued at all is **500**, with the cause logged rather than returned.
+queued at all is **500**, with the cause logged rather than returned. A server
+shutdown does not cut the caller off: it keeps waiting for the run inside
+`server.shutdown_timeout`, and gets **503** with no `Retry-After` if the run has
+not answered just before that window closes. The run may still finish, so a
+retry without a delivery ID can run the workflow twice.
 
 ## 5. Authentication on the way in
 

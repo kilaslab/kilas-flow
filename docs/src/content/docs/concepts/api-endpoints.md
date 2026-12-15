@@ -138,7 +138,8 @@ the run and is answered with that node's status, headers and body. **When the
 last node finishes** answers with the last node's output, and **Immediately**
 answers before the run starts, for endpoints that only accept work. A run that
 does not answer before the instance's webhook response timeout gets a 504; the
-run itself carries on.
+run itself carries on. One that has not answered when a shutdown window is about
+to close gets a 503, never an empty 200.
 
 Every request is an ordinary execution: it goes through the durable queue, is
 listed under Executions with trigger `webhook`, and counts toward usage like

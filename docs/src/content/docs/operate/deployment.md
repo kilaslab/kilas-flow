@@ -131,6 +131,13 @@ Five behaviours make this work:
   leaves the lease held until it expires, and then another worker reclaims
   the execution and runs it — with the partial trace cleared and the dead
   worker's writes fenced out.
+- **A held webhook is answered before the process exits.** At the signal
+  the HTTP server releases every open request, event streams included,
+  except a webhook whose caller waits for the workflow's answer. That one
+  keeps waiting for its run, inside `server.shutdown_timeout` less a
+  margin of a quarter of the window (at most one second), and answers with
+  the run's result or, when the window runs out first, a `503`. It never
+  answers an empty `200`.
 
 What breaks it:
 

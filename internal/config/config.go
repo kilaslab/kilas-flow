@@ -80,7 +80,10 @@ type Server struct {
 	// ReadHeaderTimeout bounds reading one request's headers.
 	// Env: KILASFLOW_SERVER_READ_HEADER_TIMEOUT. Default: 10s.
 	ReadHeaderTimeout time.Duration `koanf:"read_header_timeout"`
-	// ShutdownTimeout bounds graceful drain on SIGINT/SIGTERM.
+	// ShutdownTimeout bounds graceful drain on SIGINT/SIGTERM. A webhook that
+	// holds its caller until the workflow answers keeps waiting through the
+	// drain, stopping a quarter of this (at most one second) before it ends;
+	// a caller whose run has not answered by then gets 503.
 	// Env: KILASFLOW_SERVER_SHUTDOWN_TIMEOUT. Default: 15s.
 	ShutdownTimeout time.Duration `koanf:"shutdown_timeout"`
 

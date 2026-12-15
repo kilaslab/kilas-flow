@@ -467,6 +467,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **A webhook waiting for its workflow's answer no longer gets an empty
+  `200` when the server shuts down.** A trigger in `lastNode` or
+  `responseNode` mode (and an API endpoint that answers from the graph) used
+  to be released with every other request at the signal and returned without
+  writing, which net/http sent as an empty `200`, so the sender recorded a
+  delivery as answered. Such a caller now keeps waiting through the drain,
+  still bounded by `webhook.response_timeout` (`504`), and gets the run's
+  real answer if it finishes in time. It stops waiting a quarter of
+  `server.shutdown_timeout` (at most one second) before the window ends and
+  answers `503` with a problem body and no `Retry-After`, because the run may
+  still finish and an automatic retry would run it twice. A caller that hangs
+  up is still never written to, and event streams are still released at
+  the signal.
 - **n8n agents and chains with the output-format switch on and no parser
   connected import ready to run.** n8n treats the parser input as optional
   and answers with the model's text, as the imported node does, so the
