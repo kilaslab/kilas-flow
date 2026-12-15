@@ -23,5 +23,13 @@ Fix: `engine.Service` derives two contexts from `Start`'s ctx — a claim contex
 - [x] A deadline already passed (shutdown_timeout 0) cancels at once, synchronously with Drain (TestDrainWithNoWindowCancelsAtOnce, TestDrainGraceKeepsASettleMarginBeforeTheDeadline).
 - [x] A node ignoring cancellation still lets Drain return at its deadline, and the run later settles `cancelled`, not `succeeded` (TestDrainReturnsAtItsDeadlineWhenANodeIgnoresCancellation).
 - [x] A stop between claim and run settles the claim as cancelled (TestStopBetweenClaimAndRunSettlesTheClaim).
+- [x] An error workflow started inline by a run that fails inside the window is cancelled when the window closes and settles `cancelled` with its lease released before Drain returns (TestDrainCancelsAnErrorWorkflowStartedInTheWindow).
 - [x] The process drains workers from the signal with the whole window, for worker-only processes too (TestDrainWorkersOnSignalStartsAtTheSignalWithTheWholeWindow).
 - [x] server.shutdown_timeout's description, the generated configuration reference, config.example.yaml and the deployment guide describe the drain; CHANGELOG [Unreleased] Fixed entry.
+
+# Review notes
+
+- The error workflow a failed run starts inline ran under the detached terminal-write context, so Drain could not cancel it; it now runs under the pool's run context (notes on the failed execution stay detached).
+- The cross-process cancel listener (WatchCancellations) now lives on the workers' context rather than the signal's, so a cancel from another process reaches a draining run at once instead of on the status poll.
+- `server.shutdown_timeout: 0` cancels without waiting for settlement; the description now says so.
+- The PostgreSQL drain test's window is 4 s (1 s settle margin) rather than 1 s (250 ms).
