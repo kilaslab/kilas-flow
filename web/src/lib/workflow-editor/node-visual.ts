@@ -14,10 +14,12 @@ import Brain from '@lucide/svelte/icons/brain';
 import Calculator from '@lucide/svelte/icons/calculator';
 import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 import CalendarDays from '@lucide/svelte/icons/calendar-days';
+import ChartScatter from '@lucide/svelte/icons/chart-scatter';
 import CircleHelp from '@lucide/svelte/icons/circle-help';
 import ClipboardList from '@lucide/svelte/icons/clipboard-list';
 import Clock from '@lucide/svelte/icons/clock';
 import Cloud from '@lucide/svelte/icons/cloud';
+import CloudCog from '@lucide/svelte/icons/cloud-cog';
 import Code from '@lucide/svelte/icons/code';
 import CodeXml from '@lucide/svelte/icons/code-xml';
 import Coins from '@lucide/svelte/icons/coins';
@@ -60,6 +62,7 @@ import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
 import Network from '@lucide/svelte/icons/network';
 import NotebookTabs from '@lucide/svelte/icons/notebook-tabs';
 import OctagonAlert from '@lucide/svelte/icons/octagon-alert';
+import Orbit from '@lucide/svelte/icons/orbit';
 import Pause from '@lucide/svelte/icons/pause';
 import PencilLine from '@lucide/svelte/icons/pencil-line';
 import Repeat from '@lucide/svelte/icons/repeat';
@@ -81,6 +84,7 @@ import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 import Type from '@lucide/svelte/icons/type';
 import Ungroup from '@lucide/svelte/icons/ungroup';
 import Webhook from '@lucide/svelte/icons/webhook';
+import Wind from '@lucide/svelte/icons/wind';
 import Workflow from '@lucide/svelte/icons/workflow';
 import Wrench from '@lucide/svelte/icons/wrench';
 
@@ -220,9 +224,11 @@ const GLYPHS: Record<string, Component> = {
 	'octagon-alert': OctagonAlert,
 	'calendar-clock': CalendarClock,
 	'calendar-days': CalendarDays,
+	'chart-scatter': ChartScatter,
 	calculator: Calculator,
 	clock: Clock,
 	cloud: Cloud,
+	'cloud-cog': CloudCog,
 	code: Code,
 	coins: Coins,
 	'code-xml': CodeXml,
@@ -261,6 +267,7 @@ const GLYPHS: Record<string, Component> = {
 	'mouse-pointer-click': MousePointerClick,
 	network: Network,
 	'notebook-tabs': NotebookTabs,
+	orbit: Orbit,
 	pause: Pause,
 	pencil: PencilLine,
 	reply: CornerDownLeft,
@@ -279,6 +286,7 @@ const GLYPHS: Record<string, Component> = {
 	type: Type,
 	ungroup: Ungroup,
 	webhook: Webhook,
+	wind: Wind,
 	workflow: Workflow,
 	wrench: Wrench
 };

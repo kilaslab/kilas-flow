@@ -154,6 +154,13 @@ func RegisterAll(registry *node.Registry) error {
 			return err
 		}
 	}
+	// The embeddings providers with APIs of their own (embeddings_native.go),
+	// one node type each, in the table's order.
+	for _, definition := range ProviderEmbeddingsNodes() {
+		if err := registry.Register(definition); err != nil {
+			return err
+		}
+	}
 	// The import placeholder is registered once per port arity; see
 	// UnsupportedArities for why one definition cannot cover them all.
 	for _, arity := range UnsupportedArities {

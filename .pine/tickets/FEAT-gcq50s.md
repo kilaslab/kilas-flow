@@ -7,7 +7,7 @@ labels:
     - parity
 parent: EPIC-8rbys7
 created: "2026-09-21T12:03:36Z"
-updated: "2026-12-15T08:00:00Z"
+updated: "2026-12-15T12:00:00Z"
 ---
 
 # Description
@@ -45,6 +45,11 @@ Re-parented (2026-10-09) from EPIC-hkypt5 to the parity backlog EPIC-8rbys7: it 
 - Splitters: kilasflow.characterTextSplitter (separator, chunkSize, chunkOverlap) and kilasflow.tokenTextSplitter (chunkSize, chunkOverlap), mapped to n8n's textSplitterCharacterTextSplitter and textSplitterTokenSplitter. The token splitter counts tokens with a regex pre-tokenizer estimate (word, number and punctuation pieces, long pieces counted per 4 characters), not cl100k_base ranks, so chunk boundaries will differ from n8n's; imports carry a lossy note on chunkSize and the migration guide says so. The tokenizer licence decision in the note above is still open: once a vendored cl100k_base (with LICENSE and PROVENANCE.md) or an offline Go module is approved, swap estimateTokens/splitTokens in nodes/rag_splitters.go.
 
 Left, and best split into their own tickets: (1) Vector Store rerank and retrieve-for-chain, and the Supabase store; (2) non-OpenAI-compatible embeddings (Cohere, HuggingFace, Bedrock, Vertex; Gemini and Azure are being covered elsewhere, check before starting); (3) the exact cl100k_base token counting above; (4) the PGVector import leftovers listed above; (5) Gmail sendAndWait and a Gmail trigger that emits full messages rather than id/threadId. Once those exist, this umbrella can close.
+
+**Progress (2026-12-15), branch feat/embeddings-providers:** native embeddings for the API-key providers of the "not OpenAI-compatible" criterion.
+- Already on main before this branch: Embeddings Google Gemini imports onto kilasflow.embeddings through Gemini's OpenAI-compatible endpoint (FEAT-ppnetz), import only; Ollama the same way.
+- Added: kilasflow.embeddingsAzureOpenAi (azureOpenAiApi; deployment in the path, api-version, api-key header; batchSize up to 2048, dimensions, timeout in seconds), kilasflow.embeddingsCohere (new cohereApi; /v2/embed, 96 texts a call, search_document for stored text and search_query for a search, float vectors), kilasflow.embeddingsMistralCloud (new mistralCloudApi; api.mistral.ai/v1/embeddings, batchSize up to 512) and kilasflow.embeddingsHuggingFaceInference (new huggingFaceApi; router.huggingface.co/hf-inference/models/{model}/pipeline/feature-extraction, or a custom Inference Endpoint; 64 texts a call). Each is a sub-node whose descriptor names its provider; EmbeddingsExecutor.EmbedFromDescriptor dispatches on it, and the query paths now call EmbedQueryFromDescriptor. n8n import/export for all four, parameters under n8n's names.
+- Not done: Bedrock and Vertex need cloud SDK auth (AWS SigV4, a Google service account), not an API key, so they stay out until the server has a signer for each. A Hugging Face node on a third-party inference provider (nebius, together, …) imports as blocking: those routes speak other protocols. Gemini embeddings still export as embeddingsOpenAi (the generic node), not embeddingsGoogleGemini; a native Gemini node (batchEmbedContents) would close that. The template coverage baseline was not re-scored (corpus not materialised here).
 
 # Related Files
 

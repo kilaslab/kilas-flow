@@ -14,9 +14,11 @@
   "calculator": "Calculator",
   "calendar-clock": "CalendarClock",
   "calendar-days": "CalendarDays",
+  "chart-scatter": "ChartScatter",
   "circle-help": "CircleHelp",
   "clock": "Clock",
   "cloud": "Cloud",
+  "cloud-cog": "CloudCog",
   "code": "Code",
   "code-xml": "CodeXml",
   "coins": "Coins",
@@ -60,6 +62,7 @@
   "network": "Network",
   "notebook-tabs": "NotebookTabs",
   "octagon-alert": "OctagonAlert",
+  "orbit": "Orbit",
   "pause": "Pause",
   "pencil": "PencilLine",
   "reply": "CornerDownLeft",
@@ -80,6 +83,7 @@
   "type": "Type",
   "ungroup": "Ungroup",
   "webhook": "Webhook",
+  "wind": "Wind",
   "workflow": "Workflow",
   "wrench": "Wrench"
 }

@@ -416,6 +416,71 @@ func RegisterAll(registry *Registry) error {
 			// the key cannot be aimed anywhere else unless its owner says so.
 			DefaultDomains: []string{"*.openai.azure.com", "*.cognitiveservices.azure.com"},
 		},
+		// The embeddings providers that do not speak OpenAI's protocol, under
+		// n8n's IDs and field keys, so an imported Embeddings Cohere, Mistral
+		// Cloud or Hugging Face Inference node asks for a type of exactly
+		// that name.
+		{
+			ID: "cohereApi", DisplayName: "Cohere",
+			Description: "A Cohere API key, for the Embeddings Cohere node.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "apiKey", Label: "API key", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A key from dashboard.cohere.com, under API keys.",
+				},
+				{
+					// n8n's key is `url`. api.cohere.ai, n8n's default, still
+					// answers; api.cohere.com is the address Cohere documents.
+					Key: "url", Label: "Base URL", Kind: property.KindString,
+					Default:     "https://api.cohere.com",
+					Description: "Leave it as it is for Cohere. Set it only to reach Cohere's API through a gateway or a proxy.",
+				},
+			},
+			Secrets:      []string{"apiKey"},
+			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ apiKey }}"},
+			// The model catalogue, one entry: free, and 401 for a key Cohere
+			// does not know.
+			Test: &TestRequest{URL: "{{ url }}/v1/models?page_size=1"},
+			// The key goes where the base URL says: api.cohere.com when the
+			// field is left alone, the gateway the owner named otherwise.
+			DefaultDomainsFrom: "url",
+		},
+		{
+			ID: "mistralCloudApi", DisplayName: "Mistral Cloud",
+			Description: "A Mistral AI API key, for the Embeddings Mistral Cloud node.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "apiKey", Label: "API key", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A key from console.mistral.ai, under API Keys.",
+				},
+			},
+			Secrets:      []string{"apiKey"},
+			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ apiKey }}"},
+			// The model catalogue, which refuses a key Mistral does not know.
+			Test:           &TestRequest{URL: "https://api.mistral.ai/v1/models"},
+			DefaultDomains: []string{"api.mistral.ai"},
+		},
+		{
+			ID: "huggingFaceApi", DisplayName: "Hugging Face",
+			Description: "A Hugging Face access token, for the Embeddings Hugging Face Inference node.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "apiKey", Label: "Access token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A token from huggingface.co/settings/tokens, in the form hf_…, allowed to make calls to Inference Providers.",
+				},
+			},
+			Secrets:      []string{"apiKey"},
+			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ apiKey }}"},
+			// whoami answers 401 for a token Hugging Face does not know.
+			Test: &TestRequest{URL: "https://huggingface.co/api/whoami-v2"},
+			// The Hub, its inference router, and the dedicated Inference
+			// Endpoints a custom endpoint URL names. Any other endpoint needs
+			// its owner to add the host to Allowed domains.
+			DefaultDomains: []string{"huggingface.co", "router.huggingface.co", "*.endpoints.huggingface.cloud"},
+		},
 		{
 			ID: "serpApi", DisplayName: "SerpAPI",
 			Description: "A SerpAPI key, for the SerpAPI tool's Google searches. The id and field are n8n's, so an imported node asks for the same credential.",

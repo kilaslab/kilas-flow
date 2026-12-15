@@ -26,6 +26,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **Embeddings from Azure OpenAI, Cohere, Mistral and Hugging Face.** Four
+  embeddings sub-nodes call their provider's own API, where the Embeddings
+  node only spoke OpenAI's `/embeddings`: Embeddings Azure OpenAI (a
+  deployment on your resource, the key in `api-key`), Embeddings Cohere
+  (`/v2/embed`, 96 texts a call, stored text as `search_document` and a
+  search as `search_query`), Embeddings Mistral Cloud and Embeddings Hugging
+  Face Inference (a model's feature-extraction pipeline, or an Inference
+  Endpoint of your own). Each batches its texts, honours the model it names
+  with n8n's default when it names none, and reports a provider's refusal
+  with its status and message, never the key. Three credential types arrive
+  under n8n's IDs and fields, `cohereApi`, `mistralCloudApi` and
+  `huggingFaceApi`, each scoped to its provider by default; Azure uses the
+  existing `azureOpenAiApi`. n8n's `embeddingsAzureOpenAi`,
+  `embeddingsCohere`, `embeddingsMistralCloud` and
+  `embeddingsHuggingFaceInference` import onto them and export back
+  unchanged.
 - **A workflow's Executions tab lists its runs beside the run picked.**
   The tab used to open the workspace-wide executions page filtered to the
   workflow, and reading another run meant a trip to its page and back. It

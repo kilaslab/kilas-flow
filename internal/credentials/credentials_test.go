@@ -556,6 +556,10 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	// The native model providers (FEAT-ppnetz), under n8n's IDs and fields.
 	want["anthropicApi"] = []string{"apiKey", "url"}
 	want["azureOpenAiApi"] = []string{"apiKey", "resourceName", "apiVersion", "endpoint"}
+	// The native embeddings providers (FEAT-gcq50s), under n8n's IDs and fields.
+	want["cohereApi"] = []string{"apiKey", "url"}
+	want["mistralCloudApi"] = []string{"apiKey"}
+	want["huggingFaceApi"] = []string{"apiKey"}
 
 	registry := credentials.NewRegistry()
 	if err := credentials.RegisterAll(registry); err != nil {

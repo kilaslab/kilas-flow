@@ -1,0 +1,190 @@
+package n8n_test
+
+// FEAT-gcq50s: n8n's Embeddings Azure OpenAI, Cohere, Mistral Cloud and
+// Hugging Face Inference import onto the native nodes of the same names,
+// export back unchanged, and import again to the same node.
+
+import (
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
+	"github.com/kilaslab/kilas-flow/nodes"
+)
+
+// storeWithEmbeddings is Manual → Simple Vector Store (insert) ← a Default
+// Data Loader and one embeddings sub-node named Embeddings.
+func storeWithEmbeddings(embeddingsNode string) string {
+	return fmt.Sprintf(`{
+  "name": "Embeddings provider",
+  "nodes": [
+    {"id": "m", "name": "Manual", "type": "n8n-nodes-base.manualTrigger", "typeVersion": 1, "position": [0, 0], "parameters": {}},
+    {"id": "s", "name": "Insert Store", "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory", "typeVersion": 1.1, "position": [200, 0],
+     "parameters": {"mode": "insert", "memoryKey": "handbook"}},
+    {"id": "l", "name": "Default Data Loader", "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader", "typeVersion": 1, "position": [200, 200], "parameters": {"options": {}}},
+    %s
+  ],
+  "connections": {
+    "Manual": {"main": [[{"node": "Insert Store", "type": "main", "index": 0}]]},
+    "Default Data Loader": {"ai_document": [[{"node": "Insert Store", "type": "ai_document", "index": 0}]]},
+    "Embeddings": {"ai_embedding": [[{"node": "Insert Store", "type": "ai_embedding", "index": 0}]]}
+  }
+}`, embeddingsNode)
+}
+
+// reimport exports a document and imports the n8n file it produced.
+func reimport(t *testing.T, result n8n.ImportResult) (n8n.Node, n8n.ImportResult) {
+	t.Helper()
+	exported, err := n8n.Export(result.Document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	var back n8n.Node
+	for _, candidate := range exported.Document.Nodes {
+		if candidate.Name == "Embeddings" {
+			back = candidate
+		}
+	}
+	encoded, err := json.Marshal(exported.Document)
+	if err != nil {
+		t.Fatalf("the export does not encode: %v", err)
+	}
+	return back, importFixture(t, string(encoded))
+}
+
+func TestTheEmbeddingsProvidersImportExportAndImportAgainUnchanged(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		n8nType, kilasType, credential string
+		parameters                     string
+		want                           map[string]any
+	}{
+		{
+			"@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi", nodes.AzureOpenAIEmbeddingsNodeType, "azureOpenAiApi",
+			`{"model": "prod-embed-3-small", "options": {"batchSize": 256, "stripNewLines": false, "timeout": 30, "dimensions": 512}}`,
+			map[string]any{"model": "prod-embed-3-small", "options": map[string]any{
+				"batchSize": float64(256), "stripNewLines": false, "timeout": float64(30), "dimensions": float64(512)}},
+		},
+		{
+			"@n8n/n8n-nodes-langchain.embeddingsCohere", nodes.CohereEmbeddingsNodeType, "cohereApi",
+			`{"modelName": "embed-multilingual-v3.0"}`,
+			map[string]any{"modelName": "embed-multilingual-v3.0"},
+		},
+		{
+			"@n8n/n8n-nodes-langchain.embeddingsMistralCloud", nodes.MistralCloudEmbeddingsNodeType, "mistralCloudApi",
+			`{"model": "mistral-embed", "options": {"batchSize": 64}}`,
+			map[string]any{"model": "mistral-embed", "options": map[string]any{"batchSize": float64(64)}},
+		},
+		{
+			"@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference", nodes.HuggingFaceEmbeddingsNodeType, "huggingFaceApi",
+			`{"modelName": "BAAI/bge-small-en-v1.5", "options": {"endpointUrl": "https://abc.us-east-1.aws.endpoints.huggingface.cloud", "provider": "hf-inference"}}`,
+			map[string]any{"modelName": "BAAI/bge-small-en-v1.5", "options": map[string]any{
+				"endpointUrl": "https://abc.us-east-1.aws.endpoints.huggingface.cloud", "provider": "hf-inference"}},
+		},
+	} {
+		t.Run(test.n8nType, func(t *testing.T) {
+			t.Parallel()
+			result := importFixture(t, storeWithEmbeddings(fmt.Sprintf(`{"id": "e", "name": "Embeddings", "type": %q, "typeVersion": 1,
+     "position": [400, 200], "parameters": %s, "credentials": {%q: {"id": "4", "name": "Provider key"}}}`,
+				test.n8nType, test.parameters, test.credential)))
+			embeddings := nodeByName(result.Document, "Embeddings")
+			if embeddings.Type != test.kilasType {
+				t.Fatalf("imported as %q, want %q", embeddings.Type, test.kilasType)
+			}
+			if !reflect.DeepEqual(embeddings.Parameters, test.want) {
+				t.Errorf("parameters = %#v, want %#v", embeddings.Parameters, test.want)
+			}
+			// The credential is the one thing left to do, and it names the
+			// type of the same name to attach.
+			for _, issue := range blockingFor(result, "Embeddings") {
+				if issue.Field != "credentials" || !strings.Contains(issue.Reason, test.credential) {
+					t.Errorf("unexpected blocking issue %#v", issue)
+				}
+			}
+			if len(blockingFor(result, "Embeddings")) != 1 {
+				t.Errorf("blocking issues = %#v, want the unbound credential alone", blockingFor(result, "Embeddings"))
+			}
+
+			back, again := reimport(t, result)
+			if back.Type != test.n8nType || back.TypeVersion != 1 {
+				t.Errorf("exported as %s v%v, want %s v1", back.Type, back.TypeVersion, test.n8nType)
+			}
+			var wantN8N map[string]any
+			if err := json.Unmarshal([]byte(test.parameters), &wantN8N); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(back.Parameters, wantN8N) {
+				t.Errorf("exported parameters = %#v, want n8n's %#v", back.Parameters, wantN8N)
+			}
+			if node := nodeByName(again.Document, "Embeddings"); node.Type != test.kilasType || !reflect.DeepEqual(node.Parameters, test.want) {
+				t.Errorf("imported again as %s %#v, want %s %#v", node.Type, node.Parameters, test.kilasType, test.want)
+			}
+		})
+	}
+}
+
+func TestAnEmbeddingsProviderWithNoModelGetsN8nsDefaultWrittenOut(t *testing.T) {
+	t.Parallel()
+	for n8nType, want := range map[string]map[string]any{
+		"@n8n/n8n-nodes-langchain.embeddingsCohere":               {"modelName": nodes.DefaultCohereEmbeddingsModel},
+		"@n8n/n8n-nodes-langchain.embeddingsMistralCloud":         {"model": nodes.DefaultMistralCloudEmbeddingsModel},
+		"@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference": {"modelName": nodes.DefaultHuggingFaceEmbeddingsModel},
+	} {
+		result := importFixture(t, storeWithEmbeddings(fmt.Sprintf(`{"id": "e", "name": "Embeddings", "type": %q, "typeVersion": 1,
+     "position": [400, 200], "parameters": {"options": {}}}`, n8nType)))
+		embeddings := nodeByName(result.Document, "Embeddings")
+		if !reflect.DeepEqual(embeddings.Parameters, want) {
+			t.Errorf("%s parameters = %#v, want %#v", n8nType, embeddings.Parameters, want)
+		}
+		noted := false
+		for _, issue := range result.Unsupported {
+			noted = noted || (issue.NodeName == "Embeddings" && issue.Severity == n8n.SeverityLossy && strings.Contains(issue.Reason, "default"))
+		}
+		if !noted {
+			t.Errorf("%s: the default model was written with no note", n8nType)
+		}
+	}
+	// Azure has no default: its model is the deployment's own name.
+	result := importFixture(t, storeWithEmbeddings(`{"id": "e", "name": "Embeddings", "type": "@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi",
+     "typeVersion": 1, "position": [400, 200], "parameters": {"options": {}}}`))
+	missing := false
+	for _, issue := range blockingFor(result, "Embeddings") {
+		missing = missing || (issue.Field == "model" && strings.Contains(issue.Reason, "deployment"))
+	}
+	if !missing {
+		t.Errorf("issues = %#v, want the missing deployment blocking", result.Unsupported)
+	}
+}
+
+func TestEmbeddingsProviderImportsNameWhatTheyCannotCarry(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name, node, field string
+		severity          n8n.IssueSeverity
+	}{
+		{"an option with no counterpart", `{"id": "e", "name": "Embeddings", "type": "@n8n/n8n-nodes-langchain.embeddingsMistralCloud",
+     "typeVersion": 1, "position": [400, 200], "parameters": {"model": "mistral-embed", "options": {"maxRetries": 3}}}`,
+			"options.maxRetries", n8n.SeverityDropped},
+		{"Entra ID sign-in", `{"id": "e", "name": "Embeddings", "type": "@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi",
+     "typeVersion": 1, "position": [400, 200], "parameters": {"authentication": "azureEntraCognitiveServicesOAuth2Api", "model": "emb"}}`,
+			"authentication", n8n.SeverityBlocking},
+		{"another inference provider", `{"id": "e", "name": "Embeddings", "type": "@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference",
+     "typeVersion": 1, "position": [400, 200], "parameters": {"modelName": "BAAI/bge-m3", "options": {"provider": "nebius"}}}`,
+			"options.provider", n8n.SeverityBlocking},
+	} {
+		result := importFixture(t, storeWithEmbeddings(test.node))
+		found := false
+		for _, issue := range result.Unsupported {
+			found = found || (issue.NodeName == "Embeddings" && issue.Field == test.field && issue.Severity == test.severity)
+		}
+		if !found {
+			t.Errorf("%s: issues = %#v, want %s on %s", test.name, result.Unsupported, test.severity, test.field)
+		}
+		if _, carried := nodeByName(result.Document, "Embeddings").Parameters["authentication"]; carried {
+			t.Errorf("%s: authentication was carried onto a node that has no such parameter", test.name)
+		}
+	}
+}

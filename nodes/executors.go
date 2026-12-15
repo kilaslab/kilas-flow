@@ -63,6 +63,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		OpenRouterChatModelExecutorID:    executeProviderChatModel(openRouterChatModelProvider()),
 		AnthropicChatModelExecutorID:     engine.ExecutorFunc(executeAnthropicChatModel),
 		AzureOpenAIChatModelExecutorID:   engine.ExecutorFunc(executeAzureOpenAIChatModel),
+		ProviderEmbeddingsExecutorID:     engine.ExecutorFunc(executeProviderEmbeddings),
 		OpenAIAppExecutorID:              NewAppModelExecutor(openAIAppProvider(), httpPolicy, settings.modelTimeoutCeiling),
 		GoogleGeminiAppExecutorID:        NewAppModelExecutor(googleGeminiAppProvider(), httpPolicy, settings.modelTimeoutCeiling),
 		MemoryExecutorID:                 engine.ExecutorFunc(executeMemory),

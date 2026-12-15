@@ -46,6 +46,10 @@ func TestAFixedHostCredentialIsConfinedToItsServiceByDefault(t *testing.T) {
 		{"azure openai", credentials.Record{Type: "azureOpenAiApi", Fields: map[string]string{
 			"apiKey": "k", "resourceName": "contoso",
 		}}, "contoso.openai.azure.com"},
+		// The native embeddings providers (FEAT-gcq50s).
+		{"cohere", credentials.Record{Type: "cohereApi", Fields: map[string]string{"apiKey": "co-1"}}, "api.cohere.com"},
+		{"mistral cloud", credentials.Record{Type: "mistralCloudApi", Fields: map[string]string{"apiKey": "m-1"}}, "api.mistral.ai"},
+		{"hugging face", credentials.Record{Type: "huggingFaceApi", Fields: map[string]string{"apiKey": "hf_1"}}, "router.huggingface.co"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -256,6 +260,69 @@ func TestAnAnthropicCredentialSignsWithTheKeyAndTheAPIVersion(t *testing.T) {
 	// A gateway the owner named is where the key goes, and nowhere else.
 	gateway := credentials.Record{Type: "anthropicApi", Fields: map[string]string{"apiKey": "k", "url": "https://llm-gw.example.test"}}
 	if !gateway.AllowsHost("llm-gw.example.test") || gateway.AllowsHost("api.anthropic.com") {
+		t.Errorf("EffectiveDomains() = %v, want the gateway's host only", gateway.EffectiveDomains())
+	}
+}
+
+// TestTheEmbeddingsProviderCredentialsKeepTheirKeySecretAndScoped pins the
+// three types the native embeddings nodes added (FEAT-gcq50s): n8n's field
+// keys, the key marked secret so the API never returns it, a bearer
+// signature, and a default scope that keeps the key on the provider.
+func TestTheEmbeddingsProviderCredentialsKeepTheirKeySecretAndScoped(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		id      string
+		allowed []string
+		refused []string
+	}{
+		{"cohereApi", []string{"api.cohere.com"}, []string{"api.cohere.ai.attacker.test", "api.mistral.ai"}},
+		{"mistralCloudApi", []string{"api.mistral.ai"}, []string{"mistral.ai.attacker.test", "api.cohere.com"}},
+		{"huggingFaceApi", []string{"huggingface.co", "router.huggingface.co", "abc123.us-east-1.aws.endpoints.huggingface.cloud"},
+			[]string{"huggingface.co.attacker.test", "endpoints.huggingface.cloud.attacker.test"}},
+	} {
+		t.Run(test.id, func(t *testing.T) {
+			t.Parallel()
+			credentialType, found := credentials.Default().Get(test.id)
+			if !found {
+				t.Fatalf("%s is not registered", test.id)
+			}
+			if !reflect.DeepEqual(credentialType.Secrets, []string{"apiKey"}) {
+				t.Errorf("Secrets = %v, want [apiKey]", credentialType.Secrets)
+			}
+			for _, field := range credentialType.Properties {
+				if field.Key == "apiKey" && (field.TypeOptions == nil || !field.TypeOptions.Password || !field.Required) {
+					t.Errorf("apiKey is not a required password field: %+v", field)
+				}
+			}
+			request, err := http.NewRequest(http.MethodPost, "https://"+test.allowed[0]+"/x", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := credentials.ApplyAuthentication(request, credentialType, map[string]string{"apiKey": "key-1"}); err != nil {
+				t.Fatalf("ApplyAuthentication() error = %v", err)
+			}
+			if got := request.Header.Get("Authorization"); got != "Bearer key-1" {
+				t.Errorf("Authorization = %q, want the key as a bearer token", got)
+			}
+			record := credentials.Record{Type: test.id, Fields: map[string]string{"apiKey": "key-1"}}
+			for _, host := range test.allowed {
+				if !record.AllowsHost(host) {
+					t.Errorf("AllowsHost(%q) = false, want the provider allowed", host)
+				}
+			}
+			for _, host := range test.refused {
+				if record.AllowsHost(host) {
+					t.Errorf("AllowsHost(%q) = true, want a foreign host refused", host)
+				}
+			}
+			if record.Unscoped() {
+				t.Error("Unscoped() = true, want a default scope")
+			}
+		})
+	}
+	// A Cohere gateway the owner named is where the key goes, and nowhere else.
+	gateway := credentials.Record{Type: "cohereApi", Fields: map[string]string{"apiKey": "k", "url": "https://cohere-gw.example.test"}}
+	if !gateway.AllowsHost("cohere-gw.example.test") || gateway.AllowsHost("api.cohere.com") {
 		t.Errorf("EffectiveDomains() = %v, want the gateway's host only", gateway.EffectiveDomains())
 	}
 }
