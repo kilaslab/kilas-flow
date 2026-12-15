@@ -38,6 +38,71 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   function name that is not a plain identifier is refused before any call.
   n8n's Supabase Vector Store imports from versions 1 to 1.3 and exports back;
   update mode imports as a placeholder and the reranker is dropped and named.
+- **Gmail sends a question and waits for the answer.** The Gmail node's
+  Send and Wait for Response (n8n's `sendAndWait`) mails one recipient the
+  message with links to the run's own hosted page and parks the run until they
+  answer: an approval (approve only, or approve and disapprove) resumes it
+  with `{data: {approved, respondedAt}}`, free text with
+  `{data: {text, respondedAt}}`, n8n's shapes. The links are the wait's own
+  single-use `/form-waiting/{token}` page; opening one records nothing, and
+  only the page's button does, so a mail scanner fetching the links cannot
+  answer for the recipient. A second answer is refused, a page accepts only
+  the choices it offers, and a form trigger's submitter is never sent on to
+  it. `options.limitWaitTime` holds the wait as a timer that passes the input
+  items on at the limit. With no limit, where n8n waits for ever, the wait
+  lasts the longest one may here, seven days, and a mail still unanswered
+  then fails the run by name. The node refuses before sending anything when
+  the server has no public URL (the links would name no server) and inside a
+  called sub-workflow (which cannot wait), so no mail goes out with links
+  nobody can answer. n8n's node imports and exports with its own names;
+  a custom form, and a send and wait on the Gmail tool, import as blocking.
+- **The Gmail Trigger starts runs with the whole message.** Each new message
+  is fetched and emitted as the Gmail node's Get emits it: simplified by
+  default, Gmail's own message with every part when Simplify is off, rather
+  than only its id and threadId. `options.downloadAttachments` stores each
+  attachment as a binary property when the run starts.
+- **Respond to Webhook answers with a file.** A new Binary file choice sends
+  the first item's file, picked automatically or by binary property name, with
+  its type and file name as `Content-Type` and `Content-Disposition` unless the
+  node's headers set them (always `attachment`, with the name when the file has
+  one). Only the file's reference is published and kept with the run; the
+  webhook handler streams the bytes from binary storage, so a split API and
+  worker deployment answers with the same file as long as `binary.root` is
+  storage both processes share. A run without binary storage, or whose item
+  does not carry the file, fails with a reason; a webhook process without it
+  answers a generic `503`, and one that cannot read the file a generic `500`,
+  logging the reason with the execution id.
+  n8n's `respondWith: binary` (automatic or a named `inputFieldName`) now
+  imports instead of blocking, and exports back; `jwt` still blocks.
+
+- **Google Calendar and Google Docs tools for the AI Agent.**
+  `kilasflow.googleCalendarTool` and `kilasflow.googleDocsTool` offer the
+  Google Calendar and Google Docs nodes to an agent, running the nodes
+  themselves with their credentials. You choose the resource and the
+  operation; on a Calendar call, also whether an update changes one
+  occurrence or the whole series, the Additional Fields, Update Fields and
+  Options objects themselves, Reminders, Conference Data, whether attendees
+  are added or replaced, whether Google sends updates, whether and how the
+  event repeats (the RRULE and repeat fields), its visibility and what its
+  guests may do, and on an update the Attendees list, which replaces the
+  guests, so the model adds guests through Attendees (add or replace)
+  instead; and on a Docs update, each edit's kind, object and place, whether
+  a replacement matches case, the text a replace-all looks for and the span a
+  delete removes. The model fills the rest through `$fromAI`: the calendar,
+  the event, its times, title, description, place and the addresses invited
+  and the window a read covers, or the document, the text an insert writes, a
+  replacement's new text and the index it inserts at. A `$fromAI` or an
+  expression in one of your choices is refused when the node is validated and
+  again before anything is sent to Google. A Calendar tool call that changes
+  one occurrence (an update of an occurrence, or a delete) reads the event
+  first and refuses a recurring series' own ID, which would change every
+  occurrence. n8n's `googleCalendarTool` and `googleDocsTool` (version 2;
+  n8n's version-1 Docs node is not a tool) now import onto them and export
+  back at the version they came in; each choice left to the model imports as
+  blocking on its own field, and whatever the Calendar and Docs nodes do not
+  run imports as the placeholder with the same reason as theirs. A
+  `postgresTool` at version 1, which n8n never published as a tool, now
+  imports as blocking on its version.
 - **Embeddings from Azure OpenAI, Cohere, Mistral and Hugging Face.** Four
   embeddings sub-nodes call their provider's own API, where the Embeddings
   node only spoke OpenAI's `/embeddings`: Embeddings Azure OpenAI (a
@@ -268,6 +333,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- Qdrant Vector Store (`kilasflow.vectorStoreQdrant`) and a `qdrantApi`
+  credential type: insert (creating the collection when absent, sized to the
+  embeddings with cosine distance), Get Many, retrieve for a Vector Store Tool
+  and retrieve-as-tool for an AI Agent, all over Qdrant's REST API with no
+  client library. Payload keys default to `content` and `metadata`, and a
+  Qdrant filter narrows searches. The `api-key` header is held to the host of
+  the credential's URL and scrubbed from errors; a Qdrant on loopback or a
+  private network needs an `outbound.allowed_private_endpoints` entry. n8n's
+  `vectorStoreQdrant` imports onto it with its collection locator, payload
+  keys and search filter, and exports back.
 - File columns in data tables. A `file` column holds one uploaded file per
   row in the tenant's binary storage, outside every execution's reach and
   untouched by execution pruning; rows, the Data table node, the agent tool
@@ -857,6 +932,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **The Gmail Trigger emits the whole message, not only its id and
+  threadId.** With Simplify on (the default) each item is the simplified
+  message the Gmail node's Get emits, which still carries `id` and
+  `threadId`, so expressions that read them keep working. With
+  `simple: false` the item is Gmail's own full message resource (`payload`,
+  `headers`, every part), not n8n's parsed-mail shape (`text`, `html`,
+  `from.value`…), so expressions written for n8n's unsimplified trigger
+  output need rewriting.
 - **Save is the editor toolbar's one filled button while there is something
   to save.** It now carries its label and fills with the accent colour as
   soon as the workflow has unsaved changes; once saved it drops back to an
@@ -964,6 +1047,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **A condition row's values can be expressions.** In the If and Filter
+  editors (and a trigger's "Only run when"), typing `{{ $json.total }}` into a
+  condition's left or right value saved it as plain text, so the run compared
+  the literal `{{ $json.total }}` with the other side and "is greater than
+  100" never matched. Typing `{{` (or a lone `=`, or pasting n8n's `={{ … }}`) into a
+  condition value now turns it into an expression, as in every other field,
+  and each value has its own Fixed/Expression switch; a stored expression
+  shows as its template rather than `[object Object]`. It is saved in the same
+  shape the n8n importer writes, so an editor-made If and an imported one run
+  and export alike. A value already saved as text stays text: switch it to
+  Expression to have it evaluated.
 - **A Wait set to resume "On webhook call" resumes on any body.** Posting an
   ordinary JSON body such as `{"ok":1}` to `$execution.resumeUrl` answered
   `500 wait.failed "approval resume failed"`; only an empty body or the

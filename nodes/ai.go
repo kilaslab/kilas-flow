@@ -3548,6 +3548,19 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 	embeddings, _ := descriptor["embeddings"].(map[string]any)
 	filter, _ := descriptor["metadataFilter"].(map[string]any)
 	backend := textValue(descriptor["backend"], "internal")
+	if backend == vectorBackendQdrant {
+		// A Qdrant store's filter is Qdrant's own filter object, applied by
+		// Qdrant, rather than this server's metadata filter.
+		filter, _ = descriptor["searchFilter"].(map[string]any)
+		if strings.TrimSpace(textValue(descriptor["credentialId"], "")) == "" {
+			return nil, fmt.Errorf("node %q: tool %q has no %s credential attached", ir.Name, nodeName, QdrantCredentialType)
+		}
+		// The descriptor may not have come from the store node (pinned data,
+		// an import), so the collection is checked again before any search.
+		if err := checkQdrantCollectionName(textValue(descriptor["collection"], "")); err != nil {
+			return nil, fmt.Errorf("node %q: tool %q: %w", ir.Name, nodeName, err)
+		}
+	}
 	var supabase *supabaseREST
 	if backend == supabaseBackend {
 		// The deployment's own outbound policy, as every other call the
@@ -3577,9 +3590,14 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 		embeddingColumn:  textValue(descriptor["embeddingColumn"], "embedding"),
 		credentialID:     textValue(descriptor["credentialId"], ""),
 		distanceStrategy: textValue(descriptor["distanceStrategy"], ""),
-		queryName:        textValue(descriptor["queryName"], ""),
-		includeMetadata:  boolParameter(descriptor["includeDocumentMetadata"], true),
-		supabase:         supabase,
+
+		contentPayloadKey:  textValue(descriptor["contentPayloadKey"], DefaultQdrantContentPayloadKey),
+		metadataPayloadKey: textValue(descriptor["metadataPayloadKey"], DefaultQdrantMetadataPayloadKey),
+		httpPolicy:         executor.httpTool.policy,
+		httpClient:         executor.httpTool.client,
+		queryName:          textValue(descriptor["queryName"], ""),
+		includeMetadata:    boolParameter(descriptor["includeDocumentMetadata"], true),
+		supabase:           supabase,
 	}, nil
 }
 
@@ -3592,6 +3610,12 @@ type vectorStoreTool struct {
 	embedder                                                                          *EmbeddingsExecutor
 	sqlGuard                                                                          sqlnode.Guard
 	tableName, idColumn, contentColumn, metadataColumn, embeddingColumn, credentialID string
+	// A Qdrant store's payload keys, and the outbound policy and client its
+	// searches go through: the agent's HTTP tool's, so a retriever cannot
+	// reach a host an HTTP Request node could not.
+	contentPayloadKey, metadataPayloadKey string
+	httpPolicy                            safehttp.Policy
+	httpClient                            *http.Client
 	// queryName, includeMetadata and supabase serve the Supabase backend.
 	queryName       string
 	includeMetadata bool
@@ -3652,9 +3676,12 @@ func (tool *vectorStoreTool) Invoke(ctx context.Context, arguments json.RawMessa
 		return string(payload), nil
 	}
 	var matches []VectorMatch
-	if tool.backend == "postgres" {
+	switch tool.backend {
+	case "postgres":
 		matches, err = searchCustomerPGVector(ctx, tool, vector)
-	} else {
+	case vectorBackendQdrant:
+		matches, err = searchQdrantFromTool(ctx, tool, vector)
+	default:
 		if tool.store == nil {
 			return "", fmt.Errorf("node %q: tool %q: the vector store is not configured on this install", tool.agentNode, tool.name)
 		}

@@ -78,6 +78,20 @@ var toolFormRows = []struct {
 		},
 	},
 	{
+		toolType: nodes.GoogleCalendarToolNodeType, baseType: nodes.GoogleCalendarNodeType, version: workflow.V(1), source: node.SourceBuiltin,
+		valid: map[string]any{
+			"toolDescription": "Finds a meeting.", "resource": "event", "operation": "get",
+			"calendar": "primary", "eventId": formExpression("{{ $fromAI('event', 'the event ID') }}"),
+		},
+	},
+	{
+		toolType: nodes.GoogleDocsToolNodeType, baseType: nodes.GoogleDocsNodeType, version: workflow.V(1), source: node.SourceBuiltin,
+		valid: map[string]any{
+			"toolDescription": "Reads a document.", "resource": "document", "operation": "get",
+			"documentURL": formExpression("{{ $fromAI('document', 'the link') }}"),
+		},
+	},
+	{
 		toolType: nodes.TelegramToolNodeType, baseType: telegram.NodeType, version: workflow.V(1), source: node.SourcePack,
 		valid: map[string]any{
 			"toolDescription": "Messages the team.", "resource": "message", "operation": "sendMessage",

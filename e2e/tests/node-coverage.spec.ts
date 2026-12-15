@@ -133,6 +133,7 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.outputParser@1',
 	'kilasflow.mcpClientTool@1',
 	'kilasflow.vectorStorePGVector@1',
+	'kilasflow.vectorStoreQdrant@1',
 	'kilasflow.vectorStoreSupabase@1',
 	'kilasflow.vectorStoreTool@1',
 	'kilasflow.googleDrive@1',
@@ -148,6 +149,8 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.gmailTool@1',
 	'kilasflow.postgresTool@2',
 	'kilasflow.googleSheetsTool@1',
+	'kilasflow.googleCalendarTool@1',
+	'kilasflow.googleDocsTool@1',
 	'kilasflow.rssFeedReadTool@1',
 	'pack.telegramTool@1',
 	'kilasflow.postgres@1',
@@ -1255,13 +1258,16 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 	expect(dsToolAttempt.status).toBe(422);
 	expect(errorText(dsToolAttempt.body)).toContain('toolDescription is required');
 
-	// The tool forms of the Gmail, PostgreSQL, Google Sheets and Telegram nodes run their
-	// base node against a live service, so their headless tier is the same
-	// refusal: a bare one names its missing description.
+	// The tool forms of the Gmail, PostgreSQL, Google Sheets, Google Calendar,
+	// Google Docs and Telegram nodes run their base node against a live
+	// service, so their headless tier is the same refusal: a bare one names its
+	// missing description.
 	for (const form of [
 		{ type: 'kilasflow.gmailTool', version: 1 },
 		{ type: 'kilasflow.postgresTool', version: 2 },
 		{ type: 'kilasflow.googleSheetsTool', version: 1 },
+		{ type: 'kilasflow.googleCalendarTool', version: 1 },
+		{ type: 'kilasflow.googleDocsTool', version: 1 },
 		{ type: 'pack.telegramTool', version: 1 }
 	]) {
 		const formId = await createWorkflow(server.baseURL, `Coverage ${form.type} Bare`, [manual(), node('tool', 'Tool', form.type, form.version, {})], []);
@@ -1388,7 +1394,7 @@ test('document loader and text splitter run as a cluster', async ({ server }) =>
 	}
 });
 
-test('extract from file, customer pgvector and google nodes fail closed without their inputs', async ({ server }) => {
+test('extract from file, customer pgvector, qdrant and google nodes fail closed without their inputs', async ({ server }) => {
 	const extractId = await createWorkflow(
 		server.baseURL,
 		'Coverage Extract',
@@ -1409,6 +1415,13 @@ test('extract from file, customer pgvector and google nodes fail closed without 
 	const pgAttempt = await startRun(server.baseURL, pgId);
 	expect(pgAttempt.status).toBe(422);
 	expect(errorText(pgAttempt.body)).toContain('postgres');
+
+	// The Qdrant store reaches a server the operator runs, so a bare node is
+	// refused up front until a qdrantApi credential is bound to it.
+	const qdrantId = await createWorkflow(server.baseURL, 'Coverage Qdrant Bare', [manual(), node('store', 'Qdrant', 'kilasflow.vectorStoreQdrant', 1, {})], []);
+	const qdrantAttempt = await startRun(server.baseURL, qdrantId);
+	expect(qdrantAttempt.status).toBe(422);
+	expect(errorText(qdrantAttempt.body)).toContain('requires a qdrantApi credential');
 
 	// The Supabase store calls a Supabase project, which the harness has none
 	// of: without its credential the run is refused before any call. Its Go

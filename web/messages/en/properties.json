@@ -148,6 +148,8 @@
 	"properties_condition_operator_aria": "{label} operator {index}",
 	"properties_condition_left_aria": "{label} left value {index}",
 	"properties_condition_right_aria": "{label} right value {index}",
+	"properties_condition_left_mode_aria": "{label} left value {index}: expression mode",
+	"properties_condition_right_mode_aria": "{label} right value {index}: expression mode",
 	"properties_move_condition_up": "Move condition {index} up",
 	"properties_move_condition_down": "Move condition {index} down",
 	"properties_remove_condition": "Remove condition {index}",

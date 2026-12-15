@@ -114,6 +114,8 @@ func bindRAGCredentials(document *workflow.Document) {
 		switch imported.Type {
 		case nodes.VectorStorePGVectorNodeType:
 			credentials["postgres"] = "cred-pg"
+		case nodes.VectorStoreQdrantNodeType:
+			credentials["qdrantApi"] = "cred-qdrant"
 		case nodes.GoogleDriveNodeType, nodes.GoogleDriveTriggerNodeType:
 			credentials["googleDriveOAuth2Api"] = "cred-drive"
 		case nodes.GmailNodeType, nodes.GmailTriggerNodeType:

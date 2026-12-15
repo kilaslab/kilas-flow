@@ -47,7 +47,7 @@ function nodeOf(id: string, type: string, parameters?: Node['parameters'], setti
 }
 
 describe('vector store ports follow the mode', () => {
-	const storeTypes = ['kilasflow.vectorStore', 'kilasflow.vectorStorePGVector'];
+	const storeTypes = ['kilasflow.vectorStore', 'kilasflow.vectorStorePGVector', 'kilasflow.vectorStoreQdrant'];
 
 	const modes: Array<{ parameters: Node['parameters']; inputs: Port[]; outputs: Port[]; why: string }> = [
 		{ parameters: { mode: 'insert' }, inputs: [EMBEDDING, DOCUMENT], outputs: [MAIN], why: 'insert takes its embeddings and its documents on typed ports, never items on main' },

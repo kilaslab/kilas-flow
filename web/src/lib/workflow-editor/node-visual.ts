@@ -45,6 +45,7 @@ import Group from '@lucide/svelte/icons/group';
 import HardDrive from '@lucide/svelte/icons/hard-drive';
 import Hash from '@lucide/svelte/icons/hash';
 import Headset from '@lucide/svelte/icons/headset';
+import Hexagon from '@lucide/svelte/icons/hexagon';
 import History from '@lucide/svelte/icons/history';
 import ImageIcon from '@lucide/svelte/icons/image';
 import KeyRound from '@lucide/svelte/icons/key-round';
@@ -256,6 +257,7 @@ const GLYPHS: Record<string, Component> = {
 	'hard-drive': HardDrive,
 	hash: Hash,
 	headset: Headset,
+	hexagon: Hexagon,
 	history: History,
 	image: ImageIcon,
 	'key-round': KeyRound,

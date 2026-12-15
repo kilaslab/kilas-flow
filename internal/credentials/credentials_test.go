@@ -553,6 +553,8 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	want["facebookGraphApi"] = []string{"accessToken"}
 	// The SerpAPI tool's key (FEAT-nq1vsx), under n8n's ID and field.
 	want["serpApi"] = []string{"apiKey"}
+	// The Qdrant vector store's instance (FEAT-bvyc0b), under n8n's ID and fields.
+	want["qdrantApi"] = []string{"apiKey", "qdrantUrl"}
 	// The OpenWeatherMap node's key, under n8n's ID and field.
 	want["openWeatherMapApi"] = []string{"accessToken"}
 	// The Supabase Vector Store's project and key, under n8n's ID and fields.
