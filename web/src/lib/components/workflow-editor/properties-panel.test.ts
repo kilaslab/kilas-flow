@@ -411,3 +411,52 @@ describe('a required field left empty', () => {
 		expect(markup).not.toContain('aria-invalid="');
 	});
 });
+
+/**
+ * An API Endpoint node, declared the way the server declares it: each
+ * credential shows only for the Authentication mode that uses it.
+ */
+describe('an API endpoint node', () => {
+	const ENDPOINT_DEFINITION: Definition = {
+		...WEBHOOK_DEFINITION,
+		displayName: 'API Endpoint',
+		type: 'kilasflow.apiEndpoint',
+		credentials: [
+			{ type: 'httpBasicAuth', visibleWhen: [{ key: 'authentication', equals: 'basicAuth' }] },
+			{ type: 'httpHeaderAuth', visibleWhen: [{ key: 'authentication', equals: 'headerAuth' }] },
+			{ type: 'jwtAuth', visibleWhen: [{ key: 'authentication', equals: 'jwtAuth' }] },
+			{ type: 'hmacAuth', visibleWhen: [{ key: 'authentication', equals: 'hmacAuth' }] }
+		]
+	};
+	function endpointNode(authentication: string): Node {
+		return { ...webhookNode('orders'), name: 'Orders', type: 'kilasflow.apiEndpoint', parameters: { path: 'orders', authentication } };
+	}
+	const BASIC = { id: 'cred_basic', name: 'Partner login', type: 'httpBasicAuth' } as CredentialResource;
+
+	it('names its address the endpoint URL', () => {
+		const markup = html({ client: seededClient(BOUND), definition: ENDPOINT_DEFINITION, node: endpointNode('apiKey') });
+		expect(markup).toContain('Endpoint URL');
+		expect(markup).not.toContain('Webhook URL');
+	});
+
+	it('shows no credential picker for API key or no authentication', () => {
+		for (const mode of ['apiKey', 'none']) {
+			const markup = html({ client: seededClient(BOUND), definition: ENDPOINT_DEFINITION, node: endpointNode(mode), credentials: [BASIC] });
+			expect(markup).not.toMatch(/data-testid="credential-auth-type"/);
+			expect(markup).not.toMatch(/id="credential-(httpBasicAuth|httpHeaderAuth|jwtAuth|hmacAuth)"/);
+		}
+	});
+
+	it('shows only the picker of the chosen mode, with no second way to choose', () => {
+		const markup = html({ client: seededClient(BOUND), definition: ENDPOINT_DEFINITION, node: endpointNode('basicAuth'), credentials: [BASIC] });
+		expect(markup).not.toMatch(/data-testid="credential-auth-type"/);
+		expect(markup).toMatch(/id="credential-httpBasicAuth"/);
+		expect(markup).not.toMatch(/id="credential-(httpHeaderAuth|jwtAuth|hmacAuth)"/);
+	});
+
+	it('leaves a plain webhook named as one', () => {
+		const markup = html({ client: seededClient(BOUND) });
+		expect(markup).toContain('Webhook URL');
+		expect(markup).not.toContain('Endpoint URL');
+	});
+});

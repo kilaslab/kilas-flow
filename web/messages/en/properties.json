@@ -6,6 +6,7 @@
 	"properties_node_configuration": "Node configuration",
 	"properties_tab_parameters": "Parameters",
 	"properties_webhook_url": "Webhook URL",
+	"properties_endpoint_url": "Endpoint URL",
 	"properties_webhook_set_path": "Set the path below and save the workflow — the public URL appears here once it is saved.",
 	"properties_webhook_needs_save": "Save the workflow to get this node's public URL. The node has to be enabled and have a path.",
 	"properties_webhook_loading": "Looking up the public URL…",

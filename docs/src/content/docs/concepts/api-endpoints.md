@@ -59,6 +59,20 @@ Activating the second is refused with `409 Conflict`, naming the workflow that
 already answers. The same pattern in two workspaces is not a conflict, because
 their handles differ.
 
+An embed session is held to more. Its holder is your customer, and the
+workspace's other workflows may be other customers', so a workflow it activates
+or publishes may not serve an endpoint the router would choose over another
+workflow's for some request. `GET /v1/users/me` is refused beside someone
+else's `GET /v1/users/:id`, because it would take `/v1/users/me` from them. The
+reverse is allowed: `GET /v1/orders/:id` beside someone else's
+`GET /v1/orders/mine` takes nothing, because the literal still wins. A session
+may also not activate a path made only of parameters, such as `/v1/:a/:b`,
+which would answer every path of its length. None of these refusals names the
+other workflow, and neither does the `409` for a route of the same shape. An
+endpoint the workflow already served when the session acted may stay, so a
+session publishing a workflow you activated with your own key keeps what you
+set up, including routes that existed before this rule.
+
 An endpoint answers only at its `/endpoints` address. Its binding also has a
 minted webhook route internally, and `/webhook/<route>` refuses it with the same
 404 as any unknown route.
@@ -150,6 +164,10 @@ The node takes the same *Authentication* modes as a Webhook node (basic, header
 or JWT, each from a credential), the same *Allowed Origins (CORS)* list, and the
 same IP allow-list, plus **API key** and **HMAC signature**, below. All of them
 are checked before a run is queued, so a refused request costs nothing.
+
+The node's panel asks only for the credential the chosen mode uses: one picker
+for basic, header, JWT or HMAC, and none for **None** or **API key**. Its
+address is labelled *Endpoint URL*.
 
 ### API keys
 
