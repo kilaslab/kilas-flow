@@ -288,6 +288,22 @@ describe('workflow editor document helpers', () => {
 		expect(canvas.toDocument(original)).toEqual(original);
 	});
 
+	it('gives a node every issue it has, each once and in order, rather than the last one', () => {
+		const original = savedDocument();
+		const canvas = documentFromCanvas(original, [manual, set], [
+			{ message: 'URL is required', nodeID: 'set-1' },
+			{ message: 'Body is required', nodeID: 'set-1' },
+			{ message: 'URL is required', nodeID: 'set-1' },
+			{ message: 'Ports cannot be connected', connectionID: 'edge-1' },
+			{ message: 'Port kinds differ', connectionID: 'edge-1' }
+		]);
+
+		expect(canvas.nodes[1].data.validationMessage).toBe('URL is required; Body is required');
+		expect(canvas.nodes[1].ariaLabel).toBe(`${canvas.nodes[1].data.workflowNode.name}: URL is required; Body is required`);
+		expect(canvas.nodes[0].data.validationMessage).toBeUndefined();
+		expect(canvas.edges[0].data.validationMessage).toBe('Ports cannot be connected; Port kinds differ');
+	});
+
 	it('updates one generic property without mutating the saved document', () => {
 		const original = savedDocument();
 		const next = updateNodeProperty(original, 'set-1', 'parameters', 'assignments', { status: 'queued' });

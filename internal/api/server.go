@@ -193,6 +193,12 @@ type Deps struct {
 	// OAuthIdentityURL overrides the Google call that names the connected
 	// account in tests. Empty means the call each credential type declares.
 	OAuthIdentityURL string
+	// MicrosoftTokenURL overrides the Microsoft identity platform's token
+	// endpoint, per tenant, in tests. Nil means login.microsoftonline.com.
+	MicrosoftTokenURL func(tenant string) string
+	// MicrosoftIdentityURL overrides Microsoft Graph's /me call that names the
+	// connected account, in tests. Empty means Graph itself.
+	MicrosoftIdentityURL string
 	// OAuthHTTP is the client used to exchange and refresh Google tokens.
 	OAuthHTTP *http.Client
 }
