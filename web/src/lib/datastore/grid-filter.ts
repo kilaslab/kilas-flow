@@ -142,6 +142,19 @@ export function searchConditions(search: string, columns: readonly GridColumn[])
 }
 
 /**
+ * The applied conditions whose column the table still has. A condition on a
+ * column renamed or dropped since it was applied would make the server refuse
+ * the whole query ("unknown column"), leaving the grid with no rows at all,
+ * so it is dropped instead — as the sort falls back to id order and the
+ * filter bar skips such a row on Apply. Column names compare as the server
+ * compares them, case-insensitively.
+ */
+export function liveConditions(conditions: readonly ApiFilterCondition[], columns: readonly GridColumn[]): ApiFilterCondition[] {
+	const names = new Set(columns.map((column) => column.name.toLowerCase()));
+	return conditions.filter((condition) => names.has(condition.columnName.toLowerCase()));
+}
+
+/**
  * The one filter the grid sends: the reader's conditions joined by their
  * match, AND the search group. Null when nothing filters, so the request
  * carries no filter at all.

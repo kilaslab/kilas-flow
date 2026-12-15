@@ -1,6 +1,6 @@
 <script lang="ts">
 	import DatastoreGrid from '#lib/datastore/datastore-grid.svelte';
-	import { isRefreshCommand, type CommandReply } from './commands';
+	import { isRefreshCommand, refreshReply, type CommandReply } from './commands';
 	import EmbedBrandBar from './embed-brand-bar.svelte';
 	import { linkToHost, notifyHost } from './host-link.svelte';
 	import { SCOPE_DATASTORE_WRITE, scopeAllows, type EmbedSession } from './session.svelte';
@@ -23,8 +23,7 @@
 
 	async function refresh(requestId: string): Promise<CommandReply> {
 		if (!grid) return { requestId, ok: false, code: 'not-ready', message: 'The grid has not opened its table yet.' };
-		await grid.refresh();
-		return { requestId, ok: true };
+		return refreshReply(requestId, await grid.refresh());
 	}
 
 	linkToHost(

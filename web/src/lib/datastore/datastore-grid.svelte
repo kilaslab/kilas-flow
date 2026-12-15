@@ -70,7 +70,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
 	import GridFilterBar from './grid-filter-bar.svelte';
-	import { filterParam, gridFilter, searchConditions, type ApiFilterCondition, type FilterMatch } from './grid-filter';
+	import { filterParam, gridFilter, liveConditions, searchConditions, type ApiFilterCondition, type FilterMatch } from './grid-filter';
 
 	/**
 	 * One data table as a grid: its columns and their types, rows paged by the
@@ -289,9 +289,12 @@
 		}
 	}
 
+	/** The applied conditions on columns the table still has (see liveConditions). */
+	const appliedConditions = $derived(liveConditions(filterConditions, headers));
+
 	/** The reader's conditions AND the search box, as the API's one filter. */
 	function currentFilter() {
-		return gridFilter(filterMatch, filterConditions, searchConditions(search, headers));
+		return gridFilter(filterMatch, appliedConditions, searchConditions(search, headers));
 	}
 
 	/** Filter and column sort, both on the server. The sort is sent only
@@ -324,10 +327,13 @@
 		void load(id);
 	}
 
-	/** Rereads the definition and the first page, keeping filters and sort. */
-	export async function refresh(): Promise<void> {
+	/** Rereads the definition and the first page, keeping filters and sort.
+	 * True when both reads succeeded; a failure is already on screen, and the
+	 * embed answers the host's `refresh` with it rather than with success. */
+	export async function refresh(): Promise<boolean> {
 		await loadDetail(id);
 		await load(id);
+		return detailFailure === null && failure === null;
 	}
 
 	// Rows arrive in the server's order: the sort is a query parameter, so
@@ -753,7 +759,7 @@
 				class="max-w-64 text-xs"
 				oninput={(event) => (search = event.currentTarget.value)}
 			/>
-			<GridFilterBar columns={headers} active={filterConditions.length} onApply={applyFilter} />
+			<GridFilterBar columns={headers} active={appliedConditions.length} onApply={applyFilter} />
 			<p class="text-xs text-muted-foreground" role="status">
 				{total === null
 					? m.datastores_rows_on_page({ count: rows.items.length })

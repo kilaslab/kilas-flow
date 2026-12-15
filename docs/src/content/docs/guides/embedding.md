@@ -906,7 +906,10 @@ await grid.refresh();
   `write-failed`), and the session's `session-expiring` and `unauthorized`.
   Every event names the table as `datastoreId`.
 - **Commands:** `refresh()` rereads the table, keeping the reader's filters
-  and sort. The handshake is protocol v2's, with `datastoreId` where the
+  and sort, and answers `{ ok: true }`, or `{ ok: false, code:
+  'refresh-failed' }` when the table could not be reread (the grid shows
+  why). A condition on a column that has since been renamed or dropped is
+  dropped from the query rather than failing it. The handshake is protocol v2's, with `datastoreId` where the
   editor carries `workflowId`.
 - **Sandbox.** The iframe gets the editor's sandbox plus `allow-downloads`,
   because the CSV export is a download.

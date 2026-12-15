@@ -96,3 +96,14 @@ export function refuseOutsideEditor(command: ParsedCommand, surface: 'trace' | '
 export function isRefreshCommand(command: ParsedCommand): command is UnknownCommand & { name: 'refresh' } {
 	return command.command === 'unknown' && command.name === 'refresh';
 }
+
+/**
+ * The grid's answer to `refresh`: success only when the table's definition
+ * and its first page were both reread. A reread that failed is on the grid's
+ * screen already; the host hears it as `refresh-failed`, not as success.
+ */
+export function refreshReply(requestId: string, reread: boolean): CommandReply {
+	return reread
+		? { requestId, ok: true }
+		: { requestId, ok: false, code: 'refresh-failed', message: 'The data table could not be reread; the grid shows why.' };
+}

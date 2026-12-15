@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { setEmbedToken } from '#lib/api/http.js';
-import { COMMAND_TYPE, isRefreshCommand, parseHostCommand, refuseOutsideEditor } from './commands';
+import { COMMAND_TYPE, isRefreshCommand, parseHostCommand, refreshReply, refuseOutsideEditor } from './commands';
 import {
 	SCOPE_DATASTORE_READ,
 	SCOPE_DATASTORE_WRITE,
@@ -118,6 +118,19 @@ describe('the grid commands', () => {
 		expect(refresh && isRefreshCommand(refresh)).toBe(true);
 		const save = parseHostCommand({ type: COMMAND_TYPE, requestId: 'r2', command: 'save' });
 		expect(save && isRefreshCommand(save)).toBe(false);
+	});
+
+	it('answers refresh with success only when the table was reread', () => {
+		expect(refreshReply('r1', true)).toEqual({ requestId: 'r1', ok: true });
+		expect(refreshReply('r1', false)).toMatchObject({ requestId: 'r1', ok: false, code: 'refresh-failed' });
+	});
+
+	it('wires the grid refresh outcome into the reply', () => {
+		const embed = readFileSync(new URL('./embed-datastore.svelte', import.meta.url), 'utf8');
+		expect(embed).toContain('return refreshReply(requestId, await grid.refresh());');
+		const grid = readFileSync(new URL('../datastore/datastore-grid.svelte', import.meta.url), 'utf8');
+		expect(grid).toContain('export async function refresh(): Promise<boolean>');
+		expect(grid).toContain('return detailFailure === null && failure === null;');
 	});
 
 	it('answers the editor commands as unavailable on a grid', () => {

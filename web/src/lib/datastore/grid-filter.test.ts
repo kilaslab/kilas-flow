@@ -7,6 +7,7 @@ import {
 	containsPattern,
 	filterParam,
 	gridFilter,
+	liveConditions,
 	needsValue,
 	newFilterRow,
 	retargetRow,
@@ -131,5 +132,25 @@ describe('filter rows', () => {
 	it('keeps the operator when the new column takes it, and resets it otherwise', () => {
 		expect(retargetRow(row('email', 'eq', 'x'), columns[2]!)).toMatchObject({ column: 'seats', condition: 'eq', value: 'x' });
 		expect(retargetRow(row('email', 'ilike', 'x'), columns[2]!)).toMatchObject({ column: 'seats', condition: 'eq' });
+	});
+});
+
+describe('liveConditions', () => {
+	it('drops an applied condition whose column was renamed or dropped, keeping the rest', () => {
+		// The sort already falls back when its column goes; an applied
+		// condition on a gone column would make the server refuse the whole
+		// row query, so it is dropped the same way.
+		const applied = [
+			{ columnName: 'seats', condition: 'gt' as const, value: 1 },
+			{ columnName: 'plan', condition: 'eq' as const, value: 'pro' },
+			{ columnName: 'createdAt', condition: 'isNotEmpty' as const }
+		];
+		expect(liveConditions(applied, columns)).toEqual([applied[0], applied[2]]);
+		expect(liveConditions(applied, [])).toEqual([]);
+		expect(liveConditions([], columns)).toEqual([]);
+	});
+
+	it('compares names as the server does, case-insensitively', () => {
+		expect(liveConditions([{ columnName: 'EMAIL', condition: 'isEmpty' }], columns)).toHaveLength(1);
 	});
 });
