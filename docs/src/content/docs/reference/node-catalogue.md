@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **102 distinct node types** across **109 type-and-version pairs**: 98 types (103 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **103 distinct node types** across **110 type-and-version pairs**: 99 types (104 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -19,12 +19,12 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | --- | --- | --- | --- | --- | --- |
 | [`kilasflow.agent`](#kilasflowagent) | AI Agent | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.agent` |
 | [`kilasflow.aggregate`](#kilasflowaggregate) | Aggregate | 1 | Transform | builtin | — |
+| [`kilasflow.apiEndpoint`](#kilasflowapiendpoint) | API Endpoint | 1 | Triggers | builtin | — |
 | [`kilasflow.calculator`](#kilasflowcalculator) | Calculator | 1 | Core | builtin | — |
 | [`kilasflow.calculatorTool`](#kilasflowcalculatortool) | Calculator Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolCalculator` |
 | [`kilasflow.chainLlm`](#kilasflowchainllm) | Basic LLM Chain | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.chainLlm` |
 | [`kilasflow.chainRetrievalQa`](#kilasflowchainretrievalqa) | Question and Answer Chain | 1 | AI | builtin | — |
 | [`kilasflow.chainSummarization`](#kilasflowchainsummarization) | Summarization Chain | 1 | AI | builtin | — |
-| [`kilasflow.characterTextSplitter`](#kilasflowcharactertextsplitter) | Character Text Splitter | 1 | AI | builtin | — |
 | [`kilasflow.chatModel`](#kilasflowchatmodel) | OpenAI-Compatible Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOllama`, `@n8n/n8n-nodes-langchain.lmOllama`, `@n8n/n8n-nodes-langchain.lmChatGoogleGemini`, `@n8n/n8n-nodes-langchain.lmChatDeepSeek`, `@n8n/n8n-nodes-langchain.lmChatGroq`, `@n8n/n8n-nodes-langchain.lmChatMistralCloud`, `@n8n/n8n-nodes-langchain.lmChatXAiGrok` |
 | [`kilasflow.chatTrigger`](#kilasflowchattrigger) | When chat message received | 1 | Triggers | builtin | — |
 | [`kilasflow.code`](#kilasflowcode) | Code | 1 | Core | builtin | — |
@@ -65,6 +65,8 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.informationExtractor`](#kilasflowinformationextractor) | Information Extractor | 1 | AI | builtin | — |
 | [`kilasflow.jsCode`](#kilasflowjscode) | Code (JavaScript) | 1 | Core | builtin | — |
 | [`kilasflow.limit`](#kilasflowlimit) | Limit | 1 | Flow | builtin | — |
+| [`kilasflow.lmChatAnthropic`](#kilasflowlmchatanthropic) | Anthropic Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatAnthropic` |
+| [`kilasflow.lmChatAzureOpenAi`](#kilasflowlmchatazureopenai) | Azure OpenAI Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` |
 | [`kilasflow.lmChatOpenAi`](#kilasflowlmchatopenai) | OpenAI Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOpenAi` |
 | [`kilasflow.lmChatOpenRouter`](#kilasflowlmchatopenrouter) | OpenRouter Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` |
 | [`kilasflow.loop`](#kilasflowloop) | Loop Over Items | 1 | Flow | builtin | — |
@@ -103,7 +105,6 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.textClassifier`](#kilasflowtextclassifier) | Text Classifier | 1 | AI | builtin | — |
 | [`kilasflow.textSplitter`](#kilasflowtextsplitter) | Recursive Character Text Splitter | 1 | AI | builtin | — |
 | [`kilasflow.thinkTool`](#kilasflowthinktool) | Think Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolThink` |
-| [`kilasflow.tokenTextSplitter`](#kilasflowtokentextsplitter) | Token Splitter | 1 | AI | builtin | — |
 | [`kilasflow.unsupported`](#kilasflowunsupported) | Unsupported node | 1, 2, 4, 8 | Imported | builtin | — |
 | [`kilasflow.vectorStore`](#kilasflowvectorstore) | Vector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStorePGVector`](#kilasflowvectorstorepgvector) | Postgres PGVector Store | 1 | AI | builtin | — |
@@ -167,6 +168,38 @@ Parameters:
 | `aggregate` | options | no | `aggregateIndividualFields` |  Options: `aggregateIndividualFields`, `aggregateAllItemData`. |
 | `fieldsToAggregate` | string | no | — | Comma-separated field names. Each becomes a list on the single output item. |
 | `destinationFieldName` | string | no | `data` |  |
+
+## kilasflow.apiEndpoint
+
+Serves this workflow as one endpoint of your API, such as GET /v1/users/:id.
+
+| | |
+| --- | --- |
+| Display name | API Endpoint |
+| Category | Triggers (trigger) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `main` (main) |
+| Credentials | `httpBasicAuth`, `httpHeaderAuth`, `jwtAuth` |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `method` | options | yes | `GET` |  Options: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`. |
+| `version` | string | no | `v1` | The first path segment, so v1 and v2 of one endpoint can be live together. Leave empty for none. |
+| `path` | string | yes | `/` | The path after the version. Name a variable segment with a colon, as in /users/:id; the workflow reads it as {{ $json.params.id }}. |
+| `summary` | string | no | — | One line describing the endpoint, shown in the endpoint list and the API docs. |
+| `authentication` | options | yes | `none` | API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as {{ $json.apiKey.name }}. Basic, header and JWT auth need a credential of the matching type attached before the workflow can be activated. Options: `none`, `apiKey`, `basicAuth`, `headerAuth`, `jwtAuth`. |
+| `responseMode` | options | yes | `responseNode` |  Options: `responseNode`, `lastNode`, `immediate`. |
+| `responseData` | options | no | `firstEntryJson` |  Options: `firstEntryJson`, `allEntries`, `noData`. |
+| `options` | collection | no | — |  |
+| `options.responseCode` | number | no | — | The status the caller is answered with when the workflow does not choose one. |
+| `options.responseHeaders` | keyValue | no | — | Headers added to every response from this endpoint. |
+| `options.allowedOrigins` | string | no | `*` | Comma-separated origins a browser page may call this endpoint from. `*` accepts any. |
+| `options.ipWhitelist` | string | no | — | Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller. |
+| `options.rateLimit` | number | no | — | How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. Further requests get 429 with Retry-After. Empty or 0 is no limit of its own. |
 
 ## kilasflow.calculator
 
@@ -279,28 +312,6 @@ Parameters:
 | `textToSummarize` | string | no | — | The text to summarize. Supports expressions. Left empty, the item's chatInput field is read. |
 | `options` | collection | no | — |  |
 | `options.systemPromptTemplate` | string | no | `You are an expert summarizer. You write a summary that keeps every fact and loses every repetition, in fewer words than the text you are given.` | The system turn sent before the prompt. Supports expressions. |
-
-## kilasflow.characterTextSplitter
-
-Splits documents on one separator, then joins the pieces into chunks of at most Chunk size characters.
-
-| | |
-| --- | --- |
-| Display name | Character Text Splitter |
-| Category | AI (transform) |
-| Versions | `1` |
-| Inputs | — |
-| Outputs | `splitter` (ai_textSplitter) |
-| Credentials | — |
-| n8n equivalent | — |
-
-Parameters:
-
-| Parameter | Kind | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `separator` | string | no | — | Text the document is split on before pieces are joined into chunks. Empty splits between every character. |
-| `chunkSize` | number | no | `1000` | Maximum characters in one chunk. A single piece longer than this stays one chunk. |
-| `chunkOverlap` | number | no | `0` | Characters of whole pieces repeated from the previous chunk. |
 
 ## kilasflow.chatModel
 
@@ -737,7 +748,7 @@ Parameters:
 
 ## kilasflow.embeddings
 
-Turns text into vectors through an OpenAI-compatible embeddings API. Attach it to a Vector Store, or use it as a step to embed each item's text.
+Turns text into vectors through an OpenAI-compatible embeddings API: OpenAI, OpenRouter, Gemini, or a local Ollama. Attach it to a Vector Store, or use it as a step to embed each item's text.
 
 | | |
 | --- | --- |
@@ -746,7 +757,7 @@ Turns text into vectors through an OpenAI-compatible embeddings API. Attach it t
 | Versions | `1` |
 | Inputs | `main` (main) |
 | Outputs | `main` (main), `embedding` (ai_embedding) |
-| Credentials | `openAiApi`, `openRouterApi`, `httpBearerAuth` |
+| Credentials | `openAiApi`, `openRouterApi`, `googleGeminiApi`, `httpBearerAuth` |
 | n8n equivalent | — |
 
 Parameters:
@@ -754,7 +765,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `model` | string | yes | `text-embedding-3-small` | The embeddings model to call, for example text-embedding-3-small. |
-| `baseUrl` | string | no | `https://api.openai.com/v1` | Change this only to reach the provider through a gateway or a proxy. Any OpenAI-compatible /embeddings endpoint works. |
+| `baseUrl` | string | no | `https://api.openai.com/v1` | Any OpenAI-compatible /embeddings endpoint: http://localhost:11434/v1 for a local Ollama (no credential needed), https://generativelanguage.googleapis.com/v1beta/openai for Gemini. |
 | `timeout` | number | no | `60000` | How long one embeddings call may take before it fails. |
 
 ## kilasflow.errorTrigger
@@ -916,7 +927,7 @@ Parameters:
 
 ## kilasflow.gmail
 
-Gets, sends and replies to Gmail messages, with attachments, and manages threads, drafts and labels.
+Gets and sends Gmail messages. Drafts, labels, replies and attachments are not supported yet.
 
 | | |
 | --- | --- |
@@ -932,27 +943,19 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `resource` | options | no | `message` |  Options: `message`, `thread`, `draft`, `label`. |
-| `operation` | options | no | `get` | Message: get, getAll, send, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, `delete`. |
-| `messageId` | string | no | — | The message's ID; for a draft, the draft's ID. |
-| `threadId` | string | no | — |  |
-| `labelId` | string | no | — |  |
-| `labelIds` | string | no | — | Label IDs to add or remove, as a list or separated by commas. |
-| `name` | string | no | — | The new label's name. |
+| `resource` | options | no | `message` |  Options: `message`. |
+| `operation` | options | no | `get` |  Options: `get`, `getAll`, `send`. |
+| `messageId` | string | no | — |  |
 | `simple` | boolean | no | `true` |  |
 | `to` | string | no | — |  |
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
 | `q` | string | no | — |  |
-| `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
-| `limit` | number | no | `50` |  |
-| `filters` | collection | no | — | q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash. |
-| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. |
 
 ## kilasflow.gmailTool
 
-Lets an AI Agent read, send and reply to Gmail messages, and manage threads, drafts and labels, through the Gmail node.
+Lets an AI Agent get, list and send Gmail messages through the Gmail node.
 
 | | |
 | --- | --- |
@@ -970,23 +973,15 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
-| `resource` | options | no | `message` |  Options: `message`, `thread`, `draft`, `label`. |
-| `operation` | options | no | `get` | Message: get, getAll, send, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, `delete`. |
-| `messageId` | string | no | — | The message's ID; for a draft, the draft's ID. |
-| `threadId` | string | no | — |  |
-| `labelId` | string | no | — |  |
-| `labelIds` | string | no | — | Label IDs to add or remove, as a list or separated by commas. |
-| `name` | string | no | — | The new label's name. |
+| `resource` | options | no | `message` |  Options: `message`. |
+| `operation` | options | no | `get` |  Options: `get`, `getAll`, `send`. |
+| `messageId` | string | no | — |  |
 | `simple` | boolean | no | `true` |  |
 | `to` | string | no | — |  |
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
 | `q` | string | no | — |  |
-| `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
-| `limit` | number | no | `50` |  |
-| `filters` | collection | no | — | q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash. |
-| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. |
 
 ## kilasflow.gmailTrigger
 
@@ -1013,7 +1008,7 @@ Parameters:
 
 ## kilasflow.googleDrive
 
-Searches, downloads, moves and manages files in Google Drive, My Drive and shared drives, and manages shared drives.
+Searches, downloads, moves and manages files in Google Drive. Shared drives are not supported yet.
 
 | | |
 | --- | --- |
@@ -1029,24 +1024,18 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `resource` | options | no | `file` |  Options: `file`, `folder`, `fileFolder`, `drive`. |
-| `operation` | options | no | `search` |  Options: `search`, `download`, `move`, `copy`, `create`, `createFromText`, `delete`, `share`, `update`, `upload`, `get`, `list`, …. |
+| `resource` | options | no | `file` |  Options: `file`, `folder`, `fileFolder`. |
+| `operation` | options | no | `search` |  Options: `search`, `download`, `move`, `copy`, `create`, `createFromText`, `delete`, `share`, `update`, `upload`. |
 | `fileId` | string | no | — |  |
 | `folderId` | string | no | — |  |
-| `driveId` | string | no | — | A shared drive's ID. Empty, root or My Drive work in My Drive. |
-| `corpora` | options | no | — | Which files a search covers. A shared drive in Drive searches that drive alone. Options: `user`, `domain`, `drive`, `allDrives`. |
-| `searchMethod` | options | no | — |  Options: `query`, `name`. |
 | `queryString` | string | no | — |  |
-| `filter` | collection | no | — | driveId, folderId, whatToSearch (files, folders or all) and includeTrashed, as n8n names them. |
 | `name` | string | no | — |  |
 | `content` | string | no | — |  |
 | `binaryPropertyName` | string | no | `data` |  |
-| `returnAll` | boolean | no | `false` |  |
-| `limit` | number | no | `100` |  |
 
 ## kilasflow.googleDriveTrigger
 
-Starts a workflow when a file or folder in Google Drive is created or updated, in My Drive or a shared drive.
+Starts a workflow when a file in a Google Drive folder is created or updated. Shared drives are not supported yet.
 
 | | |
 | --- | --- |
@@ -1062,12 +1051,8 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `triggerOn` | options | no | `specificFolder` |  Options: `specificFile`, `specificFolder`, `anyFileFolder`. |
-| `event` | options | no | `fileUpdated` |  Options: `fileCreated`, `fileUpdated`, `folderCreated`, `folderUpdated`, `watchFolderUpdated`. |
-| `fileToWatch` | string | no | — |  |
+| `event` | options | no | `fileUpdated` |  Options: `fileCreated`, `fileUpdated`. |
 | `folderToWatch` | string | no | — |  |
-| `driveToWatch` | string | no | — | A shared drive's ID; empty or My Drive watches My Drive. |
-| `options` | collection | no | — | fileType: a MIME type to watch, or all. |
 | `pollTimes` | collection | no | — |  |
 
 ## kilasflow.googleGemini
@@ -1441,6 +1426,68 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `maxItems` | number | no | `1` | How many items to keep. |
 | `keep` | options | no | `firstItems` |  Options: `firstItems`, `lastItems`. |
+
+## kilasflow.lmChatAnthropic
+
+Supplies a Claude model from Anthropic to an AI Agent.
+
+| | |
+| --- | --- |
+| Display name | Anthropic Chat Model |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `model` (ai_languageModel) |
+| Credentials | `anthropicApi` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatAnthropic` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `notice` | notice | no | — | A chat model is configuration for an agent rather than a step of its own. Wire its Model output into an agent's Chat Model input. |
+| `model` | resourceLocator | yes | `{"__rl":true,"mode":"list","value":"claude-opus-5-5"}` | Choose from Anthropic's catalogue, or type a model name. Modes: `list`, `id`. |
+| `baseUrl` | string | no | `https://api.anthropic.com` | Change this only to reach Anthropic through a gateway or a proxy. The credential's own URL is used when this is left as it is. |
+| `stream` | boolean | no | `true` |  |
+| `options` | collection | no | — | An option you do not add is not sent, so Anthropic applies its own default. The newest Claude models refuse Temperature, Top K and Top P; leave them out for those. |
+| `options.maxTokensToSample` | number | no | `4096` | How many tokens the answer may run to, thinking included. Anthropic requires a bound, so a node that sets none sends 4096. |
+| `options.maxRetries` | number | no | `2` | How many times a rate-limited, overloaded or failed request is sent again. |
+| `options.temperature` | number | no | `0.7` | Lower is less random. Not sent while thinking is on, which Anthropic refuses. |
+| `options.thinking` | boolean | no | `false` | Let the model think before it answers. Its thinking is kept across the agent's tool calls, as Anthropic requires. |
+| `options.thinkingBudget` | number | no | `0` | How many tokens the model may think for. 0 lets the model decide (adaptive thinking), which Claude 4.7 and later require; models before Claude 4.6 need a budget of at least 1024. |
+| `options.timeout` | number | no | `60000` | How long one model request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
+| `options.topK` | number | no | `-1` | Sample only from the K likeliest tokens. -1 leaves it to the model. |
+| `options.topP` | number | no | `1` | Nucleus sampling. Alter this or the temperature, not both. |
+
+## kilasflow.lmChatAzureOpenAi
+
+Supplies a model deployed in Azure OpenAI to an AI Agent.
+
+| | |
+| --- | --- |
+| Display name | Azure OpenAI Chat Model |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `model` (ai_languageModel) |
+| Credentials | `azureOpenAiApi` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `notice` | notice | no | — | A chat model is configuration for an agent rather than a step of its own. Wire its Model output into an agent's Chat Model input. |
+| `model` | string | yes | — | The name of the deployment in your Azure OpenAI resource, as Deployments in Azure AI Foundry lists it, such as gpt-4o-mini. |
+| `stream` | boolean | no | `true` |  |
+| `options` | collection | no | — | An option you do not add is not sent, so the provider applies its own default. |
+| `options.frequencyPenalty` | number | no | `0` | Positive values discourage the model from repeating a line it has already produced. |
+| `options.maxTokens` | number | no | `-1` | How many tokens the completion may run to. -1 leaves it to the model. |
+| `options.maxRetries` | number | no | `2` | How many times a rate-limited or failed request is sent again. |
+| `options.presencePenalty` | number | no | `0` | Positive values push the model towards topics it has not raised yet. |
+| `options.temperature` | number | no | `0.7` | Lower is less random. Zero is as close to deterministic as the model gets, and is sent as zero rather than treated as unset. |
+| `options.timeout` | number | no | `60000` | How long one model request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
+| `options.topP` | number | no | `1` | Nucleus sampling. Alter this or the temperature, not both. |
 
 ## kilasflow.lmChatOpenAi
 
@@ -2466,27 +2513,6 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | `Use the tool to think about something. It will not obtain new information or change the database, but just append the thought to the log. Use it when complex reasoning or some cache memory is needed.` | What the tool does, written for the model. |
-
-## kilasflow.tokenTextSplitter
-
-Splits documents into chunks of at most Chunk size tokens. Tokens are estimated, not counted with a model's tokenizer.
-
-| | |
-| --- | --- |
-| Display name | Token Splitter |
-| Category | AI (transform) |
-| Versions | `1` |
-| Inputs | — |
-| Outputs | `splitter` (ai_textSplitter) |
-| Credentials | — |
-| n8n equivalent | — |
-
-Parameters:
-
-| Parameter | Kind | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `chunkSize` | number | no | `1000` | Maximum estimated tokens in one chunk. A word, a run of up to three digits, a run of punctuation or a run of whitespace is one token; a piece longer than 8 characters is one token per 4 characters. |
-| `chunkOverlap` | number | no | `0` | Estimated tokens repeated from the end of the previous chunk. |
 
 ## kilasflow.unsupported
 

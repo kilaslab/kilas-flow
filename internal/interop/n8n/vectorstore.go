@@ -323,8 +323,8 @@ func embeddingsOllamaToKilas(node Node) (map[string]any, []Unsupported) {
 	return parameters, append(issues, Unsupported{
 		Severity: SeverityLossy, Field: "credentials",
 		Reason: fmt.Sprintf("this node's Ollama address came from an n8n credential, which does not import; the base URL was set to %s, "+
-			"Ollama's OpenAI-compatible API on its default port — point it at your Ollama server and attach a bearer credential before running "+
-			"(Ollama ignores the key, but the node needs one)", baseURL),
+			"Ollama's OpenAI-compatible API on its default port — point it at your Ollama server before running. "+
+			"No credential is needed: Ollama authenticates nobody", baseURL),
 	})
 }
 
