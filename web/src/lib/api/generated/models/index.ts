@@ -131,6 +131,7 @@ export * from './insertRowInputBodyValues';
 export * from './item';
 export * from './itemBinary';
 export * from './itemJson';
+export * from './itemRef';
 export * from './listAPIKeysOutputBody';
 export * from './listApiKeysParams';
 export * from './listCredentialsParams';
