@@ -31,10 +31,13 @@ func TestAnEmbedSessionCannotNameASiblingAsItsErrorWorkflow(t *testing.T) {
 	}
 
 	// A draft run carries the document in the request, so it is checked too.
-	draftRun := embedRequest(t, handler, token, http.MethodPost, "/api/v1/workflows/"+workflowID+"/run",
-		map[string]any{"draft": workflowDraft(hostile)})
-	if draftRun.Code == http.StatusAccepted {
-		t.Errorf("draft run naming a sibling as error workflow = 202, want a refusal (body: %s)", draftRun.Body)
+	draftRun := embedRequest(t, handler, token, http.MethodPost, "/api/v1/workflows/"+workflowID+"/run-draft",
+		map[string]any{"document": workflowDraft(hostile)})
+	if draftRun.Code != http.StatusForbidden || !strings.Contains(draftRun.Body.String(), "settings.errorWorkflow") {
+		t.Errorf("draft run naming a sibling as error workflow = %d, want 403 naming the setting (body: %s)", draftRun.Code, draftRun.Body)
+	}
+	if executions := requestJSON[executionListResource](t, handler, http.MethodGet, "/api/v1/executions?workflowId="+workflowID, nil, http.StatusOK); len(executions.Items) != 0 {
+		t.Errorf("a refused draft run queued %d executions", len(executions.Items))
 	}
 }
 
