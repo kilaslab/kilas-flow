@@ -26,6 +26,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **An expression that names a missing node says so as you type.** When a
+  template reads `$('Name')`, `$items('Name')` or `$node['Name']` and the
+  workflow has no node called that, the hint under the field reads `No node
+  named "Name" in this workflow` in the error colour, and in a Set node only
+  the row holding it is marked and described. The check uses the workflow's
+  node names as they are now, so renaming a node to that name clears it. A
+  node that exists but sits on another branch is not flagged, because whether
+  it ran is something only the run can say.
 - **An expression shows its result as you type.** Under an expression field
   the editor now shows what the template gives for an item of the node's last
   run, worked out by the server through

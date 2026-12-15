@@ -36,6 +36,7 @@
 		active = false,
 		upstreamNodeNames = [],
 		upstreamFieldPaths = [],
+		workflowNodeNames = [],
 		expressionPreview,
 		pinned = false,
 		onChange,
@@ -61,6 +62,8 @@
 		upstreamNodeNames?: string[];
 		/** `$json` field paths from the last run, for completions. */
 		upstreamFieldPaths?: string[];
+		/** Every node name in the workflow, to flag a `$('Name')` that names none. */
+		workflowNodeNames?: string[];
 		/** What the node's expressions preview against, from its last run. */
 		expressionPreview?: ExpressionPreviewSource;
 		/** Whether the node's output is pinned, which is what it emits instead of running. */
@@ -461,7 +464,7 @@
 							</div>
 						</div>
 					{:else}
-						<PropertyField {property} value={values[property.key] ?? property.default} missing={activeTab === 'parameters' && missingKeys.has(property.key)} siblings={values} contextKey={loaderContext} ownerKey={node.id} {upstreamNodeNames} {upstreamFieldPaths} preview={activeTab === 'parameters' ? expressionPreview : undefined} onChange={(value) => onChange(activeTab, property.key, value)} loadOptions={activeTab === 'parameters' ? loadOptions : undefined} loadSchema={activeTab === 'parameters' ? loadSchema : undefined} />
+						<PropertyField {property} value={values[property.key] ?? property.default} missing={activeTab === 'parameters' && missingKeys.has(property.key)} siblings={values} contextKey={loaderContext} ownerKey={node.id} {upstreamNodeNames} {upstreamFieldPaths} {workflowNodeNames} preview={activeTab === 'parameters' ? expressionPreview : undefined} onChange={(value) => onChange(activeTab, property.key, value)} loadOptions={activeTab === 'parameters' ? loadOptions : undefined} loadSchema={activeTab === 'parameters' ? loadSchema : undefined} />
 					{/if}
 				{/each}
 			{/if}
