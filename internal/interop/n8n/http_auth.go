@@ -121,13 +121,21 @@ func httpGenericAlternatives() string {
 func httpAuthToN8N(node workflow.Node, parameters map[string]any) {
 	authentication := stringParameter(node.Parameters, "authentication")
 	generic := stringParameter(node.Parameters, "genericAuthType")
-	if authentication == "" {
+	if (authentication == "" || authentication == nodes.HTTPAuthGeneric) && generic == "" {
+		// Generic mode with no type named signs with the first attached
+		// generic credential, and n8n's generic mode has no such default:
+		// it needs genericAuthType, so the type that signs is named.
 		for _, candidate := range nodes.HTTPGenericAuthTypes() {
 			if _, attached := node.Credentials[candidate]; attached {
 				authentication, generic = nodes.HTTPAuthGeneric, candidate
 				break
 			}
 		}
+	}
+	if authentication == nodes.HTTPAuthGeneric && generic == "" {
+		// Nothing is attached, so nothing signs the request: in n8n's terms
+		// that is no authentication, not a generic mode naming no type.
+		authentication = nodes.HTTPAuthNone
 	}
 	if authentication == "" {
 		return

@@ -183,3 +183,43 @@ func TestHTTPRequestExportsTheGenericCredentialItCarries(t *testing.T) {
 		}
 	}
 }
+
+// A node whose generic mode names no type signs with the first attached
+// generic credential; n8n's generic mode has no such default, so the export
+// names the type that signs — or says none, when nothing is attached.
+func TestHTTPRequestExportsGenericModeWithoutATypeAsN8NReadsIt(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name     string
+		attached map[string]string
+		want     map[string]any
+	}{
+		{"attached", map[string]string{"httpBearerAuth": "cred-1"}, map[string]any{"authentication": "genericCredentialType", "genericAuthType": "httpBearerAuth"}},
+		{"nothing attached", nil, map[string]any{"authentication": "none", "genericAuthType": nil}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			result := importFixture(t, httpFixture("4.2", `{"url":"https://api.example.com"}`, `{}`))
+			document := result.Document
+			for index := range document.Nodes {
+				if document.Nodes[index].Name == "Call" {
+					document.Nodes[index].Parameters["authentication"] = nodes.HTTPAuthGeneric
+					document.Nodes[index].Credentials = test.attached
+				}
+			}
+			exported, err := n8n.Export(document, registry(t))
+			if err != nil {
+				t.Fatalf("Export() error = %v", err)
+			}
+			for _, candidate := range exported.Document.Nodes {
+				if candidate.Name != "Call" {
+					continue
+				}
+				for key, want := range test.want {
+					if got := candidate.Parameters[key]; got != want {
+						t.Fatalf("exported %s = %v, want %v (parameters %v)", key, got, want, candidate.Parameters)
+					}
+				}
+			}
+		})
+	}
+}
