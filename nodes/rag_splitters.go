@@ -184,15 +184,10 @@ func splitCharacter(text, separator string, chunkSize, overlap int) []string {
 	if overlap < 0 || overlap >= chunkSize {
 		overlap = 0
 	}
-	var pieces []string
 	if separator == "" {
-		pieces = make([]string, 0, utf8.RuneCountInString(text))
-		for _, character := range text {
-			pieces = append(pieces, string(character))
-		}
-	} else {
-		pieces = strings.Split(text, separator)
+		return splitCharacterRunes(text, chunkSize, overlap)
 	}
+	pieces := strings.Split(text, separator)
 	kept := pieces[:0]
 	for _, piece := range pieces {
 		if piece != "" {
@@ -200,6 +195,35 @@ func splitCharacter(text, separator string, chunkSize, overlap int) []string {
 		}
 	}
 	return mergePieces(kept, separator, chunkSize, overlap)
+}
+
+// splitCharacterRunes is splitCharacter with no separator, where every
+// character is a piece: windows of chunkSize characters, each starting
+// chunkSize-overlap after the last, trimmed, empty ones dropped. It walks the
+// text's rune offsets rather than holding a string per character, which
+// would cost 16 bytes of slice for every byte of an ASCII document.
+func splitCharacterRunes(text string, chunkSize, overlap int) []string {
+	offsets := make([]int, 0, len(text)/2+1)
+	for offset := range text {
+		offsets = append(offsets, offset)
+	}
+	count := len(offsets)
+	offsets = append(offsets, len(text))
+	step := chunkSize - overlap
+	chunks := make([]string, 0, count/step+1)
+	for start := 0; start < count; start += step {
+		end := start + chunkSize
+		if end > count {
+			end = count
+		}
+		if chunk := strings.TrimSpace(text[offsets[start]:offsets[end]]); chunk != "" {
+			chunks = append(chunks, chunk)
+		}
+		if end == count {
+			break
+		}
+	}
+	return chunks
 }
 
 func mergePieces(pieces []string, separator string, chunkSize, overlap int) []string {
@@ -256,18 +280,21 @@ var tokenPieces = regexp.MustCompile(`'(?:[sdmtSDMT]|ll|ve|re|LL|VE|RE)| ?\p{L}+
 // tokens than cl100k_base for scripts written without spaces.
 func estimateTokens(text string) []string {
 	tokens := make([]string, 0, len(text)/4+1)
+	// A long piece is cut at byte offsets on character boundaries, so the
+	// tokens are substrings of the text even where it is not valid UTF-8.
 	add := func(piece string) {
-		runes := []rune(piece)
-		if len(runes) <= 8 {
+		if utf8.RuneCountInString(piece) <= 8 {
 			tokens = append(tokens, piece)
 			return
 		}
-		for start := 0; start < len(runes); start += 4 {
-			end := start + 4
-			if end > len(runes) {
-				end = len(runes)
+		for len(piece) > 0 {
+			end := 0
+			for runes := 0; runes < 4 && end < len(piece); runes++ {
+				_, size := utf8.DecodeRuneInString(piece[end:])
+				end += size
 			}
-			tokens = append(tokens, string(runes[start:end]))
+			tokens = append(tokens, piece[:end])
+			piece = piece[end:]
 		}
 	}
 	previous := 0

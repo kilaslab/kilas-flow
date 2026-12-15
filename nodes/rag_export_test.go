@@ -54,3 +54,13 @@ func ExecuteCharacterTextSplitterForTest(ctx context.Context, ir workflow.IRNode
 func ExecuteTokenTextSplitterForTest(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	return executeTokenTextSplitter(ctx, ir, input, request)
 }
+
+// MergeRunePiecesForTest is the generic merge over one piece per character,
+// which the separator-less fast path must match.
+func MergeRunePiecesForTest(text string, chunkSize, overlap int) []string {
+	pieces := make([]string, 0, len(text))
+	for _, character := range text {
+		pieces = append(pieces, string(character))
+	}
+	return mergePieces(pieces, "", chunkSize, overlap)
+}
