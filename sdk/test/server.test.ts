@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { KilasFlowClient, KilasFlowError, datastoreFilter, paginateCursor, tenantClientFactory } from '../src/server.js';
+import type { Filter } from '../src/generated/models.js';
 
 /** Records what the SDK sent so a test can assert on the request, not a mock. */
 function recordingFetch(response: { status?: number; body?: unknown; headers?: Record<string, string> } = {}) {
@@ -444,14 +445,28 @@ describe('filtered row writes', () => {
 		// explicit empty list — never reach the network.
 		for (const filter of [
 			{ type: 'and', filters: [] },
-			{ type: 'and', filters: null }
-		] as Array<{ type: string; filters: [] | null }>) {
+			{ type: 'and', filters: null },
+			// Groups that hold nothing are as empty as no conditions at all.
+			{ type: 'and', filters: [], groups: [{ type: 'or', filters: [], groups: [{ type: 'and', filters: null }] }] }
+		] as Filter[]) {
 			await expect(sdk.updateDatastoreRows('datastore_1', filter, { tier: 'pro' })).rejects.toThrow(/at least one condition/);
 			await expect(sdk.deleteDatastoreRows('datastore_1', filter)).rejects.toThrow(/at least one condition/);
 			await expect(sdk.upsertDatastoreRow('datastore_1', filter, { tier: 'pro' })).rejects.toThrow(/at least one condition/);
 			await expect(sdk.incrementDatastoreRows('datastore_1', filter, 'attempts')).rejects.toThrow(/at least one condition/);
 		}
 		expect(calls).toHaveLength(0);
+	});
+
+	it('sends a filter that holds its conditions only in groups', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: {} });
+		// The server's emptiness test is recursive, so a write naming its
+		// rows only through a group is a real filter, not an empty one.
+		const filter = datastoreFilter('and', [], [datastoreFilter('or', [{ columnName: 'tier', condition: 'eq', value: 'pro' }])]);
+
+		await client(fetchImpl).deleteDatastoreRows('datastore_1', filter);
+
+		expect(calls).toHaveLength(1);
+		expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ filter });
 	});
 
 	it('keeps row values out of the empty-filter refusal', async () => {

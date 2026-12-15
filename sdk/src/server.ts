@@ -431,6 +431,18 @@ export async function* paginateCursor<T>(
 
 
 /**
+ * Whether a filter holds a condition at any level. The server's own test is
+ * recursive (a filter of nothing but groups still names rows), so this one is
+ * too: a groups-only filter is a real filter, and a filter of empty groups is
+ * as empty as `{filters: []}`.
+ */
+function filterHasCondition(filter: Filter | null | undefined): boolean {
+	if (!filter) return false;
+	if (Array.isArray(filter.filters) && filter.filters.length > 0) return true;
+	return Array.isArray(filter.groups) && filter.groups.some((group) => filterHasCondition(group));
+}
+
+/**
  * Refuses an empty row filter before it reaches the network. The server
  * answers an absent or empty filter with a 422 that removes nothing — an
  * empty filter never means "every row" — so the client rejects it first,
@@ -439,7 +451,7 @@ export async function* paginateCursor<T>(
  * throwing synchronously past a caller's `.catch()`.
  */
 function requireRowFilter(filter: Filter, operation: string): void {
-	if (!filter || !Array.isArray(filter.filters) || filter.filters.length === 0) {
+	if (!filterHasCondition(filter)) {
 		throw new Error(
 			`${operation} needs a filter with at least one condition; an empty filter matches nothing by refusal, never everything`
 		);

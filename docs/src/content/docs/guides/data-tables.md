@@ -1,6 +1,6 @@
 ---
 title: Data tables
-description: The column types a data table holds, the required, default, options and reference constraints, and how each type reads from a CSV file.
+description: The column types a data table holds, the filter model every surface queries it with, the required, default, options and reference constraints, and how each type reads from a CSV file.
 ---
 
 A data table (a *datastore* in the API) is a table your workflows and your
@@ -42,6 +42,55 @@ decimals as numbers (exactly on PostgreSQL), dates and days in time order,
 and text in the database's text order. A `json` column cannot be compared by
 order or sorted on: a document has no order a person would expect. `like` and
 `ilike` match a `json` column's canonical text.
+
+## Querying
+
+One filter model serves every surface. A filter is
+`{type, filters, groups}`: `type` is `and` or `or`, `filters` is a list of
+`{columnName, condition, value}` conditions, and `groups` holds nested
+filters of the same shape, each joined to the conditions beside it by its
+parent's `type`. "Status is open and (tier is pro or seats over 10)" is one
+condition and one group:
+
+```json
+{
+  "type": "and",
+  "filters": [{ "columnName": "status", "condition": "eq", "value": "open" }],
+  "groups": [{
+    "type": "or",
+    "filters": [
+      { "columnName": "tier", "condition": "eq", "value": "pro" },
+      { "columnName": "seats", "condition": "gt", "value": 10 }
+    ]
+  }]
+}
+```
+
+A filter nests at most 4 levels deep, counting the top, and holds at most 100
+conditions across every level. A group with no conditions is refused rather
+than read as "every row", and so is a write whose filter holds no condition
+at any level.
+
+| Surface | Where the filter goes |
+| --- | --- |
+| HTTP API | The `filter` query parameter (the filter as JSON) on listing and counting rows; the `filter` body field on update, upsert, increment and delete. |
+| Host SDK | `datastoreFilter(type, conditions, groups)` builds one; pass it to `listDatastoreRows`, `countDatastoreRows` or a row write. |
+| Data table node | *Conditions* and *Must Match* are the top level; *Condition Groups* adds groups, each with its own *Must Match*, conditions and groups, up to the same 4 levels. |
+| Data table agent tool | The model passes `match`, `conditions` and one level of `groups`, which compile into the same filter. One level keeps the schema free of recursive references, which several model providers refuse. A write tool's own conditions and groups are the author's, as on the node. |
+
+On the node, a condition's column and operator and a group's *Must Match*
+are written literally; only values take expressions. An item arriving from a
+webhook supplies what a condition compares against, never which rows a
+write addresses.
+
+### Exporting to n8n
+
+n8n's Data table node takes one flat list of conditions. A filter with groups
+exports as that flat list when it has an exact flat equivalent: every group
+joins the way its parent does, or holds a single condition. Otherwise the
+export keeps the top-level conditions and reports a blocking issue on
+`filterGroups`, because n8n would read or write other rows than the node
+does. An *Order By* is reported too: the exporter does not write it.
 
 ## Constraints
 

@@ -7,6 +7,12 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Fix**: the row writes (`updateDatastoreRows`, `deleteDatastoreRows`,
+  `upsertDatastoreRow`, `incrementDatastoreRows`) refused a filter whose
+  conditions sit only in `groups` as empty, although the server accepts it.
+  The client-side check now looks through groups, the way the server does; a
+  filter of empty groups is still refused without being sent.
+
 - **Additive**: data table column types and constraints.
   `DatastoreColumnType` gains `integer`, `decimal`, `dateOnly`, `options`,
   `json` and `reference`, and `DatastoreColumn` gains `required`, `default`,

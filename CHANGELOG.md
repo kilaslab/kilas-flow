@@ -23,6 +23,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Condition groups on the Data table node and its agent tool: *Condition
+  Groups* nests any/all groups up to four levels, compiling into the same
+  `{type, filters, groups}` filter the API and the SDK send. A group's join,
+  columns and operators are written literally; only values take expressions,
+  and a tool's write takes `$fromAI` only in a grouped condition's value. On
+  export to n8n a grouped filter leaves flat when it has an exact flat
+  equivalent and is otherwise reported as blocking; an *Order By* is now
+  reported instead of dropped without a word.
 - Data table column types and constraints: `integer` (whole, within
   ±2^53−1), `decimal` (exact, up to 38 digits, read back as text),
   `dateOnly` (a `YYYY-MM-DD` day no time zone moves), `options` (one of up to
