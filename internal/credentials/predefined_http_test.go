@@ -33,8 +33,12 @@ func TestTheServiceCredentialsSignTheWayTheirServiceReadsThem(t *testing.T) {
 			map[string]string{"X-Goog-Api-Key": "AIza-1", "Authorization": ""}},
 		{"virusTotalApi", map[string]string{"accessToken": "vt-1"}, "https://www.virustotal.com/api/v3/files/abc",
 			map[string]string{"X-Apikey": "vt-1", "Authorization": ""}},
-		{"supabaseApi", map[string]string{"host": "https://proj.supabase.co", "serviceRole": "eyJ.role"}, "https://proj.supabase.co/rest/v1/orders",
-			map[string]string{"Apikey": "eyJ.role", "Authorization": "Bearer eyJ.role"}},
+		// A legacy service_role key is a JWT, sent as apikey and as the
+		// bearer token; a secret key is not, and goes in apikey alone.
+		{"supabaseApi", map[string]string{"host": "https://proj.supabase.co", "serviceRole": "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.c2ln"}, "https://proj.supabase.co/rest/v1/orders",
+			map[string]string{"Apikey": "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.c2ln", "Authorization": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.c2ln"}},
+		{"supabaseApi", map[string]string{"host": "https://proj.supabase.co", "serviceRole": "sb_secret_1"}, "https://proj.supabase.co/rest/v1/orders",
+			map[string]string{"Apikey": "sb_secret_1", "Authorization": ""}},
 		{"zendeskApi", map[string]string{"subdomain": "acme", "email": "agent@acme.test", "apiToken": "zd-1"}, "https://acme.zendesk.com/api/v2/tickets.json",
 			map[string]string{"Authorization": basic("agent@acme.test/token", "zd-1")}},
 		{"notionApi", map[string]string{"apiKey": "ntn_1"}, "https://api.notion.com/v1/databases/x/query",
@@ -211,12 +215,12 @@ func TestTheServiceCredentialTestsProbeTheirOwnHost(t *testing.T) {
 		recorder := &headerRecorder{}
 		server := recorder.server(t)
 		supabase, _ := credentials.Default().Get("supabaseApi")
-		fields := map[string]string{"host": server.URL + "/", "serviceRole": "role-key"}
+		fields := map[string]string{"host": server.URL + "/", "serviceRole": "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.c2ln"}
 		if _, err := credentials.RunTest(context.Background(), supabase, credentials.Record{Type: "supabaseApi", Fields: fields}, fields, endpointPolicy(t, server.URL)); err != nil {
 			t.Fatalf("RunTest() error = %v", err)
 		}
 		got := recorder.request
-		if got.Method != http.MethodGet || got.URL.Path != "/rest/v1/" || got.Header.Get("apikey") != "role-key" || got.Header.Get("Authorization") != "Bearer role-key" {
+		if got.Method != http.MethodGet || got.URL.Path != "/rest/v1/" || got.Header.Get("apikey") != "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.c2ln" || got.Header.Get("Authorization") != "Bearer eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.c2ln" {
 			t.Fatalf("probe = %s %s %v", got.Method, got.URL, got.Header)
 		}
 	})

@@ -546,7 +546,7 @@ func RegisterAll(registry *Registry) error {
 		},
 		{
 			ID: "githubApi", DisplayName: "GitHub",
-			Description: "A GitHub personal access token, for an HTTP Request that signs with n8n's GitHub credential. The id and fields are n8n's, so an imported node asks for the same credential.",
+			Description: "A GitHub personal access token, for the GitHub node and for an HTTP Request that signs with n8n's GitHub credential. The id and fields are n8n's, so an imported node asks for the same credential.",
 			Properties: []property.PropertyDefinition{
 				{
 					Key: "server", Label: "GitHub server", Kind: property.KindString, Default: "https://api.github.com",
@@ -641,36 +641,6 @@ func RegisterAll(registry *Registry) error {
 			Test:           &TestRequest{URL: "https://www.virustotal.com/api/v3/popular_threat_categories"},
 			DefaultDomains: []string{"www.virustotal.com"},
 			HTTPSOnly:      true,
-		},
-		{
-			ID: "supabaseApi", DisplayName: "Supabase",
-			Description: "A Supabase project's URL and its service role key, sent in the apikey header and as a bearer token.",
-			Properties: []property.PropertyDefinition{
-				{
-					Key: "host", Label: "Host", Kind: property.KindString, Required: true,
-					Description: "The project URL, such as https://abcdefgh.supabase.co, or your self-hosted Supabase's address. " +
-						"Use https://: the key is never sent over http://, except to a Supabase on this machine (localhost).",
-				},
-				{
-					Key: "serviceRole", Label: "Service role key", Kind: property.KindString, Required: true,
-					TypeOptions: &property.TypeOptions{Password: true},
-					Description: "The service_role key from the project's API settings. It bypasses row level security, so keep it server-side.",
-				},
-			},
-			Secrets: []string{"serviceRole"},
-			// Supabase's gateway reads the key from apikey, and PostgREST reads
-			// the role from the bearer token: both carry the same key.
-			Authenticate: &Authentication{
-				Placement: PlacementCustom,
-				Value:     `{"headers":{"apikey":"{{ serviceRole }}","Authorization":"Bearer {{ serviceRole }}"}}`,
-			},
-			// The REST API's root, which describes the schema and answers 401
-			// to a key the project does not hold.
-			Test: &TestRequest{URL: "{{ host }}/rest/v1/"},
-			// Each project has its own host, so the key goes to the one the
-			// owner typed and nowhere else.
-			DefaultDomainsFrom: "host",
-			HTTPSOnly:          true,
 		},
 		{
 			ID: "zendeskApi", DisplayName: "Zendesk",
@@ -790,6 +760,42 @@ func RegisterAll(registry *Registry) error {
 			// geocoding, and the API answers 401 to a key it does not know.
 			Test:           &TestRequest{URL: "https://api.openweathermap.org/data/2.5/weather?lat=0&lon=0"},
 			DefaultDomains: []string{"api.openweathermap.org"},
+		},
+		{
+			// n8n's ID and field keys, so an imported Supabase Vector Store
+			// asks for a credential of the name it was authored against.
+			ID: "supabaseApi", DisplayName: "Supabase",
+			Description: "A Supabase project's address and its service role or secret key, for the Supabase Vector Store and an HTTP Request.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "host", Label: "Host", Kind: property.KindString, Required: true,
+					Description: "The project URL from the API settings, for example https://abcdefghijklm.supabase.co, or your self-hosted Supabase's address. " +
+						"Use https://: the key is never sent over http://, except to a Supabase on this machine (localhost or a loopback address).",
+				},
+				{
+					Key: "serviceRole", Label: "Service role secret", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The legacy service_role key or a secret key (sb_secret_…). It bypasses row-level security, " +
+						"so it is only ever sent to the host above.",
+				},
+			},
+			Secrets: []string{"serviceRole"},
+			// Supabase reads a key from the apikey header, the new secret keys
+			// from nowhere else; they are not JWTs, so they are never sent as a
+			// bearer token. A legacy service_role key is a JWT, which PostgREST
+			// also reads as the bearer token for the role. The Supabase Vector
+			// Store and an HTTP Request both sign through this, so they sign
+			// alike.
+			Authenticate: &Authentication{Placement: PlacementHeader, Name: "apikey", Value: "{{ serviceRole }}", BearerWhenJWT: true},
+			// The REST API's root, which answers only to a key the project
+			// knows.
+			Test: &TestRequest{URL: "{{ host }}/rest/v1/"},
+			// The key goes to the project the owner named and nowhere else: a
+			// workflow editor cannot edit the credential, so it cannot aim a
+			// key that bypasses row-level security at a host of its choosing.
+			DefaultDomainsFrom: "host",
+			// Nor over plain http to anywhere but this machine.
+			HTTPSOnly: true,
 		},
 		{
 			ID: "smtp", DisplayName: "SMTP",

@@ -168,7 +168,7 @@ The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/te
 
 ## githubApi
 
-A GitHub personal access token, for an HTTP Request that signs with n8n's GitHub credential. The id and fields are n8n's, so an imported node asks for the same credential.
+A GitHub personal access token, for the GitHub node and for an HTTP Request that signs with n8n's GitHub credential. The id and fields are n8n's, so an imported node asks for the same credential.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -673,12 +673,12 @@ The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/te
 
 ## supabaseApi
 
-A Supabase project's URL and its service role key, sent in the apikey header and as a bearer token.
+A Supabase project's address and its service role or secret key, for the Supabase Vector Store and an HTTP Request.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
-| `host` | yes | no | — | The project URL, such as https://abcdefgh.supabase.co, or your self-hosted Supabase's address. Use https://: the key is never sent over http://, except to a Supabase on this machine (localhost). |
-| `serviceRole` | yes | yes | — | The service_role key from the project's API settings. It bypasses row level security, so keep it server-side. |
+| `host` | yes | no | — | The project URL from the API settings, for example https://abcdefghijklm.supabase.co, or your self-hosted Supabase's address. Use https://: the key is never sent over http://, except to a Supabase on this machine (localhost or a loopback address). |
+| `serviceRole` | yes | yes | — | The legacy service_role key or a secret key (sb_secret_…). It bypasses row-level security, so it is only ever sent to the host above. |
 
 An empty allowed-domains list means **the host of `host`** for this type — the address its owner set.
 

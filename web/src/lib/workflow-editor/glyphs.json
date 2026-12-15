@@ -41,6 +41,7 @@
   "git-branch": "Split",
   "git-compare": "GitCompare",
   "git-merge": "Merge",
+  "git-pull-request": "GitPullRequest",
   "globe": "Globe",
   "group": "Group",
   "hard-drive": "HardDrive",
@@ -88,5 +89,6 @@
   "webhook": "Webhook",
   "wind": "Wind",
   "workflow": "Workflow",
-  "wrench": "Wrench"
+  "wrench": "Wrench",
+  "zap": "Zap"
 }

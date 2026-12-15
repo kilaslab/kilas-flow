@@ -83,6 +83,12 @@ type Authentication struct {
 	// pack cannot declare it.
 	DefaultHeader      string `json:"-"`
 	DefaultHeaderValue string `json:"-"`
+	// BearerWhenJWT also sends Value as `Authorization: Bearer …`, but only
+	// when it is a JWT (three dot-separated parts, the first a base64url JSON
+	// header). Supabase reads a legacy service_role key, a JWT, from apikey
+	// and as the bearer token, and a newer secret key, not a JWT, from apikey
+	// alone. Built-in types only; a pack cannot declare it.
+	BearerWhenJWT bool `json:"-"`
 }
 
 // TestRequest is an optional probe proving a credential actually works.
@@ -383,10 +389,21 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 	default:
 		return fmt.Errorf("credential type %q declares unsupported placement %q", credentialType.ID, descriptor.Placement)
 	}
+	if descriptor.BearerWhenJWT {
+		if key := expand(descriptor.Value, fields); looksLikeJWT(key) {
+			request.Header.Set("Authorization", "Bearer "+key)
+		}
+	}
 	if name := descriptor.DefaultHeader; name != "" && request.Header.Get(name) == "" {
 		request.Header.Set(name, expand(descriptor.DefaultHeaderValue, fields))
 	}
 	return nil
+}
+
+// looksLikeJWT reports a compact JWT: three dot-separated parts, the first a
+// base64url JSON header, which always begins `eyJ` (`{"`).
+func looksLikeJWT(value string) bool {
+	return strings.HasPrefix(value, "eyJ") && strings.Count(value, ".") == 2
 }
 
 // loopbackHost reports a host that never leaves this machine: exactly
