@@ -220,6 +220,8 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	'kilasflow.whatsApp@1': 'calls the Meta Graph API; unit-covered against a stub in nodes/chatops_test.go',
 	'kilasflow.slackTrigger@1': 'accepts only a Slack-signed request; covered in internal/webhook/chatops_trigger_test.go',
 	'kilasflow.whatsAppTrigger@1': 'accepts only a Meta-signed delivery; covered in internal/webhook/chatops_trigger_test.go',
+	'kilasflow.facebookGraphApi@1':
+		'calls the Meta Graph API; unit-covered against a stub in nodes/facebook_graph_test.go and nodes/facebook_graph_run_test.go',
 	// The host-event trigger starts from an event a host publishes through the
 	// tenant-authenticated events API, not from anything a workflow-shaped run
 	// can feed it. Covered where that surface lives: the fan-out and item

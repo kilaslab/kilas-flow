@@ -379,6 +379,7 @@ func TestRedactedWithholdsTheChatOpsSecrets(t *testing.T) {
 	for typeID, fields := range map[string]map[string]string{
 		"slackApi":           {"accessToken": "SECRET-a", "signatureSecret": "SECRET-b"},
 		"discordBotApi":      {"botToken": "SECRET-a"},
+		"facebookGraphApi":   {"accessToken": "SECRET-a"},
 		"discordWebhookApi":  {"webhookUri": "https://discord.com/api/webhooks/1/SECRET-a"},
 		"whatsAppApi":        {"accessToken": "SECRET-a", "businessAccountId": "1029384756"},
 		"whatsAppTriggerApi": {"clientId": "44556677", "clientSecret": "SECRET-a", "verifyToken": "SECRET-b"},
@@ -547,6 +548,8 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	want["discordWebhookApi"] = []string{"webhookUri"}
 	want["whatsAppApi"] = []string{"accessToken", "businessAccountId"}
 	want["whatsAppTriggerApi"] = []string{"clientId", "clientSecret", "verifyToken"}
+	// The Facebook Graph API's access token, under n8n's ID and field.
+	want["facebookGraphApi"] = []string{"accessToken"}
 	// The SerpAPI tool's key (FEAT-nq1vsx), under n8n's ID and field.
 	want["serpApi"] = []string{"apiKey"}
 	// The native model providers (FEAT-ppnetz), under n8n's IDs and fields.

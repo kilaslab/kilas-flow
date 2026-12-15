@@ -814,6 +814,17 @@ var mappings = []mapping{
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: whatsAppTriggerToKilas, toN8N: packToN8N,
 	},
+	// The Facebook Graph API node. The native node reads n8n's names, so the
+	// parameters cross as written, with the defaults an export leaves out
+	// written down on import and left out again on export. A node the native
+	// one cannot run as written (OAuth2, skipped TLS checks, no node to call)
+	// imports with a blocking issue rather than as a placeholder, because the
+	// fix is one setting.
+	{
+		n8nType: "n8n-nodes-base.facebookGraphApi", kilasType: FacebookGraphAPINodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1, 1.1},
+		toKilas: facebookGraphToKilas, toN8N: facebookGraphToN8N,
+	},
 	// The RSS pair. Both nodes carry n8n's own keys, so the translators are
 	// thin; the read node's agent-tool form arrives through toolVariants,
 	// one line beside its entry in nodes.toolForms.

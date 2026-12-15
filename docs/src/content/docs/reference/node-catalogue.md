@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **106 distinct node types** across **113 type-and-version pairs**: 102 types (107 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **107 distinct node types** across **114 type-and-version pairs**: 103 types (108 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -45,6 +45,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.executeWorkflow`](#kilasflowexecuteworkflow) | Execute Sub-workflow | 1 | Flow | builtin | — |
 | [`kilasflow.executeWorkflowTrigger`](#kilasflowexecuteworkflowtrigger) | When Executed by Another Workflow | 1 | Triggers | builtin | — |
 | [`kilasflow.extractFromFile`](#kilasflowextractfromfile) | Extract From File | 1 | Core | builtin | — |
+| [`kilasflow.facebookGraphApi`](#kilasflowfacebookgraphapi) | Facebook Graph API | 1 | Communication | builtin | — |
 | [`kilasflow.filter`](#kilasflowfilter) | Filter | 1 | Flow | builtin | — |
 | [`kilasflow.foreignCode`](#kilasflowforeigncode) | Code (JavaScript or Python) | 1 | Core | builtin | — |
 | [`kilasflow.formTrigger`](#kilasflowformtrigger) | Form | 1 | Triggers | builtin | — |
@@ -856,6 +857,36 @@ Parameters:
 | `binaryPropertyName` | string | no | `data` | The binary property on the incoming item that holds the file. |
 | `destinationKey` | string | no | `text` | JSON field the extracted text is written to. |
 | `replaceJson` | boolean | no | `false` | Make the JSON object in the file the item's whole data, in place of the data the item had, instead of writing it to the destination key. The file must hold a JSON object: an array, a string, a number, true, false or null fails the node, because an item's data is an object. A byte order mark at the start of the file is skipped. JSON operation only. |
+
+## kilasflow.facebookGraphApi
+
+Calls Meta's Graph API for each item: reads or deletes a node or one of its edges, or posts to it with query parameters and, optionally, a file from the item's binary data. Answers with the API's JSON.
+
+| | |
+| --- | --- |
+| Display name | Facebook Graph API |
+| Category | Communication (output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `facebookGraphApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `hostUrl` | options | yes | `graph.facebook.com` | Every request goes to graph.facebook.com except a video upload, which goes to graph-video.facebook.com. Options: `graph.facebook.com`, `graph-video.facebook.com`. |
+| `httpRequestMethod` | options | yes | `GET` |  Options: `GET`, `POST`, `DELETE`. |
+| `graphApiVersion` | string | no | — | A version such as v22.0. Empty sends no version, and Meta answers with the oldest version the app may still call. |
+| `node` | string | yes | — | What to call, by ID or by path: me, a page or post ID, or 1234/comments. Each part between slashes is sent as one escaped path segment. |
+| `edge` | string | no | — | One collection of the node, such as photos, comments or feed. Sent as a single path segment after the node. |
+| `sendBinaryData` | boolean | no | `false` | Upload a file from the item's binary data as multipart form data. A page's photos and videos edges take uploads; Instagram's media edge takes image_url or video_url as a query parameter instead. |
+| `binaryPropertyName` | string | no | `data` | The item's binary field holding the file. It is sent as the form field file; write source:data to send the data field under the form field source. |
+| `options` | collection | no | — |  |
+| `options.fields` | fixedCollection | no | — | The fields to return, sent as the comma-separated fields query parameter. |
+| `options.queryParameters` | fixedCollection | no | — | Sent in the query string, after the fields; a parameter of the same name replaces one set before it. |
+| `options.queryParametersJson` | json | no | `{}` | More query parameters as one JSON object, applied last. A value that is an object or a list is sent as its JSON text. |
 
 ## kilasflow.filter
 

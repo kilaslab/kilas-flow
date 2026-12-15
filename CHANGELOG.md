@@ -26,6 +26,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **Facebook Graph API node.** `kilasflow.facebookGraphApi` sends a GET,
+  POST or DELETE to a Graph API node and edge, on `graph.facebook.com` or
+  `graph-video.facebook.com`, with the fields to return, query parameters as a
+  list or as JSON, and for POST an item's binary file as a multipart upload. It
+  signs in with an access token credential (`facebookGraphApi`, held to those
+  two hosts) sent as `access_token`, runs once per item, refuses `.` and `..`
+  path segments, and fails an item with Graph's error, never its token. n8n's
+  Facebook Graph API node imports from versions 1 and 1.1 and exports back as
+  written; a missing node, OAuth2 and `allowUnauthorizedCerts` import as
+  blocking.
 - **An unsupported node from an import can be replaced in place.** Its
   panel used to list the importer's capsule (original type, version and the
   whole original node) as fields that could be edited, which changed what an

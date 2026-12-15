@@ -244,6 +244,7 @@ for records that need to persist.
 | `n8n-nodes-base.whatsApp` | `kilasflow.whatsApp` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
+| `n8n-nodes-base.facebookGraphApi` | `kilasflow.facebookGraphApi` |
 
 **The HTTP Request node's output is n8n's, not a KilasFlow envelope.** This is
 the one mapping where the *shape* a migrated workflow reads changed, so it is the
@@ -340,6 +341,46 @@ workflow written by hand that asks for one fails on that node with its name.
   change the host. The WhatsApp node calls Graph API version `v21.0`.
 - **History is bounded.** Return All stops with an error after 500 pages of 200
   messages. Narrow a longer history with Oldest and Latest.
+
+**The Facebook Graph API node** imports from n8n's versions 1 and 1.1 under its
+own parameter names: Host URL, HTTP Request Method, Graph API Version, Node,
+Edge, Send Binary File with its Input Binary Field, and the Fields, Query
+Parameters and Query Parameters JSON options. It signs in with a **Facebook
+Graph API** credential (`facebookGraphApi`, field `accessToken`), sent as the
+`access_token` query parameter and held to `graph.facebook.com` and
+`graph-video.facebook.com`. A query parameter named `access_token` in the step
+replaces the credential's token for that request, which is how a page token
+read earlier in the workflow is used.
+
+- **One request per item**, and the item is Graph's JSON answer. An answer that
+  is not an object, such as `true`, arrives as `{"data": ...}`.
+- **The path is built from its parts.** The version comes first when it is set,
+  then the node split at `/` with each part escaped, then the edge as one
+  segment, so an edge holding `/` is sent as `%2F`. A `.` or `..` part is
+  refused rather than sent.
+- **Query parameters are applied in order**: the fields joined with commas, then
+  the Query Parameters list, then the Query Parameters JSON, each replacing a
+  name set before it. JSON that is not an object fails the item; n8n sends the
+  request without it.
+- **A file goes up as multipart form data** with POST, under the field `file`, or
+  the one named before a colon (`source:data`), with the binary's file name and
+  content type.
+- **A Graph error fails the item** with Graph's message, type, code, subcode and
+  trace ID, which Continue on fail puts in the error item beside `httpCode`.
+  The token is never in the error.
+
+What imports as an issue to resolve, rather than silently:
+
+| From n8n | Import |
+| --- | --- |
+| No Node set | Blocking: n8n requires one. |
+| OAuth2 (`facebookGraphApiOAuth2Api`) | Blocking: attach an access token credential instead. |
+| `allowUnauthorizedCerts` on, or set by an expression | Blocking: certificates are always verified. |
+| A host other than the two Graph hosts, a method other than GET, POST or DELETE, or a version that is not like `v22.0` | Blocking. |
+| Query Parameters JSON that does not parse or is not an object | Blocking. |
+| Send Binary File with GET or DELETE | Lossy: the request goes without the file. |
+| A literal `%` in the node or edge at version 1.1 | Lossy: the node reads `%XX` as an escape, as version 1 does. |
+| An option n8n's node does not read | Dropped. |
 
 **The Slack Trigger** receives Slack's Events API. Activate the workflow, paste
 its webhook URL into the Slack app's Event Subscriptions page, and put the app's

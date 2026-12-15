@@ -780,6 +780,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.executeWorkflow ↔ kilasflow.executeWorkflow",
 		"n8n-nodes-base.executeWorkflowTrigger ↔ kilasflow.executeWorkflowTrigger",
 		"n8n-nodes-base.extractFromFile ↔ kilasflow.extractFromFile",
+		"n8n-nodes-base.facebookGraphApi ↔ kilasflow.facebookGraphApi",
 		"n8n-nodes-base.filter ↔ kilasflow.filter",
 		"n8n-nodes-base.formTrigger ↔ kilasflow.formTrigger",
 		"n8n-nodes-base.function ↔ kilasflow.foreignCode",
