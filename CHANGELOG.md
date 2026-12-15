@@ -23,6 +23,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **A new Webhook, Form or chat-app trigger gets a path of its own.** A trigger
+  placed from the picker starts with a random path (a UUID), the way n8n does
+  it, so it lands without the empty-path warning and gets its public URL on
+  the first save with nothing typed. A duplicate copies the path as it is,
+  since each node's route is minted for that node. An API Endpoint keeps its
+  default `/`.
 - Anthropic Chat Model (`kilasflow.lmChatAnthropic`) and an `anthropicApi`
   credential type: a native adapter for Anthropic's Messages API rather than
   its OpenAI-compatible endpoint. The system prompt goes top-level, the agent's
