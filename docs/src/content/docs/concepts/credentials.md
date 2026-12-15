@@ -811,12 +811,56 @@ redirect, and it never steps down to plain `http`. A token request's error
 names only the HTTP status and the provider's OAuth error code, never the body
 of the answer, the client secret or a token.
 
+**Allowed hosts** do not apply to the token request. They are where the
+access token may be sent — the API — and the token endpoint is usually another
+host (`github.com` issues what `api.github.com` accepts), so holding the token
+request to them would make every such credential list its token host and,
+with it, let the bearer token go there too. What keeps the client secret where
+its owner saved it is the next rule.
+
 The tokens are secrets: the API never returns them, and the form never shows
 them. Changing the grant, either URL, the client ID or the scope clears the
 stored tokens, so a refresh token is never sent to a token endpoint that did
 not issue it; rotating the client secret keeps them. A credential that has not
 been connected yet is refused before a request is signed, with a message that
 says to press **Connect**, rather than sending an empty bearer token.
+
+**Moving a URL to another server needs the client secret again.** An update
+keeps a secret it leaves out or sends as the redaction placeholder, which is
+what the form does with a secret nobody retyped. Without a further rule,
+whoever can edit the credential could point the access token URL at a server
+they run, save, and receive the stored `client_secret` with the next token
+request — the next client-credentials fetch, or the next **Connect**'s code
+exchange. So an update that changes the origin (scheme, host or port) of the
+access token URL or the authorization URL must send `clientSecret` in the same
+request, typed again or cleared with an empty string; otherwise it is refused
+with `422`, located on `fields.clientSecret`, and nothing is stored. Such a
+move also clears the tokens, as any URL change does, so the credential must be
+connected again. A change that stays on the same origin — another path or
+query, or the default port written out (`https://id.example.com/v2/token`,
+`https://id.example.com:443/token`) — keeps the secret, though it still clears
+the tokens: one host can serve
+several issuers (a realm or tenant per path), and a refresh token belongs to
+one. Setting an authorization URL where none was stored, or clearing one, is
+not a move.
+
+**One refresh per refresh token, across replicas.** Many providers rotate
+refresh tokens: the old one is retired as the new one is issued, and some
+revoke the whole grant when a retired one is presented again. Within a process
+a renewal holds the credential's lock; across processes sharing a database it
+also claims a lease on spending that refresh token, a row in the
+`idempotency_keys` table whose key is a hash of the credential and the token.
+The replica that claims it refreshes and stores the new pair; any other waits,
+reading the credential again every 200 ms, and uses the token the first one
+stored. A lease is given up once the answer is stored or the request fails,
+and expires after two minutes if its holder dies mid-refresh, after which the
+next run takes it over. A run that is cancelled while waiting stops waiting
+and sends nothing. The renewal compares that expiry with each replica's own
+clock, so replicas whose clocks disagree by more than about a minute and a
+half can still overlap; keep them synchronised. Client-credentials tokens take
+no lease: fetching one spends nothing, so two replicas fetching one each cost
+a token request, not the grant. Google refresh tokens are not rotated and keep
+the per-process lock only.
 
 ## Google service accounts
 
