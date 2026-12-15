@@ -1945,7 +1945,7 @@ func TestDollarNodeByNameReachesTheExecutor(t *testing.T) {
 
 // testCatalog is a node registry with the product's own nodes plus whatever
 // test node types a case needs.
-func testCatalog(t *testing.T, definitions ...node.Definition) *node.Registry {
+func testCatalog(t testing.TB, definitions ...node.Definition) *node.Registry {
 	t.Helper()
 	catalog := node.NewRegistry()
 	for _, definition := range definitions {
@@ -1979,7 +1979,7 @@ func startType(typeID, displayName string) node.Definition {
 }
 
 // compileDoc compiles a document, failing the test with the validation issues.
-func compileDoc(t *testing.T, catalog *node.Registry, document workflow.Document) workflow.IR {
+func compileDoc(t testing.TB, catalog *node.Registry, document workflow.Document) workflow.IR {
 	t.Helper()
 	ir, err := workflow.Compile(document, catalog)
 	if err != nil {
@@ -2923,7 +2923,7 @@ func copyWithoutLineage(_ context.Context, _ workflow.IRNode, input workflow.Nod
 
 // withExecutors is a registry of the product's executors plus the test ones
 // given.
-func withExecutors(t *testing.T, executors map[string]engine.ExecutorFunc) *engine.Registry {
+func withExecutors(t testing.TB, executors map[string]engine.ExecutorFunc) *engine.Registry {
 	t.Helper()
 	registry := engine.NewRegistry()
 	for typeID, execute := range executors {
