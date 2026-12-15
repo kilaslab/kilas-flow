@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0-dev
  */
 import type { CredentialRequirement } from './credentialRequirement';
+import type { CredentialTypeParameter } from './credentialTypeParameter';
 import type { EventDefinition } from './eventDefinition';
 import type { HostEventDeclaration } from './hostEventDeclaration';
 import type { NodeCodex } from './nodeCodex';
@@ -17,6 +18,7 @@ import type { WebhookDeclaration } from './webhookDeclaration';
 export interface Definition {
   category: string;
   codex?: NodeCodex;
+  credentialTypeParameter?: CredentialTypeParameter;
   /** @nullable */
   credentials?: CredentialRequirement[] | null;
   description?: string;

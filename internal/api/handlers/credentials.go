@@ -155,7 +155,7 @@ func NewCredentials(store repository.CredentialRepository, tenants TenantResolve
 }
 
 type credentialBody struct {
-	Name           string            `json:"name" minLength:"1" doc:"Display name"`
+	Name           string            `json:"name" minLength:"1" doc:"Display name, trimmed of surrounding whitespace and at most 120 characters. An update that sends back a credential's current name is accepted even if that name is longer, so credentials saved before the limit keep working."`
 	Type           string            `json:"type,omitempty" doc:"Credential type ID; immutable after creation"`
 	Fields         map[string]string `json:"fields" doc:"Field values for the credential type. On create, every value is stored as sent and the redaction placeholder is refused. On update, a field left out, or sent as the redaction placeholder, keeps its stored value; send an empty string to clear one."`
 	AllowedDomains []string          `json:"allowedDomains,omitempty" doc:"Hosts this credential may be sent to. An empty list means the type's default scope, or any host for a type that has none. On update, leaving this out keeps the stored scope and an explicit empty list resets it to that default."`
@@ -300,7 +300,7 @@ func (handler *Credentials) ListTypes(_ context.Context, input *credentialTypeLi
 			DefaultDomains: definition.DefaultDomains, DefaultDomainsFrom: definition.DefaultDomainsFrom,
 			Testable: testable(definition.ID),
 		}
-		if credentials.IsGoogleOAuth(definition.ID) {
+		if credentials.IsOAuth(definition.ID) {
 			// Built by the function StartOAuth sends to Google with, from the
 			// same two headers, so what the form shows is what is sent.
 			resource.OAuthRedirectURL = handler.oauthRedirectURL(input.Proto, input.Host, input.TLS)

@@ -37,13 +37,17 @@ import { assistKey, completionInsertion, expressionCompletions, type CompletionC
 		VALUELESS_OPERATORS,
 		moveCondition,
 		newCondition,
+		operandFromTyping,
+		operandText,
 		removeCondition,
+		toggleOperand,
 		readFilterValue,
 		operationsFor,
 		operatorForType,
 		updateCondition,
 		writeFilterValue,
 		type Condition,
+		type ConditionOperand,
 		type ConditionOperator,
 		type ConditionValueType
 	} from '#lib/workflow-editor/conditions.js';
@@ -728,6 +732,26 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		);
 	}
 
+	/**
+	 * A keystroke in a row's left or right value. The operand is a parameter
+	 * like any other, so typing `{{` turns it into an expression by the same
+	 * rule as every other text field — stored as the marker the engine
+	 * resolves per item, not as text it would compare literally.
+	 */
+	function conditionOperandInput(index: number, side: ConditionOperand, event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) {
+		const control = event.currentTarget;
+		const text = control.value;
+		const next = operandFromTyping(conditionFilter.conditions[index]?.[side], text, control.selectionStart ?? text.length);
+		writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { [side]: next.value }) });
+		if (next.caret !== undefined) void placeCaretIn(control, next.caret);
+	}
+
+	function toggleConditionOperand(index: number, side: ConditionOperand) {
+		const row = conditionFilter.conditions[index];
+		if (!row) return;
+		writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { [side]: toggleOperand(row[side]) }) });
+	}
+
 	/** The label of a chosen option, cached so the picker reads back. */
 	function selectedLabel(chosen: string): string {
 		return selectableOptions.find((option) => option.value === chosen)?.label ?? '';
@@ -815,6 +839,19 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		<span aria-hidden="true" data-segment="off" class="flex items-center px-2 transition-colors {on ? 'text-muted-foreground' : 'bg-background text-foreground'}">{offText}</span>
 		<span aria-hidden="true" data-segment="on" class="flex items-center px-2 transition-colors {on ? 'bg-(--kf-selection-row) text-(--kf-accent-text)' : 'text-muted-foreground'}">{onText}</span>
 	</button>
+{/snippet}
+
+<!-- One side of a condition row: its text, as a template when it is an
+     expression, and the Fixed/Expression switch beside it. A multi-line value
+     gets a textarea, never an input that would flatten it. -->
+{#snippet conditionOperand(index: number, side: ConditionOperand, operand: unknown, label: string, modeLabel: string, placeholder?: string)}
+	{@const text = operandText(operand)}
+	{#if text.includes('\n')}
+		<textarea aria-label={label} value={text} rows={Math.min(8, Math.max(2, text.split('\n').length))} class="min-w-0 flex-1 rounded border border-input bg-background px-1 py-1 font-mono text-[0.6875rem]" oninput={(event) => conditionOperandInput(index, side, event)}></textarea>
+	{:else}
+		<input aria-label={label} value={text} {placeholder} class="h-7 min-w-0 flex-1 rounded border border-input bg-background px-1 font-mono text-[0.6875rem]" oninput={(event) => conditionOperandInput(index, side, event)} />
+	{/if}
+	{@render modeToggle(isExpression(operand), modeLabel, m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleConditionOperand(index, side), true)}
 {/snippet}
 
 {#snippet columnInput(column: MapperColumn)}
@@ -1375,7 +1412,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			{#each conditionFilter.conditions as row, index (index)}
 				<div class="grid gap-1 rounded border border-border/70 p-1">
 					<div class="flex items-center gap-1">
-						<input aria-label={m.properties_condition_left_aria({ label: property.label, index: index + 1 })} value={String(row.leftValue ?? '')} placeholder={'{{ $json.field }}'} class="h-7 min-w-0 flex-1 rounded border border-input bg-background px-1 font-mono text-[0.6875rem]" oninput={(event) => writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { leftValue: event.currentTarget.value }) })} />
+						{@render conditionOperand(index, 'leftValue', row.leftValue, m.properties_condition_left_aria({ label: property.label, index: index + 1 }), m.properties_condition_left_mode_aria({ label: property.label, index: index + 1 }), '{{ $json.field }}')}
 						<!-- Order is meaningful: the rules read top to bottom. -->
 						<button type="button" aria-label={m.properties_move_condition_up({ index: index + 1 })} disabled={index === 0} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-muted disabled:opacity-40" onclick={() => writeFilter({ conditions: moveCondition(conditionFilter.conditions, index, -1) })}>
 							<ChevronUp aria-hidden="true" class="size-3.5" />
@@ -1408,7 +1445,9 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						</select>
 					</div>
 					{#if !VALUELESS_OPERATORS.includes(row.operator.operation)}
-						<input aria-label={m.properties_condition_right_aria({ label: property.label, index: index + 1 })} value={String(row.rightValue ?? '')} class="h-7 rounded border border-input bg-background px-1 font-mono text-[0.6875rem]" oninput={(event) => writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { rightValue: event.currentTarget.value }) })} />
+						<div class="flex items-center gap-1">
+							{@render conditionOperand(index, 'rightValue', row.rightValue, m.properties_condition_right_aria({ label: property.label, index: index + 1 }), m.properties_condition_right_mode_aria({ label: property.label, index: index + 1 }))}
+						</div>
 					{/if}
 				</div>
 			{/each}

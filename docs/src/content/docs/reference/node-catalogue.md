@@ -1229,7 +1229,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `message` |  Options: `message`, `thread`, `draft`, `label`. |
-| `operation` | options | no | `get` | Message: get, getAll, send, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, `delete`. |
+| `operation` | options | no | `get` | Message: get, getAll, send, sendAndWait, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, …. |
 | `messageId` | string | no | — | The message's ID; for a draft, the draft's ID. |
 | `threadId` | string | no | — |  |
 | `labelId` | string | no | — |  |
@@ -1240,11 +1240,13 @@ Parameters:
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
+| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), or a page with a text box. The run waits until they answer, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
+| `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
 | `q` | string | no | — |  |
 | `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
 | `limit` | number | no | `50` |  |
 | `filters` | collection | no | — | q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash. |
-| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. |
+| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. Send and wait: limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
 
 ## kilasflow.gmailTool
 
@@ -1267,7 +1269,7 @@ Parameters:
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `resource` | options | no | `message` |  Options: `message`, `thread`, `draft`, `label`. |
-| `operation` | options | no | `get` | Message: get, getAll, send, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, `delete`. |
+| `operation` | options | no | `get` | Message: get, getAll, send, sendAndWait, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, …. |
 | `messageId` | string | no | — | The message's ID; for a draft, the draft's ID. |
 | `threadId` | string | no | — |  |
 | `labelId` | string | no | — |  |
@@ -1278,15 +1280,17 @@ Parameters:
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
+| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), or a page with a text box. The run waits until they answer, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
+| `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
 | `q` | string | no | — |  |
 | `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
 | `limit` | number | no | `50` |  |
 | `filters` | collection | no | — | q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash. |
-| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. |
+| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. Send and wait: limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
 
 ## kilasflow.gmailTrigger
 
-Starts a workflow when a new email arrives in Gmail. Each email starts the workflow once.
+Starts a workflow when a new email arrives in Gmail. Each email starts the workflow once, with the whole message: simplified, or Gmail's own message when Simplify is off.
 
 | | |
 | --- | --- |
@@ -1302,9 +1306,10 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `simple` | boolean | no | `true` |  |
+| `simple` | boolean | no | `true` | On: the message's id, threadId, labels, headers, subject, text and html. Off: the whole message as Gmail returns it, with its payload and every part. |
 | `filters` | collection | no | — |  |
 | `q` | string | no | — |  |
+| `options` | collection | no | — | downloadAttachments (each attachment as a binary property when the run starts), dataPropertyAttachmentsPrefixName (default attachment_). |
 | `pollTimes` | collection | no | — |  |
 
 ## kilasflow.googleCalendar
@@ -1847,7 +1852,7 @@ Calls an external HTTP API and returns its response as items.
 | Versions | `1` |
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
-| Credentials | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth` |
+| Credentials | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api` |
 | n8n equivalent | `n8n-nodes-base.httpRequest`, `@aldinokemal2104/n8n-nodes-gowa.gowa`, `n8n-nodes-gowa.gowa` |
 
 Parameters:
@@ -1856,12 +1861,16 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `method` | options | yes | `GET` |  Options: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`. |
 | `url` | string | yes | — | Absolute http or https URL. Supports expressions. |
+| `authentication` | options | no | `genericCredentialType` | Generic signs with a basic, header, bearer, query, custom or OAuth2 credential. Predefined signs with a credential of any type that can sign a request, such as OpenAI or Google Sheets, held to that credential's allowed hosts. None sends no credential. Options: `none`, `genericCredentialType`, `predefinedCredentialType`. |
+| `genericAuthType` | options | no | — | Which attached credential signs the request. Leave it empty to use the first attached one. Options: `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api`. |
+| `nodeCredentialType` | options | no | — | The credential type to sign with, by its ID, for example openAiApi or googleSheetsOAuth2Api. Attach a credential of that type below. |
 | `sendQuery` | boolean | no | `false` |  |
 | `queryParameters` | keyValue | no | — |  |
 | `sendHeaders` | boolean | no | `false` |  |
 | `headers` | keyValue | no | — |  |
 | `sendBody` | boolean | no | `false` |  |
-| `bodyType` | options | no | `json` |  Options: `json`, `form`, `raw`. |
+| `bodyType` | options | no | `json` |  Options: `json`, `form`, `multipart`, `raw`. |
+| `formParts` | fixedCollection | no | — | The parts of a multipart body, in order: a text field, or a file read from one of the item's binary properties. A file is streamed from binary storage, never held in the item. |
 | `body` | string | no | — | JSON object, form fields as JSON, or raw text. Supports expressions. |
 | `bodyFields` | keyValue | no | — | One field per row. Each value is resolved for the item being sent and the body is encoded after resolution, so `{{ $json.id }}` sends the id rather than the template. Leave every row empty to use the Body field above instead. |
 | `rawContentType` | string | no | `text/plain; charset=utf-8` | Content type sent with a raw body. |
@@ -1883,7 +1892,7 @@ Lets an AI Agent call an HTTP API as a tool.
 | Versions | `1` |
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
-| Credentials | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth` |
+| Credentials | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api` |
 | n8n equivalent | `@n8n/n8n-nodes-langchain.toolHttpRequest` |
 
 Parameters:
@@ -1894,12 +1903,16 @@ Parameters:
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `method` | options | yes | `GET` |  Options: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`. |
 | `url` | string | yes | — | Absolute http or https URL. Supports expressions. |
+| `authentication` | options | no | `genericCredentialType` | Generic signs with a basic, header, bearer, query, custom or OAuth2 credential. Predefined signs with a credential of any type that can sign a request, such as OpenAI or Google Sheets, held to that credential's allowed hosts. None sends no credential. Options: `none`, `genericCredentialType`, `predefinedCredentialType`. |
+| `genericAuthType` | options | no | — | Which attached credential signs the request. Leave it empty to use the first attached one. Options: `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api`. |
+| `nodeCredentialType` | options | no | — | The credential type to sign with, by its ID, for example openAiApi or googleSheetsOAuth2Api. Attach a credential of that type below. |
 | `sendQuery` | boolean | no | `false` |  |
 | `queryParameters` | keyValue | no | — |  |
 | `sendHeaders` | boolean | no | `false` |  |
 | `headers` | keyValue | no | — |  |
 | `sendBody` | boolean | no | `false` |  |
-| `bodyType` | options | no | `json` |  Options: `json`, `form`, `raw`. |
+| `bodyType` | options | no | `json` |  Options: `json`, `form`, `multipart`, `raw`. |
+| `formParts` | fixedCollection | no | — | The parts of a multipart body, in order: a text field, or a file read from one of the item's binary properties. A file is streamed from binary storage, never held in the item. |
 | `body` | string | no | — | JSON object, form fields as JSON, or raw text. Supports expressions. |
 | `bodyFields` | keyValue | no | — | One field per row. Each value is resolved for the item being sent and the body is encoded after resolution, so `{{ $json.id }}` sends the id rather than the template. Leave every row empty to use the Body field above instead. |
 | `rawContentType` | string | no | `text/plain; charset=utf-8` | Content type sent with a raw body. |

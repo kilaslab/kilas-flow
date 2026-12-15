@@ -159,7 +159,7 @@ Request fields:
 | --- | --- | --- | --- |
 | `allowedDomains` | no | `array or null` | Hosts this credential may be sent to. An empty list means the type's default scope, or any host for a type that has none. On update, leaving this out keeps the stored scope and an explicit empty list resets it to that default. |
 | `fields` | yes | `object` | Field values for the credential type. On create, every value is stored as sent and the redaction placeholder is refused. On update, a field left out, or sent as the redaction placeholder, keeps its stored value; send an empty string to clear one. |
-| `name` | yes | `string` | Display name |
+| `name` | yes | `string` | Display name, trimmed of surrounding whitespace and at most 120 characters. An update that sends back a credential's current name is accepted even if that name is longer, so credentials saved before the limit keep working. |
 | `type` | no | `string` | Credential type ID; immutable after creation |
 
 Responses:
@@ -337,7 +337,7 @@ Request fields:
 | --- | --- | --- | --- |
 | `allowedDomains` | no | `array or null` | Hosts this credential may be sent to. An empty list means the type's default scope, or any host for a type that has none. On update, leaving this out keeps the stored scope and an explicit empty list resets it to that default. |
 | `fields` | yes | `object` | Field values for the credential type. On create, every value is stored as sent and the redaction placeholder is refused. On update, a field left out, or sent as the redaction placeholder, keeps its stored value; send an empty string to clear one. |
-| `name` | yes | `string` | Display name |
+| `name` | yes | `string` | Display name, trimmed of surrounding whitespace and at most 120 characters. An update that sends back a credential's current name is accepted even if that name is longer, so credentials saved before the limit keep working. |
 | `type` | no | `string` | Credential type ID; immutable after creation |
 
 Responses:
@@ -485,11 +485,11 @@ curl -X POST "$KILASFLOW_HOST/api/v1/credentials/{id}/test" \
 
 Embed: Deny — `403` “This embed session cannot manage credentials.” Creating, changing and testing credentials stays with the host’s own key. A confined session attaches only credentials its confinement already references or its host declared at mint — see [Embedding and multi-tenancy](/guides/embedding/).
 
-## Start Google OAuth (`start-credential-oauth`)
+## Start OAuth Connect (`start-credential-oauth`)
 
 `POST /api/v1/credentials/{id}/oauth/start`
 
-Returns the Google authorization URL for this credential. Open it in a popup (window.open), not an iframe: Google blocks OAuth inside frames. The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. The authorization request uses PKCE (S256).
+Returns the authorization URL for this credential: Google's for a Google type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. Open it in a popup (window.open), not an iframe: providers block OAuth inside frames. The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. The authorization request uses PKCE (S256).
 
 Parameters:
 
@@ -510,7 +510,7 @@ Fields of the `OauthStartResource` body:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
-| `authorizeUrl` | yes | `string` | Google authorization URL. Open it with window.open, never in an iframe. |
+| `authorizeUrl` | yes | `string` | The provider's authorization URL: Google's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe. |
 
 Response (skeleton — every field, placeholder values):
 

@@ -71,7 +71,7 @@ func (store *GORMCredentialStore) Create(ctx context.Context, tenant TenantScope
 	if err := store.ready(tenant); err != nil {
 		return credentials.Record{}, err
 	}
-	if err := validateCredential(record); err != nil {
+	if err := validateCredential(record, ""); err != nil {
 		return credentials.Record{}, err
 	}
 	id, err := workflow.NewID("cred")
@@ -150,8 +150,20 @@ func (store *GORMCredentialStore) Update(ctx context.Context, tenant TenantScope
 	}
 	// An account recorded for a sign-in this update ends is not carried over.
 	credentials.ForgetStaleGoogleAccount(record.Type, previous.Fields, merged)
+	// And a generic OAuth2 token issued by a server, client or scope this
+	// update replaces is not refreshed against the new one.
+	storedAll := make(map[string]string, len(stored)+len(previous.Fields))
+	for key, value := range previous.Fields {
+		storedAll[key] = value
+	}
+	for key, value := range stored {
+		storedAll[key] = value
+	}
+	credentials.ForgetStaleOAuth2Tokens(record.Type, storedAll, merged)
 	record.Fields = merged
-	if err := validateCredential(record); err != nil {
+	// The stored name is passed so a row older than the name cap can still be
+	// updated without renaming it; see credentials.ValidateName.
+	if err := validateCredential(record, model.Name); err != nil {
 		return credentials.Record{}, err
 	}
 
@@ -433,9 +445,9 @@ func rejectPlaceholders(typeID string, fields map[string]string) error {
 		credentials.FieldLabel(typeID, keys[0]))
 }
 
-func validateCredential(record credentials.Record) error {
-	if strings.TrimSpace(record.Name) == "" {
-		return fielderr.New("name", "Name is required.")
+func validateCredential(record credentials.Record, storedName string) error {
+	if err := credentials.ValidateName(record.Name, storedName); err != nil {
+		return err
 	}
 	return credentials.Validate(record.Type, record.Fields)
 }
