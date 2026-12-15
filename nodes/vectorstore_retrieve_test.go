@@ -170,8 +170,8 @@ func TestPGVectorRetrieveEmitsAStoreDescriptorWithoutOpeningTheDatabase(t *testi
 		"kind": "vectorStoreSource", "nodeName": "Postgres PGVector Store", "backend": "postgres",
 		"collection": "", "tableName": "n8n_vectors",
 		"idColumn": "id", "contentColumn": "body", "metadataColumn": "metadata", "embeddingColumn": "embedding",
-		"credentialId": "cred-pg",
-		"embeddings":   embeddings,
+		"distanceStrategy": "cosine", "credentialId": "cred-pg",
+		"embeddings": embeddings,
 	}
 	if !reflect.DeepEqual(descriptor, want) {
 		t.Fatalf("descriptor = %#v, want %#v", descriptor, want)
@@ -227,7 +227,7 @@ func TestRetrieveAsToolDescriptorsKeepTheirFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("customer Execute = %v", err)
 	}
-	if got := vectorDescriptorKeys(customer); got != "backend,collection,contentColumn,credentialId,description,embeddingColumn,embeddings,idColumn,kind,metadataColumn,name,nodeName,tableName,topK" {
+	if got := vectorDescriptorKeys(customer); got != "backend,collection,contentColumn,credentialId,description,distanceStrategy,embeddingColumn,embeddings,idColumn,kind,metadataColumn,name,nodeName,tableName,topK" {
 		t.Errorf("customer retrieve-as-tool keys = %s", got)
 	}
 	descriptor, _ := customer[0][0].JSON["$ai"].(map[string]any)

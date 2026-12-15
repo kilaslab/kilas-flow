@@ -37,6 +37,12 @@ OCR, Pinecone, Q&A Chain retriever and tenant `CREATE EXTENSION` stay out of sco
 - `options.collection` (n8n's separate collection table) and `options.distanceStrategy` (cosine, innerProduct, euclidean) are carried but not honoured: the customer-PG path filters on `metadata.collection` and always orders by cosine.
 - A natively authored Get Many exports `mode: getMany`, which n8n does not know (its value is `load`); and `load`'s `prompt` is not read as `query`.
 
+**PGVector import fidelity done (2026-12-15), branch fix/pgvector-import-fidelity:** item (4) of the "Left" list below.
+- Column names: `options.columnNames.values` lifts onto `idColumn`/`embeddingColumn`/`contentColumn`/`metadataColumn` (absent keys keep the shared defaults); export writes all four back under `options.columnNames.values` and leaves none of them at the top level.
+- Distance strategy: a new `distanceStrategy` parameter (cosine, innerProduct, euclidean; default cosine), lifted from and exported back to `options.distanceStrategy` (not on insert, whose n8n options lack it). Get Many, retrieve and retrieve-as-tool rank and score by `<=>`, `<#>` or `<->`; an unknown value is refused by Validate and at run time.
+- load imports as getMany with `prompt` as `query`; Get Many exports as `load` with `query` as `prompt`.
+- Not done: `options.collection` (n8n's collection table, joined on `collection_id`) is still carried but not honoured. Honouring it means resolving or creating the collection row on insert and joining on `collection_id` on every search, against a schema LangChain creates with DDL this node will not run; it is reported as a lossy import note on `options.collection` when `useCollection` is set, and the migration guide says so. The collection option's member names (`useCollection`, `collectionName`, `collectionTableName`) are not yet in testdata/n8n_cluster_nodes.json; record them there next time the reference is read.
+
 Re-parented (2026-10-09) from EPIC-hkypt5 to the parity backlog EPIC-8rbys7: it is a low-priority list of remaining Drive/Gmail/RAG surface, to be split into its own tickets when someone needs an area, and it no longer holds the RAG-templates epic open.
 
 **Progress (2026-12-15), branch feat/gmail-drive-parity:** the first four criteria shipped.
@@ -46,7 +52,7 @@ Re-parented (2026-10-09) from EPIC-hkypt5 to the parity backlog EPIC-8rbys7: it 
 
 **Progress (2026-12-15), branch feat/gmail-send-and-wait:** item (5) below shipped. Gmail message sendAndWait (approval single/double, freeText) mails links to the run's own /form-waiting/{token} page, suspends, and resumes with n8n's {data: {approved|text, respondedAt}}; the page records on its POST only (scanner-safe), refuses a second answer, a choice it does not offer and a forged token, and is never where a form submitter is sent on to (webhook.FollowedByForms). options.limitWaitTime is a timer that passes the input items on. Import/export use n8n's names; customForm and sendAndWait on the Gmail tool import as blocking. The Gmail Trigger now emits the whole fetched message (simple or Gmail's raw JSON, as Get does; not n8n's mailparser shape) and downloads attachments at run start with options.downloadAttachments. Not done: customForm (no form-field response mapping to n8n's {data: {...fields}} yet).
 
-Left, and best split into their own tickets: (1) Vector Store rerank and retrieve-for-chain, and the Supabase store; (2) non-OpenAI-compatible embeddings (Cohere, HuggingFace, Bedrock, Vertex; Gemini and Azure are being covered elsewhere, check before starting); (3) the exact cl100k_base token counting above; (4) the PGVector import leftovers listed above; (5) Gmail sendAndWait and a Gmail trigger that emits full messages rather than id/threadId. Once those exist, this umbrella can close.
+Left, and best split into their own tickets: (1) Vector Store rerank and retrieve-for-chain, and the Supabase store; (2) non-OpenAI-compatible embeddings (Cohere, HuggingFace, Bedrock, Vertex; Gemini and Azure are being covered elsewhere, check before starting); (3) the exact cl100k_base token counting above; (4) ~~the PGVector import leftovers listed above~~ done 2026-12-15 except the collection table; (5) Gmail sendAndWait and a Gmail trigger that emits full messages rather than id/threadId. Once those exist, this umbrella can close.
 
 # Related Files
 

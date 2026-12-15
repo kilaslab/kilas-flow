@@ -748,6 +748,28 @@ yet draw the ports a store's mode gives it: a retrieve store is drawn with a mai
 input and output rather than its embedding input and vector-store output. The
 imported edges are there and run all the same.
 
+The store's options carry over as follows. **Column names**
+(`options.columnNames`: id, vector, content and metadata) become the node's
+ID, Embedding, Content and Metadata column parameters; a column the options
+leave out keeps the default both sides share (`id`, `embedding`, `text`,
+`metadata`). **Distance strategy** (`options.distanceStrategy`) becomes the
+node's Distance strategy and decides how load, retrieve and retrieve-as-tool
+rank rows: cosine orders by pgvector's `<=>`, inner product by `<#>` and
+Euclidean by `<->`, with cosine when none is set. Each match's `distance` is
+that operator's value, lower is closer (for inner product it is the negative
+inner product, as pgvector computes it). A value other than those three is
+refused when the node is validated, rather than run as cosine. load imports as
+Get Many with its prompt as the query. On export the columns and the strategy
+go back under `options`, Get Many goes out as `load` with its query as the
+prompt, and none of the node's own parameter names is left at the top level.
+**Collection** (`options.collection`, n8n's separate collection table joined on
+`collection_id`) is carried for the way back but not honoured: a store that
+uses one reads and writes the whole table, every collection's rows together,
+and the import says so as a **lossy** diagnostic. Point such a store at a table
+that holds only that collection's rows. The node's own Collection parameter is
+a different filter, on a `metadata.collection` value, which rows n8n wrote do
+not carry.
+
 A Simple Vector Store imports onto the server's own vector store, which runs on
 the default SQLite install. Its memory key becomes the collection, read from
 either the plain string or the resource locator newer versions save, and a store

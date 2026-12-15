@@ -3064,6 +3064,7 @@ Parameters:
 | `contentColumn` | string | no | `text` |  |
 | `metadataColumn` | string | no | `metadata` |  |
 | `embeddingColumn` | string | no | `embedding` |  |
+| `distanceStrategy` | options | no | `cosine` | How a search ranks rows: pgvector's <=> (cosine), <#> (negative inner product) or <-> (Euclidean). The distance reported is that operator's value, lower is closer. Match the operator class of the table's index. Options: `cosine`, `innerProduct`, `euclidean`. |
 | `toolName` | string | no | — |  |
 | `toolDescription` | string | no | — |  |
 | `topK` | number | no | `4` |  |

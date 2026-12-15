@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -243,7 +242,7 @@ func runDatastoreExport(ctx *Context, args []string) error {
 
 	// 0600: an export is the tenant's own data, and a file the operator has to
 	// remember to protect is a file that leaks.
-	if err := os.WriteFile(flags.out, resp.Body, 0o600); err != nil {
+	if err := ctx.Env.localFS().WriteFile(flags.out, resp.Body, 0o600); err != nil {
 		return outputWriteError("could not write %s: %v", flags.out, err)
 	}
 
