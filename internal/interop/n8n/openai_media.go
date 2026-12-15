@@ -96,7 +96,7 @@ func openAiImageGenerationToKilas(node Node) (map[string]any, []Unsupported) {
 	if prompt, present := node.Parameters["prompt"]; present && strings.TrimSpace(textOf(prompt)) != "" {
 		converted["text"] = fromN8NValue(prompt)
 	} else {
-		issues = append(issues, missingText("prompt", "a picture to draw"))
+		issues = append(issues, missingText("prompt", "picture to draw"))
 	}
 	fallback := openAiImageModelBefore22
 	if node.TypeVersion >= 2.2 {
@@ -139,15 +139,27 @@ func openAiImageGenerationToKilas(node Node) (map[string]any, []Unsupported) {
 	quality, hasQuality := take("quality")
 	switch {
 	case retired && hasDalleQuality:
-		// DALL·E 3's two grades onto the successor's scale: standard is its
-		// middle grade, hd its top one.
-		if text, isText := dalleQuality.(string); isText && strings.EqualFold(text, "hd") {
-			converted["imageQuality"] = "high"
-		} else {
-			converted["imageQuality"] = "medium"
+		converted["imageQuality"] = openAiDalleGrade(dalleQuality)
+		if hasQuality {
+			issues = append(issues, Unsupported{
+				Severity: SeverityDropped, Field: "options.quality",
+				Reason: fmt.Sprintf("this step also set the quality %v, which %s ignored; its DALL·E quality was carried instead", quality, name),
+			})
 		}
 	case hasQuality:
-		converted["imageQuality"] = fromN8NValue(quality)
+		if retired {
+			// A DALL·E step's own grade names (standard, hd) are not words the
+			// successor takes; anything else is carried as written.
+			converted["imageQuality"] = openAiDalleGrade(quality)
+		} else {
+			converted["imageQuality"] = fromN8NValue(quality)
+		}
+	}
+	if !retired && hasDalleQuality {
+		issues = append(issues, Unsupported{
+			Severity: SeverityDropped, Field: "options.dalleQuality",
+			Reason: fmt.Sprintf("this step set the DALL·E quality %v, which %s does not take; it is not sent", dalleQuality, name),
+		})
 	}
 	if size, present := take("size"); present {
 		text, isText := size.(string)
@@ -188,6 +200,24 @@ func openAiImageGenerationToKilas(node Node) (map[string]any, []Unsupported) {
 	return converted, issues
 }
 
+// openAiDalleGrade puts a DALL·E quality grade on the successor's scale:
+// standard is its middle grade, hd its top one. A value that is neither is
+// carried as written, so an expression still reaches the call.
+func openAiDalleGrade(value any) any {
+	text, isText := value.(string)
+	switch {
+	case isText && strings.EqualFold(text, "hd"):
+		return "high"
+	case isText && strings.EqualFold(text, "standard"):
+		return "medium"
+	case isText && strings.HasPrefix(text, "="):
+		return fromN8NValue(value)
+	case isText && text != "":
+		return text
+	}
+	return "medium"
+}
+
 // openAiSpeechToKilas maps the audio resource's generate operation.
 func openAiSpeechToKilas(node Node) (map[string]any, []Unsupported) {
 	converted := map[string]any{}
@@ -199,7 +229,7 @@ func openAiSpeechToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	if strings.TrimSpace(textOf(node.Parameters["input"])) == "" {
 		delete(converted, "input")
-		issues = append(issues, missingText("input", "a text to speak"))
+		issues = append(issues, missingText("input", "text to speak"))
 	}
 	source := node.Parameters["modelId"]
 	if source == nil {
@@ -283,17 +313,31 @@ func openAiMediaToN8N(node workflow.Node) (map[string]any, []Lossy, bool) {
 			into[to] = toN8NValue(value)
 		}
 	}
+	model := func() {
+		if name := locatorName(node.Parameters["modelId"]); name != "" {
+			parameters["model"] = name
+		}
+	}
+	carried := map[string]bool{}
 	carry("baseUrl", "baseUrl", parameters)
 	switch resource + "/" + operation {
 	case "image/generate":
-		parameters["model"] = locatorName(node.Parameters["modelId"])
+		model()
+		if name := locatorName(node.Parameters["modelId"]); name != "" && !openAiExportImageModels[name] {
+			lossy = append(lossy, Lossy{
+				Field: "modelId",
+				Reason: fmt.Sprintf("n8n's OpenAI node at version %v offers %s for pictures, not %s; the name is written, "+
+					"but n8n may refuse it until the step is moved to a model it lists", openAiExportVersion,
+					strings.Join(openAiExportImageModelNames, ", "), name),
+			})
+		}
 		carry("text", "prompt", parameters)
 		carry("imageCount", "n", options)
 		carry("imageQuality", "quality", options)
 		carry("imageSize", "size", options)
 		carry("binaryOutput", "binaryPropertyOutput", options)
 	case "audio/generate":
-		parameters["model"] = locatorName(node.Parameters["modelId"])
+		model()
 		carry("input", "input", parameters)
 		carry("voice", "voice", parameters)
 		carry("audioFormat", "response_format", options)
@@ -316,11 +360,66 @@ func openAiMediaToN8N(node workflow.Node) (map[string]any, []Lossy, bool) {
 				options["temperature"] = toN8NValue(value)
 			}
 		}
+		carried["temperature"] = true
 	default:
 		return nil, nil, false
+	}
+	// The model options this node keeps (retries, timeout, the chat
+	// settings) have no place on n8n's media operations; each one set is
+	// named rather than left behind without a word.
+	if settings, _ := node.Parameters["options"].(map[string]any); settings != nil {
+		keys := make([]string, 0, len(settings))
+		for key, value := range settings {
+			if value != nil && !carried[key] {
+				keys = append(keys, key)
+			}
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			lossy = append(lossy, Lossy{
+				Field:  "options." + key,
+				Reason: fmt.Sprintf("n8n's OpenAI node has no %s setting for %s/%s, so it is not carried", key, resource, operation),
+			})
+		}
 	}
 	if len(options) > 0 {
 		parameters["options"] = options
 	}
 	return parameters, lossy, true
+}
+
+// openAiExportVersion is the n8n OpenAI node version the exporter writes;
+// openAiExportImageModels the picture models its model list offers there.
+const openAiExportVersion = 1.8
+
+var (
+	openAiExportImageModelNames = []string{"dall-e-2", "dall-e-3", "gpt-image-1"}
+	openAiExportImageModels     = map[string]bool{"dall-e-2": true, "dall-e-3": true, "gpt-image-1": true}
+)
+
+// openAiNativeOperation spells out the operation a native step left unset,
+// the way this server's node reads it (an image is analyzed, audio is
+// transcribed). n8n reads a missing operation as generate for both, so the
+// export has to name it or the step would change meaning on the way out.
+func openAiNativeOperation(node workflow.Node) workflow.Node {
+	resource := strings.ToLower(textOf(node.Parameters["resource"]))
+	if textOf(node.Parameters["operation"]) != "" {
+		return node
+	}
+	var operation string
+	switch resource {
+	case "image":
+		operation = "analyze"
+	case "audio":
+		operation = "transcribe"
+	default:
+		return node
+	}
+	parameters := make(map[string]any, len(node.Parameters)+1)
+	for key, value := range node.Parameters {
+		parameters[key] = value
+	}
+	parameters["operation"] = operation
+	node.Parameters = parameters
+	return node
 }

@@ -97,7 +97,7 @@ func (executor *AppModelExecutor) appPost(ctx context.Context, ir workflow.IRNod
 	}
 	if response.StatusCode >= 400 {
 		return nil, nil, fmt.Errorf("node %q: %s failed with status %d: %s",
-			ir.Name, what, response.StatusCode, appErrorSnippet(answer))
+			ir.Name, what, response.StatusCode, request.Scrub(appErrorSnippet(answer)))
 	}
 	return answer, response.Header, nil
 }
@@ -170,7 +170,11 @@ func (executor *AppModelExecutor) recognizeSpeech(ctx context.Context, ir workfl
 			fields = append(fields, [2]string{"language", language})
 		}
 	}
-	if bound.temperature != nil {
+	// The speech endpoints take a temperature from 0 to 1, a narrower range
+	// than the chat models' 0 to 2. A step whose temperature was set for a
+	// chat model keeps running with the endpoint's own default instead of
+	// being refused by the provider.
+	if bound.temperature != nil && *bound.temperature >= 0 && *bound.temperature <= 1 {
 		fields = append(fields, [2]string{"temperature", strconv.FormatFloat(*bound.temperature, 'f', -1, 64)})
 	}
 	for _, field := range fields {
@@ -331,7 +335,7 @@ func (executor *AppModelExecutor) generateSpeech(ctx context.Context, ir workflo
 	// A JSON body on a success status is not audio: a gateway's envelope or a
 	// misrouted endpoint, which must not be stored as a sound file.
 	if responseType, _, _ := mime.ParseMediaType(header.Get("Content-Type")); responseType == "application/json" {
-		return workflow.Item{}, fmt.Errorf("node %q: the speech endpoint answered with JSON rather than audio: %s", ir.Name, appErrorSnippet(answer))
+		return workflow.Item{}, fmt.Errorf("node %q: the speech endpoint answered with JSON rather than audio: %s", ir.Name, request.Scrub(appErrorSnippet(answer)))
 	}
 	return appStoredFileItem(ir, request, appOutputField(parameters), "audio."+format, mediaType, answer)
 }

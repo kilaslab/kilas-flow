@@ -142,7 +142,7 @@ func TestOpenAIAppDrawsPicturesAsStoredFiles(t *testing.T) {
 
 // A model that is not a gpt-image one is asked for the picture's bytes; an
 // endpoint that answers with a link anyway has the link passed on rather than
-// dropped, and a link with no file needs no binary storage.
+// dropped.
 func TestOpenAIAppAsksOtherImageModelsForBytesAndPassesLinksOn(t *testing.T) {
 	t.Parallel()
 
@@ -381,9 +381,15 @@ func TestOpenAIAppTranslatesAndTranscribesWithTheTemperatureAsked(t *testing.T) 
 	}
 	run("translate", nil)
 	run("transcribe", map[string]any{"temperature": float64(0)})
+	// A temperature set for a chat model, above the speech endpoints' 0 to 1,
+	// is left out so the endpoint's default applies rather than a refusal.
+	run("transcribe", map[string]any{"temperature": 1.5})
 
-	if len(forms) != 3 {
-		t.Fatalf("forms = %+v, want three calls", forms)
+	if len(forms) != 4 {
+		t.Fatalf("forms = %+v, want four calls", forms)
+	}
+	if _, has := forms[3].fields["temperature"]; has {
+		t.Errorf("a temperature past the speech range was sent: %+v", forms[3].fields)
 	}
 	if forms[0].path != "/audio/translations" || forms[0].fields["model"] != "whisper-1" ||
 		forms[0].fields["temperature"] != "0.3" || forms[0].fields["response_format"] != "json" {
@@ -501,6 +507,46 @@ func TestOpenAIAppShowsEachOperationItsOwnFields(t *testing.T) {
 			if shown[key] {
 				t.Errorf("%v shows %s, want it hidden", test.parameters, key)
 			}
+		}
+	}
+}
+
+// A provider error that echoes the request's key back is scrubbed before it
+// becomes the node's error, for each media endpoint. The runner hands the
+// executor its scrubber; the test hands it one that withholds the test key.
+func TestOpenAIAppMediaErrorsKeepTheKeyOut(t *testing.T) {
+	t.Parallel()
+
+	provider, _ := fakeProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":{"message":"bad key ` + r.Header.Get("Authorization") + `"}}`))
+	})
+	store := binaryStore(t)
+	reference, err := store.Put("pagi.mp3", "audio/mpeg", strings.NewReader("ID3"))
+	if err != nil {
+		t.Fatalf("Put() error = %v", err)
+	}
+	audio := workflow.NodeInput{"main": {{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": reference}}}}
+	for _, step := range []struct {
+		parameters map[string]any
+		input      workflow.NodeInput
+	}{
+		{map[string]any{"resource": "image", "operation": "generate", "text": "a fox"}, workflow.NodeInput{}},
+		{map[string]any{"resource": "audio", "operation": "generate", "input": "hello"}, workflow.NodeInput{}},
+		{map[string]any{"resource": "audio", "operation": "translate"}, audio},
+	} {
+		parameters := map[string]any{"modelId": modelLocator("m"), "baseUrl": provider.URL}
+		for key, value := range step.parameters {
+			parameters[key] = value
+		}
+		request := engine.Request{
+			Credentials: openAICredentialWithURL(provider.URL), Binaries: store,
+			ScrubSecrets: func(text string) string { return strings.ReplaceAll(text, "sk-live-secret", "[withheld]") },
+		}
+		_, err := runAppNode(t, nodes.OpenAIAppNodeType, nodes.OpenAICredentialType, parameters, step.input, request)
+		if err == nil || !strings.Contains(err.Error(), "status 401") || !strings.Contains(err.Error(), "[withheld]") ||
+			strings.Contains(err.Error(), "sk-live-secret") {
+			t.Errorf("%v/%v: Execute() = %v, want the provider's error with the key withheld", step.parameters["resource"], step.parameters["operation"], err)
 		}
 	}
 }

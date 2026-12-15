@@ -543,7 +543,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   before the step fell to the node's chat model and lost the language. An n8n
   OpenAI image or audio node that left its operation unset is now read as
   n8n's own default (generate) rather than as a chat message. A transcription
-  also sends the temperature when the node sets one.
+  also sends the temperature when the node sets one between 0 and 1, the
+  range the speech endpoints take; one set higher for a chat model is left
+  out rather than refused by the provider. Exporting a step built here that
+  left its operation unset now writes the operation it runs (analyze or
+  transcribe), since n8n would read the gap as generate, and a provider error
+  that echoes the API key is scrubbed before it is shown.
 - **A node picker group heading sits flush with the top of the list.** While
   scrolling, a strip of the rows underneath used to show above the pinned
   heading.

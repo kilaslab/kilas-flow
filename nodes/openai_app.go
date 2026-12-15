@@ -154,7 +154,7 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 			{Label: "Transcribe Audio", Value: appOperationTranscribe},
 			{Label: "Translate Audio to English", Value: appOperationTranslate},
 		},
-		Description: "What to do with the model. Left unset, an image is analyzed and audio is transcribed.",
+		Description: "What to do with the model. Generate draws with an image model such as gpt-image-1, or speaks with a voice model such as tts-1; transcribe and translate use whisper-1. Left unset, an image is analyzed and audio is transcribed.",
 	}
 	if !fullSurface {
 		resource = node.PropertyDefinition{

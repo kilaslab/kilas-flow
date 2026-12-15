@@ -7673,6 +7673,7 @@ func appMessageRowsToN8N(rows any, gemini bool) any {
 }
 
 func openAiAppToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	node = openAiNativeOperation(node)
 	if parameters, lossy, handled := openAiMediaToN8N(node); handled {
 		return parameters, lossy
 	}

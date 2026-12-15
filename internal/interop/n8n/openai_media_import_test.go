@@ -7,6 +7,8 @@ package n8n_test
 // arrive in.
 
 import (
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -346,6 +348,22 @@ func TestTheMediaOperationsRoundTrip(t *testing.T) {
 			if _, has := out.Parameters["modelId"]; has {
 				t.Errorf("modelId was written; n8n 1.8 stores a plain model string or none")
 			}
+			if out.Parameters["resource"] == nil || out.Parameters["operation"] == nil {
+				t.Errorf("parameters = %#v, want the resource and operation written", out.Parameters)
+			}
+			// Back in again: the step reads the same as it did the first time.
+			encoded, err := json.Marshal(out.Parameters)
+			if err != nil {
+				t.Fatalf("Marshal() error = %v", err)
+			}
+			again := importFixture(t, legacyNodeFixture(out.Type, out.TypeVersion, string(encoded)))
+			first, second := nodeByName(imported.Document, "Legacy"), nodeByName(again.Document, "Legacy")
+			if !reflect.DeepEqual(first.Parameters, second.Parameters) {
+				t.Errorf("re-imported parameters = %#v, want %#v", second.Parameters, first.Parameters)
+			}
+			if blocking := blockingFor(again, "Legacy"); len(blocking) != 0 {
+				t.Errorf("re-import blocking = %#v, want none", blocking)
+			}
 		})
 	}
 }
@@ -396,5 +414,142 @@ func TestAMediaStepWithNothingToSendIsRefused(t *testing.T) {
 	result := importFixture(t, legacyNodeFixture("@n8n/n8n-nodes-langchain.openAi", 1.8, `{"resource":"image","prompt":"={{ $json.idea }}"}`))
 	if blocking := blockingFor(result, "Legacy"); len(blocking) != 0 {
 		t.Errorf("blocking = %#v, want an expression prompt accepted", blocking)
+	}
+}
+
+// A step built here that left its operation unset reads an image or
+// transcribes audio. n8n reads the same gap as drawing or speaking, so the
+// export writes the operation out, and the step comes back as it left.
+func TestANativeMediaStepWithNoOperationKeepsItsMeaningInN8N(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		resource, wantOperation string
+		parameters              map[string]any
+	}{
+		{"image", "analyze", map[string]any{"text": "what is in the picture?", "binaryInput": "photo"}},
+		{"audio", "transcribe", map[string]any{"binaryInput": "rec", "language": "nl"}},
+	} {
+		parameters := map[string]any{
+			"resource": test.resource,
+			"modelId":  map[string]any{"__rl": true, "mode": "id", "value": "gpt-4o-mini"},
+		}
+		if test.resource == "audio" {
+			parameters["modelId"] = map[string]any{"__rl": true, "mode": "id", "value": "whisper-1"}
+		}
+		for key, value := range test.parameters {
+			parameters[key] = value
+		}
+		document := workflow.Document{Nodes: []workflow.Node{{
+			ID: "n", Name: "Legacy", Type: n8n.OpenAIAppNodeType, TypeVersion: workflow.V(1), Parameters: parameters,
+		}}}
+		exported, err := n8n.Export(document, registry(t))
+		if err != nil {
+			t.Fatalf("Export() error = %v", err)
+		}
+		out := exported.Document.Nodes[0]
+		if out.Parameters["operation"] != test.wantOperation {
+			t.Errorf("%s: exported operation = %#v, want %q written out", test.resource, out.Parameters["operation"], test.wantOperation)
+		}
+		if _, set := document.Nodes[0].Parameters["operation"]; set {
+			t.Errorf("%s: the export wrote the operation into the source document", test.resource)
+		}
+		encoded, _ := json.Marshal(out.Parameters)
+		again := importFixture(t, legacyNodeFixture(out.Type, out.TypeVersion, string(encoded)))
+		back := nodeByName(again.Document, "Legacy")
+		if back.Parameters["operation"] != test.wantOperation || len(blockingFor(again, "Legacy")) != 0 {
+			t.Errorf("%s: re-imported %#v with blocking %#v, want the %s step back", test.resource,
+				back.Parameters, blockingFor(again, "Legacy"), test.wantOperation)
+		}
+		if back.Parameters["binaryInput"] != test.parameters["binaryInput"] {
+			t.Errorf("%s: binaryInput = %#v, want %#v carried both ways", test.resource, back.Parameters["binaryInput"], test.parameters["binaryInput"])
+		}
+	}
+}
+
+// What the export cannot say in n8n's spelling is named: a picture model n8n's
+// 1.8 list does not offer, and this node's timeout and retries, which n8n's
+// media operations have no setting for. A step with no model writes none.
+func TestAnExportedMediaStepNamesWhatN8NCannotHold(t *testing.T) {
+	t.Parallel()
+
+	export := func(parameters map[string]any) (n8n.Node, []n8n.Lossy) {
+		t.Helper()
+		document := workflow.Document{Nodes: []workflow.Node{{
+			ID: "n", Name: "Draw", Type: n8n.OpenAIAppNodeType, TypeVersion: workflow.V(1), Parameters: parameters,
+		}}}
+		exported, err := n8n.Export(document, registry(t))
+		if err != nil {
+			t.Fatalf("Export() error = %v", err)
+		}
+		lossy := make([]n8n.Lossy, 0)
+		for _, issue := range exported.Lossy {
+			if issue.NodeName == "Draw" {
+				lossy = append(lossy, issue)
+			}
+		}
+		return exported.Document.Nodes[0], lossy
+	}
+	locator := func(name string) map[string]any { return map[string]any{"__rl": true, "mode": "id", "value": name} }
+
+	_, lossy := export(map[string]any{"resource": "image", "operation": "generate", "text": "a fox", "modelId": locator("gpt-image-1-mini")})
+	if len(lossy) != 1 || lossy[0].Field != "modelId" || !strings.Contains(lossy[0].Reason, "gpt-image-1-mini") {
+		t.Errorf("lossy = %#v, want the unlisted model named", lossy)
+	}
+	if _, lossy := export(map[string]any{"resource": "image", "operation": "generate", "text": "a fox", "modelId": locator("gpt-image-1")}); len(lossy) != 0 {
+		t.Errorf("lossy = %#v, want a listed model exported quietly", lossy)
+	}
+	_, lossy = export(map[string]any{
+		"resource": "audio", "operation": "generate", "input": "hello", "modelId": locator("tts-1"),
+		"options": map[string]any{"timeout": 30000.0, "maxRetries": 4.0},
+	})
+	if len(lossy) != 2 || lossy[0].Field != "options.maxRetries" || lossy[1].Field != "options.timeout" {
+		t.Errorf("lossy = %#v, want the retries and the timeout named", lossy)
+	}
+	_, lossy = export(map[string]any{
+		"resource": "audio", "operation": "translate", "modelId": locator("whisper-1"),
+		"options": map[string]any{"temperature": 0.2},
+	})
+	if len(lossy) != 0 {
+		t.Errorf("lossy = %#v, want a translation's temperature carried", lossy)
+	}
+	out, _ := export(map[string]any{"resource": "audio", "operation": "generate", "input": "hello"})
+	if _, has := out.Parameters["model"]; has {
+		t.Errorf("parameters = %#v, want no empty model written", out.Parameters)
+	}
+}
+
+// A quality the step's model cannot use is named rather than carried: DALL·E
+// 3's grade on a gpt-image model, the gpt-image grade beside a DALL·E one. A
+// DALL·E step whose grade sits in the quality field is put on the
+// successor's scale all the same.
+func TestAQualityTheModelCannotUseIsNamed(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name, parameters, wantQuality, droppedField string
+	}{
+		{"dall-e grade in the quality field", `{"model":"dall-e-3","options":{"quality":"hd"}}`, "high", ""},
+		{"standard in the quality field", `{"model":"dall-e-3","options":{"quality":"standard"}}`, "medium", ""},
+		{"both grades on dall-e", `{"model":"dall-e-3","options":{"dalleQuality":"standard","quality":"high"}}`, "medium", "options.quality"},
+		{"dall-e grade on gpt-image", `{"model":"gpt-image-1","options":{"dalleQuality":"hd"}}`, "", "options.dalleQuality"},
+		{"gpt-image grade on gpt-image", `{"model":"gpt-image-1","options":{"quality":"low"}}`, "low", ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			parameters := strings.Replace(test.parameters, "{", `{"resource":"image","operation":"generate","prompt":"a fox",`, 1)
+			node, result := importedOpenAi(t, 1.8, parameters)
+			if quality, _ := node.Parameters["imageQuality"].(string); quality != test.wantQuality {
+				t.Errorf("imageQuality = %#v, want %q", node.Parameters["imageQuality"], test.wantQuality)
+			}
+			for _, field := range []string{"options.quality", "options.dalleQuality"} {
+				issue, found := openAiIssue(result, field)
+				if want := field == test.droppedField; found != want || (found && issue.Severity != n8n.SeverityDropped) {
+					t.Errorf("%s issue = %#v (found %v), want found %v as dropped", field, issue, found, want)
+				}
+			}
+			validatesAsImported(t, node)
+		})
 	}
 }
