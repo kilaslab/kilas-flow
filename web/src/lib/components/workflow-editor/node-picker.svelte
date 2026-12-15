@@ -6,7 +6,7 @@
 	import type { Definition } from '#lib/api/generated/models/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 
-	import { catalogEntries, fallbackEntry, matchedAlias, searchCatalog } from '#lib/workflow-editor/catalog.js';
+	import { catalogEntries, entryLabel, fallbackEntry, matchedAlias, searchCatalog, type CatalogEntry } from '#lib/workflow-editor/catalog.js';
 	import { buildPickerRows } from '#lib/workflow-editor/picker-rows.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 
@@ -28,7 +28,8 @@
 		connecting?: boolean;
 		/** Opened from an attachment slot, so only nodes providing this kind are offered. */
 		providesKind?: string | null;
-		onSelect: (definition: Definition) => void;
+		/** A mode variant arrives with the parameters that select its mode (FEAT-q80xe3). */
+		onSelect: (entry: CatalogEntry) => void;
 		onDismiss?: () => void;
 	} = $props();
 
@@ -81,7 +82,7 @@
 		void tick().then(() => returnFocus?.focus());
 	}
 
-	function choose(definition: Definition) {
+	function choose(definition: CatalogEntry) {
 		open = false;
 		query = '';
 		// Deliberately not `onDismiss`: that is the parent's "nothing was chosen"
@@ -226,7 +227,7 @@
 								>
 									<NodeIcon definition={row.definition} />
 									<span class="min-w-0 flex-1">
-										<span class="block truncate text-[0.8125rem] font-medium leading-tight">{row.definition.displayName}</span>
+										<span class="block truncate text-[0.8125rem] font-medium leading-tight">{entryLabel(row.definition)}</span>
 										{#if alias || row.definition.description}
 											<span class="mt-1 block truncate text-[0.6875rem] leading-tight text-muted-foreground">
 												{#if alias}{m.canvas_picker_matched_alias({ alias })}{#if row.definition.description}{' · '}{/if}{/if}{row.definition.description ?? ''}

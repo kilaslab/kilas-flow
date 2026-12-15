@@ -38,11 +38,16 @@ type Limits struct {
 	// DeliveryWindow is how long a delivery identifier is remembered, so a
 	// sender's retry sequence resolves to one execution.
 	DeliveryWindow time.Duration
+	// StreamTimeout bounds how long a streaming API endpoint keeps its
+	// response open. A stream answers while the run goes on, so it is not
+	// held to ResponseTimeout; it ends when the run does, and this is the
+	// ceiling for a run that never does.
+	StreamTimeout time.Duration
 }
 
 // DefaultLimits are used when nothing is configured.
 func DefaultLimits() Limits {
-	return Limits{MaxBodyBytes: 1 << 20, ResponseTimeout: 30 * time.Second, DeliveryWindow: repository.DefaultDeliveryWindow}
+	return Limits{MaxBodyBytes: 1 << 20, ResponseTimeout: 30 * time.Second, DeliveryWindow: repository.DefaultDeliveryWindow, StreamTimeout: time.Hour}
 }
 
 // Runner queues an execution for a resolved binding.
@@ -181,6 +186,9 @@ func NewHandler(bindings repository.WebhookRepository, runner Runner, creds repo
 	}
 	if limits.ResponseTimeout <= 0 {
 		limits.ResponseTimeout = DefaultLimits().ResponseTimeout
+	}
+	if limits.StreamTimeout <= 0 {
+		limits.StreamTimeout = DefaultLimits().StreamTimeout
 	}
 	return &Handler{
 		bindings: bindings, runner: runner, credentials: creds,
@@ -558,8 +566,12 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		}
 	}
 
-	if responseMode(binding) == modeImmediate {
+	switch responseMode(binding) {
+	case modeImmediate:
 		handler.respondImmediate(w, r, binding, kind)
+		return
+	case modeStreaming:
+		handler.streamResponse(w, r, binding, record)
 		return
 	}
 	// The request's own context: the wait tells a stop from a hang-up by it.
@@ -606,6 +618,7 @@ const (
 	modeImmediate mode = iota
 	modeLastNode
 	modeResponseNode
+	modeStreaming
 )
 
 // hostedPage renders the page a trigger serves on this route, if it serves one.
@@ -891,6 +904,15 @@ func responseMode(binding repository.WebhookBinding) mode {
 	case "lastNode":
 		return modeLastNode
 	case "responseNode":
+		return modeResponseNode
+	case "streaming":
+		// Only an API endpoint streams. n8n's Webhook names a mode the same
+		// and its node refuses it, so a webhook binding that carries it
+		// anyway (a document that skipped validation) waits for the run as
+		// an API endpoint does by default.
+		if binding.Endpoint != nil {
+			return modeStreaming
+		}
 		return modeResponseNode
 	case "":
 		// An API endpoint answers from its graph unless told otherwise: an
@@ -1743,6 +1765,15 @@ func Extract(catalog Catalog, normalizePath func(string) string) repository.Webh
 				// the boundary knows the submission leads on to further pages
 				// without re-reading the document on every request.
 				parameters[formPagesParameter] = true
+			}
+			if endpoint != nil && workflow.EndpointStreams(node.Parameters) {
+				// Resolved here, where the document is, and carried under a
+				// reserved key like the two above: the stream filters on the
+				// node ID each event carries, never on a name it would have to
+				// look up per token.
+				if names := workflow.EndpointStreamNodes(node.Parameters); len(names) > 0 {
+					parameters[streamNodesParameter] = streamNodeIDs(document, names)
+				}
 			}
 			if len(node.Credentials) > 0 {
 				// Carried under a reserved key so the HTTP boundary can

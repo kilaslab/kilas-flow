@@ -332,3 +332,25 @@ func TestCollidingOperationIDsDoNotDependOnOrder(t *testing.T) {
 		t.Errorf("an id with no rival = %q", alone["/v1/users/{id}"])
 	}
 }
+
+// A streaming endpoint's answer is an event stream, and the document says so
+// instead of promising the body a Respond node would give.
+func TestAStreamingEndpointIsDocumentedAsAnEventStream(t *testing.T) {
+	chat := endpoint("POST", "v1", "/v1/chat", map[string]any{"responseMode": "streaming"})
+	plain := endpoint("GET", "v1", "/v1/ping", nil)
+	paths := at(t, build(t, false, chat, plain), "paths").(map[string]any)
+
+	streamed := at(t, paths, "/v1/chat", "post", "responses", "2XX")
+	if _, ok := at(t, streamed, "content").(map[string]any)["text/event-stream"]; !ok {
+		t.Errorf("streaming answer = %v, want text/event-stream content", streamed)
+	}
+	description := at(t, streamed, "description").(string)
+	for _, word := range []string{"delta", "done", "error"} {
+		if !strings.Contains(description, word) {
+			t.Errorf("description %q does not name the %s event", description, word)
+		}
+	}
+	if _, streams := at(t, paths, "/v1/ping", "get", "responses", "2XX").(map[string]any)["content"]; streams {
+		t.Error("an endpoint that does not stream is documented with stream content")
+	}
+}
