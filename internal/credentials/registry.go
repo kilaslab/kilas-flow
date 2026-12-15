@@ -382,11 +382,13 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 	return nil
 }
 
-// loopbackHost reports a host that never leaves this machine: localhost, a
-// name under .localhost, or a loopback address.
+// loopbackHost reports a host that never leaves this machine: exactly
+// localhost, or a loopback address (127.0.0.0/8, ::1). A name under
+// .localhost is not one: RFC 6761 only asks resolvers to keep it local, and a
+// resolver or hosts file that does not sends it across the network.
 func loopbackHost(host string) bool {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+	if host == "localhost" {
 		return true
 	}
 	ip := net.ParseIP(host)

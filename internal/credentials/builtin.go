@@ -715,12 +715,14 @@ func RegisterAll(registry *Registry) error {
 			},
 			Secrets: []string{"apiKey"},
 			// Every Notion call must name an API version. A request that names
-			// its own keeps it; one that names none gets 2022-06-28, the
-			// version the databases query endpoint n8n's templates call still
-			// answers under (2025-09-03 moved queries to data sources).
+			// its own keeps it; one that names none gets 2022-02-22, the
+			// version n8n's notionApi credential sends, so an imported
+			// template gets the response shapes it was built against (2022-06-28
+			// changed how page properties and relations come back, and
+			// 2025-09-03 moved database queries to data sources).
 			Authenticate: &Authentication{
 				Placement: PlacementBearer, Value: "{{ apiKey }}",
-				DefaultHeader: "Notion-Version", DefaultHeaderValue: "2022-06-28",
+				DefaultHeader: "Notion-Version", DefaultHeaderValue: "2022-02-22",
 			},
 			// The integration's own bot user: no page access needed, and 401
 			// for a secret Notion does not know.

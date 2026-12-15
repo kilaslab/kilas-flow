@@ -38,7 +38,7 @@ func TestTheServiceCredentialsSignTheWayTheirServiceReadsThem(t *testing.T) {
 		{"zendeskApi", map[string]string{"subdomain": "acme", "email": "agent@acme.test", "apiToken": "zd-1"}, "https://acme.zendesk.com/api/v2/tickets.json",
 			map[string]string{"Authorization": basic("agent@acme.test/token", "zd-1")}},
 		{"notionApi", map[string]string{"apiKey": "ntn_1"}, "https://api.notion.com/v1/databases/x/query",
-			map[string]string{"Authorization": "Bearer ntn_1", "Notion-Version": "2022-06-28"}},
+			map[string]string{"Authorization": "Bearer ntn_1", "Notion-Version": "2022-02-22"}},
 		{"cloudflareApi", map[string]string{"apiToken": "cf-1"}, "https://api.cloudflare.com/client/v4/zones",
 			map[string]string{"Authorization": "Bearer cf-1"}},
 	} {
@@ -161,6 +161,26 @@ func TestASupabaseKeyStaysOnItsProjectOverHTTPS(t *testing.T) {
 	remote, _ := http.NewRequest(http.MethodGet, "http://db.example.test/rest/v1/orders", nil)
 	if err := credentials.ApplyAuthentication(remote, supabase, map[string]string{"host": "http://db.example.test", "serviceRole": "k"}); err == nil {
 		t.Error("a remote Supabase over http was signed")
+	}
+}
+
+// Plain http is allowed only to exactly localhost or a loopback address. A
+// name under .localhost is left to the resolver, which may send it anywhere.
+func TestPlainHTTPIsSignedOnlyForLocalhostAndLoopbackAddresses(t *testing.T) {
+	t.Parallel()
+	supabase, _ := credentials.Default().Get("supabaseApi")
+	for host, allowed := range map[string]bool{
+		"localhost": true, "LOCALHOST.": true, "127.0.0.1": true, "127.5.6.7": true, "[::1]": true,
+		"db.localhost": false, "localhost.example.test": false, "10.0.0.1": false, "[::2]": false, "128.0.0.1": false,
+	} {
+		request, _ := http.NewRequest(http.MethodGet, "http://"+host+":54321/rest/v1/orders", nil)
+		err := credentials.ApplyAuthentication(request, supabase, map[string]string{"host": "http://" + host + ":54321", "serviceRole": "k"})
+		if allowed && err != nil {
+			t.Errorf("http to %s refused: %v", host, err)
+		}
+		if !allowed && (err == nil || request.Header.Get("apikey") != "") {
+			t.Errorf("http to %s was signed", host)
+		}
 	}
 }
 

@@ -464,7 +464,7 @@ func TestHTTPRequestSignsWithTheServiceCredentialTypes(t *testing.T) {
 		{"supabaseApi", map[string]string{"host": "https://proj.supabase.co", "serviceRole": "role-1"},
 			map[string]string{"Apikey": "role-1", "Authorization": "Bearer role-1"}},
 		{"zendeskApi", map[string]string{"subdomain": "acme", "email": "agent@acme.test", "apiToken": "zd-1"}, map[string]string{"Authorization": basic}},
-		{"notionApi", map[string]string{"apiKey": "ntn_1"}, map[string]string{"Authorization": "Bearer ntn_1", "Notion-Version": "2022-06-28"}},
+		{"notionApi", map[string]string{"apiKey": "ntn_1"}, map[string]string{"Authorization": "Bearer ntn_1", "Notion-Version": "2022-02-22"}},
 		{"cloudflareApi", map[string]string{"apiToken": "cf-1"}, map[string]string{"Authorization": "Bearer cf-1"}},
 	} {
 		t.Run(test.typeID, func(t *testing.T) {

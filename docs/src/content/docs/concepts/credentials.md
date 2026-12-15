@@ -216,7 +216,7 @@ always **replaces** the default rather than adding to it.
 A scope names hosts, not schemes. So `todoistApi`, `googlePalmApi`,
 `virusTotalApi`, `supabaseApi`, `zendeskApi`, `notionApi` and `cloudflareApi`
 also refuse to sign a request sent over plain `http://`, to any host but one on
-this machine (`localhost` or a loopback address, for a local Supabase), and the
+this machine (exactly `localhost`, or a loopback address in `127.0.0.0/8` or `::1`, for a local Supabase; a name under `.localhost` is not one), and the
 request is not sent: the secret would otherwise cross the network unencrypted.
 
 An OpenAI credential's **Base URL** (n8n's `url`, default
@@ -565,7 +565,7 @@ those are not in this table.
 | `virusTotalApi` | an HTTP Request in Predefined Credential Type mode, for VirusTotal's v3 API: the API key, sent in the `x-apikey` header; its test reads the popular threat categories |
 | `supabaseApi` | an HTTP Request in Predefined Credential Type mode, for a Supabase project: its **Host** and service role key, sent both as the `apikey` header and as a bearer token; its test reads `{host}/rest/v1/` |
 | `zendeskApi` | an HTTP Request in Predefined Credential Type mode, for Zendesk: the **Subdomain**, an agent's email and an API token, sent as basic auth with the user `<email>/token`; its test reads the signed-in user |
-| `notionApi` | an HTTP Request in Predefined Credential Type mode, for Notion: an internal integration secret, sent as a bearer token, with `Notion-Version: 2022-06-28` added only when the request names no version of its own; its test reads the integration's bot user |
+| `notionApi` | an HTTP Request in Predefined Credential Type mode, for Notion: an internal integration secret, sent as a bearer token, with `Notion-Version: 2022-02-22` added only when the request names no version of its own. That is the version n8n's Notion credential sends, so an imported template gets the response shapes it was built against; a request that needs a newer version (data sources, 2025-09-03) sets the header itself; its test reads the integration's bot user |
 | `cloudflareApi` | an HTTP Request in Predefined Credential Type mode, for Cloudflare's v4 API: a user API token, sent as a bearer token; its test is Cloudflare's own token check, `GET /client/v4/user/tokens/verify` |
 | `oAuth2Api` | n8n's generic OAuth2 API, for the HTTP Request node: your own provider's authorization and token URLs, client ID and secret, scope, and grant — authorization code and PKCE through Connect, or client credentials fetched by the server (see [Generic OAuth2](#generic-oauth2)) |
 
