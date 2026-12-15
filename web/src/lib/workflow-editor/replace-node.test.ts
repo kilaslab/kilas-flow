@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Connection, Definition, Document, Node } from '#lib/api/generated/models/index.js';
 
+import { suggestedReplacement } from './placeholder';
 import { replaceNode } from './replace-node';
 
 const base = { category: 'Core', group: [], parameters: [], sharedSettings: [], source: 'builtin' } as unknown as Definition;
@@ -37,6 +38,7 @@ const AGENT: Definition = {
 const MODEL: Definition = { ...base, type: 'kilasflow.model', version: 1, displayName: 'Model', inputs: [], outputs: [port('model', 'ai_languageModel')] };
 const TOOL: Definition = { ...base, type: 'kilasflow.tool', version: 1, displayName: 'Tool', inputs: [], outputs: [port('tool', 'ai_tool')] };
 const SET: Definition = { ...base, type: 'kilasflow.set', version: 1, displayName: 'Set', inputs: [port('main')], outputs: [port('main')] };
+const MANUAL: Definition = { ...base, type: 'kilasflow.manual', version: 1, displayName: 'Manual Trigger', group: ['trigger'], inputs: [], outputs: [port('main')] } as unknown as Definition;
 const DEFINITIONS = [PLACEHOLDER, HTTP, IF, MERGE, AGENT, MODEL, TOOL, SET];
 
 const node = (id: string, name: string, type: string, version = 1, extra: Partial<Node> = {}): Node => ({ id, name, type, typeVersion: version, position: { x: 0, y: 0 }, ...extra });
@@ -173,5 +175,51 @@ describe('replaceNode', () => {
 		} as unknown as Document;
 		const result = replaceNode(document, 'p', IF, DEFINITIONS, ids(), ids())!;
 		expect(result).toMatchObject({ kept: 0, dropped: 1 });
+	});
+
+	it('drops the wires into a placeholder replaced by a trigger, and keeps the ones out of it', () => {
+		// The importer suggests the Manual Trigger for n8n's legacy Start node,
+		// which may have had a wire in: a trigger has no input to keep it on.
+		const document = {
+			nodes: [node('a', 'A', 'kilasflow.set'), placeholder, node('c', 'C', 'kilasflow.set')],
+			connections: [wire('1', 'a', 'main', 'p', 'main'), wire('2', 'p', 'main', 'c', 'main')]
+		} as unknown as Document;
+		const result = replaceNode(document, 'p', MANUAL, [...DEFINITIONS, MANUAL], ids(), ids())!;
+		expect(wiresOf(result.document)).toEqual(['new-1:main>c:main']);
+		expect(result).toMatchObject({ kept: 1, dropped: 1 });
+	});
+
+	it("keeps the placeholder's name even when another node already has the new type's name", () => {
+		// The fresh node is first named apart from the others (HTTP Request 1),
+		// then takes the old name, which no other node has: the workflow ends
+		// with no two nodes of one name and no rename to chase in expressions.
+		const document = {
+			nodes: [node('h', 'HTTP Request', 'kilasflow.httpRequest'), placeholder],
+			connections: []
+		} as unknown as Document;
+		const result = replaceNode(document, 'p', HTTP, DEFINITIONS, ids(), ids())!;
+		const names = (result.document.nodes ?? []).map((entry) => entry.name);
+		expect(names).toEqual(['HTTP Request', 'SerpAPI']);
+	});
+
+	it("replaces a placeholder with the importer's suggestion as with any picked node", () => {
+		const suggested = { ...placeholder, parameters: { ...placeholder.parameters, reason: 'r', replacement: 'Use HTTP Request (kilasflow.httpRequest).', replacementType: 'kilasflow.httpRequest' } } as Node;
+		const document = { nodes: [node('a', 'A', 'kilasflow.set'), suggested], connections: [wire('1', 'a', 'main', 'p', 'main')] } as unknown as Document;
+		const entry = suggestedReplacement(suggested, DEFINITIONS);
+		expect(entry?.type).toBe('kilasflow.httpRequest');
+		const result = replaceNode(document, 'p', entry!, DEFINITIONS, ids(), ids())!;
+		const fresh = result.document.nodes?.[1];
+		expect(fresh).toMatchObject({ type: 'kilasflow.httpRequest', name: 'SerpAPI', position: { x: 400, y: 120 } });
+		// What the importer stored belongs to the placeholder and goes with it.
+		expect(fresh?.parameters).toEqual({ url: 'https://example.com' });
+		expect(wiresOf(result.document)).toEqual(['a:main>new-1:main']);
+	});
+
+	it('works the same for a placeholder with no suggestion', () => {
+		const document = { nodes: [node('a', 'A', 'kilasflow.set'), placeholder], connections: [wire('1', 'a', 'main', 'p', 'main')] } as unknown as Document;
+		expect(suggestedReplacement(placeholder, DEFINITIONS)).toBeNull();
+		const result = replaceNode(document, 'p', SET, DEFINITIONS, ids(), ids())!;
+		expect(result.document.nodes?.[1]).toMatchObject({ type: 'kilasflow.set', name: 'SerpAPI' });
+		expect(result).toMatchObject({ kept: 1, dropped: 0 });
 	});
 });

@@ -50,7 +50,8 @@
 		onCreateCredential,
 		onDisabledChange,
 		onNoteChange,
-		onReplace
+		onReplace,
+		suggestedReplacement = null
 	}: {
 		node: Node;
 		definition: Definition;
@@ -90,6 +91,8 @@
 		onNoteChange?: (patch: Partial<NodeNote>) => void;
 		/** Puts another node in an import placeholder's place; its panel offers this instead of its capsule. */
 		onReplace?: () => void;
+		/** The display name of the node an import placeholder's importer suggests, when this editor offers it. */
+		suggestedReplacement?: string | null;
 	} = $props();
 
 	// Display names for credential type ids. Loaded here rather than passed
@@ -463,7 +466,7 @@
 				</div>
 			{/if}
 			{#if placeholder}
-				<UnsupportedSummary {node} {readOnly} {onReplace} />
+				<UnsupportedSummary {node} {readOnly} {onReplace} {suggestedReplacement} />
 			{:else if visibleProperties.length === 0}
 				{#if !showNodeState}
 					<p class="text-xs leading-5 text-muted-foreground">{activeTab === 'parameters' ? m.properties_no_parameters_to_configure() : m.properties_no_settings_to_configure()}</p>
