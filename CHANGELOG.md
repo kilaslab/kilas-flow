@@ -642,6 +642,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- A workspace endpoint key (`kfk1_…`) sent to an endpoint or webhook that
+  does not use API key authentication is now withheld from the workflow and
+  the stored run, as it already was on endpoints that check keys. A host that
+  sends its key on every call no longer shows it to workflows that would
+  otherwise be able to read it.
 - The MCP server no longer offers `auth_login`. A tool that wrote the stored
   token let anything that reached the client's prompt replace the credential
   later calls run as; store a token with `kilasflow auth login` in a terminal
