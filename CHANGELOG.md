@@ -31,8 +31,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   text values (or a text you name) or from a Default Data Loader on its
   document port, splits long text with its own chunk sizes or a Text Splitter
   sub-node, and summarizes by map-reduce, refine or stuff with prompts you can
-  set (`{text}`, `{existing_answer}`). The summary lands at
-  `response.output_text` (or `output.output_text`, as n8n 2.1 writes it), and
+  set (`{text}`, `{existing_answer}`). The summary lands
+  under `response` (or `output`, as n8n 2.1 writes it) as both `text` and
+  `output_text`, the fields n8n's methods answer, and
   an item may split into at most Max Chunks chunks (100 by default, 1000 at
   most), refused before any model call. n8n's Summarization Chain 1, 2 and
   2.1 import onto it, document-loader mode included, with their methods and

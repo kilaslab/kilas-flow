@@ -113,8 +113,14 @@ func summaryOf(t *testing.T, item workflow.Item, key string) string {
 	if !isObject {
 		t.Fatalf("item = %#v, want the summary under %q", item.JSON, key)
 	}
-	text, _ := wrapper["output_text"].(string)
-	return text
+	// Both fields, one value: n8n templates read `text` after stuff and
+	// map-reduce and `output_text` after refine.
+	outputText, hasOutputText := wrapper["output_text"].(string)
+	text, hasText := wrapper["text"].(string)
+	if !hasOutputText || !hasText || text != outputText || len(wrapper) != 2 {
+		t.Fatalf("%s = %#v, want the summary as both text and output_text, and nothing else", key, wrapper)
+	}
+	return outputText
 }
 
 // Stuff puts every chunk in one prompt, a blank line apart, and the summary
@@ -602,5 +608,30 @@ func TestSummarizationV2SummarizesEachLoadedItemThroughTheRunner(t *testing.T) {
 	output := result.Output["chain"]
 	if len(output) != 1 || len(output[0]) != 2 || summaryOf(t, output[0][1], nodes.SummaryOutputResponse) != "second" {
 		t.Fatalf("chain output = %#v, want two summaries", output)
+	}
+}
+
+// Every method writes the summary twice under the output key, as `text` and as
+// `output_text`: LangChain's stuff and map-reduce chains answer `text` and its
+// refine chain `output_text`, and n8n templates downstream read whichever the
+// method they were built with answered.
+func TestSummarizationV2WritesTextAndOutputText(t *testing.T) {
+	t.Parallel()
+
+	for _, method := range []string{nodes.SummaryMethodMapReduce, nodes.SummaryMethodRefine, nodes.SummaryMethodStuff} {
+		for _, key := range []string{nodes.SummaryOutputResponse, nodes.SummaryOutputOutput} {
+			provider := startSummaryProvider(t, "The gist.")
+			output, err := runSummaryV2(t, map[string]any{"summarizationMethod": method, "outputKey": key},
+				provider.server.URL, engine.Request{}, workflow.NodeInput{"main": {
+					{JSON: map[string]any{"body": "Budi paid invoice 1001 on Monday."}},
+				}})
+			if err != nil {
+				t.Fatalf("%s/%s: Execute() error = %v", method, key, err)
+			}
+			want := map[string]any{key: map[string]any{"text": "The gist.", "output_text": "The gist."}}
+			if got := output[0][0].JSON; fmt.Sprint(got) != fmt.Sprint(want) {
+				t.Errorf("%s/%s: output = %#v, want %#v", method, key, got, want)
+			}
+		}
 	}
 }

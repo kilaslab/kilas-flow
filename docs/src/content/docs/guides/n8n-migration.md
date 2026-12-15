@@ -877,10 +877,13 @@ it was saved at, and writes one summary per item as n8n's does:
   words. A prompt missing `{text}` (or a Refine Prompt missing
   `{existing_answer}`) imports as **blocking**, since it would never show the
   model the text; a prompt the method never reads is reported as dropped.
-- **Output.** The summary lands at `response.output_text` for a version 2 node
-  and at `output.output_text` for 2.1, which batches its items unless its batch
-  size is 1; the node's Output Field records which, and export writes the
-  version that matches. The batch pause (`delayBetweenBatches`) is dropped,
+- **Output.** The summary lands under `response` for a version 2 node and
+  under `output` for 2.1, which batches its items unless its batch size is 1;
+  the node's Output Field records which, and export writes the version that
+  matches. Under that field the summary is written twice, as `text` and as
+  `output_text`, whatever the method: in n8n, Stuff and Map Reduce answer
+  `text` and Refine answers `output_text`, so `{{ $json.response.text }}` and
+  `{{ $json.output.output_text }}` both keep working. The batch pause (`delayBetweenBatches`) is dropped,
   since items are summarized one after another.
 - **A bound.** One item may split into at most Max Chunks chunks (100 by
   default, at most 1000); an item that splits into more fails before any model

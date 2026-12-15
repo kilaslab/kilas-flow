@@ -13,8 +13,10 @@
 //   - three ways to summarize the chunks: map-reduce (each chunk alone, then
 //     the summaries combined), refine (a rolling summary, one chunk at a time)
 //     and stuff (every chunk in one prompt);
-//   - the summary under `<outputKey>.output_text`, the field n8n's downstream
-//     expressions read.
+//   - the summary under `<outputKey>.text` and `<outputKey>.output_text`, the
+//     same value under both: LangChain's stuff and map-reduce chains answer
+//     `text` and its refine chain `output_text`, so n8n's downstream
+//     expressions read either, depending on the method the author picked.
 //
 // Every model call goes through the Basic LLM Chain's own call path, so its
 // events, call log, retries and time bounds are the chain's.
@@ -197,8 +199,9 @@ func chainSummarizationV2Node() node.Definition {
 					{Label: "response", Value: SummaryOutputResponse},
 					{Label: "output", Value: SummaryOutputOutput},
 				},
-				Description: "The field the summary lands in, as its output_text: response.output_text as n8n's " +
-					"version 2 writes it, or output.output_text as its version 2.1 does.",
+				Description: "The field the summary lands in: response as n8n's version 2 writes it, or output as its " +
+					"version 2.1 does. The summary is written twice under it, as text and as output_text, so " +
+					"expressions written for any method (response.text, output.output_text) find it.",
 			},
 			{
 				Key: modelOptionsKey, Label: "Options", Kind: node.PropertyCollection,
@@ -638,7 +641,7 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 			return nil, err
 		}
 		out = append(out, workflow.Item{
-			JSON:   map[string]any{settings.outputKey: map[string]any{"output_text": summary}},
+			JSON:   map[string]any{settings.outputKey: map[string]any{"text": summary, "output_text": summary}},
 			Paired: job.paired,
 		})
 	}
