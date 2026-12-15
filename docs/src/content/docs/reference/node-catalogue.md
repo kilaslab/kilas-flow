@@ -183,7 +183,7 @@ Serves this workflow as one endpoint of your API, such as GET /v1/users/:id.
 | Versions | `1` |
 | Inputs | — |
 | Outputs | `main` (main) |
-| Credentials | `httpBasicAuth`, `httpHeaderAuth`, `jwtAuth` |
+| Credentials | `httpBasicAuth`, `httpHeaderAuth`, `jwtAuth`, `hmacAuth` |
 | n8n equivalent | — |
 
 Parameters:
@@ -194,7 +194,7 @@ Parameters:
 | `version` | string | no | `v1` | The first path segment, so v1 and v2 of one endpoint can be live together. Leave empty for none. |
 | `path` | string | yes | `/` | The path after the version. Name a variable segment with a colon, as in /users/:id; the workflow reads it as {{ $json.params.id }}. |
 | `summary` | string | no | — | One line describing the endpoint, shown in the endpoint list and the API docs. |
-| `authentication` | options | yes | `none` | API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as {{ $json.apiKey.name }}. Basic, header and JWT auth need a credential of the matching type attached before the workflow can be activated. Options: `none`, `apiKey`, `basicAuth`, `headerAuth`, `jwtAuth`. |
+| `authentication` | options | yes | `none` | API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as {{ $json.apiKey.name }}. HMAC signature checks a signature the caller computes over the request body with a shared secret, for machine-to-machine calls such as webhooks from another service. Basic, header, JWT and HMAC need a credential of the matching type attached before the workflow can be activated. Options: `none`, `apiKey`, `basicAuth`, `headerAuth`, `jwtAuth`, `hmacAuth`. |
 | `responseMode` | options | yes | `responseNode` |  Options: `responseNode`, `lastNode`, `immediate`. |
 | `responseData` | options | no | `firstEntryJson` |  Options: `firstEntryJson`, `allEntries`, `noData`. |
 | `options` | collection | no | — |  |
@@ -1088,7 +1088,7 @@ Parameters:
 | `options` | collection | no | — | An option you do not add is not sent, so the provider applies its own default. |
 | `options.frequencyPenalty` | number | no | `0` |  |
 | `options.maxTokens` | number | no | `-1` | How many tokens the completion may run to. -1 leaves it to the model. |
-| `options.maxRetries` | number | no | `2` | How many times a rate-limited or failed model request is sent again. A transcription is sent once. |
+| `options.maxRetries` | number | no | `2` | How many times a rate-limited or failed model request is sent again. A media request (an image, speech, a transcription) is sent once. |
 | `options.presencePenalty` | number | no | `0` |  |
 | `options.temperature` | number | no | `0.7` |  |
 | `options.timeout` | number | no | `60000` | How long one request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
@@ -1652,8 +1652,9 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `serverUrl` | string | yes | — | The MCP server's streamable HTTP endpoint. Supports expressions. |
+| `serverUrl` | string | yes | — | The MCP server's streamable HTTP endpoint (often ending in /mcp). The older SSE transport is not supported. Supports expressions. |
 | `tools` | string | no | — | Comma-separated server tool names to expose. Leave empty to expose every tool the server lists. |
+| `excludeTools` | string | no | — | Comma-separated server tool names the agent must not see, applied after Tools to expose. A name the server does not list is ignored. |
 | `requestTimeoutSeconds` | number | no | `30` | Time budget for listing the server's tools and for each tool call. It can only tighten the deployment's ceiling, never raise it. |
 
 ## kilasflow.memoryBuffer
@@ -1837,7 +1838,7 @@ Passes items through unchanged. Useful as a join point or a label.
 
 ## kilasflow.openAi
 
-Calls OpenAI directly: message a model, have it read an image, or transcribe audio.
+Calls OpenAI directly: message a model, read or draw an image, transcribe, translate or speak audio.
 
 | | |
 | --- | --- |
@@ -1854,18 +1855,26 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | yes | `text` | Which kind of call to make. Options: `text`, `image`, `audio`. |
-| `operation` | options | no | — | What to do with the model. Left unset, the operation follows the resource. Options: `message`, `analyze`, `transcribe`. |
+| `operation` | options | no | — | What to do with the model. Generate draws with an image model such as gpt-image-1, or speaks with a voice model such as tts-1; transcribe and translate use whisper-1. Left unset, an image is analyzed and audio is transcribed. Options: `message`, `analyze`, `generate`, `transcribe`, `translate`. |
 | `modelId` | resourceLocator | yes | `{"__rl":true,"mode":"list","value":"gpt-4o-mini"}` | Choose from the provider's catalogue, or type a model name. Modes: `list`, `id`. |
 | `baseUrl` | string | no | `https://api.openai.com/v1` | Change this only to reach the provider through a gateway or a proxy. |
 | `messages` | fixedCollection | yes | — | The conversation sent to the model, in order. Each row's content supports expressions. |
 | `jsonOutput` | boolean | no | `false` | Ask the model for a JSON object. The parsed object is also written to the item's output field. |
-| `text` | string | yes | — | What to ask about the image. Supports expressions. |
+| `text` | string | yes | — | What to ask about the image, or the picture to draw. Supports expressions. |
 | `binaryInput` | string | no | `data` | The binary field of the incoming item holding the image, or the audio file. |
 | `language` | string | no | — | The spoken language of the audio, as an ISO-639-1 code such as en or nl. Leave it empty to auto-detect. |
+| `input` | string | yes | — | The text to speak. Supports expressions. |
+| `voice` | options | no | `alloy` | The voice the text is spoken in. Options: `alloy`, `ash`, `ballad`, `cedar`, `coral`, `echo`, `fable`, `marin`, `nova`, `onyx`, `sage`, `shimmer`, …. |
+| `audioFormat` | options | no | `mp3` | The encoding of the audio file. Options: `mp3`, `opus`, `aac`, `flac`, `wav`, `pcm`. |
+| `audioSpeed` | number | no | `1` | How fast the text is spoken, from 0.25 to 4. |
+| `imageCount` | number | no | `1` | How many pictures to draw. Each is its own item. |
+| `imageSize` | options | no | — | The picture's size. Left unset, the model picks. Options: `auto`, `1024x1024`, `1536x1024`, `1024x1536`. |
+| `imageQuality` | options | no | — | Higher quality takes longer and costs more. Left unset, the model picks. Options: `auto`, `low`, `medium`, `high`. |
+| `binaryOutput` | string | no | `data` | The binary field the produced file is written to. |
 | `options` | collection | no | — | An option you do not add is not sent, so the provider applies its own default. |
 | `options.frequencyPenalty` | number | no | `0` |  |
 | `options.maxTokens` | number | no | `-1` | How many tokens the completion may run to. -1 leaves it to the model. |
-| `options.maxRetries` | number | no | `2` | How many times a rate-limited or failed model request is sent again. A transcription is sent once. |
+| `options.maxRetries` | number | no | `2` | How many times a rate-limited or failed model request is sent again. A media request (an image, speech, a transcription) is sent once. |
 | `options.presencePenalty` | number | no | `0` |  |
 | `options.temperature` | number | no | `0.7` |  |
 | `options.timeout` | number | no | `60000` | How long one request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |

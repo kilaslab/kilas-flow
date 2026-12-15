@@ -213,6 +213,10 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 			if item.Paired != nil && !item.Paired.Lost {
 				inherited := *item.Paired
 				built.Paired = &inherited
+			} else if item.Paired != nil {
+				// The origin was lost upstream, but the hop to the item that
+				// carried the list is still exact, and `$('X').item` walks it.
+				built.Paired.From = item.Paired.From
 			}
 			items = append(items, built)
 		}

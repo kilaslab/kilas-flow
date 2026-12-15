@@ -26,6 +26,25 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **The OpenAI node draws pictures, speaks text and translates recordings.**
+  The image resource's Generate operation sends a prompt to
+  `/images/generations` and stores each picture as a file (with its revised
+  prompt when the model gives one); the audio resource's Generate operation
+  speaks a text in a chosen voice and format through `/audio/speech`; and
+  Translate turns a recording into English text through
+  `/audio/translations`. Imported n8n OpenAI nodes with these operations now
+  run instead of being refused. A step that asked a DALL·E model, which
+  OpenAI shut down on 12 May 2026, is pointed at `gpt-image-1` with the
+  change named as lossy; one that asked for image links instead of files is
+  refused with what to change.
+- **An expression that names a missing node says so as you type.** When a
+  template reads `$('Name')`, `$items('Name')` or `$node['Name']` and the
+  workflow has no node called that, the hint under the field reads `No node
+  named "Name" in this workflow` in the error colour, and in a Set node only
+  the row holding it is marked and described. The check uses the workflow's
+  node names as they are now, so renaming a node to that name clears it. A
+  node that exists but sits on another branch is not flagged, because whether
+  it ran is something only the run can say.
 - **An expression shows its result as you type.** Under an expression field
   the editor now shows what the template gives for an item of the node's last
   run, worked out by the server through
@@ -180,6 +199,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   re-importing after export, and is seeded from the fixtures and test cases
   already in the repository; `make test` runs every seed. CONTRIBUTING.md
   says how to fuzz one.
+- Fuzz tests for API endpoint paths: a parsed pattern reads back unchanged
+  from its stored spelling, a request path never splits into a segment that
+  changes its shape, and two patterns that both match a request are always
+  reported as overlapping, the check that stops an embed session taking over
+  another workflow's route.
 - An execution-queue load test for PostgreSQL. `make load-test` (with
   `KILASFLOW_LOADTEST_ADMIN_DSN` naming a throwaway server) measures completed
   executions per second, queue wait percentiles, fairness between a noisy
@@ -268,6 +292,35 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   activated. The draft is also `GET /api/v1/datastores/{id}/endpoint-workflow`
   (SDK `getDatastoreEndpointWorkflow()`), which saves nothing. See
   [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#a-rest-api-from-a-data-table).
+- HMAC signatures for API endpoints. An API Endpoint node set to **HMAC
+  signature** checks a hex HMAC-SHA256 or HMAC-SHA512 of the exact request
+  body, keyed with the secret in a new **HMAC Signature** credential
+  (`hmacAuth`), before any run starts. By default the caller also sends the
+  time it signed (`X-Signature-Timestamp`) and signs `<timestamp>.<body>`, and
+  a request outside the tolerance (300 seconds unless set, at most an hour) is
+  refused as a replay; leave the timestamp header empty for senders that sign
+  the body alone. The signature may be bare or `sha256=`-prefixed. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#hmac-signatures).
+- API monitoring. The dashboard's new **API** page shows, for each route the
+  workspace serves, its requests, `4xx` and `5xx` counts, median and 95th
+  percentile time to answer and last call over the last hour, day or week,
+  and the newest requests under it, each linked to the run it started. The log
+  keeps no body, header, query or path value, logs a request under the route
+  it matched, skips paths no route matches, and keeps seven days. Also
+  `GET /api/v1/endpoints/stats` and `GET /api/v1/endpoints/requests` (SDK
+  `getEndpointStats()`, `listEndpointRequests()`). An endpoint serves its
+  workflow's published version, so a saved draft changes nothing callers see
+  until it is published, and each logged request names the version that
+  answered. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#monitoring).
+- Endpoint keys on the API page. The **API** page lists the workspace's
+  endpoint keys with their prefix, request limit and endpoints, and makes and
+  revokes them, so a key no longer needs a call to `/api/v1/endpoint-keys`. A
+  new key can be limited to endpoints picked from those that take a key now;
+  ticking *Only some endpoints* and none is refused in the form, since the
+  server reads an empty scope as every endpoint. The key is shown once, in the
+  dialog that made it. Hidden for callers that may not manage keys. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#api-keys).
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
@@ -419,7 +472,66 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   argument limited to the table's own columns plus id, createdAt and
   updatedAt.
 
+- MCP tools describe themselves better. Every tool carries
+  `readOnlyHint`, `destructiveHint` and `idempotentHint` worked out from its
+  HTTP method and whether it is guarded; flags with a fixed set of values (an
+  execution's `status`, a column's `type`, `skills install`'s `target` and
+  `scope`) are `enum`s; every argument has a description; and summaries name
+  tool properties instead of command-line flags.
+- The MCP tools that read a workflow document from `file` also take
+  `document`, the JSON object itself, passed to the verb in memory without
+  touching disk.
+- `--skills-used` is recorded on publish events (`actorMeta` on
+  `workflow publish-events`) and on credential audit rows, not only on
+  revisions, through the `X-KilasFlow-Skills-Used` header on activate,
+  deactivate and credential create, update, test and delete. A name the
+  binary's bundle does not ship is sent anyway and reported in
+  `meta.warnings` and on stderr. The server keeps the first 32 names, each cut to 128
+  bytes, on every trail.
+
+- `kilasflow mcp serve --http <port|host:port>` serves the same MCP tools
+  over the streamable HTTP transport at `/mcp`, so a client that cannot start
+  a process — including KilasFlow's own MCP Client Tool — can use them. It
+  requires a bearer token of at least 32 characters from
+  `KILASFLOW_MCP_TOKEN` or `--http-token-file`, compares it in constant time,
+  listens on 127.0.0.1 unless `--http-allow-remote` is given, and refuses
+  browser requests from non-loopback origins.
+- The MCP Client Tool has a Tools to hide list (`excludeTools`), applied after
+  Tools to expose.
+
 ### Changed
+- **The import report reads each cause once, and a node's name shows the
+  node.** The report was a five-column table that put the reason past the
+  right edge of the drawer, and a workflow with five nodes of one unsupported
+  type repeated the same sentence five times. It is now a list: the reason
+  first and wrapping, then the nodes it hit ("3 nodes: …", six names and a
+  count of the rest), the source type with its versions, and the field. In
+  the editor's import report and paste report, a node's name selects it and
+  moves the view to it; a node deleted since stays plain text. The
+  post-import dialog no longer scrolls sideways.
+- **Editor controls name their keyboard shortcut.** Hovering Undo, Redo,
+  Tidy up, Save, Add step, Execute, Keyboard shortcuts and the canvas zoom and
+  fit buttons shows the key that does the same thing, printed for the
+  platform (`⌘Z` on a Mac, `Ctrl+Z` elsewhere; Undo and Redo used to show
+  `⌘` everywhere). Each also carries the key in `aria-keyshortcuts`, and the
+  canvas zoom buttons now ease like the zoom keys do.
+- **One tab style across the editor's side panels.** The node inspector's
+  Parameters | Settings, the run panel's Node data | Console and the version
+  history's Versions | Publish timeline now draw their tabs the same way:
+  28px tall, 13px at weight 500 in every state, and a 2px `--kf-selection`
+  underline under the selected tab. The version history used the generic line
+  tabs (14px with a foreground underline), and the other two changed weight
+  when selected, which nudged their neighbours. The version history keeps the
+  library's keyboard handling.
+- **On/off settings are switches, and Fixed | Expression shows both modes.**
+  A boolean node parameter (Send headers, Follow redirects…) and the node's
+  Disabled and Display note in flow settings are now switches instead of
+  checkboxes in a bordered box; a parameter's label still turns it on and off.
+  The control above a field that says how its value is given now reads
+  "Fixed | Expression" as one 24 px switch with the mode in force filled,
+  instead of a small mono "fixed"/"expr" chip; Set and key-value rows and the
+  tool-input columns ("Fixed | Model") use the same control. Screen readers
+  hear the same switch, name and state as before.
 - **Node colours say what a node does, and the tile around it stays neutral.**
   The building blocks are drawn in six family colours (trigger, AI, flow,
   data, utility, and integrations), so a canvas reads by role at a glance;
@@ -472,6 +584,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the tenant with the fewest runs in progress, so one tenant's burst no longer
   holds every worker while others wait.
 - The web editor builds on SvelteKit 3.1, TypeScript 6 and Vitest 5.
+- **Breaking:** `--skills-used` is only accepted by verbs that write to the
+  server; a read given it fails with an unknown flag (exit 2) instead of
+  dropping the value. To upgrade, drop the flag from read commands in scripts
+  and agent prompts; nothing was ever recorded for them.
+- **Breaking:** MCP tool names use underscores throughout:
+  `workflow_get-version` is now `workflow_get_version` and
+  `workflow_publish-events` is `workflow_publish_events`; no other tool
+  changes name. To upgrade, rename them wherever a client lists tools by name —
+  an auto-approve or allow list, an MCP Client Tool's Tools to expose or Tools
+  to hide, a prompt. A call to an old name is refused with invalid params
+  naming the new one, rather than run.
 - Simple Memory is durable by default: its conversations are kept in the
   server's database rather than the process, so they survive a restart and
   are shared by worker processes. Set `ai.memory_store: memory` for the old
@@ -479,6 +602,32 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **The API Endpoint and Webhook panels ask only for the credential the
+  chosen Authentication mode uses.** They used to offer every credential type
+  at once, so an endpoint set to API key or None still showed a credential
+  picker that did nothing. The Form Trigger gets the same fix, and an API
+  endpoint's address is now labelled *Endpoint URL*.
+- **Imported n8n transcriptions ask whisper-1 and keep their language.** n8n
+  stores no model on a transcription and keeps the spoken language among its
+  options; the import now writes `whisper-1` and carries the language, where
+  before the step fell to the node's chat model and lost the language. An n8n
+  OpenAI image or audio node that left its operation unset is now read as
+  n8n's own default (generate) rather than as a chat message. A transcription
+  also sends the temperature when the node sets one between 0 and 1, the
+  range the speech endpoints take; one set higher for a chat model is left
+  out rather than refused by the provider. Exporting a step built here that
+  left its operation unset now writes the operation it runs (analyze or
+  transcribe), since n8n would read the gap as generate, and a provider error
+  that echoes the API key is scrubbed before it is shown.
+- **Credentials with the same name can be told apart in a node's picker.**
+  Each one carries the first detail that tells the group apart: the hosts it
+  may be sent to, the account it is connected as, or when it was added, and
+  failing all three a number in the order they were made. A long credential
+  name is cut short inside the picker, with the whole name on hover, instead
+  of pushing the inspector sideways.
+- **A node picker group heading sits flush with the top of the list.** While
+  scrolling, a strip of the rows underneath used to show above the pinned
+  heading.
 - **n8n agents and chains with the output-format switch on and no parser
   connected import ready to run.** n8n treats the parser input as optional
   and answers with the model's text, as the imported node does, so the
@@ -535,6 +684,28 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   disk-reading `require` refuses to start.
 - `?trigger=hostEvent` on the execution list was refused with 422; it filters
   now.
+- `$('X').item` pairs exactly after IF, Switch, Set, Filter, Sort, Merge and
+  Loop / Split in Batches nodes, in expressions and in the Code node. It used
+  to refuse there whenever two ports, two runs or two items shared one
+  origin. Each delivered item now records the address it was handed from
+  (node, port, run and position, the `from` field of `pairedItem`), and
+  `.item` follows those addresses back to X. A Merge item made from two items
+  pairs with the one on the path from X. It still refuses when both paths
+  reach X, when the item came from an earlier run of X in a loop, or when its
+  lineage was lost on the way, and it now refuses an item that came round X —
+  down IF's other arm or Merge's other input — where it used to answer with
+  the item of X at the same position or sharing a trigger item. Executions suspended before this change have
+  no recorded addresses and pair as before: exactly, or with a refusal, never
+  by guessing.
+- The MCP Client Tool pointed at an SSE endpoint now fails saying it looks
+  like an SSE endpoint and naming the streamable HTTP endpoint to use, instead
+  of quoting the server's HTML 404 page.
+- Importing an n8n MCP Client tool reads n8n's own `include` parameter.
+  "All except" now hides the excluded tools instead of exposing every tool,
+  and a tool that reached its server over SSE (version 1, version 1.1's
+  default, or `serverTransport: sse`) is reported as lossy. Export writes
+  `include`, `includeTools`/`excludeTools` and `serverTransport:
+  httpStreamable`.
 - The five specialised chains (Information Extractor, Text Classifier,
   Summarization, Question and Answer, Sentiment Analysis) and the OpenAI and
   Google Gemini app nodes keep an AI call log, as the AI Agent and Basic LLM
@@ -550,6 +721,44 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- A workspace can no longer hold more than 100 endpoint keys when several
+  are created at the same moment. Creates now count the keys and insert one
+  at a time per workspace on PostgreSQL.
+- An embed session with `workflow:activate` or `workflow:publish` can no longer
+  activate an API endpoint the router would choose over another workflow's for
+  some request. A literal route such as `GET /v1/users/me` beside another
+  workflow's `GET /v1/users/:id` used to be accepted, and that path then
+  reached the session's workflow. A session may also no longer activate a path
+  made only of parameters. Endpoints a workflow already served are kept, so
+  routes like these that a session activated before upgrading stay until the
+  tenant deactivates them. The tenant's own key may still activate overlapping
+  routes. A webhook or endpoint conflict answered to an embed session no longer
+  names the other workflow.
+- An API endpoint whose HMAC signature covers the body alone (no timestamp
+  header) now refuses a request with an empty body. Every empty body had the
+  same signature, so one seen request could be sent again to any method, path
+  or query of the endpoint. Endpoints that sign with a timestamp still accept
+  an empty body.
+- A workspace endpoint key (`kfk1_…`) sent to an endpoint or webhook that
+  does not use API key authentication is now withheld from the workflow and
+  the stored run, as it already was on endpoints that check keys. A host that
+  sends its key on every call no longer shows it to workflows that would
+  otherwise be able to read it.
+- The MCP server no longer offers `auth_login`. A tool that wrote the stored
+  token let anything that reached the client's prompt replace the credential
+  later calls run as; store a token with `kilasflow auth login` in a terminal
+  or start the server with `KILASFLOW_TOKEN`. `auth_logout` and
+  `skills_install`, which change files on the server's machine, now need
+  `confirm: true`.
+- An API endpoint's per-caller rate limit now counts an IPv6 client by its
+  `/64` rather than by its exact address, so a client given a whole `/64`
+  can no longer reset its count, or fill the per-workspace caller table, by
+  changing address.
+- A workspace endpoint key (`kfk1_…`) sent to an endpoint or webhook that
+  does not use API key authentication is now withheld from the workflow and
+  the stored run, as it already was on endpoints that check keys. A host that
+  sends its key on every call no longer shows it to workflows that would
+  otherwise be able to read it.
 - `outbound.allowed_hosts` now bounds the Send Email and Email Trigger (IMAP)
   nodes as well. Their SMTP and IMAP dials applied the private-address guard
   but not the host list, so a tenant could point a mail credential at any

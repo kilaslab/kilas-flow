@@ -59,6 +59,20 @@ Activating the second is refused with `409 Conflict`, naming the workflow that
 already answers. The same pattern in two workspaces is not a conflict, because
 their handles differ.
 
+An embed session is held to more. Its holder is your customer, and the
+workspace's other workflows may be other customers', so a workflow it activates
+or publishes may not serve an endpoint the router would choose over another
+workflow's for some request. `GET /v1/users/me` is refused beside someone
+else's `GET /v1/users/:id`, because it would take `/v1/users/me` from them. The
+reverse is allowed: `GET /v1/orders/:id` beside someone else's
+`GET /v1/orders/mine` takes nothing, because the literal still wins. A session
+may also not activate a path made only of parameters, such as `/v1/:a/:b`,
+which would answer every path of its length. None of these refusals names the
+other workflow, and neither does the `409` for a route of the same shape. An
+endpoint the workflow already served when the session acted may stay, so a
+session publishing a workflow you activated with your own key keeps what you
+set up, including routes that existed before this rule.
+
 An endpoint answers only at its `/endpoints` address. Its binding also has a
 minted webhook route internally, and `/webhook/<route>` refuses it with the same
 404 as any unknown route.
@@ -148,13 +162,23 @@ any other run.
 
 The node takes the same *Authentication* modes as a Webhook node (basic, header
 or JWT, each from a credential), the same *Allowed Origins (CORS)* list, and the
-same IP allow-list, plus **API key**, below. All of them are checked before a
-run is queued, so a refused request costs nothing.
+same IP allow-list, plus **API key** and **HMAC signature**, below. All of them
+are checked before a run is queued, so a refused request costs nothing.
+
+The node's panel asks only for the credential the chosen mode uses: one picker
+for basic, header, JWT or HMAC, and none for **None** or **API key**. Its
+address is labelled *Endpoint URL*.
 
 ### API keys
 
 With *Authentication* set to **API key**, the endpoint accepts the
-workspace's endpoint keys. Mint one for each client that calls your API:
+workspace's endpoint keys. Make one for each client that calls your API, on
+the dashboard's **API** page under *Endpoint keys*: give it a name, an optional
+limit of requests a minute, and, with *Only some endpoints*, the endpoints it
+may call, picked from those that take a key now. The key is shown once, in the
+dialog that made it; the list after that shows its prefix, its limit and its
+endpoints (one that nothing serves any more is struck through), and *Revoke*
+deletes it. The same is one call to the API:
 
 ```bash
 curl -X POST "$KILASFLOW/api/v1/endpoint-keys" \
@@ -186,12 +210,73 @@ redacted from the stored run. Endpoint keys open only endpoints: they are
 refused everywhere under `/api/v1`, and the management keys of `/api/v1` are
 not endpoint keys. A workspace holds at most 100.
 
+### HMAC signatures
+
+**HMAC signature** is for machine-to-machine calls, such as webhooks from
+another service: the caller never sends the secret, only a signature of the
+request made with it. Attach an **HMAC Signature** credential (`hmacAuth`):
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| Secret | | The secret you share with the caller. |
+| Signature Header | `X-Signature` | Where the caller puts the signature. |
+| Algorithm | HMAC-SHA256 | HMAC-SHA256 or HMAC-SHA512. |
+| Timestamp Header | `X-Signature-Timestamp` | Where the caller puts the time it signed, in unix seconds. Empty for senders that sign the body alone. |
+| Tolerance (seconds) | 300 | How far that time may be from the server's clock, 1 to 3600. |
+
+The caller signs `<timestamp>.<body>`, the timestamp, a dot and the exact
+bytes of the body, and sends the hex digest, bare or as `sha256=<hex>`
+(`sha512=` for SHA-512):
+
+```bash
+body='{"event":"invoice.paid"}'
+ts=$(date +%s)
+sig=$(printf '%s.%s' "$ts" "$body" | openssl dgst -sha256 -hmac "$SECRET" -hex | sed 's/^.* //')
+curl -X POST "$KILASFLOW/endpoints/$HANDLE/v1/hooks" \
+  -H 'Content-Type: application/json' \
+  -H "X-Signature-Timestamp: $ts" -H "X-Signature: sha256=$sig" -d "$body"
+```
+
+With the timestamp header left empty the signature covers the body alone,
+which is what GitHub-style senders do (put `X-Hub-Signature-256` in *Signature
+Header*).
+
+| Request | Answer |
+| --- | --- |
+| No signature, or no timestamp when one is required | 401 |
+| A timestamp outside the tolerance | 401, as a possible replay |
+| An empty body when the signature covers the body alone | 401: every empty body would carry the same signature |
+| A signature that does not match the body, or a `sha256=` prefix on a SHA-512 endpoint | 401 |
+| A body over the size limit | 413, before it is hashed |
+| A credential missing, of another type, or with a tolerance out of range | 500: the endpoint is closed, never open |
+
+The signature is checked over the bytes as they arrived, and the workflow then
+reads the same body. The signature header is withheld from the stored run, by
+the name the credential gives it.
+
+The signature covers the body, as the services that send signed webhooks do,
+so know what it does not cover:
+
+- **The method, path and query are not signed.** Someone who holds one signed
+  request can send the same body to another path parameter or query string.
+  Put everything the workflow acts on in the body, and use HMAC for `POST`
+  endpoints that receive events; for reads, use API keys.
+- **A request can be sent again within the tolerance.** Keep the tolerance
+  short and make writes idempotent if that matters. With the timestamp header
+  empty there is no window at all, so a signed body stays valid for good.
+  For the same reason such an endpoint refuses an empty body: its signature
+  would be the same on every request.
+- **A signature is valid on every endpoint that uses the same credential**, so
+  give each sender its own.
+
 ### Rate limit per caller
 
 The node's *Rate Limit (per caller, per minute)* option caps how often one
 caller may call this endpoint: per key when the endpoint uses API keys,
 otherwise per client address (the connection's own address; `X-Forwarded-For`
-is not trusted). A caller over the limit gets 429 with `Retry-After`.
+is not trusted). An IPv6 client is counted by its `/64`, the block one
+subscriber is usually given, so changing address inside it does not reset the
+count. A caller over the limit gets 429 with `Retry-After`.
 
 - It is counted after authentication. A request with no key, or a bad one, is
   refused with 401 before it is counted, and is held back only by the
@@ -224,8 +309,8 @@ meet:
 
 A schema the endpoint could not enforce is left out rather than promised, and
 so are `$comment` and `$id`, which are notes for whoever maintains the schema.
-Header authentication is described in words only, so the document never names
-the header your workflow checks. Two endpoints that share a route but name
+Header and HMAC authentication are described in words only, so the document
+never names the header your workflow checks, or the signature's headers. Two endpoints that share a route but name
 its parameters differently are one path, under the first one's names.
 
 The workspace's own copy is at `GET /api/v1/endpoints/openapi.json`. It also
@@ -305,12 +390,74 @@ the API Endpoint nodes when the draft is made and do not follow the table:
 after you add, rename or drop a column, edit the body schemas or make the API
 again.
 
+## Versions
+
+An endpoint serves its workflow's **published** version. Saving the workflow
+in the editor saves a draft, which callers never see: the endpoint keeps
+answering from the version that was published, and changes only when you
+publish again (**Activate**, or **Publish** in the version panel). Publishing
+an older version from the version panel rolls the endpoint back to it at
+once. To try a draft before it goes live, run it from the editor, or serve it
+on another version segment (`v2`) beside the live `v1` and move callers over
+when it is ready.
+
+Each request in the log below names the version that answered it, so after a
+publish you can see which callers were still answered by the old one.
+
+## Monitoring
+
+The dashboard's **API** page lists every route the workspace serves and every
+route called in the period (the last hour, day or seven days), with:
+
+- the requests it answered, refused ones included (a missing key, a `400`, a
+  `429`),
+- how many got a `4xx` and how many a `5xx`,
+- the median and 95th percentile time to answer,
+- when it was last called.
+
+A route nobody called shows as *Not called*; a route that was called but is no
+longer served (its workflow was deactivated) stays listed for the period.
+Under it are the newest requests, filtered by route and by outcome: when, the
+status, the time to answer, the prefix of the endpoint key the caller used, and
+a link to the run the request started. A request answered before a run was
+queued, such as a `401` or a `429`, has no run.
+
+The same figures are `GET /api/v1/endpoints/stats?window=1h|24h|7d` and
+`GET /api/v1/endpoints/requests` (filters `method`, `pattern`,
+`outcome=success|clientError|serverError`, paged with `before`), and the SDK's
+`getEndpointStats()` and `listEndpointRequests()`.
+
+What is recorded, and what is not:
+
+- **No body, header, query string or path value is kept.** A request is
+  logged under the route it matched (`/v1/users/:id`), never the path the
+  caller sent (`/v1/users/42`), so the log cannot leak what callers send.
+- A path no route matches, a method a route does not answer, and a CORS
+  preflight are not logged: they belong to no workflow, and logging them would
+  let anyone fill the log.
+- A caller that hangs up before the answer is logged with status `499`.
+- `HEAD` is its own row, beside the `GET` route that answers it.
+- Requests are kept for **seven days**, then deleted by an hourly sweep.
+- The log is written off the request path, in batches. When the database falls
+  behind and the queue (4,096 requests) is full, requests are left out of the
+  log rather than slowing the endpoint; the server logs how many. One
+  workspace may hold at most a quarter of the queue at once, so a flood of
+  calls to one workspace's URLs (anyone can call them, and refused calls are
+  logged too) cannot push other workspaces' requests out of the log.
+- Requests answered while the server shuts down are still written.
+- With more than 20,000 requests in the period, the latency figures come from
+  the newest 20,000 and the page says so; the counts are always exact.
+- Deleting a workspace deletes its log. A request still being answered at
+  that moment may be logged just after; it is deleted by the sweep with the
+  rest of that day.
+
 ## Embedding
 
 An embed session sees the endpoints of the workflows it may open through each
 workflow's address list. The workspace-wide list at `GET /api/v1/endpoints` and its OpenAPI document at
 `GET /api/v1/endpoints/openapi.json` are refused to embed sessions and to keys bound to one workflow, because it names
-workflows they cannot see.
+workflows they cannot see. The request log, `GET /api/v1/endpoints/stats` and
+`GET /api/v1/endpoints/requests`, is refused to them for the same reason.
 
 A datastore session with `datastore:read` may read its own table's REST API
 draft, and no other table's; creating the workflow is a workflow write, which a

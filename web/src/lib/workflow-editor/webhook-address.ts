@@ -58,6 +58,13 @@ export function absoluteWebhookURL(url: string, origin: string): string {
 	return `${origin.replace(/\/+$/, '')}/${url.replace(/^\/+/, '')}`;
 }
 
+/**
+ * The API Endpoint node's type. Its address is the API's own URL rather than a
+ * webhook's, so the panel names it that way. The server keeps the endpoint
+ * marker off the wire, so the type is what tells the two apart.
+ */
+export const API_ENDPOINT_NODE_TYPE = 'kilasflow.apiEndpoint';
+
 export type WebhookAddressInput = {
 	declaration: WebhookDeclaration;
 	/** The node on the canvas, saved or not. */
