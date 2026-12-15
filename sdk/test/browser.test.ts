@@ -304,6 +304,16 @@ describe('mountWorkflowEditor protocol v2', () => {
 		// A token minted for another workflow would be refused by the frame's
 		// own check; saying so here names the mistake where it was made.
 		expect(() => mounted.setSession(session({ token: 'ok', embedUrl: '/embed/wf-9' }))).toThrow(/wf-9/);
+		// The mount refuses a datastore or workspace session, and a swap to
+		// one is the same mistake: the session message would name this
+		// frame's workflow and hand the editor a token for another subject.
+		expect(() =>
+			mounted.setSession(session({ token: 'ok', embedUrl: '/embed/datastores/datastore_1', datastoreId: 'datastore_1', scopes: ['datastore:write'] }))
+		).toThrow(/datastore-scoped session for datastore datastore_1/);
+		expect(() => mounted.setSession(session({ token: 'ok', embedUrl: '', scopes: ['datastore:read'] }))).toThrow(/datastore-scoped/);
+		expect(() => mounted.setSession(session({ token: 'ok', embedUrl: '', workspace: { key: 'folder', value: 'sales' } }))).toThrow(
+			/workspace session for folder=sales/
+		);
 		expect(postedTo(frameWindow)).toHaveLength(1); // only the handshake's session message
 		mounted.unmount();
 	});
@@ -513,6 +523,9 @@ describe('mountExecutions', () => {
 		mounted.setSession(session({ token: 'kfe1.c.d' }));
 		expect(postedTo(frameWindow)[0]![0]).toMatchObject({ type: 'kilasflow:embed-session', token: 'kfe1.c.d' });
 		expect(() => mounted.setSession(session({ token: 'ok', embedUrl: '/embed/wf-9' }))).toThrow(/wf-9/);
+		expect(() => mounted.setSession(session({ token: 'ok', embedUrl: '/embed/datastores/datastore_1', datastoreId: 'datastore_1', scopes: ['datastore:read'] }))).toThrow(
+			/on wf-1 to a datastore-scoped session/
+		);
 		mounted.unmount();
 	});
 

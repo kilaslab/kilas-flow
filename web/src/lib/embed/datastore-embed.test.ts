@@ -67,6 +67,23 @@ describe('a datastore session at the grid', () => {
 			const answer = acceptEmbedSession(message, 'wf-1', ORIGIN, () => undefined);
 			expect('error' in answer).toBe(true);
 		}
+		// The host SDK names the frame's own workflow on every session
+		// message, a setSession swap included, so a datastore session can
+		// arrive carrying workflowId: its datastore scope alone refuses it.
+		for (const scopes of [[SCOPE_DATASTORE_READ], [SCOPE_DATASTORE_WRITE], ['workflow:read', SCOPE_DATASTORE_READ]]) {
+			const attached: unknown[] = [];
+			const answer = acceptEmbedSession(
+				{ type: 'kilasflow:embed-session', token: 'tok-ds', workflowId: 'wf-1', scopes },
+				'wf-1',
+				ORIGIN,
+				(token) => attached.push(token)
+			);
+			expect('error' in answer, scopes.join(',')).toBe(true);
+			expect(attached).toEqual([]);
+		}
+		// A workflow session naming its workflow is still accepted.
+		const named = acceptEmbedSession({ type: 'kilasflow:embed-session', token: 't', workflowId: 'wf-1', scopes: ['workflow:write'] }, 'wf-1', ORIGIN, () => undefined);
+		expect('session' in named).toBe(true);
 		// A workflow session without a workflowId (protocol v1) still opens its workflow.
 		const legacy = acceptEmbedSession({ type: 'kilasflow:embed-session', token: 't', scopes: ['workflow:read'] }, 'wf-1', ORIGIN, () => undefined);
 		expect('session' in legacy).toBe(true);

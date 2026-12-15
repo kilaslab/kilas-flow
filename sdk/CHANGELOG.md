@@ -18,9 +18,10 @@ until the server surface it targets is considered stable; see `README.md`.
   iframe exists.
 - **Fix**: a datastore session's `embedUrl` is now `/embed/datastores/{id}`
   rather than empty. `mountWorkflowEditor` and `mountExecutions` refuse a
-  datastore session outright, even with a `workflowId`, and never read the
-  grid URL as a workflow named `datastores` (nor do the React and Vue
-  components' frame keys).
+  datastore session outright, even with a `workflowId`, and their
+  `setSession` refuses a datastore or workspace session the same way, and
+  they never read the grid URL as a workflow named `datastores` (nor do the
+  React and Vue components' frame keys).
 - **Additive**: the generated `AICall` type gains `purpose` (`AICallPurpose`:
   `step`, `answer` or `repair`), why a model call in a node run's `aiLog` was
   made.

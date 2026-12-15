@@ -645,6 +645,23 @@ function mountFrame<E>(caller: string, options: FrameOptions<E>, surface: FrameS
 			// would be refused by the frame's own check, so say so here where
 			// the mistake was made.
 			if (subject.key === 'workflowId') {
+				// The mount refused these two before an iframe existed; a swap
+				// to one is the same mistake. The SDK names the frame's own
+				// workflow on every session message, so without this check a
+				// datastore or workspace token would be handed to the editor.
+				if (isDatastoreSession(next)) {
+					throw new Error(
+						`setSession cannot swap the ${noun} on ${subject.id} to a datastore-scoped session` +
+							(next.datastoreId ? ` for datastore ${next.datastoreId}` : '') +
+							': mint a workflow session instead'
+					);
+				}
+				if (next.workspace) {
+					throw new Error(
+						`setSession cannot swap the ${noun} on ${subject.id} to a workspace session for ${next.workspace.key}=${next.workspace.value}: ` +
+							'mint a workflow session instead'
+					);
+				}
 				const named = workflowIdFrom(next);
 				if (named && named !== subject.id) {
 					throw new Error(`setSession cannot swap to a session for workflow ${named} while the editor is open on ${subject.id}.`);

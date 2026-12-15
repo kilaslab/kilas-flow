@@ -259,8 +259,12 @@ export function acceptEmbedSession(
 		// The frame is loaded at /embed/:workflowID, so a token for another
 		// workflow is a host mistake worth naming rather than silently letting
 		// the server reject every call. A datastore session has no business on
-		// a workflow surface at all.
-		if (namedDatastore !== null || (datastoreScoped && namedWorkflow === null)) return { error: m.embed_session_other_subject() };
+		// a workflow surface at all, whatever workflow the message names: the
+		// host SDK puts the frame's own workflowId on every session message,
+		// a setSession swap included, and the server never mints datastore
+		// scopes onto a workflow session, so a datastore scope is enough to
+		// tell.
+		if (namedDatastore !== null || datastoreScoped) return { error: m.embed_session_other_subject() };
 		const tokenWorkflow = namedWorkflow ?? subject.id;
 		if (tokenWorkflow !== subject.id) return { error: m.embed_session_other_workflow() };
 	} else {
