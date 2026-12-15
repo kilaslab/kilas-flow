@@ -381,8 +381,8 @@ func TestGmailImportsWithN8NsNamesAndDefaults(t *testing.T) {
 		t.Errorf("version 1 to = %#v, want the list joined", got)
 	}
 	for name, parameters := range map[string]string{
-		"an operation this node lacks": `{"operation":"reply","messageId":"m1","message":"thanks"}`,
-		"a resource this node lacks":   `{"resource":"label","operation":"getAll"}`,
+		"an operation this node lacks": `{"operation":"sendAndWait","sendTo":"a@example.com","message":"approve?"}`,
+		"a resource this node lacks":   `{"resource":"calendar","operation":"getAll"}`,
 	} {
 		result := importFixture(t, gmailFixture("2.1", parameters))
 		blocked := false
@@ -395,8 +395,11 @@ func TestGmailImportsWithN8NsNamesAndDefaults(t *testing.T) {
 			t.Errorf("%s imported with no blocking issue: %#v", name, result.Unsupported)
 		}
 	}
-	if result := importFixture(t, gmailFixture("1", `{"toList":["a@example.com"],"subject":"Hi","message":"x"}`)); !hasReason(result.Unsupported, "draft") {
-		t.Errorf("version 1 with no resource (n8n's default is draft) imported as: %#v", result.Unsupported)
+	// Version 1 with no resource is n8n's default draft resource, whose
+	// default operation is create, and its recipients sit in additionalFields.
+	draft := nodeByName(importFixture(t, gmailFixture("1", `{"subject":"Hi","message":"x","additionalFields":{"toList":["a@example.com"]}}`)).Document, "Gmail")
+	if draft.Parameters["resource"] != "draft" || draft.Parameters["operation"] != "create" || draft.Parameters["to"] != "a@example.com" {
+		t.Errorf("version 1 with no resource imported as %#v, want n8n's default draft create", draft.Parameters)
 	}
 }
 

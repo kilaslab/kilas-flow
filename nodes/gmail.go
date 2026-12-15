@@ -32,42 +32,20 @@ func gmailNode() node.Definition {
 		Type:        GmailNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Gmail",
-		Description: "Gets and sends Gmail messages. Drafts, labels, replies and attachments are not supported yet.",
-		Category:    "Communication",
-		Group:       []node.NodeGroup{node.GroupOutput},
-		Icon:        &node.NodeIcon{Light: "builtin:mail"},
-		IconColor:   "#ea4335",
-		Subtitle:    "{{ $parameter.operation }}",
-		Inputs:      mainInput(),
-		Outputs:     mainOutput(),
-		Credentials: []node.CredentialRequirement{{Type: GmailCredentialType, Required: true}},
-		Parameters: []node.PropertyDefinition{
-			{
-				Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: "message",
-				Options: []node.PropertyOption{{Label: "Message", Value: "message"}},
-			},
-			{
-				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "get",
-				Options: []node.PropertyOption{
-					{Label: "Get", Value: "get"},
-					{Label: "Get Many", Value: "getAll"},
-					{Label: "Send", Value: "send"},
-				},
-			},
-			{Key: "messageId", Label: "Message ID", Kind: node.PropertyString},
-			{Key: "simple", Label: "Simplify", Kind: node.PropertyBoolean, Default: true},
-			{Key: "to", Label: "To", Kind: node.PropertyString},
-			{Key: "subject", Label: "Subject", Kind: node.PropertyString},
-			{Key: "message", Label: "Message", Kind: node.PropertyString},
-			{
-				Key: "emailType", Label: "Email Type", Kind: node.PropertyOptions, Default: "text",
-				Options:     []node.PropertyOption{{Label: "Text", Value: "text"}, {Label: "HTML", Value: "html"}},
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "send"}},
-			},
-			{Key: "q", Label: "Search", Kind: node.PropertyString},
-		},
+		Description: "Works with Gmail messages, drafts, labels and threads: get, list, send and reply to mail, " +
+			"mark it read or unread, add and remove labels, trash and delete. Attachments are not supported yet.",
+		Category:       "Communication",
+		Group:          []node.NodeGroup{node.GroupOutput},
+		Icon:           &node.NodeIcon{Light: "builtin:mail"},
+		IconColor:      "#ea4335",
+		Subtitle:       "{{ $parameter.operation }}",
+		Inputs:         mainInput(),
+		Outputs:        mainOutput(),
+		Credentials:    []node.CredentialRequirement{{Type: GmailCredentialType, Required: true}},
+		Parameters:     gmailParameters(),
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GmailExecutorID,
+		Validate:       validateGmail,
 	}
 }
 
@@ -94,7 +72,8 @@ func gmailTrigger() node.Definition {
 	}
 }
 
-// GmailExecutor runs Get / Get Many / Send.
+// GmailExecutor runs the Gmail node's message, draft, label and thread
+// operations.
 type GmailExecutor struct {
 	google *GoogleClient
 }
@@ -128,16 +107,27 @@ func (executor *GmailExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 }
 
 func (executor *GmailExecutor) executeItem(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	operation := strings.ToLower(strings.TrimSpace(textValue(ir.Parameters["operation"], "get")))
+	resource, operation := gmailSelection(ir.Parameters)
+	if !GmailSupports(resource, operation) {
+		return nil, fmt.Errorf("node %q: unsupported gmail operation %q on %s; %s", ir.Name, operation, resource, gmailOperationsSummary())
+	}
+	switch resource {
+	case gmailResourceDraft:
+		return executor.draft(ctx, ir, item, request, operation)
+	case gmailResourceLabel:
+		return executor.label(ctx, ir, item, request, operation)
+	case gmailResourceThread:
+		return executor.thread(ctx, ir, item, request, operation)
+	}
 	switch operation {
 	case "get":
 		return executor.get(ctx, ir, item, request)
-	case "getall", "getmany":
+	case "getAll":
 		return executor.list(ctx, ir, item, request)
 	case "send":
 		return executor.send(ctx, ir, item, request)
 	default:
-		return nil, fmt.Errorf("node %q: unsupported gmail operation %q", ir.Name, operation)
+		return executor.message(ctx, ir, item, request, operation)
 	}
 }
 
@@ -157,57 +147,43 @@ func (executor *GmailExecutor) get(ctx context.Context, ir workflow.IRNode, item
 }
 
 func (executor *GmailExecutor) list(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	params := url.Values{}
-	if q := gmailQuery(ir); q != "" {
-		params.Set("q", q)
-	}
-	params.Set("maxResults", "50")
-	var listed struct {
-		Messages []struct {
-			ID       string `json:"id"`
-			ThreadID string `json:"threadId"`
-		} `json:"messages"`
-	}
-	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodGet, gmailAPIRoot+"/users/me/messages", params, nil, &listed); err != nil {
+	params, err := gmailListParams(ir)
+	if err != nil {
 		return nil, err
 	}
-	items := make([]workflow.Item, 0, len(listed.Messages))
-	for _, message := range listed.Messages {
-		payload, err := executor.fetchMessage(ctx, ir, request, message.ID)
+	limit, all := gmailLimit(ir.Parameters)
+	listed, err := executor.listPages(ctx, ir, request, gmailAPIRoot+"/users/me/messages", params, "messages", limit, all)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]workflow.Item, 0, len(listed))
+	for _, message := range listed {
+		payload, err := executor.fetchMessage(ctx, ir, request, textValue(message["id"], ""))
 		if err != nil {
 			return nil, err
 		}
 		items = append(items, workflow.Item{JSON: payload, Paired: item.Paired})
 	}
-	if len(items) == 0 {
-		return []workflow.Item{{JSON: map[string]any{}, Paired: item.Paired}}, nil
-	}
-	return items, nil
+	return gmailItemsOrEmpty(items, item), nil
 }
 
 func (executor *GmailExecutor) send(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	to := strings.TrimSpace(textValue(ir.Parameters["to"], textValue(gmailItemFields(item, request)["to"], "")))
-	subject := strings.TrimSpace(textValue(ir.Parameters["subject"], textValue(gmailItemFields(item, request)["subject"], "")))
-	body := textValue(ir.Parameters["message"], textValue(gmailItemFields(item, request)["message"], textValue(gmailItemFields(item, request)["text"], "")))
+	fields := gmailItemFields(item, request)
+	to := strings.TrimSpace(textValue(ir.Parameters["to"], textValue(fields["to"], "")))
+	subject := strings.TrimSpace(textValue(ir.Parameters["subject"], textValue(fields["subject"], "")))
+	body := textValue(ir.Parameters["message"], textValue(fields["message"], textValue(fields["text"], "")))
 	if to == "" {
 		return nil, fmt.Errorf("node %q: to is required to send", ir.Name)
 	}
-	// The header block is built by hand, so a line break in a value would
-	// start a header the caller chose — a Bcc to somebody else. The values can
-	// come from a webhook or an agent's model.
-	for name, value := range map[string]string{"to": to, "subject": subject} {
-		if strings.ContainsAny(value, "\r\n") {
-			return nil, fmt.Errorf("node %q: %s contains a line break, which would start another mail header", ir.Name, name)
-		}
+	raw, err := gmailRawMail(ir, gmailMail{
+		To: to, Cc: gmailAddressParameter(ir.Parameters["cc"]), Bcc: gmailAddressParameter(ir.Parameters["bcc"]),
+		Subject: subject, HTML: gmailHTML(ir.Parameters), Body: body,
+	})
+	if err != nil {
+		return nil, err
 	}
-	contentType := "text/plain"
-	if strings.EqualFold(strings.TrimSpace(textValue(ir.Parameters["emailType"], "")), "html") {
-		contentType = "text/html"
-	}
-	raw := "To: " + to + "\r\nSubject: " + subject + "\r\nContent-Type: " + contentType + "; charset=utf-8\r\n\r\n" + body
-	encoded := base64.RawURLEncoding.EncodeToString([]byte(raw))
 	var payload map[string]any
-	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodPost, gmailAPIRoot+"/users/me/messages/send", nil, map[string]any{"raw": encoded}, &payload); err != nil {
+	if err := executor.google.json(ctx, request, ir, GmailCredentialType, http.MethodPost, gmailAPIRoot+"/users/me/messages/send", nil, map[string]any{"raw": raw}, &payload); err != nil {
 		return nil, err
 	}
 	return []workflow.Item{{JSON: payload, Paired: item.Paired}}, nil

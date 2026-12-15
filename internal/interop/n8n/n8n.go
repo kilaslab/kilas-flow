@@ -719,6 +719,8 @@ var mappings = []mapping{
 		// The version-2 implementation's versions: export writes that shape
 		// (sendTo, emailType), which version 1 does not read.
 		publishedVersions: []float64{2, 2.1, 2.2},
+		// A reply answering Reply-To exists from 2.2.
+		minimumExportVersion: gmailMinimumVersion,
 	},
 	{
 		n8nType: "n8n-nodes-base.gmailTrigger", kilasType: GmailTriggerNodeType, kilasVersion: workflow.V(1),
