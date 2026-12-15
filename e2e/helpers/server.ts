@@ -16,6 +16,16 @@ export interface E2EServerOptions {
 	stubEndpoint?: string;
 	// Origins allowed to embed the editor. Single origin for the same reason.
 	allowedOrigin?: string;
+	// Turns authentication on with this operator key, so a test can reach the
+	// operator surface (tenants and their settings). Everything else then
+	// needs a credential too: mint a tenant key with the operator key.
+	operatorKey?: string;
+}
+
+// operatorKey mints a key in the shape the binary accepts for
+// KILASFLOW_AUTH_OPERATOR_KEY.
+export function operatorKey(): string {
+	return `kfa1_${randomBytes(6).toString('hex')}_${randomBytes(32).toString('base64url')}`;
 }
 
 export interface E2EServer {
@@ -71,7 +81,14 @@ export async function startServer(options: E2EServerOptions = {}): Promise<E2ESe
 				: {}),
 			KILASFLOW_EMBED_SIGNING_KEY: randomBytes(32).toString('base64'),
 			KILASFLOW_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
-			...(options.allowedOrigin ? { KILASFLOW_EMBED_ALLOWED_ORIGINS: options.allowedOrigin } : {})
+			...(options.allowedOrigin ? { KILASFLOW_EMBED_ALLOWED_ORIGINS: options.allowedOrigin } : {}),
+			...(options.operatorKey
+				? {
+						KILASFLOW_AUTH_ENABLED: 'true',
+						KILASFLOW_AUTH_SIGNING_KEY: randomBytes(32).toString('base64'),
+						KILASFLOW_AUTH_OPERATOR_KEY: options.operatorKey
+					}
+				: {})
 		},
 		stdio: ['ignore', 'pipe', 'pipe']
 	});

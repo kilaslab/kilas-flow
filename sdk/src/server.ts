@@ -47,6 +47,8 @@ import type {
 	InsertRowInputBody,
 	ListAPIKeysOutputBody,
 	ListDatastoreRowsParams,
+	GetDatastoreEndpointWorkflowParams,
+	DatastoreEndpointWorkflowOutputBody,
 	CountDatastoreRowsParams,
 	RowCountOutputBody,
 	ListNotificationDeliveriesParams,
@@ -1271,6 +1273,16 @@ export class KilasFlowClient {
 		return this.#transport.request('GET', '/endpoints', { signal });
 	}
 
+	/**
+	 * Returns the tenant's API as an OpenAPI 3.1 document: every endpoint, its
+	 * parameters and request schemas, how callers authenticate, and the answers
+	 * given before a run. Feed it to a client generator or an API reference.
+	 * Refused to embed sessions and to keys bound to one workflow.
+	 */
+	getEndpointsOpenAPI(signal?: AbortSignal): Promise<Record<string, unknown>> {
+		return this.#transport.request('GET', '/endpoints/openapi.json', { signal });
+	}
+
 	/** Lists the keys the tenant's endpoints accept, newest first, without their secrets. */
 	listEndpointKeys(signal?: AbortSignal): Promise<EndpointKeyResource[]> {
 		return this.#transport.request('GET', '/endpoint-keys', { signal });
@@ -1437,6 +1449,24 @@ export class KilasFlowClient {
 	/** Reads one datastore with its live columns in definition order. */
 	getDatastore(datastoreId: string, signal?: AbortSignal): Promise<DatastoreResource> {
 		return this.#transport.request('GET', `/datastores/${encodeURIComponent(datastoreId)}`, { signal });
+	}
+
+	/**
+	 * Drafts a workflow that serves the datastore as a REST resource: list
+	 * (keyset pages), get, create, update and delete, each an API Endpoint with
+	 * a request schema built from the columns. Nothing is saved; pass
+	 * `document` to `createWorkflow` and activate it. `operations` is a
+	 * comma-separated subset of `list,get,create,update,delete`.
+	 */
+	getDatastoreEndpointWorkflow(
+		datastoreId: string,
+		params: GetDatastoreEndpointWorkflowParams = {},
+		signal?: AbortSignal,
+	): Promise<DatastoreEndpointWorkflowOutputBody> {
+		return this.#transport.request('GET', `/datastores/${encodeURIComponent(datastoreId)}/endpoint-workflow`, {
+			query: { ...params },
+			signal,
+		});
 	}
 
 	/**

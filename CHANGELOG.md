@@ -26,6 +26,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **n8n imports name the local credential to attach.** A Gemini, Mistral,
+  Groq, DeepSeek or xAI chat model now says to attach an HTTP Bearer Auth
+  credential holding the same API key (each provider's OpenAI-compatible
+  endpoint takes it as a bearer token), and a MySQL node says to attach a
+  `mysql` credential. The template coverage scoreboard counts these templates
+  as ready rather than blocked on a credential type KilasFlow lacks.
 - **View and download a run's files.** Every file a node produced now has
   Download in the run's attachments, in the editor's last run and on the
   execution page, and View for images, PDF, text and JSON (a long text file
@@ -37,6 +43,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- **A condition's operator list follows its type.** In IF, Filter and the
+  trigger filters, a String row lists only text checks, a Number row the
+  comparisons, a Boolean row "is true" and "is false", and so on, the way n8n
+  groups them. A row whose type changes keeps its question: "larger than" on a
+  number becomes "after" on a date and "length larger than" on a list, and an
+  operator the new type has no match for falls back to that type's first one.
+  Arrays gain the length checks and dates "after or equal" and "before or
+  equal", which the evaluator already ran; before, editing the conditions of
+  an imported node that used one of them turned it into "equals". The
+  Postgres and MySQL WHERE lists only the comparisons the query builder
+  writes, LIKE and ILIKE included, with no value type to pick, since the
+  database compares in the column's own type. A node pack can do the same
+  with the new `typeOptions.operations` on a `conditions` property.
 - **A new Webhook, Form or chat-app trigger gets a path of its own.** A trigger
   placed from the picker starts with a random path (a UUID), the way n8n does
   it, so it lands without the empty-path warning and gets its public URL on
@@ -176,6 +195,28 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `oneOf`, a misspelt type) is refused when the workflow is saved rather than
   skipped. See
   [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#request-validation).
+- OpenAPI for API endpoints. `GET /api/v1/endpoints/openapi.json` returns an
+  OpenAPI 3.1 document of the workspace's active endpoints: paths and
+  parameters, the request schemas, the security each one needs, and the
+  `400`, `401`, `403` and `429` answers it can give. An operator can publish
+  it per workspace with the tenant setting `endpoints.publicDocs`, which adds
+  `/endpoints/<handle>/openapi.json` and a sandboxed reference page at
+  `/endpoints/<handle>/docs`; a workspace's own endpoint at either path wins.
+  The public copy leaves out endpoints with an IP allow-list and is cached for
+  30 seconds.
+  The SDK gains `getEndpointsOpenAPI()`. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#openapi-and-docs).
+- REST API from a data table. **Create REST API** on a data table's page makes
+  a workflow that serves the table at `/endpoints/<handle>/v1/<path>`: list in
+  id order with `limit`/`after` paging, get, create, a `PATCH` that changes
+  only the columns it names, and delete, answering `404` for a missing row and
+  `409` when the table refuses a write, such as a value a unique column
+  already holds. Each route checks its request against a schema built from the
+  table's columns, so a caller cannot write `id` or the timestamps, and starts
+  with API key authentication. Nothing goes live until the workflow is
+  activated. The draft is also `GET /api/v1/datastores/{id}/endpoint-workflow`
+  (SDK `getDatastoreEndpointWorkflow()`), which saves nothing. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#a-rest-api-from-a-data-table).
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
@@ -329,6 +370,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **Typing `{{` turns a text field into an expression everywhere.** A plain
+  field, a Set row and a key-value row now follow one rule: typing `{{`
+  switches to Expression with the closing braces added and the caret left
+  between them, and a lone `=` in an empty field opens an empty expression
+  (a pasted `={{ … }}` drops the `=`). A multi-line Set or key-value value
+  stays multi-line once it is an expression. A field that already held a literal `{{`
+  while Fixed stays Fixed when edited, which is how such text is kept.
+  Before, only Set and key-value rows switched, and any edit to a row that
+  held `{{` flipped it. A Set row now puts its name beside a type select that
+  reads in full ("String", not "stri") and the Fixed/Expression switch beside
+  the value it changes, and a yes/no field reads On or Off instead of
+  Enabled or Disabled.
 - A step's credential picker can make a new credential in place: its list
   ends with "New … credential", and the "no credential yet" hint opens the
   same form over the canvas with the type already chosen. The saved
@@ -359,6 +412,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - The web editor builds on SvelteKit 3.1, TypeScript 6 and Vitest 5.
 
 ### Fixed
+- **n8n agents and chains with the output-format switch on and no parser
+  connected import ready to run.** n8n treats the parser input as optional
+  and answers with the model's text, as the imported node does, so the
+  switch is now a note instead of a blocking issue. A parser that was
+  connected and did not import still blocks. This was the agent's biggest
+  blocker in n8n's most-viewed templates (14 of them).
 
 - A claim no longer gets slower as the queue grows. The fair-claiming pick
   grouped every queued run to choose a tenant, and the candidate select read

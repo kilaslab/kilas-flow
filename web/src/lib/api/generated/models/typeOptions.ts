@@ -16,6 +16,8 @@ export interface TypeOptions {
   multipleValueButtonText?: string;
   multipleValues?: boolean;
   numberPrecision?: number;
+  /** @nullable */
+  operations?: string[] | null;
   password?: boolean;
   rows?: number;
 }

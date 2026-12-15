@@ -26,7 +26,8 @@ import type {
   EndpointKeyBody,
   EndpointKeyResource,
   EndpointListResource,
-  ErrorModel
+  ErrorModel,
+  GetEndpointsOpenapi200
 } from '../models';
 
 import { apiFetch } from '../../http';
@@ -480,6 +481,103 @@ export function createListEndpoints<TData = Awaited<ReturnType<typeof listEndpoi
 
 
   const query = createQuery(() => getListEndpointsQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEndpoints>>, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type getEndpointsOpenapiResponse200 = {
+  data: GetEndpointsOpenapi200
+  status: 200
+}
+
+export type getEndpointsOpenapiResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getEndpointsOpenapiResponseSuccess = (getEndpointsOpenapiResponse200) & {
+  headers: Headers;
+};
+export type getEndpointsOpenapiResponseError = (getEndpointsOpenapiResponseDefault) & {
+  headers: Headers;
+};
+
+export type getEndpointsOpenapiResponse = (getEndpointsOpenapiResponseSuccess | getEndpointsOpenapiResponseError)
+
+export const getGetEndpointsOpenapiUrl = () => {
+
+
+
+
+  return `/api/v1/endpoints/openapi.json`
+}
+
+/**
+ * Returns an OpenAPI 3.1 document describing every endpoint an active workflow answers: paths, path and query parameters, the request schemas each endpoint enforces, how callers authenticate, and the answers given before a run (400, 401, 403, 429). Each operation carries x-kilasflow-workflow naming the workflow and node that serve it. A workspace whose operator turned on the endpoints.publicDocs setting also publishes the document, without that extension, at /endpoints/<handle>/openapi.json and a reference page at /endpoints/<handle>/docs.
+ * @summary Get the workspace's API as an OpenAPI document
+ */
+export const getEndpointsOpenapi = async ( options?: Parameters<typeof apiFetch>[1]): Promise<getEndpointsOpenapiResponse> => {
+
+  return apiFetch<getEndpointsOpenapiResponse>(getGetEndpointsOpenapiUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetEndpointsOpenapiQueryKey = () => {
+    const queryKey = [
+    `/api/v1/endpoints/openapi.json`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getEndpointsOpenapi>>, ErrorType<ErrorModel>>;
+    }
+
+
+export const getGetEndpointsOpenapiQueryOptions = <TData = Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError = ErrorType<ErrorModel>>( options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetEndpointsOpenapiQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEndpointsOpenapi>>> = ({ signal }) => getEndpointsOpenapi({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError> }
+}
+
+export type GetEndpointsOpenapiQueryResult = NonNullable<Awaited<ReturnType<typeof getEndpointsOpenapi>>>
+export type GetEndpointsOpenapiQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * Returns an OpenAPI 3.1 document describing every endpoint an active workflow answers: paths, path and query parameters, the request schemas each endpoint enforces, how callers authenticate, and the answers given before a run (400, 401, 403, 429). Each operation carries x-kilasflow-workflow naming the workflow and node that serve it. A workspace whose operator turned on the endpoints.publicDocs setting also publishes the document, without that extension, at /endpoints/<handle>/openapi.json and a reference page at /endpoints/<handle>/docs.
+ * @summary Get the workspace's API as an OpenAPI document
+ */
+export function createGetEndpointsOpenapi<TData = Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError = ErrorType<ErrorModel>>(
+  options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError> } {
+
+
+
+  const query = createQuery(() => getGetEndpointsOpenapiQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError> };
 
   return query
 }
