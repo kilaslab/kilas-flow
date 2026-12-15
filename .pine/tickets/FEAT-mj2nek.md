@@ -1,7 +1,7 @@
 ---
 id: FEAT-mj2nek
 title: 'Persistent chat memory: Postgres Chat Memory, Redis Chat Memory, Chat Memory Manager'
-status: todo
+status: done
 priority: medium
 labels:
     - n8n
@@ -10,7 +10,7 @@ labels:
     - memory
 parent: EPIC-8rbys7
 created: "2026-09-23T01:17:54Z"
-updated: "2026-09-23T01:17:54Z"
+updated: "2026-12-15T05:40:00Z"
 ---
 
 # Description
@@ -72,12 +72,24 @@ NG-12. BUG-6jvcs5 (done): its checklist item "Only in-process Simple Memory exis
 
 
 # Acceptance Criteria
-- [ ] `memoryPostgresChat` over the existing postgres credential, with an `n8n_chat_histories`-compatible table
-- [ ] `memoryRedisChat` once a redis credential exists
-- [ ] Chat Memory Manager (get/insert/delete messages)
-- [ ] A conversation survives a server restart
-- [ ] A durable memory backend in the product's own database (SQLite or Postgres), so no external service is needed
-- [ ] Until then, a warning when Simple Memory is used with more than one worker process
+- [x] `memoryPostgresChat` over the existing postgres credential, with an `n8n_chat_histories`-compatible table
+- [x] `memoryRedisChat` once a redis credential exists
+- [x] Chat Memory Manager (get/insert/delete messages)
+- [x] A conversation survives a server restart
+- [x] A durable memory backend in the product's own database (SQLite or Postgres), so no external service is needed
+- [x] Until then, a warning when Simple Memory is used with more than one worker process
+
+## Progress (2026-12-15)
+
+Done, awaiting review.
+
+- Durable Simple Memory: `internal/repository/chat_memory.go` (`GORMChatMemoryStore`) over the new `chat_memory_messages` table (migration 000043, SQLite and PostgreSQL). Every read and write is scoped by tenant, workflow and session; the node's Maximum messages window is trimmed on write (to whole exchanges on read), Maximum age filters reads, and `expires_at` lets a sweep every 15 minutes delete dormant sessions. Rows go with their workflow (same transaction) and with their tenant (the purge's `definitions` step). Session ids over 255 bytes are stored as a sha256 digest.
+- `ai.memory_store` (`KILASFLOW_AI_MEMORY_STORE`): `database` (default) or `memory` (the old in-process `BufferMemory`). `cmd/kilasflow` builds the store; an `api` or `worker` process with `memory` logs a WARN naming `ai.memory_store` (AC6).
+- AC4: `TestChatMemorySurvivesARestart` (repository, two handles on one SQLite file) and `TestAgentMemoryDefaultsToTheDatabaseAndSurvivesARestart` (cmd).
+- `kilasflow.memoryPostgresChat` (postgres credential, `n8n_chat_histories` table created as LangChain does: id serial, session_id varchar(255), message jsonb), `kilasflow.memoryRedisChat` (redis credential, LPUSH list under the session id, optional TTL), `kilasflow.memoryManager` (load, insert append/override, delete lastN/all; simplified and grouped output as n8n). Messages use LangChain's stored shape so n8n and KilasFlow share conversations; fromInput keys use the chat's sessionId with no node-name suffix. Both go through the SQL guard / outbound policy.
+- n8n interop: all three map both ways (exports at 1.3, 1.5, 1.1); aliases, glyphs, e2e coverage lists, chat panel memory detection and notice updated; docs (n8n migration, tenant deletion, deployment, generated catalogue and config reference) and CHANGELOG.
+- Tests: `nodes/chat_memory_test.go` (manager on Simple Memory, Redis against `redistest`, which gained real LRANGE ranges and LTRIM, Postgres live when `KILASFLOW_TEST_POSTGRES_DSN` is set), `internal/interop/n8n/chatmemory_import_test.go`, `internal/repository/chat_memory_test.go`, `internal/config/ai_test.go`, `cmd/kilasflow/agent_memory_test.go`.
+- Not done: MongoDB, Xata, Zep and Motorhead memories (out of scope; the last two are deprecated in n8n). Existing in-process conversations are not migrated into the database on upgrade (they were never persisted).
 
 # Implementation Plan
 

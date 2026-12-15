@@ -23,6 +23,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Durable chat memory. Postgres Chat Memory (`kilasflow.memoryPostgresChat`)
+  keeps an AI Agent's conversation in a PostgreSQL database the `postgres`
+  credential points at, in n8n's `n8n_chat_histories` table shape (created if
+  missing), and Redis Chat Memory (`kilasflow.memoryRedisChat`) in a Redis
+  list under the session id with an optional TTL; both store LangChain
+  messages, so n8n and this server continue each other's conversations, and
+  both go through the deployment's outbound policy. The Chat Memory Manager
+  (`kilasflow.memoryManager`) loads, inserts (append or override) and deletes
+  (last N or all) messages of any connected memory. n8n's
+  `memoryPostgresChat`, `memoryRedisChat` and `memoryManager` now import and
+  export.
+- `ai.memory_store` (`KILASFLOW_AI_MEMORY_STORE`): where Simple Memory keeps
+  its conversations, `database` (the default) or `memory`. In the database a
+  conversation survives a restart and every worker process sees the same
+  history, scoped by tenant, workflow and session, bounded by the node's
+  Maximum messages and Maximum age, swept every 15 minutes once expired, and
+  deleted with its workflow and its tenant (`chat_memory_messages`, migration
+  43). An `api` or `worker` process started with `memory` logs a warning.
 - Wikipedia Tool (`kilasflow.wikipediaTool`): an AI Agent searches Wikipedia
   and reads the lead section of the top three matches, answered in
   LangChain's "Page: / Summary:" layout and capped at 4000 bytes. No
@@ -142,6 +160,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the tenant with the fewest runs in progress, so one tenant's burst no longer
   holds every worker while others wait.
 - The web editor builds on SvelteKit 3.1, TypeScript 6 and Vitest 5.
+- Simple Memory is durable by default: its conversations are kept in the
+  server's database rather than the process, so they survive a restart and
+  are shared by worker processes. Set `ai.memory_store: memory` for the old
+  in-process behaviour. The chat panel's memory notice no longer says a
+  restart forgets the conversation.
 
 ### Fixed
 

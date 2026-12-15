@@ -1511,21 +1511,23 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			PresencePenalty:  model.presencePenalty,
 			ReasoningEffort:  model.reasoningEffort,
 		}
-		if hasMemory && executor.memory != nil {
-			sessionID, policy, err := resolveMemorySession(ir.Name, memoryDescriptor, item, input, request, index)
+		if hasMemory {
+			// Simple Memory resolves to this deployment's own store; Postgres
+			// and Redis Chat Memory to the customer's, through their
+			// credential and the same outbound guards their nodes use.
+			sources := memorySources{builtin: executor.memory, sqlGuard: executor.sqlGuard, policy: executor.policy}
+			binding, bound, err := sources.bind(ir.Name, memoryDescriptor, item, input, request, index)
 			if err != nil {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
-			agentRequest.Memory = executor.memory
-			agentRequest.Session = ai.SessionKey{
-				TenantID:   request.Execution.TenantID,
-				WorkflowID: request.Execution.WorkflowID,
-				SessionID:  sessionID,
+			if bound {
+				agentRequest.Memory = binding.memory
+				agentRequest.Session = binding.session
+				// The bounds the memory node declared travel beside the key,
+				// so two memory nodes with different bounds retain different
+				// amounts. Zero means the memory's own defaults.
+				agentRequest.SessionPolicy = binding.policy
 			}
-			// The bounds the memory node declared travel beside the key, so
-			// two memory nodes with different bounds retain different
-			// amounts. Zero means the memory's own defaults.
-			agentRequest.SessionPolicy = policy
 		}
 
 		// The parameter's declared default is on, so a document that never

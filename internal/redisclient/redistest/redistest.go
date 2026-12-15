@@ -340,7 +340,19 @@ func (server *Server) run(name string, arguments []string) string {
 		return ":" + strconv.Itoa(len(list)) + "\r\n"
 	case "LRANGE":
 		list, _ := server.values[key].([]string)
-		return array(list)
+		start, stop, ok := listRange(arguments[1:], len(list))
+		if !ok {
+			return "-ERR value is not an integer or out of range\r\n"
+		}
+		return array(list[start:stop])
+	case "LTRIM":
+		list, _ := server.values[key].([]string)
+		start, stop, ok := listRange(arguments[1:], len(list))
+		if !ok {
+			return "-ERR value is not an integer or out of range\r\n"
+		}
+		server.values[key] = append([]string{}, list[start:stop]...)
+		return "+OK\r\n"
 	case "LSET":
 		list, isList := server.values[key].([]string)
 		if !isList {
@@ -410,6 +422,34 @@ func (server *Server) scan(arguments []string) string {
 		offset = end
 	}
 	return "*2\r\n" + bulk(next) + array(matched[offset:end])
+}
+
+// listRange reads LRANGE and LTRIM's inclusive start and stop, negative ones
+// counting from the end as Redis counts them, as a half-open slice range.
+func listRange(arguments []string, length int) (int, int, bool) {
+	if len(arguments) < 2 {
+		return 0, 0, false
+	}
+	start, err := strconv.Atoi(arguments[0])
+	if err != nil {
+		return 0, 0, false
+	}
+	stop, err := strconv.Atoi(arguments[1])
+	if err != nil {
+		return 0, 0, false
+	}
+	if start < 0 {
+		start += length
+	}
+	if stop < 0 {
+		stop += length
+	}
+	start = max(start, 0)
+	stop = min(stop+1, length)
+	if start >= stop {
+		return 0, 0, true
+	}
+	return start, stop, true
 }
 
 func bulk(value string) string {

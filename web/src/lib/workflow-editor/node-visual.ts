@@ -19,7 +19,9 @@ import Code from '@lucide/svelte/icons/code';
 import CodeXml from '@lucide/svelte/icons/code-xml';
 import CopyMinus from '@lucide/svelte/icons/copy-minus';
 import CornerDownLeft from '@lucide/svelte/icons/corner-down-left';
+import Cylinder from '@lucide/svelte/icons/cylinder';
 import Database from '@lucide/svelte/icons/database';
+import DatabaseBackup from '@lucide/svelte/icons/database-backup';
 import DatabaseSearch from '@lucide/svelte/icons/database-search';
 import DatabaseZap from '@lucide/svelte/icons/database-zap';
 import FileArchive from '@lucide/svelte/icons/file-archive';
@@ -35,6 +37,7 @@ import Group from '@lucide/svelte/icons/group';
 import HardDrive from '@lucide/svelte/icons/hard-drive';
 import Hash from '@lucide/svelte/icons/hash';
 import Headset from '@lucide/svelte/icons/headset';
+import History from '@lucide/svelte/icons/history';
 import ImageIcon from '@lucide/svelte/icons/image';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import Layers from '@lucide/svelte/icons/layers';
@@ -139,7 +142,9 @@ const GLYPHS: Record<string, Component> = {
 	'copy-minus': CopyMinus,
 	'circle-help': CircleHelp,
 	'clipboard-list': ClipboardList,
+	cylinder: Cylinder,
 	database: Database,
+	'database-backup': DatabaseBackup,
 	'database-search': DatabaseSearch,
 	'database-zap': DatabaseZap,
 	'file-output': FileOutput,
@@ -154,6 +159,7 @@ const GLYPHS: Record<string, Component> = {
 	'hard-drive': HardDrive,
 	hash: Hash,
 	headset: Headset,
+	history: History,
 	image: ImageIcon,
 	'key-round': KeyRound,
 	layers: Layers,

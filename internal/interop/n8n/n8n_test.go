@@ -739,6 +739,9 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"@n8n/n8n-nodes-langchain.lmOllama ↔ kilasflow.chatModel",
 		"@n8n/n8n-nodes-langchain.mcpClientTool ↔ kilasflow.mcpClientTool",
 		"@n8n/n8n-nodes-langchain.memoryBufferWindow ↔ kilasflow.memoryBuffer",
+		"@n8n/n8n-nodes-langchain.memoryManager ↔ kilasflow.memoryManager",
+		"@n8n/n8n-nodes-langchain.memoryPostgresChat ↔ kilasflow.memoryPostgresChat",
+		"@n8n/n8n-nodes-langchain.memoryRedisChat ↔ kilasflow.memoryRedisChat",
 		"@n8n/n8n-nodes-langchain.openAi ↔ kilasflow.openAi",
 		"@n8n/n8n-nodes-langchain.outputParserAutofixing ↔ kilasflow.outputParser",
 		"@n8n/n8n-nodes-langchain.outputParserItemList ↔ kilasflow.outputParser",
@@ -922,6 +925,9 @@ func TestMirroredNodeTypesMatchTheNodePack(t *testing.T) {
 		"javascript code":      {n8n.JSCodeNodeType, nodes.JSCodeNodeType},
 		"foreign code":         {n8n.ForeignCodeNodeType, nodes.ForeignCodeNodeType},
 		"vector store tool":    {n8n.VectorStoreToolNodeType, nodes.VectorStoreToolNodeType},
+		"postgres chat memory": {n8n.MemoryPostgresChatNodeType, nodes.MemoryPostgresChatNodeType},
+		"redis chat memory":    {n8n.MemoryRedisChatNodeType, nodes.MemoryRedisChatNodeType},
+		"chat memory manager":  {n8n.MemoryManagerNodeType, nodes.MemoryManagerNodeType},
 	} {
 		if pair[0] != pair[1] {
 			t.Errorf("%s node type: adapter has %q, node pack has %q", name, pair[0], pair[1])

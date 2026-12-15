@@ -636,6 +636,15 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	if err := env.memory.Append(ctx, seed.session, []ai.Message{{Role: ai.RoleUser, Content: "hello " + id}}); err != nil {
 		env.t.Fatalf("Append(session %s) error = %v", id, err)
 	}
+	// The same conversation in the durable store, which is a table the
+	// purge has to reach rather than a process it has to tell.
+	durable, err := repository.NewChatMemoryStore(env.db.DB, ai.DefaultRetention(), nil)
+	if err != nil {
+		env.t.Fatalf("NewChatMemoryStore() error = %v", err)
+	}
+	if err := durable.Append(ctx, seed.session, []ai.Message{{Role: ai.RoleUser, Content: "hello " + id}}); err != nil {
+		env.t.Fatalf("Append(durable session %s) error = %v", id, err)
+	}
 
 	env.seedVectors(seed)
 	return seed
