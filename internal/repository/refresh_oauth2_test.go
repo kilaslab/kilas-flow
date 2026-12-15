@@ -154,15 +154,21 @@ func TestRefreshingStoreChecksTheTokenURLAgainstTheEgressPolicy(t *testing.T) {
 	}
 }
 
-func TestRefreshingStoreAsksToReconnectAnAuthorizationCodeCredentialWithNoRefreshToken(t *testing.T) {
+func TestRefreshingStoreHandsOnAnExpiredTokenItCannotRefresh(t *testing.T) {
 	t.Parallel()
+	var requests atomic.Int32
+	tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	t.Cleanup(tokenServer.Close)
 	inner := oauth2Store(t)
-	store := repository.NewRefreshingCredentialStore(inner, http.DefaultClient, "", "", "")
+	store := repository.NewRefreshingCredentialStore(inner, tokenServer.Client(), "", "", "")
 	tenant := repository.TenantScope{ID: "default"}
 	created, err := inner.Create(context.Background(), tenant, credentials.Record{
 		Name: "Expired", Type: credentials.OAuth2Type,
 		Fields: map[string]string{
-			"accessTokenUrl": "https://auth.example.com/token", "authUrl": "https://auth.example.com/authorize",
+			"accessTokenUrl": tokenServer.URL, "authUrl": "https://auth.example.com/authorize",
 			"clientId": "cid", "clientSecret": "csec", "access_token": "old",
 			"expiry": time.Now().UTC().Add(-time.Hour).Format(time.RFC3339),
 		},
@@ -174,11 +180,11 @@ func TestRefreshingStoreAsksToReconnectAnAuthorizationCodeCredentialWithNoRefres
 	// handed on and the API's refusal names it, rather than a token request
 	// being made that cannot succeed.
 	_, fields, err := store.Resolve(context.Background(), tenant, created.ID)
-	if err != nil && !strings.Contains(err.Error(), "connect it again") {
-		t.Fatalf("Resolve() error = %v", err)
+	if err != nil || fields["access_token"] != "old" {
+		t.Fatalf("Resolve() = %q, %v; want the stored token handed on", fields["access_token"], err)
 	}
-	if err == nil && fields["access_token"] != "old" {
-		t.Fatalf("fields = %v", fields)
+	if got := requests.Load(); got != 0 {
+		t.Fatalf("token requests = %d, want none without a refresh token", got)
 	}
 }
 
