@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **125 distinct node types** across **132 type-and-version pairs**: 121 types (126 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **126 distinct node types** across **133 type-and-version pairs**: 122 types (127 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -79,6 +79,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.informationExtractor`](#kilasflowinformationextractor) | Information Extractor | 1 | AI | builtin | — |
 | [`kilasflow.jsCode`](#kilasflowjscode) | Code (JavaScript) | 1 | Core | builtin | — |
 | [`kilasflow.limit`](#kilasflowlimit) | Limit | 1 | Flow | builtin | — |
+| [`kilasflow.linkedIn`](#kilasflowlinkedin) | LinkedIn | 1 | Communication | builtin | `n8n-nodes-base.linkedIn` |
 | [`kilasflow.lmChatAnthropic`](#kilasflowlmchatanthropic) | Anthropic Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatAnthropic` |
 | [`kilasflow.lmChatAzureOpenAi`](#kilasflowlmchatazureopenai) | Azure OpenAI Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` |
 | [`kilasflow.lmChatOpenAi`](#kilasflowlmchatopenai) | OpenAI Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOpenAi` |
@@ -2000,6 +2001,41 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `maxItems` | number | no | `1` | How many items to keep. |
 | `keep` | options | no | `firstItems` |  Options: `firstItems`, `lastItems`. |
+
+## kilasflow.linkedIn
+
+Publishes a LinkedIn post as a member or an organization: text, a link to an article, or an image from the item.
+
+| | |
+| --- | --- |
+| Display name | LinkedIn |
+| Category | Communication (output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `linkedInOAuth2Api` (required) |
+| n8n equivalent | `n8n-nodes-base.linkedIn` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `authentication` | options | no | `standard` | Kept from n8n, where it picks the kind of LinkedIn app. Both sign in with the access token of a LinkedIn OAuth2 credential. Options: `standard`, `communityManagement`. |
+| `resource` | options | no | `post` |  Options: `post`. |
+| `operation` | options | no | `create` |  Options: `create`. |
+| `postAs` | options | no | `person` |  Options: `person`, `organization`. |
+| `person` | string | no | — | The member ID to post as (the sub of LinkedIn's userinfo), or a urn:li:person: URN. Empty posts as the member the token belongs to, which needs the openid and profile scopes. |
+| `organization` | string | no | — | The organization's number, such as 1234567, or its urn:li:organization: URN. The token's member must administer it. |
+| `text` | string | no | — | The post's text. LinkedIn's markup characters are escaped so they show as typed; # still starts a hashtag. |
+| `shareMediaCategory` | options | no | `NONE` |  Options: `NONE`, `ARTICLE`, `IMAGE`. |
+| `binaryPropertyName` | string | yes | `data` | The item's binary field holding the image. |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.description` | string | no | — | The article's description. Sent for an article only. |
+| `additionalFields.originalUrl` | string | no | — | The http or https address of the article. Required for an article. |
+| `additionalFields.thumbnailBinaryPropertyName` | string | no | `data` | The item's binary field holding an image to upload as the article's thumbnail. Sent for an article only. |
+| `additionalFields.title` | string | no | — | The article's or image's title. |
+| `additionalFields.visibility` | options | no | `PUBLIC` | Who sees a member's post. An organization's post is always public. Options: `CONNECTIONS`, `PUBLIC`. |
+| `apiVersion` | string | no | — | The LinkedIn-Version header, as YYYYMM. Empty sends 202604; set a newer one when LinkedIn answers that the version is not active. |
 
 ## kilasflow.lmChatAnthropic
 

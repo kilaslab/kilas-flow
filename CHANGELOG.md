@@ -26,6 +26,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **LinkedIn node and n8n import.** `kilasflow.linkedIn` publishes a post as a
+  member or an organization through LinkedIn's Posts API: text, an article link
+  with an optional uploaded thumbnail, or an image from the item, uploaded
+  through the Images API to an address that must be https on linkedin.com or
+  licdn.com. It returns the new post's URN as n8n does. A new
+  `linkedInOAuth2Api` credential holds a pasted member access token, confined
+  to LinkedIn's hosts. n8n's `n8n-nodes-base.linkedIn` version 1 imports onto
+  it under its own parameter names; another resource, operation, media
+  category or additional field imports as the blocking placeholder.
 - **Respond to Webhook answers with a file.** A new Binary file choice sends
   the first item's file, picked automatically or by binary property name, with
   its type and file name as `Content-Type` and `Content-Disposition` unless the

@@ -32,6 +32,9 @@ var credentialEquivalents = []credentialEquivalent{
 	{n8nType: "xAiApi", kilasType: "kilasflow.chatModel", local: []string{"httpBearerAuth"}},
 	// The Embeddings node takes the Gemini key in a credential of its own.
 	{n8nType: "googlePalmApi", kilasType: EmbeddingsNodeType, local: []string{"googleGeminiApi"}},
+	// n8n's LinkedIn node signs in with one of two OAuth2 credentials by the
+	// kind of LinkedIn app; either ends in the access token the local type holds.
+	{n8nType: "linkedInCommunityManagementOAuth2Api", kilasType: "kilasflow.linkedIn", local: []string{"linkedInOAuth2Api"}},
 	// n8n's MySQL credential is spelled mySql; the fields are the same.
 	{n8nType: "mySql", kilasType: "kilasflow.mysql", local: []string{"mysql"}},
 }

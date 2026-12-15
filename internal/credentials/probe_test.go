@@ -266,6 +266,7 @@ func TestTheDiscordAndWhatsAppCredentialsProbeAReadOnlyCall(t *testing.T) {
 		{"whatsAppApi", "https://graph.facebook.com/v21.0/{{ businessAccountId }}/phone_numbers",
 			map[string]string{"accessToken": "meta-1", "businessAccountId": "1029"}, "/v21.0/1029/phone_numbers", "Bearer meta-1"},
 		{"airtableTokenApi", "https://api.airtable.com/v0/meta/whoami", map[string]string{"accessToken": "pat-1"}, "/v0/meta/whoami", "Bearer pat-1"},
+		{"linkedInOAuth2Api", "https://api.linkedin.com/v2/userinfo", map[string]string{"accessToken": "li-1"}, "/v2/userinfo", "Bearer li-1"},
 	} {
 		t.Run(test.typeID, func(t *testing.T) {
 			t.Parallel()

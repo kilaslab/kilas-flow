@@ -57,6 +57,7 @@ var perItemNodes = map[string]bool{
 	nodes.WordPressNodeType:        true,
 	nodes.FacebookGraphAPINodeType: true,
 	nodes.OpenWeatherMapNodeType:   true,
+	nodes.LinkedInNodeType:         true,
 	nodes.GoogleCalendarNodeType:   true, nodes.GoogleDocsNodeType: true,
 }
 

@@ -43,6 +43,8 @@ func TestAFixedHostCredentialIsConfinedToItsServiceByDefault(t *testing.T) {
 		{"whatsapp", credentials.Record{Type: "whatsAppApi", Fields: map[string]string{"accessToken": "t"}}, "graph.facebook.com"},
 		// An Airtable token reaches the REST API's one host, not airtable.com.
 		{"airtable", credentials.Record{Type: "airtableTokenApi", Fields: map[string]string{"accessToken": "pat1"}}, "api.airtable.com"},
+		// A LinkedIn token reaches the API and LinkedIn's upload hosts.
+		{"linkedin", credentials.Record{Type: "linkedInOAuth2Api", Fields: map[string]string{"accessToken": "li"}}, "api.linkedin.com"},
 		{"facebook graph", credentials.Record{Type: "facebookGraphApi", Fields: map[string]string{"accessToken": "t"}}, "graph.facebook.com"},
 		{"facebook graph video", credentials.Record{Type: "facebookGraphApi", Fields: map[string]string{"accessToken": "t"}}, "graph-video.facebook.com"},
 		// An OpenWeatherMap key reaches the data API's one host.
@@ -362,6 +364,23 @@ func TestAnAirtableTokenIsConfinedToTheRESTAPIHost(t *testing.T) {
 	for _, other := range []string{"airtable.com", "www.airtable.com", "dl.airtable.com", "v5.airtableusercontent.com"} {
 		if record.AllowsHost(other) {
 			t.Errorf("AllowsHost(%q) = true, want only api.airtable.com", other)
+		}
+	}
+}
+
+// A LinkedIn token goes to LinkedIn's API and to the hosts LinkedIn hands out
+// image uploads on, and to nothing that only looks like them.
+func TestALinkedInTokenIsConfinedToLinkedInsHosts(t *testing.T) {
+	t.Parallel()
+	record := credentials.Record{Type: credentials.LinkedInOAuthType, Fields: map[string]string{"accessToken": "li-1"}}
+	for _, inside := range []string{"api.linkedin.com", "www.linkedin.com", "media.licdn.com"} {
+		if !record.AllowsHost(inside) {
+			t.Errorf("AllowsHost(%q) = false, want LinkedIn's own host allowed", inside)
+		}
+	}
+	for _, outside := range []string{"linkedin.com.evil.test", "evillinkedin.com", "lnkd.in", "licdn.com.example", "example.com"} {
+		if record.AllowsHost(outside) {
+			t.Errorf("AllowsHost(%q) = true, want the token kept to LinkedIn", outside)
 		}
 	}
 }
