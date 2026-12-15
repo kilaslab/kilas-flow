@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition, Node, Port } from '#lib/api/generated/models/index.js';
 
-import { BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentLabelRows, attachmentPorts, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeIconBadgeClass, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset } from './node-visual';
+import { BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentLabelRows, attachmentPorts, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset } from './node-visual';
 
 const MAIN: Port = { name: 'main', kind: 'main' };
 
@@ -76,7 +76,8 @@ describe('nodeShape', () => {
 		expect(nodeShape(unknown)).toBe('step');
 		const visual = nodeVisual(unknown);
 		expect(visual.icon).toBeTruthy();
-		expect(visual.accent).toBe('var(--muted-foreground)');
+		// A category this editor does not know reads as an integration.
+		expect(visual.accent).toBe('var(--kf-cat-app)');
 	});
 });
 
@@ -185,10 +186,60 @@ describe('nodeSubtitle', () => {
 	});
 });
 
+describe('nodeCategory', () => {
+	const MAIN_IN = [MAIN];
+	it('files the building blocks by the server’s category', () => {
+		expect(nodeCategory(definition(MAIN_IN, MAIN_IN, 'AI'))).toBe('ai');
+		expect(nodeCategory(definition(MAIN_IN, MAIN_IN, 'Flow'))).toBe('flow');
+		expect(nodeCategory(definition(MAIN_IN, MAIN_IN, 'Transform'))).toBe('data');
+		expect(nodeCategory(definition(MAIN_IN, MAIN_IN, 'Datastore'))).toBe('data');
+		expect(nodeCategory(definition(MAIN_IN, MAIN_IN, 'Core'))).toBe('utility');
+		expect(nodeCategory(definition(MAIN_IN, MAIN_IN, ' core '))).toBe('utility');
+	});
+
+	it('reads a node that starts a workflow as a trigger wherever it is filed', () => {
+		expect(nodeCategory(definition([], MAIN_IN, 'Communication'))).toBe('trigger');
+		expect(nodeCategory(definition(null, MAIN_IN, 'Triggers'))).toBe('trigger');
+	});
+
+	it('does not read a tool or a sticky note as a trigger', () => {
+		expect(nodeCategory(definition(null, [{ name: 'tool', kind: 'ai_tool' }], 'AI'))).toBe('ai');
+		expect(nodeCategory({ ...definition([], [], 'Annotation'), group: ['organization'] })).toBe('utility');
+	});
+
+	it('reads any category it does not name as an integration', () => {
+		expect(nodeCategory(definition(MAIN_IN, MAIN_IN, 'Communication'))).toBe('app');
+		expect(nodeCategory(definition(MAIN_IN, MAIN_IN, 'Database'))).toBe('app');
+		expect(nodeCategory(definition(MAIN_IN, MAIN_IN, 'Something A Pack Made Up'))).toBe('app');
+	});
+
+	it('draws every building block in one of six colours', () => {
+		const categories = ['Triggers', 'AI', 'Flow', 'Transform', 'Datastore', 'Core', 'Annotation', 'Imported', 'Test'];
+		const accents = new Set(categories.map((category) => nodeVisual(definition(MAIN_IN, MAIN_IN, category)).accent));
+		expect(accents.size).toBeLessThanOrEqual(6);
+		for (const accent of accents) expect(accent).toMatch(/^var\(--kf-cat-(trigger|ai|flow|data|app|utility)\)$/);
+	});
+});
+
 describe('nodeVisual', () => {
-	it('takes the accent from the definition rather than from a category map', () => {
+	it('keeps an integration’s brand hue, through the harmoniser', () => {
 		const [, d] = typed('pack.neverSeenBefore');
-		expect(nodeVisual({ ...d, iconColor: '#ff0000' }).accent).toBe('#ff0000');
+		const visual = nodeVisual({ ...d, category: 'Marketing', iconColor: '#ff0000' });
+		expect(visual.category).toBe('app');
+		expect(visual.accent).toBe('oklch(from #ff0000 var(--kf-glyph-l) min(c, 0.12) h)');
+	});
+
+	it('draws a building block in its family’s colour, whatever brand colour it sends', () => {
+		const [, d] = typed('kilasflow.if');
+		expect(nodeVisual({ ...d, category: 'Flow', iconColor: '#f59e0b' }).accent).toBe('var(--kf-cat-flow)');
+		expect(nodeVisual({ ...d, category: 'Transform', iconColor: '#a855f7' }).accent).toBe('var(--kf-cat-data)');
+	});
+
+	it('takes nothing but a plain hex colour into a style', () => {
+		const [, d] = typed('pack.neverSeenBefore');
+		for (const iconColor of ['red; background: url(x)', 'var(--kf-danger)', '', '#12345']) {
+			expect(nodeVisual({ ...d, category: 'Marketing', iconColor }).accent).toBe('var(--kf-cat-app)');
+		}
 	});
 
 	it('resolves a builtin glyph by the name the server chose', () => {
@@ -203,20 +254,20 @@ describe('nodeVisual', () => {
 		// frontend entry of its own, so the only thing standing between it and
 		// the fallback glyph is that this build imports the one it names.
 		const [, d] = typed('pack.waha');
-		const visual = nodeVisual({ ...d, icon: { light: 'builtin:message-circle' }, iconColor: '#25d366' });
+		const visual = nodeVisual({ ...d, category: 'Communication', icon: { light: 'builtin:message-circle' }, iconColor: '#25d366' });
 		expect(visual.icon).not.toBe(FALLBACK_GLYPH);
 		expect(visual.iconURL).toBeNull();
-		expect(visual.accent).toBe('#25d366');
+		expect(visual.accent).toBe('oklch(from #25d366 var(--kf-glyph-l) min(c, 0.12) h)');
 	});
-	it('ships the glyph the data-table node names, with its own accent', () => {
+	it('ships the glyph the data-table node names, in the data family’s colour', () => {
 		// kilasflow.datastore asks for `builtin:table`. The canvas must draw
-		// it with that glyph and the node's own accent rather than the Box
-		// and muted-foreground fallbacks.
+		// it with that glyph rather than the Box fallback, and as a data
+		// building block rather than in its own teal.
 		const [n, d] = typed('kilasflow.datastore', { resource: 'row', operation: 'insert' });
-		const visual = nodeVisual({ ...d, icon: { light: 'builtin:table' }, iconColor: '#0e7490', subtitle: '{{ $parameter.resource }}/{{ $parameter.operation }}' });
+		const visual = nodeVisual({ ...d, category: 'Datastore', icon: { light: 'builtin:table' }, iconColor: '#0e7490', subtitle: '{{ $parameter.resource }}/{{ $parameter.operation }}' });
 		expect(visual.icon).not.toBe(FALLBACK_GLYPH);
 		expect(visual.iconURL).toBeNull();
-		expect(visual.accent).toBe('#0e7490');
+		expect(visual.accent).toBe('var(--kf-cat-data)');
 		expect(nodeSubtitle(n, { ...d, subtitle: '{{ $parameter.resource }}/{{ $parameter.operation }}' })).toBe('row/insert');
 	});
 
@@ -255,9 +306,11 @@ describe('nodeChrome', () => {
 	// Selection is one colour on every node (BUG-ywbvfa): the accent's
 	// line-weight step, which follows an embed host's accent. A node's own
 	// colour selected an IF node in orange, which read as a warning.
-	it('selects in --kf-selection whatever the node colour, and idles in a muted accent hue', () => {
+	it('selects in --kf-selection whatever the node colour, and idles in one neutral outline', () => {
 		expect(nodeChromeBorder({ selected: true })).toContain('var(--kf-selection)');
-		expect(nodeChromeBorder({})).toContain('var(--node-accent)');
+		expect(nodeChromeBorder({})).toContain('var(--kf-border-strong)');
+		// The chrome never takes the node's colour; only the glyph does.
+		for (const state of [{}, { selected: true }, { invalid: true }]) expect(nodeChromeBorder(state)).not.toContain('--node-accent');
 		expect(nodeChromeBorder({})).not.toContain('var(--kf-selection)');
 	});
 

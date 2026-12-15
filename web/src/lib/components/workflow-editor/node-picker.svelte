@@ -194,7 +194,7 @@
 							role="option"
 							tabindex="-1"
 							aria-selected="true"
-							class="flex w-full items-center gap-3 rounded-lg px-2 py-1 text-left transition-colors aria-selected:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+							class="flex min-h-10 w-full items-center gap-3 rounded-lg px-2 py-1 text-left transition-colors aria-selected:bg-(--kf-hover) aria-selected:shadow-[inset_2px_0_0_var(--kf-selection)] focus-visible:bg-(--kf-hover) focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
 							onclick={() => choose(row.definition)}
 						>
 							<NodeIcon definition={row.definition} />
@@ -218,7 +218,7 @@
 									role="option"
 									tabindex="-1"
 									aria-selected={row.index === activeIndex}
-									class="flex w-full items-center gap-3 rounded-lg px-2 py-1 text-left transition-colors aria-selected:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+									class="flex min-h-10 w-full items-center gap-3 rounded-lg px-2 py-1 text-left transition-colors aria-selected:bg-(--kf-hover) aria-selected:shadow-[inset_2px_0_0_var(--kf-selection)] focus-visible:bg-(--kf-hover) focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
 									onclick={() => choose(row.definition)}
 									onmousemove={() => (activeIndex = row.index)}
 								>
