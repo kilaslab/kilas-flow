@@ -86,7 +86,7 @@ func calendarEventFields(update bool) []node.PropertyDefinition {
 		{Key: "location", Label: "Location", Kind: node.PropertyString},
 		{Key: "allday", Label: "All Day", Kind: node.PropertyOptions, Default: "no",
 			Options:     []node.PropertyOption{{Label: "Yes", Value: "yes"}, {Label: "No", Value: "no"}},
-			Description: "An all-day event spans whole days: only the dates of Start and End are used, and End is the last day."},
+			Description: "An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar and n8n; an End on or before Start makes a one-day event."},
 		{Key: "attendees", Label: "Attendees", Kind: node.PropertyString,
 			TypeOptions: &node.TypeOptions{MultipleValues: true},
 			Description: "Email addresses of the people to invite; one per entry, or several separated by commas."},
@@ -98,7 +98,9 @@ func calendarEventFields(update bool) []node.PropertyDefinition {
 		{Key: "guestsCanSeeOtherGuests", Label: "Guests Can See Other Guests", Kind: node.PropertyBoolean, Default: true},
 		{Key: "maxAttendees", Label: "Max Attendees", Kind: node.PropertyNumber,
 			Description: "How many attendees the answer lists at most."},
-		{Key: "repeatFrequency", Label: "Repeat Frequency", Kind: node.PropertyOptions,
+		// n8n's key, spelling included, so an imported recurring event
+		// keeps its rule; repeatFrequency is read too.
+		{Key: "repeatFrecuency", Label: "Repeat Frequency", Kind: node.PropertyOptions,
 			Options: []node.PropertyOption{
 				{Label: "Daily", Value: "Daily"}, {Label: "Weekly", Value: "weekly"},
 				{Label: "Monthly", Value: "monthly"}, {Label: "Yearly", Value: "yearly"},
@@ -111,7 +113,9 @@ func calendarEventFields(update bool) []node.PropertyDefinition {
 			Options: []node.PropertyOption{
 				{Label: "All", Value: "all"}, {Label: "External Only", Value: "externalOnly"}, {Label: "None", Value: "none"},
 			}},
-		{Key: "showMeAsAvailable", Label: "Show Me as Available", Kind: node.PropertyBoolean, Default: false},
+		{Key: "showMeAs", Label: "Show Me As", Kind: node.PropertyOptions,
+			Options:     []node.PropertyOption{{Label: "Available", Value: "transparent"}, {Label: "Busy", Value: "opaque"}},
+			Description: "Whether the event blocks time on the calendar."},
 		{Key: "visibility", Label: "Visibility", Kind: node.PropertyOptions,
 			Options: []node.PropertyOption{
 				{Label: "Default", Value: "default"}, {Label: "Confidential", Value: "confidential"},
@@ -380,6 +384,9 @@ func (run *calendarRun) execute() ([]workflow.Item, error) {
 	if calendarID == "" {
 		return nil, run.errorf("the calendar is required: its ID, or primary")
 	}
+	if err := checkGooglePathID("calendar ID", calendarID); err != nil {
+		return nil, run.errorf("%v", err)
+	}
 	switch operation {
 	case "create":
 		return run.create(calendarID)
@@ -424,6 +431,9 @@ func (run *calendarRun) eventID() (string, error) {
 	if eventID == "" {
 		return "", run.errorf("the event ID is required")
 	}
+	if err := checkGooglePathID("event ID", eventID); err != nil {
+		return "", run.errorf("%v", err)
+	}
 	return eventID, nil
 }
 
@@ -462,7 +472,14 @@ func (run *calendarRun) eventBody(fields map[string]any, body map[string]any, lo
 			body[key] = boolParameter(value, false)
 		}
 	}
-	if value, present := fields["showMeAsAvailable"]; present && value != nil {
+	switch showAs := strings.TrimSpace(textValue(fields["showMeAs"], "")); showAs {
+	case "transparent", "opaque":
+		body["transparency"] = showAs
+	case "":
+	default:
+		return nil, run.errorf("show me as %q is not transparent (available) or opaque (busy)", showAs)
+	}
+	if value, present := fields["showMeAsAvailable"]; present && value != nil && body["transparency"] == nil {
 		if boolParameter(value, false) {
 			body["transparency"] = "transparent"
 		} else {
@@ -542,7 +559,10 @@ func calendarRecurrence(fields map[string]any, location *time.Location) (string,
 		}
 		return rule, nil
 	}
-	frequency := strings.ToUpper(strings.TrimSpace(textValue(fields["repeatFrequency"], "")))
+	frequency := strings.ToUpper(strings.TrimSpace(textValue(fields["repeatFrecuency"], "")))
+	if frequency == "" {
+		frequency = strings.ToUpper(strings.TrimSpace(textValue(fields["repeatFrequency"], "")))
+	}
 	if frequency == "" {
 		return "", nil
 	}
@@ -608,8 +628,7 @@ func (run *calendarRun) create(calendarID string) ([]workflow.Item, error) {
 		body[edge] = value
 	}
 	if allDay {
-		// Google's end date is exclusive; n8n's All Day End is the last day.
-		body["end"] = map[string]any{"date": nextDay(textValue(mapValue(body["end"])["date"], ""))}
+		body["end"] = allDayEnd(body["start"], body["end"])
 	}
 	query, err := run.eventBody(fields, body, location, true)
 	if err != nil {
@@ -620,6 +639,18 @@ func (run *calendarRun) create(calendarID string) ([]workflow.Item, error) {
 		return nil, err
 	}
 	return []workflow.Item{{JSON: created}}, nil
+}
+
+// allDayEnd is the end of an all-day event. Google's end date is exclusive and
+// n8n sends End as written, so an imported event keeps its days; an End on or
+// before Start, which Google refuses, is read as a one-day event.
+func allDayEnd(start, end any) map[string]any {
+	startDate := textValue(mapValue(start)["date"], "")
+	endDate := textValue(mapValue(end)["date"], "")
+	if endDate <= startDate {
+		endDate = nextDay(startDate)
+	}
+	return map[string]any{"date": endDate}
 }
 
 func nextDay(date string) string {
@@ -831,11 +862,11 @@ func (run *calendarRun) update(calendarID string) ([]workflow.Item, error) {
 			return nil, run.errorf("%s: %v", edge, err)
 		}
 		if value != nil {
-			if allDay && edge == "end" {
-				value["date"] = nextDay(textValue(value["date"], ""))
-			}
 			body[edge] = value
 		}
+	}
+	if allDay && body["start"] != nil && body["end"] != nil {
+		body["end"] = allDayEnd(body["start"], body["end"])
 	}
 	query, err := run.eventBody(fields, body, location, false)
 	if err != nil {

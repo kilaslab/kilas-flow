@@ -172,6 +172,19 @@ func (service googleService) refusal(ir workflow.IRNode, action string, status i
 	return &GoogleAPIError{Node: ir.Name, Service: service.name, Action: action, Status: status, Message: message, Hint: hint}
 }
 
+// checkGooglePathID refuses an ID that would not stay one path segment once
+// escaped. url.PathEscape escapes a slash, so an ID cannot reach another
+// path, but it leaves "." and ".." as they are, and Google resolves those
+// segments: an event ID of ".." on Delete would address the calendar itself
+// (DELETE /calendars/{id}/events/.. is DELETE /calendars/{id}). An ID that
+// comes from an item is untrusted, so these are refused before any call.
+func checkGooglePathID(what, id string) error {
+	if id == "." || id == ".." {
+		return fmt.Errorf("%q is not a %s", id, what)
+	}
+	return nil
+}
+
 // workflowLocation is the zone a date without an offset is read in: the one
 // named, the workflow's own, or UTC.
 func workflowLocation(named, workflowZone string) (*time.Location, string, error) {

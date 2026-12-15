@@ -35,6 +35,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   its text, and updates one: insert text or a page break, replace all matches,
   delete a range. n8n's `googleCalendar`, `googleCalendarTrigger` and
   `googleDocs` import onto them and export back.
+  The trigger reports a new recurring series once, reads all-day events in the
+  calendar's time zone, keeps only the seen events its next read can return,
+  and starts a new baseline when Google no longer keeps changes back to its
+  last check. An event or calendar ID of `.` or `..` is refused before any
+  call. n8n's `repeatFrecuency` and `showMeAs` keys, an all-day End as n8n
+  sends it, the default one-week window of an n8n 1.3+ Get Many, and Docs
+  actions left at n8n's default object and index all import as they ran there.
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an

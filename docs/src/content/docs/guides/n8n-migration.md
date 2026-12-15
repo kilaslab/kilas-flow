@@ -263,6 +263,21 @@ as a placeholder that names them. The credentials to create are
 `googleCalendarOAuth2Api` and `googleDocsOAuth2Api`. The AI tool variants
 (`googleCalendarTool`, `googleDocsTool`) are not mapped yet.
 
+A Get Many from Calendar 1.3 or later that leaves After and Before at n8n's
+defaults imports with them written down (`{{ $now }}` and a week from now, with
+recurring events expanded), so it lists the same week it did in n8n; a native
+Get Many with no window exports with explicit empty bounds and First
+Occurrence, said in the export report. An all-day event's End is the day after
+its last day, as in n8n. The trigger reports a new recurring series once (only
+Event Started and Event Ended read each occurrence), reads an all-day event in
+the calendar's own time zone, and starts a new baseline if Google no longer
+keeps changes as far back as its last check. Google Docs' Create answers `id`
+and `name` as n8n's does, and a simplified Update answers the first action's
+reply (such as `occurrencesChanged`). Docs' "delete a content range" action has
+no n8n equivalent and is named in the export report. The Docs credential asks
+only for `drive.file` access, so Create can put a document only in a folder
+this app made.
+
 **The HTTP Request node's output is n8n's, not a KilasFlow envelope.** This is
 the one mapping where the *shape* a migrated workflow reads changed, so it is the
 first thing to check when an expression downstream of an HTTP node resolves to

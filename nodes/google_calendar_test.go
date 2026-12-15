@@ -203,13 +203,15 @@ func TestGoogleCalendarCreatesAnAllDayRepeatingEvent(t *testing.T) {
 	if _, err := runCalendar(t, fake, "", map[string]any{
 		"operation": "create", "calendar": "primary",
 		"start": "2026-12-24", "end": "2026-12-26",
-		"additionalFields": map[string]any{"allday": "yes", "repeatFrequency": "weekly", "repeatHowManyTimes": 3.0},
+		"additionalFields": map[string]any{"allday": "yes", "repeatFrecuency": "weekly", "repeatHowManyTimes": 3.0},
 	}); err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
 	body := fake.recorded()[0].Body
-	if body["start"].(map[string]any)["date"] != "2026-12-24" || body["end"].(map[string]any)["date"] != "2026-12-27" {
-		t.Errorf("start, end = %#v, %#v; want the 24th and the day after the 26th, Google's end being exclusive", body["start"], body["end"])
+	// n8n sends End as written and Google's end date is exclusive, so an
+	// imported two-day event (24th and 25th) stays two days.
+	if body["start"].(map[string]any)["date"] != "2026-12-24" || body["end"].(map[string]any)["date"] != "2026-12-26" {
+		t.Errorf("start, end = %#v, %#v; want the 24th to the 26th as written", body["start"], body["end"])
 	}
 	if recurrence := body["recurrence"].([]any); recurrence[0] != "RRULE:FREQ=WEEKLY;COUNT=3" {
 		t.Errorf("recurrence = %#v", recurrence)

@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -218,6 +219,18 @@ func (executor *GoogleDocsExecutor) create(ctx context.Context, ir workflow.IRNo
 		if err := executor.call(ctx, request, ir, "documents.create", http.MethodPost, docsAPIRoot+"/documents", nil, map[string]any{"title": title}, &document); err != nil {
 			return nil, err
 		}
+		if document == nil {
+			document = map[string]any{}
+		}
+		// n8n makes every document through Drive and answers Drive's file,
+		// so a template reads $json.id and $json.name after Create; the
+		// Docs answer carries the same under documentId and title.
+		if _, present := document["id"]; !present {
+			document["id"] = document["documentId"]
+		}
+		if _, present := document["name"]; !present {
+			document["name"] = document["title"]
+		}
 		return document, nil
 	}
 	// The Docs API makes a document at the top of My Drive only; a document
@@ -228,6 +241,14 @@ func (executor *GoogleDocsExecutor) create(ctx context.Context, ir workflow.IRNo
 	var file map[string]any
 	body := map[string]any{"name": title, "mimeType": googleDocumentMIMEType, "parents": []any{parent}}
 	if err := executor.call(ctx, request, ir, "drive.files.create", http.MethodPost, driveAPIRoot+"/files", query, body, &file); err != nil {
+		var refusal *GoogleAPIError
+		if errors.As(err, &refusal) && refusal.Status == http.StatusNotFound {
+			// The credential's drive.file scope reaches only the files and
+			// folders this app made or was handed, so a folder the user made
+			// in Drive reads as missing.
+			refusal.Hint = "The folder does not exist, or the Google Docs credential cannot see it: it asks for drive.file access, " +
+				"which reaches only folders made through this app. Leave Folder at default, or use a folder a workflow created"
+		}
 		return nil, err
 	}
 	if file == nil {
@@ -308,10 +329,27 @@ func (executor *GoogleDocsExecutor) update(ctx context.Context, ir workflow.IRNo
 	if err := executor.call(ctx, request, ir, "documents.batchUpdate", http.MethodPost, docsAPIRoot+"/documents/"+url.PathEscape(documentID)+":batchUpdate", nil, body, &answer); err != nil {
 		return nil, err
 	}
+	if answer == nil {
+		answer = map[string]any{}
+	}
 	if !boolParameter(ir.Parameters["simple"], true) {
+		answer["documentId"] = textValue(answer["documentId"], documentID)
 		return answer, nil
 	}
-	return map[string]any{"documentId": textValue(answer["documentId"], documentID)}, nil
+	// n8n's simplified answer: the first request's reply, unwrapped (so a
+	// Replace All answers occurrencesChanged), with the document's ID.
+	simplified := map[string]any{}
+	if replies, _ := answer["replies"].([]any); len(replies) > 0 {
+		for _, reply := range mapValue(replies[0]) {
+			if object := mapValue(reply); object != nil {
+				for key, value := range object {
+					simplified[key] = value
+				}
+			}
+		}
+	}
+	simplified["documentId"] = textValue(answer["documentId"], documentID)
+	return simplified, nil
 }
 
 // googleDocsRequests turns n8n's actions into batchUpdate requests, in order.
@@ -319,16 +357,29 @@ func googleDocsRequests(raw any) ([]any, error) {
 	requests := make([]any, 0)
 	for index, action := range collectionEntries(jsonCollection(raw), "actionFields") {
 		verb := strings.TrimSpace(textValue(action["action"], ""))
-		object := strings.TrimSpace(textValue(action["object"], ""))
+		// n8n's export leaves an entry's fields out at their defaults, and
+		// Object's default is text.
+		object := strings.TrimSpace(textValue(action["object"], "text"))
 		if !GoogleDocsSupportsAction(verb, object) {
 			return nil, fmt.Errorf("action %d is %s %s, which this node does not send; it inserts text and page breaks, replaces text and deletes a content range", index+1, verb, object)
 		}
-		segment := strings.TrimSpace(textValue(action["segmentId"], ""))
+		// n8n sends the segment ID only when Insert Segment is a header or a
+		// footer; a leftover ID beside Body is not sent.
+		segment := ""
+		if strings.TrimSpace(textValue(action["insertSegment"], "")) != "body" {
+			segment = strings.TrimSpace(textValue(action["segmentId"], ""))
+		}
+		// The body begins with a section break at index 0, so its text starts
+		// at 1; a header's or footer's starts at 0.
+		firstIndex := 1
+		if segment != "" {
+			firstIndex = 0
+		}
 		location := func() (map[string]any, error) {
 			if textValue(action["locationChoice"], "endOfSegmentLocation") == "location" {
-				position := intOr(action["index"], 0)
-				if position < 1 {
-					return nil, fmt.Errorf("action %d: a location's index starts at 1", index+1)
+				position := intOr(action["index"], 1)
+				if position < firstIndex {
+					return nil, fmt.Errorf("action %d: a location's index starts at %d", index+1, firstIndex)
 				}
 				return map[string]any{"location": map[string]any{"index": position, "segmentId": segment}}, nil
 			}
@@ -359,8 +410,8 @@ func googleDocsRequests(raw any) ([]any, error) {
 			}})
 		case "delete:contentRange":
 			start, end := intOr(action["startIndex"], 0), intOr(action["endIndex"], 0)
-			if start < 1 || end <= start {
-				return nil, fmt.Errorf("action %d: a content range needs a start index of at least 1 and an end index past it", index+1)
+			if start < firstIndex || end <= start {
+				return nil, fmt.Errorf("action %d: a content range needs a start index of at least %d and an end index past it", index+1, firstIndex)
 			}
 			requests = append(requests, map[string]any{"deleteContentRange": map[string]any{
 				"range": map[string]any{"startIndex": start, "endIndex": end, "segmentId": segment},

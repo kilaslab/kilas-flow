@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -30,7 +31,10 @@ const (
 	// so an event Google stamps a moment late is still seen. The cursor's seen
 	// list keeps an event in the overlap from firing twice.
 	calendarTriggerOverlap = time.Minute
-	// calendarTriggerSeenCap bounds the seen list the cursor keeps.
+	// calendarTriggerSeenCap bounds the seen list the cursor keeps. Entries
+	// leave it as soon as the next read can no longer return them (see
+	// pruneCalendarSeen); the cap is only a backstop for a burst of changes
+	// inside one overlap window.
 	calendarTriggerSeenCap = 500
 	// calendarTriggerMaxPages bounds the events one tick reads.
 	calendarTriggerMaxPages = 20
@@ -52,8 +56,11 @@ func (GoogleCalendarTriggerExecutor) Execute(_ context.Context, _ workflow.IRNod
 // the last tick.
 //
 // Created, updated and cancelled read events.list by update time (with
-// deleted events shown for cancelled); started and ended read the events
-// around the window and keep those whose start or end fell inside it.
+// deleted events shown for cancelled), with a recurring series as one entry
+// the way n8n reads it: expanding it would report every occurrence of a new
+// weekly meeting as a created event. Started and ended read the occurrences
+// around the window and keep those whose start or end fell inside it; an
+// all-day event starts at midnight in the calendar's own time zone.
 type GoogleCalendarPoller struct {
 	google *GoogleClient
 }
@@ -74,7 +81,8 @@ type calendarPollCursor struct {
 	Match    string `json:"q,omitempty"`
 	// Since is the moment the last tick read up to.
 	Since string `json:"since"`
-	// Seen holds the changes already emitted inside the overlap window.
+	// Seen holds the changes already emitted that the next read can still
+	// return, each as kind:id@moment.
 	Seen []string `json:"seen,omitempty"`
 }
 
@@ -95,6 +103,9 @@ func (handler *GoogleCalendarPoller) poll(ctx context.Context, claim poller.Clai
 	}
 	if calendarID == "" {
 		return nil, "", fmt.Errorf("node %q: the calendar to watch is required", ir.Name)
+	}
+	if err := checkGooglePathID("calendar ID", calendarID); err != nil {
+		return nil, "", fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	event := strings.TrimSpace(textValue(parameters["triggerOn"], CalendarEventCreated))
 	switch event {
@@ -129,13 +140,13 @@ func (handler *GoogleCalendarPoller) poll(ctx context.Context, claim poller.Clai
 	from := since.Add(-calendarTriggerOverlap)
 
 	query := url.Values{}
-	query.Set("singleEvents", "true")
 	if match != "" {
 		query.Set("q", match)
 	}
 	switch event {
 	case CalendarEventStarted, CalendarEventEnded:
 		// timeMin bounds an event's end and timeMax its start.
+		query.Set("singleEvents", "true")
 		query.Set("timeMin", from.Format(time.RFC3339))
 		query.Set("timeMax", now.Add(time.Second).Format(time.RFC3339))
 		query.Set("orderBy", "startTime")
@@ -146,17 +157,33 @@ func (handler *GoogleCalendarPoller) poll(ctx context.Context, claim poller.Clai
 			query.Set("showDeleted", "true")
 		}
 	}
-	events, err := handler.listEvents(ctx, claim.Request, ir, calendarID, query)
+	events, calendarZone, err := handler.listEvents(ctx, claim.Request, ir, calendarID, query)
 	if err != nil {
+		var refusal *GoogleAPIError
+		if errors.As(err, &refusal) && refusal.Status == http.StatusGone && query.Has("updatedMin") {
+			// Google answers 410 when updatedMin lies further back than it
+			// keeps changes for (after a long pause of the trigger). Reading
+			// from that moment can never succeed again, so the trigger starts
+			// a new baseline from now rather than failing on every tick.
+			encoded, encodeErr := json.Marshal(current)
+			return nil, string(encoded), encodeErr
+		}
 		return nil, "", err
 	}
 
+	// An all-day event's date is a day in the calendar's own zone, which
+	// events.list answers with; the workflow's zone is the fallback.
 	location, _, _ := workflowLocation("", textValue(claim.Document.Settings["timezone"], ""))
+	if zone := strings.TrimSpace(calendarZone); zone != "" {
+		if calendarLocation, zoneErr := time.LoadLocation(zone); zoneErr == nil {
+			location = calendarLocation
+		}
+	}
 	seen := map[string]bool{}
 	for _, key := range previous.Seen {
 		seen[key] = true
 	}
-	current.Seen = append([]string{}, previous.Seen...)
+	emitted := make([]string, 0)
 	items := make([]workflow.Item, 0)
 	for _, candidate := range events {
 		key, fires := calendarTriggerFires(event, candidate, from, now, location)
@@ -164,14 +191,35 @@ func (handler *GoogleCalendarPoller) poll(ctx context.Context, claim poller.Clai
 			continue
 		}
 		seen[key] = true
-		current.Seen = append(current.Seen, key)
+		emitted = append(emitted, key)
 		items = append(items, workflow.Item{JSON: candidate})
 	}
-	if len(current.Seen) > calendarTriggerSeenCap {
-		current.Seen = current.Seen[len(current.Seen)-calendarTriggerSeenCap:]
-	}
+	current.Seen = pruneCalendarSeen(append(append([]string{}, previous.Seen...), emitted...), now.Add(-calendarTriggerOverlap))
 	encoded, err := json.Marshal(current)
 	return items, string(encoded), err
+}
+
+// pruneCalendarSeen keeps the seen entries the next tick can still meet: that
+// tick only reports a change whose moment is after its own window start,
+// nextFrom, so an entry at or before it can go. The newest entries are kept
+// when more than the cap remain.
+func pruneCalendarSeen(keys []string, nextFrom time.Time) []string {
+	kept := make([]string, 0, len(keys))
+	for _, key := range keys {
+		at := strings.LastIndex(key, "@")
+		if at < 0 {
+			continue
+		}
+		moment, err := time.Parse(time.RFC3339Nano, key[at+1:])
+		if err != nil || !moment.After(nextFrom) {
+			continue
+		}
+		kept = append(kept, key)
+	}
+	if len(kept) > calendarTriggerSeenCap {
+		kept = kept[len(kept)-calendarTriggerSeenCap:]
+	}
+	return kept
 }
 
 // calendarTriggerFires decides whether an event is one this trigger reports in
@@ -182,31 +230,49 @@ func calendarTriggerFires(event string, candidate map[string]any, from, now time
 		return "", false
 	}
 	cancelled := textValue(candidate["status"], "") == "cancelled"
-	created, _ := time.Parse(time.RFC3339Nano, textValue(candidate["created"], ""))
-	updated := textValue(candidate["updated"], "")
-	inWindow := func(moment time.Time, ok bool) bool {
-		return ok && moment.After(from) && !moment.After(now)
+	created, createdErr := time.Parse(time.RFC3339Nano, textValue(candidate["created"], ""))
+	updated, updatedErr := time.Parse(time.RFC3339Nano, textValue(candidate["updated"], ""))
+	inWindow := func(moment time.Time) bool {
+		return moment.After(from) && !moment.After(now)
 	}
+	stamp := func(moment time.Time) string { return "@" + moment.UTC().Format(time.RFC3339Nano) }
 	switch event {
 	case CalendarEventCreated:
-		return "c:" + id, !cancelled && inWindow(created, !created.IsZero())
+		return "c:" + id + stamp(created), !cancelled && createdErr == nil && inWindow(created)
 	case CalendarEventUpdated:
-		// An event made in this window is a creation, not an update.
-		return "u:" + id + "@" + updated, !cancelled && !created.IsZero() && !created.After(from)
+		// n8n's test: a change whose update time is not its creation time,
+		// to the second. An event edited moments after it was made is still
+		// an update; the creation alone is not.
+		if updatedErr != nil || cancelled || !inWindow(updated) {
+			return "", false
+		}
+		if createdErr == nil && created.Truncate(time.Second).Equal(updated.Truncate(time.Second)) {
+			return "", false
+		}
+		return "u:" + id + stamp(updated), true
 	case CalendarEventCancelled:
-		return "x:" + id, cancelled
+		if !cancelled {
+			return "", false
+		}
+		if updatedErr != nil {
+			// A cancelled occurrence of a series may come without an update
+			// time; it is only returned while its change is inside the read,
+			// so it is remembered until the next tick has passed it.
+			return "x:" + id + stamp(now), true
+		}
+		return "x:" + id + stamp(updated), inWindow(updated)
 	case CalendarEventStarted:
 		start, ok := calendarEventMoment(candidate["start"], location)
-		return "s:" + id + "@" + start.Format(time.RFC3339), !cancelled && inWindow(start, ok)
+		return "s:" + id + stamp(start), ok && !cancelled && inWindow(start)
 	case CalendarEventEnded:
 		end, ok := calendarEventMoment(candidate["end"], location)
-		return "e:" + id + "@" + end.Format(time.RFC3339), !cancelled && inWindow(end, ok)
+		return "e:" + id + stamp(end), ok && !cancelled && inWindow(end)
 	}
 	return "", false
 }
 
 // calendarEventMoment reads an event's start or end: its dateTime, or the
-// midnight its all-day date begins at in the workflow's zone.
+// midnight its all-day date begins at in location, the calendar's zone.
 func calendarEventMoment(raw any, location *time.Location) (time.Time, bool) {
 	edge := mapValue(raw)
 	if text := textValue(edge["dateTime"], ""); text != "" {
@@ -220,8 +286,11 @@ func calendarEventMoment(raw any, location *time.Location) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-func (handler *GoogleCalendarPoller) listEvents(ctx context.Context, request engine.Request, ir workflow.IRNode, calendarID string, query url.Values) ([]map[string]any, error) {
+// listEvents reads every page of events.list (up to calendarTriggerMaxPages)
+// and answers the calendar's time zone with them.
+func (handler *GoogleCalendarPoller) listEvents(ctx context.Context, request engine.Request, ir workflow.IRNode, calendarID string, query url.Values) ([]map[string]any, string, error) {
 	events := make([]map[string]any, 0)
+	zone := ""
 	pageToken := ""
 	for page := 0; page < calendarTriggerMaxPages; page++ {
 		pageQuery := url.Values{}
@@ -235,15 +304,19 @@ func (handler *GoogleCalendarPoller) listEvents(ctx context.Context, request eng
 		var answer struct {
 			Items         []map[string]any `json:"items"`
 			NextPageToken string           `json:"nextPageToken"`
+			TimeZone      string           `json:"timeZone"`
 		}
 		if err := googleCalendarAPI.call(ctx, handler.google, request, ir, "events.list", http.MethodGet, eventsURL(calendarID), pageQuery, nil, &answer); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		events = append(events, answer.Items...)
+		if zone == "" {
+			zone = answer.TimeZone
+		}
 		if answer.NextPageToken == "" {
 			break
 		}
 		pageToken = answer.NextPageToken
 	}
-	return events, nil
+	return events, zone, nil
 }

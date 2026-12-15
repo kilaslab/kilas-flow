@@ -1004,7 +1004,7 @@ Parameters:
 | `additionalFields.summary` | string | no | — | The event's title. |
 | `additionalFields.description` | string | no | — |  |
 | `additionalFields.location` | string | no | — |  |
-| `additionalFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used, and End is the last day. Options: `yes`, `no`. |
+| `additionalFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar and n8n; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
 | `additionalFields.attendees` | string | no | — | Email addresses of the people to invite; one per entry, or several separated by commas. |
 | `additionalFields.color` | string | no | — | One of Google Calendar's event colour IDs, 1 to 11. |
 | `additionalFields.conferenceDataUi` | json | no | — | `{"conferenceDataValues": {"conferenceSolution": "hangoutsMeet"}}` adds a Google Meet link to the event. |
@@ -1012,12 +1012,12 @@ Parameters:
 | `additionalFields.guestsCanModify` | boolean | no | `false` |  |
 | `additionalFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
 | `additionalFields.maxAttendees` | number | no | — | How many attendees the answer lists at most. |
-| `additionalFields.repeatFrequency` | options | no | — |  Options: `Daily`, `weekly`, `monthly`, `yearly`. |
+| `additionalFields.repeatFrecuency` | options | no | — |  Options: `Daily`, `weekly`, `monthly`, `yearly`. |
 | `additionalFields.repeatHowManyTimes` | number | no | — |  |
 | `additionalFields.repeatUntil` | dateTime | no | — |  |
 | `additionalFields.rrule` | string | no | — | A recurrence rule such as FREQ=WEEKLY;BYDAY=MO,WE. It wins over the repeat fields. |
 | `additionalFields.sendUpdates` | options | no | — |  Options: `all`, `externalOnly`, `none`. |
-| `additionalFields.showMeAsAvailable` | boolean | no | `false` |  |
+| `additionalFields.showMeAs` | options | no | — | Whether the event blocks time on the calendar. Options: `transparent`, `opaque`. |
 | `additionalFields.visibility` | options | no | — |  Options: `default`, `confidential`, `private`, `public`. |
 | `additionalFields.timezone` | string | no | — | The zone Start and End are read in when they carry no offset. Empty uses the workflow's time zone. |
 | `additionalFields.id` | string | no | — | Your own event ID: 5 to 1024 characters of a to v and 0 to 9. |
@@ -1026,7 +1026,7 @@ Parameters:
 | `updateFields.summary` | string | no | — | The event's title. |
 | `updateFields.description` | string | no | — |  |
 | `updateFields.location` | string | no | — |  |
-| `updateFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used, and End is the last day. Options: `yes`, `no`. |
+| `updateFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar and n8n; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
 | `updateFields.attendees` | string | no | — | Email addresses of the people to invite; one per entry, or several separated by commas. |
 | `updateFields.color` | string | no | — | One of Google Calendar's event colour IDs, 1 to 11. |
 | `updateFields.conferenceDataUi` | json | no | — | `{"conferenceDataValues": {"conferenceSolution": "hangoutsMeet"}}` adds a Google Meet link to the event. |
@@ -1034,12 +1034,12 @@ Parameters:
 | `updateFields.guestsCanModify` | boolean | no | `false` |  |
 | `updateFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
 | `updateFields.maxAttendees` | number | no | — | How many attendees the answer lists at most. |
-| `updateFields.repeatFrequency` | options | no | — |  Options: `Daily`, `weekly`, `monthly`, `yearly`. |
+| `updateFields.repeatFrecuency` | options | no | — |  Options: `Daily`, `weekly`, `monthly`, `yearly`. |
 | `updateFields.repeatHowManyTimes` | number | no | — |  |
 | `updateFields.repeatUntil` | dateTime | no | — |  |
 | `updateFields.rrule` | string | no | — | A recurrence rule such as FREQ=WEEKLY;BYDAY=MO,WE. It wins over the repeat fields. |
 | `updateFields.sendUpdates` | options | no | — |  Options: `all`, `externalOnly`, `none`. |
-| `updateFields.showMeAsAvailable` | boolean | no | `false` |  |
+| `updateFields.showMeAs` | options | no | — | Whether the event blocks time on the calendar. Options: `transparent`, `opaque`. |
 | `updateFields.visibility` | options | no | — |  Options: `default`, `confidential`, `private`, `public`. |
 | `updateFields.timezone` | string | no | — | The zone Start and End are read in when they carry no offset. Empty uses the workflow's time zone. |
 | `updateFields.start` | dateTime | no | — |  |

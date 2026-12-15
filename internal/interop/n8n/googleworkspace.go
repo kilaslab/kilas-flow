@@ -45,9 +45,12 @@ var (
 	googleCalendarEventFields = map[string]bool{
 		"summary": true, "description": true, "location": true, "allday": true, "attendees": true,
 		"color": true, "conferenceDataUi": true, "guestsCanInviteOthers": true, "guestsCanModify": true,
-		"guestsCanSeeOtherGuests": true, "maxAttendees": true, "repeatFrequency": true,
+		"guestsCanSeeOtherGuests": true, "maxAttendees": true, "repeatFrecuency": true,
 		"repeatHowManyTimes": true, "repeatUntil": true, "rrule": true, "sendUpdates": true,
-		"showMeAsAvailable": true, "visibility": true, "timezone": true,
+		"showMeAs": true, "visibility": true, "timezone": true,
+		// The spellings the native node also reads, for a workflow authored
+		// here before it took n8n's (repeatFrecuency, showMeAs).
+		"repeatFrequency": true, "showMeAsAvailable": true,
 	}
 	googleCalendarCreateFields = withKeys(googleCalendarEventFields, "id")
 	googleCalendarUpdateFields = withKeys(googleCalendarEventFields, "start", "end", "attendeesUi")
@@ -123,6 +126,28 @@ func googleCalendarToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	issues := make([]Unsupported, 0)
+	operation, _ := parameters["operation"].(string)
+	if resource == "event" && operation == "getAll" && node.TypeVersion >= 1.3 {
+		// From 1.3, n8n's Get Many reads After and Before from their own
+		// parameters, defaulting to now and a week from now, and expands
+		// recurring events unless told otherwise. An export leaves all three
+		// out at those defaults; without them the native node would list the
+		// calendar from its first event, series unexpanded.
+		if _, present := parameters["timeMin"]; !present {
+			parameters["timeMin"] = "={{ $now }}"
+		}
+		if _, present := parameters["timeMax"]; !present {
+			parameters["timeMax"] = "={{ $now.plus({ week: 1 }) }}"
+		}
+		options, _ := parameters["options"].(map[string]any)
+		if options == nil {
+			options = map[string]any{}
+		}
+		if _, present := options["recurringEventHandling"]; !present {
+			options["recurringEventHandling"] = "expand"
+		}
+		parameters["options"] = options
+	}
 	// n8n's Get Many option "fields" narrows Google's answer; the node answers
 	// every field, which is more, never less.
 	if options, ok := parameters["options"].(map[string]any); ok {
@@ -141,6 +166,52 @@ func googleCalendarToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	return parameters, issues
+}
+
+// googleCalendarToN8N writes n8n's node. A Get Many here with no After or
+// Before, or no Recurring Event Handling, means "unbounded" and "as
+// Single Events says"; n8n 1.3 and later read the same absence as now, a
+// week from now and "expand", so the export writes them down.
+func googleCalendarToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	parameters, lossy := packToN8N(node)
+	if parameters == nil {
+		parameters = map[string]any{}
+	}
+	resource := defaultString(stringOf(parameters["resource"]), "event")
+	operation := defaultString(stringOf(parameters["operation"]), googleCalendarDefaultOperation[resource])
+	if resource != "event" || operation != "getAll" {
+		return parameters, lossy
+	}
+	for _, bound := range []string{"timeMin", "timeMax"} {
+		if _, present := parameters[bound]; !present {
+			parameters[bound] = ""
+		}
+	}
+	options, _ := parameters["options"].(map[string]any)
+	if options == nil {
+		options = map[string]any{}
+	}
+	if _, present := options["recurringEventHandling"]; !present {
+		single, _ := options["singleEvents"].(bool)
+		if single || stringOf(options["orderBy"]) == "startTime" {
+			options["recurringEventHandling"] = "expand"
+		} else {
+			// n8n's First Occurrence lists each series once, as the node
+			// does, but also drops a series made before After.
+			options["recurringEventHandling"] = "first"
+			lossy = append(lossy, Lossy{
+				Severity: SeverityLossy, Field: "options.recurringEventHandling",
+				Reason: "n8n lists each recurring series once only as First Occurrence, which also leaves out a series created before After",
+			})
+		}
+	}
+	parameters["options"] = options
+	return parameters, lossy
+}
+
+func stringOf(value any) string {
+	text, _ := value.(string)
+	return text
 }
 
 // googleCalendarTriggerEvents are the events the native trigger watches.
@@ -204,6 +275,10 @@ func refuseUnsupportedGoogleDocs(node Node) string {
 		action, _ := entry.(map[string]any)
 		verb, _ := action["action"].(string)
 		object, _ := action["object"].(string)
+		if _, present := action["object"]; !present {
+			// An export leaves Object out at its default.
+			object = "text"
+		}
 		if strings.HasPrefix(verb, "=") || strings.HasPrefix(object, "=") {
 			continue
 		}
@@ -242,5 +317,17 @@ func googleDocsToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		parameters = map[string]any{}
 	}
 	parameters["authentication"] = "oAuth2"
-	return parameters, nil
+	var lossy []Lossy
+	actions, _ := parameters["actionsUi"].(map[string]any)
+	list, _ := actions["actionFields"].([]any)
+	for index, entry := range list {
+		action, _ := entry.(map[string]any)
+		if stringOf(action["action"]) == "delete" && stringOf(action["object"]) == "contentRange" {
+			lossy = append(lossy, Lossy{
+				Severity: SeverityLossy, Field: fmt.Sprintf("actionsUi.actionFields[%d]", index),
+				Reason: "n8n's Google Docs node has no action that deletes a content range; n8n will not send this action",
+			})
+		}
+	}
+	return parameters, lossy
 }

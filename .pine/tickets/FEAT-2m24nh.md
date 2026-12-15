@@ -74,3 +74,16 @@ they no longer block.
 Remaining: Airtable, Notion, Supabase, GitHub and HubSpot, which each need
 vendor-spec work for a pack, and n8n's AI tool variants `googleCalendarTool`
 and `googleDocsTool`, which are not mapped yet.
+
+## Review (2026-12-15)
+
+Checked against n8n's own Calendar (1.0-1.4), Calendar Trigger (1.0-1.1) and
+Docs (v2) sources. Fixed: n8n's `repeatFrecuency`/`showMeAs` keys (recurring
+templates imported as placeholders), the 1.3+ Get Many default window and
+expansion on import, all-day End sent as written, Docs actions left at n8n's
+default object/index, Docs Create `id`/`name` and simplified Update reply, the
+trigger's per-occurrence "created" for new series, lost quick edits, all-day
+start/end in the calendar's zone, seen-list pruning, 410 rebaseline, and `.`/`..`
+IDs. Open: a tick reads at most 20 pages (5000 events) and moves on; Docs'
+`drive.file` scope cannot create in a user-made folder; get `returnNextInstance`
+still imports as a placeholder.
