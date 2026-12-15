@@ -93,7 +93,7 @@ jobs:
 
       - name: Explain blockers
         env:
-          EXPLAIN: "@n8n/n8n-nodes-langchain.openAi,n8n-nodes-base.googleSheets,n8n-nodes-base.httpRequest,n8n-nodes-base.wait,n8n-nodes-base.gmail,n8n-nodes-base.readWriteFile,n8n-nodes-base.respondToWebhook,n8n-nodes-base.executeWorkflow"
+          EXPLAIN: "@n8n/n8n-nodes-langchain.chainSummarization,n8n-nodes-base.facebookGraphApi,n8n-nodes-base.youTube,n8n-nodes-base.wordpress,n8n-nodes-base.googleCalendarTool,@n8n/n8n-nodes-langchain.vectorStorePinecone,@n8n/n8n-nodes-langchain.httpRequestTool,n8n-nodes-base.openWeatherMap,n8n-nodes-base.microsoftOutlook,n8n-nodes-base.googleSheets,n8n-nodes-base.code"
         run: go test ./internal/interop/n8n/templates -run TestExplainBlockers -count=1 -v | grep -A4 EXPLAIN || true
 
       - name: Stop before pushing anything
