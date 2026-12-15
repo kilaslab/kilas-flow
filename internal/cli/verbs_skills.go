@@ -54,6 +54,7 @@ func skillsVerbs() []Verb {
 			Example: `kilasflow skills install`,
 			Summary: "install the bundle into a harness directory (`--target`, `--scope`, `--force`, `--dry-run`)",
 			Flags:   registerSkillsInstallFlags,
+			Choices: skillsLocationChoices,
 			Run:     runSkillsInstall,
 			Human:   humanSkillsInstall,
 		},
@@ -62,6 +63,7 @@ func skillsVerbs() []Verb {
 			Example: `kilasflow skills check`,
 			Summary: "compare an installed bundle with this binary's and exit non-zero on drift",
 			Flags:   registerSkillsCheckFlags,
+			Choices: skillsLocationChoices,
 			Run:     runSkillsCheck,
 			Human:   humanSkillsCheck,
 		},
@@ -70,6 +72,7 @@ func skillsVerbs() []Verb {
 			Example: `kilasflow skills export --format tar --out kilasflow-skills.tar`,
 			Summary: "write the bundle as the harness index (`--format json`) or a tarball (`--format tar`)",
 			Flags:   registerSkillsExportFlags,
+			Choices: map[string]Choice{"format": choice("json", "tar")},
 			Run:     runSkillsExport,
 			Human:   humanSkillsExport,
 		},
@@ -104,6 +107,13 @@ const (
 	// skillsSkillBody is the file that makes a directory a skill.
 	skillsSkillBody = "SKILL.md"
 )
+
+// skillsLocationChoices are what install and check take for --target and
+// --scope: the named harnesses, or any directory after dir:.
+var skillsLocationChoices = map[string]Choice{
+	"target": {Values: []string{skillsTargetAgents, skillsTargetClaude, skillsTargetCodex}, OpenPrefix: skillsDirTarget},
+	"scope":  choice(skillsScopeProject, skillsScopeUser),
+}
 
 // skillsTargetRoots are the harness directories a target maps onto, relative to
 // the scope root.

@@ -90,6 +90,9 @@ const OPERATION_COVERAGE = {
 	'get-overview': 'getOverview',
 	'get-usage': 'getUsage',
 	'list-endpoints': 'listEndpoints',
+	'get-endpoints-openapi': 'getEndpointsOpenAPI',
+	'get-endpoint-stats': 'getEndpointStats',
+	'list-endpoint-requests': 'listEndpointRequests',
 	'list-endpoint-keys': 'listEndpointKeys',
 	'create-endpoint-key': 'createEndpointKey',
 	'delete-endpoint-key': 'deleteEndpointKey',
@@ -108,6 +111,7 @@ const OPERATION_COVERAGE = {
 	// writes, transfer — is covered below (FEAT-nc6z9r), completing what the
 	// subset starts.
 	'get-datastore': 'getDatastore',
+	'get-datastore-endpoint-workflow': 'getDatastoreEndpointWorkflow',
 	'list-datastore-rows': 'listDatastoreRows',
 	'count-datastore-rows': 'countDatastoreRows',
 	'get-datastore-row': 'getDatastoreRow',

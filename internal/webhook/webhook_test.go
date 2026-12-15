@@ -52,9 +52,16 @@ type recordingRunner struct {
 	// mu guards queued: concurrent requests (MCP sessions) queue at once.
 	mu     sync.Mutex
 	queued []string
+	// panics, when set, makes the next delivery panic with it.
+	panics any
 }
 
 func (runner *recordingRunner) QueueWebhook(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
+	if runner.panics != nil {
+		value := runner.panics
+		runner.panics = nil
+		panic(value)
+	}
 	record, err := runner.Service.QueueWebhook(ctx, binding, payload)
 	if err == nil {
 		runner.mu.Lock()

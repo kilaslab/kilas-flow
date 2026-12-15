@@ -58,6 +58,9 @@ const (
 	WebhookAuthBasic  = "basicAuth"
 	WebhookAuthHeader = "headerAuth"
 	WebhookAuthJWT    = "jwtAuth"
+	// WebhookAuthHMAC verifies a signature over the request body. Only the
+	// API Endpoint node offers it.
+	WebhookAuthHMAC = "hmacAuth"
 )
 
 // credentialTypesForAuth is the credential each auth mode needs attached.
@@ -65,6 +68,7 @@ var credentialTypesForAuth = map[string]string{
 	WebhookAuthBasic:  "httpBasicAuth",
 	WebhookAuthHeader: "httpHeaderAuth",
 	WebhookAuthJWT:    "jwtAuth",
+	WebhookAuthHMAC:   "hmacAuth",
 }
 
 // Response modes decide when and with what a webhook request is answered.
