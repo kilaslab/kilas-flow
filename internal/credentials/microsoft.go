@@ -25,9 +25,21 @@ const microsoftLoginHost = "https://login.microsoftonline.com"
 // which Microsoft issues no refresh token.
 const MicrosoftDefaultScope = "openid offline_access User.Read Mail.ReadWrite Mail.Send"
 
-// MicrosoftDefaultDomains holds the token to Microsoft Graph and the sign-in
-// host when the author saved no allowlist.
-var MicrosoftDefaultDomains = []string{"graph.microsoft.com", "login.microsoftonline.com"}
+// MicrosoftDefaultDomains holds the token to Microsoft Graph when the author
+// saved no allowlist. The sign-in host is not on it: the code exchange and the
+// refresh are sent to the tenant's token endpoint by Connect and the refresh
+// itself, never through the credential's allowlist, and nothing else of the
+// credential's has any business there.
+var MicrosoftDefaultDomains = []string{"graph.microsoft.com"}
+
+// microsoftIdentityURL names the signed-in account under User.Read, which the
+// default scope asks for.
+const microsoftIdentityURL = "https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName"
+
+// microsoftOfflineScope is the scope without which Microsoft issues no
+// refresh token. Microsoft leaves it out of the scope a token answer names,
+// so the scope a credential records is the one it asked for.
+const microsoftOfflineScope = "offline_access"
 
 // microsoftTenantPattern is a tenant as the v2.0 endpoints take it: common,
 // organizations, consumers, a directory GUID, or a verified domain name.
@@ -113,6 +125,26 @@ func MicrosoftAuthorizeURL(tenant, clientID, redirectURI, scope, state, codeChal
 	values.Set("code_challenge", codeChallenge)
 	values.Set("code_challenge_method", "S256")
 	return microsoftLoginHost + "/" + url.PathEscape(tenant) + "/oauth2/v2.0/authorize?" + values.Encode()
+}
+
+// ConnectScope is the scope Connect asks for: the credential's own, or its
+// type's default when it names none. A Microsoft credential always asks for
+// offline_access besides, since without it there is no refresh token and the
+// connection ends with its first access token.
+func ConnectScope(typeID string, fields map[string]string) string {
+	scope := strings.TrimSpace(fields["scope"])
+	if scope == "" {
+		scope = ConnectDefaultScope(typeID)
+	}
+	if IsMicrosoftOAuth(typeID) {
+		for _, entry := range strings.Fields(scope) {
+			if strings.EqualFold(entry, microsoftOfflineScope) {
+				return scope
+			}
+		}
+		scope = strings.TrimSpace(scope + " " + microsoftOfflineScope)
+	}
+	return scope
 }
 
 // ConnectDefaultScope is the scope Connect asks for when a credential was

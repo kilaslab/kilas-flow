@@ -124,7 +124,7 @@ the type:
 | `telegramApi` | the host of the credential's own **Base URL** — `api.telegram.org` by default, or your local Bot API server |
 | `wahaApi` | the host of the credential's own **Base URL** |
 | `wordpressApi` | the host of the credential's own **Site URL** |
-| `microsoftOutlookOAuth2Api` | `graph.microsoft.com` and `login.microsoftonline.com` only |
+| `microsoftOutlookOAuth2Api` | `graph.microsoft.com` only |
 | `slackApi` | `slack.com` only |
 | `discordBotApi` | `discord.com` only |
 | `discordWebhookApi` | `discord.com` and `discordapp.com` |
@@ -666,13 +666,25 @@ credential already has: the Gmail profile for `gmailOAuth2`, and Drive's
 `about` call for `googleDriveOAuth2Api`, both Sheets types and
 `googleDocsOAuth2Api` (their default scope includes `drive.metadata.readonly`
 or `drive.file`). `googleCalendarOAuth2Api` reads the primary calendar's id,
-which is the account's address. No profile scope is added. The
+which is the account's address. `microsoftOutlookOAuth2Api` asks Microsoft
+Graph's `/me` under `User.Read`, and records its mail address or, without
+one, its user principal name. No profile scope is added. The
 address is stored as the non-secret field `account`. If the call fails, for
 example because the Drive scope was removed from a Sheets credential or
 `outbound.allowed_hosts` does not admit the Google API host, the credential
 is still connected and `connectedAs` is left out. The address is cleared when
 the refresh token is cleared or the client ID changes. Only Connect writes
 it: an `account` sent on create or update is ignored.
+
+A reconnect that brings no refresh token keeps the stored one only when the
+account it signed in as is known to be the one recorded (Google issues a
+refresh token on the first consent alone). Signed in as another account, or
+one the identity call could not name, the stored refresh token is cleared and
+the popup says the credential cannot stay connected, rather than letting the
+next refresh switch it back to the previous account. A Microsoft credential
+always asks for `offline_access`, which is what makes Microsoft issue a refresh
+token, and records the scope it asked for: Microsoft's own answer leaves
+`offline_access` out.
 
 A refused credential answers `422` with `errors[].location` naming the body
 field: `body.name`, `body.type`, `body.allowedDomains` or `body.fields.<key>`.

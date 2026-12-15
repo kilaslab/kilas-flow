@@ -115,14 +115,15 @@ type Credentials struct {
 	// in for a probe that never returns.
 	probeFunc func(ctx context.Context, tenant repository.TenantScope, record credentials.Record, fields map[string]string, fromStorage []string) *testCredentialOutput
 	// oauthSigningKey HMAC-signs the Connect popup's state. Empty disables start.
-	oauthSigningKey    []byte
-	oauthPublicURL     string
-	oauthHTTP          *http.Client
-	oauthTokenURL      string
-	oauthIdentityURL   string
-	microsoftTokenURL  func(tenant string) string
-	googleClientID     string
-	googleClientSecret string
+	oauthSigningKey      []byte
+	oauthPublicURL       string
+	oauthHTTP            *http.Client
+	oauthTokenURL        string
+	oauthIdentityURL     string
+	microsoftTokenURL    func(tenant string) string
+	microsoftIdentityURL string
+	googleClientID       string
+	googleClientSecret   string
 	// oauthStates records used Connect states so each callback runs once. Set
 	// through WithOAuthStateLedger, and defaulted lazily to an in-process one.
 	oauthStates     OAuthStateLedger

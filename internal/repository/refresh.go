@@ -95,6 +95,12 @@ func (store *RefreshingCredentialStore) Resolve(ctx context.Context, tenant Tena
 	if err != nil {
 		return credentials.Record{}, nil, fmt.Errorf("refresh %s token: %w", provider, err)
 	}
+	if credentials.IsMicrosoftOAuth(record.Type) {
+		// Microsoft's answer leaves offline_access out of the scope it names;
+		// stored, it would make the next Connect ask for no refresh token. The
+		// scope Connect recorded, the one it asked for, stays.
+		delete(token, "scope")
+	}
 	merged := credentials.MergeGoogleToken(fields, token)
 	// Only what Google returned is written. Update merges it over the stored
 	// payload, so a field that holds an ext:// reference keeps the reference;

@@ -420,7 +420,7 @@ Connects to an Outlook or Microsoft 365 mailbox through Microsoft Graph. Registe
 | `userPrincipalName` | no | no | — | The shared mailbox's address or object ID, when Use shared mailbox is on. |
 | `account` | no | no | — | Written by Connect; a value sent by a client is ignored. |
 
-An empty allowed-domains list means **`graph.microsoft.com`, `login.microsoftonline.com`** for this type.
+An empty allowed-domains list means **`graph.microsoft.com`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 

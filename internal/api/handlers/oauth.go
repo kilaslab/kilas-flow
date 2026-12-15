@@ -153,19 +153,17 @@ func (handler *Credentials) StartOAuth(ctx context.Context, input *oauthStartInp
 		return nil, handler.problem(ctx, err)
 	}
 	if !credentials.IsConnectOAuth(record.Type) {
-		return nil, huma.Error422UnprocessableEntity("this credential type does not use Google OAuth")
+		return nil, huma.Error422UnprocessableEntity("this credential type does not connect through OAuth")
 	}
 
 	clientID, _, err := handler.oauthClient(record.Type, fields)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
-	scope := strings.TrimSpace(fields["scope"])
-	if scope == "" {
-		// The type's own default, not a guess between Gmail and Drive: a
-		// Sheets credential saved without a scope must not ask for Drive.
-		scope = credentials.ConnectDefaultScope(record.Type)
-	}
+	// The type's own default when none is saved, not a guess between Gmail
+	// and Drive: a Sheets credential saved without a scope must not ask for
+	// Drive. A Microsoft one always asks for offline_access.
+	scope := credentials.ConnectScope(record.Type, fields)
 	redirect := handler.oauthRedirectURL(input.Proto, input.Host, input.TLS)
 	origin := strings.TrimSpace(input.Origin)
 	if origin == "" {
@@ -173,7 +171,7 @@ func (handler *Credentials) StartOAuth(ctx context.Context, input *oauthStartInp
 	}
 	nonce, err := credentials.NewOAuthNonce()
 	if err != nil {
-		return nil, serverProblem(ctx, "could not start Google sign-in", err)
+		return nil, serverProblem(ctx, "could not start the sign-in", err)
 	}
 	nonceHash := credentials.OAuthNonceHash(nonce)
 	state, err := credentials.SignOAuthState(handler.oauthSigningKey, credentials.OAuthState{
@@ -266,6 +264,13 @@ func (handler *Credentials) tokenURL(typeID string, fields map[string]string) st
 	return handler.oauthTokenURL
 }
 
+// WithMicrosoftIdentityURL replaces Microsoft Graph's /me call that names the
+// connected account, for tests.
+func (handler *Credentials) WithMicrosoftIdentityURL(endpoint string) *Credentials {
+	handler.microsoftIdentityURL = endpoint
+	return handler
+}
+
 // WithMicrosoftTokenURL replaces the Microsoft identity platform's token
 // endpoint, for tests.
 func (handler *Credentials) WithMicrosoftTokenURL(endpoint func(tenant string) string) *Credentials {
@@ -351,7 +356,7 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 		first, err := handler.oauthLedger().ConsumeOnce(r.Context(), state.TenantID,
 			idempotency.OneTimeKey(oauthStateOperation, state.NonceHash), time.Unix(state.Expiry, 0))
 		if err != nil {
-			slog.ErrorContext(r.Context(), "recording a used Google sign-in state", slog.Any("error", err))
+			slog.ErrorContext(r.Context(), "recording a used OAuth sign-in state", slog.Any("error", err))
 			writeOAuthResult(w, false, "could not record this sign-in: press Connect again", state.Origin)
 			return
 		}
@@ -362,7 +367,7 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 
 		code := strings.TrimSpace(query.Get("code"))
 		if code == "" {
-			writeOAuthResult(w, false, "google did not return an authorization code", state.Origin)
+			writeOAuthResult(w, false, "the sign-in did not return an authorization code", state.Origin)
 			return
 		}
 		tenant := repository.TenantScope{ID: state.TenantID}
@@ -387,22 +392,44 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 		// it, so a failed call does not fail the connection; it is always
 		// written, empty included, so a reconnect as another account never
 		// keeps the previous one's address.
-		account, err := "", error(nil)
-		if credentials.IsGoogleOAuth(record.Type) {
-			account, err = credentials.FetchGoogleAccount(r.Context(), handler.oauthHTTP, record.Type, handler.oauthIdentityURL, token["access_token"])
+		identityURL := handler.oauthIdentityURL
+		if credentials.IsMicrosoftOAuth(record.Type) {
+			identityURL = handler.microsoftIdentityURL
 		}
+		account, err := credentials.FetchOAuthAccount(r.Context(), handler.oauthHTTP, record.Type, identityURL, token["access_token"])
 		if err != nil {
-			slog.WarnContext(r.Context(), "reading the connected Google account failed",
+			slog.WarnContext(r.Context(), "reading the connected account failed",
 				slog.String("credential", record.ID), slog.String("error", err.Error()))
 		}
 		token[credentials.GoogleAccountField] = account
-		// Only what Google returned is written: Update merges it over the
-		// stored payload, so a client secret held as an ext:// reference stays
-		// a reference instead of being sealed as the value it resolved to.
+		if credentials.IsMicrosoftOAuth(record.Type) {
+			// Microsoft's answer leaves offline_access out of the scope it
+			// names, and a reconnect that asked for what was recorded would
+			// then get no refresh token. What was asked for is recorded.
+			token["scope"] = credentials.ConnectScope(record.Type, fields)
+		}
+		// A sign-in that issued no refresh token keeps the stored one only
+		// when it is known to be the same account's (Google issues one only on
+		// the first consent). Kept for another account, the next refresh
+		// would silently switch the credential back to the old one.
+		orphaned := false
+		if strings.TrimSpace(token["refresh_token"]) == "" && strings.TrimSpace(fields["refresh_token"]) != "" &&
+			!credentials.SameOAuthAccount(fields[credentials.GoogleAccountField], account) {
+			token["refresh_token"] = ""
+			orphaned = true
+		}
+		// Only what the provider returned is written: Update merges it over
+		// the stored payload, so a client secret held as an ext:// reference
+		// stays a reference instead of being sealed as the value it resolved to.
 		if _, err := handler.store.Update(r.Context(), tenant, state.CredentialID, credentials.Record{
 			Name: record.Name, Type: record.Type, Fields: token, AllowedDomains: record.AllowedDomains,
 		}); err != nil {
-			writeOAuthResult(w, false, "could not store the google token", state.Origin)
+			writeOAuthResult(w, false, "could not store the token", state.Origin)
+			return
+		}
+		if orphaned {
+			writeOAuthResult(w, false, "signed in, but no refresh token was issued for this account, so the credential cannot stay connected "+
+				"and the previous account's sign-in was removed: grant offline access and press Connect again", state.Origin)
 			return
 		}
 		handler.audit(r.Context(), tenant, record, repository.CredentialEventConnected, state.NonceHash,

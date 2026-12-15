@@ -40,6 +40,21 @@ type fakeGoogle struct {
 	identityAuth   atomic.Value
 	// tokenPath is the path the last code exchange was sent to.
 	tokenPath atomic.Value
+	// account, when set, is the address the account calls name; noRefresh
+	// leaves the refresh token out of the exchange's answer, and tokenScope,
+	// when set, is the scope the answer names.
+	account    atomic.Value
+	noRefresh  atomic.Bool
+	tokenScope atomic.Value
+	// meAuth is the Authorization header the last Graph /me call carried.
+	meAuth atomic.Value
+}
+
+func (fake *fakeGoogle) signedIn() string {
+	if account, _ := fake.account.Load().(string); account != "" {
+		return account
+	}
+	return "ada@example.test"
 }
 
 // identityURL is where the fake answers "which account is this token's?", in
@@ -58,7 +73,13 @@ func newFakeGoogle(t *testing.T) *fakeGoogle {
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"user":{"emailAddress":"ada@example.test"}}`))
+			_ = json.NewEncoder(w).Encode(map[string]any{"user": map[string]any{"emailAddress": fake.signedIn()}})
+			return
+		}
+		if r.URL.Path == "/me" {
+			fake.meAuth.Store(r.Header.Get("Authorization"))
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"mail": nil, "userPrincipalName": fake.signedIn()})
 			return
 		}
 		fake.tokenPath.Store(r.URL.Path)
@@ -78,8 +99,16 @@ func newFakeGoogle(t *testing.T) *fakeGoogle {
 			_, _ = w.Write([]byte(`{"error":"invalid_grant","error_description":"Missing code verifier."}`))
 			return
 		}
+		answer := map[string]any{"access_token": "ya29.secret", "refresh_token": "1//refresh", "expires_in": 3600, "token_type": "Bearer"}
+		if fake.noRefresh.Load() {
+			answer["access_token"] = "ya29.second"
+			delete(answer, "refresh_token")
+		}
+		if scope, _ := fake.tokenScope.Load().(string); scope != "" {
+			answer["scope"] = scope
+		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"access_token":"ya29.secret","refresh_token":"1//refresh","expires_in":3600,"token_type":"Bearer"}`))
+		_ = json.NewEncoder(w).Encode(answer)
 	}))
 	t.Cleanup(fake.server.Close)
 	return fake
@@ -110,7 +139,8 @@ func oauthAPI(t *testing.T, publicURL string, fake *fakeGoogle) (http.Handler, *
 		// Without this the account call would go to Google itself.
 		OAuthIdentityURL: fake.identityURL(),
 		// Microsoft's token endpoint is the same fake, under the tenant.
-		MicrosoftTokenURL: func(tenant string) string { return fake.server.URL + "/" + tenant + "/oauth2/v2.0/token" },
+		MicrosoftTokenURL:    func(tenant string) string { return fake.server.URL + "/" + tenant + "/oauth2/v2.0/token" },
+		MicrosoftIdentityURL: fake.server.URL + "/me",
 	})
 }
 

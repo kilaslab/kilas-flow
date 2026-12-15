@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -34,6 +35,8 @@ func TestRefreshingCredentialStoreRefreshesAnOutlookTokenAtItsTenant(t *testing.
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"access_token": "eyJ.new", "refresh_token": "M.rotated", "expires_in": 3600, "token_type": "Bearer",
+			// Microsoft names the scope without offline_access.
+			"scope": "openid User.Read Mail.ReadWrite Mail.Send",
 		})
 	}))
 	t.Cleanup(tokenServer.Close)
@@ -65,10 +68,10 @@ func TestRefreshingCredentialStoreRefreshesAnOutlookTokenAtItsTenant(t *testing.
 	}
 	tenant := repository.TenantScope{ID: "default"}
 	created, err := inner.Create(context.Background(), tenant, credentials.Record{
-		Name: "Outlook", Type: credentials.MicrosoftOutlookOAuthType,
+		Name: "Outlook", Type: credentials.MicrosoftOutlookOAuthType, AllowedDomains: credentials.MicrosoftDefaultDomains,
 		Fields: map[string]string{
 			"clientId": "entra-app", "clientSecret": "entra-secret", "tenantId": "organizations",
-			"refresh_token": "M.old", "access_token": "eyJ.old",
+			"refresh_token": "M.old", "access_token": "eyJ.old", "scope": credentials.MicrosoftDefaultScope,
 			"expiry": time.Now().UTC().Add(time.Minute).Format(time.RFC3339),
 		},
 	})
@@ -84,5 +87,16 @@ func TestRefreshingCredentialStoreRefreshesAnOutlookTokenAtItsTenant(t *testing.
 	}
 	if fields["access_token"] != "eyJ.new" || fields["refresh_token"] != "M.rotated" {
 		t.Fatalf("fields after refresh = %v, want the new access token and the rotated refresh token", fields)
+	}
+	// The scope Connect asked for stays: stored as Microsoft named it, it
+	// would lose offline_access and the next Connect would get no refresh
+	// token.
+	if _, stored, err := inner.Resolve(context.Background(), tenant, created.ID); err != nil || stored["scope"] != credentials.MicrosoftDefaultScope {
+		t.Fatalf("stored scope = %q (%v), want %q kept", stored["scope"], err, credentials.MicrosoftDefaultScope)
+	}
+	// The credential's allowlist is Graph's alone, and the refresh, sent to
+	// the sign-in host, is not held to it.
+	if !reflect.DeepEqual(created.AllowedDomains, []string{"graph.microsoft.com"}) {
+		t.Fatalf("allowed domains = %v, want Microsoft Graph alone", created.AllowedDomains)
 	}
 }

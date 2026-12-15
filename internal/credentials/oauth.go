@@ -437,20 +437,29 @@ func googleIdentityURL(typeID string) string {
 	case GoogleCalendarOAuthType:
 		// A user's primary calendar is named by their address.
 		return "https://www.googleapis.com/calendar/v3/calendars/primary?fields=id"
+	case MicrosoftOutlookOAuthType:
+		return microsoftIdentityURL
 	}
 	return ""
 }
 
-// FetchGoogleAccount asks Google which account a fresh access token belongs
-// to and returns its email address.
+// FetchGoogleAccount is FetchOAuthAccount, under the name the Google types
+// first had it by.
+func FetchGoogleAccount(ctx context.Context, client *http.Client, typeID, endpoint, accessToken string) (string, error) {
+	return FetchOAuthAccount(ctx, client, typeID, endpoint, accessToken)
+}
+
+// FetchOAuthAccount asks the provider which account a fresh access token
+// belongs to and returns its email address: Google for a Google type,
+// Microsoft Graph's /me for a Microsoft one.
 //
 // endpoint is empty in production and a stub's URL in tests. The request is
 // held to the host it is sent to: a redirect elsewhere stops the chain rather
 // than carrying the token along. Nothing but the address is read from the
 // answer, and an error never includes the token or the response body.
-func FetchGoogleAccount(ctx context.Context, client *http.Client, typeID, endpoint, accessToken string) (string, error) {
+func FetchOAuthAccount(ctx context.Context, client *http.Client, typeID, endpoint, accessToken string) (string, error) {
 	if client == nil {
-		return "", fmt.Errorf("google identity http client is not configured")
+		return "", fmt.Errorf("account identity http client is not configured")
 	}
 	if strings.TrimSpace(endpoint) == "" {
 		endpoint = googleIdentityURL(typeID)
@@ -464,44 +473,64 @@ func FetchGoogleAccount(ctx context.Context, client *http.Client, typeID, endpoi
 		safehttp.WithCredentialScope(ctx, safehttp.CredentialScope{Unbounded: true}),
 		http.MethodGet, endpoint, nil)
 	if err != nil {
-		return "", fmt.Errorf("google identity request could not be built")
+		return "", fmt.Errorf("account identity request could not be built")
 	}
 	request.Header.Set("Authorization", "Bearer "+accessToken)
 	response, err := client.Do(request)
 	if err != nil {
-		return "", fmt.Errorf("google identity request failed")
+		return "", fmt.Errorf("account identity request failed")
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, 64<<10))
 	if err != nil {
-		return "", fmt.Errorf("google identity response could not be read")
+		return "", fmt.Errorf("account identity response could not be read")
 	}
 	if response.StatusCode >= 300 {
-		return "", fmt.Errorf("google identity request answered %d", response.StatusCode)
+		return "", fmt.Errorf("account identity request answered %d", response.StatusCode)
 	}
 	// Gmail answers {"emailAddress": …}; Drive answers {"user": {"emailAddress": …}};
-	// Calendar's primary calendar answers {"id": …}, the account's address.
+	// Calendar's primary calendar answers {"id": …}, the account's address;
+	// Graph's /me answers {"mail": …, "userPrincipalName": …}, mail empty for
+	// an account with no mailbox address of its own.
 	var decoded struct {
 		ID           string `json:"id"`
 		EmailAddress string `json:"emailAddress"`
 		User         struct {
 			EmailAddress string `json:"emailAddress"`
 		} `json:"user"`
+		Mail              string `json:"mail"`
+		UserPrincipalName string `json:"userPrincipalName"`
 	}
 	if err := json.Unmarshal(body, &decoded); err != nil {
-		return "", fmt.Errorf("google identity response is not JSON")
+		return "", fmt.Errorf("account identity response is not JSON")
 	}
-	address := strings.TrimSpace(decoded.EmailAddress)
-	if address == "" {
-		address = strings.TrimSpace(decoded.User.EmailAddress)
-	}
-	if address == "" && typeID == GoogleCalendarOAuthType {
-		address = strings.TrimSpace(decoded.ID)
+	address := ""
+	if IsMicrosoftOAuth(typeID) {
+		address = strings.TrimSpace(decoded.Mail)
+		if address == "" {
+			address = strings.TrimSpace(decoded.UserPrincipalName)
+		}
+	} else {
+		address = strings.TrimSpace(decoded.EmailAddress)
+		if address == "" {
+			address = strings.TrimSpace(decoded.User.EmailAddress)
+		}
+		if address == "" && typeID == GoogleCalendarOAuthType {
+			address = strings.TrimSpace(decoded.ID)
+		}
 	}
 	if !plausibleAddress(address) {
-		return "", fmt.Errorf("google identity response names no account")
+		return "", fmt.Errorf("account identity response names no account")
 	}
 	return address, nil
+}
+
+// SameOAuthAccount reports whether two recorded accounts are known to be the
+// same: both named, and equal but for case. An account not named is never the
+// same as another, because nothing says it is.
+func SameOAuthAccount(stored, signedIn string) bool {
+	stored, signedIn = strings.TrimSpace(stored), strings.TrimSpace(signedIn)
+	return stored != "" && signedIn != "" && strings.EqualFold(stored, signedIn)
 }
 
 // plausibleAddress is a shape check on what will be stored and shown as an
