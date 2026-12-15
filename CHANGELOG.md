@@ -730,6 +730,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- An error from a model provider, an MCP server, Slack, Discord, WhatsApp
+  or the OpenAI media endpoints no longer keeps part of a secret it echoed.
+  The error quotes up to 500 bytes of the service's answer, and the answer
+  was cut before secrets were withheld, so a key that straddled the cut left
+  its first part behind. The answer is now scrubbed first and cut after.
 - **A timestamped HMAC-signed request to an API endpoint runs once.** The
   same signature sent again while its timestamp is still accepted is
   answered as a duplicate, with the first run's execution id once known, and

@@ -203,7 +203,7 @@ func (executor *WhatsAppExecutor) Execute(ctx context.Context, ir workflow.IRNod
 			return nil, err
 		}
 		if response.StatusCode >= 300 {
-			return nil, executor.api.statusError(resolved, "sending a message", response, contents)
+			return nil, executor.api.statusError(resolved, request, "sending a message", response, contents)
 		}
 		answer, err := executor.api.decodeObject(resolved, contents)
 		if err != nil {
