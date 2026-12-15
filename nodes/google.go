@@ -116,8 +116,11 @@ func templateStringsAsExpressions(value any) any {
 	}
 }
 
+// escapeDriveQueryValue makes a value safe inside a single-quoted Drive
+// query string: a backslash is escaped first, or a value ending in one would
+// escape the closing quote and let the rest of the value write query terms.
 func escapeDriveQueryValue(value string) string {
-	return strings.ReplaceAll(value, `'`, `\'`)
+	return strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(value)
 }
 
 func (google *GoogleClient) do(ctx context.Context, request engine.Request, ir workflow.IRNode, credentialType, method, rawURL string, query url.Values, body any) ([]byte, *http.Response, error) {

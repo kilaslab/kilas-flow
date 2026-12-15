@@ -28,8 +28,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   thread, adds and removes labels, marks mail read or unread and deletes it;
   gets, lists, replies to, labels, trashes, untrashes and deletes threads;
   creates, reads, lists and deletes drafts and labels. A send, reply or draft
-  attaches the item's binary properties (`options.attachmentsUi`) and takes
-  Cc, Bcc, Reply-To and a sender name; a read with
+  attaches the item's binary properties (`options.attachmentsUi`, up to
+  10 MiB each and 25 MiB in all) and takes Cc, Bcc, Reply-To and a sender
+  name; a read with
   `options.downloadAttachments` stores each attachment as binary. Get Many
   pages up to its limit (500 at most) and applies n8n's received-after,
   received-before and spam/trash filters. n8n's Gmail nodes on these
@@ -43,6 +44,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   deletes shared drives. The Drive Trigger runs n8n's other events: folder
   created and updated, a specific file updated, the watched folder itself
   updated, and changes anywhere in a drive, with an optional file type.
+  n8n's version-3 Delete File and Delete Folder (`folderNoRootId`) run too,
+  and, as in n8n, move the file or folder to the trash unless
+  `options.deletePermanently` is set; the node's own Delete still deletes
+  for good.
 - Character Text Splitter (`kilasflow.characterTextSplitter`) and Token
   Splitter (`kilasflow.tokenTextSplitter`), sub-nodes of the Default Data
   Loader. n8n's `textSplitterCharacterTextSplitter` and

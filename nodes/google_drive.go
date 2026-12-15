@@ -217,8 +217,10 @@ func (executor *GoogleDriveExecutor) executeItem(ctx context.Context, ir workflo
 		return executor.move(ctx, ir, item, request)
 	case operation == "copy":
 		return executor.copy(ctx, ir, item, request)
-	case operation == "delete" || operation == "deletefolder":
+	case operation == "delete":
 		return executor.delete(ctx, ir, item, request)
+	case operation == "deletefile" || operation == "deletefolder":
+		return executor.deleteOrTrash(ctx, ir, item, request, operation)
 	case operation == "create" && resource == "folder":
 		return executor.createFolder(ctx, ir, item, request)
 	case operation == "create" || operation == "createfromtext":
@@ -532,6 +534,38 @@ func (executor *GoogleDriveExecutor) delete(ctx context.Context, ir workflow.IRN
 	return []workflow.Item{{JSON: map[string]any{"id": fileID, "deleted": true}, Paired: item.Paired}}, nil
 }
 
+// deleteOrTrash runs n8n's version-3 Delete File and Delete Folder: the file
+// (fileId) or folder (folderNoRootId) goes to the trash unless
+// options.deletePermanently says to delete it for good, as in n8n.
+func (executor *GoogleDriveExecutor) deleteOrTrash(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request, operation string) ([]workflow.Item, error) {
+	targetID := ""
+	if operation == "deletefolder" {
+		targetID = locatorValue(ir.Parameters["folderNoRootId"])
+		if targetID == "" {
+			targetID = locatorValue(ir.Parameters["folderId"])
+		}
+	}
+	if targetID == "" {
+		targetID = driveFileID(ir, item)
+	}
+	if targetID == "" || isMyDrive(targetID) {
+		return nil, fmt.Errorf("node %q: name the file or folder to delete (My Drive's root cannot be deleted)", ir.Name)
+	}
+	options, _ := ir.Parameters["options"].(map[string]any)
+	path := driveAPIRoot + "/files/" + url.PathEscape(targetID)
+	if boolValue(options["deletePermanently"]) {
+		if _, _, err := executor.google.do(ctx, request, ir, GoogleDriveCredentialType, http.MethodDelete, path, driveParams(nil), nil); err != nil {
+			return nil, err
+		}
+	} else {
+		var trashed map[string]any
+		if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodPatch, path, driveParams(nil), map[string]any{"trashed": true}, &trashed); err != nil {
+			return nil, err
+		}
+	}
+	return []workflow.Item{{JSON: map[string]any{"fileId": targetID, "success": true}, Paired: item.Paired}}, nil
+}
+
 func (executor *GoogleDriveExecutor) createFolder(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
 	name := strings.TrimSpace(textValue(ir.Parameters["name"], textValue(item.JSON["name"], "Untitled folder")))
 	body := map[string]any{"name": name, "mimeType": driveFolderMimeType}
@@ -831,6 +865,19 @@ func driveTriggerWatchOf(parameters map[string]any) driveTriggerWatch {
 	return watch
 }
 
+// driveTimeAfter compares two RFC 3339 times as times. Drive writes
+// milliseconds (…T10:00:00.500Z) and the first cursor has none
+// (…T10:00:00Z); as text the first sorts before the second, so a change in
+// the cursor's own second would be missed, or fetched again every tick.
+func driveTimeAfter(stamp, cursor string) bool {
+	parsedStamp, stampErr := time.Parse(time.RFC3339Nano, stamp)
+	parsedCursor, cursorErr := time.Parse(time.RFC3339Nano, cursor)
+	if stampErr != nil || cursorErr != nil {
+		return stamp > cursor
+	}
+	return parsedStamp.After(parsedCursor)
+}
+
 // createdEvent is true for the events that fire on creation, which page on
 // createdTime rather than modifiedTime.
 func (watch driveTriggerWatch) createdEvent() bool {
@@ -866,7 +913,7 @@ func (pollerHandler *GoogleDrivePoller) Poll(ctx context.Context, claim poller.C
 			encoded, _ := json.Marshal(cursor)
 			return nil, string(encoded), nil
 		}
-		if modified <= cursor.ModifiedTime {
+		if !driveTimeAfter(modified, cursor.ModifiedTime) {
 			return nil, claim.Cursor.Cursor, nil
 		}
 		cursor.ModifiedTime = modified
@@ -920,7 +967,7 @@ func (pollerHandler *GoogleDrivePoller) Poll(ctx context.Context, claim poller.C
 	latest := cursor.ModifiedTime
 	for _, file := range payload.Files {
 		stamp := textValue(file[timeField], "")
-		if stamp > latest {
+		if driveTimeAfter(stamp, latest) {
 			latest = stamp
 		}
 		items = append(items, workflow.Item{JSON: file})

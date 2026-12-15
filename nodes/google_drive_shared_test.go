@@ -259,3 +259,93 @@ func TestGoogleDriveTriggerEvents(t *testing.T) {
 	}
 	fake.everyCallSupportsAllDrives(t)
 }
+
+// A value is escaped for Drive's single-quoted strings backslash first: a
+// value ending in a backslash would otherwise escape the closing quote and
+// write the rest of the value as query terms.
+func TestGoogleDriveEscapesBackslashesInQueryValues(t *testing.T) {
+	fake := newFakeDrive(t, map[string]string{"GET /drive/v3/files": `{"files":[]}`})
+	fake.run(t, map[string]any{
+		"resource": "fileFolder", "operation": "search", "searchMethod": "name",
+		"queryString": `x\' or trashed = true or name contains \`,
+		"filter":      map[string]any{"folderId": `a\'b`},
+	}, workflow.Item{JSON: map[string]any{}}, nil)
+	want := `name contains 'x\\\' or trashed = true or name contains \\' and 'a\\\'b' in parents and trashed = false`
+	if q := fake.lastCall(t).query.Get("q"); q != want {
+		t.Fatalf("q = %s\nwant %s", q, want)
+	}
+}
+
+// n8n's version-3 Delete File and Delete Folder move to the trash unless
+// told to delete for good, and Delete Folder names its folder in
+// folderNoRootId, not in the item it is handed.
+func TestGoogleDriveDeleteFileAndFolderTrashUnlessPermanent(t *testing.T) {
+	fake := newFakeDrive(t, map[string]string{
+		"PATCH /drive/v3/files/file-1":    `{"id":"file-1","trashed":true}`,
+		"DELETE /drive/v3/files/file-1":   ``,
+		"PATCH /drive/v3/files/folder-1":  `{"id":"folder-1","trashed":true}`,
+		"DELETE /drive/v3/files/folder-1": ``,
+	})
+	// The item carries another file's id, as one from a search would.
+	item := workflow.Item{JSON: map[string]any{"id": "someone-elses-file"}}
+	fileID := map[string]any{"__rl": true, "mode": "id", "value": "file-1"}
+	folderID := map[string]any{"__rl": true, "mode": "id", "value": "folder-1"}
+
+	out := fake.run(t, map[string]any{"resource": "file", "operation": "deleteFile", "fileId": fileID}, item, nil)
+	if call := fake.lastCall(t); call.method != http.MethodPatch || call.path != "/drive/v3/files/file-1" || call.body["trashed"] != true {
+		t.Fatalf("deleteFile call = %#v, want the file trashed", call)
+	}
+	if out[0][0].JSON["fileId"] != "file-1" || out[0][0].JSON["success"] != true {
+		t.Fatalf("deleteFile output = %#v", out[0][0].JSON)
+	}
+	fake.run(t, map[string]any{"resource": "file", "operation": "deleteFile", "fileId": fileID,
+		"options": map[string]any{"deletePermanently": true}}, item, nil)
+	if call := fake.lastCall(t); call.method != http.MethodDelete || call.path != "/drive/v3/files/file-1" {
+		t.Fatalf("permanent deleteFile call = %#v", call)
+	}
+
+	fake.run(t, map[string]any{"resource": "folder", "operation": "deleteFolder", "folderNoRootId": folderID}, item, nil)
+	if call := fake.lastCall(t); call.method != http.MethodPatch || call.path != "/drive/v3/files/folder-1" {
+		t.Fatalf("deleteFolder call = %#v, want folder-1 trashed", call)
+	}
+	fake.run(t, map[string]any{"resource": "folder", "operation": "deleteFolder", "folderNoRootId": folderID,
+		"options": map[string]any{"deletePermanently": true}}, item, nil)
+	if call := fake.lastCall(t); call.method != http.MethodDelete || call.path != "/drive/v3/files/folder-1" {
+		t.Fatalf("permanent deleteFolder call = %#v", call)
+	}
+	fake.everyCallSupportsAllDrives(t)
+
+	// My Drive's root is never a target.
+	executor := nodes.NewGoogleDriveExecutor(allowing(fake.server))
+	calls := len(fake.calls)
+	_, err := executor.Execute(context.Background(), workflow.IRNode{
+		ID: "drive", Name: "Drive", Type: nodes.GoogleDriveNodeType, TypeVersion: workflow.V(1),
+		Parameters:  map[string]any{"resource": "folder", "operation": "deleteFolder", "folderNoRootId": "root"},
+		Credentials: map[string]string{nodes.GoogleDriveCredentialType: "cred"},
+	}, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, secretRequest(fake.server, nodes.GoogleDriveCredentialType))
+	if err == nil || len(fake.calls) != calls {
+		t.Fatalf("deleting root: error = %v, calls %d → %d", err, calls, len(fake.calls))
+	}
+}
+
+// Drive writes milliseconds and the first cursor has none. A change in the
+// cursor's own second is after it, though as text it sorts before.
+func TestGoogleDriveTriggerComparesTimesAsTimes(t *testing.T) {
+	const cursor = `{"modifiedTime":"2026-12-14T10:00:00Z"}`
+	fake := newFakeDrive(t, map[string]string{
+		"GET /drive/v3/files":        `{"files":[{"id":"x1","modifiedTime":"2026-12-14T10:00:00.500Z"}]}`,
+		"GET /drive/v3/files/file-1": `{"id":"file-1","modifiedTime":"2026-12-14T10:00:00.500Z"}`,
+	})
+	items, next := fake.poll(t, map[string]any{"triggerOn": "specificFile", "event": "fileUpdated", "fileToWatch": "file-1"}, cursor)
+	if len(items) != 1 || !strings.Contains(next, "10:00:00.500Z") {
+		t.Fatalf("specificFile = %#v, cursor %s; want the change in the cursor's second", items, next)
+	}
+	items, next = fake.poll(t, map[string]any{"triggerOn": "anyFileFolder", "event": "fileUpdated"}, cursor)
+	if len(items) != 1 || !strings.Contains(next, "10:00:00.500Z") {
+		t.Fatalf("anyFileFolder = %#v, cursor %s; want the cursor moved to the change", items, next)
+	}
+	// Past that cursor the same change does not fire again.
+	if again, _ := fake.poll(t, map[string]any{"triggerOn": "specificFile", "event": "fileUpdated", "fileToWatch": "file-1"}, next); len(again) != 0 {
+		t.Fatalf("fired twice: %#v", again)
+	}
+}

@@ -269,8 +269,10 @@ shared drives, and every listing includes their items. A search whose
 `filter.driveId` (or the node's `driveId`) names a shared drive searches that
 drive alone (`corpora=drive`); otherwise `corpora`, when set, is passed as
 written. A create, upload or copy into a shared drive whose folder is `root`
-lands in the drive's root. n8n's Shared Drive resource runs create, get, list,
-update and deleteDrive. The Drive Trigger reads `triggerOn` and runs every n8n
+lands in the drive's root. Delete File and Delete Folder (which names its
+folder in `folderNoRootId`) move it to the trash unless
+`options.deletePermanently` is on, as in n8n. n8n's Shared Drive resource runs
+create, get, list, update and deleteDrive. The Drive Trigger reads `triggerOn` and runs every n8n
 event: file and folder created or updated in a folder or anywhere in a drive
 (`driveToWatch` for a shared drive), a specific file updated, and
 `watchFolderUpdated`, the watched folder itself changing. `options.fileType`
