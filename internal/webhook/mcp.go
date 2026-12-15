@@ -89,6 +89,13 @@ func (handler *Handler) serveMCP(w http.ResponseWriter, r *http.Request, binding
 			"The legacy HTTP+SSE transport is not supported.")
 		return
 	}
+	// Listing the tools and calling one each queue a run, so a tenant at its
+	// queue bound is refused here, as an HTTP 429 a client can back off on,
+	// rather than as a JSON-RPC error. The handshake and notifications queue
+	// nothing and are still answered.
+	if queuesARun(delivery.RawBody) && !handler.admitQueue(w, r, binding) {
+		return
+	}
 	handler.count(binding.TenantID, metrics.WebhookAccepted)
 	tools := &mcpTools{handler: handler, ctx: r.Context(), binding: binding}
 	answer, answered := mcp.NewServer(mcpServerInfo, tools).Answer(delivery.RawBody)
@@ -237,4 +244,17 @@ func triggerResponse(runs []execution.NodeRun, nodeID string) (nodeResponse, boo
 		}
 	}
 	return nodeResponse{}, false
+}
+
+// queuesARun reports whether one JSON-RPC message lists or calls the tools,
+// the MCP methods that queue an execution. A batch or a body that does not
+// parse is left to the server, which refuses it.
+func queuesARun(raw []byte) bool {
+	var message struct {
+		Method string `json:"method"`
+	}
+	if json.Unmarshal(raw, &message) != nil {
+		return false
+	}
+	return message.Method == "tools/list" || message.Method == "tools/call"
 }

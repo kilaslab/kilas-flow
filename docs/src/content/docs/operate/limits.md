@@ -136,8 +136,9 @@ tenant had all 141 accepted. The allowance is per tenant and behaves as
 `execution.max_queued_per_tenant` stops one tenant's webhook deliveries from
 growing the shared queue without bound: once that tenant has that many runs
 waiting, its next delivery answers `429` with `Retry-After: 30` and nothing
-is queued. Schedules, polls and runs started from the editor or the API are
-never refused by it. One tenant offered 600/s for 20 s beside another at
+is queued. An MCP Server Trigger answers its tool list and tool calls the
+same way. Schedules, polls (Telegram's included) and runs started from the
+editor or the API are never refused by it, since nothing would retry them. One tenant offered 600/s for 20 s beside another at
 5/s, with 10 workers (`results/queue-bound*.json`):
 
 | | Bound 1,000 | Default bound 10,000 |

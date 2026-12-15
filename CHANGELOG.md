@@ -888,8 +888,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - A tenant's webhook deliveries can no longer grow the shared execution
   queue without bound. Once a tenant has `execution.max_queued_per_tenant`
   runs waiting (default 10,000), its next delivery answers `429` with
-  `Retry-After: 30` and nothing is queued; schedules, polls and runs started
-  from the editor or the API are not refused. Against a 600/s flood with the
+  `Retry-After: 30` and nothing is queued. An MCP Server Trigger answers a
+  tool list or tool call the same way. Schedules, polls (Telegram's
+  included) and runs started from the editor or the API are not refused. Against a 600/s flood with the
   bound at 1,000, the queue stayed near 1,000, the quiet tenant beside it
   was never refused, and the backlog finished 3 s after the flood instead of
   31 s. The load test gains a `queue-bound` scenario.

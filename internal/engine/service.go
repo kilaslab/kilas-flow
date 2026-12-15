@@ -188,8 +188,8 @@ type ServiceDeps struct {
 	// not to keep stays readable before it is deleted (see applySaving).
 	// Non-positive takes DefaultUnsavedGrace.
 	UnsavedGrace time.Duration
-	// MaxQueuedPerTenant refuses a webhook delivery with
-	// execution.ErrTenantQueueFull once its tenant has this many executions
+	// MaxQueuedPerTenant makes AdmitWebhook refuse with
+	// execution.ErrTenantQueueFull once a tenant has this many executions
 	// queued (execution.max_queued_per_tenant). Non-positive turns it off.
 	// It needs an ExecutionStore that can count one tenant's queue; one that
 	// cannot is never refused.
@@ -1378,9 +1378,6 @@ func (resolver *tenantCredentials) ResolveCredential(ctx context.Context, creden
 // The trigger surface goes through the same durable queue as a manual run, so
 // a webhook cannot bypass lifecycle, validation, or execution-record rules.
 func (service *Service) QueueWebhook(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
-	if err := service.admitWebhook(ctx, binding.TenantID); err != nil {
-		return execution.Record{}, err
-	}
 	// The binding already names the node that owns this path, so the run starts
 	// from that webhook alone — a workflow with a nightly schedule beside it
 	// must not fire the schedule on a delivery.
@@ -1394,11 +1391,14 @@ func (service *Service) QueueWebhook(ctx context.Context, binding repository.Web
 	return record, nil
 }
 
-// admitWebhook refuses a delivery once its tenant has maxQueuedPerTenant
-// executions waiting. Only the webhook surface is bounded: it is the one a
-// party outside the deployment can drive, and its sender can retry, where a
-// schedule or poll item refused here would simply be lost.
-func (service *Service) admitWebhook(ctx context.Context, tenantID string) error {
+// AdmitWebhook reports execution.ErrTenantQueueFull once tenantID has
+// maxQueuedPerTenant executions waiting. The HTTP webhook boundary asks it
+// before taking a delivery: that surface is the one a party outside the
+// deployment can drive, and its sender can retry. QueueWebhook itself is not
+// bounded, because it also takes Telegram's polled updates, whose offset has
+// already moved on, and a schedule or poll item refused there would simply
+// be lost.
+func (service *Service) AdmitWebhook(ctx context.Context, tenantID string) error {
 	if service.maxQueuedPerTenant <= 0 {
 		return nil
 	}

@@ -423,6 +423,10 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		return
 	}
 
+	if !handler.admitQueue(w, r, binding) {
+		return
+	}
+
 	// A retried delivery must not run the workflow twice. WAHA retries fifteen
 	// times at two-second intervals, so a slow workflow that eventually
 	// succeeds could otherwise send fifteen WhatsApp replies.
@@ -468,16 +472,11 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		_ = handler.bindings.RecordDeliveryExecution(r.Context(), binding.TenantID, binding.Route, deliveryID, record.ID)
 	}
 	if err != nil {
-		queueFull := errors.Is(err, execution.ErrTenantQueueFull)
 		// Logged rather than only answered: the caller gets a generic 500 on
 		// purpose, and without this the cause — a workflow that fails to
 		// compile, a version that was archived — is invisible to the operator.
-		// A full queue is the bound doing its job under a flood, counted in
-		// the refused metric rather than logged once per delivery.
-		if !queueFull {
-			handler.logger.Error("a webhook delivery could not be queued",
-				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
-		}
+		handler.logger.Error("a webhook delivery could not be queued",
+			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
 		if deliveryID != "" && r.Context().Err() == nil {
 			// Nothing ran, so the claim must not stand: the sender's retry of
 			// the same delivery would be answered as a duplicate of nothing.
@@ -490,14 +489,6 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 			}
 		}
 		handler.count(binding.TenantID, metrics.WebhookRefused)
-		if queueFull {
-			// The backlog drains at the workers' pace, so a sender that waits
-			// this long usually finds room; one that retries sooner is
-			// refused again at the cost of a count.
-			w.Header().Set("Retry-After", "30")
-			problem(w, http.StatusTooManyRequests, "Too many runs are waiting for this workspace. Try again later.")
-			return
-		}
 		problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
 		return
 	}
@@ -1694,3 +1685,38 @@ func (handler *Handler) answerDuplicate(w http.ResponseWriter, r *http.Request, 
 // queue an execution against a binding, so it needs the same seam the inbound
 // boundary uses rather than a second path into the runtime.
 func (handler *Handler) QueueRunner() Runner { return handler.runner }
+
+// queueAdmitter bounds how many runs one tenant's deliveries may queue
+// (execution.max_queued_per_tenant). The engine service implements it; a
+// runner that does not is never refused.
+type queueAdmitter interface {
+	AdmitWebhook(ctx context.Context, tenantID string) error
+}
+
+// admitQueue answers 429 with Retry-After and reports false when the binding's
+// tenant already has as many runs queued as the deployment allows. It runs
+// before a delivery id is claimed, so a refused delivery leaves nothing to
+// release and its retry is a first attempt. A count that fails admits the
+// delivery: queueing it is what would surface a database fault, as before.
+func (handler *Handler) admitQueue(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
+	admitter, ok := handler.runner.(queueAdmitter)
+	if !ok {
+		return true
+	}
+	err := admitter.AdmitWebhook(r.Context(), binding.TenantID)
+	if err == nil {
+		return true
+	}
+	if !errors.Is(err, execution.ErrTenantQueueFull) {
+		handler.logger.Warn("a tenant's queue could not be counted; the delivery is admitted",
+			"route", binding.Route, "error", err)
+		return true
+	}
+	// The bound doing its job under a flood: counted in the refused metric,
+	// not logged once per delivery. The backlog drains at the workers' pace,
+	// so a sender that waits this long usually finds room.
+	handler.count(binding.TenantID, metrics.WebhookRefused)
+	w.Header().Set("Retry-After", "30")
+	problem(w, http.StatusTooManyRequests, "Too many runs are waiting for this workspace. Try again later.")
+	return false
+}

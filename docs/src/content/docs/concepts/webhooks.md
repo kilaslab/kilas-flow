@@ -96,9 +96,11 @@ same status. A workflow that does not finish inside the response timeout gets
 
 When the tenant already has as many runs waiting for a worker as
 `execution.max_queued_per_tenant` allows, a delivery is `429` with
-`Retry-After: 30` and nothing is queued. A delivery identifier claimed for it
-is released, so the sender's retry of the same delivery runs once the backlog
-drains instead of being answered as a duplicate.
+`Retry-After: 30` and nothing is queued. The check comes before the delivery
+identifier is claimed, so the sender's retry of the same delivery runs once
+the backlog drains instead of being answered as a duplicate. An MCP Server
+Trigger refuses a tool list or tool call the same way and still answers the
+handshake. Polling triggers, Telegram's included, are never refused.
 
 The five-minute deduplication window is a constant rather than a setting because
 it has to outlast the *sender's* whole retry sequence, and those are known

@@ -668,9 +668,10 @@ type Execution struct {
 	// 429 Too Many Requests and a Retry-After header. A flood to one tenant's
 	// webhooks then stops at this depth instead of growing the shared queue
 	// without bound; the sender retries, and nothing already queued is lost.
-	// Only webhook deliveries (including forms, MCP and API endpoints) are
-	// refused: schedules, polls, host events and runs started from the editor
-	// or the API still queue. The count and the insert are separate
+	// Only requests to the webhook URL (including forms, API endpoints and an
+	// MCP Server Trigger's tool list and tool calls) are refused: schedules,
+	// polls (Telegram's included), host events and runs started from the
+	// editor or the API still queue, since nothing would retry them. The count and the insert are separate
 	// statements, so concurrent deliveries can pass it by a few. Zero turns
 	// the bound off.
 	// Env: KILASFLOW_EXECUTION_MAX_QUEUED_PER_TENANT. Default: 10000.
