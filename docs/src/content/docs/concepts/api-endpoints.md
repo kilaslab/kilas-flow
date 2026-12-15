@@ -205,11 +205,68 @@ is not trusted). A caller over the limit gets 429 with `Retry-After`.
   `ratelimit.store: database` it is shared by every instance, and revoking the
   key deletes its count.
 
+## OpenAPI and docs
+
+Every active endpoint is described in an OpenAPI 3.1 document, built from the
+same settings the endpoint enforces, so it cannot drift from what callers
+meet:
+
+- each path with its parameters, the body schema and the query and path
+  schemas from [Request validation](#request-validation);
+- the security a caller needs: `X-API-Key` or a bearer key for endpoint keys,
+  HTTP basic, or a bearer JWT;
+- the bodies it reads: JSON, URL-encoded forms and multipart forms;
+- the refusals a caller can get: `400` with the failing fields when a schema
+  is set, `401` and `403` for credentials, and `429` on every endpoint, since
+  the workspace's own limit applies to all of them, with the endpoint's and
+  the key's limits named when they are set. Any other refusal is described as
+  a problem document under `default`.
+
+A schema the endpoint could not enforce is left out rather than promised, and
+so are `$comment` and `$id`, which are notes for whoever maintains the schema.
+Header authentication is described in words only, so the document never names
+the header your workflow checks. Two endpoints that share a route but name
+its parameters differently are one path, under the first one's names.
+
+The workspace's own copy is at `GET /api/v1/endpoints/openapi.json`. It also
+names the workflow and node behind each operation (`x-kilasflow-workflow`).
+Like the endpoint list, it is refused to embed sessions and to keys bound to
+one workflow.
+
+```bash
+curl -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  http://127.0.0.1:8080/api/v1/endpoints/openapi.json
+```
+
+### Publishing the reference to callers
+
+An operator can publish the reference for one workspace by setting
+`endpoints.publicDocs` in its [tenant settings](/operate/tenants/). The
+workspace then also answers, under its own handle and without credentials:
+
+- `GET /endpoints/<handle>/openapi.json`, the document without the
+  `x-kilasflow-workflow` names;
+- `GET /endpoints/<handle>/docs`, an interactive reference page for it.
+
+The public document leaves out every endpoint with an IP allow-list: those
+are meant for known callers, and listing them would tell everyone else where
+they are. The document is rebuilt at most every 30 seconds and carries an
+`ETag`, so a change to an endpoint can take that long to show.
+
+The reference page renders text your workspace wrote, so it runs sandboxed:
+it has no access to the instance's cookies or API, and keeps nothing between
+visits.
+
+These paths are not reserved. If the workspace has its own endpoint at `/docs`
+or `/openapi.json`, in any method, that endpoint answers instead. While public
+docs are off, both paths are the same `404` as any unknown path, so a caller
+cannot tell whether a workspace has a reference.
+
 ## Embedding
 
 An embed session sees the endpoints of the workflows it may open through each
-workflow's address list. The workspace-wide list at `GET /api/v1/endpoints` is
-refused to embed sessions and to keys bound to one workflow, because it names
+workflow's address list. The workspace-wide list at `GET /api/v1/endpoints` and its OpenAPI document at
+`GET /api/v1/endpoints/openapi.json` are refused to embed sessions and to keys bound to one workflow, because it names
 workflows they cannot see.
 
 Endpoint keys are the workspace's, not a workflow's, so

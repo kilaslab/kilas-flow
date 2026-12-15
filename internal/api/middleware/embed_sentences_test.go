@@ -36,6 +36,7 @@ func TestEmbedSentencesAreUnchangedByTheSharedTable(t *testing.T) {
 		{http.MethodGet, "/api/v1/overview", "This embed session cannot read the workspace overview."},
 		{http.MethodGet, "/api/v1/usage", "This embed session cannot read usage."},
 		{http.MethodGet, "/api/v1/endpoints", "This embed session cannot list the workspace's endpoints."},
+		{http.MethodGet, "/api/v1/endpoints/openapi.json", "This embed session cannot list the workspace's endpoints."},
 		{http.MethodPost, "/api/v1/endpoint-keys", "This embed session cannot manage endpoint keys."},
 		{http.MethodGet, "/api/v1/tenants/acme/usage", "This embed session cannot use this endpoint."},
 		{http.MethodGet, "/api/v1/notifications/deliveries", "This embed session cannot read notification deliveries."},
