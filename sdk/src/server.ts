@@ -65,6 +65,9 @@ import type {
 	GetTenantUsageParams,
 	GetUsageParams,
 	UsageResource,
+	CreatedEndpointKeyResource,
+	EndpointKeyBody,
+	EndpointKeyResource,
 	EndpointListResource,
 	PreviewScheduleParams,
 	ScheduleBody,
@@ -1244,6 +1247,25 @@ export class KilasFlowClient {
 	 */
 	listEndpoints(signal?: AbortSignal): Promise<EndpointListResource> {
 		return this.#transport.request('GET', '/endpoints', { signal });
+	}
+
+	/** Lists the keys the tenant's endpoints accept, newest first, without their secrets. */
+	listEndpointKeys(signal?: AbortSignal): Promise<EndpointKeyResource[]> {
+		return this.#transport.request('GET', '/endpoint-keys', { signal });
+	}
+
+	/**
+	 * Mints a key for the callers of the tenant's API endpoints. The answer's
+	 * `token` is the whole key and is returned only here: store it or hand it
+	 * on now. An endpoint key cannot call this management API.
+	 */
+	createEndpointKey(key: EndpointKeyBody, signal?: AbortSignal): Promise<CreatedEndpointKeyResource> {
+		return this.#transport.request('POST', '/endpoint-keys', { body: key, signal });
+	}
+
+	/** Revokes a key: its holder is refused from the next request on. */
+	deleteEndpointKey(keyId: string, signal?: AbortSignal): Promise<void> {
+		return this.#transport.request('DELETE', `/endpoint-keys/${encodeURIComponent(keyId)}`, { signal });
 	}
 
 	// --- Variables ---------------------------------------------------------------

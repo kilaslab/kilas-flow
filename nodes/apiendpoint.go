@@ -17,6 +17,11 @@ const APIEndpointNodeType = "kilasflow.apiEndpoint"
 // apiEndpointMethods are the methods an endpoint may answer. HEAD and OPTIONS
 // are answered by the router itself (HEAD from GET, OPTIONS as a preflight),
 // so neither is something a person chooses.
+// EndpointAuthAPIKey authenticates an endpoint's callers with the workspace's
+// endpoint keys (kfk1_…), managed at /api/v1/endpoint-keys. It is the one mode
+// that needs no credential attached: the keys are the workspace's.
+const EndpointAuthAPIKey = "apiKey"
+
 var apiEndpointMethods = []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
 
 // apiEndpointTrigger is an HTTP endpoint with a real path.
@@ -77,11 +82,13 @@ func apiEndpointTrigger() node.Definition {
 				Key: "authentication", Label: "Authentication", Kind: node.PropertyOptions, Required: true, Default: WebhookAuthNone,
 				Options: []node.PropertyOption{
 					{Label: "None", Value: WebhookAuthNone},
+					{Label: "API key", Value: EndpointAuthAPIKey},
 					{Label: "Basic auth", Value: WebhookAuthBasic},
 					{Label: "Header auth", Value: WebhookAuthHeader},
 					{Label: "JWT auth", Value: WebhookAuthJWT},
 				},
-				Description: "An authenticated endpoint needs a credential of the matching type attached before the workflow can be activated.",
+				Description: "API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as {{ $json.apiKey.name }}. " +
+					"Basic, header and JWT auth need a credential of the matching type attached before the workflow can be activated.",
 			},
 			{
 				Key: "responseMode", Label: "Respond", Kind: node.PropertyOptions, Required: true, Default: ResponseModeNode,
@@ -118,6 +125,11 @@ func apiEndpointTrigger() node.Definition {
 					{
 						Key: "ipWhitelist", Label: "IP Allow-list", Kind: node.PropertyString,
 						Description: "Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller.",
+					},
+					{
+						Key: "rateLimit", Label: "Rate Limit (per caller, per minute)", Kind: node.PropertyNumber,
+						Description: "How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. " +
+							"Further requests get 429 with Retry-After. Empty or 0 is no limit of its own.",
 					},
 				},
 			},
@@ -166,7 +178,7 @@ func validateAPIEndpointConfiguration(n workflow.Node) error {
 		return err
 	}
 	switch authentication := textParameter(n.Parameters, "authentication"); authentication {
-	case "", WebhookAuthNone:
+	case "", WebhookAuthNone, EndpointAuthAPIKey:
 	case WebhookAuthBasic, WebhookAuthHeader, WebhookAuthJWT:
 		required := credentialTypesForAuth[authentication]
 		if !hasCredential(n, required) {
@@ -175,10 +187,44 @@ func validateAPIEndpointConfiguration(n workflow.Node) error {
 	default:
 		return fmt.Errorf("authentication mode %q is not supported", authentication)
 	}
+	if options, ok := n.Parameters["options"].(map[string]any); ok {
+		if err := validateEndpointRateLimit(options["rateLimit"]); err != nil {
+			return err
+		}
+	}
 	switch textParameter(n.Parameters, "responseMode") {
 	case "", ResponseModeImmediate, ResponseModeLastNode, ResponseModeNode:
 	default:
 		return fmt.Errorf("responseMode is not supported")
+	}
+	return nil
+}
+
+// endpointRateLimitMax mirrors repository.EndpointKeyRateLimitMax, the
+// highest allowance either a key or an endpoint takes.
+const endpointRateLimitMax = 100_000
+
+// validateEndpointRateLimit refuses a per-caller limit the router would
+// silently ignore: a fraction, a negative number, one past the maximum, or an
+// expression — the limit is read before any run exists to evaluate one in.
+func validateEndpointRateLimit(value any) error {
+	switch limit := value.(type) {
+	case nil:
+		return nil
+	case float64:
+		if limit != float64(int64(limit)) || limit < 0 || limit > endpointRateLimitMax {
+			return fmt.Errorf("the rate limit must be a whole number of requests a minute between 0 and %d", endpointRateLimitMax)
+		}
+	case int:
+		if limit < 0 || limit > endpointRateLimitMax {
+			return fmt.Errorf("the rate limit must be a whole number of requests a minute between 0 and %d", endpointRateLimitMax)
+		}
+	case string:
+		if strings.TrimSpace(limit) != "" {
+			return fmt.Errorf("the rate limit must be a number of requests a minute")
+		}
+	default:
+		return fmt.Errorf("the rate limit must be a fixed number of requests a minute, not an expression")
 	}
 	return nil
 }

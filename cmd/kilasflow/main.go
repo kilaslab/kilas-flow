@@ -894,6 +894,16 @@ func run(args []string) error {
 	// webhook delivery does.
 	hostEventService := hostevents.NewService(workflows, workflows, runtime, 0)
 	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log)
+	// The keys a tenant's API endpoints accept. With the database store their
+	// per-key buckets share it, so every process draws one key's allowance
+	// from one bucket. In memory they stay apart from the tenant-wide buckets,
+	// so many keys cannot crowd those out.
+	endpointKeys := repository.NewEndpointKeyStore(db.DB)
+	var sharedKeyLimits ratelimit.Store
+	if cfg.RateLimit.Store == "database" {
+		sharedKeyLimits = rateLimitStore
+	}
+	webhookHandler.WithEndpointKeys(endpointKeys, sharedKeyLimits)
 
 	// Telegram's development delivery mode. The supervisor's context is the
 	// server's, not an activation request's: a poller cancelled when its HTTP
@@ -1092,6 +1102,7 @@ func run(args []string) error {
 		Datastores:      datastoreEngine,
 		Schedules:       schedules,
 		Variables:       variables,
+		EndpointKeys:    endpointKeys,
 		Overview:        repository.NewOverviewStore(db.DB),
 		Usage:           repository.NewUsageStore(db.DB),
 		NotificationLog: outbox,

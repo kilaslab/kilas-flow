@@ -73,6 +73,13 @@ type Handler struct {
 	// rateLimiter bounds how many deliveries one tenant may drive per minute.
 	// Nil is unlimited, which is what this surface has always been.
 	rateLimiter RateLimiter
+	// endpointKeys verifies the keys an API endpoint set to apiKey accepts.
+	// Nil refuses such an endpoint's every caller.
+	endpointKeys EndpointKeys
+	// sharedKeyLimits holds per-key buckets when the deployment shares them
+	// across processes; callerLimits holds each tenant's in-process stores.
+	sharedKeyLimits ratelimit.Store
+	callerLimits    tenantLimitStores
 }
 
 // RateLimiter decides whether one more request from a tenant may proceed,
@@ -292,6 +299,9 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		return
 	}
+	if !handler.allowCaller(w, r, binding) {
+		return
+	}
 
 	delivery, err := handler.readDelivery(r, binding, params)
 	if err != nil {
@@ -501,6 +511,9 @@ func (handler *Handler) admit(w http.ResponseWriter, r *http.Request, binding re
 		// does not accept.
 		if status == http.StatusUnauthorized && authentication == "basicAuth" {
 			w.Header().Set("WWW-Authenticate", `Basic realm="webhook"`)
+		}
+		if status == http.StatusUnauthorized && authentication == AuthAPIKey {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="api"`)
 		}
 		problem(w, status, err.Error())
 		return false
@@ -798,6 +811,8 @@ func (handler *Handler) authenticate(r *http.Request, binding repository.Webhook
 	switch authentication {
 	case "", "none":
 		return 0, nil
+	case AuthAPIKey:
+		return handler.authenticateEndpointKey(r, binding)
 	case "basicAuth", "headerAuth", "jwtAuth":
 	default:
 		return http.StatusInternalServerError, errors.New("The webhook authentication mode is not supported.")
@@ -951,6 +966,8 @@ func (handler *Handler) readDelivery(r *http.Request, binding repository.Webhook
 		}
 	}
 
+	caller := redactEndpointKey(r, headers)
+
 	query := make(map[string]any, len(r.URL.Query()))
 	for key, values := range r.URL.Query() {
 		switch len(values) {
@@ -976,6 +993,8 @@ func (handler *Handler) readDelivery(r *http.Request, binding repository.Webhook
 		// A verified token's payload, when this trigger's mode put one on the
 		// request context. Empty for every other mode.
 		Claims: jwtClaims(r),
+		// The endpoint key that was verified, without its secret.
+		APIKey: caller,
 		// A closure rather than the record: a delivery that never verifies
 		// never decrypts anything.
 		Credential: func(credentialType string) (map[string]string, error) {
