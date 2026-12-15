@@ -113,6 +113,9 @@ the type:
 | --- | --- |
 | `openAiApi` | the host of the credential's own **Base URL** — `api.openai.com` by default, or the gateway or OpenAI-compatible endpoint you set |
 | `openRouterApi` | `openrouter.ai` only |
+| `anthropicApi` | the host of the credential's own **Base URL** — `api.anthropic.com` by default, or the gateway you set |
+| `azureOpenAiApi` | `*.openai.azure.com` and `*.cognitiveservices.azure.com`; a custom endpoint elsewhere needs its host listed |
+| `googleGeminiApi` | `generativelanguage.googleapis.com` only |
 | `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api`, `googleCalendarOAuth2Api` | the Google API and sign-in hosts |
 | `telegramApi` | the host of the credential's own **Base URL** — `api.telegram.org` by default, or your local Bot API server |
 | `wahaApi` | the host of the credential's own **Base URL** |
@@ -408,7 +411,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-28 credential types ship.
+30 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -440,6 +443,8 @@ those are not in this table.
 | `openAiApi` | OpenAI |
 | `googleGeminiApi` | Google Gemini (the OpenAI-compatible `generativelanguage.googleapis.com/v1beta/openai` endpoint) |
 | `openRouterApi` | OpenRouter |
+| `anthropicApi` | Anthropic, for the Anthropic Chat Model: the API key, sent as `x-api-key` with `anthropic-version`, and an optional base URL for a gateway |
+| `azureOpenAiApi` | Azure OpenAI, for the Azure OpenAI Chat Model: the resource's API key (sent as `api-key`), its resource name, the API version, and an optional custom endpoint |
 | `serpApi` | SerpAPI, for the SerpAPI tool of an AI Agent: the account's API key, sent as the `api_key` query parameter |
 | `googleDriveOAuth2Api` | Google Drive, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `gmailOAuth2` | Gmail, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |

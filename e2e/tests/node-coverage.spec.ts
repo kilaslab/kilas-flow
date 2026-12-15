@@ -46,6 +46,7 @@ const RUN_COVERAGE = [
 	'kilasflow.httpRequest@1',
 	'kilasflow.webhook@1',
 	'kilasflow.respondToWebhook@1',
+	'kilasflow.apiEndpoint@1',
 	'kilasflow.schedule@1',
 	'kilasflow.sqlite@1',
 	'kilasflow.code@1',
@@ -108,6 +109,8 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.chatModel@1',
 	'kilasflow.lmChatOpenAi@1',
 	'kilasflow.lmChatOpenRouter@1',
+	'kilasflow.lmChatAnthropic@1',
+	'kilasflow.lmChatAzureOpenAi@1',
 	'kilasflow.memoryBuffer@1',
 	'kilasflow.httpTool@1',
 	'kilasflow.calculatorTool@1',
@@ -1082,9 +1085,13 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 	expect(keyedCalls.map((request) => request.headers.authorization)).toEqual([undefined, 'Bearer coverage-key']);
 
 	// Each provider model names its own credential type when none is attached.
-	const providers: Array<{ type: string; credential: string }> = [
-		{ type: 'kilasflow.lmChatOpenAi', credential: 'openAiApi' },
-		{ type: 'kilasflow.lmChatOpenRouter', credential: 'openRouterApi' }
+	const locatorModel = { __rl: true, mode: 'list', value: 'coverage-stub' };
+	const providers: Array<{ type: string; credential: string; model: unknown }> = [
+		{ type: 'kilasflow.lmChatOpenAi', credential: 'openAiApi', model: locatorModel },
+		{ type: 'kilasflow.lmChatOpenRouter', credential: 'openRouterApi', model: locatorModel },
+		{ type: 'kilasflow.lmChatAnthropic', credential: 'anthropicApi', model: locatorModel },
+		// Azure's model is the deployment name, a plain string.
+		{ type: 'kilasflow.lmChatAzureOpenAi', credential: 'azureOpenAiApi', model: 'coverage-stub' }
 	];
 	for (const provider of providers) {
 		const providerId = await createWorkflow(
@@ -1092,7 +1099,7 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 			`Coverage ${provider.type}`,
 			[
 				manual(),
-				node('model', 'Model', provider.type, 1, { model: { __rl: true, mode: 'list', value: 'coverage-stub' } }),
+				node('model', 'Model', provider.type, 1, { model: provider.model }),
 				node('agent', 'Agent', 'kilasflow.agent', 1, { prompt: 'hi' })
 			],
 			[conn('c1', 'manual', 'main', 'agent', 'main'), conn('c2', 'model', 'model', 'agent', 'model', 'ai_languageModel')]
@@ -1130,6 +1137,19 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 	const wikipediaToolAttempt = await startRun(server.baseURL, wikipediaToolId);
 	expect(wikipediaToolAttempt.status).toBe(422);
 	expect(errorText(wikipediaToolAttempt.body)).toContain('toolDescription is required');
+
+	// The native chat models, bare: Anthropic's model has a default, so only
+	// its credential is missing; Azure's deployment has none.
+	const anthropicBareId = await createWorkflow(server.baseURL, 'Coverage Anthropic Chat Model Bare', [manual(), node('model', 'Model', 'kilasflow.lmChatAnthropic', 1, {})], []);
+	const anthropicBareAttempt = await startRun(server.baseURL, anthropicBareId);
+	expect(anthropicBareAttempt.status).toBe(422);
+	expect(errorText(anthropicBareAttempt.body)).toContain('requires a anthropicApi credential');
+
+	const azureBareId = await createWorkflow(server.baseURL, 'Coverage Azure OpenAI Chat Model Bare', [manual(), node('model', 'Model', 'kilasflow.lmChatAzureOpenAi', 1, {})], []);
+	const azureBareAttempt = await startRun(server.baseURL, azureBareId);
+	expect(azureBareAttempt.status).toBe(422);
+	expect(errorText(azureBareAttempt.body)).toContain('requires a azureOpenAiApi credential');
+	expect(errorText(azureBareAttempt.body)).toContain('model (the deployment name) is required');
 
 	const serpApiToolId = await createWorkflow(server.baseURL, 'Coverage SerpAPI Tool Bare', [manual(), node('tool', 'Tool', 'kilasflow.serpApiTool', 1, {})], []);
 	const serpApiToolAttempt = await startRun(server.baseURL, serpApiToolId);
@@ -1350,4 +1370,34 @@ test('remote database nodes fail closed without their credential', async ({ serv
 		expect(attempt.status).toBe(422);
 		expect(errorText(attempt.body)).toContain(`requires a ${remote.credential} credential`);
 	}
+});
+
+test('an API endpoint answers at its /endpoints address from its Respond node', async ({ server }) => {
+	const workflowId = await createWorkflow(
+		server.baseURL,
+		'Coverage API Endpoint',
+		[
+			node('endpoint', 'Get user', 'kilasflow.apiEndpoint', 1, { method: 'GET', version: 'v1', path: '/users/:id' }),
+			node('respond', 'Respond', 'kilasflow.respondToWebhook', 1, {
+				respondWith: 'json',
+				responseCode: 200,
+				responseBody: { mode: 'expression', value: '{{ JSON.stringify({ id: $json.params.id, q: $json.query.q }) }}' }
+			})
+		],
+		[conn('c1', 'endpoint', 'main', 'respond', 'main')]
+	);
+	await api(server.baseURL, 'POST', `/workflows/${workflowId}/activate`, undefined, 200);
+
+	const listed = await api(server.baseURL, 'GET', '/endpoints', undefined, 200);
+	const entry = listed.items.find((item: any) => item.workflowId === workflowId);
+	expect(entry).toMatchObject({ method: 'GET', pattern: '/v1/users/:id', parameters: ['id'] });
+	expect(entry.url).toMatch(/^\/endpoints\/[a-z2-7]{10}\/v1\/users\/:id$/);
+
+	const answered = await fetch(`${server.baseURL}${entry.url.replace(':id', '42')}?q=hello`);
+	expect(answered.status).toBe(200);
+	expect(await answered.json()).toEqual({ id: '42', q: 'hello' });
+
+	const wrongMethod = await fetch(`${server.baseURL}${entry.url.replace(':id', '42')}`, { method: 'DELETE' });
+	expect(wrongMethod.status).toBe(405);
+	expect(wrongMethod.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
 });

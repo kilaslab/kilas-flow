@@ -124,6 +124,13 @@ func (purger *GORMTenantPurger) PurgeTriggers(ctx context.Context, tenant Tenant
 		{table: "webhook_deliveries", model: &webhookDeliveryModel{}},
 		{table: "webhook_routes", model: &webhookRouteModel{}},
 		{table: "webhook_bindings", model: &webhookBindingModel{}},
+		// The handle the tenant's API was served under. Removing it means a
+		// tenant id reused later is served at a new address, never at the
+		// one the deleted tenant's callers still hold.
+		{table: "endpoint_handles", model: &endpointHandleModel{}},
+		// The keys its API's callers held: refused from here on, and gone
+		// with the address they were for.
+		{table: "endpoint_keys", model: &endpointKeyModel{}},
 	})
 }
 

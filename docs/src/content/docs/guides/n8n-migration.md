@@ -389,6 +389,8 @@ with an If node.
 | `@n8n/n8n-nodes-langchain.agent` | `kilasflow.agent` |
 | `@n8n/n8n-nodes-langchain.lmChatOpenAi` | `kilasflow.lmChatOpenAi` |
 | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` | `kilasflow.lmChatOpenRouter` |
+| `@n8n/n8n-nodes-langchain.lmChatAnthropic` | `kilasflow.lmChatAnthropic` |
+| `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` | `kilasflow.lmChatAzureOpenAi` |
 | `@n8n/n8n-nodes-langchain.memoryBufferWindow` | `kilasflow.memoryBuffer` |
 | `@n8n/n8n-nodes-langchain.toolHttpRequest` | `kilasflow.httpTool` |
 | `n8n-nodes-base.httpRequestTool` | `kilasflow.httpTool` |
@@ -400,6 +402,7 @@ with an If node.
 | `@n8n/n8n-nodes-langchain.vectorStorePGVector` | `kilasflow.vectorStorePGVector` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` | `kilasflow.vectorStore` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.embeddingsOllama` | `kilasflow.embeddings` |
+| `@n8n/n8n-nodes-langchain.embeddingsGoogleGemini` | `kilasflow.embeddings` (import only) |
 | `@n8n/n8n-nodes-langchain.toolVectorStore` | `kilasflow.vectorStoreTool` |
 
 An AI cluster's typed edges — `ai_languageModel`, `ai_memory`, `ai_tool`,
@@ -431,9 +434,33 @@ export the store goes back as a Simple Vector Store at version 1.1.
 Embeddings Ollama imports onto the Embeddings node, pointed at
 `http://localhost:11434/v1`, Ollama's OpenAI-compatible API on its default port.
 The address in n8n lives in the credential, which does not import, so change the
-base URL if Ollama runs elsewhere, and attach a bearer credential: Ollama
-ignores the key, but the node needs one. An Ollama on the same host or a private
-network also has to be allowed by the outbound policy.
+base URL if Ollama runs elsewhere. No credential is needed: Ollama authenticates
+nobody, and the Embeddings node, like the OpenAI-compatible chat model, runs
+without one. n8n's `ollamaApi` credential holds only that address, so on any
+Ollama node it is reported as a note rather than a blocking credential issue.
+An Ollama on the same host or a private network also has to be allowed by the
+outbound policy.
+
+Embeddings Google Gemini imports onto the Embeddings node too, pointed at
+Gemini's OpenAI-compatible API,
+`https://generativelanguage.googleapis.com/v1beta/openai`, with the model's
+`models/` prefix removed. n8n keeps the key in a `googlePalmApi` credential;
+here the same key is a `googleGeminiApi` credential, which the import says to
+attach.
+
+The Anthropic Chat Model imports onto a native node that speaks Anthropic's
+Messages API, tool use and thinking included, with an `anthropicApi` credential.
+Its model (a resource locator from n8n version 1.3, a bare name below it) and
+its options keep n8n's names: `maxTokensToSample`, `temperature`, `topK`,
+`topP`, `thinking` and `thinkingBudget`. A thinking budget of 0, or none, asks
+for adaptive thinking, which the newest Claude models require. It exports at
+version 1.3.
+
+The Azure OpenAI Chat Model imports with its deployment name as the model and
+the OpenAI node's options. The resource name, API version and optional endpoint
+are fields of the `azureOpenAiApi` credential, as in n8n. Only API-key sign-in
+is implemented: a node that signed in with Microsoft Entra ID imports with a
+blocking issue saying to attach an API-key credential.
 
 **A node's agent-tool form imports as the same node's tool.** n8n offers a node
 to an agent as its own type with `Tool` appended, at the node's own versions,

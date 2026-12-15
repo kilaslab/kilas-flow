@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -623,6 +624,16 @@ var mappings = []mapping{
 		exportTypeVersion: 1, toKilas: openRouterModelToKilas, toN8N: openRouterModelToN8N,
 	},
 	{
+		n8nType: "@n8n/n8n-nodes-langchain.lmChatAnthropic", kilasType: "kilasflow.lmChatAnthropic", kilasVersion: workflow.V(1),
+		// 1.3 is the first version whose model is a resource locator, the
+		// shape written here.
+		exportTypeVersion: 1.3, toKilas: anthropicModelToKilas, toN8N: anthropicModelToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.lmChatAzureOpenAi", kilasType: "kilasflow.lmChatAzureOpenAi", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: azureOpenAIModelToKilas, toN8N: azureOpenAIModelToN8N,
+	},
+	{
 		n8nType: "@n8n/n8n-nodes-langchain.memoryBufferWindow", kilasType: "kilasflow.memoryBuffer", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.3, toKilas: memoryToKilas, toN8N: memoryToN8N,
 	},
@@ -677,6 +688,10 @@ var mappings = []mapping{
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.embeddingsOllama", kilasType: EmbeddingsNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, importOnly: true, toKilas: embeddingsOllamaToKilas,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini", kilasType: EmbeddingsNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, importOnly: true, toKilas: embeddingsGoogleGeminiToKilas,
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.documentDefaultDataLoader", kilasType: DocumentLoaderNodeType, kilasVersion: workflow.V(1),
@@ -3446,6 +3461,11 @@ func credentialIssue(name, id string, node Node) (ImportIssue, bool) {
 	}
 	described := make([]string, 0, len(node.Credentials))
 	for credentialType, value := range node.Credentials {
+		if slices.Contains(addressOnlyCredentialTypes, credentialType) {
+			// Holds an address and no secret, so leaving it behind
+			// unbinds nothing; the translator notes the address.
+			continue
+		}
 		display := ""
 		if reference, ok := value.(map[string]any); ok {
 			display, _ = reference["name"].(string)
@@ -3455,6 +3475,9 @@ func credentialIssue(name, id string, node Node) (ImportIssue, bool) {
 			continue
 		}
 		described = append(described, fmt.Sprintf("%s %q", credentialType, display))
+	}
+	if len(described) == 0 {
+		return ImportIssue{}, false
 	}
 	sort.Strings(described)
 	return ImportIssue{

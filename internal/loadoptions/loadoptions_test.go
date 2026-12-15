@@ -481,3 +481,88 @@ func TestALoaderTransportErrorDoesNotCarryAQueryCredential(t *testing.T) {
 		t.Errorf("error = %q, want the path and query withheld", err)
 	}
 }
+
+// TestAnOptionalCredentialLoadsUnsignedWhenNoneIsAttached is the local-model
+// case: an OpenAI-compatible endpoint such as Ollama's /v1 authenticates
+// nobody, the node runs without a credential, and its model list has to load
+// the same way. A loader whose credential is not optional still asks for one,
+// and an attached credential is still applied.
+func TestAnOptionalCredentialLoadsUnsignedWhenNoneIsAttached(t *testing.T) {
+	var seenAuthorization []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenAuthorization = append(seenAuthorization, r.Header.Get("Authorization"))
+		_, _ = w.Write([]byte(`{"data":[{"id":"llama3.2"}]}`))
+	}))
+	defer server.Close()
+
+	loader := property.OptionsLoader{
+		Source: property.LoaderHTTP, Method: http.MethodGet, BaseURLParameter: "baseUrl", Endpoint: "/models",
+		CredentialType: "httpBearerAuth", ItemsPath: "data", ValueField: "id", DependsOn: []string{"baseUrl"},
+	}
+	scope := loadoptions.Scope{TenantID: "t1", Dependencies: map[string]string{"baseUrl": server.URL + "/v1"}}
+
+	required := loadoptions.NewResolver(openPolicy(server.URL), time.Minute)
+	result, err := required.Load(context.Background(), loader, scope, "", nil)
+	if err != nil || result.Reason == "" || len(seenAuthorization) != 0 {
+		t.Fatalf("required credential: result = %#v, err = %v, requests = %d; want a reason and no request",
+			result, err, len(seenAuthorization))
+	}
+
+	loader.CredentialOptional = true
+	optional := loadoptions.NewResolver(openPolicy(server.URL), time.Minute)
+	result, err = optional.Load(context.Background(), loader, scope, "", nil)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if len(result.Options) != 1 || result.Options[0].Value != "llama3.2" {
+		t.Errorf("options = %#v, want the endpoint's list", result.Options)
+	}
+	if len(seenAuthorization) != 1 || seenAuthorization[0] != "" {
+		t.Errorf("Authorization = %q, want an unsigned request", seenAuthorization)
+	}
+
+	parsed, _ := url.Parse(server.URL)
+	credential := &fakeCredentials{
+		id:     "cred_1",
+		record: credentials.Record{ID: "cred_1", Type: "httpBearerAuth", AllowedDomains: []string{parsed.Hostname()}},
+		fields: map[string]string{"token": "tok"},
+	}
+	if _, err := optional.Load(context.Background(), loader, scope, "cred_1", credential); err != nil {
+		t.Fatalf("Load() with a credential error = %v", err)
+	}
+	if len(seenAuthorization) != 2 || seenAuthorization[1] != "Bearer tok" {
+		t.Errorf("Authorization = %q, want the attached credential applied", seenAuthorization)
+	}
+}
+
+// TestAnUnsignedLoaderStillMeetsTheOutboundPolicy: an optional credential
+// changes whether the request is signed, never where it may go. Under the
+// default policy, a model list aimed at a loopback address is refused and
+// nothing is sent, credential or none.
+func TestAnUnsignedLoaderStillMeetsTheOutboundPolicy(t *testing.T) {
+	hits := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		_, _ = w.Write([]byte(`{"data":[{"id":"llama3.2"}]}`))
+	}))
+	defer server.Close()
+
+	loader := property.OptionsLoader{
+		Source: property.LoaderHTTP, Method: http.MethodGet, BaseURLParameter: "baseUrl", Endpoint: "/models",
+		CredentialType: "httpBearerAuth", CredentialOptional: true,
+		ItemsPath: "data", ValueField: "id", DependsOn: []string{"baseUrl"},
+	}
+	policy := safehttp.DefaultPolicy()
+	policy.Timeout = 5 * time.Second
+	resolver := loadoptions.NewResolver(policy, time.Minute)
+	for _, base := range []string{server.URL + "/v1", "http://169.254.169.254/latest"} {
+		scope := loadoptions.Scope{TenantID: "t1", Dependencies: map[string]string{"baseUrl": base}}
+		result, err := resolver.Load(context.Background(), loader, scope, "", nil)
+		if err == nil {
+			t.Errorf("Load(%s) = %#v, want the policy's refusal", base, result)
+		}
+	}
+	if hits != 0 {
+		t.Fatalf("the loopback server was called %d times, want none", hits)
+	}
+}
