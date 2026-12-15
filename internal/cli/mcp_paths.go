@@ -44,9 +44,9 @@ import (
 type mcpPaths int
 
 const (
-	// mcpPathsLocal is stdio: a path is the caller's own, resolved by the
-	// operating system.
-	mcpPathsLocal mcpPaths = iota
+	// The zero value is stdio: a path is the caller's own, resolved by the
+	// operating system, so nothing checks for it by name.
+	_ mcpPaths = iota
 	// mcpPathsRefused is HTTP without --http-allow-paths: no path is opened.
 	mcpPathsRefused
 	// mcpPathsConfined is HTTP with --http-allow-paths: a path is opened only
