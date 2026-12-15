@@ -95,3 +95,73 @@ test('18 requests against a published API, and its reference', async ({ page }) 
 		await api?.server.close();
 	}
 });
+
+// v1 is the instance's public API on an instance without authentication,
+// where every call lands in the default workspace.
+async function v1(baseURL: string, method: string, path: string, body?: unknown, want = 200): Promise<any> {
+	const response = await fetch(`${baseURL}/api/v1${path}`, {
+		method,
+		headers: body === undefined ? {} : { 'content-type': 'application/json' },
+		body: body === undefined ? undefined : JSON.stringify(body)
+	});
+	const text = await response.text();
+	expect(response.status, `${method} ${path}: ${text}`).toBe(want);
+	return text ? JSON.parse(text) : undefined;
+}
+
+test('29 how a published API answered, on the API page', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, ordersApiDocument());
+	await v1(server.baseURL, 'POST', `/workflows/${workflow.id}/activate`);
+	const listed = await v1(server.baseURL, 'GET', '/endpoints');
+	const created = await v1(
+		server.baseURL,
+		'POST',
+		'/endpoint-keys',
+		{ name: 'storefront', endpoints: ['POST /v1/stores/:storeId/orders'] },
+		201
+	);
+	const key = created.token as string;
+	const url = `${server.baseURL}${listed.baseUrl}/v1/stores/7/orders`;
+
+	// Four orders: three placed, one refused by the body schema, and one call
+	// without a key.
+	const calls: Array<{ headers: Record<string, string>; body: unknown; want: number }> = [
+		{ headers: { 'x-api-key': key }, body: { sku: 'TEA-250', quantity: 3 }, want: 201 },
+		{ headers: { 'x-api-key': key }, body: { sku: 'MUG-12', quantity: 1 }, want: 201 },
+		{ headers: { 'x-api-key': key }, body: { sku: 'tea', quantity: 0 }, want: 400 },
+		{ headers: {}, body: { sku: 'TEA-250', quantity: 3 }, want: 401 },
+		{ headers: { 'x-api-key': key }, body: { sku: 'CUP-04', quantity: 6 }, want: 201 }
+	];
+	for (const entry of calls) {
+		const answer = await fetch(url, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', ...entry.headers },
+			body: JSON.stringify(entry.body)
+		});
+		await answer.text();
+		expect(answer.status).toBe(entry.want);
+	}
+
+	// The log is written in batches about once a second.
+	await expect
+		.poll(async () => (await v1(server.baseURL, 'GET', '/endpoints/requests')).items.length, { timeout: 15_000 })
+		.toBe(calls.length);
+
+	const browserErrors: string[] = [];
+	page.on('console', (message) => {
+		if (message.type() === 'error') browserErrors.push(message.text());
+	});
+	page.on('pageerror', (error) => browserErrors.push(error.message));
+	await page.goto(`${server.baseURL}/apis`);
+	try {
+		await expect(page.getByText('/v1/stores/:storeId/orders').first()).toBeVisible();
+		await expect(page.getByText('401').first()).toBeVisible();
+	} catch (error) {
+		// The showcase's artifacts are not always at hand: print what the page
+		// showed instead, so the job log says why.
+		console.log(`API page at ${page.url()}:\n${await page.locator('body').innerText()}`);
+		console.log(`browser errors:\n${browserErrors.join('\n')}`);
+		throw error;
+	}
+	await shoot(page, '29-api-monitoring');
+});

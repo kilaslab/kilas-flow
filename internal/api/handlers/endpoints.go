@@ -41,8 +41,9 @@ type endpointListOutput struct {
 
 // Endpoints serves the management view of a tenant's API endpoints.
 type Endpoints struct {
-	store   repository.EndpointRepository
-	tenants TenantResolver
+	store    repository.EndpointRepository
+	requests repository.EndpointRequestRepository
+	tenants  TenantResolver
 }
 
 // NewEndpoints builds the handler. A nil store answers 503.
@@ -71,6 +72,7 @@ func (handler *Endpoints) Register(api huma.API) {
 			"A workspace whose operator turned on the endpoints.publicDocs setting also publishes the document, without that extension, " +
 			"at /endpoints/<handle>/openapi.json and a reference page at /endpoints/<handle>/docs.",
 	}, handler.OpenAPI)
+	handler.registerRequests(api)
 }
 
 type endpointOpenAPIOutput struct {
