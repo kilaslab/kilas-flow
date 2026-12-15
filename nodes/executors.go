@@ -111,6 +111,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		GoogleCalendarExecutorID:         NewGoogleCalendarExecutor(httpPolicy),
 		GoogleCalendarTriggerExecutorID:  GoogleCalendarTriggerExecutor{},
 		GoogleDocsExecutorID:             NewGoogleDocsExecutor(httpPolicy),
+		YouTubeExecutorID:                NewYouTubeExecutor(httpPolicy),
 		EmailSendExecutorID:              NewEmailSendExecutor(httpPolicy),
 		EmailReadImapExecutorID:          EmailReadImapTriggerExecutor{},
 		RedisExecutorID:                  NewRedisExecutor(httpPolicy),
