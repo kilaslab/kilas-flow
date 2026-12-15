@@ -380,7 +380,12 @@ type executionModel struct {
 	// crashed instead of running its graph — and its side effects — once
 	// more. Declared here as well as in 000010 so a query can read it; the
 	// migration is what creates it.
-	ReclaimCount    int64                `gorm:"not null;default:0"`
+	ReclaimCount int64 `gorm:"not null;default:0"`
+	// DiscardAfter is when a finished run its workflow's save settings say not
+	// to keep may be deleted (000043, FEAT-5xp08w). Nil for every run that is
+	// kept. Set by the engine when the run settles, never earlier, and read
+	// only by DiscardUnsaved; the index on it is the migration's alone.
+	DiscardAfter    *time.Time
 	Workflow        workflowModel        `gorm:"foreignKey:WorkflowID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT"`
 	WorkflowVersion workflowVersionModel `gorm:"foreignKey:WorkflowVersionID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT"`
 }

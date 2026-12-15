@@ -23,6 +23,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- n8n template coverage scoreboard. `make templates` fetches the most-viewed
+  public templates from n8n.io (never committed, pinned by digest) and
+  `make templates-check` reports how many import with no blocking node and
+  which n8n node types block the rest, ranked by templates each would unlock.
+  CI measures it on every change and fails if a template that imported clean
+  stops doing so.
+- Per-workflow execution saving: the engine honours n8n's
+  `saveDataErrorExecution`, `saveDataSuccessExecution` (`"all"` or `"none"`),
+  `saveManualExecutions` and `saveExecutionProgress` in a workflow's
+  `settings`, with n8n's rules (a manual run follows `saveManualExecutions`
+  alone). A run that is not kept runs and is stored as usual, so the live
+  view, webhook answers, sub-workflow callers, the error workflow, retries,
+  notifications and usage metering all still see it; five minutes after it
+  ends a sweep deletes the whole row through the retention path. Usage still
+  counts it. Waiting runs are never deleted, and wait checkpoints are written
+  even with progress off. The compiler refuses malformed values, the n8n
+  importer and exporter carry all four, and the editor's Workflow settings
+  dialog offers them. Absent settings keep every run, as before.
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
@@ -176,6 +194,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- A step's credential picker can make a new credential in place: its list
+  ends with "New … credential", and the "no credential yet" hint opens the
+  same form over the canvas with the type already chosen. The saved
+  credential is attached to the step at once; the editor no longer sends you
+  to the Credentials page and away from unsaved work. The form itself is now
+  one component shared with the Credentials page.
+- The node view's empty Input and Output panes carry an Execute step
+  button, so a step can be run from the place that says it has no data yet.
 - A step that can sign in more than one way (HTTP Request: basic, header,
   bearer, query or custom auth) asks for the way first, under
   Authentication, and then shows the saved credentials of that way only,
@@ -244,6 +270,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   any workflow of the tenant there, and a failed run would start it. The error
   workflow its published revision names is granted at mint, so documents that
   already used one keep working; naming the workflow itself is not refused.
+- A scoped key bound to one workflow could list every workflow and data table
+  in its tenant through a node's load-options (the Execute Workflow and Data
+  table pickers), though `GET /workflows` and `GET /datastores` refuse it.
+  Its option lists are now held to its own workflow, as an embed session's
+  are, and a request naming another workflow answers `403`.
 - Go dependencies updated (golang.org/x/crypto, x/net and other modules),
   and CI fails on any reachable Go vulnerability (govulncheck).
 - Vulnerable transitive JavaScript dependencies in the web editor, SDK and docs
