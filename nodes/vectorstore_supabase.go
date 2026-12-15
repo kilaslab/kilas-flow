@@ -638,8 +638,10 @@ func supabaseStatusError(request engine.Request, key string, status int, content
 	return fmt.Errorf("Supabase answered %d: %s%s", status, detail, hint)
 }
 
-// supabaseRows decodes an answer that must be a JSON array of objects,
-// keeping numbers exact so a bigint id is not rounded.
+// supabaseRows decodes an answer that must be a JSON array of objects. A
+// row's id keeps every digit, so a bigint is not rounded; every other number,
+// metadata included, becomes an ordinary float64 as any decoded JSON does, so
+// an expression can do arithmetic on it.
 func supabaseRows(contents []byte) ([]map[string]any, error) {
 	decoder := json.NewDecoder(bytes.NewReader(contents))
 	decoder.UseNumber()
@@ -647,7 +649,38 @@ func supabaseRows(contents []byte) ([]map[string]any, error) {
 	if err := decoder.Decode(&rows); err != nil {
 		return nil, fmt.Errorf("Supabase answered with something other than a list of rows")
 	}
+	for _, row := range rows {
+		for key, value := range row {
+			if key != "id" {
+				row[key] = supabasePlainNumbers(value)
+			}
+		}
+	}
 	return rows, nil
+}
+
+// supabasePlainNumbers turns every json.Number in a decoded value into a
+// float64, or into its text when it is out of a float64's range.
+func supabasePlainNumbers(value any) any {
+	switch typed := value.(type) {
+	case json.Number:
+		if number, err := typed.Float64(); err == nil {
+			return number
+		}
+		return typed.String()
+	case map[string]any:
+		for key, inner := range typed {
+			typed[key] = supabasePlainNumbers(inner)
+		}
+		return typed
+	case []any:
+		for index, inner := range typed {
+			typed[index] = supabasePlainNumbers(inner)
+		}
+		return typed
+	default:
+		return value
+	}
 }
 
 // supabaseText reads an id as text: a bigint keeps every digit.

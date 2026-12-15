@@ -315,7 +315,7 @@ func TestSupabaseStoreGetManyCallsTheMatchFunction(t *testing.T) {
 	supa := newSupaStub(t, func(call supaCall) (int, string) {
 		if strings.HasPrefix(call.Path, "/rest/v1/rpc/") {
 			return http.StatusOK, `[
-				{"id": 9007199254740993, "content": "Leave is 20 days.", "metadata": {"source": "handbook"}, "similarity": 0.91},
+				{"id": 9007199254740993, "content": "Leave is 20 days.", "metadata": {"source": "handbook", "page": 12, "sections": [3, {"line": 4}]}, "similarity": 0.91},
 				{"id": 7, "content": "Sick leave is separate.", "metadata": {"source": "handbook"}, "similarity": 0.75},
 				{"id": 8, "content": "Ignored: past the limit.", "metadata": {}, "similarity": 0.5}
 			]`
@@ -358,8 +358,18 @@ func TestSupabaseStoreGetManyCallsTheMatchFunction(t *testing.T) {
 	if distance, _ := first["distance"].(float64); distance < 0.0899 || distance > 0.0901 {
 		t.Errorf("distance = %v, want 1 - similarity", first["distance"])
 	}
-	if metadata, _ := first["metadata"].(map[string]any); metadata["source"] != "handbook" {
+	metadata, _ := first["metadata"].(map[string]any)
+	if metadata["source"] != "handbook" {
 		t.Errorf("metadata = %v, want the row's metadata", first["metadata"])
+	}
+	// A number in metadata is a plain float64, as in any decoded JSON, so an
+	// expression can add to it; only the id keeps every digit as text.
+	if page, ok := metadata["page"].(float64); !ok || page != 12 {
+		t.Errorf("metadata.page = %#v (%T), want the float64 12", metadata["page"], metadata["page"])
+	}
+	sections, _ := metadata["sections"].([]any)
+	if len(sections) != 2 || sections[0] != 3.0 || sections[1].(map[string]any)["line"] != 4.0 {
+		t.Errorf("metadata.sections = %#v, want nested numbers as float64", metadata["sections"])
 	}
 }
 
