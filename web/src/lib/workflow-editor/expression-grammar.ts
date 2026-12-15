@@ -110,6 +110,23 @@ export function referencedNodeNames(text: string): string[] {
 	return names;
 }
 
+/**
+ * Whether a template opens a `{{` that never closes, read as the server reads
+ * it: a `}}` inside a string or an object does not close it, so
+ * `{{ JSON.parse('{"a":{"b":1}}') }}` is closed while `{{ $json.x` is not.
+ * Counting braces called the first one unbalanced.
+ */
+export function unterminatedExpression(text: string): boolean {
+	let from = 0;
+	for (;;) {
+		const open = text.indexOf('{{', from);
+		if (open < 0) return false;
+		const close = closingBraces(text, open + 2);
+		if (close < 0) return true;
+		from = close + 2;
+	}
+}
+
 /** The text of each `{{ }}` part, ended where the evaluator ends it. */
 function expressionBodies(text: string): string[] {
 	const bodies: string[] = [];

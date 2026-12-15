@@ -292,5 +292,6 @@ func (request Request) ExpressionContext(item workflow.Item, input workflow.Node
 		// Set only when an agent runs this node as a tool; nil keeps
 		// `$fromAI` an error everywhere else.
 		FromAIArguments: request.FromAIArguments,
+		ParameterLabel:  request.ParameterLabel,
 	}
 }

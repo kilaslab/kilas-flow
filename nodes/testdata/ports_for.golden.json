@@ -144,6 +144,20 @@
         }
       ]
     },
+    "kilasflow.vectorStoreSupabase": {
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
     "kilasflow.vectorStoreTool": {
       "inputs": [
         {
@@ -2320,6 +2334,728 @@
     {
       "name": "numeric operation",
       "nodeType": "kilasflow.vectorStoreQdrant",
+      "parameters": {
+        "operation": 3
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "no parameters",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": null,
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "empty parameters",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {},
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "operation insert",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "operation": "insert"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "operation search",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "operation": "search"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "operation delete",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "operation": "delete"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "operation retrieve stays a search",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "operation": "retrieve"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "operation getMany",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "operation": "getMany"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "operation retrieve-as-tool",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "operation": "retrieve-as-tool"
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "tool",
+          "kind": "ai_tool"
+        }
+      ]
+    },
+    {
+      "name": "operation unknown",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "operation": "frobnicate"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "mode insert",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "insert"
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "document",
+          "kind": "ai_document"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "mode Insert",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "Insert"
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "document",
+          "kind": "ai_document"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "mode insert with a search operation",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "insert",
+        "operation": "search"
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "document",
+          "kind": "ai_document"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "mode getMany",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "getMany"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "mode GETMANY",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "GETMANY"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "mode get_many",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "get_many"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "mode load",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "load"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "mode search",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "search"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "mode retrieve",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "retrieve"
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vectorStore",
+          "kind": "ai_vectorStore"
+        }
+      ]
+    },
+    {
+      "name": "mode Retrieve",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "Retrieve"
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vectorStore",
+          "kind": "ai_vectorStore"
+        }
+      ]
+    },
+    {
+      "name": "mode retrieve padded",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "  retrieve  "
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vectorStore",
+          "kind": "ai_vectorStore"
+        }
+      ]
+    },
+    {
+      "name": "mode retrieve over a search operation",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "retrieve",
+        "operation": "search"
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vectorStore",
+          "kind": "ai_vectorStore"
+        }
+      ]
+    },
+    {
+      "name": "mode retrieve-as-tool",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "retrieve-as-tool"
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "tool",
+          "kind": "ai_tool"
+        }
+      ]
+    },
+    {
+      "name": "mode retrieve_as_tool",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "retrieve_as_tool"
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "tool",
+          "kind": "ai_tool"
+        }
+      ]
+    },
+    {
+      "name": "mode retrieveAsTool",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "retrieveAsTool"
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "tool",
+          "kind": "ai_tool"
+        }
+      ]
+    },
+    {
+      "name": "mode delete",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "delete"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "mode unknown",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "frobnicate"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "empty mode over an insert operation",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "",
+        "operation": "insert"
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "document",
+          "kind": "ai_document"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "empty mode over a search operation",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "",
+        "operation": "search"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "blank mode over a delete operation",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": "   ",
+        "operation": "delete"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "null mode over a search operation",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": null,
+        "operation": "search"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "null mode alone",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": null
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "document",
+          "kind": "ai_document"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "numeric mode",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": 5
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "boolean mode",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "object mode",
+      "nodeType": "kilasflow.vectorStoreSupabase",
+      "parameters": {
+        "mode": {
+          "mode": "expression",
+          "value": "={{ $json.m }}"
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "numeric operation",
+      "nodeType": "kilasflow.vectorStoreSupabase",
       "parameters": {
         "operation": 3
       },

@@ -22,8 +22,8 @@ func TestLinkedInImportAgreesWithTheNode(t *testing.T) {
 	}
 }
 
-// issuesOn lists the import's issues on the Legacy node of a given severity.
-func issuesOn(result n8n.ImportResult, severity n8n.IssueSeverity) []n8n.ImportIssue {
+// linkedInIssuesOn lists the import's issues on the Legacy node of a given severity.
+func linkedInIssuesOn(result n8n.ImportResult, severity n8n.IssueSeverity) []n8n.ImportIssue {
 	var found []n8n.ImportIssue
 	for _, issue := range result.Unsupported {
 		if issue.NodeName == "Legacy" && issue.Severity == severity && issue.Field != "credentials" {
@@ -79,10 +79,10 @@ func TestLinkedInShapesImportRunnableAndRoundTrip(t *testing.T) {
 			if imported.Type != nodes.LinkedInNodeType {
 				t.Fatalf("imported as %s with %+v", imported.Type, result.Unsupported)
 			}
-			if blocking := issuesOn(result, n8n.SeverityBlocking); len(blocking) > 0 {
+			if blocking := linkedInIssuesOn(result, n8n.SeverityBlocking); len(blocking) > 0 {
 				t.Errorf("blocking issues: %+v", blocking)
 			}
-			lossy := issuesOn(result, n8n.SeverityLossy)
+			lossy := linkedInIssuesOn(result, n8n.SeverityLossy)
 			if test.lossy == "" && len(lossy) > 0 {
 				t.Errorf("lossy issues: %+v", lossy)
 			}
@@ -147,12 +147,12 @@ func TestLinkedInImportNamesWhatIsMissingOrUnknown(t *testing.T) {
 	if imported.Type != nodes.LinkedInNodeType {
 		t.Fatalf("imported as %s", imported.Type)
 	}
-	if blocking := issuesOn(result, n8n.SeverityBlocking); len(blocking) != 1 || blocking[0].Field != "additionalFields.originalUrl" {
+	if blocking := linkedInIssuesOn(result, n8n.SeverityBlocking); len(blocking) != 1 || blocking[0].Field != "additionalFields.originalUrl" {
 		t.Errorf("blocking = %+v, want the missing Original URL", blocking)
 	}
 
 	imported, result = importNode(t, linkedInN8NType, 1, `{"person":"Zx9","text":"x","shareAs":"me"}`)
-	dropped := issuesOn(result, n8n.SeverityDropped)
+	dropped := linkedInIssuesOn(result, n8n.SeverityDropped)
 	if len(dropped) != 1 || dropped[0].Field != "shareAs" {
 		t.Errorf("dropped = %+v, want shareAs named", dropped)
 	}
@@ -284,11 +284,11 @@ func TestLinkedInImportBlocksWhatTheValidatorRefuses(t *testing.T) {
 			t.Errorf("%s: imported as %s", test.parameters, imported.Type)
 			continue
 		}
-		blocking := issuesOn(result, n8n.SeverityBlocking)
+		blocking := linkedInIssuesOn(result, n8n.SeverityBlocking)
 		if len(blocking) != 1 || blocking[0].Field != test.field {
 			t.Errorf("%s: blocking = %+v, want one on %s", test.parameters, blocking, test.field)
 		}
-		if lossy := issuesOn(result, n8n.SeverityLossy); len(lossy) > 0 {
+		if lossy := linkedInIssuesOn(result, n8n.SeverityLossy); len(lossy) > 0 {
 			t.Errorf("%s: lossy = %+v, want none beside the block", test.parameters, lossy)
 		}
 		definition, _ := registry(t).Get(nodes.LinkedInNodeType, workflow.V(1))
@@ -301,8 +301,8 @@ func TestLinkedInImportBlocksWhatTheValidatorRefuses(t *testing.T) {
 		`{"postAs":"={{ $json.as }}","text":"x"}`,
 		`{"person":"Zx9","text":"x","additionalFields":{"visibility":"={{ $json.who }}"}}`,
 	} {
-		if _, result := importNode(t, linkedInN8NType, 1, parameters); len(issuesOn(result, n8n.SeverityBlocking)) > 0 {
-			t.Errorf("%s: blocking = %+v, want none for an expression", parameters, issuesOn(result, n8n.SeverityBlocking))
+		if _, result := importNode(t, linkedInN8NType, 1, parameters); len(linkedInIssuesOn(result, n8n.SeverityBlocking)) > 0 {
+			t.Errorf("%s: blocking = %+v, want none for an expression", parameters, linkedInIssuesOn(result, n8n.SeverityBlocking))
 		}
 	}
 }

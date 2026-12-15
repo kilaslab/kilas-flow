@@ -454,3 +454,69 @@ func TestAnOpenWeatherMapKeyIsConfinedToTheDataAPIHost(t *testing.T) {
 		}
 	}
 }
+
+// A Supabase key is probed at its own project's REST root, in the apikey
+// header and nowhere else: a secret key is not a JWT, so it never rides as a
+// bearer token, and the default scope is the project host the owner typed.
+func TestTheSupabaseCredentialProbesItsOwnProjectWithTheKeyInApikey(t *testing.T) {
+	t.Parallel()
+	registered, found := credentials.Default().Get("supabaseApi")
+	if !found {
+		t.Fatal("supabaseApi is not registered")
+	}
+	if registered.Test == nil || registered.Test.URL != "{{ host }}/rest/v1/" {
+		t.Fatalf("supabaseApi probe = %#v, want the project's REST root", registered.Test)
+	}
+	if len(registered.Secrets) != 1 || registered.Secrets[0] != "serviceRole" {
+		t.Fatalf("Secrets = %v, want the key alone", registered.Secrets)
+	}
+
+	var (
+		mu      sync.Mutex
+		paths   []string
+		headers []http.Header
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths, headers = append(paths, r.URL.Path), append(headers, r.Header.Clone())
+		mu.Unlock()
+		if r.Header.Get("apikey") != "sb_secret_good" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"message":"Invalid API key"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"swagger":"2.0"}`))
+	}))
+	t.Cleanup(server.Close)
+	host := strings.Split(endpointOf(t, server.URL), ":")[0]
+
+	fields := map[string]string{"host": server.URL, "serviceRole": "sb_secret_good"}
+	if got := credentials.DefaultDomains(credentials.Record{Type: "supabaseApi", Fields: fields}); len(got) != 1 || got[0] != host {
+		t.Fatalf("DefaultDomains() = %v, want the project host %s alone", got, host)
+	}
+	if _, err := credentials.RunTest(context.Background(), registered,
+		credentials.Record{Type: "supabaseApi", Fields: fields}, fields, endpointPolicy(t, server.URL)); err != nil {
+		t.Fatalf("RunTest() = %v, want the probe to pass", err)
+	}
+	wrong := map[string]string{"host": server.URL, "serviceRole": "sb_secret_revoked"}
+	_, err := credentials.RunTest(context.Background(), registered,
+		credentials.Record{Type: "supabaseApi", Fields: wrong}, wrong, endpointPolicy(t, server.URL))
+	if err == nil || !strings.Contains(err.Error(), "401") {
+		t.Fatalf("RunTest() with a refused key = %v, want the 401 reported", err)
+	}
+	if strings.Contains(err.Error(), "sb_secret_revoked") {
+		t.Errorf("RunTest() error %q echoes the key", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(paths) != 2 || paths[0] != "/rest/v1/" {
+		t.Fatalf("the stand-in received %v, want two probes of /rest/v1/", paths)
+	}
+	if got := headers[0].Get("Authorization"); got != "" {
+		t.Errorf("probe sent Authorization %q, want the key in apikey only", got)
+	}
+	if redacted := credentials.Redacted("supabaseApi", fields); redacted["serviceRole"] != credentials.RedactedValue || redacted["host"] != server.URL {
+		t.Errorf("Redacted() = %v, want the key withheld and the host shown", redacted)
+	}
+}
