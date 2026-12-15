@@ -13,6 +13,7 @@ import Braces from '@lucide/svelte/icons/braces';
 import Brain from '@lucide/svelte/icons/brain';
 import Calculator from '@lucide/svelte/icons/calculator';
 import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+import CalendarDays from '@lucide/svelte/icons/calendar-days';
 import CircleHelp from '@lucide/svelte/icons/circle-help';
 import ClipboardList from '@lucide/svelte/icons/clipboard-list';
 import Clock from '@lucide/svelte/icons/clock';
@@ -138,6 +139,7 @@ const GLYPHS: Record<string, Component> = {
 	'triangle-alert': TriangleAlert,
 	'octagon-alert': OctagonAlert,
 	'calendar-clock': CalendarClock,
+	'calendar-days': CalendarDays,
 	calculator: Calculator,
 	clock: Clock,
 	cloud: Cloud,

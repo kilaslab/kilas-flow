@@ -18,7 +18,7 @@ func TestTheCatalogueSaysWhichCredentialTypesCanBeTested(t *testing.T) {
 		Testable *bool  `json:"testable"`
 	}](t, handler, http.MethodGet, "/api/v1/credential-types", nil, http.StatusOK)
 	want := map[string]bool{
-		"openAiApi": true, "openRouterApi": true, "telegramApi": true, "gmailOAuth2": true,
+		"openAiApi": true, "openRouterApi": true, "telegramApi": true, "gmailOAuth2": true, "googleCalendarOAuth2Api": true,
 		// A database is tested by connecting to it.
 		"postgres": true, "mysql": true, "sqlite": true,
 		"httpHeaderAuth": false, "httpBasicAuth": false, "httpBearerAuth": false,

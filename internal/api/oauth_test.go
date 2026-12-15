@@ -235,8 +235,9 @@ func TestGoogleConnectPopupExchangesACodeAndNeverListsTheToken(t *testing.T) {
 	}
 	// The catalogue shows the redirect URL Connect sends, for the OAuth types
 	// only, so what an owner registers with Google is what Google is given.
-	if got := oauthRedirectURLs(t, handler, "flow.internal:8080"); len(got) != 4 || got[credentials.GoogleDriveOAuthType] != query.Get("redirect_uri") {
-		t.Fatalf("catalogue redirect URLs = %v, want %q on the four Google types alone", got, query.Get("redirect_uri"))
+	if got := oauthRedirectURLs(t, handler, "flow.internal:8080"); len(got) != 5 || got[credentials.GoogleDriveOAuthType] != query.Get("redirect_uri") ||
+		got[credentials.GoogleCalendarOAuthType] != query.Get("redirect_uri") {
+		t.Fatalf("catalogue redirect URLs = %v, want %q on the five Google types alone", got, query.Get("redirect_uri"))
 	}
 	if query.Get("code_challenge") == "" || query.Get("code_challenge_method") != "S256" {
 		t.Fatalf("authorize URL = %s, want an S256 PKCE challenge", start.authorize)

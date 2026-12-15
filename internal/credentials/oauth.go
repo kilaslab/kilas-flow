@@ -28,8 +28,11 @@ const (
 	// other and each must land on the type it names.
 	GoogleSheetsOAuthType        = "googleSheetsOAuth2Api"
 	GoogleSheetsTriggerOAuthType = "googleSheetsTriggerOAuth2Api"
-	googleTokenURL               = "https://oauth2.googleapis.com/token"
-	googleAuthURL                = "https://accounts.google.com/o/oauth2/v2/auth"
+	// GoogleCalendarOAuthType is n8n's own Google Calendar credential type ID,
+	// byte for byte.
+	GoogleCalendarOAuthType = "googleCalendarOAuth2Api"
+	googleTokenURL          = "https://oauth2.googleapis.com/token"
+	googleAuthURL           = "https://accounts.google.com/o/oauth2/v2/auth"
 )
 
 // GoogleDefaultDomains is the host allowlist every Google credential gets when
@@ -88,10 +91,24 @@ func googleSheetsOAuthType(id, display, description, scope string) Type {
 	return credentialType
 }
 
+// googleCalendarPrimaryURL is the signed-in account's primary calendar. It is
+// answered under the calendar scope a Calendar credential asks for, so it is
+// both that type's Test probe and its identity call.
+const googleCalendarPrimaryURL = "https://www.googleapis.com/calendar/v3/calendars/primary"
+
+// googleCalendarOAuthType is the Calendar type: the shared Google fields, with
+// a Test button that reads the primary calendar instead of the userinfo
+// endpoint, which needs a profile scope a Calendar credential does not ask for.
+func googleCalendarOAuthType(id, display, description, scope string) Type {
+	credentialType := googleOAuthType(id, display, description, scope)
+	credentialType.Test = &TestRequest{URL: googleCalendarPrimaryURL}
+	return credentialType
+}
+
 // IsGoogleOAuth reports whether a stored credential type talks to Google.
 func IsGoogleOAuth(typeID string) bool {
 	switch typeID {
-	case GoogleDriveOAuthType, GmailOAuthType, GoogleSheetsOAuthType, GoogleSheetsTriggerOAuthType:
+	case GoogleDriveOAuthType, GmailOAuthType, GoogleSheetsOAuthType, GoogleSheetsTriggerOAuthType, GoogleCalendarOAuthType:
 		return true
 	default:
 		return false
@@ -402,13 +419,17 @@ const googleIdentityTimeout = 5 * time.Second
 
 // googleIdentityURL is the call that names the signed-in account under the
 // scopes a credential type already asks for, so no profile scope has to be
-// added to the consent screen: Gmail's own profile for a Gmail credential, and
+// added to the consent screen: Gmail's own profile for a Gmail credential,
 // Drive's "about" for the types that hold a Drive scope (the Sheets types ask
-// for drive.metadata.readonly, which answers it).
+// for drive.metadata.readonly, which answers it), and the signed-in account's
+// primary calendar for a Calendar credential, whose ID is the account's
+// address.
 func googleIdentityURL(typeID string) string {
 	switch typeID {
 	case GmailOAuthType:
 		return "https://gmail.googleapis.com/gmail/v1/users/me/profile"
+	case GoogleCalendarOAuthType:
+		return googleCalendarPrimaryURL
 	case GoogleDriveOAuthType, GoogleSheetsOAuthType, GoogleSheetsTriggerOAuthType:
 		return "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)"
 	}
@@ -453,12 +474,14 @@ func FetchGoogleAccount(ctx context.Context, client *http.Client, typeID, endpoi
 	if response.StatusCode >= 300 {
 		return "", fmt.Errorf("google identity request answered %d", response.StatusCode)
 	}
-	// Gmail answers {"emailAddress": …}; Drive answers {"user": {"emailAddress": …}}.
+	// Gmail answers {"emailAddress": …}; Drive answers {"user": {"emailAddress": …}};
+	// Calendar's primary calendar answers {"id": …}, its owner's address.
 	var decoded struct {
 		EmailAddress string `json:"emailAddress"`
 		User         struct {
 			EmailAddress string `json:"emailAddress"`
 		} `json:"user"`
+		ID string `json:"id"`
 	}
 	if err := json.Unmarshal(body, &decoded); err != nil {
 		return "", fmt.Errorf("google identity response is not JSON")
@@ -466,6 +489,9 @@ func FetchGoogleAccount(ctx context.Context, client *http.Client, typeID, endpoi
 	address := strings.TrimSpace(decoded.EmailAddress)
 	if address == "" {
 		address = strings.TrimSpace(decoded.User.EmailAddress)
+	}
+	if address == "" && typeID == GoogleCalendarOAuthType {
+		address = strings.TrimSpace(decoded.ID)
 	}
 	if !plausibleAddress(address) {
 		return "", fmt.Errorf("google identity response names no account")

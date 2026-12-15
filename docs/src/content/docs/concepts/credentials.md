@@ -116,7 +116,7 @@ the type:
 | `anthropicApi` | the host of the credential's own **Base URL** — `api.anthropic.com` by default, or the gateway you set |
 | `azureOpenAiApi` | `*.openai.azure.com` and `*.cognitiveservices.azure.com`; a custom endpoint elsewhere needs its host listed |
 | `googleGeminiApi` | `generativelanguage.googleapis.com` only |
-| `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api` | the Google API and sign-in hosts |
+| `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api`, `googleCalendarOAuth2Api` | the Google API and sign-in hosts |
 | `telegramApi` | the host of the credential's own **Base URL** — `api.telegram.org` by default, or your local Bot API server |
 | `wahaApi` | the host of the credential's own **Base URL** |
 | `slackApi` | `slack.com` only |
@@ -411,7 +411,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-29 credential types ship.
+30 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -450,6 +450,7 @@ those are not in this table.
 | `gmailOAuth2` | Gmail, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsOAuth2Api` | the Google Sheets node, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsTriggerOAuth2Api` | the Google Sheets Trigger, signed in with OAuth2 under its own credential type, as n8n keeps it; same client ID and secret rules |
+| `googleCalendarOAuth2Api` | the Google Calendar node and tool, signed in with OAuth2 under the `calendar` scope; same client ID and secret rules |
 
 Three details in that table are load-bearing rather than arbitrary. `wahaApi`'s
 `baseUrl` is deliberately **not** marked secret, because a declarative pack reads
@@ -638,7 +639,9 @@ KilasFlow knows which account signed in. After the code exchange the callback
 asks Google for the account's email address, using only the scopes the
 credential already has: the Gmail profile for `gmailOAuth2`, and Drive's
 `about` call for `googleDriveOAuth2Api` and both Sheets types (their default
-scope includes `drive.metadata.readonly`). No profile scope is added. The
+scope includes `drive.metadata.readonly`), and the primary calendar for
+`googleCalendarOAuth2Api`, whose ID is the account's address; that call is the
+Calendar type's Test probe too. No profile scope is added. The
 address is stored as the non-secret field `account`. If the call fails, for
 example because the Drive scope was removed from a Sheets credential or
 `outbound.allowed_hosts` does not admit the Google API host, the credential

@@ -98,6 +98,8 @@ var catalogueAliases = map[string][]string{
 	"pack.waha":              {"whatsapp", "wa", "chat", "message", "messenger", "send message"},
 	"pack.wahaTrigger":       {"whatsapp", "wa", "chat", "message received", "messenger"},
 
+	"kilasflow.googleCalendar": {"calendar", "gcal", "event", "meeting", "schedule", "availability", "free busy"},
+
 	// AI
 	"kilasflow.agent":                {"tools agent", "assistant", "llm", "chatbot", "gpt", "tools"},
 	"kilasflow.chainLlm":             {"llm", "prompt", "completion", "gpt", "chain"},
@@ -136,6 +138,8 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.postgresTool":     {"postgres", "sql", "database", "db", "query"},
 	"kilasflow.rssFeedReadTool":  {"rss", "atom", "feed", "news", "blog"},
 	"pack.telegramTool":          {"bot", "chat", "message", "messenger", "send message"},
+
+	"kilasflow.googleCalendarTool": {"calendar", "gcal", "event", "meeting", "schedule", "availability"},
 
 	// Import-only: the picker never offers these, so there is nothing to find.
 	"kilasflow.foreignCode": {},

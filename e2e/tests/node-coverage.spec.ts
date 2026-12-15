@@ -132,6 +132,8 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.gmailTool@1',
 	'kilasflow.postgresTool@2',
 	'kilasflow.googleSheetsTool@1',
+	'kilasflow.googleCalendar@1',
+	'kilasflow.googleCalendarTool@1',
 	'kilasflow.rssFeedReadTool@1',
 	'pack.telegramTool@1',
 	'kilasflow.postgres@1',
@@ -1179,13 +1181,14 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 	expect(dsToolAttempt.status).toBe(422);
 	expect(errorText(dsToolAttempt.body)).toContain('toolDescription is required');
 
-	// The tool forms of the Gmail, PostgreSQL, Google Sheets and Telegram nodes run their
+	// The tool forms of the Gmail, PostgreSQL, Google Sheets, Google Calendar and Telegram nodes run their
 	// base node against a live service, so their headless tier is the same
 	// refusal: a bare one names its missing description.
 	for (const form of [
 		{ type: 'kilasflow.gmailTool', version: 1 },
 		{ type: 'kilasflow.postgresTool', version: 2 },
 		{ type: 'kilasflow.googleSheetsTool', version: 1 },
+		{ type: 'kilasflow.googleCalendarTool', version: 1 },
 		{ type: 'pack.telegramTool', version: 1 }
 	]) {
 		const formId = await createWorkflow(server.baseURL, `Coverage ${form.type} Bare`, [manual(), node('tool', 'Tool', form.type, form.version, {})], []);
@@ -1310,8 +1313,8 @@ test('extract from file, customer pgvector and google nodes fail closed without 
 	expect(pgAttempt.status).toBe(422);
 	expect(errorText(pgAttempt.body)).toContain('postgres');
 
-	// The Sheets nodes also need a document and a tab before the missing
-	// credential is the only thing wrong with them.
+	// The Sheets nodes also need a document and a tab, and the Calendar node a
+	// calendar, before the missing credential is the only thing wrong with them.
 	const sheetsLocators = {
 		documentId: { __rl: true, mode: 'id', value: 'coverage-document' },
 		sheetName: { __rl: true, mode: 'name', value: 'Sheet1' }
@@ -1322,7 +1325,12 @@ test('extract from file, customer pgvector and google nodes fail closed without 
 		{ type: 'kilasflow.gmail', credential: 'gmailOAuth2' },
 		{ type: 'kilasflow.gmailTrigger', credential: 'gmailOAuth2' },
 		{ type: 'kilasflow.googleSheets', credential: 'googleSheetsOAuth2Api', parameters: { operation: 'read', ...sheetsLocators } },
-		{ type: 'kilasflow.googleSheetsTrigger', credential: 'googleSheetsTriggerOAuth2Api', parameters: sheetsLocators }
+		{ type: 'kilasflow.googleSheetsTrigger', credential: 'googleSheetsTriggerOAuth2Api', parameters: sheetsLocators },
+		{
+			type: 'kilasflow.googleCalendar',
+			credential: 'googleCalendarOAuth2Api',
+			parameters: { operation: 'getAll', calendar: { __rl: true, mode: 'id', value: 'primary' } }
+		}
 	];
 	for (const remote of remotes) {
 		const isTrigger = remote.type.endsWith('Trigger');
