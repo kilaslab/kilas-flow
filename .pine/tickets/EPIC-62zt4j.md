@@ -1,14 +1,14 @@
 ---
 id: EPIC-62zt4j
 title: 'Documentation website for SaaS integrators: embed, API, custom nodes, operate'
-status: todo
+status: done
 priority: high
 labels:
     - docs
     - saas
     - embedding
 created: "2026-09-23T02:03:24Z"
-updated: "2026-09-23T02:03:24Z"
+updated: "2026-12-15T14:40:00Z"
 ---
 
 # Description
@@ -108,3 +108,4 @@ Status in brackets: exists / rewrite / new.
 
 - Product gaps found alongside the docs audit are tracked as product tickets in EPIC-7c3ry9 (for example FEAT-0xsc1s token refresh, FEAT-39ttf6 outbound events, FEAT-n12211 pack credential types, FEAT-hxztwz trigger signing): token refresh for a mounted editor, outbound execution events, generic credential types for a host API, and the app-fired trigger signing contract. The docs tickets here document them once they exist, or state their absence honestly until then.
 - The `skills/kilasflow-embedding` bundle is currently the most accurate description of embedding. Use it as source material.
+- 2026-12-15: closed. All fifteen child tickets are done and the site is published (FEAT-v2nenc); what is left for integrators is tracked on its own tickets rather than here.
