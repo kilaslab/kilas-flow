@@ -56,6 +56,20 @@ func TestExplainBlockers(t *testing.T) {
 				}
 			}
 		}
+		for _, node := range raw.Nodes {
+			typ, _ := node["type"].(string)
+			if !types[typ] {
+				continue
+			}
+			params, _ := node["parameters"].(map[string]any)
+			creds, _ := node["credentials"].(map[string]any)
+			credKeys := make([]string, 0)
+			for k := range creds {
+				credKeys = append(credKeys, k)
+			}
+			sort.Strings(credKeys)
+			t.Logf("SHAPE template=%d type=%s v=%v params=%v creds=%v", current.Template, typ, node["typeVersion"], shapeOf(params), credKeys)
+		}
 		imported, err := n8n.Import(current.payload, catalog)
 		if err != nil {
 			continue
@@ -100,4 +114,43 @@ func TestExplainBlockers(t *testing.T) {
 				incoming[issue.NodeName], outgoing[issue.NodeName])
 		}
 	}
+}
+
+func shapeOf(params map[string]any) map[string]string {
+	shape := map[string]string{}
+	for key, value := range params {
+		switch v := value.(type) {
+		case string:
+			if len(v) <= 40 && !strings.ContainsAny(v, " \n{") {
+				shape[key] = v
+			} else {
+				shape[key] = "string"
+			}
+		case bool:
+			shape[key] = fmt.Sprint(v)
+		case float64:
+			shape[key] = fmt.Sprint(v)
+		case map[string]any:
+			keys := make([]string, 0, len(v))
+			for k, inner := range v {
+				if s, ok := inner.(string); ok && len(s) <= 30 && !strings.ContainsAny(s, " \n{") {
+					keys = append(keys, k+"="+s)
+				} else if m, ok := inner.(map[string]any); ok {
+					sub := make([]string, 0, len(m))
+					for kk := range m {
+						sub = append(sub, kk)
+					}
+					sort.Strings(sub)
+					keys = append(keys, k+"{"+strings.Join(sub, ",")+"}")
+				} else {
+					keys = append(keys, k)
+				}
+			}
+			sort.Strings(keys)
+			shape[key] = "{" + strings.Join(keys, ",") + "}"
+		default:
+			shape[key] = fmt.Sprintf("%T", v)
+		}
+	}
+	return shape
 }
