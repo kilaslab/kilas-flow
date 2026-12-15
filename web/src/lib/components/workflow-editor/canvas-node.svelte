@@ -400,7 +400,7 @@
 				<button
 					type="button"
 					data-add-step={node.id}
-					class="nodrag absolute grid size-6 place-items-center rounded-md border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-[var(--node-accent)] hover:text-[var(--node-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					class="nodrag absolute grid size-6 place-items-center rounded-md border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-(--kf-selection) hover:text-(--kf-accent-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 					style={`top: ${showOutputLabels ? `calc(${top} + 0.375rem)` : top}; left: calc(100% + ${showOutputLabels ? '3.25rem' : '1.5rem'}); ${showOutputLabels ? '' : 'transform: translateY(-50%);'}`}
 					aria-label={showOutputLabels ? m.canvas_node_add_after_port_aria({ name: node.name, port: portLabel(port) }) : m.canvas_node_add_after_aria({ name: node.name })}
 					onclick={() => actions?.addFrom(node.id, port.name)}
@@ -434,7 +434,7 @@
 				<button
 					type="button"
 					data-add-attachment={node.id}
-					class="nodrag absolute -translate-x-1/2 grid size-6 place-items-center rounded-full border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-[var(--node-accent)] hover:text-[var(--node-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					class="nodrag absolute -translate-x-1/2 grid size-6 place-items-center rounded-full border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-(--kf-selection) hover:text-(--kf-accent-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 					style={`left: ${left}; top: calc(100% + ${attachmentRows === null ? '1.25' : `${0.375 + attachmentRows * 1.25}`}rem)`}
 					aria-label={m.canvas_node_attachment_add_aria({ name: node.name, port: portLabel(port) })}
 					onclick={() => actions?.addAttached(node.id, port.name, port.kind)}
