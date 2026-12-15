@@ -239,6 +239,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- A scoped key bound to one workflow could list every workflow and data table
+  in its tenant through a node's load-options (the Execute Workflow and Data
+  table pickers), though `GET /workflows` and `GET /datastores` refuse it.
+  Its option lists are now held to its own workflow, as an embed session's
+  are, and a request naming another workflow answers `403`.
 - Go dependencies updated (golang.org/x/crypto, x/net and other modules),
   and CI fails on any reachable Go vulnerability (govulncheck).
 - Vulnerable transitive JavaScript dependencies in the web editor, SDK and docs

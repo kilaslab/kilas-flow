@@ -357,6 +357,20 @@ func (handler *NodeTypes) scopeFor(ctx context.Context, input *loadOptionsInput,
 	scope := loadoptions.Scope{TenantID: handler.tenants.Resolve(ctx).ID, Dependencies: dependencies}
 	session, embedded := middleware.EmbedSessionFrom(ctx)
 	if !embedded {
+		// A scoped key bound to one workflow is held to that workflow the way
+		// a session is: the routing gate refuses it GET /workflows and GET
+		// /datastores so it cannot learn sibling ids, and a loader that took
+		// the narrowing from the body would hand it both lists anyway. The
+		// key's own automation already chose which credentials its workflow
+		// uses (see confinedDocumentProblem), so only the workflow is pinned.
+		if bound, confined := boundWorkflow(ctx); confined {
+			if input.Body.WorkflowID != "" && input.Body.WorkflowID != bound {
+				return loadoptions.Scope{}, huma.Error403Forbidden(fmt.Sprintf(
+					"this key is bound to workflow %s and cannot load options for %s", bound, input.Body.WorkflowID))
+			}
+			scope.WorkflowID = bound
+			return scope, nil
+		}
 		scope.WorkflowID = input.Body.WorkflowID
 		return scope, nil
 	}
