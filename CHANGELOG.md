@@ -256,6 +256,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   activated. The draft is also `GET /api/v1/datastores/{id}/endpoint-workflow`
   (SDK `getDatastoreEndpointWorkflow()`), which saves nothing. See
   [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#a-rest-api-from-a-data-table).
+- HMAC signatures for API endpoints. An API Endpoint node set to **HMAC
+  signature** checks a hex HMAC-SHA256 or HMAC-SHA512 of the exact request
+  body, keyed with the secret in a new **HMAC Signature** credential
+  (`hmacAuth`), before any run starts. By default the caller also sends the
+  time it signed (`X-Signature-Timestamp`) and signs `<timestamp>.<body>`, and
+  a request outside the tolerance (300 seconds unless set, at most an hour) is
+  refused as a replay; leave the timestamp header empty for senders that sign
+  the body alone. The signature may be bare or `sha256=`-prefixed. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#hmac-signatures).
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an

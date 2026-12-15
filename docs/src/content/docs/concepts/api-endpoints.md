@@ -148,8 +148,8 @@ any other run.
 
 The node takes the same *Authentication* modes as a Webhook node (basic, header
 or JWT, each from a credential), the same *Allowed Origins (CORS)* list, and the
-same IP allow-list, plus **API key**, below. All of them are checked before a
-run is queued, so a refused request costs nothing.
+same IP allow-list, plus **API key** and **HMAC signature**, below. All of them
+are checked before a run is queued, so a refused request costs nothing.
 
 ### API keys
 
@@ -185,6 +185,62 @@ The workflow reads who called as `$json.apiKey`, with `id`, `name` and
 redacted from the stored run. Endpoint keys open only endpoints: they are
 refused everywhere under `/api/v1`, and the management keys of `/api/v1` are
 not endpoint keys. A workspace holds at most 100.
+
+### HMAC signatures
+
+**HMAC signature** is for machine-to-machine calls, such as webhooks from
+another service: the caller never sends the secret, only a signature of the
+request made with it. Attach an **HMAC Signature** credential (`hmacAuth`):
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| Secret | | The secret you share with the caller. |
+| Signature Header | `X-Signature` | Where the caller puts the signature. |
+| Algorithm | HMAC-SHA256 | HMAC-SHA256 or HMAC-SHA512. |
+| Timestamp Header | `X-Signature-Timestamp` | Where the caller puts the time it signed, in unix seconds. Empty for senders that sign the body alone. |
+| Tolerance (seconds) | 300 | How far that time may be from the server's clock, 1 to 3600. |
+
+The caller signs `<timestamp>.<body>`, the timestamp, a dot and the exact
+bytes of the body, and sends the hex digest, bare or as `sha256=<hex>`
+(`sha512=` for SHA-512):
+
+```bash
+body='{"event":"invoice.paid"}'
+ts=$(date +%s)
+sig=$(printf '%s.%s' "$ts" "$body" | openssl dgst -sha256 -hmac "$SECRET" -hex | sed 's/^.* //')
+curl -X POST "$KILASFLOW/endpoints/$HANDLE/v1/hooks" \
+  -H 'Content-Type: application/json' \
+  -H "X-Signature-Timestamp: $ts" -H "X-Signature: sha256=$sig" -d "$body"
+```
+
+With the timestamp header left empty the signature covers the body alone,
+which is what GitHub-style senders do (put `X-Hub-Signature-256` in *Signature
+Header*).
+
+| Request | Answer |
+| --- | --- |
+| No signature, or no timestamp when one is required | 401 |
+| A timestamp outside the tolerance | 401, as a possible replay |
+| A signature that does not match the body, or a `sha256=` prefix on a SHA-512 endpoint | 401 |
+| A body over the size limit | 413, before it is hashed |
+| A credential missing, of another type, or with a tolerance out of range | 500: the endpoint is closed, never open |
+
+The signature is checked over the bytes as they arrived, and the workflow then
+reads the same body. The signature header is withheld from the stored run, by
+the name the credential gives it.
+
+The signature covers the body, as the services that send signed webhooks do,
+so know what it does not cover:
+
+- **The method, path and query are not signed.** Someone who holds one signed
+  request can send the same body to another path parameter or query string.
+  Put everything the workflow acts on in the body, and use HMAC for `POST`
+  endpoints that receive events; for reads, use API keys.
+- **A request can be sent again within the tolerance.** Keep the tolerance
+  short and make writes idempotent if that matters. With the timestamp header
+  empty there is no window at all, so a signed body stays valid for good.
+- **A signature is valid on every endpoint that uses the same credential**, so
+  give each sender its own.
 
 ### Rate limit per caller
 
@@ -224,8 +280,8 @@ meet:
 
 A schema the endpoint could not enforce is left out rather than promised, and
 so are `$comment` and `$id`, which are notes for whoever maintains the schema.
-Header authentication is described in words only, so the document never names
-the header your workflow checks. Two endpoints that share a route but name
+Header and HMAC authentication are described in words only, so the document
+never names the header your workflow checks, or the signature's headers. Two endpoints that share a route but name
 its parameters differently are one path, under the first one's names.
 
 The workspace's own copy is at `GET /api/v1/endpoints/openapi.json`. It also

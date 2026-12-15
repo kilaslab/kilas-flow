@@ -40,6 +40,35 @@ func TestAPIKeyAuthenticationIsAnEndpointMode(t *testing.T) {
 	}
 }
 
+// HMAC signature needs its credential attached, and is the endpoint's alone:
+// a plain webhook does not offer it.
+func TestHMACSignatureIsAnEndpointModeWithACredential(t *testing.T) {
+	t.Parallel()
+	endpoint, webhook := apiEndpointDefinitions(t)
+	parameters := map[string]any{"method": "POST", "path": "/hooks", "authentication": nodes.WebhookAuthHMAC}
+	if err := endpoint.Validate(workflow.Node{Parameters: parameters}); err == nil || !strings.Contains(err.Error(), "hmacAuth credential") {
+		t.Fatalf("an HMAC endpoint with no credential = %v, want a refusal naming the hmacAuth credential", err)
+	}
+	signed := workflow.Node{Parameters: parameters, Credentials: map[string]string{"hmacAuth": "cred_1"}}
+	if err := endpoint.Validate(signed); err != nil {
+		t.Fatalf("an HMAC endpoint with its credential was refused: %v", err)
+	}
+	// A credential of another type does not stand in for it.
+	if err := endpoint.Validate(workflow.Node{Parameters: parameters, Credentials: map[string]string{"jwtAuth": "cred_1"}}); err == nil {
+		t.Fatal("an HMAC endpoint accepted a JWT credential in place of its own")
+	}
+	offered := false
+	for _, requirement := range endpoint.Credentials {
+		offered = offered || requirement.Type == "hmacAuth"
+	}
+	if !offered {
+		t.Error("the endpoint does not list hmacAuth among its credentials, so the editor cannot attach one")
+	}
+	if err := webhook.Validate(workflow.Node{Parameters: map[string]any{"path": "hook", "authentication": nodes.WebhookAuthHMAC}, Credentials: map[string]string{"hmacAuth": "cred_1"}}); err == nil {
+		t.Fatal("a plain webhook accepted HMAC signature authentication")
+	}
+}
+
 func TestAnEndpointsRateLimitIsAWholeNumber(t *testing.T) {
 	t.Parallel()
 	endpoint, _ := apiEndpointDefinitions(t)

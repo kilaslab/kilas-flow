@@ -806,6 +806,7 @@ var credentialTypesForAuth = map[string]string{
 	"basicAuth":  "httpBasicAuth",
 	"headerAuth": "httpHeaderAuth",
 	"jwtAuth":    "jwtAuth",
+	AuthHMAC:     "hmacAuth",
 }
 
 // authenticate applies the binding's configured V1 auth mode.
@@ -816,7 +817,7 @@ func (handler *Handler) authenticate(r *http.Request, binding repository.Webhook
 		return 0, nil
 	case AuthAPIKey:
 		return handler.authenticateEndpointKey(r, binding)
-	case "basicAuth", "headerAuth", "jwtAuth":
+	case "basicAuth", "headerAuth", "jwtAuth", AuthHMAC:
 	default:
 		return http.StatusInternalServerError, errors.New("The webhook authentication mode is not supported.")
 	}
@@ -860,6 +861,11 @@ func (handler *Handler) authenticate(r *http.Request, binding repository.Webhook
 			return status, err
 		}
 		withJWTClaims(r, claims)
+	case AuthHMAC:
+		if record.Type != credentialType {
+			return http.StatusInternalServerError, errors.New("This webhook is bound to a credential of the wrong type.")
+		}
+		return handler.verifyHMACSignature(r, fields, time.Now())
 	}
 	return 0, nil
 }

@@ -23,7 +23,7 @@ type EndpointResource struct {
 	Version        string   `json:"version" doc:"The version segment, empty for none"`
 	Parameters     []string `json:"parameters" doc:"Names of the pattern's path parameters, in order"`
 	Summary        string   `json:"summary" doc:"The author's one-line description, empty when none"`
-	Authentication string   `json:"authentication" doc:"How callers authenticate: none, basicAuth, headerAuth, jwtAuth or apiKey"`
+	Authentication string   `json:"authentication" doc:"How callers authenticate: none, basicAuth, headerAuth, jwtAuth, hmacAuth or apiKey"`
 	WorkflowID     string   `json:"workflowId"`
 	NodeID         string   `json:"nodeId"`
 	URL            string   `json:"url" doc:"The endpoint's address, relative to this instance, with parameters left as :name"`
