@@ -94,6 +94,20 @@ var toolForms = []toolForm{
 		validate:       validateGoogleSheetsTool,
 	},
 	{
+		toolType: GoogleCalendarToolNodeType, baseType: GoogleCalendarNodeType, baseVersion: workflow.V(1),
+		displayName: "Google Calendar Tool",
+		description: "Lets an AI Agent create, read, list, update and delete Google Calendar events and check a calendar's " +
+			"availability through the Google Calendar node. You choose the operation; the model fills in the event's details.",
+		structuralKeys: calendarToolStructuralKeys,
+	},
+	{
+		toolType: GoogleDocsToolNodeType, baseType: GoogleDocsNodeType, baseVersion: workflow.V(1),
+		displayName: "Google Docs Tool",
+		description: "Lets an AI Agent create, read and edit Google Docs documents through the Google Docs node. " +
+			"You choose the operation and each edit's kind; the model only fills in the text.",
+		validate: validateGoogleDocsTool,
+	},
+	{
 		toolType: RssFeedReadToolNodeType, baseType: RssFeedReadNodeType, baseVersion: workflow.V(1),
 		displayName: "RSS Read Tool",
 		description: "Lets an AI Agent read an RSS or Atom feed through the RSS Read node. You set the URL; the model only fills in values.",
@@ -222,14 +236,14 @@ func checkToolFormParameters(form toolForm, parameters map[string]any) error {
 	}
 	for _, key := range append([]string{"resource", "operation"}, form.structuralKeys...) {
 		if value, present := parameters[key]; present && authorChoiceIsOpen(value) {
-			return fmt.Errorf("%s decides what kind of call this tool makes, so the workflow author sets it: "+
-				"it cannot call $fromAI, be an expression or hold {{ }}", key)
+			return &ToolFormParameterError{Key: key, Reason: fmt.Sprintf("%s decides what kind of call this tool makes, "+
+				"so the workflow author sets it: it cannot call $fromAI, be an expression or hold {{ }}", key)}
 		}
 	}
 	for _, key := range sortedParameterKeys(parameters) {
 		if holdsFromAIText(parameters[key]) {
-			return fmt.Errorf("%s calls $fromAI in plain text. A tool form takes the model's values through an "+
-				"expression only, so write it as {{ $fromAI('key', 'what it is') }}", key)
+			return &ToolFormParameterError{Key: key, Reason: fmt.Sprintf("%s calls $fromAI in plain text. A tool form "+
+				"takes the model's values through an expression only, so write it as {{ $fromAI('key', 'what it is') }}", key)}
 		}
 	}
 	return nil

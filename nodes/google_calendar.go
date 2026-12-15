@@ -342,6 +342,12 @@ func NewGoogleCalendarExecutor(policy safehttp.Policy) *GoogleCalendarExecutor {
 }
 
 func (executor *GoogleCalendarExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	if request.FromAIArguments != nil {
+		// Run as an agent's tool form: refused before anything is sent to Google.
+		if err := refuseWorkspaceToolRun(GoogleCalendarToolNodeType, ir); err != nil {
+			return nil, err
+		}
+	}
 	return workspaceItems(ctx, ir, input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
 		run := &calendarRun{executor: executor, ctx: ctx, request: request, ir: resolved, item: item}
 		produced, err := run.execute()

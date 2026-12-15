@@ -318,7 +318,8 @@ update action or option the node does not apply, and the `fields` option of a
 Calendar listing (dropped, and said) are the exceptions: the first two import
 as a placeholder that names them. The credentials to create are
 `googleCalendarOAuth2Api` and `googleDocsOAuth2Api`. The AI tool variants
-(`googleCalendarTool`, `googleDocsTool`) are not mapped yet.
+(`googleCalendarTool`, `googleDocsTool`) import onto the two nodes' tool forms;
+see the AI section below.
 
 A Get Many from Calendar 1.3 or later that leaves After and Before at n8n's
 defaults imports with them written down (`{{ $now }}` and a week from now, with
@@ -659,6 +660,8 @@ site's admin), sent as HTTP basic auth and held to the site URL's host.
 | `n8n-nodes-base.gmailTool` | `kilasflow.gmailTool` |
 | `n8n-nodes-base.postgresTool` | `kilasflow.postgresTool` |
 | `n8n-nodes-base.googleSheetsTool` | `kilasflow.googleSheetsTool` |
+| `n8n-nodes-base.googleCalendarTool` | `kilasflow.googleCalendarTool` |
+| `n8n-nodes-base.googleDocsTool` | `kilasflow.googleDocsTool` |
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
 | `@n8n/n8n-nodes-langchain.vectorStorePGVector` | `kilasflow.vectorStorePGVector` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` | `kilasflow.vectorStore` (modes insert, load, retrieve, retrieve-as-tool) |
@@ -801,7 +804,17 @@ map its columns automatically, which would write the agent's input as the row;
 a `postgresTool` that does is a **blocking** diagnostic, and the columns have to
 be mapped one by one. The Google Sheets tool follows the same rule, and it also
 does not offer the clear operation to a model: a `googleSheetsTool` that clears,
-or maps its columns automatically, is a **blocking** diagnostic.
+or maps its columns automatically, is a **blocking** diagnostic. The Google
+Calendar tool keeps its resource, its operation and, on an update, whether it
+changes one occurrence or the whole series the author's; the calendar, the
+event, its times, text and attendees and the window a read covers may all come
+from `$fromAI`. The Google Docs tool keeps the shape of each edit the author's:
+an action's kind and object, where it goes, whether a replacement matches case
+and the span a delete removes. The model fills only the document, an action's
+text, its replacement text and the index it inserts at. A `$fromAI` or an
+expression where the author's choice belongs is a **blocking** diagnostic on
+that field, and the Calendar and Docs tools refuse at import whatever their
+nodes refuse, with the same reason.
 A tool whose base node is mapped but that has no tool form here yet (Google
 Drive's, for one) imports as a placeholder that says so.
 

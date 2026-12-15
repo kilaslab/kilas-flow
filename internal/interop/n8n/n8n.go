@@ -1311,6 +1311,10 @@ var toolVariants = map[string]toolVariant{
 	RssFeedReadNodeType: {kilasType: RssFeedReadToolNodeType},
 	// The Google Sheets tool has the base node's versions (4 to 4.7).
 	GoogleSheetsNodeType: {kilasType: GoogleSheetsToolNodeType, toKilas: googleSheetsToolToKilas},
+	// The Google Calendar and Google Docs tools have their base nodes'
+	// versions (Calendar 1 to 1.4, Docs 1 and 2).
+	GoogleCalendarNodeType: {kilasType: GoogleCalendarToolNodeType, toKilas: googleCalendarToolToKilas},
+	GoogleDocsNodeType:     {kilasType: GoogleDocsToolNodeType, toKilas: googleDocsToolToKilas},
 }
 
 // toolVariantMapping derives the import mapping of an n8n <type>Tool from

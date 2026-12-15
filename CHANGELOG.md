@@ -26,6 +26,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **Google Calendar and Google Docs tools for the AI Agent.**
+  `kilasflow.googleCalendarTool` and `kilasflow.googleDocsTool` offer the
+  Google Calendar and Google Docs nodes to an agent, running the nodes
+  themselves with their credentials. You choose the resource and the
+  operation; on a Calendar update, also whether it changes one occurrence or
+  the whole series; and on a Docs update, each edit's kind, object and place,
+  whether a replacement matches case and the span a delete removes. The model
+  fills the rest through `$fromAI`: the calendar, the event, its times, text
+  and attendees and the window a read covers, or the document, the text an
+  edit writes or looks for and the index it inserts at. A `$fromAI` or an
+  expression in one of your choices is refused when the node is validated and
+  again before anything is sent to Google. n8n's `googleCalendarTool` and
+  `googleDocsTool` now import onto them and export back at the version they
+  came in; such a choice left to the model imports as blocking on that field,
+  and whatever the Calendar and Docs nodes do not run imports as the
+  placeholder with the same reason as theirs.
 - **WordPress node.** `kilasflow.wordpress` creates, gets, lists, updates and
   deletes a site's posts and pages through its REST API (`/wp-json/wp/v2`,
   under a subdirectory install too), signing in with a new `wordpressApi`

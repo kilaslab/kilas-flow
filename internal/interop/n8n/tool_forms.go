@@ -1,6 +1,7 @@
 package n8n
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -268,6 +269,41 @@ func googleSheetsToolToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	return parameters, issues
+}
+
+// googleCalendarToolToKilas maps n8n's Google Calendar tool: the generic tool
+// translation over the Calendar node's own, and a blocking issue for what the
+// tool form refuses (the model choosing what kind of call it makes).
+func googleCalendarToolToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := toolFormToKilas(mapping{toKilas: googleCalendarToKilas})(node)
+	return parameters, append(issues, toolFormRefusals(GoogleCalendarToolNodeType, parameters)...)
+}
+
+// googleDocsToolToKilas maps n8n's Google Docs tool: the generic tool
+// translation over the Docs node's own, and a blocking issue for what the
+// tool form refuses (the model choosing an edit's kind or place).
+func googleDocsToolToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := toolFormToKilas(mapping{toKilas: googleDocsToKilas})(node)
+	return parameters, append(issues, toolFormRefusals(GoogleDocsToolNodeType, parameters)...)
+}
+
+// toolFormRefusals reports, as a blocking issue on the parameter it is about,
+// what the tool form would refuse when the imported node is validated, so the
+// author learns it at import rather than at activation.
+func toolFormRefusals(toolType string, parameters map[string]any) []Unsupported {
+	err := nodes.CheckToolForm(toolType, parameters)
+	if err == nil {
+		return nil
+	}
+	field := "parameters"
+	var refusal *nodes.ToolFormParameterError
+	if errors.As(err, &refusal) && refusal.Key != "" {
+		field = refusal.Key
+	}
+	return []Unsupported{{
+		Severity: SeverityBlocking, Field: field,
+		Reason: "this server's tool would refuse it: " + err.Error() + ". Change it in the tool before activating.",
+	}}
 }
 
 // --- Gmail ---------------------------------------------------------------------
