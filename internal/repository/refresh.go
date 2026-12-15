@@ -59,12 +59,35 @@ func NewRefreshingCredentialStore(inner CredentialRepository, client *http.Clien
 	return store
 }
 
+type tokenRenewalSkipKey struct{}
+
+// WithoutTokenRenewal marks a Resolve that reads a credential as it is stored,
+// without refreshing or fetching its OAuth token first.
+//
+// It is for Connect. Connecting again is what a person does when a refresh
+// token has been revoked, has expired or was rotated away, and a Resolve that
+// refreshed first would answer Connect with that very failure — the credential
+// could then only be reconnected by editing it until its tokens were cleared.
+// Connect replaces the tokens anyway, so there is nothing to renew for it.
+func WithoutTokenRenewal(ctx context.Context) context.Context {
+	return context.WithValue(ctx, tokenRenewalSkipKey{}, true)
+}
+
+func skipsTokenRenewal(ctx context.Context) bool {
+	skip, _ := ctx.Value(tokenRenewalSkipKey{}).(bool)
+	return skip
+}
+
 // Resolve decrypts the payload and, for Google OAuth types, refreshes the
-// access token when it is within two minutes of expiry.
+// access token when it is within two minutes of expiry. A context marked with
+// WithoutTokenRenewal reads the payload as stored.
 func (store *RefreshingCredentialStore) Resolve(ctx context.Context, tenant TenantScope, credentialID string) (credentials.Record, map[string]string, error) {
 	record, fields, err := store.CredentialRepository.Resolve(ctx, tenant, credentialID)
 	if err != nil {
 		return credentials.Record{}, nil, err
+	}
+	if skipsTokenRenewal(ctx) {
+		return record, fields, nil
 	}
 	if credentials.IsOAuth2(record.Type) {
 		if !credentials.OAuth2NeedsToken(fields, time.Now().UTC()) {
@@ -147,15 +170,22 @@ func (store *RefreshingCredentialStore) renewOAuth2(ctx context.Context, tenant 
 	if err != nil {
 		return credentials.Record{}, nil, fmt.Errorf("oauth2 credential %q: %w", record.Name, err)
 	}
+	// The token request and the write that stores its answer are not
+	// cancelled with the run that asked for them. A provider that rotates
+	// refresh tokens has retired the old one the moment it answers, so a run
+	// stopped between that answer and the write would leave the credential
+	// holding a refresh token nobody accepts any more. The request keeps its
+	// own timeout (oAuth2TokenTimeout), so this cannot hang.
+	renewCtx := context.WithoutCancel(ctx)
 	var token map[string]string
 	if credentials.OAuth2Grant(fields) == credentials.OAuth2GrantClientCredentials {
-		token, err = credentials.ClientCredentialsToken(ctx, store.client, store.checkURL, client, fields["scope"])
+		token, err = credentials.ClientCredentialsToken(renewCtx, store.client, store.checkURL, client, fields["scope"])
 	} else {
 		refreshToken := strings.TrimSpace(fields["refresh_token"])
 		if refreshToken == "" {
 			return credentials.Record{}, nil, fmt.Errorf("oauth2 credential %q cannot refresh: connect it again", record.Name)
 		}
-		token, err = credentials.RefreshOAuth2Token(ctx, store.client, store.checkURL, client, refreshToken)
+		token, err = credentials.RefreshOAuth2Token(renewCtx, store.client, store.checkURL, client, refreshToken)
 	}
 	if err != nil {
 		return credentials.Record{}, nil, fmt.Errorf("oauth2 credential %q: %w", record.Name, err)
@@ -167,7 +197,7 @@ func (store *RefreshingCredentialStore) renewOAuth2(ctx context.Context, tenant 
 	// Only what the token endpoint returned is written, for the reason the
 	// Google path gives: Update merges it over the stored payload, so a field
 	// holding an ext:// reference keeps the reference.
-	updated, err := store.CredentialRepository.Update(ctx, tenant, credentialID, credentials.Record{
+	updated, err := store.CredentialRepository.Update(renewCtx, tenant, credentialID, credentials.Record{
 		Name: record.Name, Type: record.Type, Fields: token, AllowedDomains: record.AllowedDomains,
 	})
 	if err != nil {

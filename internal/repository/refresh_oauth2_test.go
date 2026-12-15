@@ -181,3 +181,114 @@ func TestRefreshingStoreAsksToReconnectAnAuthorizationCodeCredentialWithNoRefres
 		t.Fatalf("fields = %v", fields)
 	}
 }
+
+// seedAuthorizationCode stores an authorization-code credential holding an
+// expired access token and a refresh token, against tokenURL.
+func seedAuthorizationCode(t *testing.T, inner repository.CredentialRepository, tenant repository.TenantScope, tokenURL string) credentials.Record {
+	t.Helper()
+	created, err := inner.Create(context.Background(), tenant, credentials.Record{
+		Name: "Rotating", Type: credentials.OAuth2Type,
+		Fields: map[string]string{
+			"authUrl": "https://id.example.test/authorize", "accessTokenUrl": tokenURL,
+			"clientId": "cid", "clientSecret": "csec",
+			"access_token": "old-access", "refresh_token": "old-refresh",
+			"expiry": time.Now().Add(-time.Hour).UTC().Format(time.RFC3339),
+		},
+		AllowedDomains: []string{"api.example.com"},
+	})
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	return created
+}
+
+// A provider that rotates refresh tokens retires the old one as it answers.
+// The refresh used to run under the node's own context, so a run stopped
+// between the answer and the write threw the new refresh token away and left
+// the credential holding one the provider no longer accepts. The renewal now
+// finishes, and stores, whatever happens to the run that asked for it.
+func TestRefreshingStoreKeepsARotatedRefreshTokenWhenTheRunIsCancelled(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		if r.Form.Get("grant_type") != "refresh_token" || r.Form.Get("refresh_token") != "old-refresh" {
+			t.Errorf("token form = %v", r.Form)
+		}
+		// The run is stopped while the provider is answering.
+		cancel()
+		time.Sleep(50 * time.Millisecond)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"access_token":"new-access","refresh_token":"new-refresh","expires_in":3600,"token_type":"bearer"}`))
+	}))
+	t.Cleanup(tokenServer.Close)
+
+	inner := oauth2Store(t)
+	store := repository.NewRefreshingCredentialStore(inner, tokenServer.Client(), "", "", "")
+	tenant := repository.TenantScope{ID: "default"}
+	created := seedAuthorizationCode(t, inner, tenant, tokenServer.URL)
+
+	_, _, _ = store.Resolve(ctx, tenant, created.ID)
+	_, fields, err := inner.Resolve(context.Background(), tenant, created.ID)
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if fields["refresh_token"] != "new-refresh" || fields["access_token"] != "new-access" {
+		t.Fatalf("stored tokens = %q / %q, want the rotated pair kept", fields["access_token"], fields["refresh_token"])
+	}
+}
+
+// Concurrent runs that find the same token expired fetch one token between
+// them: the second waits on the credential's lock and reads the first's.
+// A provider that rotates refresh tokens would refuse the second refresh.
+func TestRefreshingStoreRenewsAnExpiredOAuth2TokenOnceForConcurrentRuns(t *testing.T) {
+	t.Parallel()
+	var refreshes atomic.Int32
+	tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		if refreshes.Add(1) > 1 || r.Form.Get("refresh_token") != "old-refresh" {
+			// What a rotating provider says to a refresh token it retired.
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+		w.Header().Set("Content-Type", "application/json")
+		// No refresh_token in the answer: the stored one is kept.
+		_, _ = w.Write([]byte(`{"access_token":"new-access","expires_in":3600}`))
+	}))
+	t.Cleanup(tokenServer.Close)
+
+	inner := oauth2Store(t)
+	store := repository.NewRefreshingCredentialStore(inner, tokenServer.Client(), "", "", "")
+	tenant := repository.TenantScope{ID: "default"}
+	created := seedAuthorizationCode(t, inner, tenant, tokenServer.URL)
+
+	const runs = 8
+	errs := make(chan error, runs)
+	tokens := make(chan string, runs)
+	for range runs {
+		go func() {
+			_, fields, err := store.Resolve(context.Background(), tenant, created.ID)
+			errs <- err
+			tokens <- fields["access_token"]
+		}()
+	}
+	for range runs {
+		if err := <-errs; err != nil {
+			t.Fatalf("Resolve() error = %v", err)
+		}
+		if token := <-tokens; token != "new-access" {
+			t.Fatalf("access token = %q, want the one renewal's", token)
+		}
+	}
+	if got := refreshes.Load(); got != 1 {
+		t.Fatalf("token requests = %d, want 1", got)
+	}
+	_, fields, err := inner.Resolve(context.Background(), tenant, created.ID)
+	if err != nil || fields["refresh_token"] != "old-refresh" {
+		t.Fatalf("refresh token = %q, %v; an answer without one must keep the stored one", fields["refresh_token"], err)
+	}
+}

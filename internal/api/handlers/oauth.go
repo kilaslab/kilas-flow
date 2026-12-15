@@ -149,7 +149,9 @@ func (handler *Credentials) StartOAuth(ctx context.Context, input *oauthStartInp
 		return nil, huma.Error503ServiceUnavailable("oauth signing key is not configured")
 	}
 	tenant := handler.tenants.Resolve(ctx)
-	record, fields, err := handler.store.Resolve(ctx, tenant, input.ID)
+	// Read as stored: a refresh that fails — the usual reason to connect
+	// again — must not stop the Connect that replaces it.
+	record, fields, err := handler.store.Resolve(repository.WithoutTokenRenewal(ctx), tenant, input.ID)
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
@@ -344,7 +346,9 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 			return
 		}
 		tenant := repository.TenantScope{ID: state.TenantID}
-		record, fields, err := handler.store.Resolve(r.Context(), tenant, state.CredentialID)
+		// Read as stored, as StartOAuth reads it: the tokens are about to be
+		// replaced, so a failing refresh of the old ones must not stop it.
+		record, fields, err := handler.store.Resolve(repository.WithoutTokenRenewal(r.Context()), tenant, state.CredentialID)
 		if err != nil {
 			writeOAuthResult(w, false, "credential not found", state.Origin)
 			return
