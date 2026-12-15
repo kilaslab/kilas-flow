@@ -314,6 +314,7 @@ func (service *Service) SweepWaits(ctx context.Context) (int, error) {
 		// execution failed on is the one its wait was holding.
 		record.NodeRuns = append(record.NodeRuns, execution.NodeRun{NodeID: wait.NodeID, Status: execution.StatusFailed})
 		service.settled(ctx, record, "", record.Error)
+		service.applySaving(ctx, record, nil)
 	}
 	if requeued {
 		service.Wake()
@@ -591,7 +592,11 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 		if err := service.persistTraceRow(ctx, tenant, record, nodeTypes, run, seqBase+index+1); err != nil {
 			return true, err
 		}
-		service.publishTraceEvent(record, run, seqBase+index+1)
+		// A workflow that does not save progress published the row live and
+		// writes it only now; its event is not sent twice.
+		if !trace.announced(seqBase + index + 1) {
+			service.publishTraceEvent(record, run, seqBase+index+1)
+		}
 	}
 	mode := suspended.Mode
 	if mode == "" && suspended.Ticket != nil {
