@@ -186,6 +186,12 @@ data: {"text":"Halo, apa kabar?"}
 - **`error`** comes instead of `done` when the run fails or is cancelled
   (`{"message":"Error in workflow"}`), when the last node produced nothing, or
   when the stream reaches its time limit.
+- **`reset`** (`{}`) means the text streamed so far is about to come again:
+  the worker running the workflow stopped mid-run (it crashed or lost its
+  database connection) and another worker took the run over and generates the
+  answer from the start. Clear what you showed and keep reading. A run that
+  pauses on a Wait node and resumes does not reset, because nothing it already
+  generated runs again.
 - A `: ping` comment every 15 seconds keeps proxies from closing a quiet
   stream. The response sets `X-Accel-Buffering: no` so nginx passes each event
   on at once.
@@ -208,9 +214,12 @@ result is in Executions.
 Treat the deltas as a preview and `done` as the answer:
 
 - A caller that reads too slowly can miss deltas; `done` is always whole.
-- When the API and the workers run as separate processes, the API process
-  hears only that events happened, not their text, so the caller gets `done`
-  alone.
+- When the API and the workers run as separate processes (PostgreSQL only),
+  the deltas reach the API process over the same LISTEN/NOTIFY channel that
+  carries live execution events, with a long piece split across several
+  notifications. Delivery there is best effort, as for every live event: if
+  the listener is reconnecting, the caller misses those deltas and still gets
+  `done`.
 - AI nodes inside a sub-workflow called with Execute Workflow do not stream.
 - A Basic LLM Chain whose output parser asks the model to repair its answer
   streams the repair attempt too.

@@ -38,6 +38,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   function name that is not a plain identifier is refused before any call.
   n8n's Supabase Vector Store imports from versions 1 to 1.3 and exports back;
   update mode imports as a placeholder and the reranker is dropped and named.
+- **Facebook Graph API node.** `kilasflow.facebookGraphApi` sends a GET,
+  POST or DELETE to a Graph API node and edge, or to the API's root for a
+  batch, on `graph.facebook.com` or `graph-video.facebook.com`, with the fields
+  to return for a GET, query parameters as a list or as JSON, and for POST an
+  item's binary file as a multipart upload streamed from the binary store, up
+  to 25 MiB. It signs in with an access token credential (`facebookGraphApi`,
+  held to those two hosts) sent as `access_token`, runs once per item, refuses
+  `.` and `..` path segments, and fails an item with Graph's error (its codes
+  as numbers) on a status outside 2xx. The token never reaches the workflow:
+  it is taken out of a list's paging links and hidden anywhere else in an
+  answer or an error. n8n's Facebook Graph API node imports from versions 1
+  and 1.1, keeping each version's reading of a `%` in the path, and exports
+  back at the version whose reading the node has; OAuth2 and
+  `allowUnauthorizedCerts` import as blocking, and Continue on fail as lossy,
+  because the error fields sit under the error item's `error` object rather
+  than at the top of the item.
 - **The node picker offers a vector store for the role it plays in a slot.**
   The "+" under an AI Agent's Tools slot now lists Postgres PGVector Store
   and Vector Store as "(as tool)", and the "+" under a Vector Store Tool's
@@ -60,6 +76,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the same name uses another wire format and stays refused. The Basic LLM
   Chain now batches its streamed tokens a few times a second, as the Agent
   already did, instead of one event per token.
+- **A streaming endpoint keeps its text when the API and the workers run
+  apart.** With separate API and worker processes on PostgreSQL, the API
+  process used to hear only that an AI node produced text, not the text, so
+  its callers got `done` alone. A delta's text now crosses on the
+  live-event LISTEN/NOTIFY channel (split across notifications when long,
+  kept in order), and the stream waits for the run's last deltas before it
+  sends the result. If the worker dies mid-run and another worker recovers
+  the run, the stream sends a `reset` event before the text starts again, so
+  a caller does not show half an answer followed by the whole one. The
+  `execution.started` event of a recovered run now carries
+  `{"recovered":true}` on every live feed.
 - **A workflow's Executions tab lists its runs beside the run picked.**
   The tab used to open the workspace-wide executions page filtered to the
   workflow, and reading another run meant a trip to its page and back. It
@@ -1052,6 +1079,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- MCP Server Trigger: a tool that fails tells the MCP client only `The tool
+  failed. Reference: <execution id>`. Its own failure text, which can name
+  credentials, internal hosts and addresses an outbound refusal blocked, and
+  repeat an upstream's error body, used to be sent to whoever held the
+  endpoint's URL; it is now kept in the execution's AI call log on the
+  trigger's run. A tool's answer still reaches the caller unchanged, arguments
+  are checked against the published input schema and refused in its terms, a
+  workflow failure or timeout names the execution too, and a refused
+  credential is `401 Authentication failed.` whichever mode the trigger uses.
 - An error from a model provider, an MCP server, Slack, Discord, WhatsApp
   or the OpenAI media endpoints no longer keeps part of a secret it echoed.
   The error quotes up to 500 bytes of the service's answer, and the answer

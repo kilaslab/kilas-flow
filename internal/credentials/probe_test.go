@@ -310,6 +310,58 @@ func TestTheWhatsAppTriggerCredentialIsNeverSentOut(t *testing.T) {
 	}
 }
 
+// The Facebook Graph API credential signs as the Graph API reads a token and
+// as n8n's node sends it: the access_token query parameter, with no
+// Authorization header. Its probe reads the token's own user or page.
+func TestTheFacebookGraphCredentialSignsWithTheAccessTokenParameter(t *testing.T) {
+	t.Parallel()
+	registered, found := credentials.Default().Get("facebookGraphApi")
+	if !found {
+		t.Fatal("facebookGraphApi is not registered")
+	}
+	if registered.Test == nil || registered.Test.URL != "https://graph.facebook.com/me" {
+		t.Fatalf("facebookGraphApi probe = %#v, want a read of /me", registered.Test)
+	}
+	var mu sync.Mutex
+	var seenToken, seenAuthorization, seenPath string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seenToken, seenAuthorization, seenPath = r.URL.Query().Get("access_token"), r.Header.Get("Authorization"), r.URL.Path
+		mu.Unlock()
+		if r.URL.Query().Get("access_token") != "EAAB-good" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"Invalid OAuth access token","type":"OAuthException","code":190}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"id":"1029","name":"Ada"}`))
+	}))
+	t.Cleanup(server.Close)
+	probe := registered
+	probe.Test = &credentials.TestRequest{URL: server.URL + "/me"}
+	domains := []string{strings.Split(endpointOf(t, server.URL), ":")[0]}
+
+	good := map[string]string{"accessToken": "EAAB-good"}
+	if _, err := credentials.RunTest(context.Background(), probe,
+		credentials.Record{Type: "facebookGraphApi", Fields: good, AllowedDomains: domains}, good, endpointPolicy(t, server.URL)); err != nil {
+		t.Fatalf("RunTest() = %v, want the probe to pass", err)
+	}
+	mu.Lock()
+	if seenPath != "/me" || seenToken != "EAAB-good" || seenAuthorization != "" {
+		t.Errorf("probe sent path %q, access_token %q, Authorization %q; want /me with the token as access_token alone", seenPath, seenToken, seenAuthorization)
+	}
+	mu.Unlock()
+
+	revoked := map[string]string{"accessToken": "EAAB-revoked"}
+	_, err := credentials.RunTest(context.Background(), probe,
+		credentials.Record{Type: "facebookGraphApi", Fields: revoked, AllowedDomains: domains}, revoked, endpointPolicy(t, server.URL))
+	if err == nil || !strings.Contains(err.Error(), "400") {
+		t.Fatalf("RunTest() with a revoked token = %v, want the 400 reported", err)
+	}
+	if strings.Contains(err.Error(), "EAAB-revoked") {
+		t.Errorf("the failure carries the token: %v", err)
+	}
+}
+
 // An OpenWeatherMap key is probed with one read the API answers for any valid
 // key. The key rides in appid, beside the probe's own query, and is never sent
 // in a header; a key the API refuses fails the probe without the key appearing

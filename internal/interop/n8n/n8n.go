@@ -213,6 +213,15 @@ type mapping struct {
 	// at the version that publishes it instead of one that cannot represent it.
 	// Zero means the pin applies.
 	minimumExportVersion func(node workflow.Node) float64
+	// versionFor names the version written for a node whose parameters
+	// record which of n8n's versions it behaves as, and replaces the pin and
+	// the published-version rules when it is set.
+	//
+	// It is for a mapping whose n8n versions differ in one behaviour that a
+	// parameter carries across: the Facebook Graph API node reads a % in its
+	// path literally from 1.1 and as an escape at 1, so the version written
+	// is the one whose reading the node has, however it was authored.
+	versionFor func(node workflow.Node) float64
 	// sharedVersion marks a mapping whose two sides use the same version
 	// numbers, so export writes the node's own version rather than a fixed one.
 	//
@@ -868,6 +877,18 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.whatsAppTrigger", kilasType: WhatsAppTriggerNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: whatsAppTriggerToKilas, toN8N: packToN8N,
+	},
+	// The Facebook Graph API node. The native node reads n8n's names, so the
+	// parameters cross as written, with the defaults an export leaves out
+	// written down on import and left out again on export. A node the native
+	// one cannot run as written (OAuth2, skipped TLS checks) imports with a
+	// blocking issue rather than as a placeholder, because the fix is one
+	// setting. The version written is the one whose path reading the node has
+	// (facebookGraphVersionFor).
+	{
+		n8nType: "n8n-nodes-base.facebookGraphApi", kilasType: "kilasflow.facebookGraphApi", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1}, versionFor: facebookGraphVersionFor,
+		toKilas: facebookGraphToKilas, toN8N: facebookGraphToN8N,
 	},
 	// The RSS pair. Both nodes carry n8n's own keys, so the translators are
 	// thin; the read node's agent-tool form arrives through toolVariants,
@@ -2817,7 +2838,10 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		// different things for a core node, so the comparison is only meaningful
 		// for a node carrying its own n8n version — which is exactly the case
 		// where a version change is a behaviour change nobody asked for.
-		if !entry.sharedVersion && !node.TypeVersion.IsZero() && node.TypeVersion != entry.kilasVersion &&
+		// A mapping that picks the version from the node's parameters writes
+		// the version whose behaviour the node has, which is what this warns
+		// about not doing.
+		if !entry.sharedVersion && entry.versionFor == nil && !node.TypeVersion.IsZero() && node.TypeVersion != entry.kilasVersion &&
 			version != node.TypeVersion.Float() {
 			result.Lossy = append(result.Lossy, Lossy{
 				NodeName: node.Name, Field: "typeVersion", Severity: SeverityLossy,
@@ -2998,6 +3022,9 @@ func applySubnodeFlags(nodes []Node, connections []workflow.Connection) []Node {
 // at the versions the package it mirrors publishes, and exporting both as one
 // number would send a workflow back claiming a version it was not authored at.
 func exportVersion(entry mapping, node workflow.Node) float64 {
+	if entry.versionFor != nil {
+		return raiseVersion(entry, node, entry.versionFor(node))
+	}
 	return raiseVersion(entry, node, pinnedVersion(entry, node))
 }
 

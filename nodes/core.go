@@ -123,6 +123,9 @@ func RegisterAll(registry *node.Registry) error {
 		discordNode(),
 		whatsAppNode(),
 		whatsAppTrigger(),
+		// The Facebook Graph API, n8n's generic Graph request node under its
+		// own parameter names, with the access token credential n8n names.
+		facebookGraphAPINode(),
 		codeNode(),
 		stickyNoteNode(),
 		loopNode(),
