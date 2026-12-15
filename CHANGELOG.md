@@ -508,6 +508,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **One tab style across the editor's side panels.** The node inspector's
+  Parameters | Settings, the run panel's Node data | Console and the version
+  history's Versions | Publish timeline now draw their tabs the same way:
+  28px tall, 13px at weight 500 in every state, and a 2px `--kf-selection`
+  underline under the selected tab. The version history used the generic line
+  tabs (14px with a foreground underline), and the other two changed weight
+  when selected, which nudged their neighbours. The version history keeps the
+  library's keyboard handling.
 - **On/off settings are switches, and Fixed | Expression shows both modes.**
   A boolean node parameter (Send headers, Follow redirects…) and the node's
   Disabled and Display note in flow settings are now switches instead of
@@ -670,6 +678,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- A workspace endpoint key (`kfk1_…`) sent to an endpoint or webhook that
+  does not use API key authentication is now withheld from the workflow and
+  the stored run, as it already was on endpoints that check keys. A host that
+  sends its key on every call no longer shows it to workflows that would
+  otherwise be able to read it.
 - The MCP server no longer offers `auth_login`. A tool that wrote the stored
   token let anything that reached the client's prompt replace the credential
   later calls run as; store a token with `kilasflow auth login` in a terminal

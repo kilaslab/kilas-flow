@@ -136,6 +136,53 @@ func TestAPIEndpointAcceptsOnlyItsWorkspacesKeys(t *testing.T) {
 	}
 }
 
+// An endpoint that checks no key still never hands one to its workflow. A host
+// often sends its workspace key on every call; the workflow behind an
+// endpoint without key auth would otherwise see a key that opens every key
+// endpoint of the workspace. Other values in the same headers pass untouched.
+func TestAnEndpointWithoutKeyAuthNeverSeesAKey(t *testing.T) {
+	h := newHarness(t)
+	keys := h.withEndpointKeys(t)
+	h.activate(t, endpointDocument("Open", map[string]any{
+		"method": http.MethodGet, "version": "v1", "path": "/open",
+	}, respondNode(`{{ JSON.stringify({ key: $json.headers['x-api-key'] || '', authorization: $json.headers['authorization'] || '', caller: $json.apiKey ? 'known' : 'none' }) }}`, 200)))
+	router, base := h.endpointServer(t)
+	token := h.mintKey(t, keys, h.tenant, repository.EndpointKeySpec{Name: "Host"})
+	_, secret, _ := auth.SplitEndpointKey(token)
+
+	for name, c := range map[string]struct {
+		header             http.Header
+		key, authorization string
+	}{
+		"key in X-API-Key":       {http.Header{"X-Api-Key": {token}}, execution.RedactedValue, ""},
+		"key as a bearer":        {http.Header{"Authorization": {"Bearer " + token}}, "", execution.RedactedValue},
+		"a revoked-looking key":  {http.Header{"X-Api-Key": {auth.EndpointKeyVersion + "_nope_nope"}}, execution.RedactedValue, ""},
+		"another bearer is kept": {http.Header{"Authorization": {"Bearer some-partner-token"}}, "", "Bearer some-partner-token"},
+		"another X-API-Key kept": {http.Header{"X-Api-Key": {"partner-123"}}, "partner-123", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, base+"/v1/open", nil)
+			request.Header = c.header
+			recorder := h.serveWhileDraining(router, request)
+			if recorder.Code != http.StatusOK {
+				t.Fatalf("status = %d (%s), want 200", recorder.Code, recorder.Body)
+			}
+			var body map[string]any
+			_ = json.Unmarshal(recorder.Body.Bytes(), &body)
+			if body["key"] != c.key || body["authorization"] != c.authorization || body["caller"] != "none" {
+				t.Fatalf("body = %#v, want key %q, authorization %q and no caller", body, c.key, c.authorization)
+			}
+			record, err := h.runtime.Get(context.Background(), h.tenant, h.lastExecution(t))
+			if err != nil {
+				t.Fatalf("Get() error = %v", err)
+			}
+			if stored, _ := json.Marshal(record); strings.Contains(string(stored), secret) {
+				t.Fatal("the stored run holds the key's secret")
+			}
+		})
+	}
+}
+
 // A key scoped to some endpoints is refused the others with 403, and keeps
 // its access when an endpoint's parameter is renamed.
 func TestAScopedEndpointKeyCallsOnlyItsEndpoints(t *testing.T) {
