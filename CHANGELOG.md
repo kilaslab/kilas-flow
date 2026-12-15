@@ -615,6 +615,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **An imported Python Code node shows its suggested replacement.** The
+  node's "Suggested replacement" read "What this server suggests instead…",
+  the property's own description, while the suggestion the importer had
+  worked out for that code ("A Filter node does this without code.", or the
+  general advice) was stored with the node and only shown in the import
+  report. The panel now shows the stored text, and falls back to the
+  description only when there is none.
 - **The API Endpoint and Webhook panels ask only for the credential the
   chosen Authentication mode uses.** They used to offer every credential type
   at once, so an endpoint set to API key or None still showed a credential
