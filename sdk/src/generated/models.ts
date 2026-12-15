@@ -965,6 +965,7 @@ export interface PropertyGroup {
 
 export interface OptionsLoader {
   baseUrlParameter?: string;
+  credentialOptional?: boolean;
   credentialType?: string;
   /** @nullable */
   dependsOn?: string[] | null;
@@ -1209,6 +1210,40 @@ export interface EmbedSessionResource {
   scopes: string[] | null;
   token: string;
   workspace?: EmbedWorkspace;
+}
+
+export interface EndpointResource {
+  /** How callers authenticate: none, basicAuth, headerAuth or jwtAuth */
+  authentication: string;
+  /** HTTP method the endpoint answers */
+  method: string;
+  nodeId: string;
+  /**
+     * Names of the pattern's path parameters, in order
+     * @nullable
+     */
+  parameters: string[] | null;
+  /** Path pattern with the version, as in /v1/users/:id */
+  pattern: string;
+  /** The author's one-line description, empty when none */
+  summary: string;
+  /** The endpoint's address, relative to this instance, with parameters left as :name */
+  url: string;
+  /** The version segment, empty for none */
+  version: string;
+  workflowId: string;
+}
+
+export interface EndpointListResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Where this workspace's endpoints are served, relative to this instance: /endpoints/<handle> */
+  baseUrl: string;
+  /**
+     * Every endpoint an active workflow serves, ordered by pattern then method
+     * @nullable
+     */
+  items: EndpointResource[] | null;
 }
 
 export interface ErrorDetail {
@@ -5602,6 +5637,57 @@ export const createEmbedSession = async (embedSessionBody: NonReadonly<EmbedSess
 
   const data: createEmbedSessionResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as createEmbedSessionResponse
+}
+
+
+
+export type listEndpointsResponse200 = {
+  data: EndpointListResource
+  status: 200
+}
+
+export type listEndpointsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listEndpointsResponseSuccess = (listEndpointsResponse200) & {
+  headers: Headers;
+};
+export type listEndpointsResponseError = (listEndpointsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listEndpointsResponse = (listEndpointsResponseSuccess | listEndpointsResponseError)
+
+export const getListEndpointsUrl = () => {
+
+
+
+
+  return `/api/v1/endpoints`
+}
+
+/**
+ * Returns where this workspace's API is served and every endpoint an active workflow answers there. An endpoint is a workflow whose trigger is an API Endpoint node; it answers at the base URL followed by its pattern, with each :name segment filled in by the caller.
+ * @summary List the workspace's API endpoints
+ */
+export const listEndpoints = async ( options?: RequestInit): Promise<listEndpointsResponse> => {
+
+  const res = await fetch(getListEndpointsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listEndpointsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listEndpointsResponse
 }
 
 

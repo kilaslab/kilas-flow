@@ -50,7 +50,9 @@ Two things the table cannot show, because the handler decides them after the
 scope check passes:
 
 - An execution that belongs to another workflow answers `404`. A sub-workflow run
-  started from the session's own workflow is readable.
+  started from the session's own workflow is readable, but only the session's
+  own workflow's runs can be retried or cancelled: retrying a sub-workflow run
+  would start the other workflow, so it answers `404` too.
 - Another datastore's id answers `404`, not `403`, so a datastore session cannot
   probe for ids.
 

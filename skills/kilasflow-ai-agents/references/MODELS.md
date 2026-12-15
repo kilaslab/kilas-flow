@@ -12,7 +12,9 @@ that were shipped when this was written.
 | --- | --- | --- | --- |
 | `kilasflow.lmChatOpenAi` | OpenAI | `openAiApi` | a resource locator, `{ "__rl": true, "mode": "list", "value": "gpt-5-mini" }` |
 | `kilasflow.lmChatOpenRouter` | OpenRouter's catalogue | `openRouterApi` | a resource locator, `{ "__rl": true, "mode": "list", "value": "openai/gpt-4.1-mini" }` |
-| `kilasflow.chatModel` | any OpenAI-compatible endpoint, by `baseUrl` | `httpBearerAuth` | a string, `"model": "llama3.1"` |
+| `kilasflow.lmChatAnthropic` | Anthropic, over its own Messages API | `anthropicApi` | a resource locator, `{ "__rl": true, "mode": "list", "value": "claude-opus-5-5" }` |
+| `kilasflow.lmChatAzureOpenAi` | a deployment in an Azure OpenAI resource | `azureOpenAiApi` | a string, the deployment name: `"model": "prod-gpt-4o"` |
+| `kilasflow.chatModel` | any OpenAI-compatible endpoint, by `baseUrl` (Ollama, LM Studio, vLLM, a gateway) | `httpBearerAuth`, optional | a string, `"model": "llama3.1"` |
 
 Read the live definition before you write one: `kilasflow node describe
 kilasflow.lmChatOpenAi` prints every key, default and option, and the catalogue is
@@ -43,6 +45,18 @@ kilasflow credential test <credentialId>
 - `openAiApi` has an optional `url` field for a gateway; `openRouterApi` has only
   `apiKey`. A credential can only be sent to its `allowedDomains`, and an empty
   list means the type's own host (`api.openai.com`, `openrouter.ai`).
+- `anthropicApi` holds `apiKey` and an optional `url` (default
+  `https://api.anthropic.com`); the key is sent as `x-api-key` with
+  `anthropic-version`, never as a bearer token. Its options keep n8n's names:
+  `maxTokensToSample` (default 4096, as Anthropic requires a bound), `topK`,
+  and `thinking` with `thinkingBudget`, where 0 asks for adaptive thinking.
+  The newest Claude models refuse `temperature`, `topK` and `topP`, so leave
+  them out for those.
+- `azureOpenAiApi` holds `apiKey`, `resourceName`, `apiVersion` and an optional
+  `endpoint`. Calls go to
+  `https://<resourceName>.openai.azure.com/openai/deployments/<model>/chat/completions?api-version=<apiVersion>`
+  with the key in the `api-key` header; the default scope is
+  `*.openai.azure.com` and `*.cognitiveservices.azure.com`.
 - `credential test` calls the provider with the stored key and answers pass or
   fail. It tests the credential, not the model name, the prompt or your quota.
 - A node that names a credential of the wrong type is refused when the graph
@@ -55,9 +69,11 @@ vLLM, a gateway) is a `kilasflow.chatModel`:
 
 - Set `baseUrl` to the server's `/v1` address, for example
   `http://127.0.0.1:11434/v1`, and `model` to the name the server lists.
-- It needs an `httpBearerAuth` credential. The credential API refuses an empty
-  `token`, and a local server ignores the header, so store any non-empty
-  placeholder as the token.
+- It needs no credential. With none attached, the request carries no
+  `Authorization` header, and the model list loads the same way. Attach an
+  `httpBearerAuth` credential only for an endpoint that checks a token. The
+  `kilasflow.embeddings` node follows the same rule, so an Ollama embeddings
+  model (`baseUrl` `http://127.0.0.1:11434/v1`) runs with none too.
 - The default egress policy refuses loopback and private addresses, so the
   operator grants exactly that endpoint in the server's configuration with
   `outbound.allowed_private_endpoints`, a list of `host:port` entries
@@ -71,8 +87,8 @@ vLLM, a gateway) is a `kilasflow.chatModel`:
 - List the models the server offers with `kilasflow node options`, passing the
   base URL the loader reads with `--param`: `kilasflow node options
   kilasflow.chatModel --property model --param
-  baseUrl=http://127.0.0.1:11434/v1 --credential "$CREDENTIAL_ID"` answers the
-  endpoint's own model list. The provider nodes need the same call with
+  baseUrl=http://127.0.0.1:11434/v1` answers the endpoint's own model list;
+  add `--credential "$CREDENTIAL_ID"` for an endpoint that checks a token. The provider nodes need the same call with
   `--mode list` and their own address (`--param
   baseUrl=https://api.openai.com/v1` for `kilasflow.lmChatOpenAi`). A body kept
   in a file goes through `kilasflow api load-node-property-options`.
