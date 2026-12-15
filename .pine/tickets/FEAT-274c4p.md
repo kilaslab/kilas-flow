@@ -1,7 +1,7 @@
 ---
 id: FEAT-274c4p
 title: 'Import-fidelity scoreboard over the top-N n8n templates (baseline: 2/45 runnable as imported)'
-status: in-progress
+status: done
 priority: medium
 labels:
     - importer
@@ -9,7 +9,7 @@ labels:
     - metrics
 parent: EPIC-8rbys7
 created: "2026-09-23T01:35:50Z"
-updated: "2026-09-23T01:35:50Z"
+updated: "2026-12-15T21:00:00Z"
 ---
 
 # Description
@@ -42,9 +42,9 @@ Most of the popular templates import and run once credentials are attached.
 - In the static scan, only 22/198 (11%) use node types that are all mapped and runnable. Adding those three types takes that to 43/198 (22%).
 
 # Acceptance Criteria
-- [ ] A script, following the gitignored-corpus pattern, imports the top-N templates by views and records per template: import ok, placeholders, JS Code, blocking issues, validate pass, lost edges
-- [ ] `BASELINE.md` holds the runnable-as-imported rate and the unsupported-type frequency, and CI fails if the rate regresses
-- [ ] The baseline from this audit (2/45 clean, 183/716 placeholders) is the starting point
+- [x] A script, following the gitignored-corpus pattern, imports the top-N templates by views and records per template: import ok, placeholders, JS Code, blocking issues, validate pass, lost edges
+- [x] `BASELINE.md` holds the runnable-as-imported rate and the unsupported-type frequency, and CI fails if the rate regresses
+- [x] The baseline from this audit (2/45 clean, 183/716 placeholders) is the starting point
 
 # Implementation Plan
 
@@ -66,3 +66,7 @@ Related (from the audit): FEAT-8qyfh1 (done). Its "refuse JS Code" decision was 
 - `internal/interop/n8n/n8n.go:803-817` (placeholder path)
 
 # Attachments
+
+## Closed (2026-12-15)
+
+Shipped as `internal/interop/n8n/templates`: `scripts/template-corpus-sync.sh` fetches the top 500 templates by views into a gitignored corpus, `make templates-baseline` rescores them, and `COVERAGE.md` (the BASELINE.md this ticket asked for) holds the ready and clean rates, the greedy unlock order and the unsupported-type frequency. CI runs `make templates-check`, and `TestTemplateCoverage` fails when a template that was ready or clean regresses, naming the node and credential type that blocked it. The audit's 2/45 sample was superseded by the 500-template measurement (24.6% ready on 2026-12-15).

@@ -25,7 +25,100 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+### Upgrading from 0.1.0
+
+Back up first: boot applies migrations 000039 to 000052, and a 0.1.0 binary
+refuses the migrated database. Each migration and an action for each line is
+in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upgrading-from-010-to-020).
+- Set the orchestrator's stop grace above `server.shutdown_timeout`.
+- `outbound.allowed_hosts` now covers every request, SMTP and IMAP included.
+- Simple Memory is kept in the database; `ai.memory_store: memory` reverts.
+- A tenant's webhooks get `429` past 10,000 queued runs.
+- Moving a credential's address needs every secret resent, or answers `422`.
+- Credential names are capped at 120 characters (existing ones keep theirs).
+- Blank required fields are refused at validate, activation, publish and manual run.
+- A Wait resumed by webhook passes the call: read the payload as `$json.body`.
+- The Gmail Trigger with Simplify off emits Gmail's message, not n8n's shape.
+- `--skills-used` is accepted only by verbs that write to the server.
+- MCP tools `workflow_get-version`, `workflow_publish-events` take underscores.
+- MCP drops `auth_login`; `auth_logout`, `skills_install` need `confirm: true`.
+- Embed sessions and workflow-bound keys act on their own workflow's runs only.
+- The SDK has no breaking change; `@kilaslab/flow-react` and `flow-vue` are new.
+
 ### Added
+- **Microsoft Outlook node.** `kilasflow.microsoftOutlook` reads and sends
+  mail through Microsoft Graph: message get, get many (filters, search, a limit
+  or Return All, paged along Graph's next link and bounded at 100 pages),
+  update, move, delete, reply (to the sender or to everyone) and send with
+  attachments; draft create and send; folder and folder-message listing; and
+  attachment download into binary storage, a file at a time up to
+  `binary.max_bytes` each, naming the item and link attachments it skips under
+  `skippedAttachments`. A new `microsoftOutlookOAuth2Api` credential signs in
+  with Connect through the Microsoft identity platform, under the credential's
+  own tenant and app registration, always asking for `offline_access`,
+  refreshes its token there, and is held to `graph.microsoft.com`; it can act on
+  a shared mailbox. A reconnect, for any Connect credential, that signs in as
+  another account and brings no refresh token no longer keeps the previous
+  account's; a generic `oAuth2Api` credential, whose account is never known,
+  drops the stored refresh token on such a reconnect but stays connected on
+  its new access token. n8n's Microsoft Outlook node imports onto it (version 2 and 2.1 as
+  written, version 1 rewritten where it reads the same); other sign-ins,
+  resources, operations and options import as the placeholder with the reason
+  named.
+- **LinkedIn node and n8n import.** `kilasflow.linkedIn` publishes a post as a
+  member or an organization through LinkedIn's Posts API: text, an article link
+  with an optional uploaded thumbnail, or an image from the item, uploaded
+  through the Images API to an address that must be https on linkedin.com or
+  licdn.com. It returns the new post's URN as n8n does. A new
+  `linkedInOAuth2Api` credential holds a pasted member access token, confined
+  to LinkedIn's hosts. n8n's `n8n-nodes-base.linkedIn` version 1 imports onto
+  it under its own parameter names; another resource, operation, media
+  category or additional field imports as the blocking placeholder, and an
+  article with no Original URL, an organization post naming no organization or
+  an unknown visibility blocks activation. Each imported node notes that the
+  token is pasted, with the scopes it needs, and expires after about 60 days.
+- **Read/Write Files from Disk node, off by default.** `kilasflow.readWriteFile`
+  reads the files a path or a pattern (`*`, `?`, `[abc]`, `**`) matches into
+  binary data, one item each, and writes an item's binary data to a file,
+  optionally appending. It runs only when the operator sets the new
+  `files.root` (`KILASFLOW_FILES_ROOT`, empty by default); without it a run
+  fails naming the setting. Each tenant works in `<files.root>/<tenant id>/`,
+  a leading `/` meaning that folder; `..` and symbolic links that lead out
+  (into another tenant's folder included) are refused through Go's `os.Root`
+  opened on the tenant's folder. `files.root` may not be, contain or sit
+  inside another data folder (`binary.root`, `sql.sqlite_root`, the
+  database's folder, `code.cache_dir`, the sidecar's folders, `packs.dir`),
+  and deleting a tenant removes its folder (a new `files` purge step). As in
+  n8n, `[ ]` and `( )` are literal unless `literalBrackets` is off, and a
+  selector that matches nothing fails the item ("No file(s) found", n8n 1.1)
+  unless the new `allowNoMatch` option is on. A selector has at most 32
+  levels and a walk goes at most 32 deep. A read returns at most 1,000 files
+  and 256 MiB per item, with `fileType` beside `mimeType` and `fileSize` as a
+  number of bytes (n8n's is a text size), and a file read, written or
+  appended to is at most `binary.max_bytes`, concurrent appends included.
+  n8n's `readWriteFile` (versions 1 and 1.1) now imports onto it, with a
+  non-blocking note that the server needs `files.root` and version 1 setting
+  `allowNoMatch`; an option of the other operation is dropped and reported, an
+  unknown option or operation imports as the placeholder, and a fixed `{a,b}`
+  selector (or `(a|b)` with `literalBrackets` off) is blocked on
+  `fileSelector`.
+- **YouTube node.** `kilasflow.youTube` reads channels; creates, reads, lists,
+  updates and deletes playlists; adds, reads, lists and deletes playlist items;
+  reads, searches, updates, rates, deletes and uploads videos; and lists video
+  categories through the YouTube Data API v3, signed in with a new
+  `youTubeOAuth2Api` Google OAuth2 credential (n8n's type name). Listings page
+  through `nextPageToken` for limits above 50 and Return All; an upload sends
+  an item's binary field from the run's binary store with YouTube's resumable
+  upload, resending what YouTube did not keep and resuming from what the
+  session has after a server error or dropped connection (with capped
+  exponential backoff and a bounded number of retries), and refuses a session
+  on another host. Updates send only the parts they have something for, and a video
+  update that sets a status field reads the video first and keeps the status
+  settings it does not name, so its privacy is never reset. n8n's YouTube node
+  (version 1) imports onto it with n8n's defaults written down and exports back
+  in n8n's shape; channel update, banner upload and any member a collection
+  does not apply import as the blocking placeholder, and a video update with no
+  category imports with a blocking issue on `categoryId`.
 - **Pinecone vector store.** `kilasflow.vectorStorePinecone` inserts, searches
   (Get Many), serves a Vector Store Tool (retrieve) and answers an agent
   directly (retrieve as tool) against a Pinecone serverless index over its REST
@@ -1015,6 +1108,54 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **A required field is reported once, by its label, and the badge and the
+  run agree on what "empty" means.** A required parameter now counts as
+  missing when it is absent, blank text, an expression with nothing to
+  evaluate (empty, or only `{{ }}`, which is what typing `=` into an empty
+  field leaves), a resource locator with nothing chosen, an empty list, or a
+  list-valued fixedCollection with no entry (`config.required`; before, only
+  an absent or null value was, so `url: ""` passed the compiler and failed in
+  the node's validator or the run). "Blank" is one explicit set of white-space
+  characters on both sides. The editor's live check is a port of the same
+  rule, and both read one shared fixture
+  (`internal/property/testdata/required.json`), so a node badged while you
+  edit is exactly a node activation refuses. The issue reads `node "http": url
+  is required` instead of `node "http" requires parameter "url"`, and when the
+  node's own validator only says the same thing (`url is required`, or
+  `toolDescription is required so the model knows when to call it`) it is
+  folded into that one issue, keeping the validator's wording, instead of a
+  second `configuration is invalid` line. In the editor each empty field is
+  its own issue named by its label ("Tool description is required"), with the
+  validator's reason kept after it when the server gave one; a node with
+  several lists them all on its badge and accessible name; a field the server
+  refused is listed once ("Call API: URL is required") and leaves the list the
+  moment it is filled, without a save or a run. A refusal for a pinned or
+  disabled node, which the live check does not look at, stays listed until
+  the server is asked again. Fields where a blank value has a meaning at run
+  time are no longer required: the Question and Answer chain's Question, the
+  Information Extractor's Text, the Text Classifier's and Sentiment Analysis's
+  Input Text (left empty, each reads the item's `chatInput`), Host Event's
+  Events (left empty, the trigger listens for nothing), and PostgreSQL's
+  Schema (left empty, the table name is not qualified and the connection's
+  `search_path` decides). The Data table node's table picker is hidden, and
+  no longer required, for Table: Create and Table: List, which act on no one
+  table.
+
+  **Upgrade:** the stricter rule applies where a person is checking a version
+  on its way in: `POST /workflows/validate`, activation, publishing a version
+  (rolling back to an earlier one included) and a manual run. There a
+  workflow with a blank required field, on any branch, is now refused with a
+  `config.required` issue naming the field, where before it was accepted
+  (and the node failed only if it ran). A version that is already active is
+  not refused at run time: its webhook, schedule, poll, host-event,
+  sub-workflow and error-workflow runs, a resumed wait and the retry of such
+  a run recompile it under the earlier rule (only an absent field is
+  missing), so nothing that runs today stops after the upgrade. Its next
+  activation or publish applies the new rule, so open such a workflow in the
+  editor, where every blank required field is badged, and fill or remove it
+  before publishing. Anything that matches the compiler's message text should
+  now look for `<field> is required` instead of `requires parameter
+  "<field>"`; the `config.required` code and the issue's path are unchanged.
 - **A credential's name is capped at 120 characters.** Creating a
   credential, or renaming one, through the API, the dashboard or an embedded
   editor is now refused with a 422 on `name` ("Name must be at most 120
@@ -1151,6 +1292,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   exports that way. Other modes, where an input's number decides the result,
   keep the gap and the compiler's refusal, and so does a switched-off Merge
   or one wired into an input past those it declares.
+- **A Google Analytics credential has its Connect button in the dashboard.**
+  The credential editor did not count `googleAnalyticsOAuth2Api` as a Google
+  type, so it showed no Connect button and showed the token fields Connect
+  writes. It now signs in like the other Google types.
 - **`workflow validate` catches broken expressions and missing nodes.** It
   accepted `{{ $('Nope').item.json.x }}` and `{{ $json.path + }}` as valid.
   Every expression is now read without running it, and a template that does

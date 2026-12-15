@@ -18,7 +18,7 @@ import (
 // reading a half-finished purge needs them to mean what they say. The names are
 // also what Service.Steps() returns.
 var documentedSteps = []string{
-	"lock-out", "stop-triggers", "triggers", "binaries", "runs",
+	"lock-out", "stop-triggers", "triggers", "binaries", "files", "runs",
 	"definitions", "sessions", "datastores", "vectors", "identity",
 }
 
@@ -32,7 +32,7 @@ func documentedCalls(triggerWorkflows ...string) []string {
 	for _, workflowID := range triggerWorkflows {
 		calls = append(calls, "stop-triggers:stop:"+workflowID)
 	}
-	return append(calls, "triggers", "binaries", "runs", "definitions", "sessions", "datastores", "vectors", "identity")
+	return append(calls, "triggers", "binaries", "files", "runs", "definitions", "sessions", "datastores", "vectors", "identity")
 }
 
 // recorder is the call log every fake and decorator appends to.
@@ -173,6 +173,20 @@ func (r recordedBinaries) DeleteTenant(tenantID string) (binary.TenantResult, er
 	return r.inner.DeleteTenant(tenantID)
 }
 
+type recordedFiles struct {
+	inner tenantpurge.FilesPurger
+	calls *recorder
+}
+
+func (r recordedFiles) DeleteTenantFolder(tenantID string) error {
+	r.calls.add("files")
+	return r.inner.DeleteTenantFolder(tenantID)
+}
+
+type stubFiles struct{}
+
+func (stubFiles) DeleteTenantFolder(string) error { return nil }
+
 type recordedSessions struct {
 	inner tenantpurge.SessionForgetter
 	calls *recorder
@@ -200,6 +214,7 @@ type collaborators struct {
 	rows       tenantpurge.RowPurger
 	datastores tenantpurge.DatastorePurger
 	binaries   tenantpurge.BinaryPurger
+	files      tenantpurge.FilesPurger
 	sessions   tenantpurge.SessionForgetter
 	stopper    tenantpurge.TriggerStopper
 	protected  []string
@@ -213,6 +228,7 @@ func (c collaborators) service(t *testing.T) *tenantpurge.Service {
 		Rows:       c.rows,
 		Datastores: c.datastores,
 		Binaries:   c.binaries,
+		Files:      c.files,
 		Sessions:   c.sessions,
 		Triggers:   c.stopper,
 		Protected:  c.protected,
@@ -230,6 +246,7 @@ func fakes(calls *recorder, rows tenantpurge.RowPurger) collaborators {
 		rows:       recordedRows{rows, calls},
 		datastores: recordedDatastores{stubDatastores{}, calls},
 		binaries:   recordedBinaries{stubBinaries{}, calls},
+		files:      recordedFiles{stubFiles{}, calls},
 		sessions:   recordedSessions{stubSessions{}, calls},
 		stopper:    recordedStopper{stubStopper{}, calls},
 	}
@@ -416,6 +433,7 @@ func TestAFailedStepStopsThePurgeAndARetryConverges(t *testing.T) {
 				rows:       recordedRows{rows, calls},
 				datastores: recordedDatastores{env.engine, calls},
 				binaries:   recordedBinaries{env.files, calls},
+				files:      recordedFiles{stubFiles{}, calls},
 				sessions:   recordedSessions{env.memory, calls},
 				stopper:    recordedStopper{stubStopper{}, calls},
 			}.service(t)
@@ -434,9 +452,9 @@ func TestAFailedStepStopsThePurgeAndARetryConverges(t *testing.T) {
 
 			// Everything up to and including the step that fails, and nothing
 			// after it: documentedCalls("…") is [lock-out, stop-triggers:list,
-			// stop-triggers:stop:<wf>, triggers, binaries, runs, definitions,
-			// sessions, datastores, vectors, identity].
-			wantFirst := documentedCalls(seed.workflowID)[:7]
+			// stop-triggers:stop:<wf>, triggers, binaries, files, runs,
+			// definitions, sessions, datastores, vectors, identity].
+			wantFirst := documentedCalls(seed.workflowID)[:8]
 			if got := calls.snapshot(); !slices.Equal(got, wantFirst) {
 				t.Errorf("the failed purge called %v, want %v and nothing after the failure", got, wantFirst)
 			}

@@ -111,7 +111,16 @@ func postgresV2Node() node.Definition {
 				Description: "JSON array bound to the query's placeholders, in order. Supports expressions.",
 				VisibleWhen: shownFor(PostgresOperationExecuteQuery),
 			},
-			locator("schema", "Schema", loadoptions.SQLSchemasLoader),
+			// Not required: left empty, the table name goes out unqualified
+			// (sqlbuild.Target.Qualified) and the connection's search_path
+			// picks the schema, which is a statement that runs.
+			func() node.PropertyDefinition {
+				schema := locator("schema", "Schema", loadoptions.SQLSchemasLoader)
+				schema.Required = false
+				schema.Description = "The schema the table is in. Left empty, the table name is not qualified " +
+					"and the connection's search_path decides (usually public)."
+				return schema
+			}(),
 			locator("table", "Table", loadoptions.SQLTablesLoader, "schema"),
 			{
 				Key: "columns", Label: "Columns", Kind: node.PropertyResourceMapper,

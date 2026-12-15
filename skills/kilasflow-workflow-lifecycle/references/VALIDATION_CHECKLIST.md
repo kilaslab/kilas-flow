@@ -64,7 +64,7 @@ JSON path, and the node or connection it is about.
 | `port.full` | the destination port already has as many connections as it accepts | remove an edge, or route through a node that merges |
 | `port.required` | a port the node declares as required has no connection | connect it |
 | `port.node_not_allowed` | the port names which node types it accepts, and this end is not one | put a node the port accepts on that end |
-| `config.required` | a parameter the node declares as required is absent, or a credential it requires is unattached | set the named parameter (`/nodes/N/parameters/<key>`) or attach the named credential (`/nodes/N/credentials/<type>`) |
+| `config.required` | a parameter the node declares as required is absent or blank (empty text, a locator with nothing chosen, an empty list), or a credential it requires is unattached | set the named parameter (`/nodes/N/parameters/<key>`) or attach the named credential (`/nodes/N/credentials/<type>`) |
 | `config.invalid` | a parameter or shared setting is present but not something the node accepts | use the declared kind and options (see the node-configuration skill); the path says whether it is a parameter or a setting |
 
 `typeVersion` left unset is legal and means "the registry's current version";

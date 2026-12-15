@@ -69,6 +69,35 @@ func TestGenericOAuth2ConnectExchangesACodeAtTheCredentialsOwnTokenURL(t *testin
 	}
 }
 
+// A generic provider names no account, so a reconnect that brings no refresh
+// token cannot be known to be the same account's: the stored refresh token is
+// dropped, as the Google and Microsoft types drop it for another account, and
+// the new access token is kept.
+func TestGenericOAuth2ReconnectWithoutARefreshTokenDropsTheStoredOne(t *testing.T) {
+	fake := newFakeGoogle(t)
+	handler, store := oauthAPI(t, "https://app.test", fake)
+	created := storeCredential(t, handler, "Reports", credentials.OAuth2Type, map[string]string{
+		"grantType": credentials.OAuth2GrantAuthorizationCode,
+		"authUrl":   "https://id.example.test/authorize", "accessTokenUrl": fake.server.URL + "/token",
+		"clientId": "own-cid", "clientSecret": "own-csec",
+	})
+	first := startConnect(t, handler, fake, created.ID)
+	finishConnect(t, handler, first.state(), first.cookies)
+	if stored := storedGoogleTokens(t, store, created.ID); stored["refresh_token"] != "1//refresh" {
+		t.Fatalf("first connect stored refresh %q", stored["refresh_token"])
+	}
+
+	fake.noRefresh.Store(true)
+	second := startConnect(t, handler, fake, created.ID)
+	if callback := finishConnect(t, handler, second.state(), second.cookies); !connected(callback) {
+		t.Fatalf("callback = %s, want connected", callback.Body)
+	}
+	stored := storedGoogleTokens(t, store, created.ID)
+	if stored["access_token"] != "ya29.second" || stored["refresh_token"] != "" {
+		t.Fatalf("stored = access %q, refresh %q; want the new access token and no refresh token", stored["access_token"], stored["refresh_token"])
+	}
+}
+
 func TestGenericOAuth2ConnectRefusesAClientCredentialsCredentialAndABadAuthURL(t *testing.T) {
 	fake := newFakeGoogle(t)
 	handler, _ := oauthAPI(t, "https://app.test", fake)
