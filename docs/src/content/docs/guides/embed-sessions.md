@@ -61,9 +61,12 @@ scope check passes:
 This is the one description of what a datastore session reaches. The other pages
 link here.
 
-A datastore session is minted with `datastoreId` instead of `workflowId`. It has
-no editor, so its `embedUrl` is empty and `mountWorkflowEditor` refuses it. Your
-page uses the token directly against the API.
+A datastore session is minted with `datastoreId` instead of `workflowId`. Its
+`embedUrl` is `/embed/datastores/{id}`, the embedded data table grid, which
+`mountDatastore` mounts ([The embedded data table
+grid](/guides/embedding/#the-embedded-data-table-grid)). `mountWorkflowEditor`
+and `mountExecutions` refuse it. Your page may also use the token directly
+against the API.
 
 - With `datastore:read` it can read the datastore's definition (`GET
   /datastores/{id}`), list and read rows, and export CSV.
@@ -75,6 +78,10 @@ page uses the token directly against the API.
 - It cannot reach any workflow, execution or credential route.
 - `allow` does not apply to it. A mint that sends `allow` with `datastoreId`
   answers `422`.
+- The grid frame at `/embed/datastores/{id}` accepts it only for the table that
+  URL names, and refuses a workflow or workspace session. The deployment's
+  default branding fills what the session leaves blank, as it does for a
+  workflow session.
 
 ### Workspace sessions
 
@@ -372,7 +379,9 @@ const editor = mountWorkflowEditor({
 recovers it. The details of the message exchange are in [the postMessage
 protocol](/guides/embedding/#the-postmessage-protocol-v2).
 
-A datastore session has no editor and no events. Your page owns the loop: read
+A datastore session mounted with `mountDatastore` gets the same
+`session-expiring` and `unauthorized` events and the same `setSession`. A page
+that uses a datastore token against the API itself owns the loop: read
 `expiresAt` from the mint response, ask your backend for a new session shortly
 before it, and send the new token on the next request.
 
@@ -388,9 +397,10 @@ empty list disables embedding. It is used in three places:
 
 1. **At mint.** The session's `origin` must be on the list, or the mint answers
    `422` with `origin "…" is not in this deployment's embed allowlist`.
-2. **Framing.** The editor route `/embed/*` is served with
+2. **Framing.** The embed routes `/embed/*` (the editor, the run list and the
+   data table grid) are served with
    `Content-Security-Policy: frame-ancestors 'self'` followed by the listed
-   origins, so only those pages can frame the editor. The dashboard allows
+   origins, so only those pages can frame them. The dashboard allows
    `'self'` only.
 3. **CORS.** The same list is the CORS allowlist for the API.
 
