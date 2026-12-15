@@ -197,7 +197,7 @@
 	"datastores_column_needs_reference": "{column} needs a row id: a whole number from 1.",
 	"datastores_required_label": "Required",
 	"datastores_required_note": "Every row must hold a value. A table that already has rows needs a default for it.",
-	"datastores_required_badge": "required",
+	"datastores_required_badge": "Required",
 	"datastores_required_title": "Every row must hold a value in this column",
 	"datastores_default_label": "Default",
 	"datastores_default_hint": "The value a new row takes when it gives none. Leave empty for none.",
