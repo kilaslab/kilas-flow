@@ -110,6 +110,10 @@ func (store *GORMCredentialStore) Create(ctx context.Context, tenant TenantScope
 // AllowedDomains keeps the stored scope, and only a non-nil empty list makes
 // the credential unrestricted, because reading an omitted scope as
 // "unrestricted" would let any rename widen where the secret may be sent.
+//
+// An update that does move where the stored secrets are sent — a base URL or
+// host to another server, a wider scope — must send them again, or clear them;
+// see credentials.RequireSecretsOnNewTarget.
 func (store *GORMCredentialStore) Update(ctx context.Context, tenant TenantScope, credentialID string, record credentials.Record) (credentials.Record, error) {
 	if err := store.ready(tenant); err != nil {
 		return credentials.Record{}, err
@@ -160,14 +164,25 @@ func (store *GORMCredentialStore) Update(ctx context.Context, tenant TenantScope
 		storedAll[key] = value
 	}
 	credentials.ForgetStaleOAuth2Tokens(record.Type, storedAll, merged)
-	// Nor is its stored client secret carried to another server: an edit that
-	// moves either URL to another origin must send the secret again. record.Fields
-	// is still what the request sent, before the merge below replaces it.
-	if err := credentials.RequireOAuth2SecretOnNewOrigin(record.Type, storedAll, record.Fields, merged); err != nil {
-		return credentials.Record{}, err
-	}
+	sent := record.Fields
 	record.Fields = merged
 	if err := validateCredential(record); err != nil {
+		return credentials.Record{}, err
+	}
+	// Nor are its stored secrets carried somewhere new: an edit that moves
+	// where they are sent (a base URL or host to another server, a token URL to
+	// another origin, a wider scope) must send them again. Checked after the
+	// payload validates, so a cleared required field is reported as missing
+	// rather than as a move. It may clear Connect's tokens in merged.
+	scope := previous.AllowedDomains
+	if record.AllowedDomains != nil {
+		scope = normalizeDomains(record.AllowedDomains)
+	}
+	if err := credentials.RequireSecretsOnNewTarget(
+		credentials.Record{Type: record.Type, Fields: storedAll, AllowedDomains: previous.AllowedDomains},
+		credentials.Record{Type: record.Type, Fields: merged, AllowedDomains: scope},
+		sent,
+	); err != nil {
 		return credentials.Record{}, err
 	}
 

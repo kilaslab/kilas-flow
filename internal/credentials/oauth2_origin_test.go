@@ -13,7 +13,7 @@ import (
 // endpoint. An update that moves either URL to another origin while keeping
 // the stored secret would aim it at a server the editor chose, so the secret
 // has to come with the update.
-func TestRequireOAuth2SecretOnNewOrigin(t *testing.T) {
+func TestAnOAuth2UpdateMovingTheTokenURLNeedsTheClientSecret(t *testing.T) {
 	t.Parallel()
 	stored := map[string]string{
 		"authUrl":        "https://id.example.com/oauth/authorize",
@@ -63,7 +63,7 @@ func TestRequireOAuth2SecretOnNewOrigin(t *testing.T) {
 			sent[testCase.key] = testCase.value
 			merged[testCase.key] = testCase.value
 		}
-		err := credentials.RequireOAuth2SecretOnNewOrigin(credentials.OAuth2Type, stored, sent, merged)
+		err := requireOnUpdate(credentials.OAuth2Type, stored, sent, merged)
 		if (err != nil) != testCase.refused {
 			t.Errorf("%s: error = %v, want refused %v", testCase.name, err, testCase.refused)
 			continue
@@ -81,7 +81,7 @@ func TestRequireOAuth2SecretOnNewOrigin(t *testing.T) {
 	}
 }
 
-func TestRequireOAuth2SecretOnNewOriginNamesTheURLThatMoved(t *testing.T) {
+func TestAnOAuth2UpdateRefusalNamesTheURLThatMoved(t *testing.T) {
 	t.Parallel()
 	stored := map[string]string{
 		"authUrl": "https://id.example.com/authorize", "accessTokenUrl": "https://id.example.com/token",
@@ -91,18 +91,18 @@ func TestRequireOAuth2SecretOnNewOriginNamesTheURLThatMoved(t *testing.T) {
 		"authUrl": "https://other.example.net/authorize", "accessTokenUrl": "https://id.example.com/token",
 		"clientSecret": "s",
 	}
-	err := credentials.RequireOAuth2SecretOnNewOrigin(credentials.OAuth2Type, stored, map[string]string{"authUrl": merged["authUrl"]}, merged)
+	err := requireOnUpdate(credentials.OAuth2Type, stored, map[string]string{"authUrl": merged["authUrl"]}, merged)
 	if err == nil || !strings.Contains(err.Error(), "Authorization URL") || !strings.Contains(err.Error(), "Client secret") {
 		t.Fatalf("error = %v, want it to name the Authorization URL and the Client secret", err)
 	}
 }
 
-func TestRequireOAuth2SecretOnNewOriginLeavesWhatHoldsNoSecretAlone(t *testing.T) {
+func TestAnOAuth2UpdateLeavesWhatHoldsNoSecretAlone(t *testing.T) {
 	t.Parallel()
 	moved := map[string]string{"accessTokenUrl": "https://attacker.example.net/token"}
 	// A PKCE public client stores no secret: there is nothing to carry.
 	public := map[string]string{"grantType": "pkce", "accessTokenUrl": "https://id.example.com/token"}
-	if err := credentials.RequireOAuth2SecretOnNewOrigin(credentials.OAuth2Type, public, moved, moved); err != nil {
+	if err := requireOnUpdate(credentials.OAuth2Type, public, moved, moved); err != nil {
 		t.Fatalf("a credential with no stored secret was refused: %v", err)
 	}
 	// An authorization URL added where none was stored (a client-credentials
@@ -110,13 +110,23 @@ func TestRequireOAuth2SecretOnNewOriginLeavesWhatHoldsNoSecretAlone(t *testing.T
 	stored := map[string]string{"accessTokenUrl": "https://id.example.com/token", "clientSecret": "s"}
 	added := map[string]string{"accessTokenUrl": "https://id.example.com/token", "clientSecret": "s",
 		"authUrl": "https://login.example.org/authorize"}
-	if err := credentials.RequireOAuth2SecretOnNewOrigin(credentials.OAuth2Type, stored, map[string]string{"authUrl": added["authUrl"]}, added); err != nil {
+	if err := requireOnUpdate(credentials.OAuth2Type, stored, map[string]string{"authUrl": added["authUrl"]}, added); err != nil {
 		t.Fatalf("adding an authorization URL was refused: %v", err)
 	}
 	// The rule is the generic type's: a Google type's token endpoint is not a
 	// field, and other types are not touched.
 	googleStored := map[string]string{"clientSecret": "s", "accessTokenUrl": "https://a.example/token"}
-	if err := credentials.RequireOAuth2SecretOnNewOrigin(credentials.GoogleDriveOAuthType, googleStored, moved, moved); err != nil {
+	if err := requireOnUpdate(credentials.GoogleDriveOAuthType, googleStored, moved, moved); err != nil {
 		t.Fatalf("a non-generic type was refused: %v", err)
 	}
+}
+
+// requireOnUpdate runs the update rule on two payloads of one type with no
+// saved scope, the shape these OAuth2 cases have always had.
+func requireOnUpdate(typeID string, stored, sent, merged map[string]string) error {
+	return credentials.RequireSecretsOnNewTarget(
+		credentials.Record{Type: typeID, Fields: stored},
+		credentials.Record{Type: typeID, Fields: merged},
+		sent,
+	)
 }

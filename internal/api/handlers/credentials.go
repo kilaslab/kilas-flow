@@ -238,8 +238,11 @@ func (handler *Credentials) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "update-credential", Method: http.MethodPut, Path: "/credentials/{id}",
 		Summary: "Update a credential", Description: "Replaces the name, and the scope and fields the request sends. A field or scope the request leaves out keeps its stored value. " +
-			"A generic OAuth2 credential (oAuth2Api) whose accessTokenUrl or authUrl moves to another origin (scheme, host or port) must send clientSecret again in the same request, " +
-			"or the update is refused with 422 on fields.clientSecret: a stored secret is not sent to a server it was not saved for. Such a move clears the stored tokens.", Tags: []string{"Credentials"},
+			"An update that moves where the stored secrets are sent must send every stored secret again in the same request (typed again, or cleared with an empty string), " +
+			"or it is refused with 422 and one error on each fields.<key> not sent: a stored secret is not sent where it was not saved for. " +
+			"It moves them when a field the type declares as its address (its defaultDomainsFrom field, url, baseUrl, host, port, or a field its test URL builds the host from; " +
+			"for oAuth2Api, accessTokenUrl and authUrl) points at another origin (scheme, host or port), or when allowedDomains admits a host the stored scope did not. " +
+			"Such a move clears the tokens Connect stored for a Google or OAuth2 credential.", Tags: []string{"Credentials"},
 		Metadata: sensitiveBody(),
 	}, handler.Update)
 	huma.Register(api, huma.Operation{
@@ -849,44 +852,6 @@ func (handler *Credentials) storedForTest(ctx context.Context, tenant repository
 	return &stored, nil
 }
 
-// targetFields are the fields that say where a credential's secret goes. A
-// stored secret was entrusted to the stored target, so a placeholder is only
-// resolved while every one of them still matches what is stored. The port is
-// among them: a different port on the same host can be a different service.
-var targetFields = []string{"host", "port", "baseUrl", "url"}
-
-// storedTargetFields is targetFields plus what this type itself says points
-// the secret somewhere: the field its default scope is read from, and every
-// readable field its test URL is built from. A node pack names its own fields,
-// so the fixed list alone would let an edit to `apiHost` aim a stored key at a
-// host the caller just typed.
-func storedTargetFields(credentialType credentials.Type) []string {
-	keys := append([]string(nil), targetFields...)
-	seen := make(map[string]bool, len(keys))
-	for _, key := range keys {
-		seen[key] = true
-	}
-	add := func(key string) {
-		if key != "" && !seen[key] {
-			seen[key] = true
-			keys = append(keys, key)
-		}
-	}
-	add(credentialType.DefaultDomainsFrom)
-	if credentialType.Test != nil {
-		secret := make(map[string]bool, len(credentialType.Secrets))
-		for _, key := range credentialType.Secrets {
-			secret[key] = true
-		}
-		for _, key := range credentials.TemplateFields(credentialType.Test.URL) {
-			if !secret[key] {
-				add(key)
-			}
-		}
-	}
-	return keys
-}
-
 // mergeStoredSecrets replaces every redaction placeholder with its stored value.
 //
 // Field by field, the way Update already merges them. Passing the submitted
@@ -920,7 +885,12 @@ func (handler *Credentials) mergeStoredSecrets(ctx context.Context, tenant repos
 		return nil, nil, handler.problem(ctx, err)
 	}
 	credentialType, _ := credentials.Default().Get(stored.Type)
-	for _, key := range storedTargetFields(credentialType) {
+	// The fields that say where a secret goes (credentials.TargetFields) are
+	// compared exactly here: a stored secret was entrusted to the stored
+	// target, so a placeholder is only resolved while every one of them still
+	// matches what is stored. The port is among them: a different port on the
+	// same host can be a different service.
+	for _, key := range credentials.TargetFields(credentialType) {
 		if strings.TrimSpace(fields[key]) != strings.TrimSpace(storedFields[key]) {
 			return nil, nil, huma.Error422UnprocessableEntity(
 				"this edit changes " + key + ", so a stored secret cannot be used to test it: " +

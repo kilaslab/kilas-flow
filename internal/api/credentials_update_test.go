@@ -105,9 +105,10 @@ func TestAnUpdateThatOmitsTheScopeKeepsIt(t *testing.T) {
 	}
 
 	// An explicit empty list is the caller saying "unrestricted", and it is
-	// honoured as that.
+	// honoured as that — from a caller who sends the token again, since it
+	// lets the stored one go to hosts it was not saved for.
 	cleared := requestJSON[credentialResource](t, handler, http.MethodPut, "/api/v1/credentials/"+created.ID, map[string]any{
-		"name": "Scoped (renamed)", "fields": map[string]string{}, "allowedDomains": []string{},
+		"name": "Scoped (renamed)", "fields": map[string]string{"token": "keep-me"}, "allowedDomains": []string{},
 	}, http.StatusOK)
 	if len(cleared.AllowedDomains) != 0 {
 		t.Fatalf("allowedDomains after an explicit empty list = %#v, want none", cleared.AllowedDomains)
@@ -130,9 +131,10 @@ func TestAGoogleUpdateThatOmitsTheScopeDoesNotResetItToTheDefaults(t *testing.T)
 	}
 
 	// An explicit empty list on a Google credential still means "the Google
-	// hosts", as it does at create.
+	// hosts", as it does at create. Those are wider than the stored scope, so
+	// the client secret comes with it.
 	cleared := requestJSON[credentialResource](t, handler, http.MethodPut, "/api/v1/credentials/"+created.ID, map[string]any{
-		"name": "Drive (renamed)", "fields": map[string]string{}, "allowedDomains": []string{},
+		"name": "Drive (renamed)", "fields": map[string]string{"clientSecret": "tenant-csec"}, "allowedDomains": []string{},
 	}, http.StatusOK)
 	if len(cleared.AllowedDomains) != len(credentials.GoogleDefaultDomains) {
 		t.Fatalf("allowedDomains = %#v, want the Google defaults", cleared.AllowedDomains)
