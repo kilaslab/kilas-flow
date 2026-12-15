@@ -558,7 +558,8 @@ What comes back, and what your agent should do:
 | `200` and your JSON | the Respond node ran | give it to the model |
 | `500 {"message":"Error in workflow"}` | the run failed, and no Respond node answered | give the model a failure result. The text is deliberately generic. |
 | `504` | the run did not answer within `webhook.response_timeout` | give the model a "timed out" result. **The run keeps going.** |
-| `503` | the instance shut down before the run answered | give the model a "try later" result. The run may still finish, or was stopped part-way, so check it before you retry. |
+| `503`, no `Retry-After` | the instance shut down before the run answered | give the model a "try later" result. The run may still finish, or was stopped part-way, so check it before you retry. |
+| `503` with `Retry-After` | the instance was shutting down and did not accept the call | nothing ran: wait `Retry-After`, then retry |
 | `401` | the header credential did not match | fix the secret. Do not retry. |
 | `404` | the workflow is inactive, deleted or the route is wrong | all three answer the same on purpose |
 | `429` | the tenant's webhook allowance is spent | wait `Retry-After`, then retry |

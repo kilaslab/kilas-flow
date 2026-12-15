@@ -479,7 +479,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   answers `503` with a problem body and no `Retry-After`, because the run may
   still finish and an automatic retry would run it twice. A run the shutdown
   itself interrupts (settled `cancelled`) is answered the same `503`, not the
-  generic `500` of a workflow that failed. A caller that hangs
+  generic `500` of a workflow that failed. A delivery the shutdown reaches
+  before it is accepted (arriving after the signal on an open connection, or
+  still being checked) no longer answers `404` "No active workflow is bound"
+  or `500` with an error logged: it gets `503` with `Retry-After: 5`, because
+  nothing was claimed or queued. A signal or a hang-up between the
+  duplicate-delivery claim and the queue can no longer leave a claim with no
+  execution, which answered every retry in the five-minute window as a
+  duplicate of a run that never existed. The same holds for API endpoints and
+  form submissions. A caller that hangs
   up is still never written to, and event streams are still released at
   the signal.
 - **n8n agents and chains with the output-format switch on and no parser

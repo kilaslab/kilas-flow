@@ -104,6 +104,19 @@ answered. The `503` carries no `Retry-After`, because the delivery was accepted
 and its run may still finish: a sender that retried on its own would run the
 workflow a second time unless it sets a delivery ID.
 
+A delivery the shutdown reaches before it is accepted is answered the other way:
+`503` *with* `Retry-After: 5`. That is one that arrives after the signal on a
+connection that was already open, or one still being read and checked when the
+signal comes. Nothing was claimed or queued for it, so the retry, to another
+instance or to this one once it is back, runs it exactly once. Routing and
+authentication finish whatever the signal does, so a stop is never answered as a
+`404` for a route that exists or a `500`, and it is not logged as an error. A
+caller that hangs up before its delivery is accepted gets nothing, and nothing is
+kept for it. Once a delivery is accepted, its duplicate claim and its execution
+are written together, on a context neither the signal nor a hang-up can end: a
+claim never stands without the execution it points to, which would answer every
+retry in the window as a duplicate of a run that does not exist.
+
 The five-minute deduplication window is a constant rather than a setting because
 it has to outlast the *sender's* whole retry sequence, and those are known
 quantities: WAHA retries fifteen times at two-second intervals, so thirty seconds

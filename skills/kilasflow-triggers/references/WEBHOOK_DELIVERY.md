@@ -110,7 +110,14 @@ shutdown does not cut the caller off: it keeps waiting for the run inside
 `server.shutdown_timeout`, and gets **503** with no `Retry-After` if the run has
 not answered just before that window closes, or the shutdown interrupted it
 (settled `cancelled`). The run may still finish, or may have run part-way, so a
-retry without a delivery ID can run the workflow twice.
+retry without a delivery ID can run the workflow twice. A delivery the shutdown
+reaches **before it is accepted** (arriving after the signal on an open
+connection, or still being read and checked) is the other `503`: it carries
+`Retry-After: 5`, because nothing was claimed or queued and the retry runs it
+once. Routing and authentication finish regardless of the signal, so a stop is
+never a `404` or a `500`. Once accepted, the duplicate claim and the execution
+are written together whatever the signal or a hang-up does, so a claim never
+points at a run that does not exist.
 
 ## 5. Authentication on the way in
 
