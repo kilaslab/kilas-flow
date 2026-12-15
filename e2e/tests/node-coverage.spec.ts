@@ -134,6 +134,7 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.mcpClientTool@1',
 	'kilasflow.vectorStorePGVector@1',
 	'kilasflow.vectorStoreQdrant@1',
+	'kilasflow.vectorStoreSupabase@1',
 	'kilasflow.vectorStoreTool@1',
 	'kilasflow.googleDrive@1',
 	'kilasflow.googleDriveTrigger@1',
@@ -1426,6 +1427,19 @@ test('extract from file, customer pgvector, qdrant and google nodes fail closed 
 	const qdrantAttempt = await startRun(server.baseURL, qdrantId);
 	expect(qdrantAttempt.status).toBe(422);
 	expect(errorText(qdrantAttempt.body)).toContain('requires a qdrantApi credential');
+
+	// The Supabase store calls a Supabase project, which the harness has none
+	// of: without its credential the run is refused before any call. Its Go
+	// tests run every mode against an in-process stand-in.
+	const supabaseId = await createWorkflow(
+		server.baseURL,
+		'Coverage Supabase Vector Store',
+		[manual(), node('store', 'Supabase', 'kilasflow.vectorStoreSupabase', 1, { tableName: { __rl: true, mode: 'id', value: 'documents' } })],
+		[conn('c1', 'manual', 'main', 'store', 'main')]
+	);
+	const supabaseAttempt = await startRun(server.baseURL, supabaseId);
+	expect(supabaseAttempt.status).toBe(422);
+	expect(errorText(supabaseAttempt.body)).toContain('supabaseApi');
 
 	// The Sheets nodes also need a document and a tab before the missing
 	// credential is the only thing wrong with them.

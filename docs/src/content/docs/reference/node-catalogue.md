@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **126 distinct node types** across **134 type-and-version pairs**: 122 types (128 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **127 distinct node types** across **135 type-and-version pairs**: 123 types (129 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -129,6 +129,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.vectorStore`](#kilasflowvectorstore) | Vector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStorePGVector`](#kilasflowvectorstorepgvector) | Postgres PGVector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStoreQdrant`](#kilasflowvectorstoreqdrant) | Qdrant Vector Store | 1 | AI | builtin | — |
+| [`kilasflow.vectorStoreSupabase`](#kilasflowvectorstoresupabase) | Supabase Vector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStoreTool`](#kilasflowvectorstoretool) | Vector Store Tool | 1 | AI | builtin | — |
 | [`kilasflow.wait`](#kilasflowwait) | Wait | 1 | Flow | builtin | — |
 | [`kilasflow.webhook`](#kilasflowwebhook) | Webhook | 1 | Triggers | builtin | `n8n-nodes-base.webhook` |
@@ -3422,6 +3423,34 @@ Parameters:
 | `options.metadataPayloadKey` | string | no | `metadata` | The payload key a document's metadata is stored under. |
 | `options.collectionConfig` | json | no | — | The body Insert creates an absent collection with, in Qdrant's own shape. Without a `vectors` entry the collection is sized to the embeddings and ranked by cosine. |
 | `options.searchFilterJson` | json | no | — | A Qdrant filter object every search applies, for example {"must": [{"key": "metadata.source", "match": {"value": "handbook"}}]}. |
+
+## kilasflow.vectorStoreSupabase
+
+Inserts and retrieves vectors in a table of your Supabase project through its REST API. The table and its match function must already exist; this node never creates them.
+
+| | |
+| --- | --- |
+| Display name | Supabase Vector Store |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `supabaseApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `mode` | options | no | `insert` |  Options: `insert`, `getMany`, `retrieve-as-tool`, `retrieve`. |
+| `tableName` | resourceLocator | yes | `{"__rl":true,"mode":"id","value":"documents"}` | An existing table with content (text), metadata (jsonb) and embedding (vector) columns. Modes: `id`. |
+| `queryName` | string | no | `match_documents` | The SQL function that ranks rows: it takes query_embedding, match_count and filter, and returns rows with a similarity. |
+| `metadataFilter` | json | no | — | A JSON object every match's metadata must contain, for example {"source": "handbook"}. Passed to the query function as its filter. |
+| `toolName` | string | no | — | Name the agent calls when mode is retrieve-as-tool. |
+| `toolDescription` | string | no | — | What the tool retrieves, written for the model. |
+| `topK` | number | no | `4` | How many matches Get Many or a tool call returns, from 1 to 100. |
+| `query` | string | no | — | The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used. |
+| `includeDocumentMetadata` | boolean | no | `true` | Return each match's metadata beside its text. |
 
 ## kilasflow.vectorStoreTool
 
