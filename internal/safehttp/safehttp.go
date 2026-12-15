@@ -310,11 +310,9 @@ func blockedReason(ip net.IP) string {
 		if v4[0] == 0 {
 			return "this-network"
 		}
-		// 198.18.0.0/15 is for benchmarking interconnects and is routed to
-		// lab equipment, never to the internet.
-		if v4[0] == 198 && v4[1]&0xfe == 18 {
-			return "benchmarking"
-		}
+		// 198.18.0.0/15 (benchmarking) is left open on purpose: fake-ip DNS
+		// proxies hand out addresses from it for every public hostname, and
+		// refusing it would stop all outbound traffic on those installs.
 		return ""
 	}
 	// IPv4-mapped addresses were normalized by To4 above; what remains here is

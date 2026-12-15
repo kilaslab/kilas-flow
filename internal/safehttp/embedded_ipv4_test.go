@@ -17,8 +17,6 @@ func TestCheckAddressBlocksRangesThatHideAnIPv4Address(t *testing.T) {
 	for address, why := range map[string]string{
 		"0.0.0.1":                              "this network, dialled to the local host on Linux",
 		"0.255.255.255":                        "this network, top of the range",
-		"198.18.0.1":                           "benchmarking, bottom of the /15",
-		"198.19.255.255":                       "benchmarking, top of the /15",
 		"2002:7f00:1::1":                       "6to4 wrapping 127.0.0.1",
 		"2002:a9fe:a9fe::":                     "6to4 wrapping the metadata address",
 		"2002:808:808::1":                      "6to4 wrapping a public address: the range is refused whole",
@@ -45,8 +43,10 @@ func TestTheNewRangesDoNotReachTheirPublicNeighbours(t *testing.T) {
 	policy := safehttp.DefaultPolicy()
 	for _, address := range []string{
 		"1.0.0.1",
-		"198.17.255.255",
-		"198.20.0.1",
+		// Benchmarking addresses stay reachable: fake-ip DNS proxies answer
+		// every hostname with one, so refusing them would cut all egress.
+		"198.18.0.1",
+		"198.19.255.255",
 		"2001:4860:4860::8888", // under 2001::/16 but outside Teredo's /32
 		"2003::1",              // the /16 after 6to4
 		"2001:1::1",
@@ -68,7 +68,6 @@ func TestARefusalNamesTheRangeThatCaughtIt(t *testing.T) {
 		"::7f00:1":        "IPv4-compatible",
 		"::ffff:0:7f00:1": "IPv4-translated",
 		"0.0.0.1":         "this-network",
-		"198.18.0.1":      "benchmarking",
 	} {
 		err := policy.CheckAddress(net.ParseIP(address))
 		if err == nil || !strings.Contains(err.Error(), reason) {

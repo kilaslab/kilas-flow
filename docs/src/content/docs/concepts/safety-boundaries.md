@@ -55,7 +55,6 @@ Refused ranges, with the reason each is on the list:
 | shared address space (`100.64.0.0/10`) | carrier-grade NAT |
 | `192.0.0.0/24`, `240.0.0.0/4` | reserved |
 | "this network" (`0.0.0.0/8`) | Linux dials `0.0.0.1` and its neighbours to the local host |
-| benchmarking (`198.18.0.0/15`) | lab interconnects, never the internet |
 | unique-local IPv6 (`fc00::/7`) | the IPv6 private range |
 | NAT64 (`64:ff9b::/32`) | reaches an IPv4 private address through translation |
 | 6to4 (`2002::/16`), Teredo (`2001::/32`) | carry an IPv4 address that a relay on the path may deliver to |

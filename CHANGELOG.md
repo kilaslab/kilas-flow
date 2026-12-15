@@ -262,8 +262,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   that sets an allowlist has to list every host its integrations call,
   including token endpoints such as `oauth2.googleapis.com` (a
   `*.googleapis.com` entry covers it).
-- The private-address guard now also refuses `0.0.0.0/8`, `198.18.0.0/15`
-  and the IPv6 ranges that carry an IPv4 address (6to4, Teredo,
+- The private-address guard now also refuses `0.0.0.0/8` and the IPv6 ranges that carry an IPv4 address (6to4, Teredo,
   IPv4-compatible and IPv4-translated), so an internal address cannot be
   reached through them. `outbound.allow_private_networks` still opens them.
 - Go dependencies updated (golang.org/x/crypto, x/net and other modules),
