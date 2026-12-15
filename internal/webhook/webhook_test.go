@@ -139,12 +139,19 @@ func newHarnessWith(t *testing.T, configure func(*engine.ServiceDeps)) harness {
 	if err := database.Migrate(db, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("Migrate() error = %v", err)
 	}
-	return newHarnessOn(t, db, repository.TenantScope{ID: repository.DefaultTenantID})
+	return newHarnessConfigured(t, db, repository.TenantScope{ID: repository.DefaultTenantID}, configure)
 }
 
 // newHarnessOn wires the harness over a database that is already open and
 // migrated, for one tenant.
 func newHarnessOn(t *testing.T, db *database.DB, tenant repository.TenantScope) harness {
+	t.Helper()
+	return newHarnessConfigured(t, db, tenant, nil)
+}
+
+// newHarnessConfigured is newHarnessOn with the engine's dependencies
+// adjusted by configure before the service is built.
+func newHarnessConfigured(t *testing.T, db *database.DB, tenant repository.TenantScope, configure func(*engine.ServiceDeps)) harness {
 	t.Helper()
 
 	registry := node.NewRegistry()
