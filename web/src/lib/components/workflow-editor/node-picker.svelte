@@ -144,7 +144,10 @@
 </script>
 
 {#if open}
-	<div class="absolute inset-0 z-40 grid place-items-center bg-background/60 p-4 backdrop-blur-sm" role="presentation">
+	<!-- A panel on the right edge, over the canvas but not hiding it: the
+	     step being added is placed next to what the user is looking at, so the
+	     canvas stays in view (no backdrop, no blur; FEAT-ys734v). -->
+	<div class="absolute inset-0 z-40 flex justify-end" role="presentation">
 		<!-- Clicking away is how a picker is expected to close. Hidden from
 		     assistive technology because Escape and the close button already
 		     serve that path. -->
@@ -152,7 +155,13 @@
 		<!-- The picker opens at the right rail's remembered width (FEAT-npc3ge):
 		     one rail width settings for the inspector, the version panel and
 		     this picker, clamped to the viewport on small screens. -->
-		<div bind:this={dialogElement} style="width: min({railWidth.px}px, 100%)" class="focus-region relative flex max-h-[min(30rem,calc(100dvh-2rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="node-picker-title" tabindex="-1" onkeydown={handleKeydown}>
+		<div bind:this={dialogElement} style="width: min({railWidth.px}px, 100%)" class="focus-region relative flex h-full flex-col overflow-hidden border-l border-border bg-popover shadow-2xl duration-150 animate-in fade-in-0 slide-in-from-right-4 motion-reduce:animate-none" role="dialog" aria-modal="true" aria-labelledby="node-picker-title" tabindex="-1" data-testid="node-picker" onkeydown={handleKeydown}>
+			<div class="flex shrink-0 items-center gap-2 px-3 pt-3 pb-1">
+				<h2 id="node-picker-title" class="min-w-0 flex-1 truncate text-sm font-semibold">{triggersOnly ? m.canvas_picker_title_trigger() : connecting ? m.canvas_picker_title_connected() : m.canvas_picker_title()}</h2>
+				<button type="button" class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1" aria-label={m.canvas_picker_close_aria()} onclick={close}>
+					<X aria-hidden="true" class="size-3.5" />
+				</button>
+			</div>
 			<div class="focus-within-ring-inset flex items-center gap-2 border-b border-border px-2 py-2">
 				<Search aria-hidden="true" class="size-4 shrink-0 text-muted-foreground" />
 				<label class="sr-only" for="node-picker-search">{m.canvas_picker_search_label()}</label>
@@ -168,10 +177,6 @@
 					aria-autocomplete="list"
 					aria-activedescendant={active?.id}
 				/>
-				<h2 id="node-picker-title" class="sr-only">{triggersOnly ? m.canvas_picker_title_trigger() : connecting ? m.canvas_picker_title_connected() : m.canvas_picker_title()}</h2>
-				<button type="button" class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1" aria-label={m.canvas_picker_close_aria()} onclick={close}>
-					<X aria-hidden="true" class="size-3.5" />
-				</button>
 			</div>
 
 			<div id="node-picker-list" role="listbox" aria-label={m.canvas_picker_list_aria()} class="min-h-0 flex-1 overflow-y-auto p-1">

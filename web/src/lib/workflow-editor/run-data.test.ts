@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+
+import { cellText, fieldExpression, highlightParts, itemCount, matchingItems, runBranches, schemaOf, tableColumns, valueKind, withoutLineage } from './run-data.js';
+
+const lineage = { itemIndex: 0, runIndex: 0, sourceNodeId: 'manual' };
+
+describe('runBranches', () => {
+	it('reads an output as one branch per port, items unwrapped from {json}', () => {
+		const branches = runBranches([[{ json: { a: 1 }, pairedItem: lineage }], [{ json: { a: 2 }, binary: { file: { id: 'b1' } } }]], 'out');
+		expect(branches).toEqual([
+			{ key: '0', port: 0, items: [{ json: { a: 1 }, binary: [] }] },
+			{ key: '1', port: 1, items: [{ json: { a: 2 }, binary: ['file'] }] }
+		]);
+		expect(itemCount(branches!)).toBe(2);
+	});
+
+	it('reads an input map as one branch per destination port', () => {
+		expect(runBranches({ main: [{ json: {}, pairedItem: lineage }] }, 'in')).toEqual([{ key: 'main', port: 'main', items: [{ json: {}, binary: [] }] }]);
+	});
+
+	it('keeps an empty port as an empty branch, so an IF shows "0 items" on false', () => {
+		expect(runBranches([[{ json: { a: 1 } }], []], 'out')?.map((branch) => branch.items.length)).toEqual([1, 0]);
+	});
+
+	it('reads a flat output list as one stream', () => {
+		expect(runBranches([{ json: { a: 1 } }, { json: { a: 2 } }], 'out')?.[0].items).toHaveLength(2);
+	});
+
+	it('gives up on shapes it does not know, so the caller shows JSON', () => {
+		expect(runBranches('text', 'out')).toBeNull();
+		expect(runBranches({ main: 'oops' }, 'in')).toBeNull();
+		expect(runBranches(null, 'in')).toEqual([]);
+	});
+});
+
+describe('withoutLineage', () => {
+	it('drops pairedItem from output and input items and leaves the rest', () => {
+		expect(withoutLineage([[{ json: { a: 1 }, pairedItem: lineage }]])).toEqual([[{ json: { a: 1 } }]]);
+		expect(withoutLineage({ main: [{ json: {}, pairedItem: lineage }] })).toEqual({ main: [{ json: {} }] });
+	});
+});
+
+describe('table', () => {
+	it('collects columns in first-seen order across items', () => {
+		const items = [{ json: { id: 1, name: 'a' }, binary: [] }, { json: { id: 2, email: 'x' }, binary: [] }];
+		expect(tableColumns(items)).toEqual({ columns: ['id', 'name', 'email'], hidden: 0, scalar: false });
+	});
+
+	it('flags scalar items so they get a value column', () => {
+		expect(tableColumns([{ json: 'hi', binary: [] }]).scalar).toBe(true);
+	});
+
+	it('shows strings bare and the rest as compact JSON, cut when long', () => {
+		expect(cellText('x')).toBe('x');
+		expect(cellText({ a: [1, 2] })).toBe('{"a":[1,2]}');
+		expect(cellText(null)).toBe('null');
+		expect(cellText(undefined)).toBe('');
+		expect(cellText('y'.repeat(500))).toHaveLength(161);
+	});
+
+	it('names value kinds', () => {
+		expect([1, 's', true, null, [], {}, undefined].map(valueKind)).toEqual(['number', 'string', 'boolean', 'null', 'array', 'object', 'empty']);
+	});
+});
+
+describe('search', () => {
+	const items = [{ json: { name: 'Ada' }, binary: [] }, { json: { name: 'Grace' }, binary: ['invoice'] }];
+
+	it('matches keys and values case-insensitively, and binary property names', () => {
+		expect(matchingItems(items, 'ada')).toEqual([0]);
+		expect(matchingItems(items, 'NAME')).toEqual([0, 1]);
+		expect(matchingItems(items, 'invoice')).toEqual([1]);
+		expect(matchingItems(items, '  ')).toEqual([0, 1]);
+	});
+
+	it('splits text around matches for highlighting', () => {
+		expect(highlightParts('Grace Hopper', 'ho')).toEqual([
+			{ text: 'Grace ', match: false },
+			{ text: 'Ho', match: true },
+			{ text: 'pper', match: false }
+		]);
+		expect(highlightParts('abc', '')).toEqual([{ text: 'abc', match: false }]);
+	});
+});
+
+describe('schemaOf', () => {
+	it('merges fields across items with kinds, samples and nested paths', () => {
+		const schema = schemaOf([
+			{ json: { id: 1, customer: { name: 'Ada', 'first name': 'A' }, tags: ['x'] }, binary: [] },
+			{ json: { id: 'two', customer: { name: 'Bo' }, extra: null }, binary: [] }
+		]);
+		expect(schema.map((field) => [field.key, field.kind])).toEqual([
+			['id', 'mixed'],
+			['customer', 'object'],
+			['tags', 'array'],
+			['extra', 'null']
+		]);
+		const customer = schema[1];
+		expect(customer.children.map((field) => field.path)).toEqual(['customer.name', 'customer["first name"]']);
+		expect(customer.children[0].sample).toBe('Ada');
+		expect(schema[2].children[0]).toMatchObject({ path: 'tags[0]', kind: 'string', sample: 'x' });
+	});
+
+	it('turns a path into the expression a drag would insert', () => {
+		expect(fieldExpression('customer.name')).toBe('{{ $json.customer.name }}');
+		expect(fieldExpression('["first name"]')).toBe('{{ $json["first name"] }}');
+	});
+});

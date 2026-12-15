@@ -19,7 +19,8 @@
 			"./messages/{locale}/canvas.json",
 			"./messages/{locale}/properties.json",
 			"./messages/{locale}/versions.json",
-			"./messages/{locale}/embed.json"
+			"./messages/{locale}/embed.json",
+			"./messages/{locale}/ndv.json"
 		]
 	}
 }
