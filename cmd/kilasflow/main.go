@@ -911,9 +911,11 @@ func run(args []string) error {
 	}
 	webhookHandler.WithEndpointKeys(endpointKeys, sharedKeyLimits)
 	// The endpoint request log: one row per request an API endpoint answered,
-	// written in batches off the request path. Close runs before the database
-	// close registered above, because defers unwind in reverse, so what is
-	// still queued at shutdown is written.
+	// written in batches off the request path. Run outlives the shutdown
+	// signal: Close, deferred here, runs after the server has answered its
+	// last request and before the database close registered above (defers
+	// unwind in reverse), so rows of requests answered during shutdown are
+	// still written.
 	endpointRequests := repository.NewEndpointRequestStore(db.DB)
 	endpointRequestLog := endpointlog.New(endpointRequests, endpointlog.Options{Logger: log})
 	go endpointRequestLog.Run(ctx)

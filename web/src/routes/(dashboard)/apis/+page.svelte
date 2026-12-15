@@ -2,6 +2,8 @@
 	import Braces from '@lucide/svelte/icons/braces';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 
+	import { keepPreviousData } from '@tanstack/svelte-query';
+
 	import { createGetEndpointStats, createListEndpoints, listEndpointRequests } from '#lib/api/generated/endpoints/endpoints.js';
 	import type {
 		EndpointListResource,
@@ -61,6 +63,9 @@
 		() => ({
 			query: {
 				refetchOnMount: 'always',
+				// A change of period keeps the table on screen while the new
+				// figures load, rather than blanking the page to a skeleton.
+				placeholderData: keepPreviousData,
 				select: (response) => {
 					if (response.status !== 200) throw new Error(m.endpoints_error());
 					return response.data;
@@ -195,7 +200,7 @@
 												type="button"
 												class="focus-inset flex w-full min-w-0 items-center gap-2 rounded text-left"
 												aria-pressed={chosen}
-												aria-label={m.endpoints_show_requests({ route: label })}
+												title={m.endpoints_show_requests({ route: label })}
 												onclick={() => pick(row)}
 											>
 												<span class="w-14 shrink-0 font-mono text-(length:--kf-text-2xs) font-semibold">{row.method}</span>

@@ -7,6 +7,10 @@
 // in batches. When the database falls behind and the queue is full, rows are
 // dropped and counted rather than held: the log is a monitoring aid, and an
 // endpoint that answers is worth more than a complete log of it.
+//
+// Every tenant's public URLs can be called by anyone, so one tenant's flood
+// must not crowd the others out of the log: each tenant may hold at most a
+// share of the queue at once, and its rows past that share are dropped.
 package endpointlog
 
 import (
@@ -38,7 +42,10 @@ type Options struct {
 	Capacity  int
 	BatchSize int
 	Interval  time.Duration
-	Logger    *slog.Logger
+	// TenantShare is how many queued rows one tenant may hold at once;
+	// zero means a quarter of Capacity.
+	TenantShare int
+	Logger      *slog.Logger
 }
 
 // Writer queues requests and writes them in batches.
@@ -48,6 +55,10 @@ type Writer struct {
 	batchSize int
 	interval  time.Duration
 	logger    *slog.Logger
+
+	share   int
+	mu      sync.Mutex
+	pending map[string]int
 
 	dropped atomic.Int64
 	failed  atomic.Int64
@@ -68,23 +79,46 @@ func New(sink Sink, options Options) *Writer {
 	if options.Interval <= 0 {
 		options.Interval = DefaultInterval
 	}
+	if options.TenantShare <= 0 {
+		options.TenantShare = max(options.Capacity/4, 1)
+	}
 	if options.Logger == nil {
 		options.Logger = slog.Default()
 	}
 	return &Writer{
 		sink: sink, queue: make(chan repository.EndpointRequest, options.Capacity),
 		batchSize: options.BatchSize, interval: options.Interval, logger: options.Logger,
+		share: options.TenantShare, pending: map[string]int{},
 		stop: make(chan struct{}), done: make(chan struct{}),
 	}
 }
 
-// Record queues one request. It never blocks: a full queue drops the row.
+// Record queues one request. It never blocks: a full queue, or a tenant
+// already holding its share of it, drops the row.
 func (writer *Writer) Record(request repository.EndpointRequest) {
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	if writer.pending[request.TenantID] >= writer.share {
+		writer.dropped.Add(1)
+		return
+	}
 	select {
 	case writer.queue <- request:
+		writer.pending[request.TenantID]++
 	default:
 		writer.dropped.Add(1)
 	}
+}
+
+// taken notes that a row left the queue.
+func (writer *Writer) taken(request repository.EndpointRequest) {
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	if writer.pending[request.TenantID] <= 1 {
+		delete(writer.pending, request.TenantID)
+		return
+	}
+	writer.pending[request.TenantID]--
 }
 
 // Dropped is how many requests were not logged because the queue was full.
@@ -93,17 +127,26 @@ func (writer *Writer) Dropped() int64 { return writer.dropped.Load() }
 // Failed is how many requests were lost to a failed database write.
 func (writer *Writer) Failed() int64 { return writer.failed.Load() }
 
-// Run writes batches until ctx ends or Close is called, then writes what is
-// still queued and returns.
+// Run writes batches until Close is called, then writes what is still queued
+// and returns.
+//
+// It does not stop when ctx ends: ctx is the server's shutdown signal, and
+// the server goes on answering the requests in flight after it, whose rows
+// must still be written. Close, deferred until the server has stopped, ends
+// Run. ctx's values are kept, its cancellation is not.
 func (writer *Writer) Run(ctx context.Context) {
 	defer close(writer.done)
+	ctx = context.WithoutCancel(ctx)
 	ticker := time.NewTicker(writer.interval)
 	defer ticker.Stop()
 	batch := make([]repository.EndpointRequest, 0, writer.batchSize)
 	var lastDropped int64
 	flush := func(ctx context.Context) {
 		if len(batch) > 0 {
-			if err := writer.sink.RecordEndpointRequests(ctx, batch); err != nil {
+			ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			err := writer.sink.RecordEndpointRequests(ctx, batch)
+			cancel()
+			if err != nil {
 				writer.failed.Add(int64(len(batch)))
 				writer.logger.Warn("endpoint requests were not logged", "count", len(batch), "error", err)
 			}
@@ -119,15 +162,13 @@ func (writer *Writer) Run(ctx context.Context) {
 	for {
 		select {
 		case request := <-writer.queue:
+			writer.taken(request)
 			batch = append(batch, request)
 			if len(batch) >= writer.batchSize {
 				flush(ctx)
 			}
 		case <-ticker.C:
 			flush(ctx)
-		case <-ctx.Done():
-			writer.drain(batch)
-			return
 		case <-writer.stop:
 			writer.drain(batch)
 			return
@@ -142,6 +183,7 @@ queued:
 	for {
 		select {
 		case request := <-writer.queue:
+			writer.taken(request)
 			batch = append(batch, request)
 		default:
 			break queued

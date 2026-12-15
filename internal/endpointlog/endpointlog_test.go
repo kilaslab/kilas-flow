@@ -89,7 +89,7 @@ func TestAFullBatchIsWrittenWithoutWaiting(t *testing.T) {
 // and counted.
 func TestAFullQueueDropsRatherThanBlocks(t *testing.T) {
 	out := &sink{gate: make(chan struct{}), entered: make(chan struct{}, 1)}
-	writer := endpointlog.New(out, endpointlog.Options{Capacity: 2, BatchSize: 1, Interval: time.Hour})
+	writer := endpointlog.New(out, endpointlog.Options{Capacity: 2, BatchSize: 1, Interval: time.Hour, TenantShare: 2})
 	go writer.Run(context.Background())
 	writer.Record(request(200))
 	<-out.entered // the writer is stuck in the database with that row
@@ -140,27 +140,78 @@ func TestAFailedWriteIsCountedAndTheWriterGoesOn(t *testing.T) {
 	}
 }
 
-// When the server's context ends, what is queued is still written, in batches,
-// with a context of its own.
-func TestShutdownWritesWhatIsQueued(t *testing.T) {
+// The server's shutdown signal does not stop the writer: requests answered
+// after it, while the server finishes the ones in flight, are still written,
+// with a context of their own, and Close writes what is left in batches.
+func TestShutdownStillWritesRequestsAnsweredAfterTheSignal(t *testing.T) {
 	out := &sink{}
-	writer := endpointlog.New(out, endpointlog.Options{Capacity: 32, BatchSize: 4, Interval: time.Hour})
+	writer := endpointlog.New(out, endpointlog.Options{Capacity: 32, BatchSize: 4, Interval: 10 * time.Millisecond})
 	ctx, cancel := context.WithCancel(context.Background())
-	// Queued before Run starts, so all ten are waiting when ctx ends.
-	for range 10 {
+	cancel() // the signal came before any row
+	go writer.Run(ctx)
+	for range 3 {
 		writer.Record(request(200))
 	}
-	cancel()
-	writer.Run(ctx)
-	if out.total() != 10 {
-		t.Fatalf("written = %d (%v), want 10", out.total(), out.sizes())
+	deadline := time.Now().Add(2 * time.Second)
+	for out.total() < 3 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if out.total() != 3 || writer.Failed() != 0 {
+		t.Fatalf("after the signal, written = %d failed = %d, want 3 and 0", out.total(), writer.Failed())
+	}
+	for range 7 {
+		writer.Record(request(200))
+	}
+	writer.Close()
+	if out.total() != 10 || writer.Failed() != 0 {
+		t.Fatalf("written = %d (%v) failed = %d, want 10", out.total(), out.sizes(), writer.Failed())
 	}
 	for _, size := range out.sizes() {
 		if size > 4 {
-			t.Errorf("a shutdown batch held %d rows, past the batch size", size)
+			t.Errorf("a batch held %d rows, past the batch size", size)
 		}
 	}
-	writer.Close() // after Run returned, Close does not hang
+	writer.Close() // a second Close does not hang
+}
+
+// One tenant's flood fills only its share of the queue; another tenant's
+// rows still get in.
+func TestOneTenantCannotFillTheQueue(t *testing.T) {
+	out := &sink{gate: make(chan struct{}), entered: make(chan struct{}, 1)}
+	writer := endpointlog.New(out, endpointlog.Options{Capacity: 8, BatchSize: 1, Interval: time.Hour})
+	go writer.Run(context.Background())
+	writer.Record(request(200))
+	<-out.entered // the writer is held in the database
+	for range 100 {
+		writer.Record(repository.EndpointRequest{TenantID: "flood", Status: 429})
+	}
+	if writer.Dropped() != 98 {
+		t.Fatalf("dropped = %d, want 98: the flood holds a quarter of 8", writer.Dropped())
+	}
+	writer.Record(repository.EndpointRequest{TenantID: "quiet", Status: 200})
+	if writer.Dropped() != 98 {
+		t.Fatalf("the quiet tenant's row was dropped")
+	}
+	close(out.gate)
+	writer.Close()
+	quiet := 0
+	for _, batch := range out.batches {
+		for _, row := range batch {
+			if row.TenantID == "quiet" {
+				quiet++
+			}
+		}
+	}
+	if quiet != 1 || out.total() != 4 {
+		t.Errorf("written %d rows, %d of the quiet tenant; want 4 and 1", out.total(), quiet)
+	}
+	// Once written, the flood's share is free again.
+	for range 2 {
+		writer.Record(repository.EndpointRequest{TenantID: "flood", Status: 429})
+	}
+	if writer.Dropped() != 98 {
+		t.Errorf("the flood's share did not come back after its rows were written")
+	}
 }
 
 // The tick writes a part batch.

@@ -206,3 +206,45 @@ func TestAnEndpointServesThePublishedVersion(t *testing.T) {
 		t.Errorf("after rolling back = %s from %s, want one from %s", body, version, one)
 	}
 }
+
+// The method is logged as the route knows it, so a caller's "get" is the GET
+// route's row, not one of its own.
+func TestTheMethodIsLoggedInCapitals(t *testing.T) {
+	h := newHarness(t)
+	log := h.withRequestLog()
+	h.activate(t, endpointDocument("Users", map[string]any{
+		"method": http.MethodGet, "version": "v1", "path": "/users", "responseMode": nodes.ResponseModeImmediate,
+	}))
+	router, base := h.endpointServer(t)
+	request := httptest.NewRequest("get", base+"/v1/users", nil)
+	if got := h.serveWhileDraining(router, request); got.Code != http.StatusOK {
+		t.Fatalf("status = %d (%s)", got.Code, got.Body)
+	}
+	if row := log.take(t); row.Method != http.MethodGet {
+		t.Errorf("method = %q, want GET", row.Method)
+	}
+}
+
+// A handler that panics is logged as the 500 its caller gets, not as the
+// empty 200 an unwritten status reads as, and the panic still reaches
+// whatever recovers it.
+func TestAPanicIsLoggedAsA500(t *testing.T) {
+	h := newHarness(t)
+	log := h.withRequestLog()
+	h.activate(t, endpointDocument("Users", map[string]any{
+		"method": http.MethodGet, "version": "v1", "path": "/users", "responseMode": nodes.ResponseModeImmediate,
+	}))
+	router, base := h.endpointServer(t)
+	h.runner.panics = "boom"
+	func() {
+		defer func() {
+			if recovered := recover(); recovered != "boom" {
+				t.Errorf("recovered %v, want the handler's own panic", recovered)
+			}
+		}()
+		router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, base+"/v1/users", nil))
+	}()
+	if row := log.take(t); row.Status != http.StatusInternalServerError || row.ExecutionID != "" {
+		t.Errorf("panicked = %+v, want 500 with no run", row)
+	}
+}

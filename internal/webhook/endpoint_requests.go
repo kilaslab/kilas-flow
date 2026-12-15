@@ -2,6 +2,7 @@ package webhook
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -60,8 +61,15 @@ func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // recordEndpointRequest hands the log one row for a finished request. Only
 // what identifies the route and how it went is kept; nothing the caller sent.
-func (handler *Handler) recordEndpointRequest(r *http.Request, binding repository.WebhookBinding, status *statusWriter, trace *endpointTrace, started time.Time) {
+//
+// panicked marks a handler that is unwinding: its caller is about to be
+// answered 500 by whatever recovers it, so the row says 500, not the empty
+// 200 an unwritten status would read as.
+func (handler *Handler) recordEndpointRequest(r *http.Request, binding repository.WebhookBinding, status *statusWriter, trace *endpointTrace, started time.Time, panicked bool) {
 	code := status.status
+	if panicked && code == 0 {
+		code = http.StatusInternalServerError
+	}
 	if code == 0 {
 		// Nothing was written. A caller that went away is told apart from a
 		// handler that returned without answering, which net/http sends as an
@@ -77,7 +85,7 @@ func (handler *Handler) recordEndpointRequest(r *http.Request, binding repositor
 	}
 	request := repository.EndpointRequest{
 		TenantID: binding.TenantID, WorkflowID: binding.WorkflowID, WorkflowVersionID: binding.WorkflowVersionID,
-		NodeID: binding.NodeID, Method: r.Method, Pattern: pattern, Status: code,
+		NodeID: binding.NodeID, Method: strings.ToUpper(r.Method), Pattern: pattern, Status: code,
 		DurationMS: time.Since(started).Milliseconds(), ExecutionID: trace.executionID, At: started.UTC(),
 	}
 	if verified, ok := endpointKeyFrom(r); ok {

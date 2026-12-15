@@ -355,7 +355,11 @@ What is recorded, and what is not:
 - Requests are kept for **seven days**, then deleted by an hourly sweep.
 - The log is written off the request path, in batches. When the database falls
   behind and the queue (4,096 requests) is full, requests are left out of the
-  log rather than slowing the endpoint; the server logs how many.
+  log rather than slowing the endpoint; the server logs how many. One
+  workspace may hold at most a quarter of the queue at once, so a flood of
+  calls to one workspace's URLs (anyone can call them, and refused calls are
+  logged too) cannot push other workspaces' requests out of the log.
+- Requests answered while the server shuts down are still written.
 - With more than 20,000 requests in the period, the latency figures come from
   the newest 20,000 and the page says so; the counts are always exact.
 - Deleting a workspace deletes its log. A request still being answered at

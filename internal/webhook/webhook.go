@@ -281,7 +281,13 @@ func (handler *Handler) ServeEndpoint(w http.ResponseWriter, r *http.Request, bi
 		trace := &endpointTrace{}
 		*r = *r.WithContext(context.WithValue(r.Context(), endpointTraceContext{}, trace))
 		w = status
-		defer func() { handler.recordEndpointRequest(r, binding, status, trace, started) }()
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				handler.recordEndpointRequest(r, binding, status, trace, started, true)
+				panic(recovered)
+			}
+			handler.recordEndpointRequest(r, binding, status, trace, started, false)
+		}()
 	}
 	w = &sandboxedWriter{ResponseWriter: w}
 	if handler.bindings == nil || handler.runner == nil {
