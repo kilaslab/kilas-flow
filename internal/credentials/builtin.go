@@ -315,6 +315,24 @@ func RegisterAll(registry *Registry) error {
 			DefaultDomains: []string{"openrouter.ai"},
 		},
 		{
+			ID: "serpApi", DisplayName: "SerpAPI",
+			Description: "A SerpAPI key, for the SerpAPI tool's Google searches. The id and field are n8n's, so an imported node asks for the same credential.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "apiKey", Label: "API key", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The private key from serpapi.com/manage-api-key.",
+				},
+			},
+			Secrets: []string{"apiKey"},
+			// SerpAPI reads its key from the query string only.
+			Authenticate: &Authentication{Placement: PlacementQuery, Name: "api_key", Value: "{{ apiKey }}"},
+			// The Account API: free, spends no search credit, and answers 401
+			// for a key it does not know.
+			Test:           &TestRequest{URL: "https://serpapi.com/account.json"},
+			DefaultDomains: []string{"serpapi.com"},
+		},
+		{
 			ID: "smtp", DisplayName: "SMTP",
 			Description: "Sends email through an SMTP server. The field keys are n8n's own, so an imported workflow's credential shape survives the mapping.",
 			Properties: []property.PropertyDefinition{
