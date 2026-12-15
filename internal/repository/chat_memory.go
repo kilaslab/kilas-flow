@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/schema"
@@ -287,8 +289,13 @@ func (store *GORMChatMemoryStore) scoped(db *gorm.DB, session ai.SessionKey) *go
 // storedSessionID is the session key as the column holds it: as given when it
 // fits, otherwise a digest, which is as unique as the key for any practical
 // purpose and always the same for the same key.
+//
+// A key PostgreSQL's text columns refuse — one holding a NUL, which JSON can
+// carry as \u0000, or bytes that are not UTF-8 — is stored as its digest too.
+// SQLite takes either, so without this a chat whose session id came from an
+// end user would work on one dialect and fail every turn on the other.
 func storedSessionID(sessionID string) string {
-	if len(sessionID) <= maxStoredSessionID {
+	if len(sessionID) <= maxStoredSessionID && utf8.ValidString(sessionID) && !strings.ContainsRune(sessionID, 0) {
 		return sessionID
 	}
 	sum := sha256.Sum256([]byte(sessionID))

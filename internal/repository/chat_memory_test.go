@@ -2,6 +2,7 @@ package repository_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/config"
@@ -309,4 +311,145 @@ func TestChatMemorySurvivesARestart(t *testing.T) {
 	if contentsOf(got) != "my name is Rina,Hello Rina" {
 		t.Errorf("after a restart the conversation = %q, want both turns back", contentsOf(got))
 	}
+}
+
+// Many runs of one chat append at once, as two workers answering two messages
+// of the same session do. Every append lands, the trim leaves exactly the
+// window, and a busy session of one tenant never trims another tenant's
+// session of the same id.
+func TestChatMemoryConcurrentAppendsKeepTheWindow(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		store := newChatMemory(t, db, nil)
+		busy := ai.SessionKey{TenantID: "drv-chatmem-race-a", WorkflowID: "wf_race", SessionID: "shared-id"}
+		quiet := ai.SessionKey{TenantID: "drv-chatmem-race-b", WorkflowID: "wf_race", SessionID: "shared-id"}
+		policy := ai.Retention{MaxMessages: 6}
+		if err := store.AppendWithPolicy(ctx, quiet, turns("theirs q", "theirs a"), policy); err != nil {
+			t.Fatalf("AppendWithPolicy(quiet) error = %v", err)
+		}
+
+		const writers, rounds = 8, 5
+		var wait sync.WaitGroup
+		failures := make(chan error, writers*rounds)
+		for writer := 0; writer < writers; writer++ {
+			wait.Add(1)
+			go func(writer int) {
+				defer wait.Done()
+				for round := 0; round < rounds; round++ {
+					pair := turns(fmt.Sprintf("q%d.%d", writer, round), fmt.Sprintf("a%d.%d", writer, round))
+					if err := store.AppendWithPolicy(ctx, busy, pair, policy); err != nil {
+						failures <- err
+					}
+				}
+			}(writer)
+		}
+		wait.Wait()
+		close(failures)
+		for err := range failures {
+			t.Errorf("concurrent AppendWithPolicy() error = %v", err)
+		}
+
+		var rows int64
+		if err := db.Raw("SELECT COUNT(*) FROM chat_memory_messages WHERE tenant_id = ?", busy.TenantID).Scan(&rows).Error; err != nil {
+			t.Fatalf("count rows error = %v", err)
+		}
+		if rows != int64(policy.MaxMessages) {
+			t.Errorf("stored rows = %d after %d appends, want the window of %d", rows, writers*rounds, policy.MaxMessages)
+		}
+		got, err := store.LoadWithPolicy(ctx, busy, policy)
+		if err != nil {
+			t.Fatalf("LoadWithPolicy(busy) error = %v", err)
+		}
+		if len(got) != policy.MaxMessages {
+			t.Fatalf("window = %q, want %d turns", contentsOf(got), policy.MaxMessages)
+		}
+		// Each append wrote its pair in one statement, so a pair is never
+		// split by another writer's: question then its own answer.
+		for index := 0; index+1 < len(got); index += 2 {
+			question, answer := got[index].Content, got[index+1].Content
+			if !strings.HasPrefix(question, "q") || "a"+question[1:] != answer {
+				t.Errorf("turns %d,%d = %q,%q, want a question and its own answer", index, index+1, question, answer)
+			}
+		}
+		theirs, err := store.LoadWithPolicy(ctx, quiet, policy)
+		if err != nil {
+			t.Fatalf("LoadWithPolicy(quiet) error = %v", err)
+		}
+		if contentsOf(theirs) != "theirs q,theirs a" {
+			t.Errorf("the other tenant's session = %q, want it untouched", contentsOf(theirs))
+		}
+	})
+}
+
+// A session id is whatever an end user's chat client sent. One that
+// PostgreSQL's text columns refuse (a NUL, bytes that are not UTF-8) is kept
+// under its digest, so the conversation works on both dialects and stays
+// apart from the key with those bytes left out.
+func TestChatMemoryAcceptsASessionKeyPostgresTextRefuses(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		store := newChatMemory(t, db, nil)
+		for name, key := range map[string]string{"nul": "chat\x00one", "not utf-8": "chat\xffone"} {
+			session := ai.SessionKey{TenantID: "drv-chatmem-bytes", WorkflowID: "wf_bytes", SessionID: key}
+			if err := store.Append(ctx, session, turns("hello "+name)); err != nil {
+				t.Fatalf("Append(%s) error = %v", name, err)
+			}
+			if got, err := store.Load(ctx, session); err != nil || contentsOf(got) != "hello "+name {
+				t.Errorf("Load(%s) = %q, %v; want its own turn", name, contentsOf(got), err)
+			}
+			stripped := session
+			stripped.SessionID = "chatone"
+			if got, _ := store.Load(ctx, stripped); len(got) != 0 {
+				t.Errorf("Load(%s without the odd byte) = %q, want nothing", name, contentsOf(got))
+			}
+		}
+		var stored []string
+		if err := db.Raw("SELECT session_id FROM chat_memory_messages WHERE tenant_id = ?", "drv-chatmem-bytes").Scan(&stored).Error; err != nil {
+			t.Fatalf("select session ids error = %v", err)
+		}
+		if len(stored) != 2 {
+			t.Fatalf("stored session ids = %q, want two", stored)
+		}
+		for _, id := range stored {
+			if !strings.HasPrefix(id, "sha256:") || !utf8.ValidString(id) || strings.ContainsRune(id, 0) {
+				t.Errorf("stored session id %q, want a digest PostgreSQL accepts", id)
+			}
+		}
+		if stored[0] == stored[1] {
+			t.Errorf("two different keys share the digest %q", stored[0])
+		}
+	})
+}
+
+// DeleteLast past the session's length empties it, and a count of zero or
+// less deletes nothing, as the in-process store does.
+func TestChatMemoryDeleteLastBounds(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		store := newChatMemory(t, db, nil)
+		session := ai.SessionKey{TenantID: "drv-chatmem-bounds", WorkflowID: "wf_bounds", SessionID: "s"}
+		if err := store.Append(ctx, session, turns("q1", "a1")); err != nil {
+			t.Fatalf("Append() error = %v", err)
+		}
+		for _, count := range []int{0, -3} {
+			if err := store.DeleteLast(ctx, session, count); err != nil {
+				t.Fatalf("DeleteLast(%d) error = %v", count, err)
+			}
+		}
+		if got, _ := store.Load(ctx, session); contentsOf(got) != "q1,a1" {
+			t.Errorf("after DeleteLast(0) and DeleteLast(-3) = %q, want both turns", contentsOf(got))
+		}
+		if err := store.DeleteLast(ctx, session, 100); err != nil {
+			t.Fatalf("DeleteLast(100) error = %v", err)
+		}
+		if got, _ := store.Load(ctx, session); len(got) != 0 {
+			t.Errorf("after DeleteLast(100) = %q, want nothing", contentsOf(got))
+		}
+		if err := store.DeleteLast(ctx, session, 1); err != nil {
+			t.Errorf("DeleteLast on an empty session error = %v, want nothing to do", err)
+		}
+		if err := store.DeleteLast(ctx, ai.SessionKey{TenantID: "t", SessionID: "s"}, 1); err == nil {
+			t.Error("DeleteLast without a workflow succeeded, want it refused")
+		}
+	})
 }

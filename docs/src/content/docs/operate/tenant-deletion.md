@@ -206,8 +206,10 @@ process:
 - **Payloads on another host's local disk** when `binary.root` is not shared
   storage.
 - **A worker still executing a run**, which can recreate a payload directory
-  after the `binaries` step until its next database write fails. Repeat until
-  the counts are zero.
+  after the `binaries` step until its next database write fails, and can
+  write the turn its agent is answering to `chat_memory_messages` after the
+  `definitions` step, because that table has no foreign key to refuse it.
+  Repeat until the counts are zero.
 
 None of these make the deletion incomplete in the sense the endpoint promises —
 the database and the configured payload root are cleaned — but a host that has

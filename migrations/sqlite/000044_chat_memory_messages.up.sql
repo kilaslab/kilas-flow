@@ -13,9 +13,9 @@
 -- the tenant purge finds the table by that name.
 --
 -- expires_at is stamped from the memory node's own maximum age when the turn
--- is written. The read filters on it, and the background sweep deletes by it,
--- so a dormant session is removed on the node's schedule without the sweep
--- having to know any node's settings.
+-- is written. The background sweep deletes by it, so a dormant session is
+-- removed on the node's schedule without the sweep having to know any node's
+-- settings. A read applies the reading node's maximum age to created_at.
 --
 -- message is the turn as JSON ({"role":…,"content":…}). Pictures and model
 -- reasoning are never stored (see appendSessionMemory in internal/ai).

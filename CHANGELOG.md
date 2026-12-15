@@ -33,14 +33,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   (`kilasflow.memoryManager`) loads, inserts (append or override) and deletes
   (last N or all) messages of any connected memory. n8n's
   `memoryPostgresChat`, `memoryRedisChat` and `memoryManager` now import and
-  export.
+  export. The table name is read in lower case, as PostgreSQL reads the
+  unquoted name n8n sends, and `contextWindowLength` is capped at 5000
+  interactions, so one read of the customer's store is at most 10,000
+  messages whatever an expression resolves to.
 - `ai.memory_store` (`KILASFLOW_AI_MEMORY_STORE`): where Simple Memory keeps
   its conversations, `database` (the default) or `memory`. In the database a
   conversation survives a restart and every worker process sees the same
   history, scoped by tenant, workflow and session, bounded by the node's
   Maximum messages and Maximum age, swept every 15 minutes once expired, and
   deleted with its workflow and its tenant (`chat_memory_messages`, migration
-  43). An `api` or `worker` process started with `memory` logs a warning.
+  000044). An `api` or `worker` process started with `memory` logs a warning.
 - Per-workflow execution saving: the engine honours n8n's
   `saveDataErrorExecution`, `saveDataSuccessExecution` (`"all"` or `"none"`),
   `saveManualExecutions` and `saveExecutionProgress` in a workflow's
