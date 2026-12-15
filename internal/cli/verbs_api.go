@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 )
 
@@ -206,7 +205,7 @@ func runAPI(ctx *Context, args []string) error {
 	// from `api get-workflow` traces back to the API call and not to the verb.
 	ctx.Operation = id
 
-	body, err := flags.requestBody(ctx.Env.Stdin)
+	body, err := flags.requestBody(ctx.Env.localFS(), ctx.Env.Stdin)
 	if err != nil {
 		return err
 	}
@@ -249,7 +248,7 @@ func writeAPIResponse(ctx *Context, out string, resp *Response) error {
 		return nil
 	}
 
-	if err := os.WriteFile(out, resp.Body, 0o600); err != nil {
+	if err := ctx.Env.localFS().WriteFile(out, resp.Body, 0o600); err != nil {
 		return outputWriteError("could not write %s: %v", out, err)
 	}
 
@@ -264,12 +263,12 @@ func writeAPIResponse(ctx *Context, out string, resp *Response) error {
 // usage error before a request is made rather than a 422 after it. A file or
 // stdin is passed through untouched, because an operation such as the CSV
 // import takes bytes that are not JSON at all.
-func (f *apiFlags) requestBody(stdin io.Reader) ([]byte, error) {
+func (f *apiFlags) requestBody(files localFiles, stdin io.Reader) ([]byte, error) {
 	switch {
 	case f.body != "" && f.bodyFile != "":
 		return nil, usageError("--body and --body-file are mutually exclusive")
 	case f.bodyFile != "":
-		return readBodyFile(f.bodyFile)
+		return readBodyFile(files, f.bodyFile)
 	case f.body == "":
 		return nil, nil
 	case f.body == "-":
@@ -280,7 +279,7 @@ func (f *apiFlags) requestBody(stdin io.Reader) ([]byte, error) {
 
 		return raw, nil
 	case strings.HasPrefix(f.body, "@"):
-		return readBodyFile(strings.TrimPrefix(f.body, "@"))
+		return readBodyFile(files, strings.TrimPrefix(f.body, "@"))
 	default:
 		if !json.Valid([]byte(f.body)) {
 			return nil, usageError("--body is not valid JSON: %s", f.body)
@@ -291,8 +290,8 @@ func (f *apiFlags) requestBody(stdin io.Reader) ([]byte, error) {
 }
 
 // readBodyFile reads a request body from disk.
-func readBodyFile(path string) ([]byte, error) {
-	raw, err := os.ReadFile(path)
+func readBodyFile(files localFiles, path string) ([]byte, error) {
+	raw, err := files.ReadFile(path)
 	if err != nil {
 		return nil, usageError("could not read the request body from %s: %v", path, err)
 	}

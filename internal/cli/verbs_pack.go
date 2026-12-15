@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strconv"
 
@@ -67,7 +66,8 @@ func runPackValidate(ctx *Context, args []string) error {
 		return err
 	}
 
-	info, err := os.Stat(path)
+	local := ctx.Env.localFS()
+	info, err := local.Stat(path)
 	if err != nil {
 		return usageError("cannot read %s: %v", path, err)
 	}
@@ -78,13 +78,13 @@ func runPackValidate(ctx *Context, args []string) error {
 		// first, then the manifest — and names the pack by the directory it
 		// sits in. The absolute path is what makes `pack validate .` mean the
 		// directory the caller is standing in rather than its parent.
-		absolute, err := filepath.Abs(path)
+		absolute, err := local.Abs(path)
 		if err != nil {
 			return usageError("cannot resolve %s: %v", path, err)
 		}
-		issues = nodepack.ValidateDir(filepath.Dir(absolute), filepath.Base(absolute))
+		issues = nodepack.ValidateDirFrom(local.ReadFile, filepath.Dir(absolute), filepath.Base(absolute))
 	} else {
-		issues = nodepack.ValidateFile(path)
+		issues = nodepack.ValidateFileFrom(local.ReadFile, path)
 	}
 
 	report := packValidation{Path: path, OK: len(issues) == 0, Issues: packIssues(issues)}
