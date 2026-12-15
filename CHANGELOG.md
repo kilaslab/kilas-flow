@@ -26,6 +26,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **The OpenAI node draws pictures, speaks text and translates recordings.**
+  The image resource's Generate operation sends a prompt to
+  `/images/generations` and stores each picture as a file (with its revised
+  prompt when the model gives one); the audio resource's Generate operation
+  speaks a text in a chosen voice and format through `/audio/speech`; and
+  Translate turns a recording into English text through
+  `/audio/translations`. Imported n8n OpenAI nodes with these operations now
+  run instead of being refused. A step that asked a DALL·E model, which
+  OpenAI shut down on 12 May 2026, is pointed at `gpt-image-1` with the
+  change named as lossy; one that asked for image links instead of files is
+  refused with what to change.
 - **An expression that names a missing node says so as you type.** When a
   template reads `$('Name')`, `$items('Name')` or `$node['Name']` and the
   workflow has no node called that, the hint under the field reads `No node
@@ -574,6 +585,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **Imported n8n transcriptions ask whisper-1 and keep their language.** n8n
+  stores no model on a transcription and keeps the spoken language among its
+  options; the import now writes `whisper-1` and carries the language, where
+  before the step fell to the node's chat model and lost the language. An n8n
+  OpenAI image or audio node that left its operation unset is now read as
+  n8n's own default (generate) rather than as a chat message. A transcription
+  also sends the temperature when the node sets one between 0 and 1, the
+  range the speech endpoints take; one set higher for a chat model is left
+  out rather than refused by the provider. Exporting a step built here that
+  left its operation unset now writes the operation it runs (analyze or
+  transcribe), since n8n would read the gap as generate, and a provider error
+  that echoes the API key is scrubbed before it is shown.
 - **Credentials with the same name can be told apart in a node's picker.**
   Each one carries the first detail that tells the group apart: the hosts it
   may be sent to, the account it is connected as, or when it was added, and
@@ -663,6 +686,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- An embed session with `workflow:activate` or `workflow:publish` can no longer
+  activate an API endpoint the router would choose over another workflow's for
+  some request. A literal route such as `GET /v1/users/me` beside another
+  workflow's `GET /v1/users/:id` used to be accepted, and that path then
+  reached the session's workflow. A session may also no longer activate a path
+  made only of parameters. Endpoints a workflow already served are kept, so
+  routes like these that a session activated before upgrading stay until the
+  tenant deactivates them. The tenant's own key may still activate overlapping
+  routes. A webhook or endpoint conflict answered to an embed session no longer
+  names the other workflow.
+- An API endpoint whose HMAC signature covers the body alone (no timestamp
+  header) now refuses a request with an empty body. Every empty body had the
+  same signature, so one seen request could be sent again to any method, path
+  or query of the endpoint. Endpoints that sign with a timestamp still accept
+  an empty body.
 - A workspace endpoint key (`kfk1_…`) sent to an endpoint or webhook that
   does not use API key authentication is now withheld from the workflow and
   the stored run, as it already was on endpoints that check keys. A host that
@@ -674,6 +712,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   or start the server with `KILASFLOW_TOKEN`. `auth_logout` and
   `skills_install`, which change files on the server's machine, now need
   `confirm: true`.
+- An API endpoint's per-caller rate limit now counts an IPv6 client by its
+  `/64` rather than by its exact address, so a client given a whole `/64`
+  can no longer reset its count, or fill the per-workspace caller table, by
+  changing address.
+- A workspace endpoint key (`kfk1_…`) sent to an endpoint or webhook that
+  does not use API key authentication is now withheld from the workflow and
+  the stored run, as it already was on endpoints that check keys. A host that
+  sends its key on every call no longer shows it to workflows that would
+  otherwise be able to read it.
 - `outbound.allowed_hosts` now bounds the Send Email and Email Trigger (IMAP)
   nodes as well. Their SMTP and IMAP dials applied the private-address guard
   but not the host list, so a tenant could point a mail credential at any

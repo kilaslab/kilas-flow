@@ -163,3 +163,78 @@ func TestLiteralBeatsParameterAtTheFirstDifference(t *testing.T) {
 		t.Fatal("two patterns of the same shape must not rank above each other")
 	}
 }
+
+func TestOverlapsWhenSomePathMatchesBoth(t *testing.T) {
+	cases := []struct {
+		name     string
+		a, b     Pattern
+		overlaps bool
+	}{
+		{"a literal over a parameter", MustParse("v1", "/users/me"), MustParse("v1", "/users/:id"), true},
+		{"a parameter under a literal", MustParse("v1", "/users/:id"), MustParse("v1", "/users/me"), true},
+		{"the same shape, renamed", MustParse("v1", "/users/:id"), MustParse("v1", "/users/:userId"), true},
+		{"the same literal path", MustParse("v1", "/health"), MustParse("v1", "/health"), true},
+		{"parameters crossing", MustParse("", "/:kind/me"), MustParse("", "/users/:id"), true},
+		{"the version spelled in the path", MustParse("v1", "/users/:id"), MustParse("", "/v1/users/me"), true},
+		{"a parameter where the version is", MustParse("", "/:any/users/me"), MustParse("v1", "/users/:id"), true},
+		{"the root and the root", MustParse("", "/"), MustParse("", "/"), true},
+		{"different literals", MustParse("v1", "/users/me"), MustParse("v1", "/users/you"), false},
+		{"different versions", MustParse("v1", "/users/:id"), MustParse("v2", "/users/:id"), false},
+		{"one segment longer", MustParse("v1", "/users/:id"), MustParse("v1", "/users/:id/orders"), false},
+		{"the root and one segment", MustParse("", "/"), MustParse("", "/:id"), false},
+		{"literals differing only in case", MustParse("", "/Users"), MustParse("", "/users"), false},
+		{"a later literal differs", MustParse("", "/:a/x"), MustParse("", "/:b/y"), false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := Overlaps(c.a, c.b); got != c.overlaps {
+				t.Fatalf("Overlaps(%s, %s) = %v, want %v", c.a.Display, c.b.Display, got, c.overlaps)
+			}
+			if got := Overlaps(c.b, c.a); got != c.overlaps {
+				t.Fatalf("Overlaps is not symmetric for %s and %s", c.a.Display, c.b.Display)
+			}
+			// Overlap means some path matches both, which Match can confirm:
+			// substitute each parameter with the other side's literal.
+			if c.overlaps {
+				parts := make([]string, len(c.a.segments))
+				for i := range parts {
+					switch {
+					case !c.a.segments[i].isParam():
+						parts[i] = c.a.segments[i].literal
+					case !c.b.segments[i].isParam():
+						parts[i] = c.b.segments[i].literal
+					default:
+						parts[i] = "x"
+					}
+				}
+				if _, ok := c.a.Match(parts); !ok {
+					t.Fatalf("%s does not match %v", c.a.Display, parts)
+				}
+				if _, ok := c.b.Match(parts); !ok {
+					t.Fatalf("%s does not match %v", c.b.Display, parts)
+				}
+			}
+		})
+	}
+}
+
+func TestUnanchoredIsEveryPathSegmentAParameter(t *testing.T) {
+	for _, c := range []struct {
+		pattern    Pattern
+		unanchored bool
+	}{
+		{MustParse("", "/:a"), true},
+		{MustParse("v1", "/:a"), true},
+		{MustParse("v1", "/:a/:b"), true},
+		{MustParse("", "/:a/:b/:c"), true},
+		{MustParse("", "/"), false},
+		{MustParse("v1", "/"), false},
+		{MustParse("v1", "/users/:id"), false},
+		{MustParse("", "/:a/me"), false},
+		{MustParse("", "/v1/:a"), false},
+	} {
+		if got := c.pattern.Unanchored(); got != c.unanchored {
+			t.Errorf("%s.Unanchored() = %v, want %v", c.pattern.Display, got, c.unanchored)
+		}
+	}
+}

@@ -59,6 +59,20 @@ Activating the second is refused with `409 Conflict`, naming the workflow that
 already answers. The same pattern in two workspaces is not a conflict, because
 their handles differ.
 
+An embed session is held to more. Its holder is your customer, and the
+workspace's other workflows may be other customers', so a workflow it activates
+or publishes may not serve an endpoint the router would choose over another
+workflow's for some request. `GET /v1/users/me` is refused beside someone
+else's `GET /v1/users/:id`, because it would take `/v1/users/me` from them. The
+reverse is allowed: `GET /v1/orders/:id` beside someone else's
+`GET /v1/orders/mine` takes nothing, because the literal still wins. A session
+may also not activate a path made only of parameters, such as `/v1/:a/:b`,
+which would answer every path of its length. None of these refusals names the
+other workflow, and neither does the `409` for a route of the same shape. An
+endpoint the workflow already served when the session acted may stay, so a
+session publishing a workflow you activated with your own key keeps what you
+set up, including routes that existed before this rule.
+
 An endpoint answers only at its `/endpoints` address. Its binding also has a
 minted webhook route internally, and `/webhook/<route>` refuses it with the same
 404 as any unknown route.
@@ -227,6 +241,7 @@ Header*).
 | --- | --- |
 | No signature, or no timestamp when one is required | 401 |
 | A timestamp outside the tolerance | 401, as a possible replay |
+| An empty body when the signature covers the body alone | 401: every empty body would carry the same signature |
 | A signature that does not match the body, or a `sha256=` prefix on a SHA-512 endpoint | 401 |
 | A body over the size limit | 413, before it is hashed |
 | A credential missing, of another type, or with a tolerance out of range | 500: the endpoint is closed, never open |
@@ -245,6 +260,8 @@ so know what it does not cover:
 - **A request can be sent again within the tolerance.** Keep the tolerance
   short and make writes idempotent if that matters. With the timestamp header
   empty there is no window at all, so a signed body stays valid for good.
+  For the same reason such an endpoint refuses an empty body: its signature
+  would be the same on every request.
 - **A signature is valid on every endpoint that uses the same credential**, so
   give each sender its own.
 
@@ -253,7 +270,9 @@ so know what it does not cover:
 The node's *Rate Limit (per caller, per minute)* option caps how often one
 caller may call this endpoint: per key when the endpoint uses API keys,
 otherwise per client address (the connection's own address; `X-Forwarded-For`
-is not trusted). A caller over the limit gets 429 with `Retry-After`.
+is not trusted). An IPv6 client is counted by its `/64`, the block one
+subscriber is usually given, so changing address inside it does not reset the
+count. A caller over the limit gets 429 with `Retry-After`.
 
 - It is counted after authentication. A request with no key, or a bad one, is
   refused with 401 before it is counted, and is held back only by the
