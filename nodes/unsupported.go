@@ -152,6 +152,22 @@ func unsupportedNode(arity int) node.Definition {
 				Key: "original", Label: "Original definition", Kind: node.PropertyKeyValue,
 				Description: "The imported node exactly as n8n wrote it, kept so an export returns it whole.",
 			},
+			// What the importer said about the node, kept for the editor's
+			// panel. Written on import and never read back by export, which
+			// restores the node from the capsule alone. A placeholder imported
+			// before these existed has none of them, and the panel says less.
+			{
+				Key: "reason", Label: "Why it cannot run", Kind: node.PropertyNotice,
+				Description: "Why the import kept this node as a placeholder, as the import report said it.",
+			},
+			{
+				Key: "replacement", Label: "Suggested replacement", Kind: node.PropertyNotice,
+				Description: "What to use instead, when a KilasFlow node does this node's work.",
+			},
+			{
+				Key: "replacementType", Label: "Suggested node type", Kind: node.PropertyString,
+				Description: "The KilasFlow node type the Replace action offers first.",
+			},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     UnsupportedExecutorID,

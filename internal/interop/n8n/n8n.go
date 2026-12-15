@@ -1505,67 +1505,54 @@ func toolVariantBase(nodeType string) (mapping, bool) {
 	return mapping{}, false
 }
 
-// unmappedReason is the placeholder's diagnostic for a type with no mapping.
+// placeholderSentence is what every unmapped placeholder's report reason says
+// after its cause.
+const placeholderSentence = "It was imported as an unsupported placeholder: the workflow can be edited, but it cannot run until this node is replaced."
+
+// unmappedReason is the placeholder's diagnostic for a type with no mapping,
+// as the import report gives it before any suggestion: the cause, then what
+// the placeholder means. cause is the same without that second part, which is
+// what the placeholder keeps for its panel, where the consequence is already
+// said.
+//
 // A tool variant whose base node imports is not "no equivalent": the node is
 // here, its agent-tool form is what is missing, and saying so tells the
 // author the step node is the way to keep the work.
-func unmappedReason(nodeType string) string {
+func unmappedReason(nodeType string) (reason, cause string) {
 	if base, ok := toolVariantBase(nodeType); ok {
-		return fmt.Sprintf("KilasFlow imports the n8n node %q, but not its agent-tool form %q: there is no %s tool here yet. "+
-			"It was imported as an unsupported placeholder: the workflow can be edited, but it cannot run until this tool is replaced.",
+		cause = fmt.Sprintf("KilasFlow imports the n8n node %q, but not its agent-tool form %q: there is no %s tool here yet.",
 			base.n8nType, nodeType, base.kilasType)
+		return cause + " It was imported as an unsupported placeholder: the workflow can be edited, but it cannot run until this tool is replaced.", cause
 	}
 	if refusal, ok := deliberatelyUnavailable[nodeType]; ok {
-		return refusal.reason(nodeType)
+		cause = refusal.cause(nodeType)
+		return cause + " " + placeholderSentence, cause
 	}
-	reason := fmt.Sprintf("KilasFlow has no equivalent of the n8n node %q. It was imported as an unsupported placeholder: the workflow can be edited, but it cannot run until this node is replaced.", nodeType)
-	if hint, ok := replacementHints[nodeType]; ok {
-		reason += " " + hint
-	}
+	cause = fmt.Sprintf("KilasFlow has no equivalent of the n8n node %q.", nodeType)
 	// A community package this installation does not run is not a gap in this
 	// server — it is an install the operator can make, and the reason says
 	// which one rather than leaving the author to guess.
 	if packageName, _, community := communityTypeParts(nodeType); community {
-		reason += fmt.Sprintf(" Install npm package %s in the sidecar and import the workflow again to run it here.", packageName)
+		cause += fmt.Sprintf(" Install npm package %s in the sidecar and import the workflow again to run it here.", packageName)
 	}
-	return reason
+	return cause + " " + placeholderSentence, cause
 }
 
-// replacementHints names the closest native node for an n8n type with no
-// mapping of its own. A hint is a pointer for the author, never a
-// translation: the node still imports as the placeholder, and the sentence
-// says what the named node actually covers. Only types whose work a native
-// node genuinely does belong here — a hint that names a node that cannot do
-// the job would send the author somewhere worse than the honest absence.
-var replacementHints = map[string]string{
-	"n8n-nodes-base.readBinaryFile": "The closest native node is Extract From File (kilasflow.extractFromFile), which parses every format this node read once the bytes are in the workflow; the path-reading half needs an HTTP Request node beside it.",
-	// The plural form of Read Binary File: the same node over a list of paths,
-	// and the same answer. (The disk is the part with no equivalent: see
-	// deliberatelyUnavailable.)
-	"n8n-nodes-base.readBinaryFiles": "The closest native node is Extract From File (kilasflow.extractFromFile), which parses every format this node read once the bytes are in the workflow; the path-reading half needs an HTTP Request node beside it.",
-	// The pre-trigger Start node did nothing but begin a run by hand, which is
-	// what the Manual Trigger is.
-	"n8n-nodes-base.start": "The closest native node is the Manual Trigger (kilasflow.manual), which is where a run started by hand begins: replace this node with it and keep its wire.",
-}
-
-// deliberateRefusal is why an n8n node is absent on purpose, and where the
-// work goes instead.
+// deliberateRefusal is why an n8n node is absent on purpose. Where the work
+// goes instead is its entry in replacements, which every one of them has.
 type deliberateRefusal struct {
 	// does is what the node does, as the clause after "It ".
 	does string
 	// exposes is the host resource a workflow would reach through it.
 	exposes string
-	// instead names the native nodes that cover the legitimate uses.
-	instead string
 }
 
-// reason is the placeholder's diagnostic: what was refused, that the refusal is
-// a decision rather than a gap, and what to use instead.
-func (refusal deliberateRefusal) reason(nodeType string) string {
+// cause says what was refused and that the refusal is a decision rather than
+// a gap.
+func (refusal deliberateRefusal) cause(nodeType string) string {
 	return fmt.Sprintf("KilasFlow deliberately does not offer the n8n node %q. It %s, and a workflow here runs inside a shared, multi-tenant engine "+
-		"that must not hand its host's %s to any one workflow. %s "+
-		"It was imported as an unsupported placeholder: the workflow can be edited, but it cannot run until this node is replaced.",
-		nodeType, refusal.does, refusal.exposes, refusal.instead)
+		"that must not hand its host's %s to any one workflow.",
+		nodeType, refusal.does, refusal.exposes)
 }
 
 // deliberatelyUnavailable is the reason table for the server-local nodes:
@@ -1578,37 +1565,32 @@ func (refusal deliberateRefusal) reason(nodeType string) string {
 //
 // Only a node whose purpose is the host belongs here. A node that is merely
 // not built yet keeps the plain "no equivalent" sentence (and, where a native
-// node covers part of it, replacementHints), so this table never excuses a gap.
+// node covers part of it, an entry in replacements), so this table never
+// excuses a gap.
 var deliberatelyUnavailable = map[string]deliberateRefusal{
 	"n8n-nodes-base.executeCommand": {
 		does:    "runs shell commands on the machine that hosts the engine",
 		exposes: "shell",
-		instead: "To run the work somewhere, call a service that does it with the HTTP Request node (kilasflow.httpRequest); for pure data shaping, the Code node (kilasflow.jsCode) runs JavaScript without leaving the engine.",
 	},
 	"n8n-nodes-base.readWriteFile": {
 		does:    "reads and writes files on the host's disk",
 		exposes: "filesystem",
-		instead: "Keep a file as workflow binary data and store it with the Google Drive node (kilasflow.googleDrive), send it with the HTTP Request node (kilasflow.httpRequest), or keep structured records in a Data table (kilasflow.datastore); Extract From File (kilasflow.extractFromFile) parses the bytes once they are in the workflow.",
 	},
 	"n8n-nodes-base.writeBinaryFile": {
 		does:    "writes workflow binary data to a file on the host's disk",
 		exposes: "filesystem",
-		instead: "Store the file with the Google Drive node (kilasflow.googleDrive) or send it on with the HTTP Request node (kilasflow.httpRequest); rows that only need to persist belong in a Data table (kilasflow.datastore).",
 	},
 	"n8n-nodes-base.localFileTrigger": {
 		does:    "watches a folder on the host's disk and starts the workflow when a file changes",
 		exposes: "filesystem",
-		instead: "Start from the Google Drive Trigger node (kilasflow.googleDriveTrigger) for files in Drive, or from a Webhook node (kilasflow.webhook) that the system producing the files calls.",
 	},
 	"n8n-nodes-base.ssh": {
 		does:    "opens an SSH session from the engine's host to another machine and runs commands there",
 		exposes: "network position and keys",
-		instead: "Call an HTTP API on the target machine with the HTTP Request node (kilasflow.httpRequest) instead of a shell session.",
 	},
 	"n8n-nodes-base.ftp": {
 		does:    "connects to FTP and SFTP servers from the engine's host",
 		exposes: "network position",
-		instead: "Exchange the files through the Google Drive node (kilasflow.googleDrive), or through an HTTP API on the file host with the HTTP Request node (kilasflow.httpRequest).",
 	},
 }
 
@@ -1773,7 +1755,8 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 			// placeholder exists so a node "came from n8n and belongs there",
 			// and a round trip that returned it stripped of its credentials,
 			// its notes or its retry policy would defeat exactly that.
-			unsupported = append(unsupported, placeholderFor(&converted, name, id, node, arityByName, unmappedReason(node.Type)))
+			reason, cause := unmappedReason(node.Type)
+			unsupported = append(unsupported, placeholderFor(&converted, name, id, node, arityByName, reason, cause, unmappedReplacement(node.Type)))
 			nodes = append(nodes, converted)
 			continue
 		}
@@ -1782,7 +1765,9 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 		// arrives as the same placeholder an unmapped node does.
 		if entry.refuseKilas != nil {
 			if reason := entry.refuseKilas(node); reason != "" {
-				unsupported = append(unsupported, placeholderFor(&converted, name, id, node, arityByName, reason))
+				// No suggestion: the refusal names the setting this node's own
+				// mapping does not carry, and that is the advice.
+				unsupported = append(unsupported, placeholderFor(&converted, name, id, node, arityByName, reason, reason, Replacement{}))
 				nodes = append(nodes, converted)
 				continue
 			}
@@ -3423,8 +3408,14 @@ func capsule(node Node) map[string]any {
 // placeholderFor preserves a node that cannot run here as a visible
 // placeholder that blocks activation. The whole source node stays in the
 // capsule so a round trip returns it intact; the reason names what was
-// refused and why.
-func placeholderFor(converted *workflow.Node, name, id string, node Node, arityByName map[string]nodeArity, reason string) ImportIssue {
+// refused and why, followed by the replacement when there is one.
+//
+// The placeholder also keeps what the editor's panel shows about it: the
+// cause (the reason without the sentence on what a placeholder is, which the
+// panel says itself) and the replacement, so the panel says what the import
+// report said without a second table to drift from this one. Export reads
+// only the capsule, so these never reach n8n.
+func placeholderFor(converted *workflow.Node, name, id string, node Node, arityByName map[string]nodeArity, reason, cause string, replacement Replacement) ImportIssue {
 	arity := arityByName[name]
 	converted.Type = UnsupportedNodeType
 	converted.TypeVersion = workflow.V(unsupportedArityFor(arity.inputs, arity.outputs))
@@ -3432,11 +3423,18 @@ func placeholderFor(converted *workflow.Node, name, id string, node Node, arityB
 		"originalType":        node.Type,
 		"originalTypeVersion": node.TypeVersion,
 		"original":            capsule(node),
+		placeholderReasonKey:  cause,
+	}
+	if replacement.Hint != "" {
+		converted.Parameters[placeholderReplacementKey] = replacement.Hint
+	}
+	if replacement.Type != "" {
+		converted.Parameters[placeholderReplacementTypeKey] = replacement.Type
 	}
 	return ImportIssue{
 		Severity: SeverityBlocking,
 		NodeName: name, NodeID: id, Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion),
-		Reason: reason,
+		Reason: withReplacement(reason, replacement),
 	}
 }
 
