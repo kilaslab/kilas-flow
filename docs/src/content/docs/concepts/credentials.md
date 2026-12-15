@@ -125,6 +125,7 @@ the type:
 | `whatsAppApi` | `graph.facebook.com` only |
 | `serpApi` | `serpapi.com` only |
 | `openWeatherMapApi` | `api.openweathermap.org` only |
+| `supabaseApi` | the host of the credential's own **Host** — your project's address, so the service-role key never leaves it |
 | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, and any pack type with no default | any host |
 
 A type whose service lives at one address declares it, and an empty list on that
@@ -412,7 +413,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-33 credential types ship.
+34 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -449,6 +450,7 @@ those are not in this table.
 | `azureOpenAiApi` | Azure OpenAI, for the Azure OpenAI Chat Model: the resource's API key (sent as `api-key`), its resource name, the API version, and an optional custom endpoint |
 | `serpApi` | SerpAPI, for the SerpAPI tool of an AI Agent: the account's API key, sent as the `api_key` query parameter |
 | `openWeatherMapApi` | the OpenWeatherMap node: the account's API key, sent as the `appid` query parameter; its test reads the current weather at 0,0 |
+| `supabaseApi` | a Supabase project, for the Supabase Vector Store: the project URL and its service role or secret key, sent as `apikey` (and, for a legacy JWT key, also as a bearer token); the key bypasses row-level security, so it is held to the project's host on every call and every redirect; its test reads the project's REST root |
 | `googleDriveOAuth2Api` | Google Drive, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `gmailOAuth2` | Gmail, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsOAuth2Api` | the Google Sheets node, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |

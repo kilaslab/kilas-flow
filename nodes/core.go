@@ -89,6 +89,7 @@ func RegisterAll(registry *node.Registry) error {
 		embeddingsNode(),
 		extractFromFileNode(),
 		vectorStorePGVectorNode(),
+		vectorStoreSupabaseNode(),
 		vectorStoreToolNode(),
 		googleDriveNode(),
 		googleDriveTrigger(),

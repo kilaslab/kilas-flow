@@ -3547,6 +3547,14 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 	}
 	embeddings, _ := descriptor["embeddings"].(map[string]any)
 	filter, _ := descriptor["metadataFilter"].(map[string]any)
+	backend := textValue(descriptor["backend"], "internal")
+	var supabase *supabaseREST
+	if backend == supabaseBackend {
+		// The deployment's own outbound policy, as every other call the
+		// agent makes; the credential's scope is applied per call.
+		rest := newSupabaseREST(executor.policy)
+		supabase = &rest
+	}
 	return &vectorStoreTool{
 		name:            name,
 		description:     textValue(descriptor["description"], ""),
@@ -3554,7 +3562,7 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 		agentNode:       ir.Name,
 		tenant:          strings.TrimSpace(request.Execution.TenantID),
 		collection:      textValue(descriptor["collection"], ""),
-		backend:         textValue(descriptor["backend"], "internal"),
+		backend:         backend,
 		topK:            topK,
 		filter:          filter,
 		embeddings:      embeddings,
@@ -3568,6 +3576,9 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 		metadataColumn:  textValue(descriptor["metadataColumn"], "metadata"),
 		embeddingColumn: textValue(descriptor["embeddingColumn"], "embedding"),
 		credentialID:    textValue(descriptor["credentialId"], ""),
+		queryName:       textValue(descriptor["queryName"], ""),
+		includeMetadata: boolParameter(descriptor["includeDocumentMetadata"], true),
+		supabase:        supabase,
 	}, nil
 }
 
@@ -3580,6 +3591,10 @@ type vectorStoreTool struct {
 	embedder                                                                          *EmbeddingsExecutor
 	sqlGuard                                                                          sqlnode.Guard
 	tableName, idColumn, contentColumn, metadataColumn, embeddingColumn, credentialID string
+	// queryName, includeMetadata and supabase serve the Supabase backend.
+	queryName       string
+	includeMetadata bool
+	supabase        *supabaseREST
 }
 
 func (tool *vectorStoreTool) Definition() ai.ToolDefinition {
@@ -3621,6 +3636,17 @@ func (tool *vectorStoreTool) Invoke(ctx context.Context, arguments json.RawMessa
 	vectors, err := tool.embedder.EmbedFromDescriptor(ctx, tool.agentNode, tool.embeddings, tool.request, []string{query})
 	if err != nil {
 		return "", err
+	}
+	if tool.backend == supabaseBackend {
+		found, err := supabaseToolMatches(ctx, tool, vectors[0])
+		if err != nil {
+			return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
+		}
+		payload, err := json.Marshal(map[string]any{"matches": found})
+		if err != nil {
+			return "", fmt.Errorf("encode tool result: %w", err)
+		}
+		return string(payload), nil
 	}
 	var matches []VectorMatch
 	if tool.backend == "postgres" {

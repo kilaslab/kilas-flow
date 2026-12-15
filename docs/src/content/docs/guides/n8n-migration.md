@@ -537,6 +537,7 @@ with an If node.
 | `n8n-nodes-base.googleSheetsTool` | `kilasflow.googleSheetsTool` |
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
 | `@n8n/n8n-nodes-langchain.vectorStorePGVector` | `kilasflow.vectorStorePGVector` (modes insert, load, retrieve, retrieve-as-tool) |
+| `@n8n/n8n-nodes-langchain.vectorStoreSupabase` | `kilasflow.vectorStoreSupabase` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` | `kilasflow.vectorStore` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.embeddingsOllama` | `kilasflow.embeddings` |
 | `@n8n/n8n-nodes-langchain.documentDefaultDataLoader` | `kilasflow.documentLoader` |
@@ -597,6 +598,33 @@ chat model from the documents it retrieves; at n8n version 1 its tool name is th
 yet draw the ports a store's mode gives it: a retrieve store is drawn with a main
 input and output rather than its embedding input and vector-store output. The
 imported edges are there and run all the same.
+
+A Supabase Vector Store imports from versions 1 to 1.3 onto
+`kilasflow.vectorStoreSupabase`, which talks to your project's REST API: it
+inserts rows with `POST /rest/v1/{table}` and searches by calling the match
+function with `POST /rest/v1/rpc/{queryName}`. The table name keeps n8n's
+resource locator; **Query Name** (`match_documents` by default) and the
+**Metadata Filter** values come across from Options, the filter as one JSON
+object the function receives as `filter`. Limit and Include Metadata keep their
+meaning, and a store saved with no `mode` imports in n8n's default mode,
+retrieve. The table and the function must already exist, laid out as n8n's
+setup guide has them; the node never creates them, and a table or function name
+that is not a plain identifier is refused before any call. The **Supabase**
+credential (`supabaseApi`: Host and Service Role Secret) is not in the workflow
+file, so create one and attach it; the key is sent as `apikey`, and a legacy
+`service_role` JWT also as a bearer token, only ever to that host. Some things
+differ:
+
+- **Update mode** has no counterpart and imports as an unsupported placeholder.
+- **The reranker** option is dropped and named, and the embedding batch size is
+  ignored: documents go to Supabase in batches of 500 rows.
+- **Load (Get Many)** returns one item holding a `matches` list, each match with
+  its `id`, `text`, `metadata`, `similarity` and `distance`, where n8n returns
+  one item per document.
+- **On export** the store goes back at version 1.3 (or the version it came from)
+  with its table as a resource locator and the filter as Metadata Filter values;
+  a filter value that is not text is written as JSON text, and a filter written
+  as an expression is dropped and named.
 
 A Simple Vector Store imports onto the server's own vector store, which runs on
 the default SQLite install. Its memory key becomes the collection, read from

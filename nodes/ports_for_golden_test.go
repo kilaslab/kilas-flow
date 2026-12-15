@@ -189,6 +189,7 @@ func buildPortsGolden(t *testing.T, registry *node.Registry) portsGolden {
 	}{
 		{nodes.VectorStoreNodeType, portsGoldenStoreParameters},
 		{nodes.VectorStorePGVectorNodeType, portsGoldenStoreParameters},
+		{nodes.VectorStoreSupabaseNodeType, portsGoldenStoreParameters},
 		{nodes.EmbeddingsNodeType, portsGoldenEmbeddingsParameters},
 	}
 	for _, entry := range covered {

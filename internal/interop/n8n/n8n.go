@@ -709,6 +709,13 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-langchain.vectorStorePGVector", kilasType: VectorStorePGVectorNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.3, toKilas: vectorStorePGVectorToKilas, toN8N: vectorStorePGVectorToN8N,
 	},
+	// n8n's Supabase Vector Store, onto the native store over the project's
+	// REST API. Update mode has no counterpart and imports as a placeholder.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.vectorStoreSupabase", kilasType: VectorStoreSupabaseNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.3, publishedVersions: vectorStoreSupabasePublishedVersions,
+		toKilas: vectorStoreSupabaseToKilas, toN8N: vectorStoreSupabaseToN8N, refuseKilas: refuseSupabaseUpdateMode,
+	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.toolVectorStore", kilasType: VectorStoreToolNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: toolVectorStoreToKilas, toN8N: toolVectorStoreToN8N,

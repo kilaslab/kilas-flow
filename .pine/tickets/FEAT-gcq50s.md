@@ -46,6 +46,8 @@ Re-parented (2026-10-09) from EPIC-hkypt5 to the parity backlog EPIC-8rbys7: it 
 
 Left, and best split into their own tickets: (1) Vector Store rerank and retrieve-for-chain, and the Supabase store; (2) non-OpenAI-compatible embeddings (Cohere, HuggingFace, Bedrock, Vertex; Gemini and Azure are being covered elsewhere, check before starting); (3) the exact cl100k_base token counting above; (4) the PGVector import leftovers listed above; (5) Gmail sendAndWait and a Gmail trigger that emits full messages rather than id/threadId. Once those exist, this umbrella can close.
 
+**Progress (2026-12-15), branch feat/supabase-vector-store:** the Supabase store shipped. `kilasflow.vectorStoreSupabase` runs insert (PostgREST `POST /rest/v1/{table}`, 500 rows a batch), getMany/load with a prompt, retrieve and retrieve-as-tool (`POST /rest/v1/rpc/{queryName}` with query_embedding, match_count and filter; the answer's similarity is kept and distance is 1 - similarity), with queryName, a metadata filter (n8n's metadataValues), topK and includeDocumentMetadata. It uses a new `supabaseApi` credential (host + serviceRole), sent as `apikey` (and as a bearer token for a legacy JWT key), scoped to the project host on every call and redirect; table and function names must be plain identifiers. n8n's vectorStoreSupabase v1 to v1.3 imports and exports (load stays load, prompt is read as query); update mode imports as a placeholder and the reranker is dropped and named. Still left from criterion 5: Vector Store rerank and retrieve-for-chain.
+
 # Related Files
 
 # Attachments
