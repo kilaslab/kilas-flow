@@ -537,8 +537,18 @@ const embedNotes = [
 	},
 	{
 		allow: true,
-		operations: ['run-workflow', 'retry-execution'],
+		operations: ['run-workflow'],
 		text: 'The document that would run is checked against the session’s confinement first; see [Embed sessions](/guides/embed-sessions/#confinement).'
+	},
+	{
+		allow: true,
+		operations: ['retry-execution'],
+		text: 'Only a run of the session’s own workflow can be retried: a sub-workflow run it started is readable but answers `404` here, because its retry would start the other workflow. The document that would run is checked against the session’s confinement first; see [Embed sessions](/guides/embed-sessions/#confinement).'
+	},
+	{
+		allow: true,
+		operations: ['cancel-execution'],
+		text: 'Only a run of the session’s own workflow can be cancelled. Another workflow’s run, including a sub-workflow run the session started, answers `404`, not `403`.'
 	},
 	{
 		allow: true,
@@ -547,7 +557,7 @@ const embedNotes = [
 	},
 	{
 		allow: true,
-		operations: ['get-execution', 'get-execution-document', 'cancel-execution', 'eval-expression', 'stream-execution-events'],
+		operations: ['get-execution', 'get-execution-document', 'eval-expression', 'stream-execution-events'],
 		text: 'Which workflow an execution belongs to is known only after loading it, so the handler checks it. An execution of another workflow answers `404`, not `403`; a sub-workflow run started from the session’s own workflow is readable.'
 	},
 	{
