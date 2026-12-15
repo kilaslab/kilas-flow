@@ -58,6 +58,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Maximum messages and Maximum age, swept every 15 minutes once expired, and
   deleted with its workflow and its tenant (`chat_memory_messages`, migration
   000046). An `api` or `worker` process started with `memory` logs a warning.
+- **Empty required fields are marked while you edit.** A node whose shown,
+  required field is empty (an HTTP Request with no URL, a Webhook with no
+  path) gets the error badge on the canvas at once, its accessible name says
+  which field, and the field itself is outlined with a line saying it is
+  required. Before, nothing showed until a run or activation was refused.
+  Disabled and pinned nodes are not marked, since they never run. Like the
+  server, only a required field with no default of its own (or a list) is
+  asked for, so an imported node that leaves defaults out is not flagged;
+  blank text counts as empty.
+
 - Documentation: [Build a WASM module pack](docs/src/content/docs/guides/wasm-module-pack.md),
   a tutorial that takes `pkg/sdk/example/fetch` from `sdk.MainCall` through
   its capabilities, credential and manifest to a sealed, installed pack and a

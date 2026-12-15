@@ -331,3 +331,33 @@ describe('a multi-select property', () => {
 		expect(markup).not.toContain('type="checkbox"');
 	});
 });
+
+describe('a field marked missing', () => {
+	const URL_FIELD: PropertyDefinition = { key: 'url', label: 'URL', kind: 'string', required: true };
+
+	function markup(property: PropertyDefinition, value: unknown, missing: boolean): string {
+		return render(PropertyField, { props: { property, value, missing, onChange() {} } }).body.replace(/<!--.*?-->/g, '');
+	}
+
+	it('outlines the input and points it at the line saying it is required', () => {
+		const body = markup(URL_FIELD, '', true);
+		const line = body.match(/<p id="(property-[^"]+-required)"[^>]*>([^<]*)<\/p>/);
+
+		expect(line?.[2]).toBe('Required. The node can’t run until this is filled in.');
+		expect(body).toMatch(new RegExp(`<input[^>]*aria-invalid="true"[^>]*aria-describedby="${line?.[1]}"`));
+	});
+
+	it('does the same for a multi-line text field', () => {
+		const body = markup({ ...URL_FIELD, typeOptions: { rows: 4 } }, '', true);
+
+		expect(body).toMatch(/<textarea[^>]*aria-invalid="true"/);
+		expect(body).toContain('data-testid="property-required-empty"');
+	});
+
+	it('shows neither when the field is not missing', () => {
+		const body = markup(URL_FIELD, 'https://example.com', false);
+
+		expect(body).not.toContain('aria-invalid="');
+		expect(body).not.toContain('property-required-empty');
+	});
+});
