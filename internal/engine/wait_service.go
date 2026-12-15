@@ -852,7 +852,23 @@ func refuseSuspendInChild(target string, suspended *SuspendError) error {
 	if suspended != nil {
 		node = suspended.NodeID
 	}
+	return SuspendInCalledWorkflowError(target, node)
+}
+
+// SuspendInCalledWorkflowError is refuseSuspendInChild's error, for a node
+// that knows before it suspends that it would be refused: one that tells a
+// person how to answer first, like a mail with links to the run's page, asks
+// with CalledWorkflow and refuses before saying anything nobody could answer.
+func SuspendInCalledWorkflowError(target, node string) error {
 	return fmt.Errorf("sub-workflow %q cannot wait: node %q asked to suspend inside a called workflow; move the wait into the calling workflow", target, node)
+}
+
+// CalledWorkflow reports whether this run is a sub-workflow (or error
+// workflow) another execution called inline: the run refuseSuspendInChild
+// fails when it suspends. A called run has its caller's ID, and its stack
+// holds the caller's workflows beneath its own.
+func (execution ExecutionContext) CalledWorkflow() bool {
+	return execution.ParentID != "" || len(execution.Stack) > 1
 }
 
 // ResumeLinks is what the read surface shows about how a waiting execution

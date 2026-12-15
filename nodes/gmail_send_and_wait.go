@@ -51,6 +51,11 @@ func (executor *GmailExecutor) sendAndWait(ctx context.Context, ir workflow.IRNo
 		// a person's mail is not something a tool can do.
 		return nil, fmt.Errorf("node %q: send and wait for response cannot run as an agent's tool", ir.Name)
 	}
+	if request.Execution.CalledWorkflow() {
+		// A called workflow is refused when it suspends, after this node
+		// would already have mailed links to a wait that is never made.
+		return nil, engine.SuspendInCalledWorkflowError(request.Execution.WorkflowID, ir.ID)
+	}
 	items := input["main"]
 	first := workflow.Item{JSON: map[string]any{}}
 	if len(items) > 0 {
@@ -82,8 +87,19 @@ func (executor *GmailExecutor) sendAndWait(ctx context.Context, ir workflow.IRNo
 		return nil, fmt.Errorf("node %q: send and wait needs this run's response page ($execution.resumeFormUrl), "+
 			"which only a stored execution has", ir.Name)
 	}
+	if !absoluteWebURL(pageURL) {
+		// With no public URL the page is a bare path, and a link in a mail
+		// that names no server opens nothing.
+		return nil, fmt.Errorf("node %q: the response page address %q is not a full http(s) URL; "+
+			"set the server's public URL (server.public_url, KILASFLOW_SERVER_PUBLIC_URL) so the approval links in the mail can be opened", ir.Name, pageURL)
+	}
 	options := mapValue(parameters["options"])
+	// Read from the run's clock, which the service validates the deadline
+	// against too; nil is the wall clock.
 	now := time.Now()
+	if request.Now != nil {
+		now = request.Now()
+	}
 	limit, limitMode, err := gmailSendAndWaitLimit(options, now)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -157,9 +173,11 @@ func (executor *GmailExecutor) sendAndWait(ctx context.Context, ir workflow.IRNo
 	}
 
 	if limit.IsZero() {
-		// No limit of its own: the engine's wait lifetime bounds it, and a
-		// mail nobody answers fails the run by name when that passes.
-		return nil, &engine.SuspendError{Mode: engine.WaitModeForm, Page: encodedPage}
+		// No limit of its own. n8n waits for ever; a wait here is held at
+		// most MaxWaitDuration, so an unlimited one is given all of it rather
+		// than the engine's one-day default, and a mail nobody answers in
+		// that time fails the run by name.
+		return nil, &engine.SuspendError{Mode: engine.WaitModeForm, ExpiresAt: now.Add(MaxWaitDuration), Page: encodedPage}
 	}
 	// Held as a timer, as a limited Wait is: the page is served until the
 	// limit, an answer ends the wait early, and the limit itself passes the
@@ -250,4 +268,14 @@ func gmailSendAndWaitBody(message string, buttons []gmailSendAndWaitButton, attr
 	}
 	builder.WriteString("</body>\n</html>\n")
 	return builder.String()
+}
+
+// absoluteWebURL reports whether address is an http(s) URL with a host, one
+// a mail's reader can open.
+func absoluteWebURL(address string) bool {
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return false
+	}
+	return (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != ""
 }

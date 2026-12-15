@@ -356,11 +356,14 @@ Send and Wait (`sendAndWait`) imports with n8n's names: `sendTo`, `subject`,
 the options `limitWaitTime`, `appendAttribution`, `messageButtonLabel`,
 `responseFormTitle`, `responseFormDescription` and `responseFormButtonLabel`.
 It answers with n8n's `{data: {approved}}` or `{data: {text}}` (each with
-`respondedAt`), and passes the input items on when its limit passes. Two
+`respondedAt`), and passes the input items on when its limit passes. Three
 differences: an approval link opens a page whose button records the decision,
 rather than recording it on the click itself, so a mail scanner cannot answer
-for the recipient; and `responseFormCustomCss` is dropped, because the page is
-KilasFlow's own. A custom form (`responseType: customForm`) and a Send and Wait
+for the recipient; `responseFormCustomCss` is dropped, because the page is
+KilasFlow's own; and with no `limitWaitTime`, n8n waits for ever, while
+KilasFlow waits at most seven days and then fails the run with
+`wait.expired` (set a limit to pass the items on instead). The node also needs
+the server's public URL set, so the mailed links name a server. A custom form (`responseType: customForm`) and a Send and Wait
 on the Gmail tool import as **blocking**. See
 [Send and wait](/concepts/webhooks/#send-and-wait).
 

@@ -37,7 +37,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   answer for the recipient. A second answer is refused, a page accepts only
   the choices it offers, and a form trigger's submitter is never sent on to
   it. `options.limitWaitTime` holds the wait as a timer that passes the input
-  items on at the limit. n8n's node imports and exports with its own names;
+  items on at the limit. With no limit, where n8n waits for ever, the wait
+  lasts the longest one may here, seven days, and a mail still unanswered
+  then fails the run by name. The node refuses before sending anything when
+  the server has no public URL (the links would name no server) and inside a
+  called sub-workflow (which cannot wait), so no mail goes out with links
+  nobody can answer. n8n's node imports and exports with its own names;
   a custom form, and a send and wait on the Gmail tool, import as blocking.
 - **The Gmail Trigger starts runs with the whole message.** Each new message
   is fetched and emitted as the Gmail node's Get emits it: simplified by
@@ -811,6 +816,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **The Gmail Trigger emits the whole message, not only its id and
+  threadId.** With Simplify on (the default) each item is the simplified
+  message the Gmail node's Get emits, which still carries `id` and
+  `threadId`, so expressions that read them keep working. With
+  `simple: false` the item is Gmail's own full message resource (`payload`,
+  `headers`, every part), not n8n's parsed-mail shape (`text`, `html`,
+  `from.value`…), so expressions written for n8n's unsimplified trigger
+  output need rewriting.
 - **Save is the editor toolbar's one filled button while there is something
   to save.** It now carries its label and fills with the accent colour as
   soon as the workflow has unsaved changes; once saved it drops back to an

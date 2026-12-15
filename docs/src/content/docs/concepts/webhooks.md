@@ -353,9 +353,16 @@ execution, and spent by the first answer.
   with `resumeAmount` and `resumeUnit`, or `atSpecifiedTime` with
   `maxDateAndTime`) holds the wait as a timer: at the limit the run goes on with
   the node's input items, as n8n's does, and an answer before it ends the wait
-  early. Without a limit, a mail nobody answers fails the run with
-  `wait.expired` after 24 hours. A limit already passed, or past the seven-day
-  maximum, is refused before the mail is sent.
+  early. Without a limit, where n8n waits for ever, the wait is given the
+  longest a wait may last here, seven days: a mail nobody answers in that time
+  fails the run with `wait.expired`, and its links answer `410`. Set a limit
+  to go on with the input items instead. A limit already passed, or past the
+  seven-day maximum, is refused before the mail is sent.
+- **Refused before sending.** The node sends nothing, and fails the run,
+  when the server has no public URL (`server.public_url`): the page's address
+  would be a bare path, and a link that names no server opens nothing. It also
+  refuses inside a called sub-workflow, which cannot wait; put the Send and
+  Wait in the calling workflow.
 
 The mail is HTML, with the message escaped and its line breaks kept, sent once
 for the node and read against its first item. `options.appendAttribution`

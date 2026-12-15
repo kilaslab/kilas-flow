@@ -82,8 +82,8 @@ func TestGmailSendAndWaitMailsApproveAndDisapproveLinksToTheRunsPage(t *testing.
 		"options":         map[string]any{"appendAttribution": false},
 	}, []workflow.Item{{JSON: map[string]any{"order": 7}}})
 	suspend, page := suspended(t, err)
-	if suspend.Mode != engine.WaitModeForm || !suspend.ExpiresAt.IsZero() {
-		t.Errorf("suspension = %s until %v, want a form wait bounded by the engine's lifetime", suspend.Mode, suspend.ExpiresAt)
+	if suspend.Mode != engine.WaitModeForm || suspend.ExpiresAt.IsZero() {
+		t.Errorf("suspension = %s until %v, want a form wait held for the longest allowed", suspend.Mode, suspend.ExpiresAt)
 	}
 	want := webhook.SendAndWaitPage{ResponseType: "approval", Title: "Approve <order> #7", Message: "Order from <script>alert(1)</script> & co\nTotal: 40",
 		ApproveLabel: "Yes <b>", DisapproveLabel: "No", Disapprove: true, Attribution: false}
@@ -304,4 +304,74 @@ func findDefinition(t *testing.T, nodeType string) workflow.NodeDefinition {
 		t.Fatalf("%s is not registered with a validator", nodeType)
 	}
 	return definition
+}
+
+// With no public URL the run's page is a bare path: a mail of links that
+// name no server opens nothing, so none is sent.
+func TestGmailSendAndWaitRefusesAPageAddressWithNoServer(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{"POST /users/me/messages/send": `{"id":"sent-1"}`})
+	executor := nodes.NewGmailExecutor(allowing(fake.server))
+	ir := workflow.IRNode{ID: "gmail", Name: "Gmail", Type: nodes.GmailNodeType, TypeVersion: workflow.V(1),
+		Parameters:  map[string]any{"operation": "sendAndWait", "to": "a@example.com", "message": "ok?"},
+		Credentials: map[string]string{nodes.GmailCredentialType: "cred"}}
+	input := workflow.NodeInput{"main": {{JSON: map[string]any{}}}}
+	for _, page := range []string{"/form-waiting/tok-123", "flow.example/form-waiting/tok-123", "ftp://flow.example/form-waiting/tok-123", "https:///form-waiting/tok-123"} {
+		request := secretRequest(fake.server, nodes.GmailCredentialType)
+		request.Execution.ResumeFormURL = page
+		_, err := executor.Execute(context.Background(), ir, input, request)
+		var suspend *engine.SuspendError
+		if err == nil || errors.As(err, &suspend) || !strings.Contains(err.Error(), "public URL") {
+			t.Errorf("page %q: error = %v, want a refusal naming the public URL", page, err)
+		}
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.requests) != 0 {
+		t.Errorf("a page with no server still mailed its links: %#v", fake.requests)
+	}
+}
+
+// A called workflow is refused when it suspends; the node refuses first, so
+// no mail goes out with links to a wait that is never made.
+func TestGmailSendAndWaitRefusesInACalledWorkflowBeforeSending(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{"POST /users/me/messages/send": `{"id":"sent-1"}`})
+	executor := nodes.NewGmailExecutor(allowing(fake.server))
+	ir := workflow.IRNode{ID: "gmail", Name: "Gmail", Type: nodes.GmailNodeType, TypeVersion: workflow.V(1),
+		Parameters:  map[string]any{"operation": "sendAndWait", "to": "a@example.com", "message": "ok?"},
+		Credentials: map[string]string{nodes.GmailCredentialType: "cred"}}
+	input := workflow.NodeInput{"main": {{JSON: map[string]any{}}}}
+	for name, execution := range map[string]engine.ExecutionContext{
+		"a caller's ID": {ID: "child", WorkflowID: "wf_child", ParentID: "parent", Stack: []string{"wf_child"}},
+		"a call stack":  {ID: "child", WorkflowID: "wf_child", Stack: []string{"wf_parent", "wf_child"}},
+	} {
+		request := secretRequest(fake.server, nodes.GmailCredentialType)
+		execution.ResumeFormURL = sendAndWaitPageURL
+		request.Execution = execution
+		_, err := executor.Execute(context.Background(), ir, input, request)
+		var suspend *engine.SuspendError
+		if err == nil || errors.As(err, &suspend) || !strings.Contains(err.Error(), "called workflow") {
+			t.Errorf("%s: error = %v, want the called-workflow refusal", name, err)
+		}
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.requests) != 0 {
+		t.Errorf("a called workflow still mailed its links: %#v", fake.requests)
+	}
+}
+
+// n8n waits for ever when no limit is set. Here a wait is held at most
+// MaxWaitDuration, and an unlimited one is given all of it, not the engine's
+// one-day default.
+func TestGmailSendAndWaitWithNoLimitWaitsTheLongestAllowed(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{"POST /users/me/messages/send": `{"id":"sent-1"}`})
+	before := time.Now()
+	_, err := fake.sendAndWait(map[string]any{"to": "a@example.com", "message": "ok?"}, []workflow.Item{{JSON: map[string]any{}}})
+	suspend, _ := suspended(t, err)
+	if suspend.Mode != engine.WaitModeForm {
+		t.Errorf("mode = %q, want a form wait", suspend.Mode)
+	}
+	if got := suspend.ExpiresAt.Sub(before); got < nodes.MaxWaitDuration || got > nodes.MaxWaitDuration+time.Minute {
+		t.Errorf("an unlimited wait ends %v after the run, want %v", got, nodes.MaxWaitDuration)
+	}
 }
