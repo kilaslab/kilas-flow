@@ -40,6 +40,29 @@ func (retention Retention) normalized() (Retention, error) {
 	return retention, nil
 }
 
+// Normalized is the retention a store applies: unset bounds take the
+// defaults and a negative one is refused. Exported so a store outside this
+// package (the database one in internal/repository) reads a node's bounds
+// exactly the way BufferMemory does.
+func (retention Retention) Normalized() (Retention, error) {
+	return retention.normalized()
+}
+
+// ManagedMemory is a Memory whose conversations can be inspected and edited
+// directly, which is what the Chat Memory Manager node does: read a whole
+// session, add turns no model produced, and remove turns.
+//
+// It is a separate interface rather than more methods on Memory because an
+// agent never needs it, and a store written only for agents should not have to
+// grow a deletion path to stay a Memory.
+type ManagedMemory interface {
+	PolicyMemory
+	// DeleteLast removes the newest count turns of a session.
+	DeleteLast(ctx context.Context, session SessionKey, count int) error
+	// Clear removes every turn of a session.
+	Clear(ctx context.Context, session SessionKey) error
+}
+
 // storedMessage pairs a turn with when it was recorded, which is what lets
 // MaxAge be enforced without a separate index.
 type storedMessage struct {
@@ -72,6 +95,7 @@ type BufferMemory struct {
 
 var _ Memory = (*BufferMemory)(nil)
 var _ PolicyMemory = (*BufferMemory)(nil)
+var _ ManagedMemory = (*BufferMemory)(nil)
 
 // BufferOption carries a deployment decision the memory store needs.
 type BufferOption func(*BufferMemory)
@@ -172,6 +196,36 @@ func (memory *BufferMemory) appendPolicy(session SessionKey, messages []Message,
 	memory.touch(key)
 	memory.prune(key, retention)
 	memory.evictBeyondCeiling(session.TenantID)
+	return nil
+}
+
+// DeleteLast removes the newest count turns of a session. A count at or
+// beyond the session's length empties it.
+func (memory *BufferMemory) DeleteLast(_ context.Context, session SessionKey, count int) error {
+	if !session.Valid() {
+		return fmt.Errorf("memory needs a tenant, workflow, and session")
+	}
+	if count <= 0 {
+		return nil
+	}
+	memory.mu.Lock()
+	defer memory.mu.Unlock()
+	key := session.String()
+	stored := memory.sessions[key]
+	if count >= len(stored) {
+		memory.drop(key)
+		return nil
+	}
+	memory.sessions[key] = stored[:len(stored)-count]
+	return nil
+}
+
+// Clear removes every turn of a session.
+func (memory *BufferMemory) Clear(_ context.Context, session SessionKey) error {
+	if !session.Valid() {
+		return fmt.Errorf("memory needs a tenant, workflow, and session")
+	}
+	memory.Forget(session)
 	return nil
 }
 

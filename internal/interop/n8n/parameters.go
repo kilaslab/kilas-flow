@@ -5881,10 +5881,15 @@ func toolWikipediaToN8N(node workflow.Node) (map[string]any, []Lossy) {
 
 // mcpClientToolToKilas maps n8n's MCP Client tool onto this server's.
 //
-// n8n names the endpoint `endpointUrl` at the versions that speak streamable
-// HTTP and `sseEndpoint` at the ones that speak SSE. Both carry: this server's
-// client speaks the streamable transport, so an SSE-only endpoint is named as a
-// lossy note rather than silently requested with the wrong protocol.
+// n8n names the endpoint `sseEndpoint` at version 1, which speaks only SSE, and
+// `endpointUrl` from 1.1, where `serverTransport` picks the transport: SSE by
+// default at 1.1, streamable HTTP from 1.2. This server's client speaks the
+// streamable transport, so an SSE endpoint carries over with a lossy note — the
+// run would fail naming SSE, but the author should hear it at import.
+//
+// The tool selection is n8n's `include` (all, selected, except) with
+// `includeTools` and `excludeTools`. Documents this server's exporter wrote
+// before it learned n8n's names carry `toolsToInclude`, read as a fallback.
 func mcpClientToolToKilas(node Node) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
 	parameters := map[string]any{
@@ -5895,16 +5900,20 @@ func mcpClientToolToKilas(node Node) (map[string]any, []Unsupported) {
 	} else {
 		parameters["toolDescription"] = "Calls the MCP server " + node.Name + "."
 	}
+	sseNote := Unsupported{
+		Severity: SeverityLossy, Field: "serverTransport",
+		Reason: "this tool reached its MCP server over SSE; this server's client speaks " +
+			"the streamable HTTP transport, so point the Server URL at the server's streamable HTTP endpoint (usually /mcp)",
+	}
 	endpoint := stringParameter(node.Parameters, "endpointUrl")
 	if endpoint == "" {
 		endpoint = stringParameter(node.Parameters, "sseEndpoint")
 		if endpoint != "" {
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "sseEndpoint",
-				Reason: "this tool pointed at an MCP server's SSE endpoint; this server's client speaks " +
-					"the streamable HTTP transport, so point the URL at the server's /mcp endpoint",
-			})
+			sseNote.Field = "sseEndpoint"
+			issues = append(issues, sseNote)
 		}
+	} else if mcpTransportOf(node) == "sse" {
+		issues = append(issues, sseNote)
 	}
 	if endpoint == "" {
 		issues = append(issues, Unsupported{
@@ -5916,7 +5925,11 @@ func mcpClientToolToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["serverUrl"] = fromN8NValue(endpoint)
 	}
 
-	switch include := stringParameter(node.Parameters, "toolsToInclude"); include {
+	include := stringParameter(node.Parameters, "include")
+	if include == "" {
+		include = stringParameter(node.Parameters, "toolsToInclude")
+	}
+	switch include {
 	case "selected":
 		names := stringList(node.Parameters["includeTools"])
 		if len(names) == 0 {
@@ -5927,14 +5940,13 @@ func mcpClientToolToKilas(node Node) (map[string]any, []Unsupported) {
 			})
 		}
 		parameters["tools"] = strings.Join(names, ",")
-	case "allExcept":
-		names := stringList(node.Parameters["excludeTools"])
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "excludeTools",
-			Reason: fmt.Sprintf("this tool exposed every server tool except %s; this server's MCP tool "+
-				"names the tools to expose rather than the ones to hide, so every tool is exposed — "+
-				"list the ones you want in Tools to expose", strings.Join(names, ", ")),
-		})
+	case "except", "allExcept":
+		// An exclusion is carried as one. Before Tools to hide existed it
+		// imported as "expose everything", which handed the agent exactly
+		// the tools its author had taken away.
+		if names := stringList(node.Parameters["excludeTools"]); len(names) > 0 {
+			parameters["excludeTools"] = strings.Join(names, ",")
+		}
 	}
 	if authentication := stringParameter(node.Parameters, "authentication"); authentication != "" && authentication != "none" {
 		issues = append(issues, Unsupported{
@@ -5945,17 +5957,59 @@ func mcpClientToolToKilas(node Node) (map[string]any, []Unsupported) {
 	return parameters, issues
 }
 
+// mcpTransportOf is the transport an n8n MCP Client tool at version 1.1 or
+// later uses: its `serverTransport`, or the version's default when the
+// document leaves it out, as n8n writes only values that differ from it.
+func mcpTransportOf(node Node) string {
+	if transport := stringParameter(node.Parameters, "serverTransport"); transport != "" {
+		return transport
+	}
+	if node.TypeVersion < 1.2 {
+		return "sse"
+	}
+	return "httpStreamable"
+}
+
+// mcpClientToolToN8N writes n8n's MCP Client tool at version 1.2, naming the
+// streamable transport explicitly so the document does not depend on n8n's
+// per-version default.
+//
+// n8n picks one mode, where this node applies an include list and then an
+// exclude list. Both together export as the selection with the hidden names
+// taken out, which exposes exactly the same tools.
 func mcpClientToolToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	parameters := map[string]any{
-		"description":    toN8NValue(node.Parameters["toolDescription"]),
-		"endpointUrl":    toN8NValue(node.Parameters["serverUrl"]),
-		"toolsToInclude": "all",
+		"description":     toN8NValue(node.Parameters["toolDescription"]),
+		"endpointUrl":     toN8NValue(node.Parameters["serverUrl"]),
+		"serverTransport": "httpStreamable",
+		"include":         "all",
 	}
-	if names := stringParameter(node.Parameters, "tools"); names != "" {
-		parameters["toolsToInclude"] = "selected"
-		parameters["includeTools"] = splitListAny(names)
+	var lossy []Lossy
+	included := splitList(stringParameter(node.Parameters, "tools"))
+	excluded := splitList(stringParameter(node.Parameters, "excludeTools"))
+	switch {
+	case len(included) > 0:
+		hidden := make(map[string]bool, len(excluded))
+		for _, name := range excluded {
+			hidden[name] = true
+		}
+		selected := make([]any, 0, len(included))
+		for _, name := range included {
+			if !hidden[name] {
+				selected = append(selected, name)
+			}
+		}
+		parameters["include"] = "selected"
+		parameters["includeTools"] = selected
+		if len(selected) == 0 {
+			lossy = append(lossy, Lossy{Field: "excludeTools",
+				Reason: "every tool this node exposes is also hidden, so n8n's tool exports with an empty selection"})
+		}
+	case len(excluded) > 0:
+		parameters["include"] = "except"
+		parameters["excludeTools"] = splitListAny(stringParameter(node.Parameters, "excludeTools"))
 	}
-	return parameters, nil
+	return parameters, lossy
 }
 
 // stringList reads n8n's array-of-strings parameter, which a hand-written

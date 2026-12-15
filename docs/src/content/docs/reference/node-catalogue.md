@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **104 distinct node types** across **111 type-and-version pairs**: 100 types (105 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **107 distinct node types** across **114 type-and-version pairs**: 103 types (108 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -75,6 +75,9 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.markdown`](#kilasflowmarkdown) | Markdown | 1 | Transform | builtin | — |
 | [`kilasflow.mcpClientTool`](#kilasflowmcpclienttool) | MCP Client Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.mcpClientTool` |
 | [`kilasflow.memoryBuffer`](#kilasflowmemorybuffer) | Simple Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryBufferWindow` |
+| [`kilasflow.memoryManager`](#kilasflowmemorymanager) | Chat Memory Manager | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryManager` |
+| [`kilasflow.memoryPostgresChat`](#kilasflowmemorypostgreschat) | Postgres Chat Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryPostgresChat` |
+| [`kilasflow.memoryRedisChat`](#kilasflowmemoryredischat) | Redis Chat Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryRedisChat` |
 | [`kilasflow.merge`](#kilasflowmerge) | Merge | 1 | Core | builtin | `n8n-nodes-base.merge` |
 | [`kilasflow.mysql`](#kilasflowmysql) | MySQL | 1, 2 | Database | builtin | `n8n-nodes-base.mySql` |
 | [`kilasflow.noOp`](#kilasflownoop) | No Operation | 1 | Flow | builtin | — |
@@ -1687,8 +1690,9 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `serverUrl` | string | yes | — | The MCP server's streamable HTTP endpoint. Supports expressions. |
+| `serverUrl` | string | yes | — | The MCP server's streamable HTTP endpoint (often ending in /mcp). The older SSE transport is not supported. Supports expressions. |
 | `tools` | string | no | — | Comma-separated server tool names to expose. Leave empty to expose every tool the server lists. |
+| `excludeTools` | string | no | — | Comma-separated server tool names the agent must not see, applied after Tools to expose. A name the server does not list is ignored. |
 | `requestTimeoutSeconds` | number | no | `30` | Time budget for listing the server's tools and for each tool call. It can only tighten the deployment's ceiling, never raise it. |
 
 ## kilasflow.memoryBuffer
@@ -1714,6 +1718,79 @@ Parameters:
 | `sessionId` | string | no | — | Kept for nodes saved before the session key modes existed. It is used only when no session key mode is stored; prefer Session Key instead. |
 | `maxMessages` | number | no | `40` | How many messages of the conversation are kept. A question and its answer are two messages; the window is trimmed to whole exchanges, so it never begins in the middle of one. |
 | `maxAgeMinutes` | number | no | `1440` |  |
+
+## kilasflow.memoryManager
+
+Reads, adds or deletes the messages of a conversation in the memory connected to it.
+
+| | |
+| --- | --- |
+| Display name | Chat Memory Manager |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | `main` (main), `memory` (ai_memory, Memory) |
+| Outputs | `main` (main) |
+| Credentials | — |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.memoryManager` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `mode` | options | no | `load` |  Options: `load`, `insert`, `delete`. |
+| `insertMode` | options | no | `insert` |  Options: `insert`, `override`. |
+| `messages` | fixedCollection | no | — | The messages to add, oldest first. |
+| `deleteMode` | options | no | `lastN` |  Options: `lastN`, `all`. |
+| `lastMessagesCount` | number | no | `2` | How many of the newest messages to delete. |
+| `simplifyOutput` | boolean | no | `true` | One {human, ai} object per exchange rather than each stored message in LangChain's serialised form. |
+| `options` | collection | no | — |  |
+| `options.groupMessages` | boolean | no | `true` | Return the conversation as one item's messages list rather than one item per entry. |
+
+## kilasflow.memoryPostgresChat
+
+Keeps an AI Agent's conversation in a PostgreSQL database you own, in the table n8n uses.
+
+| | |
+| --- | --- |
+| Display name | Postgres Chat Memory |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `memory` (ai_memory) |
+| Credentials | `postgres` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.memoryPostgresChat` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `sessionIdType` | options | no | `fromInput` | Take the session key from the incoming item, or define it with an expression. Options: `fromInput`, `customKey`. |
+| `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. |
+| `tableName` | string | no | `n8n_chat_histories` | Created with n8n's shape (id serial, session_id, message jsonb) if it does not exist, so n8n and this server can share it. Read in lower case, as PostgreSQL reads the unquoted name n8n uses. |
+| `contextWindowLength` | number | no | `5` | How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. At most 5000. Older messages stay stored. |
+
+## kilasflow.memoryRedisChat
+
+Keeps an AI Agent's conversation in a Redis server you own, under the list key n8n uses.
+
+| | |
+| --- | --- |
+| Display name | Redis Chat Memory |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `memory` (ai_memory) |
+| Credentials | `redis` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.memoryRedisChat` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `sessionIdType` | options | no | `fromInput` | Take the session key from the incoming item, or define it with an expression. Options: `fromInput`, `customKey`. |
+| `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. |
+| `sessionTTL` | number | no | `0` | How long Redis keeps a conversation after its last message. 0 keeps it until it is deleted. |
+| `contextWindowLength` | number | no | `5` | How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. At most 5000. Older messages stay stored. |
 
 ## kilasflow.merge
 

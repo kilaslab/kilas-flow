@@ -459,6 +459,9 @@ and import as placeholders.
 | `@n8n/n8n-nodes-langchain.lmChatAnthropic` | `kilasflow.lmChatAnthropic` |
 | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` | `kilasflow.lmChatAzureOpenAi` |
 | `@n8n/n8n-nodes-langchain.memoryBufferWindow` | `kilasflow.memoryBuffer` |
+| `@n8n/n8n-nodes-langchain.memoryPostgresChat` | `kilasflow.memoryPostgresChat` |
+| `@n8n/n8n-nodes-langchain.memoryRedisChat` | `kilasflow.memoryRedisChat` |
+| `@n8n/n8n-nodes-langchain.memoryManager` | `kilasflow.memoryManager` |
 | `@n8n/n8n-nodes-langchain.toolHttpRequest` | `kilasflow.httpTool` |
 | `n8n-nodes-base.httpRequestTool` | `kilasflow.httpTool` |
 | `n8n-nodes-base.gmailTool` | `kilasflow.gmailTool` |
@@ -476,6 +479,35 @@ An AI cluster's typed edges — `ai_languageModel`, `ai_memory`, `ai_tool`,
 connection by its source node, and for a typed channel the source is the sub-node
 and the target is the node it configures, which is the direction KilasFlow
 already uses.
+
+**Chat memory.** Simple Memory (n8n's Window Buffer Memory) imports onto
+`kilasflow.memoryBuffer`. n8n keeps it in the process and documents it as
+unsuitable for queue mode; here it is kept in the server's own database by
+default (`ai.memory_store: database`), so a conversation survives a restart and
+every worker process sees the same history. n8n's `contextWindowLength` counts
+interactions, a question and its answer, and imports as twice as many
+messages. The conversations themselves do not move: n8n's are in its process.
+
+Postgres Chat Memory and Redis Chat Memory import with their parameters as
+they are, and the conversations do move, because both sides read and write the
+same LangChain history. Postgres Chat Memory uses the `postgres` credential and
+the table n8n uses, `n8n_chat_histories` unless the node names another: `id`
+serial, `session_id` varchar(255), `message` jsonb, one row per message, created
+the first time the node is used if it does not exist. Redis Chat Memory uses the
+`redis` credential and keeps a list under the session id itself, newest message
+first, with `sessionTTL` refreshed on every write. "Connected Chat Trigger Node"
+keys the conversation by the chat's `sessionId` exactly, with no node-name
+suffix, so a workflow pointed at the store n8n used continues the conversations
+n8n started. Both reach the customer's server through the same outbound policy
+as the Postgres and Redis nodes, so a private address has to be allowed there.
+Neither trims stored history: the window is applied when the agent reads it, as
+in n8n.
+
+The Chat Memory Manager imports with n8n's parameters: load, insert (append or
+override) and delete (the last N messages, or all), with the simplified
+`{human, ai}` output and grouped messages on by default. Like n8n's, it runs
+once per batch against the first item, so a manager after a trigger that emitted
+ten items edits one conversation once.
 
 A PGVector store saved with no `mode` is in n8n's default mode, retrieve, and
 imports that way: it takes only its embeddings and hands itself to a Vector Store

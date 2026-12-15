@@ -31,7 +31,8 @@
 		type AssignmentType
 	} from '#lib/workflow-editor/assignments.js';
 import { validateExpressionShape } from '#lib/workflow-editor/expression-grammar.js';
-import { assistKey, completionInsertion, expressionCompletions, previewStep, type CompletionCandidate } from '#lib/workflow-editor/expression-assist.js';
+import { assistKey, completionInsertion, expressionCompletions, type CompletionCandidate } from '#lib/workflow-editor/expression-assist.js';
+	import { needsEvaluation, previewScheduler, type ExpressionPreviewSource, type PreviewAnswer } from '#lib/workflow-editor/expression-preview.js';
 	import {
 		VALUELESS_OPERATORS,
 		moveCondition,
@@ -81,6 +82,7 @@ import { assistKey, completionInsertion, expressionCompletions, previewStep, typ
 	} from '#lib/workflow-editor/collection.js';
 import { asExpression, asFixed, expressionFromTyping, expressionTemplate, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
 	import CodeEditor from './code-editor.svelte';
+	import { Switch } from '#lib/components/ui/switch/index.js';
 import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js';
 	import * as m from '#lib/paraglide/messages.js';
 
@@ -95,7 +97,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		ownerKey = '',
 		upstreamNodeNames = [],
 		upstreamFieldPaths = [],
-		resolvedValues = [],
+		preview,
 		missing = false
 	}: {
 		property: PropertyDefinition;
@@ -122,8 +124,12 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		upstreamNodeNames?: string[];
 		/** Dotted `$json` paths from the last run, for field completions. */
 		upstreamFieldPaths?: string[];
-		/** Server-resolved values of this template per item, when the host has them. */
-		resolvedValues?: string[];
+		/**
+		 * What an expression here can be previewed against: the items of the
+		 * node's last run and a way to evaluate a template for one of them, or
+		 * `not-run` when the last run never reached the node.
+		 */
+		preview?: ExpressionPreviewSource;
 		/** A required field the node shows and leaves empty: outlined, with a line saying so. */
 		missing?: boolean;
 	} = $props();
@@ -454,8 +460,50 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		assistList?.querySelector(`#${assistOptionID(assistActive)}`)?.scrollIntoView({ block: 'nearest' });
 	});
 
+	// The live Result line. The template is evaluated by the server against
+	// one item of the node's last run; a new keystroke or item cancels the
+	// pending request, so the line shows only the latest template's answer.
 	let previewIndex = $state(0);
-	const preview = $derived(previewStep(resolvedValues, previewIndex));
+	let previewAnswer = $state<PreviewAnswer | null>(null);
+	// The answer on screen is for an older template while a new one is being
+	// worked out: it stays, dimmed, instead of flickering to "…" per keystroke.
+	let previewPending = $state(false);
+	// Not reactive: the run and item the answer on screen belongs to. An
+	// answer for another node or item must not stand under the new position.
+	let previewShownFor: { source: ExpressionPreviewSource; item: number } | null = null;
+	const previewTotal = $derived(expressionMode && typeof preview === 'object' ? preview.items : 0);
+	const previewAt = $derived(Math.min(previewIndex, Math.max(0, previewTotal - 1)));
+	// Another node, another run: start again at its first item.
+	$effect(() => {
+		void preview;
+		previewIndex = 0;
+	});
+	$effect(() => {
+		const source = expressionMode ? preview : undefined;
+		const text = template;
+		const item = previewAt;
+		if (typeof source !== 'object' || source.items === 0) {
+			previewAnswer = null;
+			previewPending = false;
+			previewShownFor = null;
+			return;
+		}
+		if (!needsEvaluation(text)) {
+			previewAnswer = { state: 'value', text };
+			previewPending = false;
+			previewShownFor = { source, item };
+			return;
+		}
+		if (previewShownFor?.source !== source || previewShownFor.item !== item) previewAnswer = null;
+		previewPending = true;
+		const scheduler = previewScheduler(source.evaluate, (answer) => {
+			previewAnswer = answer;
+			previewPending = false;
+			previewShownFor = { source, item };
+		});
+		scheduler.request(text, item);
+		return () => scheduler.cancel();
+	});
 	const stringValue = $derived(typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value));
 
 	// The three views of an options collection: what is set, what can still be
@@ -733,6 +781,16 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
      column that holds an expression is edited as its template and stays an
      expression; the marker's own JSON in a text box was destroyed by the first
      keystroke. -->
+<!-- Fixed or Expression (or Fixed or Model): one switch drawn as two
+     segments, the side in force filled. It stays one button, so a click
+     anywhere flips it and assistive technology hears a switch and its state. -->
+{#snippet modeToggle(on: boolean, label: string, offText: string, onText: string, flip: () => void, tall = false)}
+	<button type="button" role="switch" aria-checked={on} aria-label={label} data-mode-toggle class="inline-flex {tall ? 'h-7' : 'h-6'} shrink-0 items-stretch overflow-hidden rounded-md border border-border bg-muted text-[0.6875rem] leading-none font-medium transition-colors hover:border-(--kf-border-hover)" onclick={flip}>
+		<span aria-hidden="true" data-segment="off" class="flex items-center px-2 transition-colors {on ? 'text-muted-foreground' : 'bg-background text-foreground'}">{offText}</span>
+		<span aria-hidden="true" data-segment="on" class="flex items-center px-2 transition-colors {on ? 'bg-(--kf-selection-row) text-(--kf-accent-text)' : 'text-muted-foreground'}">{onText}</span>
+	</button>
+{/snippet}
+
 {#snippet columnInput(column: MapperColumn)}
 	{#if columnControl(column.type) === 'boolean'}
 		<select aria-label={column.displayName} value={String(mapping.value[column.id] ?? 'false')} class="h-7 rounded border border-input bg-background px-1 text-[0.6875rem]" onchange={(event) => setColumn(column.id, event.currentTarget.value === 'true')}>
@@ -784,9 +842,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			<span id={`property-label-${fieldID}`} class="text-xs font-medium leading-tight">{property.label}{#if property.required}<span aria-hidden="true" class="text-destructive"> *</span>{/if}</span>
 		{/if}
 		{#if expressionCapable}
-			<button type="button" role="switch" aria-checked={expressionMode} aria-label={m.properties_expression_mode_aria({ label: property.label })} class="shrink-0 rounded border border-border px-1 py-0 font-mono text-[0.625rem] leading-4 text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-checked:border-(--kf-selection) aria-checked:bg-(--kf-selection-row) aria-checked:text-(--kf-accent-text)" onclick={toggleExpression}>
-				{expressionMode ? m.properties_mode_expr() : m.properties_mode_fixed()}
-			</button>
+			{@render modeToggle(expressionMode, m.properties_expression_mode_aria({ label: property.label }), m.properties_mode_fixed(), m.properties_mode_expr(), toggleExpression)}
 		{/if}
 	</div>
 	{#if expressionMode}
@@ -826,15 +882,17 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				{/each}
 			</div>
 		{/if}
-		{#if preview.total > 0}
-			<div class="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-2 py-1">
-				<span class="text-[0.6875rem] text-muted-foreground">{preview.total > 1 ? m.properties_result_position({ position: `${preview.index + 1}/${preview.total}` }) : m.properties_result()}</span>
-				<code class="min-w-0 flex-1 truncate font-mono text-[0.6875rem]" title={preview.value}>{preview.value}</code>
-				{#if preview.total > 1}
-					<button type="button" class="shrink-0 rounded border border-border px-1 text-[0.6875rem]" disabled={preview.index <= 0} onclick={() => (previewIndex = preview.index - 1)} aria-label={m.properties_previous_item()}>‹</button>
-					<button type="button" class="shrink-0 rounded border border-border px-1 text-[0.6875rem]" disabled={preview.index >= preview.total - 1} onclick={() => (previewIndex = preview.index + 1)} aria-label={m.properties_next_item()}>›</button>
+		{#if previewTotal > 0}
+			<div class="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-2 py-1" data-testid="expression-result">
+				<span class="shrink-0 text-[0.6875rem] leading-4 text-muted-foreground">{previewTotal > 1 ? m.properties_result_position({ position: `${previewAt + 1}/${previewTotal}` }) : m.properties_result()}</span>
+				<output for={`property-${fieldID}`} aria-live="polite" aria-busy={previewPending} data-pending={previewPending || undefined} class="min-w-0 flex-1 font-mono text-[0.6875rem] leading-4 break-words whitespace-pre-wrap {previewAnswer?.state === 'error' ? 'text-destructive' : ''} {previewPending && previewAnswer ? 'opacity-60' : ''}" title={previewAnswer?.text}>{previewAnswer ? (previewAnswer.state === 'error' ? m.properties_result_error({ reason: previewAnswer.text }) : previewAnswer.text === '' ? m.properties_result_empty() : previewAnswer.text) : '…'}</output>
+				{#if previewTotal > 1}
+					<button type="button" class="shrink-0 rounded border border-border px-1 text-[0.6875rem]" disabled={previewAt <= 0} onclick={() => (previewIndex = previewAt - 1)} aria-label={m.properties_previous_item()}>‹</button>
+					<button type="button" class="shrink-0 rounded border border-border px-1 text-[0.6875rem]" disabled={previewAt >= previewTotal - 1} onclick={() => (previewIndex = previewAt + 1)} aria-label={m.properties_next_item()}>›</button>
 				{/if}
 			</div>
+		{:else if expressionMode && preview === 'not-run'}
+			<p class="text-[0.6875rem] leading-4 text-muted-foreground" data-testid="expression-result-unavailable">{m.properties_result_not_run()}</p>
 		{/if}
 		<p id={`property-${fieldID}-hint`} class="text-[0.6875rem] leading-4 {expressionHint(template) ? 'text-destructive' : 'text-muted-foreground'}">
 			{expressionHint(template) ?? m.properties_expression_hint_default({ example: expressionExample })}
@@ -847,10 +905,12 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			{@render wholeExpressionNotice()}
 		{/if}
 	{:else if property.kind === 'boolean'}
-		<label class="flex h-7 items-center gap-2 rounded-md border border-input px-2 text-xs">
-			<input id={`property-${fieldID}`} type="checkbox" class="size-3.5" checked={Boolean(value)} onchange={(event) => onChange(event.currentTarget.checked)} />
+		<!-- A switch, as an on/off setting is drawn everywhere else in the
+		     product; the property's label above names it (for=). -->
+		<div class="flex h-7 items-center gap-2 text-xs">
+			<Switch id={`property-${fieldID}`} checked={Boolean(value)} onCheckedChange={(checked) => onChange(checked)} />
 			<span>{Boolean(value) ? m.properties_enabled() : m.properties_disabled()}</span>
-		</label>
+		</div>
 {:else if property.kind === 'number'}
 	<!-- Raw text while typing, coerced on blur: Number() on every keystroke
 	     turns a leading '-' into NaN (cloned to null), clearing the field
@@ -969,6 +1029,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 							{ownerKey}
 							{upstreamNodeNames}
 							{upstreamFieldPaths}
+							{preview}
 							onChange={(next: unknown) => updateGroupEntry(index, field.key, next)}
 							{loadOptions}
 						/>
@@ -1008,6 +1069,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						{ownerKey}
 						{upstreamNodeNames}
 						{upstreamFieldPaths}
+						{preview}
 						onChange={(next: unknown) => onChange(setOption(value, field.key, next))}
 						{loadOptions}
 					/>
@@ -1067,9 +1129,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				<div class="grid gap-1 rounded border border-border/70 p-1">
 					<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
 						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={key} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-mono text-[0.6875rem]" onchange={(event) => renameKey(key, event.currentTarget.value)} />
-						<button type="button" role="switch" aria-checked={isExpression(item)} aria-label={m.properties_key_expression_mode_aria({ label: property.label, key })} class="shrink-0 rounded border border-border px-1 py-0 font-mono text-[0.625rem] text-muted-foreground transition-colors hover:bg-muted aria-checked:border-(--kf-selection) aria-checked:bg-(--kf-selection-row) aria-checked:text-(--kf-accent-text)" onclick={() => toggleKeyValueExpression(key)}>
-							{isExpression(item) ? m.properties_mode_expr() : m.properties_mode_fixed()}
-						</button>
+						{@render modeToggle(isExpression(item), m.properties_key_expression_mode_aria({ label: property.label, key }), m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleKeyValueExpression(key), true)}
 					</div>
 					<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-1">
 						{#if keyValueText(item).includes('\n')}
@@ -1116,9 +1176,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						{:else}
 							<input aria-label={m.properties_field_value_aria({ label: property.label })} value={assignmentText(row)} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-mono text-[0.6875rem]" oninput={(event) => assignmentInput(index, row, event)} />
 						{/if}
-						<button type="button" role="switch" aria-checked={assignmentIsExpression(row)} aria-label={m.properties_key_expression_mode_aria({ label: property.label, key: row.name || m.properties_field_fallback() })} class="h-7 shrink-0 rounded border border-border px-1 py-0 font-mono text-[0.625rem] text-muted-foreground transition-colors hover:bg-muted aria-checked:border-(--kf-selection) aria-checked:bg-(--kf-selection-row) aria-checked:text-(--kf-accent-text)" onclick={() => toggleAssignmentExpression(index)}>
-							{assignmentIsExpression(row) ? m.properties_mode_expr() : m.properties_mode_fixed()}
-						</button>
+						{@render modeToggle(assignmentIsExpression(row), m.properties_key_expression_mode_aria({ label: property.label, key: row.name || m.properties_field_fallback() }), m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleAssignmentExpression(index), true)}
 						<button type="button" aria-label={m.properties_remove_property({ label: row.name || m.properties_field_fallback() })} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeAssignment(index)}>
 							<X aria-hidden="true" class="size-3.5" />
 						</button>
@@ -1226,9 +1284,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						<div class="grid gap-1 text-[0.6875rem]">
 							<div class="flex items-baseline justify-between gap-2">
 								<span class="text-muted-foreground">{column.displayName}{column.required ? ' *' : ''}</span>
-								<button type="button" role="switch" aria-checked={modelFills} aria-label={m.properties_column_model_aria({ column: column.displayName })} class="shrink-0 rounded border border-border px-1 py-0 font-mono text-[0.625rem] leading-4 text-muted-foreground transition-colors hover:bg-muted aria-checked:border-(--kf-selection) aria-checked:bg-(--kf-selection-row) aria-checked:text-(--kf-accent-text)" onclick={() => flipSource(column)}>
-									{modelFills ? m.properties_mode_model() : m.properties_mode_fixed()}
-								</button>
+								{@render modeToggle(modelFills, m.properties_column_model_aria({ column: column.displayName }), m.properties_mode_fixed(), m.properties_mode_model(), () => flipSource(column))}
 							</div>
 							{#if modelFills}
 								<p class="rounded border border-dashed border-input px-2 py-1 leading-4 text-muted-foreground">{m.properties_column_model_hint()}</p>

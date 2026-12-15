@@ -207,3 +207,34 @@ func TestAPublishIsAttributedToTheKeyThatActivated(t *testing.T) {
 		t.Errorf("actorKeyId = %v, want %q", got, keyID)
 	}
 }
+
+// An activation and a deactivation write no revision, so the skills a caller
+// reports on them have to land on the publish events they append — before,
+// the header was accepted there and dropped.
+func TestAPublishEventRecordsTheSkillsTheCallerReported(t *testing.T) {
+	server, keys := newAuthenticatedAPI(t, "acme")
+	workflowID := server.createWorkflowAs(t, keys["acme"], "Audited")
+
+	if recorder := auditCall(t, server, http.MethodPost, "/api/v1/workflows/"+workflowID+"/activate",
+		keys["acme"], nil, map[string]string{"X-KilasFlow-Skills-Used": "kilasflow-publishing, ,kilasflow-debugging"}); recorder.Code != http.StatusOK {
+		t.Fatalf("activating = %d, want 200 (body: %s)", recorder.Code, recorder.Body)
+	}
+	if recorder := auditCall(t, server, http.MethodPost, "/api/v1/workflows/"+workflowID+"/deactivate",
+		keys["acme"], nil, nil); recorder.Code != http.StatusOK {
+		t.Fatalf("deactivating = %d, want 200 (body: %s)", recorder.Code, recorder.Body)
+	}
+
+	events := server.callArray(t, "/api/v1/workflows/"+workflowID+"/publish-events", keys["acme"])
+	if len(events) != 2 {
+		t.Fatalf("publish events = %d, want 2: %#v", len(events), events)
+	}
+	unpublished, _ := events[0].(map[string]any)
+	published, _ := events[1].(map[string]any)
+	meta, _ := published["actorMeta"].([]any)
+	if len(meta) != 2 || meta[0] != "kilasflow-publishing" || meta[1] != "kilasflow-debugging" {
+		t.Errorf("actorMeta of the activation = %#v, want the two skills the caller reported", published["actorMeta"])
+	}
+	if _, present := unpublished["actorMeta"]; present {
+		t.Errorf("actorMeta of a deactivation that reported nothing = %v, want absent", unpublished["actorMeta"])
+	}
+}

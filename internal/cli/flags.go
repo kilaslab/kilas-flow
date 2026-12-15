@@ -2,6 +2,7 @@ package cli
 
 import (
 	"flag"
+	"io"
 	"time"
 )
 
@@ -26,7 +27,8 @@ type GlobalFlags struct {
 	Config    string
 	Timeout   time.Duration
 	// SkillsUsed names the skills an agent consulted to make this call. It is
-	// sent on mutating requests only; see Client.SkillsUsed.
+	// registered only on a verb that writes to the server and sent on mutating
+	// requests only; see registerSkillsUsedFlag and Client.SkillsUsed.
 	SkillsUsed string
 
 	// provided records which flags the caller actually set, so an explicitly
@@ -50,9 +52,60 @@ func registerGlobalFlags(fs *flag.FlagSet) *GlobalFlags {
 	fs.StringVar(&flags.TokenFile, "token-file", "", "file holding the API token")
 	fs.StringVar(&flags.Config, "config", "", "path to the CLI configuration file")
 	fs.DurationVar(&flags.Timeout, "timeout", defaultTimeout, "deadline for one command")
-	fs.StringVar(&flags.SkillsUsed, "skills-used", "", "comma-separated skills an agent consulted, recorded on the revision a mutating command writes")
 
 	return flags
+}
+
+// skillsUsedFlag is the flag's name, spelled once: the registration, the
+// unknown-name warning and the MCP adapter all refer to it.
+const skillsUsedFlag = "skills-used"
+
+// registerSkillsUsedFlag attaches --skills-used.
+//
+// It is not a global flag. It says which skills informed a write, and the
+// server records it where the write leaves a trace — the revision it saves, the
+// publish event it appends, the credential's audit trail — so on a read there
+// is nowhere for it to go. Accepting it there anyway told an agent its report
+// was kept when it was dropped; a read now refuses it as the unknown flag it
+// is, and `--help` lists it only where it does something.
+func registerSkillsUsedFlag(fs *flag.FlagSet, flags *GlobalFlags) {
+	fs.StringVar(&flags.SkillsUsed, skillsUsedFlag, "",
+		"comma-separated skills an agent consulted to make this write, recorded on the revision, publish event or audit entry it leaves")
+}
+
+// registerVerbFlags attaches everything one verb's invocation parses: the
+// global flags, --skills-used when the verb writes to the server, and the
+// verb's own flags. It is the single place the shape of a verb's command line
+// is assembled, so the CLI, its --help and the MCP adapter's schema read the
+// same set.
+func registerVerbFlags(fs *flag.FlagSet, verb Verb) (*GlobalFlags, any) {
+	flags := registerGlobalFlags(fs)
+	if effectOf(verb).serverWrite {
+		registerSkillsUsedFlag(fs, flags)
+	}
+
+	var verbFlags any
+	if verb.Flags != nil {
+		verbFlags = verb.Flags(fs)
+	}
+
+	return flags, verbFlags
+}
+
+// verbFlagNames is the set of flags a verb registers itself, without the
+// global ones.
+func verbFlagNames(verb Verb) map[string]bool {
+	names := map[string]bool{}
+	if verb.Flags == nil {
+		return names
+	}
+
+	set := flag.NewFlagSet(verb.Path, flag.ContinueOnError)
+	set.SetOutput(io.Discard)
+	verb.Flags(set)
+	set.VisitAll(func(registered *flag.Flag) { names[registered.Name] = true })
+
+	return names
 }
 
 // parseFlags parses the arguments after the verb words and returns the

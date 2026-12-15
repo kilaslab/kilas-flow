@@ -53,6 +53,11 @@ func RegisterAll(registry *node.Registry) error {
 		openAIAppNode(),
 		googleGeminiAppNode(),
 		memoryNode(),
+		// The memories over a database or Redis the customer owns, in n8n's
+		// shapes, and the node that reads and edits any memory directly.
+		memoryPostgresChatNode(),
+		memoryRedisChatNode(),
+		memoryManagerNode(),
 		httpToolNode(),
 		agentNode(),
 		chainLlmNode(),
