@@ -103,12 +103,20 @@ func TestTheOpenAiAppNodeRefusesTheOperationsItCannotRun(t *testing.T) {
 			parameters: `{}`, wantNeedle: "text/response",
 		},
 		{
-			name: "image generation", typeVersion: 1.5,
-			parameters: `{"resource":"image","operation":"generate"}`, wantNeedle: "image/generate",
+			name: "a file with no operation is an upload", typeVersion: 1.5,
+			parameters: `{"resource":"file"}`, wantNeedle: "file/upload",
 		},
 		{
-			name: "audio translation", typeVersion: 1.5,
-			parameters: `{"resource":"audio","operation":"translate"}`, wantNeedle: "audio/translate",
+			name: "an assistant with no operation messages it", typeVersion: 1.8,
+			parameters: `{"resource":"assistant"}`, wantNeedle: "assistant/message",
+		},
+		{
+			name: "v2 conversations", typeVersion: 2.1,
+			parameters: `{"resource":"conversation"}`, wantNeedle: "conversation/create",
+		},
+		{
+			name: "v2 video generation", typeVersion: 2.3,
+			parameters: `{"resource":"video"}`, wantNeedle: "video/generate",
 		},
 	}
 	for _, test := range tests {
