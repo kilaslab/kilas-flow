@@ -927,11 +927,14 @@
 	}
 
 	/** A double click opens the node, the way it opens n8n's NDV; F2 renames. */
-	function openNode(nodeID: string) {
+	/** Selects a node and opens it. `view` is false for opens that come from
+	 * somewhere other than the canvas (a chat issue, a host's focusNode), which
+	 * keep the side inspector so the place they came from stays in sight. */
+	function openNode(nodeID: string, { view = true }: { view?: boolean } = {}) {
 		selectOnCanvas([nodeID]);
 		propertyPanelOpen = true;
 		// On a narrow screen the properties dialog is already the whole view.
-		if (!narrow.current) nodeViewOpen = true;
+		if (view && !narrow.current) nodeViewOpen = true;
 	}
 
 	// The node view follows the selection: a node deleted under it, or one
@@ -1728,7 +1731,7 @@
 	export function focusNode(nodeID: string): boolean {
 		const present = (displayed.nodes ?? []).some((node) => node.id === nodeID);
 		if (!present) return false;
-		openNode(nodeID);
+		openNode(nodeID, { view: false });
 		return true;
 	}
 
