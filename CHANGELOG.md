@@ -671,6 +671,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **The import report no longer labels an issue "v0".** Issues the
+  importer raises about an expression or a connection carry no node type,
+  and the report showed their empty version as "v0". An entry with no type
+  now shows no version.
 - **Import n8n reads a template download as it is saved.** n8n's template
   site wraps a workflow in the template's own record, and the importer
   refused that file as a workflow with no nodes. The dialog takes the
