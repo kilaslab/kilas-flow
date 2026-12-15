@@ -132,15 +132,26 @@ function providerMessage(body: string): string | null {
 }
 
 /**
+ * The memory sub-nodes an agent can keep a conversation in: Simple Memory,
+ * kept by this server, and the Postgres and Redis chat memories, kept in the
+ * customer's own database or Redis.
+ */
+export const CHAT_MEMORY_TYPES: ReadonlySet<string> = new Set([
+	'kilasflow.memoryBuffer',
+	'kilasflow.memoryPostgresChat',
+	'kilasflow.memoryRedisChat'
+]);
+
+/**
  * Whether the conversation is remembered at all: a memory sub-node wired into
- * the graph. Without one every message starts fresh, and saying otherwise —
- * or warning about an in-process memory that isn't there — misleads.
+ * the graph. Without one every message starts fresh, and saying otherwise
+ * misleads.
  */
 export function chatHasMemory(
 	nodes: { id?: string | null; type: string }[] | null | undefined,
 	connections: { kind: string; source: { nodeId: string } }[] | null | undefined
 ): boolean {
-	const memoryIDs = new Set((nodes ?? []).filter((node) => node.type === 'kilasflow.memoryBuffer' && node.id).map((node) => node.id));
+	const memoryIDs = new Set((nodes ?? []).filter((node) => CHAT_MEMORY_TYPES.has(node.type) && node.id).map((node) => node.id));
 	return (connections ?? []).some((connection) => connection.kind === 'ai_memory' && memoryIDs.has(connection.source.nodeId));
 }
 

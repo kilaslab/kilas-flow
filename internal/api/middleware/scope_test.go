@@ -94,6 +94,8 @@ func TestAScopedKeyIsRefusedTheOperationsOfSectionThreeTwo(t *testing.T) {
 		{"cannot add a column", http.MethodPost, "/api/v1/datastores/ds_1/columns", full, http.StatusForbidden, "cannot manage datastores"},
 		{"cannot rename a column", http.MethodPut, "/api/v1/datastores/ds_1/columns/email", full, http.StatusForbidden, "cannot manage datastores"},
 		{"cannot drop a column", http.MethodDelete, "/api/v1/datastores/ds_1/columns/email", full, http.StatusForbidden, "cannot manage datastores"},
+		// The REST API draft is a read; nothing else reaches that path.
+		{"cannot post to the REST API draft", http.MethodPost, "/api/v1/datastores/ds_1/endpoint-workflow", full, http.StatusForbidden, "cannot use this endpoint"},
 		// Approvals are answered by a person.
 		{"cannot resume an approval", http.MethodPost, "/api/v1/resume/tok_1", full, http.StatusForbidden, "cannot answer an approval"},
 		// And the default arm still refuses what nothing names: a pack
@@ -165,6 +167,7 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"runs an unsaved draft", http.MethodPost, "/api/v1/workflows/wf_1/run-draft", editor, 0, ""},
 		{"lists datastores", http.MethodGet, "/api/v1/datastores", datastoreReader, 0, ""},
 		{"reads a datastore", http.MethodGet, "/api/v1/datastores/ds_1", datastoreReader, 0, ""},
+		{"drafts a datastore's REST API", http.MethodGet, "/api/v1/datastores/ds_1/endpoint-workflow", datastoreReader, 0, ""},
 		{"reads rows", http.MethodGet, "/api/v1/datastores/ds_1/rows", datastoreReader, 0, ""},
 		{"exports rows", http.MethodGet, "/api/v1/datastores/ds_1/rows/export", datastoreReader, 0, ""},
 		{"inserts a row", http.MethodPost, "/api/v1/datastores/ds_1/rows", datastoreWriter, 0, ""},
@@ -209,6 +212,7 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"a workflow scope reaches no datastore", http.MethodGet, "/api/v1/datastores/ds_1/rows", reader, http.StatusForbidden, "cannot read"},
 		{"a datastore scope reaches no workflow", http.MethodGet, "/api/v1/workflows/wf_1", datastoreReader, http.StatusForbidden, "cannot read"},
 		{"a datastore read cannot write rows", http.MethodPost, "/api/v1/datastores/ds_1/rows", datastoreReader, http.StatusForbidden, "is read-only"},
+		{"a workflow scope cannot draft a datastore's REST API", http.MethodGet, "/api/v1/datastores/ds_1/endpoint-workflow", reader, http.StatusForbidden, "cannot read"},
 		// The run scope implies read, so a runner can watch what it started.
 		{"a run scope still reads", http.MethodGet, "/api/v1/workflows/wf_1", runner, 0, ""},
 	})
@@ -257,6 +261,7 @@ func TestAWorkflowBoundKeyReadsAnotherWorkflowAsMissing(t *testing.T) {
 		{"cannot read usage", http.MethodGet, "/api/v1/usage", bound, http.StatusForbidden, "cannot read usage"},
 		// The endpoint list names every workflow that serves one.
 		{"cannot list endpoints", http.MethodGet, "/api/v1/endpoints", bound, http.StatusForbidden, "cannot list the workspace's endpoints"},
+		{"cannot read the endpoints' OpenAPI document", http.MethodGet, "/api/v1/endpoints/openapi.json", bound, http.StatusForbidden, "cannot list the workspace's endpoints"},
 		// An endpoint key opens every endpoint of the tenant that takes one.
 		{"cannot list endpoint keys", http.MethodGet, "/api/v1/endpoint-keys", bound, http.StatusForbidden, "cannot manage endpoint keys"},
 		{"cannot mint an endpoint key", http.MethodPost, "/api/v1/endpoint-keys", bound, http.StatusForbidden, "cannot manage endpoint keys"},

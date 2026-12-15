@@ -7,6 +7,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kilaslab/kilas-flow/internal/apiroute"
+	"github.com/kilaslab/kilas-flow/internal/endpointdocs"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
@@ -61,6 +62,37 @@ func (handler *Endpoints) Register(api huma.API) {
 			"An endpoint is a workflow whose trigger is an API Endpoint node; it answers at the base URL followed by its pattern, " +
 			"with each :name segment filled in by the caller.",
 	}, handler.List)
+	huma.Register(api, huma.Operation{
+		OperationID: "get-endpoints-openapi", Method: http.MethodGet, Path: "/endpoints/openapi.json",
+		Summary: "Get the workspace's API as an OpenAPI document", Tags: []string{"Endpoints"},
+		Description: "Returns an OpenAPI 3.1 document describing every endpoint an active workflow answers: paths, path and query parameters, " +
+			"the request schemas each endpoint enforces, how callers authenticate, and the answers given before a run (400, 401, 403, 429). " +
+			"Each operation carries x-kilasflow-workflow naming the workflow and node that serve it. " +
+			"A workspace whose operator turned on the endpoints.publicDocs setting also publishes the document, without that extension, " +
+			"at /endpoints/<handle>/openapi.json and a reference page at /endpoints/<handle>/docs.",
+	}, handler.OpenAPI)
+}
+
+type endpointOpenAPIOutput struct {
+	Body map[string]any
+}
+
+// OpenAPI answers get-endpoints-openapi.
+func (handler *Endpoints) OpenAPI(ctx context.Context, _ *struct{}) (*endpointOpenAPIOutput, error) {
+	if handler.store == nil {
+		return nil, huma.Error503ServiceUnavailable("API endpoints are not available on this instance")
+	}
+	tenant := handler.tenants.Resolve(ctx)
+	handle, err := handler.store.EndpointHandle(ctx, tenant)
+	if err != nil {
+		return nil, serverProblem(ctx, "could not read the workspace's endpoint address", err)
+	}
+	bindings, err := handler.store.Endpoints(ctx, tenant)
+	if err != nil {
+		return nil, serverProblem(ctx, "could not list the workspace's endpoints", err)
+	}
+	document := endpointdocs.Build(endpointdocs.Options{Title: "API", Server: EndpointPrefix + "/" + handle, Internal: true}, bindings)
+	return &endpointOpenAPIOutput{Body: document}, nil
 }
 
 // List answers list-endpoints.

@@ -33,7 +33,9 @@ const CHAIN_DOCUMENT = {
 const CANVAS = '[data-testid="workflow-canvas"]';
 
 function tile(page: Page, name: string): Locator {
-	return page.locator(`${CANVAS} .svelte-flow__node[aria-label="${name}"]`);
+	// A node's accessible name is its name, then ": " and its issue when it has
+	// one: the HTTP Request seeded here has no URL, and says so.
+	return page.locator(`${CANVAS} .svelte-flow__node:is([aria-label="${name}"], [aria-label^="${name}: "])`);
 }
 
 function wire(page: Page, from: string, to: string): Locator {
@@ -230,4 +232,62 @@ test('the API and the CLI serve the same aliases the picker searches', async ({ 
 	const { stdout } = await promisify(execFile)(binary, ['node', 'describe', 'kilasflow.set', '-json'], { env: { ...process.env, KILASFLOW_URL: server.baseURL } });
 	expect(stdout).toContain('"edit fields"');
 	for (const alias of served) expect(stdout, `the CLI prints ${alias}`).toContain(JSON.stringify(alias));
+});
+
+test('picker rows are 40 px, the keyboard row carries the selection rule, and a group keeps its heading in view', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, manualWorkflowDocument('Picker Rows'));
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await tile(page, 'Manual Trigger').click();
+	await page.keyboard.press('Tab');
+
+	const picker = page.getByRole('dialog');
+	const options = picker.getByRole('option');
+	await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+
+	// FEAT-ys734v: 40 px rows; the active row is marked by an inset rule, an
+	// idle row has none.
+	const height = await options.first().evaluate((element) => element.getBoundingClientRect().height);
+	expect(height).toBeGreaterThanOrEqual(40);
+	const shadow = (index: number) => options.nth(index).evaluate((element) => getComputedStyle(element).boxShadow);
+	expect(await shadow(0)).toContain('inset');
+	expect(await shadow(1)).not.toContain('inset');
+	await page.keyboard.press('ArrowDown');
+	await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+	expect(await shadow(1)).toContain('inset');
+
+	// Scrolled into a long list, the group in view keeps its heading at the top.
+	const list = picker.getByRole('listbox');
+	await list.evaluate((element) => element.scrollBy(0, 400));
+	const pinned = await list.evaluate((element) => {
+		const top = element.getBoundingClientRect().top;
+		return [...element.querySelectorAll('h3')].some((heading) => Math.abs(heading.getBoundingClientRect().top - top) < 12);
+	});
+	expect(pinned).toBe(true);
+});
+
+test('every port is one colour whatever the node, while the glyphs say what each node does', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, {
+		schemaVersion: 1,
+		name: 'Neutral Chrome',
+		nodes: [
+			{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+			{ id: 'if', name: 'Check', type: 'kilasflow.if', typeVersion: 1, position: { x: 240, y: 0 }, parameters: {} },
+			{ id: 'set', name: 'Shape', type: 'kilasflow.set', typeVersion: 1, position: { x: 480, y: 0 }, parameters: {} }
+		],
+		connections: [
+			{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'if', port: 'main' } },
+			{ id: 'c2', kind: 'main', source: { nodeId: 'if', port: 'true' }, target: { nodeId: 'set', port: 'main' } }
+		],
+		settings: {}
+	});
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	const nodes = page.locator('[data-testid="workflow-canvas"] .svelte-flow__node');
+	await expect(nodes).toHaveCount(3);
+
+	const ports = await nodes.locator('.kf-port').evaluateAll((elements) => [...new Set(elements.map((element) => getComputedStyle(element).borderTopColor))]);
+	expect(ports).toHaveLength(1);
+	// IF draws in the flow family and Set in the data family, so the glyphs differ
+	// while the chrome does not.
+	const glyph = (id: string) => page.locator(`.svelte-flow__node[data-id="${id}"] svg[style*="--node-accent"]`).first().evaluate((element) => getComputedStyle(element).color);
+	expect(await glyph('if')).not.toBe(await glyph('set'));
 });

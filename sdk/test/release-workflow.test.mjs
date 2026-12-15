@@ -71,9 +71,29 @@ function recipeTargets(target) {
 		.filter(Boolean);
 }
 
+// The npm publish jobs, by job id, with the directory each publishes from and
+// the tag namespace that gates it. The wrappers mirror the sdk job; the tests
+// below hold every one of them to the same rules rather than the sdk job alone.
+const publishJobs = {
+	sdk: { dir: 'sdk', prefix: 'sdk-v', recipe: 'sdk-release-check' },
+	'flow-react': { dir: 'sdk-react', prefix: 'flow-react-v', recipe: 'flow-react-release-check' },
+	'flow-vue': { dir: 'sdk-vue', prefix: 'flow-vue-v', recipe: 'flow-vue-release-check' }
+};
+const wrapperJobs = ['flow-react', 'flow-vue'];
+
 describe('release workflow triggers', () => {
-	it('triggers on exactly v* and sdk-v* tags', () => {
-		expect([...triggers].sort()).toEqual(['sdk-v*', 'v*']);
+	it('triggers on exactly the image, SDK and two wrapper tag namespaces', () => {
+		expect([...triggers].sort()).toEqual(['flow-react-v*', 'flow-vue-v*', 'sdk-v*', 'v*']);
+	});
+
+	it('every trigger is the namespace of exactly one job, and no namespace is a prefix of another', () => {
+		const prefixes = ['v', ...Object.values(publishJobs).map(({ prefix }) => prefix)];
+		expect(triggers.map((tag) => tag.replace(/\*$/, '')).sort()).toEqual([...prefixes].sort());
+		for (const a of prefixes) {
+			for (const b of prefixes) {
+				if (a !== b) expect(b.startsWith(a), `${b} starts with ${a}`).toBe(false);
+			}
+		}
 	});
 });
 
@@ -91,6 +111,25 @@ describe('release workflow jobs', () => {
 		expect(permissions['id-token']).toBe('write');
 		expect(permissions.contents).toBe('read');
 		expect(permissions.packages).toBeUndefined();
+	});
+
+	it.each(wrapperJobs)('the %s job exists and only runs for its own tag namespace', (job) => {
+		expect(jobs[job], `release.yml has no ${job} job`).toBeDefined();
+		expect(jobs[job].if).toBe(`startsWith(github.ref, 'refs/tags/${publishJobs[job].prefix}')`);
+	});
+
+	it.each(wrapperJobs)('the %s job holds exactly the sdk job\'s permissions, environment and runner', (job) => {
+		expect(jobs[job].permissions).toEqual(jobs.sdk.permissions);
+		expect(jobs[job].environment).toEqual(jobs.sdk.environment);
+		expect(jobs[job]['runs-on']).toBe(jobs.sdk['runs-on']);
+	});
+
+	it.each(wrapperJobs)('the %s job checks out without credentials and builds without the pnpm cache', (job) => {
+		const steps = jobs[job].steps;
+		const checkout = steps.find((step) => String(step.uses ?? '').startsWith('actions/checkout@'));
+		expect(checkout?.with?.['persist-credentials']).toBe(false);
+		const toolchain = steps.find((step) => step.uses === './.github/actions/js-toolchain');
+		expect(toolchain?.with?.cache).toBe('');
 	});
 
 	it('every third-party action is pinned to a 40-hex SHA', () => {
@@ -115,28 +154,40 @@ describe('release workflow publish step', () => {
 		return runSteps().filter(({ run }) => /npm publish/.test(run) && !/--dry-run/.test(run));
 	}
 
-	it('there is exactly one non-dry-run npm publish and it lives in the sdk job', () => {
+	it('there is exactly one non-dry-run npm publish per publish job, and none elsewhere', () => {
 		const found = publishers();
-		expect(found).toHaveLength(1);
-		expect(found[0].job).toBe('sdk');
+		expect(found.map(({ job }) => job).sort()).toEqual(Object.keys(publishJobs).sort());
 	});
 
-	it('the publish passes --provenance and a --tag taken from the release facts step', () => {
-		const publish = publishers()[0].step;
-		expect(publish.run).toContain('--provenance');
-		expect(publish.run).toMatch(/--tag\s+"\$DIST_TAG"/);
-		expect(publish.env.DIST_TAG).toBe('${{ steps.release.outputs.dist_tag }}');
+	it.each(Object.keys(publishJobs))(
+		'the %s publish runs in its package directory with --provenance and a --tag from the release facts step',
+		(job) => {
+			const publish = publishers().find((entry) => entry.job === job).step;
+			expect(publish['working-directory']).toBe(publishJobs[job].dir);
+			expect(publish.run).toContain('--provenance');
+			expect(publish.run).toContain('--access public');
+			expect(publish.run).toMatch(/--tag\s+"\$DIST_TAG"/);
+			expect(publish.env.DIST_TAG).toBe('${{ steps.release.outputs.dist_tag }}');
+		}
+	);
+
+	it('the wrapper publish steps run the sdk job\'s publish script verbatim', () => {
+		const script = (job) => publishers().find((entry) => entry.job === job).step.run;
+		for (const job of wrapperJobs) expect(script(job)).toBe(script('sdk'));
 	});
 
-	it('NPM_TOKEN appears only in the env of the publish step', () => {
+	it('NPM_TOKEN appears only in the env of the publish steps', () => {
 		const carrying = [];
-		for (const jobDefinition of Object.values(jobs)) {
+		for (const [job, jobDefinition] of Object.entries(jobs)) {
 			for (const step of jobDefinition.steps ?? []) {
-				if (JSON.stringify(step).includes('NPM_TOKEN')) carrying.push(step);
+				if (JSON.stringify(step).includes('NPM_TOKEN')) carrying.push({ job, step });
 			}
 		}
-		expect(carrying).toHaveLength(1);
-		expect(carrying[0].env.NPM_TOKEN).toBe('${{ secrets.NPM_TOKEN }}');
+		expect(carrying.map(({ job }) => job).sort()).toEqual(Object.keys(publishJobs).sort());
+		for (const { step } of carrying) {
+			expect(step.env.NPM_TOKEN).toBe('${{ secrets.NPM_TOKEN }}');
+			expect(step.run).toMatch(/npm publish/);
+		}
 	});
 
 	it('the tag reaches shell steps through env, never interpolated into a run line', () => {
@@ -145,6 +196,56 @@ describe('release workflow publish step', () => {
 		}
 		// Non-vacuous: the tag is passed, just through env.
 		expect(JSON.stringify(jobs)).toContain('github.ref_name');
+	});
+});
+
+/**
+ * The wrapper jobs' own gates: the release facts pinned to their package, the
+ * registry check that the SDK they were tested against is out, and the make
+ * targets of their release recipe, in order, before the publish.
+ */
+describe.each(wrapperJobs)('release workflow %s job steps', (job) => {
+	const steps = jobs[job]?.steps ?? [];
+	const runs = steps.map((step) => (step.run ?? '').trim());
+	const publishIndex = runs.findIndex((run) => /npm publish/.test(run));
+
+	it('runs the release facts for its own package and feeds the publish dist-tag from them', () => {
+		const facts = steps.find((step) => step.id === 'release');
+		expect(facts, `${job} has no step with id release`).toBeDefined();
+		expect(facts.run).toBe(`node sdk/scripts/release.mjs facts "$WRAPPER_TAG" ${job} >> "$GITHUB_OUTPUT"`);
+		expect(facts.env.WRAPPER_TAG).toBe('${{ github.ref_name }}');
+	});
+
+	it('checks npm-version and that the SDK peer is published, before any publish', () => {
+		for (const command of ['node sdk/scripts/release.mjs npm-version', 'node sdk/scripts/release.mjs sdk-published']) {
+			const index = runs.indexOf(command);
+			expect(index, `${job} does not run ${command}`).toBeGreaterThan(-1);
+			expect(index).toBeLessThan(publishIndex);
+		}
+	});
+
+	it('installs the SDK and its own dependencies before any gate', () => {
+		const installs = steps
+			.map((step, index) => ({ index, dir: step['working-directory'], run: (step.run ?? '').trim() }))
+			.filter(({ run }) => run === 'pnpm install --frozen-lockfile');
+		expect(installs.map(({ dir }) => dir)).toEqual(['sdk', publishJobs[job].dir]);
+		const firstGate = runs.findIndex((run) => run.startsWith('make ') || run.startsWith('node sdk/scripts/release.mjs'));
+		expect(firstGate).toBeGreaterThan(installs.at(-1).index);
+	});
+
+	it(`runs exactly the make targets that its release recipe names, in the same order, before publishing`, () => {
+		const expected = recipeTargets(publishJobs[job].recipe);
+		expect(expected).toContain(`${job}-package-check`);
+		expect(expected).toContain(`${job}-check`);
+		const makeSteps = runs
+			.map((run, index) => ({ run, index }))
+			.filter(({ run }) => run.startsWith('make '));
+		expect(makeSteps.map(({ run }) => run.replace(/^make\s+/, ''))).toEqual(expected);
+		for (const { index } of makeSteps) expect(index).toBeLessThan(publishIndex);
+	});
+
+	it('publishes last', () => {
+		expect(publishIndex).toBe(steps.length - 1);
 	});
 });
 
@@ -219,5 +320,37 @@ describe('ci workflow sdk job', () => {
 	it('runs every recipe target somewhere, so the one the sdk job skips is still gated', () => {
 		const absent = recipeTargets('sdk-release-check').filter((target) => !allCiRuns.includes(`make ${target}`));
 		expect(absent, `recipe targets no CI job runs: ${absent.join(', ')}`).toEqual([]);
+	});
+});
+
+/**
+ * The wrappers' release recipes, as CI runs them. The wrappers job must reach
+ * every target of both recipes, directly or through a target it runs (the
+ * prerequisites and `$(MAKE)` lines of `wrappers-check`), so that nothing a
+ * wrapper release gates on is first exercised by the release itself.
+ */
+describe('ci workflow wrappers job', () => {
+	// A target, its prerequisites and the `$(MAKE)` targets of its recipe, recursively.
+	function reach(target, seen = new Set()) {
+		if (seen.has(target)) return seen;
+		seen.add(target);
+		const header = makefile.split('\n').find((line) => line.startsWith(`${target}:`));
+		if (!header) return seen;
+		const prerequisites = header.replace(/^[^:]+:/, '').replace(/##.*$/, '').trim().split(/\s+/).filter(Boolean);
+		for (const next of [...prerequisites, ...recipeTargets(target)]) reach(next, seen);
+		return seen;
+	}
+
+	const wrapperJobRuns = (ciWorkflow.jobs.wrappers?.steps ?? [])
+		.map((step) => (step.run ?? '').trim())
+		.filter((run) => run.startsWith('make '))
+		.map((run) => run.replace(/^make\s+/, ''));
+	const reached = new Set(wrapperJobRuns.flatMap((target) => [...reach(target)]));
+
+	it.each(['flow-react-release-check', 'flow-vue-release-check'])('reaches every target of %s', (recipe) => {
+		const targets = recipeTargets(recipe);
+		expect(targets.length).toBeGreaterThan(2);
+		const missing = targets.filter((target) => !reached.has(target));
+		expect(missing, `${recipe} targets the CI wrappers job never runs`).toEqual([]);
 	});
 });

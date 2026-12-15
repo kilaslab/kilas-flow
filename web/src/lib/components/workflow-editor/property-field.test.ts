@@ -331,3 +331,159 @@ describe('a multi-select property', () => {
 		expect(markup).not.toContain('type="checkbox"');
 	});
 });
+
+describe('a conditions property', () => {
+	const CONDITIONS: PropertyDefinition = { key: 'conditions', label: 'Conditions', kind: 'conditions', required: false };
+	const rowWith = (type: string, operation: string) => ({ combinator: 'and', conditions: [{ leftValue: '={{ $json.n }}', operator: { type, operation }, rightValue: '1' }], options: { caseSensitive: true } });
+	const operatorOptions = (markup: string) => {
+		const select = markup.match(/<select aria-label="Conditions operator 1"[^>]*>([\s\S]*?)<\/select>/)?.[1] ?? '';
+		return [...select.matchAll(/<option value="([^"]+)"/g)].map((match) => match[1]);
+	};
+
+	it('lists only the chosen type’s operators', () => {
+		const number = operatorOptions(html(CONDITIONS, rowWith('number', 'gt')));
+		expect(number).toEqual(['equals', 'notEquals', 'gt', 'lt', 'gte', 'lte', 'empty', 'notEmpty', 'exists', 'notExists']);
+
+		const boolean = operatorOptions(html(CONDITIONS, rowWith('boolean', 'true')));
+		expect(boolean).toContain('false');
+		expect(boolean).not.toContain('startsWith');
+		expect(boolean).not.toContain('after');
+	});
+
+	it('shows a stored operation its type does not run, selected, rather than a blank', () => {
+		const markup = html(CONDITIONS, rowWith('string', 'gt'));
+		expect(operatorOptions(markup)[0]).toBe('gt');
+		expect(markup).toMatch(/<option value="gt" selected="">larger than<\/option>/);
+	});
+
+	it('names the list-length and on-or-after operators', () => {
+		expect(html(CONDITIONS, rowWith('array', 'lengthGte'))).toMatch(/<option value="lengthGte" selected="">length larger or equal<\/option>/);
+		expect(html(CONDITIONS, rowWith('dateTime', 'beforeOrEquals'))).toMatch(/<option value="beforeOrEquals" selected="">before or equal<\/option>/);
+	});
+
+	it('lists only what a field declares it runs, with no type to pick', () => {
+		const WHERE: PropertyDefinition = { ...CONDITIONS, key: 'where', label: 'Where', typeOptions: { operations: ['equals', 'gt', 'like', 'ilike', 'exists'] } };
+		const markup = html(WHERE, { conditions: [{ leftValue: 'name', operator: { type: 'string', operation: 'ilike' }, rightValue: 'a%' }] });
+		const select = markup.match(/<select aria-label="Where operator 1"[^>]*>([\s\S]*?)<\/select>/)?.[1] ?? '';
+		expect([...select.matchAll(/<option value="([^"]+)"/g)].map((match) => match[1])).toEqual(['equals', 'gt', 'like', 'ilike', 'exists']);
+		expect(select).toMatch(/<option value="ilike" selected="">is like, any case \(SQL ILIKE\)<\/option>/);
+		expect(markup).not.toContain('aria-label="Where type 1"');
+		// Without a declaration the type is picked as usual.
+		expect(html(CONDITIONS, rowWith('number', 'gt'))).toContain('aria-label="Conditions type 1"');
+	});
+});
+
+describe('a field marked missing', () => {
+	const URL_FIELD: PropertyDefinition = { key: 'url', label: 'URL', kind: 'string', required: true };
+
+	function markup(property: PropertyDefinition, value: unknown, missing: boolean): string {
+		return render(PropertyField, { props: { property, value, missing, onChange() {} } }).body.replace(/<!--.*?-->/g, '');
+	}
+
+	it('outlines the input and points it at the line saying it is required', () => {
+		const body = markup(URL_FIELD, '', true);
+		const line = body.match(/<p id="(property-[^"]+-required)"[^>]*>([^<]*)<\/p>/);
+
+		expect(line?.[2]).toBe('Required. The node can’t run until this is filled in.');
+		expect(body).toMatch(new RegExp(`<input[^>]*aria-invalid="true"[^>]*aria-describedby="${line?.[1]}"`));
+	});
+
+	it('does the same for a multi-line text field', () => {
+		const body = markup({ ...URL_FIELD, typeOptions: { rows: 4 } }, '', true);
+
+		expect(body).toMatch(/<textarea[^>]*aria-invalid="true"/);
+		expect(body).toContain('data-testid="property-required-empty"');
+	});
+
+	it('shows neither when the field is not missing', () => {
+		const body = markup(URL_FIELD, 'https://example.com', false);
+
+		expect(body).not.toContain('aria-invalid="');
+		expect(body).not.toContain('property-required-empty');
+	});
+});
+
+describe('an expression’s Result line', () => {
+	const URL_FIELD: PropertyDefinition = { key: 'url', label: 'URL', kind: 'string', required: false };
+	const expression = { mode: 'expression', value: '{{ $json.id }}' };
+
+	function markup(value: unknown, preview: unknown): string {
+		return render(PropertyField, { props: { property: URL_FIELD, value, preview: preview as never, onChange() {} } }).body.replace(/<!--.*?-->/g, '');
+	}
+
+	it('steps through the items of the node’s last run', () => {
+		const body = markup(expression, { items: 3, evaluate: async () => ({ state: 'value', text: '7' }) });
+
+		expect(body).toContain('data-testid="expression-result"');
+		expect(body).toContain('Result 1/3:');
+		expect(body).toContain('aria-label="Previous item"');
+		expect(body).toContain('aria-label="Next item"');
+	});
+
+	it('shows no stepper for a run of one item', () => {
+		const body = markup(expression, { items: 1, evaluate: async () => ({ state: 'value', text: '7' }) });
+
+		expect(body).toContain('Result:');
+		expect(body).not.toContain('aria-label="Next item"');
+	});
+
+	it('says to run the workflow when the last run never reached the node', () => {
+		const body = markup(expression, 'not-run');
+
+		expect(body).toContain('data-testid="expression-result-unavailable"');
+		expect(body).not.toContain('data-testid="expression-result"');
+	});
+
+	it('shows nothing for a fixed value or a node with nothing to preview', () => {
+		expect(markup('https://example.com', { items: 2, evaluate: async () => ({ state: 'value', text: '' }) })).not.toContain('expression-result');
+		expect(markup(expression, undefined)).not.toContain('expression-result');
+	});
+});
+
+describe('a Set field row', () => {
+	const FIELDS: PropertyDefinition = { key: 'fields', label: 'Fields', kind: 'assignmentCollection', required: false };
+
+	it('names each type in full, so the select never reads as a cut-off "stri"', () => {
+		const body = html(FIELDS, { assignments: [{ id: 'a', name: 'total', type: 'number', value: 3 }] });
+		const options = [...body.matchAll(/<option value="(string|number|boolean|array|object)"[^>]*>([^<]*)<\/option>/g)].map((match) => [match[1], match[2]]);
+
+		expect(options).toEqual([
+			['string', 'String'],
+			['number', 'Number'],
+			['boolean', 'Boolean'],
+			['array', 'Array'],
+			['object', 'Object']
+		]);
+	});
+
+	it('puts the name beside the type, and the Fixed switch beside the value it changes', () => {
+		const body = html(FIELDS, { assignments: [{ id: 'a', name: 'total', type: 'string', value: 'x' }] });
+		const nameLine = body.indexOf('aria-label="Fields field type"');
+		const value = body.indexOf('aria-label="Fields field value"');
+		const toggle = body.indexOf('aria-label="Fields total: expression mode"');
+
+		expect(nameLine).toBeGreaterThan(-1);
+		const name = body.indexOf('aria-label="Fields field name"');
+		expect(name).toBeGreaterThan(-1);
+		expect(name).toBeLessThan(nameLine);
+		expect(value).toBeGreaterThan(nameLine);
+		// The switch now follows the value rather than the name.
+		expect(toggle).toBeGreaterThan(value);
+	});
+	it('keeps a multi-line expression in a textarea, so its line breaks are not flattened', () => {
+		const body = html(FIELDS, { assignments: [{ id: 'a', name: 'note', type: 'string', value: { mode: 'expression', value: '{{ $json.a }}\nsecond line' } }] });
+
+		expect(body).toMatch(/<textarea aria-label="Fields field value"[^>]*>/);
+		expect(body).not.toMatch(/<input aria-label="Fields field value"/);
+	});
+});
+
+describe('a boolean property', () => {
+	const FLAG: PropertyDefinition = { key: 'flag', label: 'Send headers', kind: 'boolean', required: false };
+
+	it('reads On or Off, the state of the switch rather than a node being disabled', () => {
+		expect(html(FLAG, true)).toContain('<span>On</span>');
+		expect(html(FLAG, false)).toContain('<span>Off</span>');
+		expect(html(FLAG, false)).not.toContain('Disabled');
+	});
+});

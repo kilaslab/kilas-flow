@@ -17,7 +17,8 @@
 //     application installs to drive KilasFlow's API. Audience: embedding
 //     developers. Runtime: outside the server.
 //
-// Neither is a version of the other. See docs/guides/community-nodes.md.
+// Neither is a version of the other. See docs/guides/community-nodes.md, and
+// docs/guides/wasm-module-pack.md for the tutorial that builds a pack.
 //
 // # Contract
 //
