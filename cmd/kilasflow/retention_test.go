@@ -67,8 +67,8 @@ func TestRetentionSweepersPruneExpiredRows(t *testing.T) {
 	_ = time.Nanosecond
 }
 
-// TestRetentionSweepersAreWired pins the two boot call sites: it references
-// both starters with the exact signatures run() calls, so deleting either
+// TestRetentionSweepersAreWired pins the boot call sites: it references
+// every starter with the exact signatures run() calls, so deleting any
 // call site (or changing its signature) breaks this test at compile time.
 func TestRetentionSweepersAreWired(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -84,4 +84,7 @@ func TestRetentionSweepersAreWired(t *testing.T) {
 	// Retention off: both starters must return without starting anything.
 	startHistorySweeper(ctx, historyCfg, workflows, log)
 	startExecutionPruner(ctx, executionCfg, executions, discard, log)
+	// The unsaved-execution sweep has no off switch; a nil store is the one
+	// thing it refuses to start on.
+	startUnsavedExecutionSweeper(ctx, executions, discard, log)
 }
