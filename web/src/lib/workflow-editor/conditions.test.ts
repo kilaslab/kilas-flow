@@ -3,12 +3,15 @@ import { describe, expect, it } from 'vitest';
 import {
 	moveCondition,
 	newCondition,
+	operandFromTyping,
+	operandText,
 	OPERATIONS_BY_TYPE,
 	operationsFor,
 	operatorForType,
 	readConditions,
 	readFilterValue,
 	removeCondition,
+	toggleOperand,
 	updateCondition,
 	writeFilterValue,
 	type Condition
@@ -214,5 +217,76 @@ describe('operators by type', () => {
 		]);
 		expect(length!.operator).toEqual({ type: 'array', operation: 'lengthGt' });
 		expect(onOrAfter!.operator).toEqual({ type: 'dateTime', operation: 'afterOrEquals' });
+	});
+});
+
+// A row's left and right values are parameters: typing `{{` stores the
+// expression marker the engine resolves per item. Stored as plain text, the
+// If node compared the literal "{{ $json.total }}" with 100 and always took
+// the false branch.
+describe('condition operands', () => {
+	const total = { mode: 'expression', value: '{{ $json.total }}' };
+
+	it('typing {{ into an empty left value stores an expression, closed and with the caret inside', () => {
+		expect(operandFromTyping('', '{{', 2)).toEqual({ value: { mode: 'expression', value: '{{  }}' }, caret: 3 });
+	});
+
+	it('pasting a whole template into the left value stores it as an expression, not text', () => {
+		const typed = '{{ $json.total }}';
+		expect(operandFromTyping('', typed, typed.length)).toEqual({ value: total });
+	});
+
+	it('typing into an expression keeps it an expression with the new template', () => {
+		expect(operandFromTyping(total, '{{ $json.total * 2 }}')).toEqual({ value: { mode: 'expression', value: '{{ $json.total * 2 }}' } });
+	});
+
+	it('the right value follows the same rule', () => {
+		const rows = updateCondition(
+			[{ leftValue: total, operator: { type: 'number', operation: 'gt' }, rightValue: '' }],
+			0,
+			{ rightValue: operandFromTyping('', '{{ $json.limit }}').value }
+		);
+		expect(rows[0]!.rightValue).toEqual({ mode: 'expression', value: '{{ $json.limit }}' });
+	});
+
+	it('a pasted n8n ={{ … }} is read as the expression n8n meant, without the =', () => {
+		expect(operandFromTyping('', '={{ $json.total }}')).toEqual({ value: total, caret: 17 });
+	});
+
+	it('a plain number for a number row stays fixed text the evaluator converts', () => {
+		expect(operandFromTyping('10', '100')).toEqual({ value: '100' });
+	});
+
+	it('a fixed value that already held braces stays fixed, which is how a literal {{ is kept', () => {
+		expect(operandFromTyping('{{ not a template }}', '{{ not a template }}!')).toEqual({ value: '{{ not a template }}!' });
+		expect(operandFromTyping('price', 'price {curly}')).toEqual({ value: 'price {curly}' });
+	});
+
+	it('shows an expression as its template, never as the marker object', () => {
+		expect(operandText(total)).toBe('{{ $json.total }}');
+		expect(operandText(100)).toBe('100');
+		expect(operandText(false)).toBe('false');
+		expect(operandText(undefined)).toBe('');
+		expect(operandText(['a'])).toBe('["a"]');
+	});
+
+	it('the Fixed/Expression switch keeps the text either way', () => {
+		expect(toggleOperand('{{ $json.total }}')).toEqual(total);
+		expect(toggleOperand(total)).toBe('{{ $json.total }}');
+		expect(toggleOperand(100)).toEqual({ mode: 'expression', value: '100' });
+		expect(toggleOperand(undefined)).toEqual({ mode: 'expression', value: '' });
+	});
+
+	// The n8n importer turns `leftValue: "={{ $json.total }}"` into this marker,
+	// and a workflow saved over the API in this shape already worked: both must
+	// survive the editor reading and writing the filter untouched.
+	it('a row already stored in the marker shape (saved over the API, or imported from n8n) is kept as it is', () => {
+		const stored = {
+			combinator: 'and',
+			conditions: [{ id: 'c1', leftValue: total, operator: { type: 'number', operation: 'gt', singleValue: false }, rightValue: 100 }],
+			options: { caseSensitive: true }
+		};
+		const written = writeFilterValue(readFilterValue(stored));
+		expect(written.conditions).toEqual([{ leftValue: total, operator: { type: 'number', operation: 'gt' }, rightValue: 100 }]);
 	});
 });

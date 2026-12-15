@@ -9,7 +9,7 @@ labels:
     - ux
 parent: EPIC-8rbys7
 created: "2026-09-23T01:34:44Z"
-updated: "2026-09-23T01:34:44Z"
+updated: "2026-12-15T19:30:00Z"
 ---
 
 # Description
@@ -117,7 +117,7 @@ none
 - [x] "+ Create new credential" in the NDV opens the credential form over the canvas with the type preselected, and selects the new credential on save
 - [ ] HTTP Request and HTTP Tool have `authentication` + `genericAuthType` options (n8n parity), and exactly one credential select is visible
 - [x] Duplicate credential names are disambiguated in pickers (type or host suffix)
-- [ ] Credential selects stay inside the panel with ellipsis truncation, and names are capped at about 120 characters server-side
+- [x] Credential selects stay inside the panel with ellipsis truncation, and names are capped at about 120 characters server-side
 
 # Implementation Plan
 
@@ -126,6 +126,7 @@ See each finding's suggested fix above.
 # Notes
 
 - 2026-12-15: AC3 done in the node inspector's picker. Same-name credentials get the first suffix that tells the whole group apart: allowed hosts, connected account, created time, then an ordinal (`web/src/lib/workflow-editor/credential-labels.ts`). AC4 client half done: the credential block is a `minmax(0,1fr)` column and the selects are `w-full truncate` with the full name in `title`. Still open for AC4: the server-side name cap (an API change, so it needs a coordinated generated-client update).
+- 2026-12-15: AC4 done. Server half: `credentials.ValidateName` caps a name at 120 runes (`credentials.MaxNameLength`) after trimming, and the store applies it on Create and Update, so the API, the dashboard, embedded editors, OAuth connect and token refresh all go through it. A refusal is a 422 located at `body.name`: "Name must be at most 120 characters; this one has N." Existing rows were not migrated. A name longer than 120 that a row already holds still lists, resolves and runs, and an update that sends it back unchanged (after trimming) is accepted; only setting a new over-long name is refused. The OpenAPI schema has no `maxLength` because it would refuse that unchanged name and a padded 120-character one. The field's doc says the limit instead, and the clients and reference docs were regenerated. The picker already truncated; an SSR test now pins a 120-character name to the `truncate` class, the `title` and the option text. AC2 (HTTP Request `authentication`/`genericAuthType`) is being done in PR #148 and stays open here.
 
 # Related Files
 

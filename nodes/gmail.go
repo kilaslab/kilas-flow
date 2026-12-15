@@ -53,13 +53,14 @@ func gmailNode() node.Definition {
 			},
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "get",
-				Description: "Message: get, getAll, send, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. " +
+				Description: "Message: get, getAll, send, sendAndWait, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. " +
 					"Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. " +
 					"Draft: create, get, getAll, delete. Label: create, get, getAll, delete.",
 				Options: []node.PropertyOption{
 					{Label: "Get", Value: "get"},
 					{Label: "Get Many", Value: "getAll"},
 					{Label: "Send", Value: "send"},
+					{Label: "Send and Wait for Response", Value: "sendAndWait"},
 					{Label: "Reply", Value: "reply"},
 					{Label: "Create", Value: "create"},
 					{Label: "Add Labels", Value: "addLabels"},
@@ -100,6 +101,24 @@ func gmailNode() node.Definition {
 					{Key: "operation", Equals: "send"}, {Key: "operation", Equals: "reply"}, {Key: "operation", Equals: "create"},
 				},
 			},
+			{
+				Key: "responseType", Label: "Response Type", Kind: node.PropertyOptions, Default: "approval",
+				Options: []node.PropertyOption{
+					{Label: "Approval", Value: "approval"},
+					{Label: "Free Text", Value: "freeText"},
+				},
+				Description: "How the recipient answers: an approval link (approve, or approve and disapprove), " +
+					"or a page with a text box. The run waits until they answer, then continues with " +
+					"{data: {approved}} or {data: {text}}.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "sendAndWait"}},
+			},
+			{
+				Key: "approvalOptions", Label: "Approval Options", Kind: node.PropertyCollection,
+				Description: "values.approvalType (single: approve only; double: approve and disapprove), " +
+					"values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle " +
+					"(primary or secondary).",
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "approval"}},
+			},
 			{Key: "q", Label: "Search", Kind: node.PropertyString},
 			{
 				Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
@@ -118,12 +137,36 @@ func gmailNode() node.Definition {
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Description: "ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, " +
 					"attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, " +
-					"dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility.",
+					"dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. " +
+					"Send and wait: limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or " +
+					"atSpecifiedTime with maxDateAndTime), appendAttribution, messageButtonLabel, responseFormTitle, " +
+					"responseFormDescription, responseFormButtonLabel.",
 			},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GmailExecutorID,
+		Validate:       validateGmailConfiguration,
 	}
+}
+
+// validateGmailConfiguration refuses a send-and-wait this node cannot run.
+// Values an expression supplies are checked when the node runs.
+func validateGmailConfiguration(n workflow.Node) error {
+	if !gmailIsSendAndWait(n.Parameters) {
+		return nil
+	}
+	if responseType, literal := n.Parameters["responseType"].(string); literal && responseType != "" &&
+		responseType != "approval" && responseType != "freeText" {
+		return fmt.Errorf("send and wait response type %q is not supported; use approval or freeText", responseType)
+	}
+	values := mapValue(mapValue(mapValue(n.Parameters["options"])["limitWaitTime"])["values"])
+	if amount, ok := values["resumeAmount"].(float64); ok && amount < 0 {
+		return fmt.Errorf("a wait limit cannot be negative")
+	}
+	if textValue(values["limitType"], waitLimitAfterInterval) == waitLimitAtTime && values != nil && values["maxDateAndTime"] == nil {
+		return fmt.Errorf("a wait limit at a specified time needs that time")
+	}
+	return nil
 }
 
 func gmailTrigger() node.Definition {
@@ -131,7 +174,8 @@ func gmailTrigger() node.Definition {
 		Type:        GmailTriggerNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Gmail Trigger",
-		Description: "Starts a workflow when a new email arrives in Gmail. Each email starts the workflow once.",
+		Description: "Starts a workflow when a new email arrives in Gmail. Each email starts the workflow once, " +
+			"with the whole message: simplified, or Gmail's own message when Simplify is off.",
 		Category:    "Triggers",
 		Group:       []node.NodeGroup{node.GroupTrigger},
 		Icon:        &node.NodeIcon{Light: "builtin:mail"},
@@ -139,9 +183,18 @@ func gmailTrigger() node.Definition {
 		Outputs:     mainOutput(),
 		Credentials: []node.CredentialRequirement{{Type: GmailCredentialType, Required: true}},
 		Parameters: []node.PropertyDefinition{
-			{Key: "simple", Label: "Simplify", Kind: node.PropertyBoolean, Default: true},
+			{
+				Key: "simple", Label: "Simplify", Kind: node.PropertyBoolean, Default: true,
+				Description: "On: the message's id, threadId, labels, headers, subject, text and html. " +
+					"Off: the whole message as Gmail returns it, with its payload and every part.",
+			},
 			{Key: "filters", Label: "Filters", Kind: node.PropertyCollection},
 			{Key: "q", Label: "Search", Kind: node.PropertyString},
+			{
+				Key: "options", Label: "Options", Kind: node.PropertyCollection,
+				Description: "downloadAttachments (each attachment as a binary property when the run starts), " +
+					"dataPropertyAttachmentsPrefixName (default attachment_).",
+			},
 			{Key: "pollTimes", Label: "Poll Times", Kind: node.PropertyCollection},
 		},
 		SharedSettings: sharedSettings(),
@@ -163,6 +216,9 @@ func (executor *GmailExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if gmailIsSendAndWait(ir.Parameters) {
+		return executor.sendAndWait(ctx, ir, input, request)
+	}
 	items := input["main"]
 	if len(items) == 0 {
 		items = []workflow.Item{{}}
@@ -180,6 +236,14 @@ func (executor *GmailExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		output = append(output, produced...)
 	}
 	return workflow.NodeOutput{output}, nil
+}
+
+// gmailIsSendAndWait reports whether the node, as authored, sends and waits:
+// that operation runs once for the node rather than once per item.
+func gmailIsSendAndWait(parameters map[string]any) bool {
+	resource := strings.ToLower(strings.TrimSpace(textValue(parameters["resource"], "message")))
+	operation := strings.ToLower(strings.TrimSpace(textValue(parameters["operation"], "")))
+	return resource == "message" && operation == gmailSendAndWait
 }
 
 func (executor *GmailExecutor) executeItem(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
@@ -480,13 +544,45 @@ func gmailQuery(ir workflow.IRNode) string {
 	return strings.Join(parts, " ")
 }
 
-// GmailTriggerExecutor emits the polled message on a manual run.
-type GmailTriggerExecutor struct{}
+// GmailTriggerExecutor emits the polled message the run started with, with
+// its attachments as binary properties when the options ask for them.
+type GmailTriggerExecutor struct {
+	gmail *GmailExecutor
+}
 
-func (GmailTriggerExecutor) Execute(_ context.Context, _ workflow.IRNode, _ workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+// NewGmailTriggerExecutor builds the Gmail trigger's executor.
+func NewGmailTriggerExecutor(policy safehttp.Policy) GmailTriggerExecutor {
+	return GmailTriggerExecutor{gmail: NewGmailExecutor(policy)}
+}
+
+func (executor GmailTriggerExecutor) Execute(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	item := request.Input
 	if item.JSON == nil {
 		item.JSON = map[string]any{}
+	}
+	// Attachments are fetched here rather than by the poll: a poll queues
+	// JSON, and only a run has a binary store to keep files in. A manual run
+	// carries no polled message, so there is nothing to fetch.
+	messageID := strings.TrimSpace(textValue(item.JSON["id"], ""))
+	if options := gmailOptions(ir); boolValue(options["downloadAttachments"]) && messageID != "" && executor.gmail != nil {
+		raw, err := executor.gmail.fetchRawMessage(ctx, ir, request, messageID)
+		if err != nil {
+			return nil, err
+		}
+		binaries, err := executor.gmail.downloadAttachments(ctx, ir, request, raw, options)
+		if err != nil {
+			return nil, err
+		}
+		if len(binaries) > 0 {
+			merged := make(map[string]workflow.BinaryRef, len(item.Binary)+len(binaries))
+			for key, reference := range item.Binary {
+				merged[key] = reference
+			}
+			for key, reference := range binaries {
+				merged[key] = reference
+			}
+			item.Binary = merged
+		}
 	}
 	return workflow.NodeOutput{{item}}, nil
 }
@@ -572,9 +668,13 @@ func (pollerHandler *GmailPoller) pollHistory(ctx context.Context, claim poller.
 			if _, already := seen[id]; already {
 				continue
 			}
-			items = append(items, workflow.Item{JSON: map[string]any{
-				"id": id, "threadId": textValue(message["threadId"], ""),
-			}})
+			produced, found, err := pollerHandler.messageItem(ctx, claim, ir, id)
+			if err != nil {
+				return nil, "", err
+			}
+			if found {
+				items = append(items, produced)
+			}
 			nextSeen = append(nextSeen, id)
 			seen[id] = struct{}{}
 		}
@@ -602,7 +702,13 @@ func (pollerHandler *GmailPoller) pollListed(ctx context.Context, claim poller.C
 		if _, already := seen[message.ID]; already {
 			continue
 		}
-		items = append(items, workflow.Item{JSON: map[string]any{"id": message.ID, "threadId": message.ThreadID}})
+		produced, found, err := pollerHandler.messageItem(ctx, claim, ir, message.ID)
+		if err != nil {
+			return nil, claim.Cursor.Cursor, err
+		}
+		if found {
+			items = append(items, produced)
+		}
 		nextSeen = append(nextSeen, message.ID)
 		seen[message.ID] = struct{}{}
 	}
@@ -611,6 +717,26 @@ func (pollerHandler *GmailPoller) pollListed(ctx context.Context, claim poller.C
 	}
 	encoded, _ := json.Marshal(gmailPollCursor{HistoryID: cursor.HistoryID, Seen: nextSeen})
 	return items, string(encoded), nil
+}
+
+// messageItem fetches one new message whole and shapes it as the Gmail
+// node's Get does: simplified by default, Gmail's own message when simple is
+// off. A message deleted between the listing and the fetch reports not found
+// and is skipped; any other failure fails the tick, which keeps its cursor so
+// the next tick tries again.
+func (pollerHandler *GmailPoller) messageItem(ctx context.Context, claim poller.Claim, ir workflow.IRNode, id string) (workflow.Item, bool, error) {
+	fetcher := GmailExecutor{google: pollerHandler.google}
+	raw, err := fetcher.fetchRawMessage(ctx, ir, claim.Request, id)
+	if err != nil {
+		if googleAPIStatus(err, 404) {
+			return workflow.Item{}, false, nil
+		}
+		return workflow.Item{}, false, err
+	}
+	if gmailSimple(ir.Parameters) {
+		return workflow.Item{JSON: simplifyGmailMessage(raw)}, true, nil
+	}
+	return workflow.Item{JSON: raw}, true, nil
 }
 
 type gmailListedMessage struct {

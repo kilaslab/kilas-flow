@@ -61,3 +61,47 @@ test('the operator list follows the row’s type, and a length check survives a 
 	await expect(reloaded.getByLabel('Conditions operator 1', { exact: true })).toHaveValue('lengthGt');
 	await expect(reloaded.getByLabel('Conditions type 1', { exact: true })).toHaveValue('array');
 });
+
+// A row's left value is a parameter: typing `{{` makes it an expression, saved
+// as the marker the engine resolves per item. Saved as text, the If node
+// compared the literal "{{ $json.total }}" with 100 and took the false branch.
+test('typing {{ into a condition’s left value saves an expression, and a reload shows its template', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, DOCUMENT);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await page.locator('[data-testid="workflow-canvas"] .svelte-flow__node[aria-label^="Check"]').click();
+
+	const panel = page.getByRole('region', { name: 'Check properties' });
+	await panel.getByRole('button', { name: 'Add condition' }).click();
+	const left = panel.getByLabel('Conditions left value 1', { exact: true });
+	const leftMode = panel.getByRole('switch', { name: 'Conditions left value 1: expression mode' });
+	await expect(leftMode).toHaveAttribute('aria-checked', 'false');
+
+	// `{{` opens the expression with its braces closed and the caret inside.
+	await left.pressSequentially('{{');
+	await expect(leftMode).toHaveAttribute('aria-checked', 'true');
+	await expect(left).toHaveValue('{{  }}');
+	await left.pressSequentially('$json.total');
+	await expect(left).toHaveValue('{{ $json.total }}');
+
+	await panel.getByLabel('Conditions type 1', { exact: true }).selectOption('number');
+	await panel.getByLabel('Conditions operator 1', { exact: true }).selectOption('gt');
+	await panel.getByLabel('Conditions right value 1', { exact: true }).fill('100');
+
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect
+		.poll(async () => {
+			const response = await page.request.get(`${server.baseURL}/api/v1/workflows/${workflow.id}`);
+			const saved = await response.json();
+			const node = saved.latestVersion.document.nodes.find((entry: { id: string }) => entry.id === 'if');
+			const row = node?.parameters?.conditions?.conditions?.[0];
+			return row && { leftValue: row.leftValue, rightValue: row.rightValue };
+		})
+		.toEqual({ leftValue: { mode: 'expression', value: '{{ $json.total }}' }, rightValue: '100' });
+
+	await page.reload();
+	await page.locator('[data-testid="workflow-canvas"] .svelte-flow__node[aria-label^="Check"]').click();
+	const reloaded = page.getByRole('region', { name: 'Check properties' });
+	await expect(reloaded.getByLabel('Conditions left value 1', { exact: true })).toHaveValue('{{ $json.total }}');
+	await expect(reloaded.getByRole('switch', { name: 'Conditions left value 1: expression mode' })).toHaveAttribute('aria-checked', 'true');
+	await expect(reloaded.getByRole('switch', { name: 'Conditions right value 1: expression mode' })).toHaveAttribute('aria-checked', 'false');
+});
