@@ -30,6 +30,9 @@ const (
 	// pineconeUpsertBytes keeps one upsert's body under Pinecone's 2 MB
 	// request limit, with room for the envelope.
 	pineconeUpsertBytes = 1900 * 1024
+	// pineconeMetadataBytes is Pinecone's limit on one record's metadata,
+	// 40 KB, measured on its JSON encoding.
+	pineconeMetadataBytes = 40 * 1024
 	// pineconeTextKey is the metadata key a document's text is kept under:
 	// the key LangChain's Pinecone store, and so n8n, read and write, so an
 	// index either side filled reads the same on the other.
@@ -608,7 +611,16 @@ func (executor *VectorStorePineconeExecutor) insert(ctx context.Context, ir work
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
 		}
-		records = append(records, pineconeVector{ID: id, Values: draft.Embedding, Metadata: pineconeMetadata(draft.Content, draft.Metadata)})
+		metadata := pineconeMetadata(draft.Content, draft.Metadata)
+		// Checked here, before the namespace is cleared, so a document Pinecone
+		// would refuse fails the run with the namespace as it was.
+		if encoded, err := json.Marshal(metadata); err != nil {
+			return nil, fmt.Errorf("node %q: document %d's metadata does not encode as JSON: %w", ir.Name, position+1, err)
+		} else if len(encoded) > pineconeMetadataBytes {
+			return nil, fmt.Errorf("node %q: document %d's metadata, its text included, is %d bytes, over Pinecone's %d bytes a record; split the document into smaller chunks",
+				ir.Name, position+1, len(encoded), pineconeMetadataBytes)
+		}
+		records = append(records, pineconeVector{ID: id, Values: draft.Embedding, Metadata: metadata})
 		output = appendUniqueInsertOutput(output, seen, vectorInsertOutput(draft, id, "index", index.name))
 	}
 	// Cleared only once every document has its vector, so a failed embedding

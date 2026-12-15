@@ -46,6 +46,9 @@ type fakePinecone struct {
 	// deleteStatus answers a delete; 0 means 200.
 	deleteStatus int
 	matches      []map[string]any
+	// redirectTo, when set, answers every data-plane call with a 307 to the
+	// same path under it.
+	redirectTo string
 }
 
 func newFakePinecone(t *testing.T) *fakePinecone {
@@ -108,6 +111,9 @@ func (fake *fakePinecone) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(fake.describe)
+	case fake.redirectTo != "":
+		w.Header().Set("Location", fake.redirectTo+r.URL.Path)
+		w.WriteHeader(http.StatusTemporaryRedirect)
 	case fake.dataStatus != 0:
 		w.WriteHeader(fake.dataStatus)
 		_, _ = w.Write([]byte(fake.dataBody))
@@ -707,5 +713,74 @@ func TestPineconeMetadataKeepsWhatPineconeAccepts(t *testing.T) {
 	}
 	if _, present := got["missing"]; present {
 		t.Error("a null was kept; Pinecone refuses one")
+	}
+}
+
+func TestPineconeChecksMetadataSizeBeforeClearingTheNamespace(t *testing.T) {
+	t.Parallel()
+	fake := newFakePinecone(t)
+	executor, _ := fake.executor(t)
+	// The second document's text alone is over Pinecone's 40 KB of metadata
+	// a record, though well under one request's 2 MB.
+	_, err := executor.Execute(context.Background(), pineconeIR(map[string]any{
+		"mode": "insert", "pineconeIndex": "docs", "pineconeNamespace": "faq", "clearNamespace": true,
+	}), workflow.NodeInput{"document": documents(2, func(index int) string {
+		if index == 1 {
+			return strings.Repeat("z", 41*1024)
+		}
+		return "small"
+	}), "embedding": {fake.embeddingsItem()}}, fake.request())
+	if err == nil || !strings.Contains(err.Error(), "document 2") || !strings.Contains(err.Error(), "40960") {
+		t.Fatalf("Execute = %v, want document 2 refused for its metadata size", err)
+	}
+	calls := fake.received()
+	if deletes := dataCalls(calls, "/index-host/vectors/delete"); len(deletes) != 0 {
+		t.Errorf("a delete was sent before the oversized document was refused: %+v", deletes)
+	}
+	if upserts := dataCalls(calls, "/index-host/vectors/upsert"); len(upserts) != 0 {
+		t.Errorf("an upsert was sent: %+v", upserts)
+	}
+}
+
+func TestPineconeDoesNotFollowARedirectWithTheKey(t *testing.T) {
+	t.Parallel()
+	// Another host, also admitted by the outbound policy, so only the
+	// client's refusal to follow redirects keeps the key from reaching it.
+	var mu sync.Mutex
+	var stolen []string
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		stolen = append(stolen, r.Method+" "+r.URL.Path+" key="+r.Header.Get("Api-Key"))
+		mu.Unlock()
+		_ = json.NewEncoder(w).Encode(map[string]any{"upsertedCount": 1})
+	}))
+	t.Cleanup(other.Close)
+
+	fake := newFakePinecone(t)
+	fake.redirectTo = other.URL
+	policy := fake.policy(t)
+	policy.AllowedPrivateEndpoints = append(policy.AllowedPrivateEndpoints, strings.TrimPrefix(other.URL, "http://"))
+	executor, _ := nodes.NewVectorStorePineconeExecutorAt(policy, fake.server.URL)
+	request := fake.request()
+	request.Credentials = chatCredentials{"cred-pc": engine.Credential{
+		Name: "Pinecone", Type: nodes.PineconeCredentialType,
+		Fields:         map[string]string{"apiKey": fakePineconeKey},
+		AllowedDomains: []string{httptestHost(fake.server.URL), httptestHost(other.URL)},
+	}}
+	_, err := executor.Execute(context.Background(), pineconeIR(map[string]any{"mode": "insert", "pineconeIndex": "docs"}),
+		workflow.NodeInput{"document": documents(1, func(int) string { return "hello" }), "embedding": {fake.embeddingsItem()}}, request)
+	if err == nil || !strings.Contains(err.Error(), "307") {
+		t.Fatalf("Execute = %v, want the 307 reported as Pinecone's answer", err)
+	}
+	if strings.Contains(err.Error(), fakePineconeKey) {
+		t.Errorf("the error carries the key: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(stolen) != 0 {
+		t.Errorf("the redirect was followed to another host: %v", stolen)
+	}
+	if upserts := dataCalls(fake.received(), "/index-host/vectors/upsert"); len(upserts) != 1 {
+		t.Errorf("upserts at the index host = %d, want the one that was redirected", len(upserts))
 	}
 }
