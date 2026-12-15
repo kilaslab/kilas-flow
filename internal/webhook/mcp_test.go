@@ -331,8 +331,11 @@ func TestAFailedMCPToolLeaksNothingToTheClient(t *testing.T) {
 		t.Errorf("the client was told %q, want the generic failure and execution %s", text, executionID)
 	}
 	host := strings.TrimPrefix(upstream.URL, "http://")
+	// The execution id is random and may itself contain "500"; it was checked
+	// above, so the leak check reads the answer without it.
+	answer := strings.ReplaceAll(response.Body.String(), executionID, "")
 	for _, private := range []string{"cred_7f3a9c", "billing-db", "sk_live", host, "/v1/charges", "Charges API", "500"} {
-		if strings.Contains(response.Body.String(), private) {
+		if strings.Contains(answer, private) {
 			t.Errorf("the answer carries %q: %s", private, response.Body)
 		}
 	}
