@@ -3541,6 +3541,11 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 		if strings.TrimSpace(textValue(descriptor["credentialId"], "")) == "" {
 			return nil, fmt.Errorf("node %q: tool %q has no %s credential attached", ir.Name, nodeName, QdrantCredentialType)
 		}
+		// The descriptor may not have come from the store node (pinned data,
+		// an import), so the collection is checked again before any search.
+		if err := checkQdrantCollectionName(textValue(descriptor["collection"], "")); err != nil {
+			return nil, fmt.Errorf("node %q: tool %q: %w", ir.Name, nodeName, err)
+		}
 	}
 	return &vectorStoreTool{
 		name:            name,

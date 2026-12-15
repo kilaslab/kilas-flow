@@ -145,6 +145,13 @@ func validateVectorStoreQdrant(n workflow.Node) error {
 	if !property.LocatorIsSet(n.Parameters["qdrantCollection"]) {
 		return fmt.Errorf("qdrantCollection is required: name the Qdrant collection")
 	}
+	if locator, ok := property.ReadLocator(n.Parameters["qdrantCollection"]); ok && !expression.IsExpression(locator.Value) {
+		if name, isText := locator.Value.(string); isText {
+			if err := checkQdrantCollectionName(strings.TrimSpace(name)); err != nil {
+				return err
+			}
+		}
+	}
 	switch mode := vectorStoreModeOf(n.Parameters); mode {
 	case VectorModeInsert, VectorModeGetMany, VectorModeRetrieve, VectorModeRetrieveAsTool:
 	default:
@@ -193,8 +200,8 @@ func parseQdrantConfig(ir workflow.IRNode) (qdrantConfig, error) {
 		metadataKey:  DefaultQdrantMetadataPayloadKey,
 		credentialID: strings.TrimSpace(ir.Credentials[QdrantCredentialType]),
 	}
-	if cfg.collection == "" {
-		return qdrantConfig{}, fmt.Errorf("qdrantCollection is required: name the Qdrant collection")
+	if err := checkQdrantCollectionName(cfg.collection); err != nil {
+		return qdrantConfig{}, err
 	}
 	if cfg.credentialID == "" {
 		return qdrantConfig{}, fmt.Errorf("a %s credential is required", QdrantCredentialType)
@@ -214,6 +221,20 @@ func parseQdrantConfig(ir workflow.IRNode) (qdrantConfig, error) {
 		return qdrantConfig{}, fmt.Errorf("options.collectionConfig must be a JSON object: %v", err)
 	}
 	return cfg, nil
+}
+
+// checkQdrantCollectionName refuses a collection name that cannot be one URL
+// segment below /collections: none at all, or a dot segment, which a proxy in
+// front of Qdrant may resolve to another endpoint before Qdrant sees it. Any
+// other character is escaped by PathSegment and left for Qdrant to judge.
+func checkQdrantCollectionName(collection string) error {
+	switch collection {
+	case "":
+		return fmt.Errorf("qdrantCollection is required: name the Qdrant collection")
+	case ".", "..":
+		return fmt.Errorf("qdrantCollection %q is not a collection name", collection)
+	}
+	return nil
 }
 
 // qdrantCollectionName reads the collection out of n8n's resource locator,
@@ -386,7 +407,9 @@ func qdrantPointID(id string) (any, error) {
 	if parsed, err := uuid.Parse(id); err == nil {
 		return parsed.String(), nil
 	}
-	if number, err := strconv.ParseUint(id, 10, 64); err == nil {
+	// Only an id that is the canonical text of its number is kept as that
+	// number: "007" read as 7 would overwrite the document whose id is "7".
+	if number, err := strconv.ParseUint(id, 10, 64); err == nil && strconv.FormatUint(number, 10) == id {
 		return number, nil
 	}
 	return uuid.NewSHA1(qdrantIDNamespace, []byte(id)).String(), nil
@@ -507,9 +530,17 @@ func (err *qdrantError) Error() string {
 // answer's `result`. The credential is scoped to the request and its
 // redirect chain before the key is placed on it.
 func (connection *qdrantConnection) call(ctx context.Context, method, path string, query url.Values, body any) (json.RawMessage, error) {
+	// path is already escaped, a collection name through PathSegment, so it
+	// joins the base's escaped path and the decoded form is derived from that.
+	// Written into Path instead, it would be escaped a second time: "my docs"
+	// would reach Qdrant as the name "my%20docs", a different collection.
 	target := *connection.base
-	target.Path = strings.TrimRight(target.Path, "/") + path
-	target.RawPath = ""
+	escaped := strings.TrimRight(connection.base.EscapedPath(), "/") + path
+	decoded, err := url.PathUnescape(escaped)
+	if err != nil {
+		return nil, fmt.Errorf("the Qdrant request could not be built")
+	}
+	target.Path, target.RawPath = decoded, escaped
 	if query != nil {
 		target.RawQuery = query.Encode()
 	}

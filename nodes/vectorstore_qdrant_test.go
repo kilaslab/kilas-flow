@@ -606,3 +606,276 @@ func TestQdrantStoreCompilesOnlyWithItsCredential(t *testing.T) {
 		t.Fatalf("Compile(no credential) = %v, want the qdrantApi credential named", err)
 	}
 }
+
+// A collection name is one URL segment, escaped once. Escaped twice, "my docs"
+// reached Qdrant as the name "my%20docs": insert made a second collection and
+// a collection n8n filled under "my docs" could not be read.
+func TestQdrantEscapesTheCollectionNameOnce(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeQdrant(t)
+	policy := qdrantPolicy(t, fake.server.URL)
+	resolver := newQdrantCredentials(fake.server.URL)
+	named := func(mode string) workflow.IRNode {
+		return qdrantNode(map[string]any{
+			"mode": mode, "prompt": "leave",
+			"qdrantCollection": property.WriteLocator(property.Locator{Mode: "id", Value: "my docs"}),
+		})
+	}
+	input := workflow.NodeInput{
+		"embedding": {qdrantEmbeddingsItem(fake.server.URL + "/v1")},
+		"document":  {{JSON: map[string]any{"pageContent": "Paid leave is 20 days."}}},
+	}
+	if _, err := qdrantExecutor(policy).Execute(context.Background(), named("insert"), input, qdrantRequest(resolver)); err != nil {
+		t.Fatalf("Execute(insert) = %v", err)
+	}
+	if _, err := qdrantExecutor(policy).Execute(context.Background(), named("load"), input, qdrantRequest(resolver)); err != nil {
+		t.Fatalf("Execute(getMany) = %v", err)
+	}
+	if _, created := fake.collections["my docs"]; !created || len(fake.collections) != 1 {
+		t.Fatalf("collections = %v, want exactly %q", fake.collections, "my docs")
+	}
+	if len(fake.points["my docs"]) != 1 || len(fake.searches) != 1 {
+		t.Fatalf("points = %v, searches = %v, want the insert and the search on %q", fake.points, fake.searches, "my docs")
+	}
+
+	// Below a path prefix (a Qdrant behind a reverse proxy) and with a
+	// character outside ASCII, the wire form is the prefix and one escape.
+	var (
+		mu   sync.Mutex
+		uris []string
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/embeddings") {
+			fmt.Fprint(w, `{"data":[{"embedding":[1,0,0],"index":0}]}`)
+			return
+		}
+		mu.Lock()
+		uris = append(uris, r.RequestURI)
+		mu.Unlock()
+		fmt.Fprint(w, `{"result":[],"status":"ok"}`)
+	}))
+	t.Cleanup(server.Close)
+	accented := qdrantNode(map[string]any{
+		"mode": "load", "prompt": "leave",
+		"qdrantCollection": property.WriteLocator(property.Locator{Mode: "id", Value: "café docs"}),
+	})
+	if _, err := qdrantExecutor(qdrantPolicy(t, server.URL)).Execute(context.Background(), accented,
+		workflow.NodeInput{"embedding": {qdrantEmbeddingsItem(server.URL + "/v1")}},
+		qdrantRequest(newQdrantCredentials(server.URL+"/qdrant/"))); err != nil {
+		t.Fatalf("Execute(getMany, prefixed) = %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if want := "/qdrant/collections/caf%C3%A9%20docs/points/search"; len(uris) != 1 || uris[0] != want {
+		t.Errorf("request URIs = %v, want [%s]", uris, want)
+	}
+}
+
+func TestQdrantRefusesADotSegmentCollection(t *testing.T) {
+	t.Parallel()
+
+	definition, found := aiRegistry(t).Get(nodes.VectorStoreQdrantNodeType, workflow.V(1))
+	if !found {
+		t.Fatal("the Qdrant vector store is not registered")
+	}
+	fake := newFakeQdrant(t)
+	policy := qdrantPolicy(t, fake.server.URL)
+	resolver := newQdrantCredentials(fake.server.URL)
+	for _, name := range []string{".", ".."} {
+		collection := property.WriteLocator(property.Locator{Mode: "id", Value: name})
+		if err := definition.Validate(workflow.Node{Parameters: map[string]any{"qdrantCollection": collection}}); err == nil {
+			t.Errorf("Validate(%q) = nil, want the name refused", name)
+		}
+		_, err := qdrantExecutor(policy).Execute(context.Background(), qdrantNode(map[string]any{"mode": "load", "prompt": "q", "qdrantCollection": collection}),
+			workflow.NodeInput{"embedding": {qdrantEmbeddingsItem(fake.server.URL + "/v1")}}, qdrantRequest(resolver))
+		if err == nil || !strings.Contains(err.Error(), "not a collection name") {
+			t.Errorf("Execute(%q) = %v, want the name refused", name, err)
+		}
+		// A descriptor that reaches the agent some other way is held to it too.
+		agent := nodes.NewAgentExecutor(nil, policy, nil, nodes.WithAgentVectorStore(nil, nodes.NewEmbeddingsExecutor(policy, availableVectorStub{})))
+		_, err = nodes.VectorStoreToolFromForTest(agent, workflow.IRNode{Name: "AI Agent"}, map[string]any{
+			"kind": "vectorStore", "name": "handbook", "backend": "qdrant", "collection": name, "credentialId": "cred-qdrant",
+		}, qdrantRequest(resolver))
+		if err == nil || !strings.Contains(err.Error(), "not a collection name") {
+			t.Errorf("toolFrom(%q) = %v, want the name refused", name, err)
+		}
+	}
+	if requests, _ := fake.snapshot(); len(requests) != 0 {
+		t.Fatalf("Qdrant was reached for a dot-segment collection: %v", requests)
+	}
+	// Written as an expression, the name is only known at run time.
+	expressionName := property.WriteLocator(property.Locator{Mode: "id", Value: "={{ $json.collection }}"})
+	if err := definition.Validate(workflow.Node{Parameters: map[string]any{"qdrantCollection": expressionName}}); err != nil {
+		t.Errorf("Validate(expression) = %v, want nil", err)
+	}
+}
+
+// A large ingest is several upserts of at most 100 points, in order, and every
+// one carries the key.
+func TestQdrantInsertUpsertsInBatches(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeQdrant(t)
+	policy := qdrantPolicy(t, fake.server.URL)
+	documents := make([]workflow.Item, 0, 250)
+	for index := range 250 {
+		documents = append(documents, workflow.Item{JSON: map[string]any{"pageContent": fmt.Sprintf("chunk %d", index), "id": fmt.Sprint(index)}})
+	}
+	output, err := qdrantExecutor(policy).Execute(context.Background(), qdrantNode(map[string]any{"mode": "insert"}),
+		workflow.NodeInput{"embedding": {qdrantEmbeddingsItem(fake.server.URL + "/v1")}, "document": documents},
+		qdrantRequest(newQdrantCredentials(fake.server.URL)))
+	if err != nil {
+		t.Fatalf("Execute(insert) = %v", err)
+	}
+	if len(output[0]) != 250 {
+		t.Errorf("output = %d items, want one per document", len(output[0]))
+	}
+	requests, keys := fake.snapshot()
+	upserts := 0
+	for _, request := range requests {
+		if strings.HasPrefix(request, "PUT /collections/handbook/points") {
+			upserts++
+		}
+	}
+	if upserts != 3 {
+		t.Errorf("requests = %v, want three upserts (100, 100, 50)", requests)
+	}
+	points := fake.points["handbook"]
+	if len(points) != 250 || points[0]["id"] != float64(0) || points[249]["id"] != float64(249) {
+		t.Fatalf("points = %d, want all 250 in order", len(points))
+	}
+	for _, key := range keys {
+		if key != "qd-secret-key" {
+			t.Fatalf("api-key header = %q on some request, want it on every one", key)
+		}
+	}
+}
+
+// The collection check tells a missing collection (create it) from any other
+// refusal (stop), and a collection another run created first is not an error.
+func TestQdrantCollectionCreationEdges(t *testing.T) {
+	t.Parallel()
+
+	serve := func(t *testing.T, getStatus, putStatus int) (*httptest.Server, *[]string) {
+		t.Helper()
+		var (
+			mu       sync.Mutex
+			requests []string
+		)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			if strings.HasSuffix(r.URL.Path, "/embeddings") {
+				fmt.Fprint(w, `{"data":[{"embedding":[1,0,0],"index":0}]}`)
+				return
+			}
+			mu.Lock()
+			requests = append(requests, r.Method+" "+r.URL.Path)
+			mu.Unlock()
+			switch {
+			case r.Method == http.MethodGet:
+				w.WriteHeader(getStatus)
+				fmt.Fprint(w, `{"status":{"error":"refused"}}`)
+			case r.Method == http.MethodPut && !strings.HasSuffix(r.URL.Path, "/points"):
+				w.WriteHeader(putStatus)
+				fmt.Fprint(w, `{"status":{"error":"Collection handbook already exists!"}}`)
+			default:
+				fmt.Fprint(w, `{"result":{"status":"completed"},"status":"ok"}`)
+			}
+		}))
+		t.Cleanup(server.Close)
+		return server, &requests
+	}
+	insert := func(server *httptest.Server) error {
+		_, err := qdrantExecutor(qdrantPolicy(t, server.URL)).Execute(context.Background(), qdrantNode(map[string]any{"mode": "insert"}),
+			workflow.NodeInput{
+				"embedding": {qdrantEmbeddingsItem(server.URL + "/v1")},
+				"document":  {{JSON: map[string]any{"pageContent": "hello"}}},
+			}, qdrantRequest(newQdrantCredentials(server.URL)))
+		return err
+	}
+
+	raced, racedRequests := serve(t, http.StatusNotFound, http.StatusConflict)
+	if err := insert(raced); err != nil {
+		t.Fatalf("insert after a create race = %v, want the existing collection used", err)
+	}
+	if got := strings.Join(*racedRequests, ","); got != "GET /collections/handbook,PUT /collections/handbook,PUT /collections/handbook/points" {
+		t.Errorf("requests = %s, want check, create, upsert", got)
+	}
+
+	forbidden, forbiddenRequests := serve(t, http.StatusForbidden, http.StatusOK)
+	err := insert(forbidden)
+	if err == nil || !strings.Contains(err.Error(), "403") {
+		t.Fatalf("insert with a refused check = %v, want Qdrant's 403", err)
+	}
+	if got := strings.Join(*forbiddenRequests, ","); got != "GET /collections/handbook" {
+		t.Errorf("requests = %s, want no create or upsert after a 403", got)
+	}
+
+	failed, _ := serve(t, http.StatusNotFound, http.StatusBadRequest)
+	if err := insert(failed); err == nil || !strings.Contains(err.Error(), "create the Qdrant collection") {
+		t.Fatalf("insert with a refused create = %v, want the create named", err)
+	}
+}
+
+func TestQdrantInsertRefusesMixedOrMissingVectors(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeQdrant(t)
+	policy := qdrantPolicy(t, fake.server.URL)
+	resolver := newQdrantCredentials(fake.server.URL)
+	mixed := workflow.NodeInput{"main": {
+		{JSON: map[string]any{"pageContent": "a", "embedding": []any{1.0, 0.0, 0.0}}},
+		{JSON: map[string]any{"pageContent": "b", "embedding": []any{1.0, 0.0}}},
+	}}
+	_, err := qdrantExecutor(policy).Execute(context.Background(), qdrantNode(map[string]any{"mode": "insert"}), mixed, qdrantRequest(resolver))
+	if err == nil || !strings.Contains(err.Error(), "2-dimension") {
+		t.Errorf("Execute(mixed dimensions) = %v, want the second item named", err)
+	}
+	bare := workflow.NodeInput{"main": {{JSON: map[string]any{"pageContent": "a"}}}}
+	_, err = qdrantExecutor(policy).Execute(context.Background(), qdrantNode(map[string]any{"mode": "insert"}), bare, qdrantRequest(resolver))
+	if err == nil || !strings.Contains(err.Error(), "no embedding vector") {
+		t.Errorf("Execute(no vectors) = %v, want the Embeddings sub-node asked for", err)
+	}
+	if requests, _ := fake.snapshot(); len(requests) != 0 {
+		t.Fatalf("Qdrant was reached for documents that cannot be stored: %v", requests)
+	}
+}
+
+// Distinct document ids stay distinct points: a number keeps its own id only
+// in its canonical spelling, a UUID is kept in its canonical form, and the
+// same text id maps to the same point on every insert.
+func TestQdrantPointIDsNeverMergeDistinctDocuments(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeQdrant(t)
+	policy := qdrantPolicy(t, fake.server.URL)
+	documents := []workflow.Item{
+		{JSON: map[string]any{"pageContent": "seven", "id": "7"}},
+		{JSON: map[string]any{"pageContent": "double-oh seven", "id": "007"}},
+		{JSON: map[string]any{"pageContent": "upper", "id": "8B8F2E1C-0000-4000-8000-000000000001"}},
+		{JSON: map[string]any{"pageContent": "too big", "id": "18446744073709551616"}},
+	}
+	if _, err := qdrantExecutor(policy).Execute(context.Background(), qdrantNode(map[string]any{"mode": "insert"}),
+		workflow.NodeInput{"embedding": {qdrantEmbeddingsItem(fake.server.URL + "/v1")}, "document": documents},
+		qdrantRequest(newQdrantCredentials(fake.server.URL))); err != nil {
+		t.Fatalf("Execute(insert) = %v", err)
+	}
+	points := fake.points["handbook"]
+	if len(points) != 4 {
+		t.Fatalf("points = %d, want four", len(points))
+	}
+	namespace := uuid.MustParse("6f0c6a1e-2b7e-4f53-9a1d-6b8f0d3c2a41")
+	want := []any{
+		float64(7),
+		uuid.NewSHA1(namespace, []byte("007")).String(),
+		"8b8f2e1c-0000-4000-8000-000000000001",
+		uuid.NewSHA1(namespace, []byte("18446744073709551616")).String(),
+	}
+	for index, id := range want {
+		if points[index]["id"] != id {
+			t.Errorf("point %d id = %#v, want %#v", index, points[index]["id"], id)
+		}
+	}
+}
