@@ -56,7 +56,7 @@ type datastoreColumnModel struct {
 	// because UNIQUE is a reserved word on both drivers.
 	Unique bool `gorm:"column:is_unique;not null;default:false"`
 	// Required, DefaultValue, AllowedValues and ReferenceDatastoreID are the
-	// column constraints of migration 000046 (FEAT-z90r5a). DefaultValue
+	// column constraints of migration 000048 (FEAT-z90r5a). DefaultValue
 	// and AllowedValues are JSON text — the default as reads return it, the
 	// options as a list — and NULL for a column that has none, which is every
 	// column written before the migration, so existing columns keep exactly
