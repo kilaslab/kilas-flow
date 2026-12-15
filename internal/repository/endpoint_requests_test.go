@@ -181,6 +181,8 @@ func TestEndpointRequestsKeepAnOddRow(t *testing.T) {
 		long := "/v1/" + strings.Repeat("é", 400)
 		call := endpointCall(acme.ID, "GET", long, 200, -5, time.Now())
 		call.KeyPrefix = strings.Repeat("k", 80)
+		call.NodeID = strings.Repeat("n", 90)
+		call.Method = strings.Repeat("M", 40)
 		if err := store.RecordEndpointRequests(ctx, []repository.EndpointRequest{call}); err != nil {
 			t.Fatalf("RecordEndpointRequests() error = %v", err)
 		}
@@ -188,8 +190,10 @@ func TestEndpointRequestsKeepAnOddRow(t *testing.T) {
 		if err != nil || len(rows) != 1 {
 			t.Fatalf("rows = %+v, %v", rows, err)
 		}
-		if n := len([]rune(rows[0].Pattern)); n != 255 || len(rows[0].KeyPrefix) != 32 || rows[0].DurationMS != 0 {
-			t.Errorf("stored pattern %d runes, key %d, duration %d", n, len(rows[0].KeyPrefix), rows[0].DurationMS)
+		if n := len([]rune(rows[0].Pattern)); n != 255 || len(rows[0].KeyPrefix) != 32 || rows[0].DurationMS != 0 ||
+			len([]rune(rows[0].WorkflowID)) != 64 || len(rows[0].NodeID) != 64 || len(rows[0].Method) != 16 {
+			t.Errorf("stored pattern %d runes, key %d, node %d, method %d, duration %d",
+				n, len(rows[0].KeyPrefix), len(rows[0].NodeID), len(rows[0].Method), rows[0].DurationMS)
 		}
 	})
 }

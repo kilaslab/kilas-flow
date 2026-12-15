@@ -143,10 +143,14 @@ func (store *GORMEndpointRequestStore) RecordEndpointRequests(ctx context.Contex
 	rows := make([]endpointRequestModel, 0, len(requests))
 	for _, request := range requests {
 		rows = append(rows, endpointRequestModel{
-			TenantID: request.TenantID, WorkflowID: request.WorkflowID, WorkflowVersionID: request.WorkflowVersionID,
-			NodeID: request.NodeID, Method: request.Method, Pattern: clipRunes(request.Pattern, 255),
+			// Every text value is clipped to its column: one row too long for
+			// PostgreSQL would fail the whole batch, other workspaces' rows
+			// included.
+			TenantID: clipRunes(request.TenantID, 64), WorkflowID: clipRunes(request.WorkflowID, 64),
+			WorkflowVersionID: clipRunes(request.WorkflowVersionID, 64), NodeID: clipRunes(request.NodeID, 64),
+			Method: clipRunes(request.Method, 16), Pattern: clipRunes(request.Pattern, 255),
 			Status: request.Status, DurationMS: max(request.DurationMS, 0), KeyPrefix: clipRunes(request.KeyPrefix, 32),
-			ExecutionID: request.ExecutionID, At: request.At.UTC(),
+			ExecutionID: clipRunes(request.ExecutionID, 64), At: request.At.UTC(),
 		})
 	}
 	if err := store.db.WithContext(ctx).CreateInBatches(rows, 200).Error; err != nil {
