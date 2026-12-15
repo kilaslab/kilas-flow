@@ -23,6 +23,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- SerpAPI Tool (`kilasflow.serpApiTool`) and a `serpApi` credential type: an
+  AI Agent searches Google through serpapi.com and gets back the answer
+  LangChain's SerpAPI tool would pick (answer box, then the specialised result
+  blocks, then knowledge-graph and top organic snippets), capped at 4000
+  bytes. The key rides in the query string as SerpAPI asks, is held to
+  `serpapi.com` by the credential's default domain scope, and is scrubbed from
+  any error. Country, language, Google domain, device and no-cache options
+  carry n8n's keys. n8n's `toolSerpApi` (the tool in n8n's most-viewed
+  template, 1954) now imports onto it, with an unknown option named instead of
+  dropped in silence. The credential test calls SerpAPI's free Account API.
 - Wikipedia Tool (`kilasflow.wikipediaTool`): an AI Agent searches Wikipedia
   and reads the lead section of the top three matches, answered in
   LangChain's "Page: / Summary:" layout and capped at 4000 bytes. No

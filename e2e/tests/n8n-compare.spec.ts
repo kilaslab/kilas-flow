@@ -919,6 +919,7 @@ test('the editor-validated tier refuses with user-facing diagnostics', async ({ 
 		{ name: 'Calculator Tool', type: 'kilasflow.calculatorTool', message: 'toolDescription is required' },
 		{ name: 'Think Tool', type: 'kilasflow.thinkTool', message: 'toolDescription is required' },
 		{ name: 'Wikipedia Tool', type: 'kilasflow.wikipediaTool', message: 'toolDescription is required' },
+		{ name: 'SerpAPI Tool', type: 'kilasflow.serpApiTool', message: 'requires a serpApi credential' },
 		{ name: 'Workflow Tool', type: 'kilasflow.workflowTool', message: 'toolDescription is required' },
 		{ name: 'Output Parser', type: 'kilasflow.outputParser', message: 'jsonSchema is required when the schema type is JSON Schema' },
 		{ name: 'MCP Tool', type: 'kilasflow.mcpClientTool', message: 'serverUrl is required' },

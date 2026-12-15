@@ -155,6 +155,7 @@ export const EDITOR_VALIDATED = [
 	'kilasflow.calculatorTool@1',
 	'kilasflow.thinkTool@1',
 	'kilasflow.wikipediaTool@1',
+	'kilasflow.serpApiTool@1',
 	'kilasflow.workflowTool@1',
 	'kilasflow.outputParser@1',
 	'kilasflow.mcpClientTool@1',
