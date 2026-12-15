@@ -278,6 +278,15 @@ func TestOpenWeatherMapRefusesAMissingPlaceWithoutCallingTheAPI(t *testing.T) {
 		{"an unknown location mode", map[string]any{"locationSelection": "postcode", "cityName": "x"}, `location selection "postcode"`},
 		{"an unknown operation", map[string]any{"operation": "hourly", "cityName": "x"}, `operation "hourly"`},
 		{"an unknown format", map[string]any{"format": "kelvin", "cityName": "x"}, `format "kelvin"`},
+		// A value an expression turned into a list or an object is not one
+		// place, and would otherwise reach the API as its JSON text.
+		{"a city that is a list", map[string]any{"cityName": []any{"berlin", "de"}}, "the city name is a list, not a single value"},
+		{"a city that is an object", map[string]any{"cityName": map[string]any{"name": "berlin"}}, "the city name is an object, not a single value"},
+		{"a city ID that is a list", map[string]any{"locationSelection": "cityId", "cityId": []any{float64(2950159)}}, "the city ID is a list, not a single value"},
+		{"a zip code that is an object", map[string]any{"locationSelection": "zipCode", "zipCode": map[string]any{"zip": "10115"}}, "the zip code is an object, not a single value"},
+		{"a latitude that is a list", map[string]any{"locationSelection": "coordinates", "latitude": []any{"52.5"}, "longitude": "13.4"}, "the latitude is a list, not a single value"},
+		{"a longitude that is an object", map[string]any{"locationSelection": "coordinates", "latitude": "52.5", "longitude": map[string]any{"lon": 13.4}}, "the longitude is an object, not a single value"},
+		{"a language that is a list", map[string]any{"cityName": "berlin", "language": []any{"de", "en"}}, "the language is a list, not a single value"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -288,6 +297,35 @@ func TestOpenWeatherMapRefusesAMissingPlaceWithoutCallingTheAPI(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), `node "Weather"`) {
 				t.Errorf("error %q does not name the node", err)
+			}
+			if requests := stub.received(); len(requests) != 0 {
+				t.Errorf("the stand-in received %d requests, want none", len(requests))
+			}
+		})
+	}
+}
+
+// The shape the review found: an expression that picks a whole field of the
+// item rather than one value of it. Both the plain-template and the marker
+// form are refused before any call.
+func TestOpenWeatherMapRefusesAPlaceAnExpressionMadeAList(t *testing.T) {
+	t.Parallel()
+	input := workflow.NodeInput{"main": {{JSON: map[string]any{"place": []any{"berlin", "de"}, "where": map[string]any{"lat": 52.5}}}}}
+	for _, test := range []struct {
+		name       string
+		parameters map[string]any
+		want       string
+	}{
+		{"a marker", map[string]any{"cityName": map[string]any{"mode": "expression", "value": "{{ $json.place }}"}}, "the city name is a list, not a single value"},
+		{"a plain template", map[string]any{"cityName": "{{ $json.place }}"}, "the city name is a list, not a single value"},
+		{"an object", map[string]any{"locationSelection": "coordinates", "latitude": "{{ $json.where }}", "longitude": "1"}, "the latitude is an object, not a single value"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			stub := newOWMStub(t, nil)
+			_, err := stub.executor(t).Execute(context.Background(), owmIR(test.parameters), input, stub.request())
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("Execute() error = %v, want one saying %q", err, test.want)
 			}
 			if requests := stub.received(); len(requests) != 0 {
 				t.Errorf("the stand-in received %d requests, want none", len(requests))
@@ -389,16 +427,21 @@ func TestOpenWeatherMapHoldsTheKeyToItsScopeAndThePolicy(t *testing.T) {
 	credential := request.Credentials.(chatCredentials)["cred"]
 	credential.AllowedDomains = []string{"api.openweathermap.org"}
 	request.Credentials = chatCredentials{"cred": credential}
-	if _, err := stub.executor(t).Execute(context.Background(), owmIR(map[string]any{"cityName": "lima"}), oneItem(), request); err == nil {
-		t.Fatal("Execute() error = nil, want a credential scoped elsewhere refused")
+	_, err := stub.executor(t).Execute(context.Background(), owmIR(map[string]any{"cityName": "lima"}), oneItem(), request)
+	if want := `credential "OpenWeatherMap account" is not allowed for host "127.0.0.1"`; err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("Execute() error = %v, want the credential's scope refusal saying %q", err, want)
 	}
 	if requests := stub.received(); len(requests) != 0 {
 		t.Fatalf("the stand-in received %d requests, want none", len(requests))
 	}
 
 	closed := nodes.NewOpenWeatherMapExecutorAt(safehttp.DefaultPolicy(), stub.URL+"/data/2.5")
-	if _, err := closed.Execute(context.Background(), owmIR(map[string]any{"cityName": "lima"}), oneItem(), stub.request()); err == nil {
-		t.Fatal("Execute() error = nil, want the default policy to refuse a loopback address")
+	_, err = closed.Execute(context.Background(), owmIR(map[string]any{"cityName": "lima"}), oneItem(), stub.request())
+	if want := "request target is not allowed: loopback address 127.0.0.1"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("Execute() error = %v, want the egress policy's refusal saying %q", err, want)
+	}
+	if strings.Contains(err.Error(), owmKey) || strings.Contains(err.Error(), "appid") {
+		t.Errorf("error %q carries the key or the query it rides in", err)
 	}
 	if requests := stub.received(); len(requests) != 0 {
 		t.Fatalf("the stand-in received %d requests past the policy, want none", len(requests))
@@ -410,6 +453,79 @@ func TestOpenWeatherMapHoldsTheKeyToItsScopeAndThePolicy(t *testing.T) {
 	bare.Credentials = nil
 	if _, err := stub.executor(t).Execute(context.Background(), bare, oneItem(), stub.request()); err == nil || !strings.Contains(err.Error(), "openWeatherMapApi") {
 		t.Fatalf("Execute() error = %v, want the missing credential named", err)
+	}
+}
+
+// A server that cannot be reached fails the item with the transport's
+// reason and an address with the query, and so the key, taken out.
+func TestOpenWeatherMapReportsAnUnreachableServerWithoutTheKey(t *testing.T) {
+	t.Parallel()
+	stub := newOWMStub(t, nil)
+	executor := stub.executor(t)
+	request := stub.request()
+	stub.Close()
+
+	_, err := executor.Execute(context.Background(), owmIR(map[string]any{"cityName": "lima"}), oneItem(), request)
+	if err == nil {
+		t.Fatal("Execute() error = nil, want the unreachable server reported")
+	}
+	for _, want := range []string{`node "Weather"`, "OpenWeatherMap could not be reached", "connection refused"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not say %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), owmKey) || strings.Contains(err.Error(), "appid") {
+		t.Errorf("error %q carries the key or the query it rides in", err)
+	}
+}
+
+// A 2xx answer is the item only when it is one JSON object; anything else
+// fails the item rather than becoming an item that is not one.
+func TestOpenWeatherMapRefusesASuccessThatIsNotAJSONObject(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct{ name, body string }{
+		{"a list", `[{"name":"lima"}]`},
+		{"null", `null`},
+		{"text", `service temporarily unavailable`},
+		{"a number", `42`},
+		{"empty", ``},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			stub := newOWMStub(t, func(owmRequest) (int, string) { return http.StatusOK, test.body })
+			output, err := stub.executor(t).Execute(context.Background(), owmIR(map[string]any{"cityName": "lima"}), oneItem(), stub.request())
+			if want := `node "Weather": OpenWeatherMap answered 200 with something other than a JSON object`; err == nil || err.Error() != want {
+				t.Fatalf("Execute() = %#v, %v; want the error %q", output, err, want)
+			}
+		})
+	}
+}
+
+// An answer past the egress policy's size limit fails the item instead of
+// being cut to a prefix that might still parse.
+func TestOpenWeatherMapRefusesAnOverSizeAnswer(t *testing.T) {
+	t.Parallel()
+	stub := newOWMStub(t, func(owmRequest) (int, string) {
+		return http.StatusOK, `{"cod":200,"name":"lima","padding":"` + strings.Repeat("x", 4096) + `"}`
+	})
+	policy := stub.policy(t)
+	policy.MaxResponseBytes = 1024
+	executor := nodes.NewOpenWeatherMapExecutorAt(policy, stub.URL+"/data/2.5")
+	_, err := executor.Execute(context.Background(), owmIR(map[string]any{"cityName": "lima"}), oneItem(), stub.request())
+	if want := `node "Weather": the OpenWeatherMap answer exceeds the configured size limit`; err == nil || err.Error() != want {
+		t.Fatalf("Execute() error = %v, want %q", err, want)
+	}
+	if requests := stub.received(); len(requests) != 1 {
+		t.Errorf("the stand-in received %d requests, want 1", len(requests))
+	}
+
+	// The same answer under the limit is the item, so the limit and not the
+	// body is what failed it.
+	policy.MaxResponseBytes = 1 << 20
+	output, err := nodes.NewOpenWeatherMapExecutorAt(policy, stub.URL+"/data/2.5").
+		Execute(context.Background(), owmIR(map[string]any{"cityName": "lima"}), oneItem(), stub.request())
+	if err != nil || output[0][0].JSON["name"] != "lima" {
+		t.Fatalf("Execute() = %#v, %v; want the answer under a larger limit", output, err)
 	}
 }
 
@@ -427,17 +543,100 @@ func TestOpenWeatherMapValidatesItsSelectors(t *testing.T) {
 		{"cityName": "x"},
 		{"operation": "5DayForecast", "format": "standard", "locationSelection": "zipCode", "zipCode": "1"},
 		{"operation": map[string]any{"mode": "expression", "value": "{{ $json.op }}"}},
+		// A plain string holding {{ is resolved as an expression when the
+		// node runs, so it is judged then and not refused as a literal here.
+		{"operation": "{{ $json.op }}"},
+		{"format": "={{ $json.units }}", "locationSelection": "{{ $json.how }}"},
 	} {
 		if err := definition.Validate(workflow.Node{Parameters: parameters}); err != nil {
 			t.Errorf("Validate(%v) = %v, want it accepted", parameters, err)
 		}
 	}
-	for _, parameters := range []map[string]any{
-		{"operation": "hourly"}, {"format": "kelvin"}, {"locationSelection": "postcode"},
+	for _, test := range []struct {
+		parameters map[string]any
+		want       string
+	}{
+		{map[string]any{"operation": "hourly"}, `no operation "hourly"; it reads currentWeather or 5DayForecast`},
+		{map[string]any{"format": "kelvin"}, `no format "kelvin"; it returns units in imperial, metric or standard`},
+		{map[string]any{"locationSelection": "postcode"}, `no location selection "postcode"; it takes cityName, cityId, coordinates or zipCode`},
+		// An expression in one selector does not excuse a literal another
+		// selector cannot run.
+		{map[string]any{"operation": "{{ $json.op }}", "format": "kelvin"}, `no format "kelvin"`},
 	} {
-		if err := definition.Validate(workflow.Node{Parameters: parameters}); err == nil {
-			t.Errorf("Validate(%v) = nil, want it refused", parameters)
+		err := definition.Validate(workflow.Node{Parameters: test.parameters})
+		if err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("Validate(%v) = %v, want one saying %q", test.parameters, err, test.want)
 		}
+	}
+}
+
+// A workflow whose operation is a plain {{ }} string, as an editor or the API
+// may save it, compiles, and each item then runs the operation its own value
+// names.
+func TestOpenWeatherMapCompilesAndRunsAnOperationWrittenAsATemplate(t *testing.T) {
+	t.Parallel()
+	catalog := node.NewRegistry()
+	if err := nodes.RegisterAll(catalog); err != nil {
+		t.Fatalf("RegisterAll() error = %v", err)
+	}
+	parameters := map[string]any{"operation": "{{ $json.op }}", "cityName": "{{ $json.city }}"}
+	document := workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_owm_template", Name: "Weather", Settings: map[string]any{},
+		Nodes: []workflow.Node{
+			{ID: "trigger", Name: "Manual Trigger", Type: "kilasflow.manual", TypeVersion: workflow.V(1)},
+			{
+				ID: "owm", Name: "Weather", Type: nodes.OpenWeatherMapNodeType, TypeVersion: workflow.V(1),
+				Parameters: parameters, Credentials: map[string]string{nodes.OpenWeatherMapCredentialType: "cred"},
+			},
+		},
+		Connections: []workflow.Connection{{
+			ID: "c", Kind: workflow.ConnectionMain,
+			Source: workflow.Endpoint{NodeID: "trigger", Port: "main"}, Target: workflow.Endpoint{NodeID: "owm", Port: "main"},
+		}},
+	}
+	if _, err := workflow.Compile(document, catalog); err != nil {
+		t.Fatalf("Compile() error = %v, want an operation written as a template accepted", err)
+	}
+
+	stub := newOWMStub(t, nil)
+	input := workflow.NodeInput{"main": {
+		{JSON: map[string]any{"op": "currentWeather", "city": "oslo"}},
+		{JSON: map[string]any{"op": "5DayForecast", "city": "lima"}},
+	}}
+	if _, err := stub.executor(t).Execute(context.Background(), owmIR(parameters), input, stub.request()); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	requests := stub.received()
+	if len(requests) != 2 || requests[0].Path != "/data/2.5/weather" || requests[1].Path != "/data/2.5/forecast" {
+		t.Fatalf("requests = %#v, want the current weather for the first item and the forecast for the second", requests)
+	}
+
+	// And a template whose value is not an operation fails that item at run
+	// time, naming what it came out as.
+	bad := workflow.NodeInput{"main": {{JSON: map[string]any{"op": "hourly", "city": "oslo"}}}}
+	if _, err := stub.executor(t).Execute(context.Background(), owmIR(parameters), bad, stub.request()); err == nil ||
+		!strings.Contains(err.Error(), `the operation "hourly" is not one this node runs`) {
+		t.Fatalf("Execute() error = %v, want the resolved operation refused", err)
+	}
+}
+
+// Every operation the editor offers reads an endpoint of its own.
+func TestOpenWeatherMapEveryOperationHasAnEndpoint(t *testing.T) {
+	t.Parallel()
+	paths := map[string]bool{}
+	for _, operation := range nodes.OpenWeatherMapSelectorValues("operation") {
+		stub := newOWMStub(t, nil)
+		if _, err := stub.executor(t).Execute(context.Background(), owmIR(map[string]any{"operation": operation, "cityName": "x"}), oneItem(), stub.request()); err != nil {
+			t.Fatalf("Execute(%s) error = %v", operation, err)
+		}
+		requests := stub.received()
+		if len(requests) != 1 {
+			t.Fatalf("operation %s sent %d requests, want 1", operation, len(requests))
+		}
+		paths[requests[0].Path] = true
+	}
+	if want := len(nodes.OpenWeatherMapSelectorValues("operation")); len(paths) != want || want == 0 {
+		t.Errorf("paths = %v, want %d distinct ones", paths, want)
 	}
 }
 

@@ -42,8 +42,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   coordinates or zip code, in metric, imperial or standard units and an
   optional language, one answer per item, with an OpenWeatherMap API key
   credential (`openWeatherMapApi`, sent as `appid` and held to
-  `api.openweathermap.org`). An empty or malformed place fails its item before
-  any call, and a refusal fails the item with the API's message and never the
+  `api.openweathermap.org`). An empty or malformed place, or a place or
+  language that is a list or an object, fails its item before any call, and a refusal fails the item with the API's message and never the
   key. n8n's OpenWeatherMap node imports from versions 1 and 1.1 with n8n's
   defaults for what the file leaves out and exports back unchanged; an
   operation, format or location the node does not run imports as blocking,

@@ -324,14 +324,16 @@ signs in with an **OpenWeatherMap** credential (`openWeatherMapApi`, field
 `accessToken`), whose key is sent as the `appid` query parameter and is held to
 `api.openweathermap.org`.
 
-- **The address is fixed.** The node calls `api.openweathermap.org/data/2.5`.
-  n8n 1.1 lets the credential name another base URL, such as an AI gateway; the
-  credential here has no such field, so a node that relied on one reaches
+- **The address is fixed.** The node always calls
+  `api.openweathermap.org/data/2.5`. n8n uses a base URL set on the credential,
+  such as an AI gateway, on both versions of its node; the credential here has
+  no such field, so a node whose n8n credential named another address reaches
   OpenWeatherMap directly.
 - **A place that is not one fails before the call.** An empty city name or zip
   code, a coordinate that is not a number or is out of range, and a city ID that
   is not a positive whole number fail the item with the reason; n8n would send
-  them and get a 400 back.
+  them and get a 400 back. So does a place or language that an expression
+  turned into a list or an object rather than one value.
 - **A refusal fails the item** with the status and OpenWeatherMap's own message,
   such as `404 … city not found`, and never with the key. Under Continue on
   fail the item becomes an error item and the others are read.

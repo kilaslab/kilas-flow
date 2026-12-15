@@ -174,8 +174,9 @@ const EXCLUDED: Record<string, string> = {
 	// can stand in for; unit-covered against an in-process server.
 	'kilasflow.redis@1': 'needs a live Redis server; unit-covered in nodes/redis_test.go and internal/redisclient',
 	// OpenWeatherMap calls api.openweathermap.org only, which the loopback
-	// stub cannot stand in for; unit-covered against an in-process stand-in,
-	// and run end to end from an imported workflow.
+	// stub cannot stand in for. Its Go tests run it against an in-process
+	// stand-in, one of them on an imported n8n workflow through the engine;
+	// no browser test here runs it.
 	'kilasflow.openWeatherMap@1': 'calls api.openweathermap.org only; unit-covered in nodes/openweathermap_test.go',
 	// The chat-ops nodes call one fixed vendor address each (slack.com,
 	// discord.com, graph.facebook.com), which the harness's loopback stub

@@ -2,34 +2,34 @@ package n8n
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
-// OpenWeatherMapNodeType mirrors nodes.OpenWeatherMapNodeType rather than
-// importing it, as every other type here does.
-// TestOpenWeatherMapImportAgreesWithTheNode keeps the two in step.
-const OpenWeatherMapNodeType = "kilasflow.openWeatherMap"
+// OpenWeatherMapNodeType is the native node an n8n OpenWeatherMap node
+// imports onto. The mapping in n8n.go spells it out instead, because the node
+// catalogue generator reads the type from there; the import tests check that
+// a node imports as this type.
+const OpenWeatherMapNodeType = nodes.OpenWeatherMapNodeType
 
 // openWeatherMapPublishedVersions are the typeVersions n8n's OpenWeatherMap
-// node has. Their parameters are the same; 1.1 only lets the credential name
-// another base URL, which lives in the credential and not in the workflow.
+// node has. Their parameters are the same, so both import alike. Neither
+// carries an address: n8n honours a base URL set on the credential on both
+// versions, and 1.1 only marks that support, as the version n8n's AI gateway
+// requires. The native node always calls api.openweathermap.org.
 var openWeatherMapPublishedVersions = []float64{1, 1.1}
 
-// openWeatherMapKeys are the parameters the native node reads, by n8n's names.
-var openWeatherMapKeys = map[string]bool{
-	"operation": true, "format": true, "locationSelection": true,
-	"cityName": true, "cityId": true, "latitude": true, "longitude": true, "zipCode": true,
-	"language": true,
+// openWeatherMapSelectors are the parameters whose value picks what the node
+// does, with how a message names each. The values each takes are the node's
+// own, from nodes.OpenWeatherMapSelectorValues.
+var openWeatherMapSelectors = []struct{ key, what string }{
+	{"operation", "operation"},
+	{"format", "format"},
+	{"locationSelection", "location selection"},
 }
-
-// The values the native node runs for each selector, by n8n's names.
-var (
-	openWeatherMapOperations = map[string]bool{"currentWeather": true, "5DayForecast": true}
-	openWeatherMapFormats    = map[string]bool{"metric": true, "imperial": true, "standard": true}
-	openWeatherMapLocations  = map[string]bool{"cityName": true, "cityId": true, "coordinates": true, "zipCode": true}
-)
 
 // openWeatherMapToKilas carries n8n's OpenWeatherMap node across.
 //
@@ -40,9 +40,10 @@ var (
 func openWeatherMapToKilas(node Node) (map[string]any, []Unsupported) {
 	parameters := make(map[string]any, len(node.Parameters))
 	issues := make([]Unsupported, 0)
+	reads := nodes.OpenWeatherMapParameterKeys()
 	for _, key := range sortedKeys(node.Parameters) {
 		value := node.Parameters[key]
-		if !openWeatherMapKeys[key] {
+		if !slices.Contains(reads, key) {
 			issues = append(issues, Unsupported{
 				Severity: SeverityDropped, Field: key,
 				Reason: fmt.Sprintf("n8n's OpenWeatherMap node has no parameter %q that this server knows of, so it was not carried; "+
@@ -53,16 +54,7 @@ func openWeatherMapToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters[key] = fromN8NValue(value)
 	}
 
-	selectors := []struct {
-		key, what string
-		known     map[string]bool
-		runs      string
-	}{
-		{"operation", "operation", openWeatherMapOperations, "currentWeather or 5DayForecast"},
-		{"format", "format", openWeatherMapFormats, "metric, imperial or standard"},
-		{"locationSelection", "location selection", openWeatherMapLocations, "cityName, cityId, coordinates or zipCode"},
-	}
-	for _, selector := range selectors {
+	for _, selector := range openWeatherMapSelectors {
 		raw, present := node.Parameters[selector.key]
 		if !present {
 			continue
@@ -77,11 +69,12 @@ func openWeatherMapToKilas(node Node) (map[string]any, []Unsupported) {
 						"this server works it out for each item, which differs only when the items disagree",
 				})
 			}
-		case !isText || !selector.known[text]:
+		case !isText || !slices.Contains(nodes.OpenWeatherMapSelectorValues(selector.key), text):
+			values := nodes.OpenWeatherMapSelectorValues(selector.key)
 			issues = append(issues, Unsupported{
 				Severity: SeverityBlocking, Field: selector.key,
-				Reason: fmt.Sprintf("this node's %s is %v, which the OpenWeatherMap node does not run: set it to %s before activating",
-					selector.what, raw, selector.runs),
+				Reason: fmt.Sprintf("this node's %s is %v, which the OpenWeatherMap node does not run: set it to one of %s before activating",
+					selector.what, raw, strings.Join(values, ", ")),
 			})
 		}
 	}

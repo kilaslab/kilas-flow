@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -48,23 +49,90 @@ const (
 	OpenWeatherMapDefaultCityID = 160001123
 )
 
+// The values each selector takes, in the order the editor lists them. They
+// are the one table the definition's options, the validator, the executor
+// and the n8n importer all read, so none of them can accept a value the
+// others refuse.
+var (
+	openWeatherMapOperationOptions = []node.PropertyOption{
+		{Label: "Current Weather", Value: "currentWeather"},
+		{Label: "5 Day Forecast", Value: "5DayForecast"},
+	}
+	openWeatherMapFormatOptions = []node.PropertyOption{
+		{Label: "Imperial (°F, miles/hour)", Value: "imperial"},
+		{Label: "Metric (°C, metres/second)", Value: "metric"},
+		{Label: "Scientific (K, metres/second)", Value: "standard"},
+	}
+	openWeatherMapLocationOptions = []node.PropertyOption{
+		{Label: "City Name", Value: "cityName"},
+		{Label: "City ID", Value: "cityId"},
+		{Label: "Coordinates", Value: "coordinates"},
+		{Label: "Zip Code", Value: "zipCode"},
+	}
+)
+
 // openWeatherMapEndpoints maps each operation onto the API path it reads.
+// TestOpenWeatherMapEveryOperationHasAnEndpoint keeps it in step with the
+// operation options.
 var openWeatherMapEndpoints = map[string]string{
 	"currentWeather": "weather",
 	"5DayForecast":   "forecast",
 }
 
-// openWeatherMapFormats are the unit systems the API accepts in units.
-var openWeatherMapFormats = map[string]bool{"metric": true, "imperial": true, "standard": true}
+// openWeatherMapSelectorOptions returns the options of one selector by its
+// parameter key, or nil for a key that is not a selector.
+func openWeatherMapSelectorOptions(key string) []node.PropertyOption {
+	switch key {
+	case "operation":
+		return openWeatherMapOperationOptions
+	case "format":
+		return openWeatherMapFormatOptions
+	case "locationSelection":
+		return openWeatherMapLocationOptions
+	}
+	return nil
+}
 
-// openWeatherMapLocations are the ways a place can be named.
-var openWeatherMapLocations = map[string]bool{"cityName": true, "cityId": true, "coordinates": true, "zipCode": true}
+// OpenWeatherMapSelectorValues returns the values the node runs for one of
+// its selectors (operation, format or locationSelection), in the order the
+// editor lists them, or nil for any other key. The n8n importer reads it to
+// decide which imported selections block activation.
+func OpenWeatherMapSelectorValues(key string) []string {
+	options := openWeatherMapSelectorOptions(key)
+	if options == nil {
+		return nil
+	}
+	values := make([]string, 0, len(options))
+	for _, option := range options {
+		values = append(values, option.Value)
+	}
+	return values
+}
 
-// OpenWeatherMapSupports reports whether the node runs an operation, a unit
-// system and a location mode. The importer asks before it maps a node here.
-func OpenWeatherMapSupports(operation, format, location string) bool {
-	_, knownOperation := openWeatherMapEndpoints[operation]
-	return knownOperation && openWeatherMapFormats[format] && openWeatherMapLocations[location]
+// OpenWeatherMapParameterKeys returns the keys of every parameter the node
+// reads, which are n8n's, in the order the definition lists them.
+func OpenWeatherMapParameterKeys() []string {
+	parameters := openWeatherMapNode().Parameters
+	keys := make([]string, 0, len(parameters))
+	for _, parameter := range parameters {
+		keys = append(keys, parameter.Key)
+	}
+	return keys
+}
+
+// openWeatherMapRuns reports whether a selector takes a value.
+func openWeatherMapRuns(key, value string) bool {
+	return slices.Contains(OpenWeatherMapSelectorValues(key), value)
+}
+
+// openWeatherMapChoices names a selector's values for a message, as "a, b or
+// c".
+func openWeatherMapChoices(key string) string {
+	values := OpenWeatherMapSelectorValues(key)
+	if len(values) < 2 {
+		return strings.Join(values, "")
+	}
+	return strings.Join(values[:len(values)-1], ", ") + " or " + values[len(values)-1]
 }
 
 func openWeatherMapNode() node.Definition {
@@ -87,29 +155,17 @@ func openWeatherMapNode() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: OpenWeatherMapDefaultOperation,
-				Options: []node.PropertyOption{
-					{Label: "Current Weather", Value: "currentWeather"},
-					{Label: "5 Day Forecast", Value: "5DayForecast"},
-				},
+				Options:     slices.Clone(openWeatherMapOperationOptions),
 				Description: "Current Weather is one reading now; 5 Day Forecast is a list of readings three hours apart.",
 			},
 			{
 				Key: "format", Label: "Format", Kind: node.PropertyOptions, Default: OpenWeatherMapDefaultFormat,
-				Options: []node.PropertyOption{
-					{Label: "Imperial (°F, miles/hour)", Value: "imperial"},
-					{Label: "Metric (°C, metres/second)", Value: "metric"},
-					{Label: "Scientific (K, metres/second)", Value: "standard"},
-				},
+				Options:     slices.Clone(openWeatherMapFormatOptions),
 				Description: "The units temperatures and wind speeds come back in.",
 			},
 			{
 				Key: "locationSelection", Label: "Location Selection", Kind: node.PropertyOptions, Default: OpenWeatherMapDefaultLocation,
-				Options: []node.PropertyOption{
-					{Label: "City Name", Value: "cityName"},
-					{Label: "City ID", Value: "cityId"},
-					{Label: "Coordinates", Value: "coordinates"},
-					{Label: "Zip Code", Value: "zipCode"},
-				},
+				Options:     slices.Clone(openWeatherMapLocationOptions),
 				Description: "How the place is named.",
 			},
 			{
@@ -153,21 +209,32 @@ func openWeatherMapSelection(parameters map[string]any) (operation, format, loca
 	return operation, format, location
 }
 
-// validateOpenWeatherMap refuses a literal selector the node does not run. An
-// expression is judged per item when the node runs.
+// validateOpenWeatherMap refuses a literal selector the node does not run.
+// A selector that is an expression is judged per item when the node runs,
+// and so is one written as a plain string holding `{{`: the run resolves such
+// a string as an expression (templateStringsAsExpressions), so it is not the
+// value it spells.
 func validateOpenWeatherMap(n workflow.Node) error {
-	if !chatSelectionIsLiteral(n.Parameters, "operation", "format", "locationSelection") {
-		return nil
-	}
-	operation, format, location := openWeatherMapSelection(n.Parameters)
-	if _, known := openWeatherMapEndpoints[operation]; !known {
-		return fmt.Errorf("the OpenWeatherMap node has no operation %q; it reads currentWeather or 5DayForecast", operation)
-	}
-	if !openWeatherMapFormats[format] {
-		return fmt.Errorf("the OpenWeatherMap node has no format %q; it returns metric, imperial or standard units", format)
-	}
-	if !openWeatherMapLocations[location] {
-		return fmt.Errorf("the OpenWeatherMap node has no location selection %q; it takes cityName, cityId, coordinates or zipCode", location)
+	for _, selector := range []struct{ key, what, does string }{
+		{"operation", "operation", "it reads"},
+		{"format", "format", "it returns units in"},
+		{"locationSelection", "location selection", "it takes"},
+	} {
+		raw, present := n.Parameters[selector.key]
+		if !present || raw == nil {
+			continue
+		}
+		text, literal := raw.(string)
+		if !literal || strings.Contains(text, "{{") {
+			continue
+		}
+		value := strings.TrimSpace(text)
+		if value == "" {
+			continue
+		}
+		if !openWeatherMapRuns(selector.key, value) {
+			return fmt.Errorf("the OpenWeatherMap node has no %s %q; %s %s", selector.what, value, selector.does, openWeatherMapChoices(selector.key))
+		}
 	}
 	return nil
 }
@@ -204,33 +271,47 @@ func (executor *OpenWeatherMapExecutor) Execute(ctx context.Context, ir workflow
 }
 
 // openWeatherMapQuery builds the endpoint and query string for one item's
-// resolved parameters, refusing a place that is empty or a selector the node
-// does not run before anything is sent.
+// resolved parameters, refusing a place that is empty, a value that is a list
+// or an object, or a selector the node does not run before anything is sent.
 func openWeatherMapQuery(ir workflow.IRNode) (url.Values, string, error) {
 	operation, format, location := openWeatherMapSelection(ir.Parameters)
 	endpoint, known := openWeatherMapEndpoints[operation]
-	if !known {
-		return nil, "", fmt.Errorf("the operation %q is not one this node runs: use currentWeather or 5DayForecast", operation)
+	if !known || !openWeatherMapRuns("operation", operation) {
+		return nil, "", fmt.Errorf("the operation %q is not one this node runs: use %s", operation, openWeatherMapChoices("operation"))
 	}
-	if !openWeatherMapFormats[format] {
-		return nil, "", fmt.Errorf("the format %q is not one the API accepts: use metric, imperial or standard", format)
+	if !openWeatherMapRuns("format", format) {
+		return nil, "", fmt.Errorf("the format %q is not one the API accepts: use %s", format, openWeatherMapChoices("format"))
+	}
+	if err := openWeatherMapScalar(ir.Parameters, "language", "language"); err != nil {
+		return nil, "", err
 	}
 	query := url.Values{}
 	query.Set("units", format)
 	switch location {
 	case "cityName":
+		if err := openWeatherMapScalar(ir.Parameters, "cityName", "city name"); err != nil {
+			return nil, "", err
+		}
 		city := strings.TrimSpace(textValue(ir.Parameters["cityName"], ""))
 		if city == "" {
 			return nil, "", fmt.Errorf("the city name is empty")
 		}
 		query.Set("q", city)
 	case "cityId":
+		if err := openWeatherMapScalar(ir.Parameters, "cityId", "city ID"); err != nil {
+			return nil, "", err
+		}
 		id, err := openWeatherMapCityID(ir.Parameters)
 		if err != nil {
 			return nil, "", err
 		}
 		query.Set("id", id)
 	case "coordinates":
+		for _, key := range []string{"latitude", "longitude"} {
+			if err := openWeatherMapScalar(ir.Parameters, key, key); err != nil {
+				return nil, "", err
+			}
+		}
 		latitude, err := openWeatherMapCoordinate(ir.Parameters["latitude"], "latitude", 90)
 		if err != nil {
 			return nil, "", err
@@ -242,18 +323,38 @@ func openWeatherMapQuery(ir workflow.IRNode) (url.Values, string, error) {
 		query.Set("lat", latitude)
 		query.Set("lon", longitude)
 	case "zipCode":
+		if err := openWeatherMapScalar(ir.Parameters, "zipCode", "zip code"); err != nil {
+			return nil, "", err
+		}
 		zip := strings.TrimSpace(textValue(ir.Parameters["zipCode"], ""))
 		if zip == "" {
 			return nil, "", fmt.Errorf("the zip code is empty")
 		}
 		query.Set("zip", zip)
 	default:
-		return nil, "", fmt.Errorf("the location selection %q is not one this node knows: use cityName, cityId, coordinates or zipCode", location)
+		return nil, "", fmt.Errorf("the location selection %q is not one this node knows: use %s", location, openWeatherMapChoices("locationSelection"))
 	}
 	if language := strings.TrimSpace(textValue(ir.Parameters["language"], "")); language != "" {
 		query.Set("lang", language)
 	}
 	return query, endpoint, nil
+}
+
+// openWeatherMapScalar refuses a place or language that resolved to a list or
+// an object. textValue would write one out as JSON, so an expression that
+// picked a whole field (["berlin","de"]) would otherwise reach the API as
+// that text rather than as the single value the author meant.
+func openWeatherMapScalar(parameters map[string]any, key, name string) error {
+	switch parameters[key].(type) {
+	case nil, string, bool, float64, float32, int, int64, json.Number:
+		return nil
+	case []any:
+		return fmt.Errorf("the %s is a list, not a single value: pick one element in the expression", name)
+	case map[string]any:
+		return fmt.Errorf("the %s is an object, not a single value: pick one field in the expression", name)
+	default:
+		return fmt.Errorf("the %s is not a single value", name)
+	}
 }
 
 // openWeatherMapCityID reads the city ID as the whole number the API expects,

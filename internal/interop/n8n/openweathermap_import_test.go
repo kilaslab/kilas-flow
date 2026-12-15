@@ -231,10 +231,10 @@ func TestOpenWeatherMapNamesWhatItCannotCarry(t *testing.T) {
 		reason     string
 		carried    bool
 	}{
-		{"an operation it does not have", `{"operation":"hourlyForecast","cityName":"x"}`, "operation", n8n.SeverityBlocking, "currentWeather or 5DayForecast", true},
-		{"a format it does not have", `{"format":"kelvin","cityName":"x"}`, "format", n8n.SeverityBlocking, "metric, imperial or standard", true},
-		{"a location mode it does not have", `{"locationSelection":"postcode","cityName":"x"}`, "locationSelection", n8n.SeverityBlocking, "cityName, cityId, coordinates or zipCode", true},
-		{"a selector that is not text", `{"format":3,"cityName":"x"}`, "format", n8n.SeverityBlocking, "metric, imperial or standard", true},
+		{"an operation it does not have", `{"operation":"hourlyForecast","cityName":"x"}`, "operation", n8n.SeverityBlocking, "one of currentWeather, 5DayForecast before", true},
+		{"a format it does not have", `{"format":"kelvin","cityName":"x"}`, "format", n8n.SeverityBlocking, "one of imperial, metric, standard before", true},
+		{"a location mode it does not have", `{"locationSelection":"postcode","cityName":"x"}`, "locationSelection", n8n.SeverityBlocking, "one of cityName, cityId, coordinates, zipCode before", true},
+		{"a selector that is not text", `{"format":3,"cityName":"x"}`, "format", n8n.SeverityBlocking, "one of imperial, metric, standard before", true},
 		{"a parameter it does not read", `{"cityName":"x","options":{"exclude":"minutely"}}`, "options", n8n.SeverityDropped, "not carried", false},
 		{"an expression for the operation", `{"operation":"={{ $json.op }}","cityName":"x"}`, "operation", n8n.SeverityLossy, "first item", true},
 	} {
@@ -257,5 +257,62 @@ func TestOpenWeatherMapNamesWhatItCannotCarry(t *testing.T) {
 				t.Errorf("%s carried = %v, want %v", test.field, present, test.carried)
 			}
 		})
+	}
+}
+
+// The importer takes exactly the selector values the node definition offers:
+// each option imports with nothing to fix, and a value that is not an option,
+// even one that differs only in case or spacing, blocks. Every parameter the
+// definition lists is carried, and nothing else.
+func TestOpenWeatherMapImportAcceptsExactlyTheNodesOptions(t *testing.T) {
+	t.Parallel()
+	definition, found := registry(t).Get(nodes.OpenWeatherMapNodeType, workflow.V(1))
+	if !found {
+		t.Fatal("the OpenWeatherMap node is not registered")
+	}
+	byKey := map[string][]string{}
+	for _, parameter := range definition.Parameters {
+		for _, option := range parameter.Options {
+			byKey[parameter.Key] = append(byKey[parameter.Key], option.Value)
+		}
+	}
+	for _, key := range []string{"operation", "format", "locationSelection"} {
+		options := byKey[key]
+		if len(options) == 0 {
+			t.Fatalf("the definition offers no options for %s", key)
+		}
+		if got := nodes.OpenWeatherMapSelectorValues(key); !reflect.DeepEqual(got, options) {
+			t.Errorf("OpenWeatherMapSelectorValues(%s) = %v, want the definition's options %v", key, got, options)
+		}
+		for _, value := range options {
+			encoded, _ := json.Marshal(map[string]any{key: value, "cityName": "x"})
+			for _, issue := range owmIssues(importFixture(t, owmFixture(1, string(encoded)))) {
+				t.Errorf("%s %q, one of the definition's options, imported with an issue: %#v", key, value, issue)
+			}
+		}
+		for _, value := range []string{"", "unknown", strings.ToUpper(options[0]), " " + options[0]} {
+			encoded, _ := json.Marshal(map[string]any{key: value, "cityName": "x"})
+			issues := owmIssues(importFixture(t, owmFixture(1, string(encoded))))
+			if len(issues) != 1 || issues[0].Field != key || issues[0].Severity != n8n.SeverityBlocking {
+				t.Errorf("%s %q, not one of the definition's options, imported with issues %#v, want one blocking issue on it", key, value, issues)
+			}
+		}
+	}
+
+	everything := map[string]any{}
+	for _, parameter := range definition.Parameters {
+		everything[parameter.Key] = parameter.Default
+		if parameter.Default == nil {
+			everything[parameter.Key] = "1"
+		}
+	}
+	encoded, _ := json.Marshal(everything)
+	result := importFixture(t, owmFixture(1, string(encoded)))
+	for _, issue := range owmIssues(result) {
+		t.Errorf("a parameter the definition lists imported with an issue: %#v", issue)
+	}
+	carried := nodeByName(result.Document, "Weather").Parameters
+	if len(carried) != len(definition.Parameters) {
+		t.Errorf("carried %d parameters (%v), want all %d the definition lists", len(carried), carried, len(definition.Parameters))
 	}
 }
