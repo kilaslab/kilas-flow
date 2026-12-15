@@ -1,0 +1,114 @@
+{
+  "_source": "hand-authored KilasFlow fixture. Shape of n8n template 2878's multi-page form: a form trigger, two further pages and an ending. Not an n8n.io export.",
+  "name": "Multi-page form shaped like template 2878",
+  "nodes": [
+    {
+      "id": "2878f0a0-0000-4000-8000-000000000001",
+      "name": "On form submission",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [0, 0],
+      "webhookId": "2878f0a0-0000-4000-8000-0000000000aa",
+      "parameters": {
+        "formTitle": "Event sign-up",
+        "formDescription": "Three short steps.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "2878f0a0-0000-4000-8000-000000000002",
+      "name": "Choose a session",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [220, 0],
+      "webhookId": "2878f0a0-0000-4000-8000-0000000000bb",
+      "parameters": {
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Session",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  { "option": "Morning" },
+                  { "option": "Afternoon" }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldType": "hiddenField",
+              "fieldName": "Attendee",
+              "fieldValue": "={{ $json.Name }}"
+            }
+          ]
+        },
+        "options": {
+          "formTitle": "Pick a session",
+          "buttonLabel": "Next"
+        }
+      }
+    },
+    {
+      "id": "2878f0a0-0000-4000-8000-000000000003",
+      "name": "Dietary needs",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [440, 0],
+      "webhookId": "2878f0a0-0000-4000-8000-0000000000cc",
+      "parameters": {
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Dietary needs",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "options": {
+          "formTitle": "Anything we should know?",
+          "formDescription": "Optional."
+        }
+      }
+    },
+    {
+      "id": "2878f0a0-0000-4000-8000-000000000004",
+      "name": "Form ending",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [660, 0],
+      "webhookId": "2878f0a0-0000-4000-8000-0000000000dd",
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "All set",
+        "completionMessage": "=See you in the {{ $('Choose a session').item.json.Session }} session.",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "On form submission": {
+      "main": [[{ "node": "Choose a session", "type": "main", "index": 0 }]]
+    },
+    "Choose a session": {
+      "main": [[{ "node": "Dietary needs", "type": "main", "index": 0 }]]
+    },
+    "Dietary needs": {
+      "main": [[{ "node": "Form ending", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

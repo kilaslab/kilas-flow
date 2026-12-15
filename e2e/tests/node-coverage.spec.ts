@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { test, expect } from '../fixtures';
-import { exerciseErrorWorkflow, exerciseFormTrigger } from '../fixtures/error-form-nodes';
+import { exerciseErrorWorkflow, exerciseFormTrigger, exerciseMultiPageForm } from '../fixtures/error-form-nodes';
 import { readExecutionEvents, waitForExecution } from '../helpers/seed';
 
 // Node-type coverage: every entry the server advertises on GET
@@ -90,6 +90,8 @@ const RUN_COVERAGE = [
 	'kilasflow.errorTrigger@1',
 	'kilasflow.stopAndError@1',
 	'kilasflow.formTrigger@1',
+	// The pages after it, walked over HTTP by the same fixture.
+	'kilasflow.form@1',
 	'pack.telegram@1',
 	'pack.waha@202409',
 	'pack.waha@202502',
@@ -851,6 +853,7 @@ test('trigger nodes fire on a manual run', async ({ server, stub }) => {
 test('the error workflow pair and the hosted form run against the binary', async ({ server }) => {
 	await exerciseErrorWorkflow(server.baseURL, 'Coverage');
 	await exerciseFormTrigger(server.baseURL, 'Coverage');
+	await exerciseMultiPageForm(server.baseURL, 'Coverage');
 });
 
 test('rss read parses the stub feed and the feed trigger fires on a manual run', async ({ server, stub }) => {

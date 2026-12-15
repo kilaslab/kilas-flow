@@ -305,6 +305,15 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-base.formTrigger", kilasType: FormTriggerType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 2.2, toKilas: formTriggerToKilas, toN8N: formTriggerToN8N, importOnly: true,
 	},
+	// The pages after a form trigger: n8n's Form node, whose "Next Form Page"
+	// and "Form Ending" continue the same execution in the same browser.
+	// Exported at 1, the one version known to read these parameters as
+	// written; an imported node keeps no other version, for the reason
+	// publishedVersions gives.
+	{
+		n8nType: "n8n-nodes-base.form", kilasType: FormNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1}, toKilas: formToKilas, toN8N: formToN8N,
+	},
 	{
 		n8nType: "n8n-nodes-base.scheduleTrigger", kilasType: "kilasflow.schedule", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, toKilas: scheduleToKilas, toN8N: scheduleToN8N,
@@ -1003,6 +1012,10 @@ const (
 // nodes.FormTriggerType rather than imported, for the same reason every other
 // type here is; TestMirroredNodeTypesMatchTheNodePack keeps them in step.
 const FormTriggerType = "kilasflow.formTrigger"
+
+// FormNodeType is the Form node's canonical type, the pages after a form
+// trigger, mirrored from nodes.FormNodeType.
+const FormNodeType = "kilasflow.form"
 
 // ChatTriggerNodeType is the editor chat start, mirrored from
 // nodes.ChatTriggerNodeType. Hosted chat is not mapped; the node itself is.

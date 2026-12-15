@@ -56,6 +56,8 @@ curl -s -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 | `@n8n/n8n-nodes-langchain.mcpTrigger` | `kilasflow.mcpTrigger` |
 | `@devlikeapro/n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
+| `n8n-nodes-base.formTrigger` | `kilasflow.formTrigger` |
+| `@n8n/n8n-nodes-base.formTrigger` (import only) | `kilasflow.formTrigger` |
 
 An MCP Server Trigger keeps its path, its authentication (none, bearer or
 header) and its attached tools, and exports back at n8n version 2. Its credential
@@ -85,9 +87,47 @@ a Schedule Trigger.
 | `n8n-nodes-base.noOp` | `kilasflow.noOp` |
 | `n8n-nodes-base.splitInBatches` | `kilasflow.loop` |
 | `n8n-nodes-base.wait` | `kilasflow.wait` |
+| `n8n-nodes-base.form` | `kilasflow.form` |
 | `n8n-nodes-base.dateTime` | `kilasflow.dateTime` |
 | `n8n-nodes-base.executeWorkflow` | `kilasflow.executeWorkflow` |
 | `n8n-nodes-base.stickyNote` | `kilasflow.stickyNote` |
+
+### Forms
+
+A Form Trigger followed by n8n's Form node ("Next Form Page" and "Form
+Ending") imports as one multi-page form: the trigger serves the first page,
+each Form page suspends the run until its page is submitted, and the ending is
+the last screen. One browser walks every page of one execution, and the
+submissions are each page's output, as in n8n. The Form node exports back at
+typeVersion 1. What differs:
+
+- **Custom HTML is shown as text.** A field of type Custom HTML keeps its
+  content, but the page shows its text only: tags are removed, the contents of
+  `script` and `style` elements are dropped, and what is left is escaped. A
+  hosted form is served from this instance's own origin, so author markup on it
+  would be stored cross-site scripting; sanitising markup is a moving target,
+  and plain text is not. The import names this as lossy on the field.
+- **Custom CSS is dropped.** Hosted pages are styled by the server alone, under
+  a policy that loads nothing but their own stylesheet. The import names it.
+- **A file field takes one file of any type.** n8n's `acceptFileTypes` and
+  `multipleFiles` are not carried, and the import names each one it drops, as
+  it does any other field setting it does not read; check an upload's type in
+  the workflow. The whole submission is bounded by `webhook.max_body_bytes`.
+- **An ending that returns a file is refused.** `respondWith: returnBinary`
+  is blocking on import; show a completion screen instead.
+- **A redirect ending follows only an absolute http or https address.**
+  Anything else (a relative path, `javascript:`) is refused when the node is
+  saved, or shows the completion screen if an expression resolves to it.
+- **Hidden fields and multi-select dropdowns carry.** A hidden field's
+  `fieldName` becomes its label here and goes back as `fieldName` on export.
+  On a Form page or a form Wait the submission carries the value the run
+  rendered, not whatever the browser posted back, so a person cannot change it.
+
+A Wait set to resume on a form now renders the fields it declares at
+`$execution.resumeFormUrl`, and the submission becomes its output items. A
+Form Trigger followed by such a Wait sends the person on to it, as n8n's does. A form
+Wait that declares no fields still resumes on the approval page, and the
+import says so.
 
 ### Data shaping
 

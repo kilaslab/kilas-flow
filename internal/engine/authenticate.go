@@ -279,8 +279,9 @@ func (request Request) ExpressionContext(item workflow.Item, input workflow.Node
 			// `$execution.resumeUrl` and `$execution.approvalUrl` always empty,
 			// which left the Wait node's webhook and form modes unusable — the
 			// author had no way to compose the link to send.
-			ResumeURL:   request.Execution.ResumeURL,
-			ApprovalURL: request.Execution.ApprovalURL,
+			ResumeURL:     request.Execution.ResumeURL,
+			ApprovalURL:   request.Execution.ApprovalURL,
+			ResumeFormURL: request.Execution.ResumeFormURL,
 		},
 		ItemIndex: index,
 		RunIndex:  request.RunIndex,

@@ -106,6 +106,29 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- Multi-page forms: the Form node (`kilasflow.form`, n8n's "Next Form Page"
+  and "Form Ending") continues a Form Trigger into further pages and an ending
+  within one execution. Each page is a durable wait served at
+  `/form-waiting/{token}` with the wait's own single-use token (exposed as
+  `$execution.resumeFormUrl`); a submission resumes the run and redirects the
+  browser to the next page. Pages are the server's own escaped markup under the
+  hosted-page policy; a Custom HTML field is shown as text only, and a redirect
+  ending follows only absolute http(s) addresses. n8n's `n8n-nodes-base.form`
+  imports and exports (typeVersion 1); template 2878's shape imports with no
+  blocking issue. Custom CSS is dropped and a file-returning ending is refused,
+  both by name.
+- Wait for a form: a Wait set to resume on a form renders the fields it
+  declares (with a title, description and button label) at
+  `$execution.resumeFormUrl` and passes the submission on as its items. A form
+  Wait with no fields still resumes on the approval page. The n8n importer now
+  carries a form Wait's fields instead of noting them as lost. As on n8n, a
+  Form Trigger sends the person on to a form Wait (with fields) in the same
+  browser, as it does to a Form page. A form page's token is refused by
+  `/resume/{token}`, and a hidden field on a page after the first submits the
+  value the run rendered, not what the browser posts.
+- Form fields gain n8n's checkbox, radio, password, hidden and Custom HTML
+  types and the multi-select dropdown, on the Form Trigger as well.
+
 - Gmail threads, drafts, labels, replies and attachments. The Gmail node
   (`kilasflow.gmail`, and its agent tool) now replies to a message in its
   thread, adds and removes labels, marks mail read or unread and deletes it;
