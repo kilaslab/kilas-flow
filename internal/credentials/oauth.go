@@ -32,8 +32,8 @@ const (
 	// The Google Calendar node and its trigger share one type, as in n8n.
 	GoogleCalendarOAuthType = "googleCalendarOAuth2Api"
 	GoogleDocsOAuthType     = "googleDocsOAuth2Api"
-	googleTokenURL               = "https://oauth2.googleapis.com/token"
-	googleAuthURL                = "https://accounts.google.com/o/oauth2/v2/auth"
+	googleTokenURL          = "https://oauth2.googleapis.com/token"
+	googleAuthURL           = "https://accounts.google.com/o/oauth2/v2/auth"
 )
 
 // GoogleDefaultDomains is the host allowlist every Google credential gets when
