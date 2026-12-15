@@ -147,9 +147,14 @@ func anthropicModelOptions(provider chatModelProvider) node.PropertyDefinition {
 				Description: "Let the model think before it answers. Its thinking is kept across the agent's tool calls, as Anthropic requires.",
 			},
 			{
-				Key: AnthropicOptionThinkingBudget, Label: "Thinking Budget (Tokens)", Kind: node.PropertyNumber, Default: float64(1024),
+				// 0 rather than n8n's 1024: the default model refuses a
+				// budget, so the field's default has to be the value that
+				// model accepts. A budget is for the older models that
+				// require one.
+				Key: AnthropicOptionThinkingBudget, Label: "Thinking Budget (Tokens)", Kind: node.PropertyNumber, Default: float64(0),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(0)},
-				Description: "How many tokens the model may think for. 0 lets the model decide (adaptive thinking), which the newest models require.",
+				Description: "How many tokens the model may think for. 0 lets the model decide (adaptive thinking), which Claude 4.7 and later require; " +
+					"models before Claude 4.6 need a budget of at least 1024.",
 				VisibleWhen: []node.VisibilityCondition{{Key: AnthropicOptionThinking, Equals: true}},
 			},
 			{

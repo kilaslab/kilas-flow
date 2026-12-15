@@ -28,8 +28,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   its OpenAI-compatible endpoint. The system prompt goes top-level, the agent's
   tool calls and results travel as `tool_use` and `tool_result` blocks, output
   streams as the OpenAI model's does, and thinking (a token budget, or
-  adaptive when the budget is 0) is kept across tool turns as Anthropic
-  requires. Input and output tokens reach the AI call log like OpenAI's. The
+  adaptive when the budget is 0, the default the current models require) is
+  kept across tool turns as Anthropic requires. A refusal, a stream cut off
+  before its stop, and a tool call cut off by the token limit fail the call
+  rather than reaching the next node as a partial answer or a half-written
+  tool call. Input and output tokens reach the AI call log like OpenAI's. The
   key is sent as `x-api-key` with `anthropic-version` and is held to
   `api.anthropic.com`, or the gateway the credential names. n8n's
   `lmChatAnthropic` imports onto it with its options, and exports at 1.3.

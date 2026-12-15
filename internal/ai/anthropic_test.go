@@ -469,3 +469,174 @@ func TestAzureOpenAIEndpointPrefersTheCredentialsOwnEndpoint(t *testing.T) {
 		t.Errorf("no endpoint = %q, want empty", got)
 	}
 }
+
+// anthropicSSE frames Messages API stream events the way the API sends them.
+func anthropicSSE(frames ...string) string {
+	var body strings.Builder
+	for _, frame := range frames {
+		var event struct {
+			Type string `json:"type"`
+		}
+		_ = json.Unmarshal([]byte(frame), &event)
+		body.WriteString("event: " + event.Type + "\ndata: " + frame + "\n\n")
+	}
+	return body.String()
+}
+
+// A stream whose connection closes cleanly before the model said why it
+// stopped is cut off, not finished: here mid-way through a tool call's input,
+// which must not reach the agent as a call to run.
+func TestAnthropicStreamCutOffBeforeItsStopIsAnError(t *testing.T) {
+	t.Parallel()
+
+	stub := &anthropicStub{stream: true, responses: []string{
+		anthropicSSE(
+			`{"type":"message_start","message":{"usage":{"input_tokens":5,"output_tokens":1}}}`,
+			`{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_x","name":"delete_rows","input":{}}}`,
+			`{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"where\":"}}`,
+		),
+		"",
+	}}
+	server := stub.serve(t)
+	model := ai.NewAnthropic(server.Client(), server.URL, "k", ai.AnthropicOptions{})
+	request := ai.ModelRequest{Model: "m", Messages: []ai.Message{{Role: ai.RoleUser, Content: "x"}}}
+
+	response, err := model.Stream(context.Background(), request, nil)
+	if err == nil || !strings.Contains(err.Error(), "ended before the answer was complete") {
+		t.Fatalf("Stream() = %#v, %v; want the cut-off stream reported", response.Message, err)
+	}
+	// An empty 200 body is the same failure, not an empty answer.
+	if _, err := model.Stream(context.Background(), request, nil); err == nil {
+		t.Fatal("Stream() over an empty body succeeded, want an error")
+	}
+}
+
+// A stream that ends on message_delta's stop reason without a message_stop
+// frame, as some gateways send it, is complete.
+func TestAnthropicStreamEndingOnItsStopReasonIsComplete(t *testing.T) {
+	t.Parallel()
+
+	stub := &anthropicStub{stream: true, responses: []string{anthropicSSE(
+		`{"type":"message_start","message":{"usage":{"input_tokens":3,"output_tokens":1}}}`,
+		`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
+		`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"done"}}`,
+		`{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":2}}`,
+	)}}
+	server := stub.serve(t)
+	response, err := ai.NewAnthropic(server.Client(), server.URL, "k", ai.AnthropicOptions{}).Stream(context.Background(),
+		ai.ModelRequest{Model: "m", Messages: []ai.Message{{Role: ai.RoleUser, Content: "x"}}}, nil)
+	if err != nil || response.Message.Content != "done" || response.FinishReason != "end_turn" {
+		t.Fatalf("Stream() = %#v, %v; want the answer", response, err)
+	}
+}
+
+// A refusal arrives as HTTP 200 with stop_reason "refusal" and, usually, no
+// text. Returned as an answer, the next node received an empty reply; it is
+// an error naming the classifier's category, streamed or not.
+func TestAnthropicRefusalStopReasonFailsTheCall(t *testing.T) {
+	t.Parallel()
+
+	stub := &anthropicStub{responses: []string{
+		`{"type":"message","stop_reason":"refusal","stop_details":{"type":"refusal","category":"cyber","explanation":"x"},
+		  "content":[],"usage":{"input_tokens":4,"output_tokens":0}}`,
+		`{"type":"message","stop_reason":"refusal","stop_details":null,"content":[{"type":"text","text":"I"}],"usage":{}}`,
+	}}
+	server := stub.serve(t)
+	model := ai.NewAnthropic(server.Client(), server.URL, "k", ai.AnthropicOptions{})
+	request := ai.ModelRequest{Model: "m", Messages: []ai.Message{{Role: ai.RoleUser, Content: "x"}}}
+	_, err := model.Complete(context.Background(), request)
+	if err == nil || !strings.Contains(err.Error(), "declined") || !strings.Contains(err.Error(), "cyber") {
+		t.Fatalf("Complete() error = %v, want the refusal and its category", err)
+	}
+	if _, err := model.Complete(context.Background(), request); err == nil || !strings.Contains(err.Error(), "refusal") {
+		t.Fatalf("Complete() error = %v, want a refusal without details reported too", err)
+	}
+
+	streamed := &anthropicStub{stream: true, responses: []string{anthropicSSE(
+		`{"type":"message_start","message":{"usage":{"input_tokens":3,"output_tokens":1}}}`,
+		`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
+		`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Sure, "}}`,
+		`{"type":"message_delta","delta":{"stop_reason":"refusal","stop_details":{"type":"refusal","category":"bio"}},"usage":{"output_tokens":2}}`,
+		`{"type":"message_stop"}`,
+	)}}
+	streamServer := streamed.serve(t)
+	_, err = ai.NewAnthropic(streamServer.Client(), streamServer.URL, "k", ai.AnthropicOptions{}).Stream(context.Background(), request, nil)
+	if err == nil || !strings.Contains(err.Error(), "bio") {
+		t.Fatalf("Stream() error = %v, want the streamed refusal and its category", err)
+	}
+}
+
+// A turn cut off by max_tokens while writing a tool call carries that call's
+// input cut off with it, which the agent must not run. A text answer cut off
+// the same way is still an answer, marked partial by its finish reason.
+func TestAnthropicMaxTokensInsideAToolCallFailsTheCall(t *testing.T) {
+	t.Parallel()
+
+	stub := &anthropicStub{responses: []string{
+		`{"type":"message","stop_reason":"max_tokens","content":[{"type":"text","text":"Deleting."},
+		  {"type":"tool_use","id":"toolu_1","name":"delete_rows","input":{}}],"usage":{"input_tokens":4,"output_tokens":16}}`,
+		`{"type":"message","stop_reason":"max_tokens","content":[{"type":"text","text":"A long answ"}],"usage":{"input_tokens":4,"output_tokens":16}}`,
+	}}
+	server := stub.serve(t)
+	model := ai.NewAnthropic(server.Client(), server.URL, "k", ai.AnthropicOptions{})
+	request := ai.ModelRequest{Model: "m", MaxTokens: 16, Messages: []ai.Message{{Role: ai.RoleUser, Content: "x"}}}
+	if _, err := model.Complete(context.Background(), request); err == nil || !strings.Contains(err.Error(), "Maximum Number of Tokens") {
+		t.Fatalf("Complete() error = %v, want the truncated tool call refused with the option to raise", err)
+	}
+	response, err := model.Complete(context.Background(), request)
+	if err != nil || response.Message.Content != "A long answ" || response.FinishReason != "max_tokens" {
+		t.Fatalf("Complete() = %#v, %v; want the partial text returned with its finish reason", response, err)
+	}
+}
+
+// Anthropic's overloaded answer is 529, a status no other provider uses: it is
+// retried like any server fault, while a request the API refused as wrong is
+// sent once.
+func TestAnthropicRetriesAnOverloadedAnswerButNotABadRequest(t *testing.T) {
+	t.Parallel()
+
+	var mu sync.Mutex
+	statuses := []int{529, http.StatusOK}
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		status := http.StatusBadRequest
+		if calls < len(statuses) {
+			status = statuses[calls]
+		}
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		switch status {
+		case http.StatusOK:
+			_, _ = w.Write([]byte(`{"type":"message","stop_reason":"end_turn","content":[{"type":"text","text":"ok"}],"usage":{}}`))
+		case 529:
+			w.WriteHeader(529)
+			_, _ = w.Write([]byte(`{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`))
+		default:
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`{"type":"error","error":{"type":"invalid_request_error","message":"bad"}}`))
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	model := ai.NewAnthropic(server.Client(), server.URL, "k", ai.AnthropicOptions{})
+	request := ai.ModelRequest{Model: "m", MaxRetries: 2, Messages: []ai.Message{{Role: ai.RoleUser, Content: "x"}}}
+	response, err := model.Complete(context.Background(), request)
+	if err != nil || response.Message.Content != "ok" {
+		t.Fatalf("Complete() = %#v, %v; want the retry after the 529 answered", response, err)
+	}
+	mu.Lock()
+	afterOverload := calls
+	mu.Unlock()
+	if afterOverload != 2 {
+		t.Fatalf("calls = %d, want the 529 and one retry", afterOverload)
+	}
+
+	_, err = model.Complete(context.Background(), request)
+	mu.Lock()
+	defer mu.Unlock()
+	if err == nil || !strings.Contains(err.Error(), "status 400") || calls != 3 {
+		t.Fatalf("Complete() error = %v after %d calls, want the 400 reported after one attempt", err, calls-afterOverload)
+	}
+}

@@ -301,3 +301,50 @@ func TestTheModelNodesAreFoundByTheNamesUsersSearchFor(t *testing.T) {
 		}
 	}
 }
+
+// TestTheThinkingBudgetsDefaultIsOneTheDefaultModelAccepts: the default model
+// refuses a thinking budget, so a user who turns thinking on and adds the
+// budget field as it comes must be sending adaptive thinking, not a budget
+// the default model answers with a 400.
+func TestTheThinkingBudgetsDefaultIsOneTheDefaultModelAccepts(t *testing.T) {
+	t.Parallel()
+	definition, found := aiRegistry(t).Get(nodes.AnthropicChatModelNodeType, workflow.V(1))
+	if !found {
+		t.Fatal("the Anthropic Chat Model is not registered")
+	}
+	var budgetDefault, modelDefault any
+	for _, parameter := range definition.Parameters {
+		switch parameter.Key {
+		case "model":
+			modelDefault, _ = parameter.Default.(map[string]any)["value"]
+		case "options":
+			for _, field := range parameter.Fields {
+				if field.Key == nodes.AnthropicOptionThinkingBudget {
+					budgetDefault = field.Default
+				}
+			}
+		}
+	}
+	if modelDefault != "claude-opus-5-5" {
+		t.Fatalf("default model = %#v; this test assumes a model that refuses budget_tokens", modelDefault)
+	}
+
+	stub := &anthropicStub{answers: []string{
+		`{"content":[{"type":"text","text":"42"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`,
+	}}
+	server := stub.serve(t)
+	resolver := anthropicCredential(server.URL)
+	descriptor := runProviderModel(t, nodes.AnthropicChatModelNodeType, nodes.AnthropicChatModelExecutorID,
+		nodes.AnthropicCredentialType, map[string]any{
+			"model": modelLocator(modelDefault.(string)), "stream": false,
+			"options": map[string]any{nodes.AnthropicOptionThinking: true, nodes.AnthropicOptionThinkingBudget: budgetDefault},
+		}, resolver)
+	executor := nodes.NewAgentExecutor(ai.NewLoopRuntime(), localPolicy(), nil)
+	if _, err := runAgentWith(t, executor, descriptor, resolver); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	thinking, _ := stub.requests[0]["thinking"].(map[string]any)
+	if thinking["type"] != "adaptive" || thinking["budget_tokens"] != nil {
+		t.Errorf("thinking = %#v, want adaptive: the budget field's default must not send budget_tokens", stub.requests[0]["thinking"])
+	}
+}

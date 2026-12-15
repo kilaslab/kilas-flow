@@ -116,7 +116,37 @@ func (model *Anthropic) Complete(ctx context.Context, request ModelRequest) (Mod
 	if err != nil {
 		return ModelResponse{}, err
 	}
+	if err := anthropicStopError(payload.StopReason, payload.StopDetails, message); err != nil {
+		return ModelResponse{}, err
+	}
 	return ModelResponse{Message: message, Usage: payload.Usage.toUsage(), FinishReason: payload.StopReason}, nil
+}
+
+// anthropicStopError turns the two stop reasons whose turn must not be used
+// as it stands into errors.
+//
+// A refusal is HTTP 200 with whatever the model wrote before a safety
+// classifier stopped it, often nothing: returned as an answer, it reached the
+// next node as an empty or half-written reply. And a turn cut off by
+// max_tokens while it was writing a tool call carries that call's input cut
+// off too, which the agent would otherwise run. A plain text answer cut off by
+// max_tokens is still returned, as the OpenAI-compatible adapter returns a
+// "length" one: the text is usable, and its finish reason says it is partial.
+func anthropicStopError(stopReason string, details *anthropicStopDetails, message Message) error {
+	switch stopReason {
+	case "refusal":
+		reason := "the model declined to answer (stop reason refusal)"
+		if details != nil && strings.TrimSpace(details.Category) != "" {
+			reason = fmt.Sprintf("the model declined to answer (stop reason refusal, category %s)", details.Category)
+		}
+		return fmt.Errorf("%s", reason)
+	case "max_tokens":
+		if len(message.ToolCalls) > 0 {
+			return fmt.Errorf("the model reached its token limit while writing a tool call, so the call's input is incomplete " +
+				"(raise the model node's Maximum Number of Tokens option)")
+		}
+	}
+	return nil
 }
 
 // Stream emits incremental text and returns the completed turn.
@@ -141,6 +171,12 @@ func (model *Anthropic) Stream(ctx context.Context, request ModelRequest, onChun
 	blocks := map[int]*openBlock{}
 	var usage anthropicUsage
 	stopReason := ""
+	var stopDetails *anthropicStopDetails
+	// A stream that ends without saying why it stopped was cut off: the
+	// connection closed cleanly mid-answer. Its blocks are whatever had
+	// arrived, a tool call's input among them, so it is an error rather than
+	// an answer.
+	finished := false
 
 	scanner := bufio.NewScanner(response.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1<<20)
@@ -185,6 +221,10 @@ func (model *Anthropic) Stream(ctx context.Context, request ModelRequest, onChun
 		case "message_delta":
 			if event.Delta.StopReason != "" {
 				stopReason = event.Delta.StopReason
+				finished = true
+			}
+			if event.Delta.StopDetails != nil {
+				stopDetails = event.Delta.StopDetails
 			}
 			// The output count on message_delta is the running total, so it
 			// replaces rather than adds; an input count there, sent by some
@@ -197,6 +237,8 @@ func (model *Anthropic) Stream(ctx context.Context, request ModelRequest, onChun
 					usage.InputTokens = event.Usage.InputTokens
 				}
 			}
+		case "message_stop":
+			finished = true
 		case "error":
 			if event.Error != nil {
 				return ModelResponse{}, fmt.Errorf("model stream failed: %s: %s", event.Error.Type, event.Error.Message)
@@ -206,6 +248,9 @@ func (model *Anthropic) Stream(ctx context.Context, request ModelRequest, onChun
 	}
 	if err := scanner.Err(); err != nil {
 		return ModelResponse{}, fmt.Errorf("read model stream: %w", err)
+	}
+	if !finished {
+		return ModelResponse{}, fmt.Errorf("model stream ended before the answer was complete")
 	}
 
 	indexes := make([]int, 0, len(blocks))
@@ -244,6 +289,9 @@ func (model *Anthropic) Stream(ctx context.Context, request ModelRequest, onChun
 	}
 	message, err := anthropicTurn(content)
 	if err != nil {
+		return ModelResponse{}, err
+	}
+	if err := anthropicStopError(stopReason, stopDetails, message); err != nil {
 		return ModelResponse{}, err
 	}
 	return ModelResponse{Message: message, Usage: usage.toUsage(), FinishReason: stopReason}, nil
@@ -501,11 +549,17 @@ type anthropicError struct {
 }
 
 type anthropicResponse struct {
-	Type       string            `json:"type"`
-	Content    []json.RawMessage `json:"content"`
-	StopReason string            `json:"stop_reason"`
-	Usage      anthropicUsage    `json:"usage"`
-	Error      *anthropicError   `json:"error"`
+	Type        string                `json:"type"`
+	Content     []json.RawMessage     `json:"content"`
+	StopReason  string                `json:"stop_reason"`
+	StopDetails *anthropicStopDetails `json:"stop_details"`
+	Usage       anthropicUsage        `json:"usage"`
+	Error       *anthropicError       `json:"error"`
+}
+
+// anthropicStopDetails explains a refusal: which classifier category declined.
+type anthropicStopDetails struct {
+	Category string `json:"category"`
 }
 
 type anthropicStreamEvent struct {
@@ -516,12 +570,13 @@ type anthropicStreamEvent struct {
 	} `json:"message"`
 	ContentBlock json.RawMessage `json:"content_block"`
 	Delta        struct {
-		Type        string `json:"type"`
-		Text        string `json:"text"`
-		PartialJSON string `json:"partial_json"`
-		Thinking    string `json:"thinking"`
-		Signature   string `json:"signature"`
-		StopReason  string `json:"stop_reason"`
+		Type        string                `json:"type"`
+		Text        string                `json:"text"`
+		PartialJSON string                `json:"partial_json"`
+		Thinking    string                `json:"thinking"`
+		Signature   string                `json:"signature"`
+		StopReason  string                `json:"stop_reason"`
+		StopDetails *anthropicStopDetails `json:"stop_details"`
 	} `json:"delta"`
 	Usage *anthropicUsage `json:"usage"`
 	Error *anthropicError `json:"error"`

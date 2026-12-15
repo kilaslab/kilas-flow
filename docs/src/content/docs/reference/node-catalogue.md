@@ -1421,7 +1421,7 @@ Parameters:
 | `options.maxRetries` | number | no | `2` | How many times a rate-limited, overloaded or failed request is sent again. |
 | `options.temperature` | number | no | `0.7` | Lower is less random. Not sent while thinking is on, which Anthropic refuses. |
 | `options.thinking` | boolean | no | `false` | Let the model think before it answers. Its thinking is kept across the agent's tool calls, as Anthropic requires. |
-| `options.thinkingBudget` | number | no | `1024` | How many tokens the model may think for. 0 lets the model decide (adaptive thinking), which the newest models require. |
+| `options.thinkingBudget` | number | no | `0` | How many tokens the model may think for. 0 lets the model decide (adaptive thinking), which Claude 4.7 and later require; models before Claude 4.6 need a budget of at least 1024. |
 | `options.timeout` | number | no | `60000` | How long one model request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
 | `options.topK` | number | no | `-1` | Sample only from the K likeliest tokens. -1 leaves it to the model. |
 | `options.topP` | number | no | `1` | Nucleus sampling. Alter this or the temperature, not both. |
