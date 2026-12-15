@@ -37,6 +37,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- **A condition's operator list follows its type.** In IF, Filter and the
+  trigger filters, a String row lists only text checks, a Number row the
+  comparisons, a Boolean row "is true" and "is false", and so on, the way n8n
+  groups them. A row whose type changes keeps its question: "larger than" on a
+  number becomes "after" on a date and "length larger than" on a list, and an
+  operator the new type has no match for falls back to that type's first one.
+  Arrays gain the length checks and dates "after or equal" and "before or
+  equal", which the evaluator already ran; before, editing the conditions of
+  an imported node that used one of them turned it into "equals". The
+  Postgres and MySQL WHERE lists only the comparisons the query builder
+  writes, LIKE and ILIKE included, with no value type to pick, since the
+  database compares in the column's own type. A node pack can do the same
+  with the new `typeOptions.operations` on a `conditions` property.
 - **A new Webhook, Form or chat-app trigger gets a path of its own.** A trigger
   placed from the picker starts with a random path (a UUID), the way n8n does
   it, so it lands without the empty-path warning and gets its public URL on
