@@ -5,6 +5,7 @@ import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
 import ArrowRight from '@lucide/svelte/icons/arrow-right';
 import Axis3d from '@lucide/svelte/icons/axis-3d';
 import Bot from '@lucide/svelte/icons/bot';
+import BookOpen from '@lucide/svelte/icons/book-open';
 import Box from '@lucide/svelte/icons/box';
 import Boxes from '@lucide/svelte/icons/boxes';
 import Braces from '@lucide/svelte/icons/braces';
@@ -114,6 +115,7 @@ const GLYPHS: Record<string, Component> = {
 	'arrow-right': ArrowRight,
 	'axis-3d': Axis3d,
 	bot: Bot,
+	'book-open': BookOpen,
 	box: Box,
 	boxes: Boxes,
 	braces: Braces,

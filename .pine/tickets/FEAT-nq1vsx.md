@@ -45,6 +45,7 @@ Think Tool is trivial. Wikipedia and SerpAPI are small REST tools with a `serpAp
 # Progress
 
 - 2026-12-15: Think Tool shipped as `kilasflow.thinkTool` (nodes/think_tool.go), with the n8n `toolThink` mapping both ways, a lightbulb glyph, catalogue docs, and the e2e validation inventories. Wikipedia, SerpAPI, Code Tool and the MCP Server Trigger remain.
+- 2026-12-15: Wikipedia Tool shipped as `kilasflow.wikipediaTool` (nodes/wikipedia_tool.go): search plus lead-section extracts through the outbound policy, `language` parameter, n8n `toolWikipedia` mapping both ways. SerpAPI (needs a `serpApi` credential), Code Tool and the MCP Server Trigger remain, so the second criterion is half done.
 
 # Notes
 

@@ -74,6 +74,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		CalculatorExecutorID:             engine.ExecutorFunc(executeCalculator),
 		CalculatorToolExecutorID:         engine.ExecutorFunc(executeCalculatorTool),
 		ThinkToolExecutorID:              engine.ExecutorFunc(executeThinkTool),
+		WikipediaToolExecutorID:          engine.ExecutorFunc(executeWikipediaTool),
 		OutputParserExecutorID:           engine.ExecutorFunc(executeOutputParser),
 		EmbeddingsExecutorID:             NewEmbeddingsExecutor(httpPolicy, settings.vectorStore),
 		VectorStoreExecutorID:            NewVectorStoreExecutor(settings.vectorStore).WithEmbedder(NewEmbeddingsExecutor(httpPolicy, settings.vectorStore)),

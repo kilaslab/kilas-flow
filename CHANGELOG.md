@@ -23,6 +23,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Wikipedia Tool (`kilasflow.wikipediaTool`): an AI Agent searches Wikipedia
+  and reads the lead section of the top three matches, answered in
+  LangChain's "Page: / Summary:" layout and capped at 4000 bytes. No
+  credential; every request goes through the deployment's outbound policy. A
+  `language` parameter picks the edition (default `en`). n8n's `toolWikipedia`
+  now imports onto it; exporting a non-English edition is named as lossy,
+  since n8n's tool always searches English.
 - Think Tool (`kilasflow.thinkTool`): a scratchpad an AI Agent can write a
   thought to before it answers. It obtains nothing and changes nothing; the
   thought comes back to the model and stays in the run's tool log. n8n's
