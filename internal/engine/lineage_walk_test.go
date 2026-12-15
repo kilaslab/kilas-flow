@@ -529,3 +529,86 @@ func TestDollarItemRefusesANodeTheItemCameRound(t *testing.T) {
 		})
 	}
 }
+
+// TestDollarItemPairsEachOutputOfASwitchSendingToAllMatching covers a Switch
+// that sends one item to two outputs. Output 0 holds x0 and x2, output 1 holds
+// all four, so the same item sits at a different position on each, and its
+// copies are two items of the Switch. Each copy records the output it left
+// by, and pairs with the Switch's item on that output: read by position in
+// the wrong output, x1 at position 1 of output 1 would read x2. Set A ran only
+// on output 0, so a copy that left by output 1 came round it and is refused.
+func TestDollarItemPairsEachOutputOfASwitchSendingToAllMatching(t *testing.T) {
+	catalog := testCatalog(t, startType("test.start", "Start"), stepType("test.probe", "Probe"))
+	into := func(id, source, sourcePort, target, port string) workflow.Connection {
+		return workflow.Connection{ID: id, Kind: workflow.ConnectionMain,
+			Source: workflow.Endpoint{NodeID: source, Port: sourcePort},
+			Target: workflow.Endpoint{NodeID: target, Port: port}}
+	}
+	rule := func(field, operation, value string) map[string]any {
+		return map[string]any{"conditions": map[string]any{
+			"combinator": "and",
+			"conditions": []any{map[string]any{
+				"leftValue":  map[string]any{"mode": "expression", "value": "{{ $json." + field + " }}"},
+				"operator":   map[string]any{"type": "string", "operation": operation},
+				"rightValue": value,
+			}},
+		}}
+	}
+	ir := compileDoc(t, catalog, workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion,
+		ID:            "wf_walk_switch", Name: "A Switch sending to every matching output",
+		Nodes: []workflow.Node{
+			{ID: "start", Name: "Start", Type: "test.start", TypeVersion: workflow.V(1)},
+			{ID: "switch", Name: "Switch", Type: nodes.SwitchNodeType, TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"allMatchingOutputs": true, "rules": []any{
+					rule("keep", "equals", "yes"), rule("u", "notEquals", "none"),
+				}}},
+			{ID: "a", Name: "Set A", Type: "kilasflow.set", TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"assignments": map[string]any{"arm": "0"}}},
+			{ID: "b", Name: "Set B", Type: "kilasflow.set", TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"assignments": map[string]any{"arm": "1"}}},
+			{ID: "merge", Name: "Merge", Type: "kilasflow.merge", TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"mode": "append"}},
+			{ID: "sort", Name: "Sort", Type: nodes.SortNodeType, TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"type": "simple", "sortFieldsUI": "u:desc"}},
+			{ID: "probe", Name: "Probe", Type: "test.probe", TypeVersion: workflow.V(1)},
+		},
+		Connections: []workflow.Connection{
+			into("c1", "start", "main", "switch", "main"),
+			into("c2", "switch", "0", "a", "main"),
+			into("c3", "switch", "1", "b", "main"),
+			into("c4", "a", "main", "merge", "input1"),
+			into("c5", "b", "main", "merge", "input2"),
+			into("c6", "merge", "main", "sort", "main"),
+			into("c7", "sort", "main", "probe", "main"),
+		},
+		Settings: map[string]any{},
+	})
+	reads := map[string]string{
+		"Switch": "{{ $('Switch').item.json.u }}",
+		"Set A":  "{{ $('Set A').item.json.u }}",
+	}
+	tallies := map[string]*pairingTally{}
+	executors := withExecutors(t, map[string]engine.ExecutorFunc{
+		"test.start": func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+			items := []workflow.Item{}
+			for index, keep := range []string{"yes", "no", "yes", "no"} {
+				items = append(items, workflow.Item{JSON: map[string]any{"u": fmt.Sprintf("x%d", index), "keep": keep}})
+			}
+			return workflow.NodeOutput{items}, nil
+		},
+		"test.probe": readsProbe(reads, func(name string, item workflow.Item) string {
+			if name == "Set A" && item.JSON["arm"] != "0" {
+				return ""
+			}
+			return fmt.Sprint(item.JSON["u"])
+		}, tallies),
+	})
+	if _, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{Input: workflow.Item{JSON: map[string]any{}}}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	// Sorted by u descending, stable: x3, x2 (output 0), x2, x1, x0 (output 0), x0.
+	checkTallies(t, tallies, map[string]string{
+		"Switch": "x3,x2,x2,x1,x0,x0 refused 0", "Set A": "x2,x0 refused 4",
+	})
+}
