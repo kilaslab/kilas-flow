@@ -1,6 +1,7 @@
 package credentials_test
 
 import (
+	"net/http"
 	"reflect"
 	"testing"
 
@@ -40,6 +41,11 @@ func TestAFixedHostCredentialIsConfinedToItsServiceByDefault(t *testing.T) {
 			"webhookUri": "https://discord.com/api/webhooks/1/t",
 		}}, "discord.com"},
 		{"whatsapp", credentials.Record{Type: "whatsAppApi", Fields: map[string]string{"accessToken": "t"}}, "graph.facebook.com"},
+		// The native model providers (FEAT-ppnetz).
+		{"anthropic", credentials.Record{Type: "anthropicApi", Fields: map[string]string{"apiKey": "sk-ant-1"}}, "api.anthropic.com"},
+		{"azure openai", credentials.Record{Type: "azureOpenAiApi", Fields: map[string]string{
+			"apiKey": "k", "resourceName": "contoso",
+		}}, "contoso.openai.azure.com"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -221,5 +227,34 @@ func TestARedirectScopeReadsTheEffectiveDomains(t *testing.T) {
 	}
 	if !(credentials.Record{Type: "httpHeaderAuth"}).RedirectScope().Unbounded {
 		t.Error("a generic credential with no domains must still read as unbounded")
+	}
+}
+
+// An Anthropic key is signed with both headers the Messages API reads, so an
+// HTTP Request node or the credential test using it reaches Anthropic the way
+// the chat model does.
+func TestAnAnthropicCredentialSignsWithTheKeyAndTheAPIVersion(t *testing.T) {
+	t.Parallel()
+	credentialType, found := credentials.Default().Get("anthropicApi")
+	if !found {
+		t.Fatal("anthropicApi is not registered")
+	}
+	request, err := http.NewRequest(http.MethodGet, "https://api.anthropic.com/v1/models", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := credentials.ApplyAuthentication(request, credentialType, map[string]string{"apiKey": "sk-ant-1"}); err != nil {
+		t.Fatalf("ApplyAuthentication() error = %v", err)
+	}
+	if request.Header.Get("x-api-key") != "sk-ant-1" || request.Header.Get("anthropic-version") != "2023-06-01" {
+		t.Errorf("headers = %v, want x-api-key and anthropic-version", request.Header)
+	}
+	if request.Header.Get("Authorization") != "" {
+		t.Error("an Anthropic key was sent as a bearer token")
+	}
+	// A gateway the owner named is where the key goes, and nowhere else.
+	gateway := credentials.Record{Type: "anthropicApi", Fields: map[string]string{"apiKey": "k", "url": "https://llm-gw.example.test"}}
+	if !gateway.AllowsHost("llm-gw.example.test") || gateway.AllowsHost("api.anthropic.com") {
+		t.Errorf("EffectiveDomains() = %v, want the gateway's host only", gateway.EffectiveDomains())
 	}
 }

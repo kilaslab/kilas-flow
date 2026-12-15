@@ -1,0 +1,228 @@
+// Package endpoints serves a tenant's API endpoints at
+// /endpoints/<handle>/<version>/<path>.
+//
+// It owns one thing: turning a URL into a binding. A handle names the tenant,
+// the tenant's endpoint bindings are matched against the path, and the match
+// is handed to the webhook pipeline, which authenticates, runs the workflow and
+// answers exactly as it does for a webhook.
+package endpoints
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"sort"
+	"strings"
+
+	"github.com/kilaslab/kilas-flow/internal/apiroute"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+)
+
+// Prefix is where every tenant's API is served.
+const Prefix = "/endpoints"
+
+// Pipeline serves a request already matched to a binding. *webhook.Handler is
+// the implementation; the interface keeps this package free of it.
+type Pipeline interface {
+	ServeEndpoint(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, params map[string]any)
+}
+
+// CORSApplier sets a binding's CORS answer on a preflight.
+type CORSApplier func(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding)
+
+// Router matches /endpoints requests to bindings.
+type Router struct {
+	store    repository.EndpointRepository
+	pipeline Pipeline
+	cors     CORSApplier
+	logger   *slog.Logger
+}
+
+// NewRouter builds the router. cors may be nil, in which case a preflight is
+// answered with the allowed methods and no origin.
+func NewRouter(store repository.EndpointRepository, pipeline Pipeline, cors CORSApplier) *Router {
+	return &Router{store: store, pipeline: pipeline, cors: cors, logger: slog.Default()}
+}
+
+// WithLogger sets where routing faults are reported.
+func (router *Router) WithLogger(logger *slog.Logger) *Router {
+	if logger != nil {
+		router.logger = logger
+	}
+	return router
+}
+
+// Match is one endpoint a request was matched to.
+type Match struct {
+	Binding repository.WebhookBinding
+	Params  map[string]string
+}
+
+// errNotFound is a URL no endpoint answers.
+var errNotFound = errors.New("no endpoint answers this path")
+
+// errMethod is a URL some endpoint answers, on other methods.
+type errMethod struct{ allowed []string }
+
+func (e *errMethod) Error() string { return "method not allowed" }
+
+func (router *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if router.store == nil || router.pipeline == nil {
+		problem(w, http.StatusServiceUnavailable, "API endpoints are not available on this instance.")
+		return
+	}
+	rest, found := strings.CutPrefix(r.URL.EscapedPath(), Prefix+"/")
+	if !found {
+		problem(w, http.StatusNotFound, "No endpoint answers this path.")
+		return
+	}
+	handle, path, _ := strings.Cut(rest, "/")
+	tenantID, err := router.store.TenantForEndpointHandle(r.Context(), handle)
+	if err != nil {
+		router.fault(err, "resolve endpoint handle")
+		problem(w, http.StatusNotFound, "No endpoint answers this path.")
+		return
+	}
+
+	method := strings.ToUpper(r.Method)
+	lookup := method
+	if method == http.MethodHead {
+		lookup = http.MethodGet
+	}
+	match, err := router.Resolve(r.Context(), tenantID, lookup, path)
+	var notAllowed *errMethod
+	switch {
+	case err == nil:
+	case errors.As(err, &notAllowed):
+		if method == http.MethodOptions {
+			router.preflight(w, r, tenantID, path, notAllowed.allowed)
+			return
+		}
+		w.Header().Set("Allow", strings.Join(notAllowed.allowed, ", "))
+		problem(w, http.StatusMethodNotAllowed, "This endpoint does not answer "+method+".")
+		return
+	default:
+		router.fault(err, "match endpoint")
+		problem(w, http.StatusNotFound, "No endpoint answers this path.")
+		return
+	}
+	params := make(map[string]any, len(match.Params))
+	for name, value := range match.Params {
+		params[name] = value
+	}
+	router.pipeline.ServeEndpoint(w, r, match.Binding, params)
+}
+
+// Resolve matches a method and an escaped path (after the handle) to one of
+// the tenant's endpoints.
+//
+// Among the endpoints whose pattern matches and whose method is the one asked
+// for, the most specific wins: a literal segment beats a parameter at the
+// first place they differ, so GET /users/me reaches its own endpoint rather
+// than /users/:id. When patterns match but none on this method, the error
+// carries the methods that would have been answered, for a 405 and a
+// preflight.
+func (router *Router) Resolve(ctx context.Context, tenantID, method, path string) (Match, error) {
+	parts, ok := apiroute.SplitPath(path)
+	if !ok {
+		return Match{}, errNotFound
+	}
+	bindings, err := router.store.Endpoints(ctx, repository.TenantScope{ID: tenantID})
+	if err != nil {
+		return Match{}, err
+	}
+	var (
+		best        *Match
+		bestPattern apiroute.Pattern
+		allowed     = map[string]bool{}
+	)
+	for _, binding := range bindings {
+		if binding.Endpoint == nil || binding.TenantID != tenantID {
+			continue
+		}
+		pattern, err := apiroute.ParseDisplay(binding.Endpoint.Version, binding.Endpoint.Pattern)
+		if err != nil {
+			// A stored pattern that no longer parses is a fault in the row,
+			// not in the request. It is skipped and reported, so one bad row
+			// cannot take the tenant's other endpoints down with it.
+			router.fault(err, "read stored endpoint pattern")
+			continue
+		}
+		params, matched := pattern.Match(parts)
+		if !matched {
+			continue
+		}
+		allowed[binding.Method] = true
+		if binding.Method != method {
+			continue
+		}
+		if best == nil || apiroute.MoreSpecific(pattern, bestPattern) {
+			candidate := Match{Binding: binding, Params: params}
+			best, bestPattern = &candidate, pattern
+		}
+	}
+	if best != nil {
+		return *best, nil
+	}
+	if len(allowed) == 0 {
+		return Match{}, errNotFound
+	}
+	return Match{}, &errMethod{allowed: allowHeader(allowed)}
+}
+
+// allowHeader lists the methods a path answers, with the two the router
+// answers itself: HEAD wherever GET is, and OPTIONS everywhere.
+func allowHeader(methods map[string]bool) []string {
+	list := make([]string, 0, len(methods)+2)
+	for method := range methods {
+		list = append(list, method)
+	}
+	if methods[http.MethodGet] && !methods[http.MethodHead] {
+		list = append(list, http.MethodHead)
+	}
+	list = append(list, http.MethodOptions)
+	sort.Strings(list)
+	return list
+}
+
+// preflight answers a CORS preflight from the endpoints on the path.
+//
+// The origin answer comes from the endpoint for the method the browser says it
+// will use, so each endpoint's own allow-list decides for its own method. A
+// method no endpoint answers gets the methods and no origin, which the browser
+// reports as a refusal before it sends anything.
+func (router *Router) preflight(w http.ResponseWriter, r *http.Request, tenantID, path string, allowed []string) {
+	requested := strings.ToUpper(strings.TrimSpace(r.Header.Get("Access-Control-Request-Method")))
+	if requested == http.MethodHead {
+		requested = http.MethodGet
+	}
+	if requested != "" && router.cors != nil {
+		if match, err := router.Resolve(r.Context(), tenantID, requested, path); err == nil {
+			router.cors(w, r, match.Binding)
+		}
+	}
+	w.Header().Set("Allow", strings.Join(allowed, ", "))
+	w.Header().Set("Access-Control-Allow-Methods", strings.Join(allowed, ", "))
+	if headers := r.Header.Get("Access-Control-Request-Headers"); headers != "" {
+		w.Header().Set("Access-Control-Allow-Headers", headers)
+	}
+	w.Header().Set("Access-Control-Max-Age", "300")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// fault logs a lookup that failed for a reason other than "not there".
+func (router *Router) fault(err error, what string) {
+	if err == nil || errors.Is(err, repository.ErrNotFound) || errors.Is(err, errNotFound) {
+		return
+	}
+	router.logger.Error("an endpoint request could not be routed", "step", what, "error", err)
+}
+
+func problem(w http.ResponseWriter, status int, detail string) {
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"title": http.StatusText(status), "status": status, "detail": detail})
+}

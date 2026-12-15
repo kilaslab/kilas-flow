@@ -45,6 +45,8 @@ var baselineTables = []string{
 // first — an omission does not fail until somebody runs the suite twice
 // against the same server, which is exactly when it is hardest to read.
 var postBaselineTables = []string{
+	"endpoint_keys",
+	"endpoint_handles",
 	"workflow_metadata",
 	"usage_model_days",
 	"usage_days",

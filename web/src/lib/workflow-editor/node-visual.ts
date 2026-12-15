@@ -3,6 +3,7 @@ import type { Component } from 'svelte';
 import Archive from '@lucide/svelte/icons/archive';
 import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
 import ArrowRight from '@lucide/svelte/icons/arrow-right';
+import Asterisk from '@lucide/svelte/icons/asterisk';
 import Axis3d from '@lucide/svelte/icons/axis-3d';
 import Bot from '@lucide/svelte/icons/bot';
 import BookOpen from '@lucide/svelte/icons/book-open';
@@ -15,6 +16,7 @@ import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 import CircleHelp from '@lucide/svelte/icons/circle-help';
 import ClipboardList from '@lucide/svelte/icons/clipboard-list';
 import Clock from '@lucide/svelte/icons/clock';
+import Cloud from '@lucide/svelte/icons/cloud';
 import Code from '@lucide/svelte/icons/code';
 import CodeXml from '@lucide/svelte/icons/code-xml';
 import CopyMinus from '@lucide/svelte/icons/copy-minus';
@@ -49,6 +51,7 @@ import MessageCircle from '@lucide/svelte/icons/message-circle';
 import MessageCircleMore from '@lucide/svelte/icons/message-circle-more';
 import MessagesSquare from '@lucide/svelte/icons/messages-square';
 import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
+import Network from '@lucide/svelte/icons/network';
 import NotebookTabs from '@lucide/svelte/icons/notebook-tabs';
 import OctagonAlert from '@lucide/svelte/icons/octagon-alert';
 import Pause from '@lucide/svelte/icons/pause';
@@ -115,6 +118,7 @@ const GLYPHS: Record<string, Component> = {
 	archive: Archive,
 	'arrow-down-up': ArrowDownUp,
 	'arrow-right': ArrowRight,
+	asterisk: Asterisk,
 	'axis-3d': Axis3d,
 	bot: Bot,
 	'book-open': BookOpen,
@@ -137,6 +141,7 @@ const GLYPHS: Record<string, Component> = {
 	'calendar-clock': CalendarClock,
 	calculator: Calculator,
 	clock: Clock,
+	cloud: Cloud,
 	code: Code,
 	'code-xml': CodeXml,
 	'copy-minus': CopyMinus,
@@ -169,6 +174,7 @@ const GLYPHS: Record<string, Component> = {
 	'messages-square': MessagesSquare,
 	'memory-stick': MemoryStick,
 	'mouse-pointer-click': MousePointerClick,
+	network: Network,
 	'notebook-tabs': NotebookTabs,
 	pause: Pause,
 	pencil: PencilLine,

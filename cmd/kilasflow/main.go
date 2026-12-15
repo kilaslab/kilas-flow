@@ -33,6 +33,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/embed"
+	"github.com/kilaslab/kilas-flow/internal/endpoints"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/hostevents"
@@ -893,6 +894,16 @@ func run(args []string) error {
 	// webhook delivery does.
 	hostEventService := hostevents.NewService(workflows, workflows, runtime, 0)
 	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log)
+	// The keys a tenant's API endpoints accept. With the database store their
+	// per-key buckets share it, so every process draws one key's allowance
+	// from one bucket. In memory they stay apart from the tenant-wide buckets,
+	// so many keys cannot crowd those out.
+	endpointKeys := repository.NewEndpointKeyStore(db.DB)
+	var sharedKeyLimits ratelimit.Store
+	if cfg.RateLimit.Store == "database" {
+		sharedKeyLimits = rateLimitStore
+	}
+	webhookHandler.WithEndpointKeys(endpointKeys, sharedKeyLimits)
 
 	// Telegram's development delivery mode. The supervisor's context is the
 	// server's, not an activation request's: a poller cancelled when its HTTP
@@ -1007,6 +1018,7 @@ func run(args []string) error {
 	// same database from several processes is safe rather than coordinated.
 	startHistorySweeper(ctx, cfg.History, workflows, log)
 	startExecutionPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
+	startUnsavedExecutionSweeper(ctx, executions, runtime.DiscardBinaries, log)
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)
 	// Expired keys cost disk, not correctness: the claim enforces expiry too.
 	// Stop waits for the sweep in flight and runs before the database close
@@ -1090,10 +1102,12 @@ func run(args []string) error {
 		Datastores:      datastoreEngine,
 		Schedules:       schedules,
 		Variables:       variables,
+		EndpointKeys:    endpointKeys,
 		Overview:        repository.NewOverviewStore(db.DB),
 		Usage:           repository.NewUsageStore(db.DB),
 		NotificationLog: outbox,
 		Webhook:         webhookHandler,
+		Endpoints:       endpoints.NewRouter(workflows, webhookHandler, webhook.ApplyCORS).WithLogger(log),
 		Credentials:     credentialsRepo,
 		OptionLoader:    optionLoader,
 		CredentialResolverFor: func(tenant repository.TenantScope) loadoptions.CredentialResolver {
@@ -1396,6 +1410,56 @@ func startExecutionPruner(
 				}
 				if pruned > 0 {
 					log.Info("pruned execution history", "executions", pruned)
+				}
+			}
+		}
+	}()
+}
+
+// unsavedSweepInterval is how often runs that their workflow's settings say
+// not to keep are looked for (FEAT-5xp08w).
+//
+// Much shorter than executionSweepInterval: these runs are scheduled for
+// deletion a few minutes after they end (engine.DefaultUnsavedGrace), and a
+// workflow that keeps none of its runs is usually a high-volume one, so a
+// quarter-hour tick would hold several times the grace period's worth of
+// them. The query is an index range on discard_after that finds nothing on an
+// installation where no workflow uses the settings.
+const unsavedSweepInterval = time.Minute
+
+// startUnsavedExecutionSweeper deletes finished runs whose workflow's save
+// settings said not to keep them, once their grace period has passed.
+//
+// Unlike retention it always runs: the settings are per workflow, so there is
+// no instance switch that could say nobody uses them. It deletes through the
+// same path as retention (payload discard first, then the row with its node
+// runs, waits and plans), and like retention it is idempotent, so every
+// process role can run it against one database.
+func startUnsavedExecutionSweeper(
+	ctx context.Context,
+	store *repository.GORMExecutionStore,
+	discard func(tenantID, executionID string) error,
+	log *slog.Logger,
+) {
+	if store == nil {
+		return
+	}
+	go func() {
+		ticker := time.NewTicker(unsavedSweepInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				discarded, err := store.DiscardUnsaved(ctx, time.Now(), 0, discard)
+				if err != nil {
+					// Logged rather than fatal, as the retention sweep is: a run
+					// that outlives its grace period costs disk, not correctness.
+					log.Error("discarding executions that are not kept", "error", err)
+				}
+				if discarded > 0 {
+					log.Info("discarded executions that are not kept", "executions", discarded)
 				}
 			}
 		}

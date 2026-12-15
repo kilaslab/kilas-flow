@@ -12,6 +12,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
+	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/web"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -87,6 +88,12 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	handlers.NewEmbedSessions(deps.EmbedIssuer, deps.Workflows, deps.Tenants).
 		WithDatastores(deps.Datastores).WithCredentials(deps.Credentials).Register(v1)
 	handlers.NewInterop(deps.Workflows, deps.NodeRegistry, deps.Tenants).Register(v1)
+	var endpointStore repository.EndpointRepository
+	if store, ok := deps.Workflows.(repository.EndpointRepository); ok {
+		endpointStore = store
+	}
+	handlers.NewEndpoints(endpointStore, deps.Tenants).Register(v1)
+	handlers.NewEndpointKeys(deps.EndpointKeys, deps.Tenants).Register(v1)
 	// The host → workflow path. Registered beside the interop surface because
 	// it answers the same question from the other side: how work that starts
 	// outside this installation reaches the workflows that serve it.
@@ -105,6 +112,15 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	}
 	router.Handle(WebhookPrefix, webhookHandler)
 	router.Handle(WebhookPrefix+"/*", webhookHandler)
+
+	// Tenant API endpoints, answered explicitly for the same reason: a caller
+	// of an API must never be handed the SPA's HTML.
+	endpointHandler := deps.Endpoints
+	if endpointHandler == nil {
+		endpointHandler = notImplemented("API endpoints are not configured on this instance.")
+	}
+	router.Handle(handlers.EndpointPrefix, endpointHandler)
+	router.Handle(handlers.EndpointPrefix+"/*", endpointHandler)
 
 	// The resume prefix answers the same way: per-execution resume URLs keyed
 	// by an opaque single-use token, never modelled as webhook bindings.
