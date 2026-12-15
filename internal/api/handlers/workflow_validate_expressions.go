@@ -44,7 +44,14 @@ func expressionDiagnostics(document workflow.Document, catalog workflow.Catalog)
 		}
 		var label func(path []any) string
 		if definition, found := catalog.Lookup(candidate.Type, candidate.TypeVersion); found && definition.ParameterLabel != nil {
-			label = func(path []any) string {
+			// A label only dresses the diagnostic, so a labeller that panics
+			// costs the label and the stored path is reported instead.
+			label = func(path []any) (named string) {
+				defer func() {
+					if recover() != nil {
+						named = ""
+					}
+				}()
 				return definition.ParameterLabel(candidate.Parameters, candidate.TypeVersion, path)
 			}
 		}

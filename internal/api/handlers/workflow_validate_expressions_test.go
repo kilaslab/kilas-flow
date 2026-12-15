@@ -251,8 +251,54 @@ func TestValidateExpressionChecksSkipOnlyNodesThatNeverRun(t *testing.T) {
 	}
 }
 
+// An n8n import turns any `=…` value into a marker, so a Set node's whole
+// assignments list can be one expression. Its path ends at the list, and the
+// dry run names the parameter by the label it has rather than failing.
+func TestValidateNamesAnExpressionInPlaceOfAWholeAssignmentsList(t *testing.T) {
+	document := readerDocument("kilasflow.set", map[string]any{
+		"mode":        "manual",
+		"assignments": map[string]any{"assignments": expressionMarker(`{{ $('Nope').all() }}`)},
+	})
+	output, err := validationHandler(t, nil).ValidateDocument(context.Background(), document)
+	if err != nil {
+		t.Fatalf("ValidateDocument() error = %v", err)
+	}
+	want := wantDiagnostic{"/nodes/2/parameters/assignments/assignments",
+		`node "Reader": parameter "Fields to Set": no node named "Nope" in this workflow`}
+	var found bool
+	for _, got := range output.Body.Diagnostics {
+		if got.Field == want.field && got.Reason == want.reason && got.Severity == n8n.SeverityBlocking {
+			found = true
+		}
+	}
+	if output.Body.Valid || !found {
+		t.Errorf("validate(assignments as one expression) = %#v\nwant a blocking diagnostic at %s: %s", output.Body, want.field, want.reason)
+	}
+}
+
 func TestParameterPointerEscapesKeysAsJSONPointerDoes(t *testing.T) {
 	if got := parameterPointer(3, []any{"headers", "a/b~c", 0}); got != "/nodes/3/parameters/headers/a~1b~0c/0" {
 		t.Errorf("parameterPointer() = %q", got)
+	}
+}
+
+type panickingLabelCatalog struct{}
+
+func (panickingLabelCatalog) Lookup(string, workflow.TypeVersion) (workflow.NodeDefinition, bool) {
+	return workflow.NodeDefinition{ParameterLabel: func(map[string]any, workflow.TypeVersion, []any) string {
+		panic("labeller bug")
+	}}, true
+}
+
+// A labeller that panics costs the diagnostic its label, not the dry run.
+func TestExpressionDiagnosticsSurviveAPanickingLabeller(t *testing.T) {
+	document := workflow.Document{Nodes: []workflow.Node{{
+		ID: "reader", Name: "Reader", Type: "kilasflow.set", TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"assignments": map[string]any{"assignments": expressionMarker(`{{ $('Nope').all() }}`)}},
+	}}}
+	diagnostics := expressionDiagnostics(document, panickingLabelCatalog{})
+	want := `node "Reader": parameter "assignments.assignments": no node named "Nope" in this workflow`
+	if len(diagnostics) != 1 || diagnostics[0].Reason != want {
+		t.Errorf("expressionDiagnostics() = %#v, want one: %s", diagnostics, want)
 	}
 }

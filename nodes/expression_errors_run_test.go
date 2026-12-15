@@ -62,11 +62,16 @@ func readsNodeDocument(readerTemplate string) workflow.Document {
 
 func runReadsNode(t *testing.T, template string) (engine.Result, error) {
 	t.Helper()
+	return runDocument(t, readsNodeDocument(template))
+}
+
+func runDocument(t *testing.T, document workflow.Document) (engine.Result, error) {
+	t.Helper()
 	registry := node.NewRegistry()
 	if err := nodes.RegisterAll(registry); err != nil {
 		t.Fatalf("RegisterAll() error = %v", err)
 	}
-	ir, err := workflow.Compile(readsNodeDocument(template), registry)
+	ir, err := workflow.Compile(document, registry)
 	if err != nil {
 		t.Fatalf("Compile() error = %v", err)
 	}
@@ -140,5 +145,25 @@ func TestARunReadsANodeThatRan(t *testing.T) {
 	t.Parallel()
 	if _, err := runReadsNode(t, `{{ $('Gate').first().json.ok ?? 'none' }}`); err != nil {
 		t.Fatalf("Run() error = %v", err)
+	}
+}
+
+// An n8n import can make a Set node's whole assignments list one expression.
+// When it fails, the path ends at the list: the run reports the node's error
+// with the field named as far as it goes, and labelling it does not panic.
+func TestARunReportsAFailingExpressionInPlaceOfTheAssignmentsList(t *testing.T) {
+	t.Parallel()
+	document := readsNodeDocument(`unused`)
+	for index := range document.Nodes {
+		if document.Nodes[index].ID == "reader" {
+			document.Nodes[index].Parameters["assignments"] = map[string]any{
+				"assignments": map[string]any{"mode": "expression", "value": `{{ $('Nope').all() }}`},
+			}
+		}
+	}
+	_, err := runDocument(t, document)
+	want := `execute node "Missing node": parameter "Fields to Set": $('Nope'): no node named "Nope" in this workflow`
+	if err == nil || err.Error() != want {
+		t.Errorf("Run() error = %v, want %q", err, want)
 	}
 }

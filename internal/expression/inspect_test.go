@@ -183,6 +183,20 @@ func TestResolveNamesTheParameterAnExpressionFailedIn(t *testing.T) {
 	}
 }
 
+// A labeller that panics costs the label, not the run: Resolve still returns
+// the expression's own failure, at the stored path.
+func TestAPanickingLabellerKeepsTheStoredPath(t *testing.T) {
+	marker := func(template string) map[string]any { return map[string]any{"mode": "expression", "value": template} }
+	parameters := map[string]any{"assignments": map[string]any{"assignments": marker(`{{ $('Nope').all() }}`)}}
+	panicking := expression.Context{ParameterLabel: func([]any, string) string { panic("labeller bug") }}
+
+	_, err := expression.Resolve(parameters, panicking)
+	want := `parameter "assignments.assignments": $('Nope') names a node that has not produced output in this run`
+	if err == nil || err.Error() != want {
+		t.Errorf("Resolve() with a panicking labeller error = %v, want %q", err, want)
+	}
+}
+
 // A read of a node with no output says which mistake it is once the
 // workflow's node names are known: a name the workflow does not have, or a
 // node that did not run before this one.

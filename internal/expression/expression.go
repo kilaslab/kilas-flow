@@ -252,10 +252,24 @@ func PathString(path []any) string {
 // parameterError wraps an expression's failure with the parameter it sits in.
 func (ctx Context) parameterError(path []any, template string, cause error) error {
 	failure := &ParameterError{Path: path, Err: cause}
-	if ctx.ParameterLabel != nil {
-		failure.Label = ctx.ParameterLabel(path, template)
-	}
+	failure.Label = ctx.label(path, template)
 	return failure
+}
+
+// label is ParameterLabel's name for a place, or "" when it has none. The
+// label only dresses an error that is already being returned, so a labeller
+// that panics costs the label, never the run: the error keeps the stored
+// path, and the node fails with the expression's own cause.
+func (ctx Context) label(path []any, template string) (named string) {
+	if ctx.ParameterLabel == nil {
+		return ""
+	}
+	defer func() {
+		if recover() != nil {
+			named = ""
+		}
+	}()
+	return ctx.ParameterLabel(path, template)
 }
 
 // Evaluate resolves `{{ … }}` segments in a template.

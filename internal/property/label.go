@@ -141,7 +141,12 @@ func nestedLabel(declared PropertyDefinition, value any, path []any) []string {
 }
 
 // fieldLabel names a field of an object holding value, and what is below it.
+// An empty path names nothing: the place is the object itself, as when a
+// group's whole value is one expression.
 func fieldLabel(fields []PropertyDefinition, value any, path []any) []string {
+	if len(path) == 0 {
+		return nil
+	}
 	key, ok := path[0].(string)
 	if !ok {
 		return nil
@@ -160,8 +165,13 @@ func fieldLabel(fields []PropertyDefinition, value any, path []any) []string {
 // A row is named by the name it carries, which is what the author typed and
 // what they will look for: the Set node's row `x`, a header `Authorization`.
 // The row's own value field is then not named again — `Fields to Set → x` is
-// the value of x. A row without a name is named by its position.
+// the value of x. A row without a name is named by its position. An empty
+// path names nothing: the place is the whole list, as when an imported
+// `=…` makes the list one expression.
 func rowLabel(fields []PropertyDefinition, value any, path []any) []string {
+	if len(path) == 0 {
+		return nil
+	}
 	index, ok := path[0].(int)
 	if !ok {
 		return nil

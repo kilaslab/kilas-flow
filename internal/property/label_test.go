@@ -127,3 +127,34 @@ func TestParameterLabelFallsBackToTheFirstPropertyWithTheKey(t *testing.T) {
 		t.Errorf("ParameterLabel(target) with no resource = %q, want Channel", got)
 	}
 }
+
+// A group or a list can itself be one expression — an n8n import turns any
+// `=…` value into a marker, whatever it stands in for — so a failing
+// template's path can end at the group or the list. That place is named as
+// far as it goes, and naming it must not index past the end of the path.
+func TestParameterLabelNamesAnExpressionInPlaceOfAGroupOrAList(t *testing.T) {
+	parameters := map[string]any{
+		"assignments": map[string]any{"assignments": expressionValue("{{ $json.rows }}")},
+		"formParts":   map[string]any{"parameters": expressionValue("{{ $json.parts }}")},
+		"sort":        map[string]any{"expression": expressionValue("{{ $json.sort }}")},
+		"rows":        expressionValue("{{ $json.rows }}"),
+		"options":     map[string]any{"retry": expressionValue("{{ $json.retry }}")},
+	}
+	for _, row := range []struct {
+		name string
+		path []any
+		want string
+	}{
+		{"an assignments list that is an expression", []any{"assignments", "assignments"}, "Fields to Set"},
+		{"a lone group that is an expression", []any{"formParts", "parameters"}, "Form parts"},
+		{"one of several groups that is an expression", []any{"sort", "expression"}, "Sort → Expression"},
+		{"a list collection that is an expression", []any{"rows"}, "Rows"},
+		{"a nested collection that is an expression", []any{"options", "retry"}, "Options → Retry"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			if got := property.ParameterLabel(labelProperties(), parameters, "1", row.path); got != row.want {
+				t.Errorf("ParameterLabel(%v) = %q, want %q", row.path, got, row.want)
+			}
+		})
+	}
+}
