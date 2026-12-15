@@ -1094,7 +1094,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   parameters. A node that exists but is not upstream is not reported, and
   neither check gates activation or a run, so an upgrade does not stop a
   workflow that already runs. The canvas marks the node for an unclosed
-  `{{`, an unknown root or an unknown node name.
+  `{{`, an unknown root or an unknown node name. The editor now also accepts
+  `$fromai(…)` and `$fromAi(…)`, the other spellings n8n uses, which it
+  flagged as unknown roots although the server runs them.
 - **A failed expression says which mistake it is, and where.** A node read by
   `$('X')` or `$items('X')` that has no output now fails with
   `no node named "X" in this workflow` (a typo or a deleted node) or
