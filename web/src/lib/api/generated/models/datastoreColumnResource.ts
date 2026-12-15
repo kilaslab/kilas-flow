@@ -9,7 +9,18 @@
 export interface DatastoreColumnResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /** Value an inserted row takes when it gives none */
+  default?: unknown;
   name: string;
+  /**
+     * Allowed values of an options column, in display order
+     * @nullable
+     */
+  options?: string[] | null;
+  /** Id of the data table a reference column points into */
+  references?: string;
+  /** Every row must hold a value: an insert needs one (or the default) and no write may set it to null */
+  required?: boolean;
   type: string;
   /** No two rows may hold the same non-empty value */
   unique?: boolean;

@@ -85,6 +85,12 @@ describe('diagnostics section', () => {
 		expect(body).toContain('Deleted since');
 	});
 
+	it('shows no version for an entry with no type', () => {
+		const body = html([{ severity: 'lossy', reason: 'A connection was dropped.', typeVersion: 0, nodeName: 'Workflow' }]);
+		expect(body).toContain('A connection was dropped.');
+		expect(body).not.toContain('v0');
+	});
+
 	it('gives a workflow-level entry no node button', () => {
 		const body = html([{ severity: 'dropped', reason: 'Pin data was not carried.', field: 'pinData' }], { onSelectNode: () => {} });
 		expect(body).not.toContain('data-diagnostic-node=');

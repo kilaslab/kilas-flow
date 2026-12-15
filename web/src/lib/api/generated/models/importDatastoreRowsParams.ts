@@ -9,4 +9,6 @@
 export type ImportDatastoreRowsParams = {
   /** A unique column the file carries: each row updates the row holding the same value there, or is inserted when none does. Every row needs a value in it, and the file may name each value once */
   upsertOn?: string;
+  /** Validate the file's shape, answer 202 with an import job, and import in the background; poll get-datastore-import for its state and per-row report. Required for a body over 5 MiB */
+  async?: boolean;
 };

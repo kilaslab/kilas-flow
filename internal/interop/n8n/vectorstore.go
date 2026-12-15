@@ -327,3 +327,22 @@ func embeddingsOllamaToKilas(node Node) (map[string]any, []Unsupported) {
 			"No credential is needed: Ollama authenticates nobody", baseURL),
 	})
 }
+
+// tokenSplitterToKilas maps n8n's Token Splitter. The parameters carry as
+// they are; the token count does not, because n8n counts with the
+// cl100k_base encoding and this server estimates tokens (a word, up to three
+// digits, a run of symbols or of whitespace is one; a longer piece is one per
+// four characters), so the import says the chunks will not break where
+// n8n's did.
+func tokenSplitterToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, _ := packToKilas(node)
+	if parameters == nil {
+		parameters = map[string]any{}
+	}
+	return parameters, []Unsupported{{
+		Severity: SeverityLossy, Field: "chunkSize",
+		Reason: "n8n counts this splitter's tokens with the cl100k_base tokenizer; this server estimates them " +
+			"(a word, up to three digits, a run of punctuation or of whitespace is one token, and a piece longer than " +
+			"8 characters is one token per 4), so chunks are about the same size but break in different places",
+	}}
+}

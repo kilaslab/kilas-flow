@@ -512,6 +512,8 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		return () => scheduler.cancel();
 	});
 	const stringValue = $derived(typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value));
+	/** A notice's own text, when the server stored one with the node. */
+	const noticeText = $derived(property.kind === 'notice' && typeof value === 'string' ? value.trim() : '');
 
 	// The three views of an options collection: what is set, what can still be
 	// added, and what is set but no longer applies.
@@ -964,11 +966,14 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		}
 	}} />
 	{:else if property.kind === 'notice'}
-		<!-- A notice holds no value: it is never stored, never required, and
-		     never sends an onChange. One that round-tripped into the document
-		     would fail validation on the next save. -->
-		<p class="rounded-md border border-border bg-muted/40 px-2 py-1 text-[0.6875rem] leading-4 text-muted-foreground">
-			{property.description || property.label}
+		<!-- A notice never sends an onChange: the user never edits it, and one
+		     that round-tripped into the document would fail validation on the
+		     next save. Some notices are written by the server instead, like the
+		     replacement the n8n importer works out for a Python Code node; that
+		     text is the notice, and the property's description only says what
+		     kind of text goes there. -->
+		<p class="rounded-md border border-border bg-muted/40 px-2 py-1 text-[0.6875rem] leading-4 whitespace-pre-line wrap-anywhere {noticeText ? 'text-foreground' : 'text-muted-foreground'}" data-notice={property.key}>
+			{noticeText || property.description || property.label}
 		</p>
 	{:else if property.kind === 'dateTime'}
 		<input id={`property-${fieldID}`} type="datetime-local" value={stringValue} class="h-7 rounded-md border border-input bg-background px-2 text-xs" oninput={(event) => onChange(event.currentTarget.value)} />

@@ -70,6 +70,8 @@ func TestTheTableStatesTheServersVerdicts(t *testing.T) {
 		{"count-datastore-rows", "datastore:read", true, ""},
 		{"export-datastore-rows", "datastore:read", true, ""},
 		{"import-datastore-rows", "datastore:write", true, ""},
+		{"get-datastore-import", "datastore:write", true, ""},
+		{"get-datastore-import", "datastore:read", false, "This embed session cannot read import jobs."},
 		{"clear-datastore", "datastore:write", false, "This embed session cannot manage datastores."},
 		{"set-datastore-column-unique", "datastore:write", false, "This embed session cannot manage datastores."},
 		{"list-datastores", "datastore:read", false, "This embed session cannot manage datastores."},

@@ -491,7 +491,7 @@ func TestKeyedImportRefusedPartWayWritesNothing(t *testing.T) {
 	if err := engine.SetLimits(datastore.Limits{
 		MaxDatastoresPerTenant: 10,
 		MaxColumnsPerDatastore: 10,
-		MaxRowsPerDatastore:    2,
+		MaxRowsPerDatastore:    3,
 		MaxValueBytes:          1 << 20,
 	}); err != nil {
 		t.Fatalf("SetLimits: %v", err)
@@ -501,8 +501,10 @@ func TestKeyedImportRefusedPartWayWritesNothing(t *testing.T) {
 		map[string]any{"name": "externalId", "type": "string", "unique": true}, http.StatusOK)
 	requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/datastores/"+created.ID+"/columns",
 		map[string]any{"name": "name", "type": "string"}, http.StatusOK)
-	if status, report, body := importCSVKeyed(t, handler, created.ID, "externalId", "externalId,name\nc-1,Ada\n"); status != http.StatusOK || report.Inserted != 1 {
-		t.Fatalf("seed = %d %+v %s, want 1 inserted", status, report, body)
+	// The file itself fits the ceiling (a file past it is refused while it
+	// is read); the rows the table already holds take it past.
+	if status, report, body := importCSVKeyed(t, handler, created.ID, "externalId", "externalId,name\nc-1,Ada\nc-0,Zed\n"); status != http.StatusOK || report.Inserted != 2 {
+		t.Fatalf("seed = %d %+v %s, want 2 inserted", status, report, body)
 	}
 
 	status, _, body := importCSVKeyed(t, handler, created.ID, "externalId", "externalId,name\nc-1,Ada Changed\nc-2,Bo\nc-3,Cy\n")
@@ -512,7 +514,55 @@ func TestKeyedImportRefusedPartWayWritesNothing(t *testing.T) {
 	listed := requestJSON[struct {
 		Items []map[string]any `json:"items"`
 	}](t, handler, http.MethodGet, "/api/v1/datastores/"+created.ID+"/rows?limit=100", nil, http.StatusOK)
-	if len(listed.Items) != 1 || listed.Items[0]["name"] != "Ada" {
-		t.Fatalf("rows after the refused import = %+v, want only c-1 still named Ada", listed.Items)
+	if len(listed.Items) != 2 || listed.Items[0]["name"] != "Ada" {
+		t.Fatalf("rows after the refused import = %+v, want only the seed, c-1 still named Ada", listed.Items)
+	}
+}
+
+// encoding/csv writes a one-field record holding "" as an empty line, which
+// every reader skips, so a one-column table's empty or NULL rows vanished
+// from its own export on re-import.
+func TestOneColumnExportKeepsItsEmptyRows(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	for _, column := range []string{"string", "number"} {
+		source := createDatastoreWithColumns(t, handler, "Source "+column, [2]string{"value", column})
+		insertRow(t, handler, source.ID, map[string]any{})
+		if column == "string" {
+			insertRow(t, handler, source.ID, map[string]any{"value": ""})
+			insertRow(t, handler, source.ID, map[string]any{"value": "x"})
+		} else {
+			insertRow(t, handler, source.ID, map[string]any{"value": 1})
+		}
+		want := rowCount(t, handler, source.ID)
+
+		raw, _ := exportCSV(t, handler, source.ID, "")
+		target := createDatastoreWithColumns(t, handler, "Target "+column, [2]string{"value", column})
+		report := importCSV(t, handler, target.ID, raw, http.StatusOK)
+		if report.Inserted != want || report.Skipped != 0 || len(report.Failed) != 0 {
+			t.Fatalf("%s column: export %q imports as %+v, want %d rows inserted", column, raw, report, want)
+		}
+		if again, _ := exportCSV(t, handler, target.ID, ""); again != raw {
+			t.Fatalf("%s column: round-trip export differs:\nfirst:\n%q\nsecond:\n%q", column, raw, again)
+		}
+	}
+}
+
+// strconv.ParseFloat reads "NaN", "Inf" and "Infinity". NaN was stored as an
+// empty value with no failure in the report, and an infinity was stored, after
+// which the table's rows could not be listed, because JSON cannot encode it.
+func TestCSVImportRefusesNonFiniteNumbers(t *testing.T) {
+	handler, _ := newDatastoreAPI(t, "tenant-a")
+	created := createDatastoreWithColumns(t, handler, "Scores", [2]string{"name", "string"}, [2]string{"score", "number"})
+	for _, value := range []string{"NaN", "+Inf", "-infinity"} {
+		report := importCSV(t, handler, created.ID, "name,score\na,"+value+"\n", http.StatusOK)
+		if report.Inserted != 0 || len(report.Failed) != 1 || report.Failed[0].Column != "score" {
+			t.Fatalf("import of %q = %+v, want it refused on score", value, report)
+		}
+	}
+	if report := importCSV(t, handler, created.ID, "name,score\na,2.5\n", http.StatusOK); report.Inserted != 1 {
+		t.Fatalf("import of a finite number = %+v, want 1 inserted", report)
+	}
+	if got := rowCount(t, handler, created.ID); got != 1 {
+		t.Fatalf("table holds %d rows, want 1", got)
 	}
 }

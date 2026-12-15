@@ -60,7 +60,13 @@ ReadHeaderTimeout bounds reading one request's headers.
 - Environment: `KILASFLOW_SERVER_SHUTDOWN_TIMEOUT`
 - Required: no
 
-ShutdownTimeout bounds graceful drain on SIGINT/SIGTERM.
+ShutdownTimeout bounds graceful drain on SIGINT/SIGTERM, counted from
+the signal. Workers stop claiming at once; runs already executing keep
+going until the window closes less a settle margin of min(2s, a quarter
+of it), and are then cancelled and written as cancelled with their
+lease released. 0 cancels in-flight runs at once without waiting for
+them to settle: one still unwritten when the process exits keeps its
+lease until it expires and is then reclaimed, as after a crash.
 
 ### server.public_url
 
@@ -1615,3 +1621,24 @@ Either way a conversation is bounded by the node's own Maximum messages
 and Maximum age, and in the database a background sweep deletes the
 turns whose age has passed even when the session never returns. A
 conversation is deleted with its workflow and with its tenant.
+
+### ai.max_memory_messages_per_tenant
+
+- Type: `integer`
+- Default: `100000`
+- Environment: `KILASFLOW_AI_MAX_MEMORY_MESSAGES_PER_TENANT`
+- Required: no
+
+MaxMemoryMessagesPerTenant bounds how many messages one tenant's
+Simple Memory conversations may hold in the database (memory_store:
+database), across all its workflows and sessions. Session ids come
+from end users' chat clients, so without it one tenant could grow the
+shared table without limit. A write that takes a tenant past it
+evicts that tenant's least recently written conversations, whole,
+until it holds a hundredth less than the bound (exactly the bound
+below 100); the conversation being written is never evicted for its
+own sake, only trimmed to its newest messages if it alone holds more.
+Another tenant's conversations are never counted or evicted. A
+tenant's limits.maxChatMemoryMessages setting replaces it for that
+tenant. The in-process store (memory_store: memory) keeps its own
+ceiling of 1000 conversations per tenant instead.

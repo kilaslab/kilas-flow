@@ -99,7 +99,7 @@ func (model *Anthropic) Complete(ctx context.Context, request ModelRequest) (Mod
 	}
 	defer response.Body.Close()
 	if response.StatusCode >= 400 {
-		return ModelResponse{}, modelStatusError(response)
+		return ModelResponse{}, modelStatusError(response, model.apiKey)
 	}
 	var buffer bytes.Buffer
 	if _, err := buffer.ReadFrom(response.Body); err != nil {
@@ -165,7 +165,7 @@ func (model *Anthropic) Stream(ctx context.Context, request ModelRequest, onChun
 	}
 	defer response.Body.Close()
 	if response.StatusCode >= 400 {
-		return ModelResponse{}, modelStatusError(response)
+		return ModelResponse{}, modelStatusError(response, model.apiKey)
 	}
 
 	// Blocks arrive opened, filled by deltas and closed, each under its index.
@@ -254,11 +254,8 @@ func (model *Anthropic) Stream(ctx context.Context, request ModelRequest, onChun
 			return ModelResponse{}, fmt.Errorf("model stream failed")
 		}
 	}
-	if err := scanner.Err(); err != nil {
-		return ModelResponse{}, fmt.Errorf("read model stream: %w", err)
-	}
-	if !finished {
-		return ModelResponse{}, fmt.Errorf("model stream ended before the answer was complete")
+	if err := streamEndError(ctx, scanner.Err(), finished); err != nil {
+		return ModelResponse{}, err
 	}
 
 	indexes := make([]int, 0, len(blocks))
@@ -322,7 +319,7 @@ func (model *Anthropic) post(ctx context.Context, request ModelRequest, stream b
 	if err != nil {
 		return nil, fmt.Errorf("encode model request: %w", err)
 	}
-	return sendModelRequest(ctx, model.client, model.scope, request, stream, model.messagesURL(), encoded, func(httpRequest *http.Request) {
+	return sendModelRequest(ctx, model.client, model.scope, request, stream, model.messagesURL(), encoded, model.apiKey, func(httpRequest *http.Request) {
 		httpRequest.Header.Set("anthropic-version", AnthropicAPIVersion)
 		if model.apiKey != "" {
 			httpRequest.Header.Set("x-api-key", model.apiKey)

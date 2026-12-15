@@ -845,7 +845,8 @@ func appCompletionItem(model string, response ai.ModelResponse, jsonOutput bool)
 
 // appErrorSnippet carries a bounded piece of an error body, the way the
 // adapter's own status errors do: enough to read, never enough to echo a
-// prompt back.
+// prompt back. The caller scrubs the body first: a cut through a secret
+// leaves a piece that no later exact match would find.
 func appErrorSnippet(body []byte) string {
 	detail := strings.TrimSpace(string(body))
 	if len(detail) > 500 {

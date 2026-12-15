@@ -131,6 +131,7 @@ const OPERATION_COVERAGE = {
 	'increment-datastore-rows': 'incrementDatastoreRows',
 	'export-datastore-rows': 'exportDatastoreRows',
 	'import-datastore-rows': 'importDatastoreRows',
+	'get-datastore-import': 'getDatastoreImport',
 	'get-health': 'getHealth',
 	'get-ready': 'getReady',
 	// The operator surface: tenants, their accounts, and keys minted for

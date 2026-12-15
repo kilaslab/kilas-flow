@@ -31,6 +31,7 @@ func (err *ActiveWorkflowLimitError) Error() string {
 const (
 	quotaLockConcurrentExecutions int32 = 0x4b460001
 	quotaLockActiveWorkflows      int32 = 0x4b460002
+	quotaLockChatMemory           int32 = 0x4b460003
 	// quotaLockEndpointKeys guards the per-workspace endpoint key cap.
 	// 0x4b460003 and 0x4b460004 are taken by chat memory.
 	quotaLockEndpointKeys int32 = 0x4b460005

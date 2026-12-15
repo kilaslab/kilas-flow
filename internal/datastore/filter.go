@@ -92,6 +92,64 @@ func (f *Filter) isFlatSingle() bool {
 	return f != nil && len(f.Conditions) == 1 && len(f.Groups) == 0
 }
 
+// filterJoin reads a level's type the way buildFilterGroup does, so the two
+// never disagree on which levels join alike: "and" or "or", or "" when the
+// type is not one the compiler takes.
+func filterJoin(typ string) string {
+	switch strings.ToLower(strings.TrimSpace(typ)) {
+	case "and", "all", "all conditions", "all condition":
+		return "and"
+	case "or", "any", "any condition", "any conditions", "":
+		return "or"
+	default:
+		return ""
+	}
+}
+
+// Flatten returns the one-level filter that matches exactly the rows f
+// matches, and false when there is none. A group folds into its parent when
+// it joins the same way, or holds a single condition (whose join cannot
+// matter), and a level whose only member is a group takes that group's join.
+// "a AND (b AND c)" flattens; "a AND (b OR c)" does not.
+//
+// It exists for the consumers whose filter model is flat: n8n's Data table
+// node, which a workflow exports to. A filter that flattens leaves without
+// loss; one that does not is the exporter's to report, never to rewrite
+// into something that reads other rows. A group with no conditions does not
+// flatten either: the compiler refuses it, so its meaning is not to be
+// guessed at.
+func (f *Filter) Flatten() (*Filter, bool) {
+	if f == nil {
+		return nil, true
+	}
+	join := filterJoin(f.Type)
+	if join == "" {
+		return nil, false
+	}
+	out := &Filter{Type: join, Conditions: append([]FilterCondition(nil), f.Conditions...)}
+	members := make([]*Filter, 0, len(f.Groups))
+	for i := range f.Groups {
+		if f.Groups[i].IsEmpty() {
+			return nil, false
+		}
+		flat, ok := f.Groups[i].Flatten()
+		if !ok {
+			return nil, false
+		}
+		members = append(members, flat)
+	}
+	if len(out.Conditions) == 0 && len(members) == 1 {
+		return members[0], true
+	}
+	for _, member := range members {
+		if member.Type != join && len(member.Conditions) != 1 {
+			return nil, false
+		}
+		out.Conditions = append(out.Conditions, member.Conditions...)
+	}
+	return out, true
+}
+
 // NodeFilterCondition is one condition row in the node's parameter shape,
 // verbatim from the DOM (design-refs/n8n-v2 shot 31):
 // filters.conditions[i].keyName (Column), .condition (default eq),
@@ -270,10 +328,10 @@ func buildFilterGroup(dialect string, cols []ColumnDef, filter *Filter, depth in
 		return "", nil, fmt.Errorf("datastore: a filter holds at most %d conditions across all groups", MaxFilterConditions)
 	}
 	joiner := ""
-	switch strings.ToLower(strings.TrimSpace(filter.Type)) {
-	case "and", "all", "all conditions", "all condition":
+	switch filterJoin(filter.Type) {
+	case "and":
 		joiner = " AND "
-	case "or", "any", "any condition", "any conditions", "":
+	case "or":
 		joiner = " OR "
 	default:
 		return "", nil, fmt.Errorf("datastore: unknown filter type %q, want and or or", filter.Type)
@@ -315,6 +373,13 @@ func buildFilterGroup(dialect string, cols []ColumnDef, filter *Filter, depth in
 			if err != nil {
 				return "", nil, err
 			}
+			if (c.Condition == CondLike || c.Condition == CondILike) && !patternMatchable(col.Type) {
+				// PostgreSQL stores these as BIGINT, NUMERIC or DATE, which
+				// LIKE does not take: the statement would fail there as a
+				// server error while SQLite, storing them as text or
+				// integers, answered. Refused on both, so the drivers agree.
+				return "", nil, fmt.Errorf("datastore: column %q is a %s column; filter it with eq, neq, gt, gte, lt, lte, isEmpty or isNotEmpty, not %q", col.Name, col.Type, string(c.Condition))
+			}
 			if dialect == "sqlite" && (c.Condition == CondLike || c.Condition == CondILike) {
 				pattern, ok := arg.(string)
 				if !ok {
@@ -324,6 +389,23 @@ func buildFilterGroup(dialect string, cols []ColumnDef, filter *Filter, depth in
 					arg = likePatternToGlob(pattern)
 				} else {
 					arg = pattern
+				}
+			}
+			if isOrdering(c.Condition) {
+				if col.Type == ColumnJSON {
+					// Two documents have no order a person would expect,
+					// and the text order of their canonical form would
+					// answer anyway, silently.
+					return "", nil, fmt.Errorf("datastore: column %q is a json column; filter it with eq, neq, like, ilike, isEmpty or isNotEmpty, not %q", col.Name, string(c.Condition))
+				}
+				if col.Type == ColumnDecimal && dialect == "sqlite" {
+					// SQLite keeps a decimal as its canonical text, whose
+					// order is not numeric ("10" < "9"), so the range
+					// conditions compare it as a number. Equality stays on
+					// the text, which is exact because the text is canonical.
+					parts = append(parts, "CAST("+quoted+" AS REAL) "+strings.TrimSuffix(fragment, "?")+"CAST(? AS REAL)")
+					args = append(args, arg)
+					continue
 				}
 			}
 			parts = append(parts, quoted+" "+fragment)
@@ -339,6 +421,25 @@ func buildFilterGroup(dialect string, cols []ColumnDef, filter *Filter, depth in
 		args = append(args, groupArgs...)
 	}
 	return "(" + strings.Join(parts, joiner) + ")", args, nil
+}
+
+// patternMatchable reports whether like and ilike may filter a column of
+// this type. The four n8n types keep the behaviour they always had; of the
+// types FEAT-z90r5a added, the ones PostgreSQL stores as text (options and
+// json) take a pattern and the rest do not.
+func patternMatchable(typ ColumnType) bool {
+	switch typ {
+	case ColumnInteger, ColumnDecimal, ColumnDateOnly, ColumnReference:
+		return false
+	default:
+		return true
+	}
+}
+
+// isOrdering reports whether a condition compares by order rather than by
+// equality or pattern.
+func isOrdering(cond Condition) bool {
+	return cond == CondGt || cond == CondGte || cond == CondLt || cond == CondLte
 }
 
 // coerceFilterValue coerces a filter value the way the write path coerces

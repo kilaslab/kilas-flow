@@ -332,6 +332,8 @@ func resolveRoot(name string, ctx Context) (any, error) {
 			"test":        ctx.Execution.Test,
 			"resumeUrl":   ctx.Execution.ResumeURL,
 			"approvalUrl": ctx.Execution.ApprovalURL,
+			// n8n's own name for the form a Wait or Form node waits on.
+			"resumeFormUrl": ctx.Execution.ResumeFormURL,
 		}, nil
 	case "$workflow":
 		return map[string]any{
