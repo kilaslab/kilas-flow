@@ -5,9 +5,12 @@
  * Embeddable workflow automation engine. Every operation available in the editor is available here: the canvas is a client of this API, not the owner of workflow state.
  * OpenAPI spec version: 0.1.0-dev
  */
+import type { ItemRef } from './itemRef';
 import type { PairedItem as __PairedItem } from './pairedItem';
 
 export interface PairedItem {
+  /** @nullable */
+  from?: ItemRef[] | null;
   itemIndex: number;
   lost?: boolean;
   parent?: __PairedItem;
