@@ -150,6 +150,12 @@ See each finding's suggested fix above.
 
 Related tickets: FEAT-0556ck, FEAT-8qyfh1
 
+AC6 (partly): the unsupported-node panel is a read-only summary with the
+original type and version, why it can't run, the capsule as read-only text
+and a "Replace node" action that keeps the node's place, name and wires as
+one undoable edit. Still open: the replacement hint table shared with the
+importer (Go side), so the panel can name a likely KilasFlow node.
+
 # Related Files
 
 # Attachments

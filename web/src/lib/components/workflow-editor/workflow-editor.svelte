@@ -132,6 +132,7 @@
 	import { setNodeDisabled, setNodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
 	import { chatDockBottom, MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, showsMinimap, viewportRevealing } from '#lib/workflow-editor/canvas-chrome.js';
 	import { tidyDocument } from '#lib/workflow-editor/layout.js';
+	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
@@ -382,6 +383,8 @@
 	let pendingSource = $state<{ nodeID: string; port: string } | null>(null);
 	/** The connection kind an attachment slot accepts, so the picker offers only what fits. */
 	let pendingKind = $state<string | null>(null);
+	/** The node a picked node is to take the place of: an import placeholder being replaced. */
+	let pendingReplace = $state<string | null>(null);
 	/** The connection a new step is being spliced into, or null. */
 	let pendingSplice = $state<string | null>(null);
 	/** Where a wire was dropped on empty canvas: the new step lands under the pointer. */
@@ -742,6 +745,7 @@
 		pendingSource = null;
 		pendingKind = null;
 		pendingSplice = null;
+		pendingReplace = null;
 		pendingPosition = null;
 		triggersOnly = onlyTriggers;
 		pickerOpen = true;
@@ -768,6 +772,7 @@
 		pendingSource = { nodeID, port };
 		pendingKind = kind;
 		pendingSplice = null;
+		pendingReplace = null;
 		pendingPosition = null;
 		triggersOnly = false;
 		pickerOpen = true;
@@ -779,11 +784,47 @@
 		const connection = (draft.connections ?? []).find((candidate) => candidate.id === edgeID);
 		if (!connection) return;
 		pendingSplice = edgeID;
+		pendingReplace = null;
 		pendingSource = { nodeID: connection.source.nodeId, port: connection.source.port };
 		pendingKind = null;
 		pendingPosition = null;
 		triggersOnly = false;
 		pickerOpen = true;
+	}
+
+	/** Opens the picker to choose what takes an import placeholder's place. */
+	function openPickerForReplace(nodeID: string) {
+		if (locked) return;
+		pendingSource = null;
+		pendingKind = null;
+		pendingSplice = null;
+		pendingPosition = null;
+		pendingReplace = nodeID;
+		triggersOnly = false;
+		pickerOpen = true;
+	}
+
+	/**
+	 * Puts the picked node where the placeholder stood, with its name and the
+	 * wires it has a port for, as one undoable edit, and says how many wires
+	 * it could not keep.
+	 */
+	function replaceWith(nodeID: string, definition: Definition) {
+		const result = replaceNode(draft, nodeID, definition, definitions);
+		if (!result) return;
+		const name = (result.document.nodes ?? []).find((node) => node.id === result.nodeID)?.name ?? '';
+		selectFromEditor([result.nodeID]);
+		selectedNodeIDs = [result.nodeID];
+		selectedNodeID = result.nodeID;
+		selectedEdgeIDs = [];
+		replaceDraft(result.document);
+		propertyPanelOpen = true;
+		canvasMessage =
+			result.dropped > 0
+				? m.editor_replaced_dropped({ type: definition.displayName, count: result.dropped })
+				: m.editor_replaced({ type: definition.displayName, name });
+		restoreFocus(inspectorRegion);
+		void revealNode(result.nodeID);
 	}
 
 	/**
@@ -807,6 +848,7 @@
 		pendingSource = source;
 		pendingKind = null;
 		pendingSplice = null;
+		pendingReplace = null;
 		pendingPosition = position;
 		triggersOnly = false;
 		pickerOpen = true;
@@ -814,6 +856,12 @@
 
 	function addNode(definition: Definition) {
 		if (locked) return;
+		if (pendingReplace) {
+			const target = pendingReplace;
+			pendingReplace = null;
+			replaceWith(target, definition);
+			return;
+		}
 		const existing = draft.nodes ?? [];
 		const from = pendingSource;
 		const source = from ? existing.find((candidate) => candidate.id === from.nodeID) : undefined;
@@ -872,6 +920,7 @@
 		pendingSource = null;
 		pendingKind = null;
 		pendingSplice = null;
+		pendingReplace = null;
 		pendingPosition = null;
 		// The canvas still holds the node the step was added from as selected,
 		// and reports it once more after this write. Announcing the new
@@ -1268,6 +1317,7 @@
 		pendingSource = null;
 		pendingKind = null;
 		pendingSplice = null;
+		pendingReplace = null;
 		pendingPosition = null;
 		addNode(sticky);
 		return true;
@@ -2511,7 +2561,7 @@
 				<RailGrip />
 				<div class="flex h-full min-h-0 flex-col">
 					<div class="min-h-0 flex-1">
-						<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+						<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} />
 					</div>
 					{@render lastRunSection(false)}
 					{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
@@ -2556,7 +2606,7 @@
 				onRunStep={() => selectedNode && void runStep(selectedNode.id, 'inclusive')}
 			>
 				{#snippet parameters()}
-					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} />
 				{/snippet}
 				{#snippet runPicker()}
 					{#if selectedNode && selectedLastRuns.length > 1}
@@ -2570,7 +2620,7 @@
 			<div bind:this={propertyDialog} class="focus-region absolute inset-x-2 bottom-2 z-30 flex max-h-[min(28rem,calc(100%-1rem))] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
 				<div class="flex shrink-0 justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
 				<div class="flex min-h-0 flex-1 flex-col">
-					<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+					<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} />
 				</div>
 				{@render lastRunSection(true)}
 				{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
@@ -2614,6 +2664,7 @@
 			pendingSource = null;
 			pendingKind = null;
 			pendingSplice = null;
+			pendingReplace = null;
 			pendingPosition = null;
 		}}
 	/>
