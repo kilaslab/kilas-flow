@@ -148,6 +148,8 @@ export const EDITOR_VALIDATED = [
 	'kilasflow.chatModel@1',
 	'kilasflow.lmChatOpenAi@1',
 	'kilasflow.lmChatOpenRouter@1',
+	'kilasflow.lmChatAnthropic@1',
+	'kilasflow.lmChatAzureOpenAi@1',
 	'kilasflow.memoryBuffer@1',
 	'kilasflow.memoryPostgresChat@1',
 	'kilasflow.memoryRedisChat@1',

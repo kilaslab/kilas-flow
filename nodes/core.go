@@ -43,6 +43,10 @@ func RegisterAll(registry *node.Registry) error {
 		// saved workflow on the generic type keeps running unchanged.
 		openAIChatModelNode(),
 		openRouterChatModelNode(),
+		// The providers that do not speak OpenAI's protocol as api.openai.com
+		// does: Anthropic's Messages API, and Azure's deployments.
+		anthropicChatModelNode(),
+		azureOpenAIChatModelNode(),
 		// The provider app nodes: a model named on the node itself rather than
 		// wired in as a sub-node, which is the shape most imported templates
 		// reach a model through.

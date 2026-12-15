@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/shippedcatalogue"
@@ -41,18 +42,68 @@ func fixtureDir() string {
 
 // fixture is one template as the sync script keeps it.
 type fixture struct {
-	Template int        `json:"template"`
-	Nodes    []n8n.Node `json:"nodes"`
+	Template int          `json:"template"`
+	Nodes    []sourceNode `json:"nodes"`
 	payload  []byte
+}
+
+// sourceNode is the part of a template's node the report reads: enough to
+// attribute a blocking issue and describe its shape. It is decoded loosely on
+// purpose. Templates on n8n.io are not all well formed (a credentials entry
+// written as a string, a version as text), and the importer is the authority
+// on what it accepts: a malformed template has to reach it and be scored as
+// refused, not stop the measurement.
+type sourceNode struct {
+	Name        string
+	Type        string
+	TypeVersion string
+	Parameters  map[string]any
+	// Credentials are the n8n credential type names the node referenced,
+	// sorted. The references themselves belong to the author's instance.
+	Credentials []string
+}
+
+func (current *sourceNode) UnmarshalJSON(payload []byte) error {
+	var raw map[string]any
+	if err := json.Unmarshal(payload, &raw); err != nil {
+		return nil // not an object: nothing to describe, the importer decides
+	}
+	current.Name, _ = raw["name"].(string)
+	current.Type, _ = raw["type"].(string)
+	switch version := raw["typeVersion"].(type) {
+	case float64:
+		current.TypeVersion = strconv.FormatFloat(version, 'f', -1, 64)
+	case string:
+		current.TypeVersion = version
+	}
+	current.Parameters, _ = raw["parameters"].(map[string]any)
+	if references, ok := raw["credentials"].(map[string]any); ok {
+		for credentialType := range references {
+			current.Credentials = append(current.Credentials, credentialType)
+		}
+		sort.Strings(current.Credentials)
+	}
+	return nil
 }
 
 // templateScore is one template's result. Nothing in it is the author's: the
 // template is named by id and its blockers by n8n type.
 type templateScore struct {
-	Template int      `json:"template"`
-	Nodes    int      `json:"nodes"`
-	Imported bool     `json:"imported"`
-	Clean    bool     `json:"clean"`
+	Template int  `json:"template"`
+	Nodes    int  `json:"nodes"`
+	Imported bool `json:"imported"`
+	// Ready means the only blocking issues left are credentials to attach,
+	// each of a type KilasFlow has and the imported node accepts. That is the
+	// state every template import ends in, n8n's own included: a template
+	// never carries its author's credentials.
+	Ready bool `json:"ready"`
+	// Clean means no blocking issue at all, credentials included. It is
+	// stricter than Ready and only true of templates that need no account.
+	Clean bool `json:"clean"`
+	// Attach lists the credential types left to attach on a ready template.
+	Attach []string `json:"attach,omitempty"`
+	// Blockers are the node types with a gap: anything blocking but an
+	// attachable credential.
 	Blockers []string `json:"blockers,omitempty"`
 	// Refusal is the importer's own sentence when it refused the file.
 	Refusal string `json:"refusal,omitempty"`
@@ -71,6 +122,10 @@ type blocker struct {
 	Versions      map[string]int `json:"versions,omitempty"`
 	Operations    map[string]int `json:"operations,omitempty"`
 	ParameterKeys map[string]int `json:"parameterKeys,omitempty"`
+	// Reasons counts what about the node blocked: the field the importer
+	// named, "node type" for a type it has no mapping for, or "credential"
+	// and the n8n credential type a mapped node cannot take.
+	Reasons map[string]int `json:"reasons,omitempty"`
 }
 
 // greedyStep is one pick of the greedy unlock order: the type that turns the
@@ -78,7 +133,7 @@ type blocker struct {
 type greedyStep struct {
 	Type    string `json:"type"`
 	Unlocks int    `json:"unlocks"`
-	Clean   int    `json:"cleanAfter"`
+	Ready   int    `json:"readyAfter"`
 }
 
 type coverage struct {
@@ -86,6 +141,7 @@ type coverage struct {
 	RankedAt  string          `json:"rankedAt"`
 	Total     int             `json:"total"`
 	Imported  int             `json:"imported"`
+	Ready     int             `json:"ready"`
 	Clean     int             `json:"clean"`
 	Greedy    []greedyStep    `json:"greedy"`
 	Blockers  []blocker       `json:"blockers"`
@@ -138,10 +194,11 @@ func loadFixtures(t *testing.T) []fixture {
 		if err != nil {
 			t.Fatalf("read template %d: %v", id, err)
 		}
+		// A file that does not decode is still scored: the importer refuses
+		// it and the report says so.
 		var current fixture
-		if err := json.Unmarshal(payload, &current); err != nil {
-			t.Fatalf("parse template %d: %v", id, err)
-		}
+		_ = json.Unmarshal(payload, &current)
+		current.Template = id
 		current.payload = payload
 		fixtures = append(fixtures, current)
 	}
@@ -166,7 +223,7 @@ func shippedCatalog(t *testing.T) workflow.Catalog {
 // blockerType names the n8n type a blocking issue is about. A Python Code
 // node and a JavaScript one the runtime refuses are different gaps, so the
 // language is part of the name.
-func blockerType(issue n8n.ImportIssue, source map[string]n8n.Node) string {
+func blockerType(issue n8n.ImportIssue, source map[string]sourceNode) string {
 	nodeType := issue.Type
 	original, found := source[issue.NodeName]
 	if nodeType == "" && found {
@@ -186,7 +243,7 @@ func blockerType(issue n8n.ImportIssue, source map[string]n8n.Node) string {
 // operationOf is the resource and operation a node instance is configured
 // for, or its mode where it has those instead. They are option values from
 // the node's schema, never free text.
-func operationOf(source n8n.Node) string {
+func operationOf(source sourceNode) string {
 	parts := []string{}
 	for _, key := range []string{"resource", "operation", "mode"} {
 		if value, ok := source.Parameters[key].(string); ok && value != "" && !strings.HasPrefix(value, "=") && len(value) <= 48 {
@@ -204,7 +261,7 @@ func measure(fixtures []fixture, catalog workflow.Catalog) coverage {
 	byType := map[string]*blocker{}
 	for _, current := range fixtures {
 		score := templateScore{Template: current.Template, Nodes: len(current.Nodes)}
-		source := map[string]n8n.Node{}
+		source := map[string]sourceNode{}
 		for _, sourceNode := range current.Nodes {
 			source[sourceNode.Name] = sourceNode
 		}
@@ -216,20 +273,40 @@ func measure(fixtures []fixture, catalog workflow.Catalog) coverage {
 		}
 		score.Imported = true
 		result.Imported++
+		converted := map[string]workflow.Node{}
+		for _, importedNode := range imported.Document.Nodes {
+			converted[importedNode.Name] = importedNode
+		}
 		types := map[string]bool{}
+		attach := map[string]bool{}
+		blocking := 0
 		for _, issue := range imported.Unsupported {
 			if issue.Severity != n8n.SeverityBlocking {
 				continue
 			}
+			blocking++
+			original, found := source[issue.NodeName]
+			reason := reasonOf(issue)
+			if issue.Field == "credentials" && found {
+				missing := unattachable(original.Credentials, converted[issue.NodeName], catalog)
+				if len(missing) == 0 {
+					for _, credentialType := range original.Credentials {
+						attach[credentialType] = true
+					}
+					continue
+				}
+				reason = "credential " + strings.Join(missing, ", ")
+			}
 			name := blockerType(issue, source)
 			entry := byType[name]
 			if entry == nil {
-				entry = &blocker{Type: name, Versions: map[string]int{}, Operations: map[string]int{}, ParameterKeys: map[string]int{}}
+				entry = &blocker{Type: name, Versions: map[string]int{}, Operations: map[string]int{}, ParameterKeys: map[string]int{}, Reasons: map[string]int{}}
 				byType[name] = entry
 			}
 			entry.Instances++
-			if original, ok := source[issue.NodeName]; ok && name != graphBlocker {
-				entry.Versions[strconv.FormatFloat(original.TypeVersion, 'f', -1, 64)]++
+			entry.Reasons[reason]++
+			if found && name != graphBlocker {
+				entry.Versions[original.TypeVersion]++
 				entry.Operations[operationOf(original)]++
 				for key := range original.Parameters {
 					entry.ParameterKeys[key]++
@@ -245,7 +322,15 @@ func measure(fixtures []fixture, catalog workflow.Catalog) coverage {
 			}
 		}
 		sort.Strings(score.Blockers)
-		score.Clean = len(score.Blockers) == 0
+		score.Ready = len(score.Blockers) == 0
+		score.Clean = blocking == 0
+		if score.Ready {
+			result.Ready++
+			for credentialType := range attach {
+				score.Attach = append(score.Attach, credentialType)
+			}
+			sort.Strings(score.Attach)
+		}
 		if score.Clean {
 			result.Clean++
 		}
@@ -261,18 +346,55 @@ func measure(fixtures []fixture, catalog workflow.Catalog) coverage {
 		}
 		return left.Type < right.Type
 	})
-	result.Greedy = greedy(result.Templates, result.Clean)
+	result.Greedy = greedy(result.Templates, result.Ready)
 	return result
 }
 
+// reasonOf names what a blocking issue is about: the field the importer
+// pointed at, or the node type itself when it pointed at nothing narrower.
+func reasonOf(issue n8n.ImportIssue) string {
+	if issue.Field == "" {
+		return "node type"
+	}
+	return issue.Field
+}
+
+// unattachable returns the n8n credential types a node referenced that it
+// cannot take here: a type KilasFlow has no definition for, or one the
+// imported node does not declare. An empty result means the user only has to
+// attach a credential, which is what any template import asks of them.
+func unattachable(referenced []string, imported workflow.Node, catalog workflow.Catalog) []string {
+	if imported.Type == "" {
+		return referenced
+	}
+	definition, found := catalog.Lookup(imported.Type, imported.TypeVersion)
+	if !found {
+		return referenced
+	}
+	declared := map[string]bool{}
+	for _, credentialType := range definition.CredentialTypes {
+		declared[credentialType] = true
+	}
+	for _, credentialType := range definition.RequiredCredentials {
+		declared[credentialType] = true
+	}
+	var missing []string
+	for _, credentialType := range referenced {
+		if _, known := credentials.Default().Get(credentialType); !known || !declared[credentialType] {
+			missing = append(missing, credentialType)
+		}
+	}
+	return missing
+}
+
 // greedy picks, step by step, the blocker whose addition turns the most
-// remaining templates clean. Ties go to the type touching more templates, so
+// remaining templates ready. Ties go to the type touching more templates, so
 // an early pick also shortens other templates' lists.
-func greedy(scores []templateScore, clean int) []greedyStep {
+func greedy(scores []templateScore, ready int) []greedyStep {
 	remaining := map[int]map[string]bool{}
 	touches := map[string]int{}
 	for _, score := range scores {
-		if !score.Imported || score.Clean {
+		if !score.Imported || score.Ready {
 			continue
 		}
 		set := map[string]bool{}
@@ -314,8 +436,8 @@ func greedy(scores []templateScore, clean int) []greedyStep {
 			}
 		}
 		delete(touches, best)
-		clean += bestUnlocks
-		steps = append(steps, greedyStep{Type: best, Unlocks: bestUnlocks, Clean: clean})
+		ready += bestUnlocks
+		steps = append(steps, greedyStep{Type: best, Unlocks: bestUnlocks, Ready: ready})
 	}
 	return steps
 }
@@ -339,9 +461,9 @@ func TestTemplateCoverage(t *testing.T) {
 	fixtures := loadFixtures(t)
 	measured := measure(fixtures, shippedCatalog(t))
 	measured.RankedAt = pins.Source.RankedAt
-	measured.Comment = "n8n template coverage (FEAT-274c4p). clean = n8n.Import reported no blocking issue. Regenerate with make templates-baseline, and say in the commit which templates moved and why."
+	measured.Comment = "n8n template coverage (FEAT-274c4p). ready = n8n.Import reported no blocking issue but credentials to attach that KilasFlow and the node accept; clean = no blocking issue at all. Regenerate with make templates-baseline, and say in the commit which templates moved and why."
 
-	summary := fmt.Sprintf("n8n template coverage: %d of %d templates import clean (%.1f%%)", measured.Clean, measured.Total, percent(measured.Clean, measured.Total))
+	summary := fmt.Sprintf("n8n template coverage: %d of %d templates import ready to run once credentials are attached (%.1f%%), %d need nothing at all", measured.Ready, measured.Total, percent(measured.Ready, measured.Total), measured.Clean)
 	t.Log(summary)
 	annotate("notice", summary)
 	var top []string
@@ -380,8 +502,8 @@ func writeJSON(t *testing.T, path string, value any) {
 }
 
 // compare holds the measurement to the committed baseline. A template that
-// was clean and is not any more fails; a gain passes and asks for the
-// baseline to be regenerated, so the next change is held to it.
+// was ready (or clean) and is not any more fails; a gain passes and asks for
+// the baseline to be regenerated, so the next change is held to it.
 func compare(t *testing.T, measured coverage) {
 	t.Helper()
 	payload, err := os.ReadFile("coverage.json")
@@ -396,35 +518,52 @@ func compare(t *testing.T, measured coverage) {
 	if err := json.Unmarshal(payload, &committed); err != nil {
 		t.Fatalf("parse coverage.json: %v", err)
 	}
-	now := map[int]templateScore{}
-	for _, score := range measured.Templates {
-		now[score.Template] = score
-	}
-	var regressed, gained []string
-	before := map[int]bool{}
-	for _, score := range committed.Templates {
-		before[score.Template] = score.Clean
-		current, measuredNow := now[score.Template]
-		if !measuredNow {
-			continue // drifted upstream and dropped by a lenient sync
-		}
-		if score.Clean && !current.Clean {
-			regressed = append(regressed, fmt.Sprintf("template %d is now blocked by %s", score.Template, strings.Join(current.Blockers, ", ")))
-		}
-	}
-	for _, score := range measured.Templates {
-		if score.Clean && !before[score.Template] {
-			gained = append(gained, strconv.Itoa(score.Template))
-		}
-	}
+	regressed, gained := regressions(committed, measured)
 	if len(gained) > 0 {
-		message := fmt.Sprintf("%d more templates import clean than the baseline (%s); regenerate it with make templates-baseline", len(gained), strings.Join(gained, ", "))
+		message := fmt.Sprintf("%d more templates import ready than the baseline (%s); regenerate it with make templates-baseline", len(gained), strings.Join(gained, ", "))
 		t.Log(message)
 		annotate("notice", message)
 	}
 	if len(regressed) > 0 {
-		t.Errorf("templates that imported clean in coverage.json no longer do:\n  %s", strings.Join(regressed, "\n  "))
+		t.Errorf("templates that imported ready in coverage.json no longer do:\n  %s", strings.Join(regressed, "\n  "))
 	}
+}
+
+// regressions compares two measurements template by template. A template the
+// newer one did not measure (drifted upstream, dropped by a lenient sync) is
+// neither a regression nor a gain.
+func regressions(committed, measured coverage) (regressed, gained []string) {
+	now := map[int]templateScore{}
+	for _, score := range measured.Templates {
+		now[score.Template] = score
+	}
+	before := map[int]bool{}
+	for _, score := range committed.Templates {
+		before[score.Template] = score.Ready
+		current, measuredNow := now[score.Template]
+		if !measuredNow {
+			continue
+		}
+		switch {
+		case score.Ready && !current.Ready:
+			regressed = append(regressed, fmt.Sprintf("template %d is now blocked by %s", score.Template, describeBlockers(current)))
+		case score.Clean && !current.Clean:
+			regressed = append(regressed, fmt.Sprintf("template %d needed no credential and now asks for %s", score.Template, strings.Join(current.Attach, ", ")))
+		}
+	}
+	for _, score := range measured.Templates {
+		if score.Ready && !before[score.Template] {
+			gained = append(gained, strconv.Itoa(score.Template))
+		}
+	}
+	return regressed, gained
+}
+
+func describeBlockers(score templateScore) string {
+	if !score.Imported {
+		return "an import refusal: " + score.Refusal
+	}
+	return strings.Join(score.Blockers, ", ")
 }
 
 func percent(count, total int) float64 {
@@ -471,24 +610,27 @@ func renderMarkdown(measured coverage) string {
 	out.WriteString("| Tier | Templates | Share |\n| --- | ---: | ---: |\n")
 	fmt.Fprintf(&out, "| measured | %d | 100%% |\n", measured.Total)
 	fmt.Fprintf(&out, "| imported | %d | %.1f%% |\n", measured.Imported, percent(measured.Imported, measured.Total))
-	fmt.Fprintf(&out, "| **clean** (no blocking node) | **%d** | **%.1f%%** |\n\n", measured.Clean, percent(measured.Clean, measured.Total))
+	fmt.Fprintf(&out, "| **ready** (only credentials to attach) | **%d** | **%.1f%%** |\n", measured.Ready, percent(measured.Ready, measured.Total))
+	fmt.Fprintf(&out, "| clean (no blocking issue, no credential) | %d | %.1f%% |\n\n", measured.Clean, percent(measured.Clean, measured.Total))
+	out.WriteString("A template never carries its author's credentials, so attaching your own is the step every template import ends with, in n8n too. ")
+	out.WriteString("Ready counts a credential as attachable only when KilasFlow has that credential type and the imported node accepts it.\n\n")
 
 	out.WriteString("## Greedy unlock order\n\n")
-	out.WriteString("Each row is the node type that turns the most remaining templates clean once the rows above it are done.\n\n")
-	out.WriteString("| # | n8n node type | Unlocks | Clean after |\n| ---: | --- | ---: | ---: |\n")
+	out.WriteString("Each row is the node type that turns the most remaining templates ready once the rows above it are done.\n\n")
+	out.WriteString("| # | n8n node type | Unlocks | Ready after |\n| ---: | --- | ---: | ---: |\n")
 	for index, step := range measured.Greedy {
-		fmt.Fprintf(&out, "| %d | `%s` | %d | %d (%.1f%%) |\n", index+1, step.Type, step.Unlocks, step.Clean, percent(step.Clean, measured.Total))
+		fmt.Fprintf(&out, "| %d | `%s` | %d | %d (%.1f%%) |\n", index+1, step.Type, step.Unlocks, step.Ready, percent(step.Ready, measured.Total))
 	}
 
 	out.WriteString("\n## Blocking node types\n\n")
-	out.WriteString("Templates touched, templates it alone blocks, node instances, and what those instances are configured for.\n\n")
-	out.WriteString("| n8n node type | Templates | Only blocker | Instances | Operations |\n| --- | ---: | ---: | ---: | --- |\n")
+	out.WriteString("Templates touched, templates it alone blocks, node instances, what blocked them, and what those instances are configured for.\n\n")
+	out.WriteString("| n8n node type | Templates | Only blocker | Instances | Blocked on | Operations |\n| --- | ---: | ---: | ---: | --- | --- |\n")
 	for index, entry := range measured.Blockers {
 		if index == 60 {
 			fmt.Fprintf(&out, "\n%d more types block fewer templates; coverage.json lists them all.\n", len(measured.Blockers)-60)
 			break
 		}
-		fmt.Fprintf(&out, "| `%s` | %d | %d | %d | %s |\n", entry.Type, entry.Templates, entry.Only, entry.Instances, topEntries(entry.Operations, 3))
+		fmt.Fprintf(&out, "| `%s` | %d | %d | %d | %s | %s |\n", entry.Type, entry.Templates, entry.Only, entry.Instances, topEntries(entry.Reasons, 3), topEntries(entry.Operations, 3))
 	}
 
 	var refused []string

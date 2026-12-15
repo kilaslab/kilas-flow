@@ -44,6 +44,41 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Maximum messages and Maximum age, swept every 15 minutes once expired, and
   deleted with its workflow and its tenant (`chat_memory_messages`, migration
   000046). An `api` or `worker` process started with `memory` logs a warning.
+- Anthropic Chat Model (`kilasflow.lmChatAnthropic`) and an `anthropicApi`
+  credential type: a native adapter for Anthropic's Messages API rather than
+  its OpenAI-compatible endpoint. The system prompt goes top-level, the agent's
+  tool calls and results travel as `tool_use` and `tool_result` blocks, output
+  streams as the OpenAI model's does, and thinking (a token budget, or
+  adaptive when the budget is 0, the default the current models require) is
+  kept across tool turns as Anthropic requires. A refusal, a stream cut off
+  before its stop, and a turn whose token limit ran out inside a tool call or
+  before any text (thinking counts against it) fail the call rather than
+  reaching the next node as an empty answer or a half-written tool call. Input and output tokens reach the AI call log like OpenAI's. The
+  key is sent as `x-api-key` with `anthropic-version` and is held to
+  `api.anthropic.com`, or the gateway the credential names. n8n's
+  `lmChatAnthropic` imports onto it with its options, and exports at 1.3.
+- Azure OpenAI Chat Model (`kilasflow.lmChatAzureOpenAi`) and an
+  `azureOpenAiApi` credential type (API key, resource name, API version,
+  optional endpoint): the node's model is the deployment name, the call goes
+  to the resource's `/openai/deployments/{deployment}/chat/completions` with
+  the key in `api-key`, and the rest is the OpenAI-compatible adapter. The
+  key is held to `*.openai.azure.com` and `*.cognitiveservices.azure.com`
+  unless the credential's Allowed domains say otherwise, and a resource name
+  that is not a single host label is refused rather than spliced into the
+  host. n8n's
+  `lmChatAzureOpenAi` imports and exports; Entra ID sign-in is not
+  implemented and is reported on import.
+- n8n's Embeddings Google Gemini imports onto the Embeddings node, pointed at
+  Gemini's OpenAI-compatible API, and the Embeddings node accepts a
+  `googleGeminiApi` credential.
+- A local model needs no fake token anywhere: the Embeddings node runs with no
+  credential, as the OpenAI-compatible chat model already did, and that chat
+  model's model list loads from `/models` without one (a new
+  `credentialOptional` flag on an HTTP options loader). n8n's `ollamaApi`
+  credential, which holds only an address, imports as a note rather than a
+  blocking credential issue. Searching "lm studio", "vllm" or "self-hosted"
+  finds the OpenAI-compatible chat model, and "ollama" or "gemini" the
+  Embeddings node.
 - **Follow one item through a node.** In the node view and the run inspector,
   hovering a row in the Input or Output table marks the row on the other side
   that is the same item before or after the node: one row for a node that maps
@@ -53,10 +88,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the Table view.
 - n8n template coverage scoreboard. `make templates` fetches the most-viewed
   public templates from n8n.io (never committed, pinned by digest) and
-  `make templates-check` reports how many import with no blocking node and
-  which n8n node types block the rest, ranked by templates each would unlock.
-  CI measures it on every change and fails if a template that imported clean
-  stops doing so.
+  `make templates-check` reports how many import ready to run once you attach
+  your own credentials (and how many need none at all), which n8n node types
+  block the rest and on what, ranked by templates each would unlock. A
+  credential counts as attachable only when KilasFlow has that type and the
+  imported node takes it. CI measures it on every change and fails if a
+  template that imported ready stops doing so.
 - Per-workflow execution saving: the engine honours n8n's
   `saveDataErrorExecution`, `saveDataSuccessExecution` (`"all"` or `"none"`),
   `saveManualExecutions` and `saveExecutionProgress` in a workflow's
@@ -81,6 +118,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   (refused to embed sessions and workflow-bound keys), and a workflow's address
   list shows the endpoint URL. See
   [API endpoints](docs/src/content/docs/concepts/api-endpoints.md).
+- Endpoint keys and rate limits. An API Endpoint node set to **API key**
+  authentication accepts the workspace's endpoint keys (`kfk1_…`), sent as
+  `X-API-Key` or `Authorization: Bearer`. A key can be limited to some
+  endpoints (`GET /v1/users/:id`; parameter names do not matter) and to a
+  number of requests a minute, and the workflow reads who called as
+  `$json.apiKey.name`; the key itself is redacted from the stored run. A
+  missing or unknown key is 401 with a `Bearer` challenge, a key outside its
+  scope 403, both before a run is queued. Separately, the node's *Rate Limit*
+  option caps requests a minute per caller (per key, or per address for an
+  open endpoint) with 429 and `Retry-After`. Keys are managed at
+  `/api/v1/endpoint-keys` (list, create, revoke); only the hash is stored, the
+  token is shown once, a workspace holds at most 100, and they open nothing
+  under `/api/v1`. Embed sessions and workflow-bound keys cannot see them, and
+  scoped keys may only list them.
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an

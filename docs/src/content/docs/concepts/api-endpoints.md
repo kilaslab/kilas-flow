@@ -92,8 +92,62 @@ any other run.
 
 The node takes the same *Authentication* modes as a Webhook node (basic, header
 or JWT, each from a credential), the same *Allowed Origins (CORS)* list, and the
-same IP allow-list. They are checked before a run is queued, so a refused
-request costs nothing.
+same IP allow-list, plus **API key**, below. All of them are checked before a
+run is queued, so a refused request costs nothing.
+
+### API keys
+
+With *Authentication* set to **API key**, the endpoint accepts the
+workspace's endpoint keys. Mint one for each client that calls your API:
+
+```bash
+curl -X POST "$KILASFLOW/api/v1/endpoint-keys" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"name": "mobile-app", "endpoints": ["GET /v1/users/:id"], "rateLimitPerMinute": 600}'
+```
+
+The answer's `token` (`kfk1_…`) is shown only once; only its hash is stored, so
+a lost key is revoked (`DELETE /api/v1/endpoint-keys/<id>`) and replaced. The
+client sends it as `X-API-Key: kfk1_…` or `Authorization: Bearer kfk1_…`.
+
+- *endpoints* limits the key to some endpoints, as `METHOD /version/path`.
+  Parameter names do not matter: a key for `GET /v1/users/:id` still calls the
+  endpoint after its parameter is renamed `:userId`. A key for `GET` also
+  answers `HEAD`. Omit it for every endpoint that uses API keys.
+- *rateLimitPerMinute* caps the key's requests across every endpoint it calls;
+  0 or omitted is no cap of its own.
+
+| Request | Answer |
+| --- | --- |
+| No key | 401 with `WWW-Authenticate: Bearer` |
+| A key that is unknown, revoked or another workspace's | 401 |
+| A key outside its *endpoints* | 403 |
+| A key over its *rateLimitPerMinute* | 429 with `Retry-After` |
+
+The workflow reads who called as `$json.apiKey`, with `id`, `name` and
+`prefix`, so `{{ $json.apiKey.name }}` tells clients apart. The key's header is
+redacted from the stored run. Endpoint keys open only endpoints: they are
+refused everywhere under `/api/v1`, and the management keys of `/api/v1` are
+not endpoint keys. A workspace holds at most 100.
+
+### Rate limit per caller
+
+The node's *Rate Limit (per caller, per minute)* option caps how often one
+caller may call this endpoint: per key when the endpoint uses API keys,
+otherwise per client address (the connection's own address; `X-Forwarded-For`
+is not trusted). A caller over the limit gets 429 with `Retry-After`.
+
+- It is counted after authentication. A request with no key, or a bad one, is
+  refused with 401 before it is counted, and is held back only by the
+  workspace's own webhook allowance.
+- It is counted in the process that serves the request, so with several
+  instances behind a load balancer each counts its share. Each process tracks
+  up to 2,000 callers per workspace; past that, new callers are let through
+  uncounted until idle ones are forgotten, so a flood of addresses can switch
+  off this limit for its own workspace and no other.
+- A key's own *rateLimitPerMinute* applies on top. With
+  `ratelimit.store: database` it is shared by every instance, and revoking the
+  key deletes its count.
 
 ## Embedding
 
@@ -101,3 +155,10 @@ An embed session sees the endpoints of the workflows it may open through each
 workflow's address list. The workspace-wide list at `GET /api/v1/endpoints` is
 refused to embed sessions and to keys bound to one workflow, because it names
 workflows they cannot see.
+
+Endpoint keys are the workspace's, not a workflow's, so
+`/api/v1/endpoint-keys` is refused to embed sessions and to workflow-bound keys
+too. A scoped management key with read access may list them, but minting and
+revoking take the workspace's unscoped key or a signed-in user: a new endpoint
+key never expires, so an agent's short-lived key must not be able to leave one
+behind.
