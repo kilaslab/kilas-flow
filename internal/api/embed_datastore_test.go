@@ -199,10 +199,10 @@ func TestMintDatastoreSessionThroughTheAPI(t *testing.T) {
 	if minted.Token == "" || minted.DatastoreID != created.ID || minted.Origin != hostOrigin {
 		t.Fatalf("minted = %#v, want the token bound to the datastore", minted)
 	}
-	// A datastore session names no workflow, so it carries no editor URL
-	// rather than a fabricated /embed/ the token is refused on.
-	if minted.EmbedURL != "" {
-		t.Fatalf("embedUrl = %q, want empty on a datastore session", minted.EmbedURL)
+	// A datastore session opens the embedded data table grid (FEAT-9ep5pw),
+	// never the workflow editor: its URL is the grid's route for its table.
+	if minted.EmbedURL != "/embed/datastores/"+created.ID {
+		t.Fatalf("embedUrl = %q, want /embed/datastores/%s on a datastore session", minted.EmbedURL, created.ID)
 	}
 	session, err := issuer.Verify(minted.Token)
 	if err != nil {

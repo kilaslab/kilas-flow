@@ -2,7 +2,15 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { EMBED_PROTOCOL_VERSION, mountExecutions, mountWorkflowEditor, subscribeExecutionEvents, type EditorEvent } from '../src/browser.js';
+import {
+	EMBED_PROTOCOL_VERSION,
+	mountDatastore,
+	mountExecutions,
+	mountWorkflowEditor,
+	subscribeExecutionEvents,
+	type DatastoreEvent,
+	type EditorEvent
+} from '../src/browser.js';
 
 const EDITOR_ORIGIN = 'https://flows.example';
 
@@ -528,6 +536,177 @@ describe('mountExecutions', () => {
 		expect(() =>
 			mountExecutions({ container, baseUrl: EDITOR_ORIGIN, session: session({ embedUrl: '', scopes: ['datastore:read'], datastoreId: 'datastore_1' }) })
 		).toThrow(/mountExecutions cannot open/);
+		expect(container.querySelector('iframe')).toBeNull();
+	});
+});
+
+function datastoreSession(overrides: Partial<Parameters<typeof mountDatastore>[0]['session']> = {}) {
+	return session({ embedUrl: '/embed/datastores/datastore_1', scopes: ['datastore:write'], datastoreId: 'datastore_1', ...overrides });
+}
+
+function mountGrid(options: Partial<Parameters<typeof mountDatastore>[0]> = {}) {
+	const container = document.createElement('div');
+	document.body.appendChild(container);
+	const mounted = mountDatastore({ container, baseUrl: EDITOR_ORIGIN, session: datastoreSession(), ...options });
+	const frameWindow = fakeFrameWindow();
+	Object.defineProperty(mounted.iframe, 'contentWindow', { value: frameWindow, configurable: true });
+	return { container, mounted, frameWindow };
+}
+
+function announceGrid(frameWindow: Window, datastoreId = 'datastore_1'): void {
+	window.dispatchEvent(
+		new MessageEvent('message', {
+			origin: EDITOR_ORIGIN,
+			source: frameWindow,
+			data: { type: 'kilasflow:embed-ready', datastoreId, protocol: EMBED_PROTOCOL_VERSION }
+		})
+	);
+}
+
+describe('mountDatastore', () => {
+	it('frames the session table at its grid route, sandboxed like the editor plus downloads', () => {
+		const { mounted, container } = mountGrid();
+		expect(container.contains(mounted.iframe)).toBe(true);
+		expect(mounted.iframe.src).toBe(`${EDITOR_ORIGIN}/embed/datastores/datastore_1`);
+		expect(mounted.iframe.title).toBe('Data table');
+		const sandbox = (mounted.iframe.getAttribute('sandbox') ?? '').split(' ');
+		expect(sandbox).toEqual(expect.arrayContaining(['allow-scripts', 'allow-same-origin', 'allow-forms', 'allow-downloads']));
+		expect(sandbox).not.toContain('allow-top-navigation');
+		expect(sandbox).not.toContain('allow-popups');
+		mounted.unmount();
+	});
+
+	it('reads the table from the grid URL when the session carries no datastoreId', () => {
+		const { mounted } = mountGrid({ session: datastoreSession({ datastoreId: undefined, embedUrl: '/embed/datastores/ds%201' }) });
+		expect(mounted.iframe.src).toBe(`${EDITOR_ORIGIN}/embed/datastores/ds%201`);
+		mounted.unmount();
+	});
+
+	it('sends the session naming the table only after the frame announces itself, to its exact origin', () => {
+		const events: DatastoreEvent[] = [];
+		const branding = { name: 'Acme', accent: '#ff6600', theme: 'dark' };
+		const { mounted, frameWindow } = mountGrid({ locale: 'id', session: datastoreSession({ branding }), onEvent: (event) => events.push(event) });
+		expect(frameWindow.postMessage).not.toHaveBeenCalled();
+
+		window.dispatchEvent(
+			new MessageEvent('message', { origin: 'https://evil.example', source: frameWindow, data: { type: 'kilasflow:embed-ready', datastoreId: 'datastore_1' } })
+		);
+		expect(frameWindow.postMessage).not.toHaveBeenCalled();
+
+		announceGrid(frameWindow);
+		const [payload, targetOrigin] = postedTo(frameWindow)[0]!;
+		expect(payload).toMatchObject({
+			type: 'kilasflow:embed-session',
+			protocol: EMBED_PROTOCOL_VERSION,
+			token: 'kfe1.a.b',
+			datastoreId: 'datastore_1',
+			scopes: ['datastore:write'],
+			branding,
+			locale: 'id'
+		});
+		// The grid's message names its table, never a workflow.
+		expect(payload).not.toHaveProperty('workflowId');
+		expect(targetOrigin).toBe(EDITOR_ORIGIN);
+		expect(events[0]).toEqual({ type: 'ready', datastoreId: 'datastore_1', protocol: EMBED_PROTOCOL_VERSION });
+		mounted.unmount();
+	});
+
+	it('forwards rows-changed, error and the session events to the host', () => {
+		const onEvent = vi.fn();
+		const { mounted, frameWindow } = mountGrid({ onEvent });
+		announceGrid(frameWindow);
+		onEvent.mockClear();
+
+		for (const data of [
+			{ type: 'kilasflow:rows-changed', datastoreId: 'datastore_1', change: 'deleted', count: 3 },
+			{ type: 'kilasflow:error', datastoreId: 'datastore_1', code: 'write-failed', message: 'refused' },
+			{ type: 'kilasflow:unauthorized', datastoreId: 'datastore_1' }
+		]) {
+			window.dispatchEvent(new MessageEvent('message', { origin: EDITOR_ORIGIN, source: frameWindow, data }));
+		}
+		expect(onEvent.mock.calls.map(([event]) => event)).toEqual([
+			{ type: 'rows-changed', datastoreId: 'datastore_1', change: 'deleted', count: 3 },
+			{ type: 'error', datastoreId: 'datastore_1', code: 'write-failed', message: 'refused' },
+			{ type: 'unauthorized', datastoreId: 'datastore_1' }
+		]);
+		mounted.unmount();
+	});
+
+	it('sends refresh as a command and resolves with the frame reply', async () => {
+		const { mounted, frameWindow } = mountGrid();
+		await expect(mounted.refresh()).rejects.toThrow(/data table grid is not ready yet/);
+
+		announceGrid(frameWindow);
+		clearPosted(frameWindow);
+		const pending = mounted.refresh();
+		const [command, targetOrigin] = postedTo(frameWindow)[0]! as [Record<string, unknown>, string];
+		expect(command).toMatchObject({ type: 'kilasflow:command', command: 'refresh', protocol: EMBED_PROTOCOL_VERSION });
+		expect(targetOrigin).toBe(EDITOR_ORIGIN);
+		window.dispatchEvent(
+			new MessageEvent('message', {
+				origin: EDITOR_ORIGIN,
+				source: frameWindow,
+				data: { type: 'kilasflow:command-result', requestId: command.requestId, ok: true }
+			})
+		);
+		await expect(pending).resolves.toEqual({ ok: true });
+		mounted.unmount();
+	});
+
+	it('refreshes the token in place and refuses a session for another table or another subject', () => {
+		const { mounted, frameWindow } = mountGrid();
+		announceGrid(frameWindow);
+		clearPosted(frameWindow);
+
+		mounted.setSession(datastoreSession({ token: 'kfe1.c.d', scopes: ['datastore:read'] }));
+		expect(postedTo(frameWindow)[0]![0]).toMatchObject({ type: 'kilasflow:embed-session', token: 'kfe1.c.d', datastoreId: 'datastore_1' });
+		expect(() => mounted.setSession(datastoreSession({ token: 'x', datastoreId: 'datastore_9', embedUrl: '/embed/datastores/datastore_9' }))).toThrow(
+			/datastore datastore_9 while the grid is open on datastore_1/
+		);
+		expect(() => mounted.setSession(session({ token: 'x' }))).toThrow(/not for a datastore/);
+		mounted.unmount();
+	});
+
+	it('refuses a workflow or workspace session, and a table the session is not for, before an iframe exists', () => {
+		const container = document.createElement('div');
+		document.body.appendChild(container);
+		expect(() => mountDatastore({ container, baseUrl: EDITOR_ORIGIN, session: session() })).toThrow(/mountDatastore needs a datastore session/);
+		expect(() =>
+			mountDatastore({ container, baseUrl: EDITOR_ORIGIN, session: session({ embedUrl: '', workspace: { key: 'folder', value: 'sales' } }) })
+		).toThrow(/mountDatastore cannot open a grid with a workspace session/);
+		expect(() => mountDatastore({ container, baseUrl: EDITOR_ORIGIN, session: datastoreSession(), datastoreId: 'datastore_2' })).toThrow(
+			/cannot open datastore datastore_2 with a session for datastore datastore_1/
+		);
+		expect(() => mountDatastore({ container, baseUrl: EDITOR_ORIGIN, session: datastoreSession({ token: '' }) })).toThrow(
+			/mountDatastore needs an embed session token/
+		);
+		expect(container.querySelector('iframe')).toBeNull();
+	});
+
+	it('reports a handshake that never completes, and stops listening once unmounted', () => {
+		vi.useFakeTimers();
+		const onError = vi.fn();
+		const onEvent = vi.fn();
+		const { mounted, container, frameWindow } = mountGrid({ onError, onEvent, handshakeTimeoutMs: 1000 });
+		vi.advanceTimersByTime(1000);
+		expect(onError).toHaveBeenCalledWith(new Error('The KilasFlow data table grid did not complete its session handshake.'));
+
+		mounted.unmount();
+		expect(container.querySelector('iframe')).toBeNull();
+		announceGrid(frameWindow);
+		expect(onEvent).not.toHaveBeenCalled();
+	});
+
+	it('is never what the editor mounts opens, even with the grid URL and a workflowId', () => {
+		const container = document.createElement('div');
+		document.body.appendChild(container);
+		// The grid URL must not read as a workflow named "datastores".
+		expect(() => mountWorkflowEditor({ container, baseUrl: EDITOR_ORIGIN, session: datastoreSession() })).toThrow(
+			/datastore-scoped session for datastore datastore_1: mint a workflow session instead, or open the table with mountDatastore/
+		);
+		expect(() => mountExecutions({ container, baseUrl: EDITOR_ORIGIN, session: datastoreSession(), workflowId: 'wf-1' })).toThrow(
+			/mountExecutions cannot open the workflow editor with a datastore-scoped session/
+		);
 		expect(container.querySelector('iframe')).toBeNull();
 	});
 });

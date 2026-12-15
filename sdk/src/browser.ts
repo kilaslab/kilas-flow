@@ -18,7 +18,8 @@ export interface EmbedSessionHandle {
 	branding?: Record<string, unknown>;
 	/**
 	 * The one datastore a datastore-scoped session may touch. Present only
-	 * on such sessions — which cannot open the workflow editor at all.
+	 * on such sessions, which open the data table grid (`mountDatastore`)
+	 * and never the workflow editor.
 	 */
 	datastoreId?: string;
 	/**
@@ -49,6 +50,11 @@ export interface EmbedSessionHandle {
  * host that does not know the event receives it through `onEvent` like any
  * other and can ignore it. Those frames answer every command with
  * `code: 'unavailable'` rather than leaving it pending.
+ *
+ * The data table grid (`mountDatastore`) did not change it either: the same
+ * handshake carries `datastoreId` where the editor's carries `workflowId`,
+ * and its one command, `refresh`, uses the same `command` /
+ * `command-result` pair.
  */
 export const EMBED_PROTOCOL_VERSION = 2;
 
@@ -184,10 +190,13 @@ const DEFAULT_COMMAND_TIMEOUT_MS = 15_000;
  * canvas to save, run or focus.
  */
 export function mountWorkflowEditor(options: MountOptions): MountedEditor {
-	const frame = mountFrame('mountWorkflowEditor', options, {
-		path: (workflowId) =>
+	const workflowId = resolveWorkflow('mountWorkflowEditor', options);
+	const frame = mountFrame<EditorEvent>('mountWorkflowEditor', options, {
+		subject: { key: 'workflowId', id: workflowId },
+		path:
 			`/embed/${encodeURIComponent(workflowId)}` + (options.executionId ? `?execution=${encodeURIComponent(options.executionId)}` : ''),
-		defaultTitle: 'Workflow editor'
+		defaultTitle: 'Workflow editor',
+		noun: 'editor'
 	});
 	return {
 		iframe: frame.iframe,
@@ -272,25 +281,183 @@ export function mountExecutions(options: MountExecutionsOptions): MountedExecuti
 	if (options.filters?.status) query.set('status', options.filters.status);
 	if (options.filters?.trigger) query.set('trigger', options.filters.trigger);
 	const search = query.toString();
-	const frame = mountFrame('mountExecutions', options, {
-		path: (workflowId) => `/embed/${encodeURIComponent(workflowId)}/executions` + (search ? `?${search}` : ''),
-		defaultTitle: 'Workflow runs'
+	const workflowId = resolveWorkflow('mountExecutions', options);
+	const frame = mountFrame<EditorEvent>('mountExecutions', options, {
+		subject: { key: 'workflowId', id: workflowId },
+		path: `/embed/${encodeURIComponent(workflowId)}/executions` + (search ? `?${search}` : ''),
+		defaultTitle: 'Workflow runs',
+		noun: 'editor'
 	});
 	return { iframe: frame.iframe, setSession: frame.setSession, unmount: frame.unmount };
 }
 
-/** What `mountFrame` needs from each mount: where the frame lives and what it is called. */
-interface FrameSurface {
-	/** The frame's path and query on the deployment's origin, for the resolved workflow. */
-	path: (workflowId: string) => string;
-	/** The iframe's accessible title when the host gives none. */
-	defaultTitle: string;
+/** How a row change in the embedded grid came about. */
+export type DatastoreRowsChange = 'inserted' | 'updated' | 'deleted' | 'imported';
+
+/**
+ * Messages the embedded data table grid sends to its host.
+ *
+ * Every event names the grid's table as `datastoreId`, the way the editor's
+ * events name their workflow, so one handler can serve several grids.
+ */
+export type DatastoreEvent =
+	| { type: 'ready'; datastoreId: string; /** The frame's protocol version; 1 when the frame did not say. */ protocol: number }
+	/**
+	 * The reader changed rows from the grid: edited a cell (`updated`, count
+	 * 1), added a row (`inserted`, count 1), deleted the selected rows
+	 * (`deleted`, count = how many) or imported a CSV file (`imported`,
+	 * count = rows inserted). Sent after the server accepted the change, so
+	 * a host that mirrors the table can refetch on it.
+	 */
+	| { type: 'rows-changed'; datastoreId: string; change: DatastoreRowsChange; count: number }
+	/** The token is sixty seconds from expiring: mint a fresh session and `setSession` it. */
+	| { type: 'session-expiring'; datastoreId: string; expiresAt: string }
+	/** The server refused the token outright: mint a new session and `setSession` it, or unmount. */
+	| { type: 'unauthorized'; datastoreId: string }
+	/**
+	 * Something the grid tried failed. `code` names the family:
+	 * `not-found` (the table is gone, or the session is for another one),
+	 * `load-failed` (the rows or the definition could not be read) and
+	 * `write-failed` (a cell edit, a new row, a delete or an import was
+	 * refused). The grid shows the failure itself; this is for the host's logs.
+	 */
+	| { type: 'error'; datastoreId: string; code: string; message?: string };
+
+/** What `refresh()` answers. */
+export type RefreshResult = { ok: true } | CommandFailure;
+
+/** What `mountDatastore` takes. */
+export interface MountDatastoreOptions {
+	/** Element the iframe is appended to. */
+	container: HTMLElement;
+	/** Absolute base URL of the KilasFlow deployment. */
+	baseUrl: string;
+	/**
+	 * A datastore session minted by the host's backend: `datastore:read` for a
+	 * read-only grid, `datastore:write` to edit cells, add and delete rows and
+	 * import CSV. A workflow or workspace session is refused.
+	 */
+	session: EmbedSessionHandle;
+	/**
+	 * The table to open. Defaults to the session's own `datastoreId`; naming
+	 * another is refused here, because the server would refuse every request.
+	 */
+	datastoreId?: string;
+	/** Language tag for the grid's chrome, with the same rules as `MountOptions.locale`. */
+	locale?: string;
+	title?: string;
+	className?: string;
+	/** Called for every message the grid sends back. */
+	onEvent?: (event: DatastoreEvent) => void;
+	/** Called when the frame could not be mounted or the handshake failed. */
+	onError?: (error: Error) => void;
+	/** How long to wait for the frame to announce itself. Default 15s. */
+	handshakeTimeoutMs?: number;
+	/** How long `refresh()` may go unanswered before its promise rejects. Default 15s. */
+	commandTimeoutMs?: number;
 }
 
-type FrameOptions = Pick<
-	MountOptions,
-	'container' | 'baseUrl' | 'session' | 'workflowId' | 'locale' | 'title' | 'className' | 'onEvent' | 'onError' | 'handshakeTimeoutMs' | 'commandTimeoutMs'
->;
+/** The mounted data table grid. */
+export interface MountedDatastore {
+	iframe: HTMLIFrameElement;
+	/**
+	 * Swaps the session's token without reloading the grid, exactly as
+	 * `MountedEditor.setSession` does. A session for another table is refused.
+	 */
+	setSession(session: EmbedSessionHandle): void;
+	/**
+	 * Rereads the table's columns and its first page of rows, keeping the
+	 * reader's filters and sort. For a host that changed rows through the API
+	 * and wants the grid to show it.
+	 */
+	refresh(): Promise<RefreshResult>;
+	/** Removes the iframe and every listener and timer it installed. */
+	unmount(): void;
+}
+
+/**
+ * Mounts one data table as a grid in an iframe (FEAT-9ep5pw).
+ *
+ * The grid shows the table's columns with their types, pages rows by the
+ * server's cursor, filters them by conditions on the columns (all or any of
+ * them) and sorts by a column, and exports the rows as CSV. A session with
+ * `datastore:write` also edits cells inline, adds and deletes rows and imports
+ * CSV; with `datastore:read` alone the grid is read-only. Column changes are
+ * never offered: no embed session may change a table's schema.
+ *
+ * The handshake, the branding (name, logo, accent, theme, font, radius), the
+ * token refresh and the `session-expiring` / `unauthorized` events are the
+ * editor's. The frame's sandbox adds `allow-downloads`, because the CSV
+ * export is a download.
+ */
+export function mountDatastore(options: MountDatastoreOptions): MountedDatastore {
+	const caller = 'mountDatastore';
+	requireMountBasics(caller, options);
+	const { session } = options;
+	if (session.workspace) {
+		throw new Error(
+			`${caller} cannot open a grid with a workspace session for ${session.workspace.key}=${session.workspace.value}: ` +
+				'mint a datastore session for the table to open'
+		);
+	}
+	const sessionDatastore = datastoreIdFrom(session);
+	if (!sessionDatastore) {
+		throw new Error(`${caller} needs a datastore session: mint one with datastoreId and datastore:read or datastore:write`);
+	}
+	if (options.datastoreId && options.datastoreId !== sessionDatastore) {
+		throw new Error(`${caller} cannot open datastore ${options.datastoreId} with a session for datastore ${sessionDatastore}`);
+	}
+	const datastoreId = sessionDatastore;
+	const frame = mountFrame<DatastoreEvent>(caller, options, {
+		subject: { key: 'datastoreId', id: datastoreId },
+		path: `/embed/datastores/${encodeURIComponent(datastoreId)}`,
+		defaultTitle: 'Data table',
+		noun: 'data table grid',
+		// The CSV export saves a file; without this a sandboxed frame's
+		// download is silently dropped by the browser.
+		sandbox: 'allow-scripts allow-same-origin allow-forms allow-downloads'
+	});
+	return {
+		iframe: frame.iframe,
+		setSession: frame.setSession,
+		refresh() {
+			return frame.sendCommand<RefreshResult>('refresh');
+		},
+		unmount: frame.unmount
+	};
+}
+
+/** Which subject a frame is open on, under the name the protocol messages carry it by. */
+interface FrameSubject {
+	key: 'workflowId' | 'datastoreId';
+	id: string;
+}
+
+/** What `mountFrame` needs from each mount: what it is open on, where it lives and what it is called. */
+interface FrameSurface {
+	subject: FrameSubject;
+	/** The frame's path and query on the deployment's origin. */
+	path: string;
+	/** The iframe's accessible title when the host gives none. */
+	defaultTitle: string;
+	/** What the frame is, as the SDK's own errors name it. */
+	noun: string;
+	/** The iframe's sandbox; the editor's when absent. */
+	sandbox?: string;
+}
+
+interface FrameOptions<E> {
+	container: HTMLElement;
+	baseUrl: string;
+	session: EmbedSessionHandle;
+	locale?: string;
+	title?: string;
+	className?: string;
+	onEvent?: (event: E) => void;
+	onError?: (error: Error) => void;
+	handshakeTimeoutMs?: number;
+	commandTimeoutMs?: number;
+}
 
 interface MountedFrame {
 	iframe: HTMLIFrameElement;
@@ -299,16 +466,21 @@ interface MountedFrame {
 	unmount(): void;
 }
 
+const EDITOR_SANDBOX = 'allow-scripts allow-same-origin allow-forms';
+
+/** The checks every mount makes before it looks at anything else. */
+function requireMountBasics(caller: string, options: { container: HTMLElement; session: EmbedSessionHandle }): void {
+	if (!options.container) throw new Error(`${caller} needs a container element`);
+	if (!options.session?.token) throw new Error(`${caller} needs an embed session token`);
+}
+
 /**
- * The iframe, the handshake and the message channel every embedded surface
- * shares: the editor and the run list differ only in the path they load and
- * the commands they expose. `caller` names the public function in every
- * error, so a host reads the name it called.
+ * The workflow an editor or run-list mount opens, or a thrown error naming
+ * why the session cannot open one.
  */
-function mountFrame(caller: string, options: FrameOptions, surface: FrameSurface): MountedFrame {
-	const { container, session } = options;
-	if (!container) throw new Error(`${caller} needs a container element`);
-	if (!session?.token) throw new Error(`${caller} needs an embed session token`);
+function resolveWorkflow(caller: string, options: { container: HTMLElement; session: EmbedSessionHandle; workflowId?: string }): string {
+	requireMountBasics(caller, options);
+	const { session } = options;
 
 	// A workspace session reads the folder's workflows but cannot load the
 	// editor's catalogues or save, so a frame given one — even with a
@@ -321,25 +493,37 @@ function mountFrame(caller: string, options: FrameOptions, surface: FrameSurface
 		);
 	}
 
-	const editorOrigin = new URL(options.baseUrl).origin;
-	const workflowId = options.workflowId ?? workflowIdFrom(session);
-	if (!workflowId) {
-		// A datastore-only session names no workflow, so there is no editor
-		// URL to load. Say so outright: falling through would mount an
-		// iframe at a bare /embed/ that this very token is refused on, then
-		// hang until the handshake timer fires.
-		if (isDatastoreSession(session)) {
-			throw new Error(
-				`${caller} cannot open the workflow editor with a datastore-scoped session` +
-					(session.datastoreId ? ` for datastore ${session.datastoreId}` : '') +
-					': mint a workflow session instead'
-			);
-		}
-		throw new Error(`${caller} could not determine the workflow to open`);
+	// A datastore session opens the data table grid and nothing else: the
+	// server refuses it every workflow route, so a frame given one — even
+	// with a workflowId — would mount an editor this very token is refused
+	// on, then hang until the handshake timer fires. Say so outright.
+	if (isDatastoreSession(session)) {
+		throw new Error(
+			`${caller} cannot open the workflow editor with a datastore-scoped session` +
+				(session.datastoreId ? ` for datastore ${session.datastoreId}` : '') +
+				': mint a workflow session instead, or open the table with mountDatastore'
+		);
 	}
 
+	const workflowId = options.workflowId ?? workflowIdFrom(session);
+	if (!workflowId) throw new Error(`${caller} could not determine the workflow to open`);
+	return workflowId;
+}
+
+/**
+ * The iframe, the handshake and the message channel every embedded surface
+ * shares: the editor, the run list and the data table grid differ only in
+ * the subject they are open on, the path they load and the commands they
+ * expose. `caller` names the public function in every error, so a host reads
+ * the name it called.
+ */
+function mountFrame<E>(caller: string, options: FrameOptions<E>, surface: FrameSurface): MountedFrame {
+	const { container, session } = options;
+	const { subject, noun } = surface;
+	const editorOrigin = new URL(options.baseUrl).origin;
+
 	const iframe = document.createElement('iframe');
-	iframe.src = `${editorOrigin}${surface.path(workflowId)}`;
+	iframe.src = `${editorOrigin}${surface.path}`;
 	iframe.title = options.title ?? surface.defaultTitle;
 	if (options.className) iframe.className = options.className;
 	iframe.style.border = iframe.style.border || '0';
@@ -348,7 +532,7 @@ function mountFrame(caller: string, options: FrameOptions, surface: FrameSurface
 	// The editor needs scripts and same-origin access to its own API; it is
 	// denied top-level navigation and popups, so a compromised frame cannot
 	// navigate the host page away.
-	iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
+	iframe.setAttribute('sandbox', surface.sandbox ?? EDITOR_SANDBOX);
 	iframe.setAttribute('referrerpolicy', 'origin');
 
 	let settled = false;
@@ -368,7 +552,7 @@ function mountFrame(caller: string, options: FrameOptions, surface: FrameSurface
 				type: 'kilasflow:embed-session',
 				protocol: EMBED_PROTOCOL_VERSION,
 				token: session.token,
-				workflowId,
+				[subject.key]: subject.id,
 				scopes: session.scopes,
 				expiresAt: session.expiresAt,
 				branding: session.branding ?? {},
@@ -393,9 +577,9 @@ function mountFrame(caller: string, options: FrameOptions, surface: FrameSurface
 		args: Record<string, unknown> = {},
 		timeoutMs: number | undefined = options.commandTimeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS
 	): Promise<T> {
-		if (!settled) return Promise.reject(new Error(`The editor is not ready yet; wait for the ready event before calling ${command}().`));
+		if (!settled) return Promise.reject(new Error(`The ${noun} is not ready yet; wait for the ready event before calling ${command}().`));
 		if (frameProtocol < EMBED_PROTOCOL_VERSION) {
-			return Promise.reject(new Error(`The embedded editor speaks postMessage protocol ${frameProtocol}, which carries no commands.`));
+			return Promise.reject(new Error(`The embedded ${noun} speaks postMessage protocol ${frameProtocol}, which carries no commands.`));
 		}
 		const requestId = `cmd-${++commandSequence}`;
 		return new Promise<T>((resolve, reject) => {
@@ -403,7 +587,7 @@ function mountFrame(caller: string, options: FrameOptions, surface: FrameSurface
 			if (timeoutMs !== undefined && timeoutMs > 0) {
 				entry.timer = setTimeout(() => {
 					pending.delete(requestId);
-					reject(new Error(`The editor did not answer the ${command} command within ${timeoutMs}ms.`));
+					reject(new Error(`The ${noun} did not answer the ${command} command within ${timeoutMs}ms.`));
 				}, timeoutMs);
 			}
 			pending.set(requestId, entry);
@@ -426,7 +610,7 @@ function mountFrame(caller: string, options: FrameOptions, surface: FrameSurface
 			frameProtocol = typeof data?.protocol === 'number' ? data.protocol : 1;
 			if (handshakeTimer) clearTimeout(handshakeTimer);
 			postSessionMessage(session);
-			options.onEvent?.({ type: 'ready', workflowId, protocol: frameProtocol });
+			options.onEvent?.({ type: 'ready', [subject.key]: subject.id, protocol: frameProtocol } as E);
 			return;
 		}
 
@@ -443,7 +627,7 @@ function mountFrame(caller: string, options: FrameOptions, surface: FrameSurface
 			return;
 		}
 
-		options.onEvent?.({ ...(data as object), type: name } as EditorEvent);
+		options.onEvent?.({ ...(data as object), type: name } as E);
 	}
 
 	window.addEventListener('message', onMessage);
@@ -451,20 +635,30 @@ function mountFrame(caller: string, options: FrameOptions, surface: FrameSurface
 
 	handshakeTimer = setTimeout(() => {
 		if (settled) return;
-		options.onError?.(new Error('The KilasFlow editor did not complete its session handshake.'));
+		options.onError?.(new Error(`The KilasFlow ${noun} did not complete its session handshake.`));
 	}, options.handshakeTimeoutMs ?? 15_000);
 
 	return {
 		iframe,
 		setSession(next: EmbedSessionHandle) {
 			if (!next?.token) throw new Error('setSession needs a session with a token');
-			if (!settled) throw new Error('setSession cannot run before the editor has completed its handshake.');
-			// The frame is open on one workflow; a token minted for another
+			if (!settled) throw new Error(`setSession cannot run before the ${noun} has completed its handshake.`);
+			// The frame is open on one subject; a token minted for another
 			// would be refused by the frame's own check, so say so here where
 			// the mistake was made.
-			const named = workflowIdFrom(next);
-			if (named && named !== workflowId) {
-				throw new Error(`setSession cannot swap to a session for workflow ${named} while the editor is open on ${workflowId}.`);
+			if (subject.key === 'workflowId') {
+				const named = workflowIdFrom(next);
+				if (named && named !== subject.id) {
+					throw new Error(`setSession cannot swap to a session for workflow ${named} while the editor is open on ${subject.id}.`);
+				}
+			} else {
+				const named = datastoreIdFrom(next);
+				if (named !== subject.id) {
+					throw new Error(
+						`setSession cannot swap to ${named ? `a session for datastore ${named}` : 'a session that is not for a datastore'} ` +
+							`while the grid is open on ${subject.id}.`
+					);
+				}
 			}
 			postSessionMessage(next);
 		},
@@ -472,14 +666,23 @@ function mountFrame(caller: string, options: FrameOptions, surface: FrameSurface
 		unmount() {
 			window.removeEventListener('message', onMessage);
 			if (handshakeTimer) clearTimeout(handshakeTimer);
-			failPending(new Error('The editor was unmounted before it answered.'));
+			failPending(new Error(`The ${noun} was unmounted before it answered.`));
 			iframe.remove();
 		}
 	};
 }
 
 function workflowIdFrom(session: EmbedSessionHandle): string {
-	const match = /\/embed\/([^/?#]+)/.exec(session.embedUrl ?? '');
+	// /embed/datastores/{id} is the data table grid, not a workflow named
+	// "datastores".
+	const match = /\/embed\/(?!datastores\/)([^/?#]+)/.exec(session.embedUrl ?? '');
+	return match?.[1] ? decodeURIComponent(match[1]) : '';
+}
+
+/** The table a datastore session is for: its `datastoreId`, else its grid URL. */
+function datastoreIdFrom(session: EmbedSessionHandle): string {
+	if (session.datastoreId) return session.datastoreId;
+	const match = /\/embed\/datastores\/([^/?#]+)/.exec(session.embedUrl ?? '');
 	return match?.[1] ? decodeURIComponent(match[1]) : '';
 }
 
