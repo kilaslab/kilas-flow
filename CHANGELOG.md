@@ -654,6 +654,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- A workspace can no longer hold more than 100 endpoint keys when several
+  are created at the same moment. Creates now count the keys and insert one
+  at a time per workspace on PostgreSQL.
 - An API endpoint whose HMAC signature covers the body alone (no timestamp
   header) now refuses a request with an empty body. Every empty body had the
   same signature, so one seen request could be sent again to any method, path
