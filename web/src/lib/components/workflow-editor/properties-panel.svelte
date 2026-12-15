@@ -35,6 +35,7 @@
 		onChange,
 		onRename,
 		onCredentialChange,
+		onCreateCredential,
 		onDisabledChange,
 		onNoteChange
 	}: {
@@ -56,6 +57,12 @@
 		/** Renames the node and rewrites the expressions that address it. */
 		onRename?: (name: string) => void;
 		onCredentialChange?: (typeID: string, credentialID: string) => void;
+		/**
+		 * Opens a form for a new credential of the type, which the host attaches
+		 * to this node once saved. Without it the picker points at the
+		 * Credentials page instead.
+		 */
+		onCreateCredential?: (typeID: string) => void;
 		/** Enables or disables the node; the Settings tab offers the switch only when this is given. */
 		onDisabledChange?: (disabled: boolean) => void;
 		/** Writes the node's note and its "display in flow" flag; Settings offers both only when this is given. */
@@ -112,6 +119,19 @@
 		tab = next;
 		void tick().then(() => tabButtons[next]?.focus());
 	}
+	// The picker's own entry for "make one now": a value no credential id can
+	// take, so choosing it opens the form and leaves the attachment as it was.
+	const NEW_CREDENTIAL = ':new-credential';
+
+	function pickCredential(typeID: string, select: HTMLSelectElement) {
+		if (select.value !== NEW_CREDENTIAL) {
+			onCredentialChange?.(typeID, select.value);
+			return;
+		}
+		select.value = selectedCredential(typeID);
+		onCreateCredential?.(typeID);
+	}
+
 	/** Display name for a credential type id; falls back to the raw id. */
 	function credentialTypeName(typeID: string): string {
 		return (credentialTypeList.data ?? []).find((candidate) => candidate.id === typeID)?.displayName ?? typeID;
@@ -338,12 +358,16 @@
 								class="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-1 text-xs"
 								aria-invalid={credentialDeleted(typeID) ? 'true' : undefined}
 								aria-describedby={credentialDeleted(typeID) ? `credential-${typeID}-deleted` : undefined}
-								onchange={(event) => onCredentialChange?.(typeID, event.currentTarget.value)}
+								data-testid="credential-select"
+								onchange={(event) => pickCredential(typeID, event.currentTarget)}
 							>
 								<option value="">{m.properties_credential_none()}</option>
 								{#each matching as candidate (candidate.id)}
 									<option value={candidate.id}>{candidate.name}</option>
 								{/each}
+								{#if onCreateCredential}
+									<option value={NEW_CREDENTIAL} data-testid="credential-new-option">{m.properties_credential_new_option({ type: credentialTypeName(typeID) })}</option>
+								{/if}
 							</select>
 							{#if selectedCredential(typeID) && !credentialDeleted(typeID)}
 								<Button variant="outline" class="shrink-0 px-2 text-[0.6875rem]" disabled={testingCredentialID !== null} onclick={() => void testSelectedCredential(typeID)}>
@@ -355,7 +379,7 @@
 							<p id={`credential-${typeID}-deleted`} role="alert" class="text-[0.6875rem] leading-4 text-destructive">{m.properties_credential_deleted()}</p>
 						{/if}
 						{#if matching.length === 0}
-							<p class="text-[0.625rem] leading-4 text-muted-foreground">{m.properties_no_credential_yet({ type: credentialTypeName(typeID) })}<button type="button" class="underline underline-offset-2" onclick={() => void goto('/credentials')}>{m.properties_add_one_under_credentials()}</button>.</p>
+							<p class="text-[0.625rem] leading-4 text-muted-foreground">{m.properties_no_credential_yet({ type: credentialTypeName(typeID) })}{#if onCreateCredential}<button type="button" class="underline underline-offset-2" data-testid="credential-create-here" onclick={() => onCreateCredential?.(typeID)}>{m.properties_create_one_here()}</button>{:else}<button type="button" class="underline underline-offset-2" onclick={() => void goto('/credentials')}>{m.properties_add_one_under_credentials()}</button>{/if}.</p>
 						{:else if credentialTestResult && credentialTestResult.id === selectedCredential(typeID)}
 							<p role="status" class={`text-[0.625rem] leading-4 ${credentialTestResult.ok ? 'text-success' : 'text-destructive'}`}>{credentialTestResult.ok ? (credentialTestResult.detail ? m.credentials_test_connected_detail({ detail: credentialTestResult.detail }) : m.credentials_test_connected()) : m.credentials_test_failed({ detail: credentialTestResult.detail })}</p>
 						{/if}
