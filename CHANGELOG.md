@@ -265,6 +265,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   refused as a replay; leave the timestamp header empty for senders that sign
   the body alone. The signature may be bare or `sha256=`-prefixed. See
   [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#hmac-signatures).
+- API monitoring. The dashboard's new **API** page shows, for each route the
+  workspace serves, its requests, `4xx` and `5xx` counts, median and 95th
+  percentile time to answer and last call over the last hour, day or week,
+  and the newest requests under it, each linked to the run it started. The log
+  keeps no body, header, query or path value, logs a request under the route
+  it matched, skips paths no route matches, and keeps seven days. Also
+  `GET /api/v1/endpoints/stats` and `GET /api/v1/endpoints/requests` (SDK
+  `getEndpointStats()`, `listEndpointRequests()`). An endpoint serves its
+  workflow's published version, so a saved draft changes nothing callers see
+  until it is published, and each logged request names the version that
+  answered. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#monitoring).
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
@@ -444,6 +456,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **On/off settings are switches, and Fixed | Expression shows both modes.**
+  A boolean node parameter (Send headers, Follow redirects…) and the node's
+  Disabled and Display note in flow settings are now switches instead of
+  checkboxes in a bordered box; a parameter's label still turns it on and off.
+  The control above a field that says how its value is given now reads
+  "Fixed | Expression" as one 24 px switch with the mode in force filled,
+  instead of a small mono "fixed"/"expr" chip; Set and key-value rows and the
+  tool-input columns ("Fixed | Model") use the same control. Screen readers
+  hear the same switch, name and state as before.
 - **Node colours say what a node does, and the tile around it stays neutral.**
   The building blocks are drawn in six family colours (trigger, AI, flow,
   data, utility, and integrations), so a canvas reads by role at a glance;
