@@ -176,6 +176,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- The node view's empty Input and Output panes carry an Execute step
+  button, so a step can be run from the place that says it has no data yet.
 - A workflow is turned on and off with one switch: in its row on the
   Workflows page (in place of the Activate/Deactivate button) and in the
   editor's header, beside the word Active or Inactive (in place of the power

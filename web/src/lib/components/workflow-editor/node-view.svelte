@@ -44,11 +44,21 @@
 	} = $props();
 </script>
 
-{#snippet empty(title: string, body: string)}
+{#snippet empty(title: string, body: string, action?: { label: string; testid: string; run: () => void })}
 	<div class="grid h-full place-items-center p-4 text-center">
 		<div class="max-w-60">
 			<p class="text-xs font-medium">{title}</p>
 			<p class="mt-1 text-xs leading-5 text-muted-foreground">{body}</p>
+			{#if action}
+				<!-- The way out of an empty pane is in it: the run that fills it. -->
+				<button
+					type="button"
+					data-testid={action.testid}
+					class="mt-3 inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
+					disabled={!canRunStep}
+					onclick={action.run}><Play aria-hidden="true" class="size-3.5" />{action.label}</button
+				>
+			{/if}
 		</div>
 	</div>
 {/snippet}
@@ -84,7 +94,7 @@
 						{#if run}
 							<RunDataPane value={run.input} slot="in" {nodeKey} dragFields fill />
 						{:else}
-							{@render empty(m.ndv_no_input_title(), m.ndv_no_input_body())}
+							{@render empty(m.ndv_no_input_title(), m.ndv_no_input_body(), { label: m.canvas_menu_run_step(), testid: 'node-view-run-step-input', run: onRunStep })}
 						{/if}
 					</section>
 				{/if}
@@ -111,7 +121,7 @@
 					{#if run}
 						<div class="min-h-0 flex-1"><RunDataPane value={run.output} slot="out" {nodeKey} fill /></div>
 					{:else}
-						{@render empty(m.ndv_no_output_title(), m.ndv_no_output_body())}
+						{@render empty(m.ndv_no_output_title(), m.ndv_no_output_body(), { label: m.canvas_menu_run_step(), testid: 'node-view-run-step-empty', run: onRunStep })}
 					{/if}
 				</section>
 			</div>

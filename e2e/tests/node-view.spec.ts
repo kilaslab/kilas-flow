@@ -72,3 +72,19 @@ test('a double click opens the node view with Input, Parameters and Output from 
 	// Closed, the side rail is back for the selected node.
 	await expect(page.getByRole('region', { name: 'Last run of Shape' })).toBeVisible();
 });
+
+test('an empty pane runs the step from where it says nothing has come yet', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, DOCUMENT);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(node(page, 'shape')).toBeVisible();
+
+	await node(page, 'shape').dblclick();
+	const view = page.getByTestId('node-view');
+	await expect(view).toBeVisible();
+	await view.getByTestId('node-view-run-step-empty').click();
+
+	// The run up to this step fills both sides in place.
+	await expect(view.locator('[data-node-view-column="in"]').getByTestId('run-pane-count')).toHaveText('3 items');
+	await expect(view.locator('[data-node-view-column="out"]').getByTestId('run-pane-count')).toHaveText('3 items');
+	await expect(view.getByTestId('node-view-run-step-empty')).toHaveCount(0);
+});
