@@ -943,6 +943,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   shape the n8n importer writes, so an editor-made If and an imported one run
   and export alike. A value already saved as text stays text: switch it to
   Expression to have it evaluated.
+- **A Wait set to resume "On webhook call" resumes on any body.** Posting an
+  ordinary JSON body such as `{"ok":1}` to `$execution.resumeUrl` answered
+  `500 wait.failed "approval resume failed"`; only an empty body or the
+  engine's own `[[{"json":…}]]` shape resumed. The call is now a webhook call:
+  any JSON value, a form, text or no body resumes, and the Wait passes on one
+  item of `{headers, params, query, body}`, as n8n's Wait does. A body shaped
+  like items stays a body. The call takes `webhook.max_body_bytes` (`413`
+  past it), `Authorization` and `Cookie` reach the item as `[redacted]`, and
+  an output that cannot be stored answers `400` rather than `500`. A caller
+  that posted the `[[{"json":…}]]` shape, or an empty body that used to
+  resume with one empty item, now finds its payload under `body` of the one
+  item, so read `$json.body` after the Wait.
 - **A generated REST API writes every data table column type.** The API
   builder gave integer, decimal, dateOnly, options, json and reference
   columns a string-or-null body schema, so an integer column could not be
