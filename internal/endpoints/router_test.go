@@ -31,7 +31,8 @@ func (f *fakeStore) EndpointHandle(_ context.Context, tenant repository.TenantSc
 }
 
 func (f *fakeStore) TenantForEndpointHandle(_ context.Context, handle string) (string, error) {
-	if tenant, ok := f.handles[handle]; ok {
+	// Like the real store, handles match without regard to case.
+	if tenant, ok := f.handles[strings.ToLower(handle)]; ok {
 		return tenant, nil
 	}
 	return "", repository.ErrNotFound
