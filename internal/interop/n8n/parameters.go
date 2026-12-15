@@ -5788,6 +5788,30 @@ func toolThinkToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}, nil
 }
 
+// toolWikipediaToKilas maps n8n's Wikipedia tool. n8n's node has no
+// parameters: the model-facing description is LangChain's, and the edition is
+// English, which is what this server's node defaults to as well.
+func toolWikipediaToKilas(node Node) (map[string]any, []Unsupported) {
+	return map[string]any{
+		"toolName":        nodes.NormalizeToolName(node.Name),
+		"toolDescription": nodes.DefaultWikipediaToolDescription,
+		"language":        "en",
+	}, nil
+}
+
+// toolWikipediaToN8N writes n8n's parameterless node. A description or an
+// edition other than n8n's fixed ones has nowhere to go, and is named.
+func toolWikipediaToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	var lossy []Lossy
+	if description, _ := node.Parameters["toolDescription"].(string); description != "" && description != nodes.DefaultWikipediaToolDescription {
+		lossy = append(lossy, Lossy{Field: "toolDescription", Reason: "n8n's Wikipedia tool has no description of its own; the model gets LangChain's"})
+	}
+	if language, _ := node.Parameters["language"].(string); language != "" && language != "en" {
+		lossy = append(lossy, Lossy{Field: "language", Reason: "n8n's Wikipedia tool always searches English Wikipedia"})
+	}
+	return map[string]any{}, lossy
+}
+
 // mcpClientToolToKilas maps n8n's MCP Client tool onto this server's.
 //
 // n8n names the endpoint `endpointUrl` at the versions that speak streamable

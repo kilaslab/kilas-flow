@@ -1186,6 +1186,9 @@ type AgentExecutor struct {
 	// forms runs tool forms (tool_form.go): the base node's own executor,
 	// found through the catalogue when the tool is built.
 	forms toolFormRuntime
+	// wikipediaEndpoint is the MediaWiki API the Wikipedia tool calls, with
+	// %s for the language. Empty means DefaultWikipediaEndpoint.
+	wikipediaEndpoint string
 }
 
 // modelBackend binds a deployment's outbound policy for model calls. Both the
@@ -3424,6 +3427,8 @@ func (executor *AgentExecutor) toolFrom(ctx context.Context, ir workflow.IRNode,
 		return executor.calculatorToolFrom(ir, descriptor, request)
 	case toolKindThink:
 		return executor.thinkToolFrom(ir, descriptor)
+	case toolKindWikipedia:
+		return executor.wikipediaToolFrom(ir, descriptor)
 	case toolKindDatastore:
 		return executor.datastoreToolFrom(ir, descriptor, request)
 	case toolKindVectorStore:

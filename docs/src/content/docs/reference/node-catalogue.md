@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **98 distinct node types** across **105 type-and-version pairs**: 94 types (99 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **99 distinct node types** across **106 type-and-version pairs**: 95 types (100 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -109,6 +109,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.webhook`](#kilasflowwebhook) | Webhook | 1 | Triggers | builtin | `n8n-nodes-base.webhook` |
 | [`kilasflow.whatsApp`](#kilasflowwhatsapp) | WhatsApp Business Cloud | 1 | Communication | builtin | — |
 | [`kilasflow.whatsAppTrigger`](#kilasflowwhatsapptrigger) | WhatsApp Trigger | 1 | Triggers | builtin | — |
+| [`kilasflow.wikipediaTool`](#kilasflowwikipediatool) | Wikipedia Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolWikipedia` |
 | [`kilasflow.workflowTool`](#kilasflowworkflowtool) | Workflow Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolWorkflow` |
 | [`kilasflow.xml`](#kilasflowxml) | XML | 1 | Transform | builtin | — |
 | [`pack.telegram`](#packtelegram) | Telegram | 1 | Messaging | pack | — |
@@ -2621,6 +2622,28 @@ Parameters:
 | `path` | string | yes | — | A label for this endpoint. The public URL uses an opaque route minted on activation. |
 | `setup` | notice | no | — | Activate the workflow, then enter its webhook URL as the Callback URL in the Meta app's WhatsApp configuration, with the credential's verify token, and subscribe to the fields you want. This server does not register the subscription for you. |
 | `updates` | multiOptions | yes | `["messages"]` | Which webhook fields start the workflow. Meta only delivers the fields the app is subscribed to. Options: `account_review_update`, `account_update`, `business_capability_update`, `message_template_quality_update`, `message_template_status_update`, `messages`, `phone_number_name_update`, `phone_number_quality_update`, `security`, `template_category_update`. |
+
+## kilasflow.wikipediaTool
+
+Lets an AI Agent search Wikipedia and read the summaries of the best matches.
+
+| | |
+| --- | --- |
+| Display name | Wikipedia Tool |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `tool` (ai_tool) |
+| Credentials | — |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.toolWikipedia` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | `A tool for interacting with and fetching data from the Wikipedia API. The input should always be a string query.` | What the tool does, written for the model. |
+| `language` | string | no | `en` | The Wikipedia edition to search, by language code: en, id, de, ja. |
 
 ## kilasflow.workflowTool
 
