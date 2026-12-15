@@ -23,6 +23,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- SerpAPI Tool (`kilasflow.serpApiTool`) and a `serpApi` credential type: an
+  AI Agent searches Google through serpapi.com and gets back the answer
+  LangChain's SerpAPI tool would pick (answer box, then the specialised result
+  blocks, then knowledge-graph and top organic snippets), capped at 4000
+  bytes. The key rides in the query string as SerpAPI asks, is held to
+  `serpapi.com` by the credential's default domain scope, and is scrubbed from
+  any error. Country, language, Google domain, device and no-cache options
+  carry n8n's keys. n8n's `toolSerpApi` (the tool in n8n's most-viewed
+  template, 1954) now imports onto it, with an unknown option named instead of
+  dropped in silence. The credential test calls SerpAPI's free Account API.
 - Wikipedia Tool (`kilasflow.wikipediaTool`): an AI Agent searches Wikipedia
   and reads the lead section of the top three matches, answered in
   LangChain's "Page: / Summary:" layout and capped at 4000 bytes. No
@@ -85,6 +95,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   (`POST /workflows`, `PUT /workflows/{id}/metadata`).
   `GET /workflows?metadata=key=value&metadata=key` filters on it, and `/events`
   fan-out returns it. Migration `000040` adds the table.
+- Workspace embed sessions. `POST /embed-sessions` takes `workspace: {key,
+  value}` in place of `workflowId` or `datastoreId`, and the session may list,
+  read, create and duplicate the workflows whose host metadata holds that
+  pair, with `workflow:read` and `workflow:write` only. Workflows outside the
+  folder answer `404`; creates are filed in the folder by the server and held
+  to the session's `allow`; everything else, the editor included, is refused.
+  The SDK's `createEmbedSession` accepts `workspace`. Tokens minted before
+  still verify.
 - Per-tenant limits. The operator sets `limits.maxActiveWorkflows`,
   `limits.maxConcurrentExecutions`, `limits.maxDatastores` and
   `limits.maxRowsPerDatastore` through `PATCH /tenants/{id}`. Activation past
@@ -168,6 +186,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   disk-reading `require` refuses to start.
 - `?trigger=hostEvent` on the execution list was refused with 422; it filters
   now.
+- The five specialised chains (Information Extractor, Text Classifier,
+  Summarization, Question and Answer, Sentiment Analysis) and the OpenAI and
+  Google Gemini app nodes keep an AI call log, as the AI Agent and Basic LLM
+  Chain do. Usage metering counts tokens from that log, so these nodes' model
+  calls and tokens were missing from `GET /usage`; they are counted now. The
+  calls also show in the AI logs panel.
+- A model call in the AI call log says why it was made (`purpose`: `step`,
+  `answer` or `repair`), and the AI logs panel tags an agent's turns and a
+  chain's repairs, so two calls to the same model for the same item no longer
+  read as the same row. A node that tolerates failures, and so runs once per
+  item, logged every item's calls as item 0; they now name their own item,
+  live and stored, across a wait as well.
 
 ### Security
 
