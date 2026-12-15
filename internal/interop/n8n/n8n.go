@@ -1711,6 +1711,9 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 	// failure: the compiler rejects the edge for an unknown port before the
 	// placeholder's own validator runs, so the user is told their topology is
 	// broken rather than that a node is unsupported.
+	// Before anything reads the connections: an appending Merge's unwired
+	// inputs are closed up, which renumbers edges into it.
+	mergeCompacted := compactMergeInputs(&source)
 	arityByName := observedArity(source.Connections)
 
 	unsupported := make([]Unsupported, 0)
@@ -1754,6 +1757,12 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 		// fields too: its capsule is rebuilt from the decoded node, so what
 		// could not be read is not in it either.
 		unsupported = append(unsupported, unreadableIssues(name, id, node)...)
+		if note, compacted := mergeCompacted[node.Name]; compacted {
+			unsupported = append(unsupported, ImportIssue{
+				Severity: SeverityLossy, NodeName: name, NodeID: id, Field: "numberInputs",
+				Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion), Reason: note,
+			})
+		}
 
 		entry, supported := byN8NType(node.Type, catalog)
 		if !supported {

@@ -1140,6 +1140,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+
+- **An n8n Merge with unconnected inputs imports runnable when it appends.**
+  n8n lets a Merge declare more inputs than are wired (say ten inputs fed by
+  nine RSS reads) and, in append mode, adds nothing for an empty one; the
+  import refused those workflows because KilasFlow requires every declared
+  input to be connected. An appending Merge now imports with its connected
+  inputs renumbered 1..n in their original order and `numberInputs` set to n,
+  with one `lossy` note, so it appends the same items in the same order and
+  exports that way. Other modes, where an input's number decides the result,
+  keep the gap and the compiler's refusal.
 - **`workflow validate` catches broken expressions and missing nodes.** It
   accepted `{{ $('Nope').item.json.x }}` and `{{ $json.path + }}` as valid.
   Every expression is now read without running it, and a template that does
