@@ -50,6 +50,8 @@ A credential type is one `credentials.Type` value:
 | `wahaApi` | a self-hosted WAHA instance | `baseUrl`, `apiKey` (secret) | one fixed header whose name the type declares |
 | `openAiApi` | OpenAI, or an OpenAI-compatible endpoint | `apiKey` (secret), `url` (optional, default `https://api.openai.com/v1`) | bearer placement |
 | `openRouterApi` | OpenRouter | `apiKey` (secret) | bearer placement |
+| `anthropicApi` | Anthropic | `apiKey` (secret), `url` (optional, default `https://api.anthropic.com`) | the `x-api-key` and `anthropic-version` headers |
+| `azureOpenAiApi` | an Azure OpenAI resource | `apiKey` (secret), `resourceName`, `apiVersion`, `endpoint` (optional) | the `api-key` header |
 
 The table lists the types that were current when it was written; the types an
 installation serves are what `kilasflow api list-credential-types` prints, and
@@ -78,7 +80,8 @@ today; the registry is built when the server starts.
 ## Which types can be tested
 
 A probe exists where a harmless authenticated call proves the credential:
-`openAiApi` (`{url}/models`), `openRouterApi`, `telegramApi`
+`openAiApi` (`{url}/models`), `openRouterApi`, `anthropicApi` (`{url}/v1/models`),
+`azureOpenAiApi` (the resource's model list), `telegramApi`
 (`{baseUrl}/bot<token>/getMe`) and the two Google types declare one, and the
 three database types are tested by connecting.
 An optional field left empty is probed at its declared default.

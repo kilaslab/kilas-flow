@@ -74,6 +74,9 @@ type Deps struct {
 	// Variables is the tenant's `$vars` store. A nil store disables the
 	// endpoints.
 	Variables repository.VariableRepository
+	// EndpointKeys are the keys the tenant's API endpoints accept. A nil
+	// store answers the endpoint-keys operations with 503.
+	EndpointKeys repository.EndpointKeyRepository
 	// Overview reads the dashboard summary. A nil store answers the endpoint
 	// with 503.
 	Overview repository.OverviewRepository
