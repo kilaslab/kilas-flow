@@ -777,6 +777,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- A webhook body nested more than 1,000 levels deep, XML elements or JSON
+  arrays and objects, is kept as text. A deeper body decoded to an item the
+  execution store wrote but could not read back, so the delivery never
+  became a run. An MCP Server Trigger tool call whose arguments nest that
+  deep is refused before a run is queued; it used to wait out the response
+  timeout.
 
 - A number column in a data table refuses `NaN`, `Inf` and `Infinity`, from
   CSV import and from every writer that sets a value. CSV import accepted
