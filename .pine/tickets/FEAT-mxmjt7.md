@@ -1,7 +1,7 @@
 ---
 id: FEAT-mxmjt7
 title: 'Parameter editing: live required-field checks with node badges, type-aware IF/Filter operators, Set/HTTP field polish'
-status: doing
+status: done
 priority: medium
 labels:
     - editor
@@ -9,7 +9,7 @@ labels:
     - validation
 parent: EPIC-8rbys7
 created: "2026-09-23T01:48:15Z"
-updated: "2026-09-23T01:48:15Z"
+updated: "2026-12-15T14:30:00Z"
 ---
 
 # Description
@@ -114,9 +114,13 @@ none
 
 
 # Acceptance Criteria
-- [ ] Required fields are checked live on the client, with a node badge and one readable issue per field
+- [x] Required fields are checked live on the client, with a node badge and one readable issue per field
 - [x] IF/Filter operator lists are filtered by the chosen type (`typeForOperation`)
 - [x] Typing "{{" or "=" switches consistently to expression mode, the type select is readable (no "stri"), and toggles are labelled On/Off
+
+## Progress (2026-12-15)
+
+AC1 met. One rule for "missing" on both sides: `property.RequiredValueMissing` (absent, blank text, blank expression, a locator with nothing chosen, an empty list, a list fixedCollection with no entry) is what the compiler now asks, and `required-parameters.ts` is its port; `internal/property/testdata/required.json` pins the value rule and the whole-node rule (required, no default or a list, shown) in Go and vitest. The compiler reports a missing field once: `node "http": url is required`, with a validator sentence that only restates it (`url is required`, `toolDescription is required so …`) folded into that issue. The editor raises one issue per field named by its label, the badge and accessible name list every issue of a node, and a server `config.required` for a field the editor can answer is listed once, readably ("Call API: URL is required"), and dropped as soon as the field is filled. Data table: Create/List no longer require (or show) the table picker.
 
 # Implementation Plan
 

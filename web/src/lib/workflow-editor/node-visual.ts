@@ -51,6 +51,7 @@ import Headset from '@lucide/svelte/icons/headset';
 import Hexagon from '@lucide/svelte/icons/hexagon';
 import History from '@lucide/svelte/icons/history';
 import ImageIcon from '@lucide/svelte/icons/image';
+import Inbox from '@lucide/svelte/icons/inbox';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import Layers from '@lucide/svelte/icons/layers';
 import LayoutTemplate from '@lucide/svelte/icons/layout-template';
@@ -268,6 +269,7 @@ const GLYPHS: Record<string, Component> = {
 	hexagon: Hexagon,
 	history: History,
 	image: ImageIcon,
+	inbox: Inbox,
 	'key-round': KeyRound,
 	layers: Layers,
 	lightbulb: Lightbulb,
