@@ -975,8 +975,12 @@ func run(args []string) error {
 				log.Error("execution wake listener dropped; the poll interval remains the fallback", "error", err)
 			})
 		}()
+		// The cancel listener lives as long as the workers, not the signal: a
+		// run kept going through the drain window can still be cancelled from
+		// another process, and should hear it in milliseconds rather than on
+		// the status poll's next tick.
 		go func() {
-			_ = runtime.WatchCancellations(ctx, cfg.Database.DSN, cfg.Database.TablePrefix, func(err error) {
+			_ = runtime.WatchCancellations(workerCtx, cfg.Database.DSN, cfg.Database.TablePrefix, func(err error) {
 				log.Error("execution cancel listener dropped; the status poll remains the fallback", "error", err)
 			})
 		}()
