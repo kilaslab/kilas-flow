@@ -55,7 +55,11 @@ type Checkpoint struct {
 	Runs      map[string][]workflow.NodeOutput `json:"runs"`
 	// Executions counts each node's executed runs, for `$runIndex`. Nil in a
 	// checkpoint written before it existed.
-	Executions  map[string]int                 `json:"executions,omitempty"`
+	Executions map[string]int `json:"executions,omitempty"`
+	// Passes counts how often each poll's Wait has been reached, so a poll
+	// that suspends on every pass is still capped (see countPass). Nil in a
+	// checkpoint written before it existed, which starts the count afresh.
+	Passes      map[string]int                 `json:"passes,omitempty"`
 	NodeOutputs map[string]map[string]any      `json:"nodeOutputs"`
 	NodeItems   map[string]expression.NodeItem `json:"nodeItems"`
 	// NodeState is the per-execution memory a node keeps between its own

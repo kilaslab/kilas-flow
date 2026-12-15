@@ -123,11 +123,12 @@ func toolFormDefinition(base node.Definition, form toolForm) node.Definition {
 	definition.ToolFormOf = base.Type
 	definition.VisibleTo = append([]string(nil), base.VisibleTo...)
 	// A tool has one fixed ai_tool output and no item input, whatever the
-	// base computes from its parameters; it is never a loop entry, never a
+	// base computes from its parameters; it is never a loop entry or a reentry point, never a
 	// trigger and never a webhook.
 	definition.PortsFor = nil
 	definition.RequiredInputsFor = nil
 	definition.LoopEntry = false
+	definition.ReentryPoint = false
 	definition.WholeBatch = false
 	definition.ErrorAsMessage = false
 	definition.Webhook = nil

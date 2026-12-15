@@ -22,6 +22,13 @@ type Definition struct {
 	// LoopEntry marks a node a back edge may close onto, so the compiler can
 	// accept a bounded loop without learning a node type by name.
 	LoopEntry bool `json:"loopEntry,omitempty"`
+	// ReentryPoint marks a node a back edge may also close onto, though it has
+	// no batch state machine: every arrival runs it again as an ordinary
+	// invocation with the items the loop returned. The Wait node is one, so a
+	// poll — wait, ask, and go back to the wait while the answer is not ready —
+	// compiles. Every pass costs a wait, which is what keeps such a loop from
+	// spinning; the runner still caps how often one execution re-enters it.
+	ReentryPoint bool `json:"-"`
 	// WholeBatch marks a node that must see all of its input at once, such as
 	// a Code node whose body sums or groups its items. The runner then never
 	// splits it into one-item calls, not even to tolerate a failure item by
@@ -585,6 +592,7 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		Type:               definition.Type,
 		Version:            definition.Version,
 		LoopEntry:          definition.LoopEntry,
+		ReentryPoint:       definition.ReentryPoint,
 		WholeBatch:         definition.WholeBatch,
 		ErrorAsMessage:     definition.ErrorAsMessage,
 		AttachmentRoot:     attachmentRoot(definition),
