@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **125 distinct node types** across **132 type-and-version pairs**: 121 types (126 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **126 distinct node types** across **133 type-and-version pairs**: 122 types (127 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -100,6 +100,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.outputParser`](#kilasflowoutputparser) | Structured Output Parser | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.outputParserStructured` |
 | [`kilasflow.postgres`](#kilasflowpostgres) | PostgreSQL | 1, 2 | Database | builtin | `n8n-nodes-base.postgres` |
 | [`kilasflow.postgresTool`](#kilasflowpostgrestool) | PostgreSQL Tool | 2 | AI | builtin | — |
+| [`kilasflow.readWriteFile`](#kilasflowreadwritefile) | Read/Write Files from Disk | 1 | Files | builtin | — |
 | [`kilasflow.redis`](#kilasflowredis) | Redis | 1 | Database | builtin | — |
 | [`kilasflow.removeDuplicates`](#kilasflowremoveduplicates) | Remove Duplicates | 1 | Transform | builtin | — |
 | [`kilasflow.renameKeys`](#kilasflowrenamekeys) | Rename Keys | 1 | Transform | builtin | — |
@@ -2613,6 +2614,35 @@ Parameters:
 | `options.largeNumbersOutput` | options | no | `text` | A bigint or a numeric column holds more digits than a JSON number carries exactly. Text keeps every digit; Numbers is easier to do arithmetic on and starts losing the low digits somewhere past sixteen of them. Options: `text`, `numbers`. |
 | `options.skipOnConflict` | boolean | no | `false` | Pass over a row that violates a unique constraint instead of failing the node. |
 | `options.replaceEmptyStrings` | boolean | no | `false` | Useful when the data came from a spreadsheet, where a blank cell arrives as an empty string rather than as nothing at all. |
+
+## kilasflow.readWriteFile
+
+Reads files from, or writes a file to, this tenant's own folder on the server. Off unless the operator sets files.root.
+
+| | |
+| --- | --- |
+| Display name | Read/Write Files from Disk |
+| Category | Files (input, output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | — |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `operation` | options | yes | `read` | Every path is inside this tenant's folder: a leading / means that folder, never the server's own root. Options: `read`, `write`. |
+| `fileSelector` | string | no | — | For example /data/*.csv. A file path, or a pattern: * and ? match within one folder, [abc] matches one of the characters, and ** matches any number of folders. Each matching file becomes an item. |
+| `fileName` | string | no | — | For example /data/report.csv: where the file is written. Missing folders are created. |
+| `dataPropertyName` | string | no | `data` | The binary field on the item that holds the file to write. |
+| `options` | collection | no | — |  |
+| `options.fileExtension` | string | no | — | Report this extension instead of the one in the file's name. |
+| `options.fileName` | string | no | — | Name the file this instead of its name on disk. |
+| `options.mimeType` | string | no | — | The file's media type. Empty detects it from the name and the bytes. |
+| `options.dataPropertyName` | string | no | `data` | The binary field each file is read into. |
+| `options.append` | boolean | no | `false` | Add to the end of an existing file instead of replacing it. |
 
 ## kilasflow.redis
 

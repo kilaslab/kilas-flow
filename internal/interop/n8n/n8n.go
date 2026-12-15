@@ -452,6 +452,14 @@ var mappings = []mapping{
 		exportTypeVersion: 1.1, toKilas: convertToFileToKilas, toN8N: convertToFileToN8N,
 		refuseKilas: refuseUnsupportedConvertToFile,
 	},
+	// Files on the server's disk, confined to the tenant's folder under
+	// files.root. Both published versions share one parameter shape.
+	{
+		n8nType: "n8n-nodes-base.readWriteFile", kilasType: ReadWriteFileNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1},
+		toKilas: readWriteFileToKilas, toN8N: readWriteFileToN8N,
+		refuseKilas: refuseUnsupportedReadWriteFile,
+	},
 	{
 		n8nType: "n8n-nodes-base.editImage", kilasType: EditImageNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: editImageToKilas, toN8N: editImageToN8N,
@@ -1535,11 +1543,6 @@ var deliberatelyUnavailable = map[string]deliberateRefusal{
 		does:    "runs shell commands on the machine that hosts the engine",
 		exposes: "shell",
 		instead: "To run the work somewhere, call a service that does it with the HTTP Request node (kilasflow.httpRequest); for pure data shaping, the Code node (kilasflow.jsCode) runs JavaScript without leaving the engine.",
-	},
-	"n8n-nodes-base.readWriteFile": {
-		does:    "reads and writes files on the host's disk",
-		exposes: "filesystem",
-		instead: "Keep a file as workflow binary data and store it with the Google Drive node (kilasflow.googleDrive), send it with the HTTP Request node (kilasflow.httpRequest), or keep structured records in a Data table (kilasflow.datastore); Extract From File (kilasflow.extractFromFile) parses the bytes once they are in the workflow.",
 	},
 	"n8n-nodes-base.writeBinaryFile": {
 		does:    "writes workflow binary data to a file on the host's disk",

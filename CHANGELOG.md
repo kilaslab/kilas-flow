@@ -26,6 +26,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **Read/Write Files from Disk node, off by default.** `kilasflow.readWriteFile`
+  reads the files a path or a pattern (`*`, `?`, `[abc]`, `**`) matches into
+  binary data, one item each, and writes an item's binary data to a file,
+  optionally appending. It runs only when the operator sets the new
+  `files.root` (`KILASFLOW_FILES_ROOT`, empty by default); without it a run
+  fails naming the setting. Each tenant works in `<files.root>/<tenant id>/`,
+  a leading `/` meaning that folder; `..` and symbolic links that lead out are
+  refused through Go's `os.Root`. A read returns at most 1,000 files and
+  256 MiB per item, and a file read, written or appended to is at most
+  `binary.max_bytes`. n8n's `readWriteFile` (versions 1 and 1.1) now imports
+  onto it, with a non-blocking note that the server needs `files.root`; an
+  option of the other operation is dropped and reported, an unknown option or
+  operation imports as the placeholder, and a fixed `{a,b}` selector is
+  blocked on `fileSelector`.
 - **Respond to Webhook answers with a file.** A new Binary file choice sends
   the first item's file, picked automatically or by binary property name, with
   its type and file name as `Content-Type` and `Content-Disposition` unless the

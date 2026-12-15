@@ -1134,6 +1134,34 @@ nobody can act on.
 MaxBytes bounds one payload. It is enforced while reading, so an
 oversized response is refused rather than truncated.
 
+## files
+
+Files configures the Read/Write Files from Disk node: the one place a
+workflow may read or write files on the server's own disk.
+
+The section name is one word for the same reason Binary is: envKeyToPath
+treats the first underscore as the section separator.
+
+### files.root
+
+- Type: `string`
+- Default: `''`
+- Environment: `KILASFLOW_FILES_ROOT`
+- Required: no
+
+Root is the directory the Read/Write Files from Disk node works in. Each
+tenant gets its own folder below it, created on first use, and every
+path a workflow names is read inside that folder: a leading slash means
+the tenant's folder, not the server's filesystem root, so `/data/x.csv`
+for tenant acme is `<root>/acme/data/x.csv`. A `..` that climbs out of
+the folder, and a symbolic link that leads out of it, are refused.
+
+Empty, the default, turns the node off: a run that reaches it fails and
+names this key. A multi-tenant server should leave it empty unless every
+tenant may keep files on this machine; the node does not enforce a disk
+quota, so set one on the volume. A file is read or written up to
+binary.max_bytes, and the node needs binary storage (binary.root).
+
 ## packs
 
 Packs configures directory-loaded node packs: the install path that needs

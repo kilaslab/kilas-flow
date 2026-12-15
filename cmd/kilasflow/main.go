@@ -185,6 +185,11 @@ func run(args []string) error {
 		log.Warn("binary storage is disabled (binary.root is empty): file downloads, Telegram media, and attachments will fail or be decoded as text",
 			"key", "binary.root", "env", "KILASFLOW_BINARY_ROOT")
 	}
+	// Said once, because it changes what a workflow can do on this machine.
+	if root := strings.TrimSpace(cfg.Files.Root); root != "" {
+		log.Info("the Read/Write Files from Disk node is on: each tenant reads and writes files in its own folder under files.root",
+			"files.root", root)
+	}
 
 	// Cancelled on SIGINT/SIGTERM, which unwinds the server and the database.
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -320,6 +325,7 @@ func run(args []string) error {
 		nodes.WithDatastoreEngine(datastoreEngine),
 		nodes.WithCodeCaches(codeArtifacts, moduleCache),
 		nodes.WithNodeCatalog(nodeRegistry),
+		nodes.WithFilesRoot(cfg.Files.Root, cfg.Binary.MaxBytes),
 		javaScript); err != nil {
 		return fmt.Errorf("register built-in executors: %w", err)
 	}

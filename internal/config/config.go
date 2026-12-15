@@ -60,6 +60,7 @@ type Config struct {
 	SQL           SQLNodes      `koanf:"sql"`
 	Credential    Credential    `koanf:"credential"`
 	Binary        Binary        `koanf:"binary"`
+	Files         Files         `koanf:"files"`
 	Packs         Packs         `koanf:"packs"`
 	Nodes         Nodes         `koanf:"nodes"`
 	Google        Google        `koanf:"google"`
@@ -895,6 +896,28 @@ type Binary struct {
 	MaxBytes int64 `koanf:"max_bytes"`
 }
 
+// Files configures the Read/Write Files from Disk node: the one place a
+// workflow may read or write files on the server's own disk.
+//
+// The section name is one word for the same reason Binary is: envKeyToPath
+// treats the first underscore as the section separator.
+type Files struct {
+	// Root is the directory the Read/Write Files from Disk node works in. Each
+	// tenant gets its own folder below it, created on first use, and every
+	// path a workflow names is read inside that folder: a leading slash means
+	// the tenant's folder, not the server's filesystem root, so `/data/x.csv`
+	// for tenant acme is `<root>/acme/data/x.csv`. A `..` that climbs out of
+	// the folder, and a symbolic link that leads out of it, are refused.
+	//
+	// Empty, the default, turns the node off: a run that reaches it fails and
+	// names this key. A multi-tenant server should leave it empty unless every
+	// tenant may keep files on this machine; the node does not enforce a disk
+	// quota, so set one on the volume. A file is read or written up to
+	// binary.max_bytes, and the node needs binary storage (binary.root).
+	// Env: KILASFLOW_FILES_ROOT. Default: "" (off).
+	Root string `koanf:"root"`
+}
+
 // Packs configures directory-loaded node packs: the install path that needs
 // no rebuild. Each immediate subdirectory of Dir is one pack, carrying a
 // pack.json manifest beside the pack.sha256 checksum the operator approved.
@@ -1342,6 +1365,11 @@ func Default() Config {
 			// backup. See the field for why this is on by default.
 			Root:     "./data/binary",
 			MaxBytes: 16 << 20,
+		},
+		Files: Files{
+			// Off: a server only touches its own disk for a workflow when
+			// the operator says where.
+			Root: "",
 		},
 		Packs: Packs{
 			// Empty disables directory loading: the default deployment runs

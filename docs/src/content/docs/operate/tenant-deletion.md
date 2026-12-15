@@ -209,6 +209,9 @@ process:
   this server does not own.
 - **Payloads on another host's local disk** when `binary.root` is not shared
   storage.
+- **The tenant's folder under `files.root`**, where the Read/Write Files from
+  Disk node keeps the files its workflows wrote. Remove
+  `<files.root>/<tenant id>/` yourself.
 - **A worker still executing a run**, which can recreate a payload directory
   after the `binaries` step until its next database write fails, and can
   write the turn its agent is answering to `chat_memory_messages` after the
