@@ -515,3 +515,64 @@ test('28 the node picker over a canvas coloured by what each node does', async (
 	await picker.getByRole('listbox').evaluate((element) => element.scrollBy(0, 160));
 	await shoot(page, '28-node-picker');
 });
+
+// An n8n support flow the importer can only partly carry: two steps of a
+// type KilasFlow has no equivalent for, and a Python Code node.
+function partialN8nImport(): Record<string, unknown> {
+	const node = (id: string, name: string, type: string, x: number, y: number, parameters: Record<string, unknown> = {}) => ({
+		id,
+		name,
+		type,
+		typeVersion: 1,
+		position: [x, y],
+		parameters
+	});
+	return {
+		name: 'Escalate overdue tickets',
+		nodes: [
+			node('start', 'Every hour', 'n8n-nodes-base.manualTrigger', 0, 0),
+			node('look', 'Find overdue', 'n8n-nodes-base.helpdeskSearch', 260, 0, { query: 'status:open age>2d' }),
+			{ ...node('score', 'Score urgency', 'n8n-nodes-base.code', 520, 0, { language: 'python', pythonCode: 'return items' }), typeVersion: 2 },
+			node('page', 'Page on-call', 'n8n-nodes-base.helpdeskSearch', 780, 0, { query: 'assign:oncall' }),
+			node('done', 'Done', 'n8n-nodes-base.noOp', 1040, 0)
+		],
+		connections: {
+			'Every hour': { main: [[{ node: 'Find overdue', type: 'main', index: 0 }]] },
+			'Find overdue': { main: [[{ node: 'Score urgency', type: 'main', index: 0 }]] },
+			'Score urgency': { main: [[{ node: 'Page on-call', type: 'main', index: 0 }]] },
+			'Page on-call': { main: [[{ node: 'Done', type: 'main', index: 0 }]] }
+		}
+	};
+}
+
+async function importPartial(baseURL: string): Promise<string> {
+	const response = await fetch(`${baseURL}/api/v1/workflows/import`, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ format: 'n8n', workflow: partialN8nImport() })
+	});
+	expect(response.status).toBe(201);
+	return ((await response.json()) as { workflow: { id: string } }).workflow.id;
+}
+
+test('33 the import report, one entry per cause with the nodes it hit', async ({ page, server }) => {
+	const id = await importPartial(server.baseURL);
+	await page.goto(`${server.baseURL}/app/workflows/${id}`);
+	await expect(graphNode(page, 'look')).toBeVisible();
+	await page.getByRole('button', { name: /^Import report/ }).click();
+	const drawer = page.getByRole('dialog', { name: 'Import report' });
+	await expect(drawer.locator('[data-diagnostic-nodes]').filter({ hasText: '2 nodes:' })).toBeVisible();
+	await shoot(page, '33-import-report');
+});
+
+test('34 an unsupported step from an import, with Replace node', async ({ page, server }) => {
+	const id = await importPartial(server.baseURL);
+	await page.goto(`${server.baseURL}/app/workflows/${id}`);
+	await expect(graphNode(page, 'look')).toBeVisible();
+	await graphNode(page, 'look').click();
+	const summary = page.locator('[data-unsupported-summary]');
+	await expect(summary.getByTestId('replace-node')).toBeVisible();
+	await summary.locator('[data-unsupported-original] summary').click();
+	await expect(summary.locator('[data-unsupported-original] pre')).toContainText('status:open');
+	await shoot(page, '34-replace-unsupported');
+});
