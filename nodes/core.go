@@ -111,6 +111,9 @@ func RegisterAll(registry *node.Registry) error {
 		// other tool forms, after the bases.
 		rssFeedReadNode(),
 		rssFeedReadTriggerNode(),
+		// OpenWeatherMap, under n8n's parameter names and defaults so an
+		// import runs unchanged.
+		openWeatherMapNode(),
 		// The chat-ops nodes, under n8n's parameter names so an import runs
 		// unchanged: Slack, Discord, WhatsApp Business Cloud, and the two
 		// triggers that verify their sender before anything runs.
