@@ -198,6 +198,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   re-importing after export, and is seeded from the fixtures and test cases
   already in the repository; `make test` runs every seed. CONTRIBUTING.md
   says how to fuzz one.
+- Fuzz tests for API endpoint paths: a parsed pattern reads back unchanged
+  from its stored spelling, a request path never splits into a segment that
+  changes its shape, and two patterns that both match a request are always
+  reported as overlapping, the check that stops an embed session taking over
+  another workflow's route.
 - An execution-queue load test for PostgreSQL. `make load-test` (with
   `KILASFLOW_LOADTEST_ADMIN_DSN` naming a throwaway server) measures completed
   executions per second, queue wait percentiles, fairness between a noisy
@@ -494,6 +499,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **The import report reads each cause once, and a node's name shows the
+  node.** The report was a five-column table that put the reason past the
+  right edge of the drawer, and a workflow with five nodes of one unsupported
+  type repeated the same sentence five times. It is now a list: the reason
+  first and wrapping, then the nodes it hit ("3 nodes: …", six names and a
+  count of the rest), the source type with its versions, and the field. In
+  the editor's import report and paste report, a node's name selects it and
+  moves the view to it; a node deleted since stays plain text. The
+  post-import dialog no longer scrolls sideways.
 - **Editor controls name their keyboard shortcut.** Hovering Undo, Redo,
   Tidy up, Save, Add step, Execute, Keyboard shortcuts and the canvas zoom and
   fit buttons shows the key that does the same thing, printed for the
@@ -587,6 +601,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **The API Endpoint and Webhook panels ask only for the credential the
+  chosen Authentication mode uses.** They used to offer every credential type
+  at once, so an endpoint set to API key or None still showed a credential
+  picker that did nothing. The Form Trigger gets the same fix, and an API
+  endpoint's address is now labelled *Endpoint URL*.
 - **Imported n8n transcriptions ask whisper-1 and keep their language.** n8n
   stores no model on a transcription and keeps the spoken language among its
   options; the import now writes `whisper-1` and carries the language, where
@@ -688,6 +707,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- A workspace can no longer hold more than 100 endpoint keys when several
+  are created at the same moment. Creates now count the keys and insert one
+  at a time per workspace on PostgreSQL.
 - An embed session with `workflow:activate` or `workflow:publish` can no longer
   activate an API endpoint the router would choose over another workflow's for
   some request. A literal route such as `GET /v1/users/me` beside another

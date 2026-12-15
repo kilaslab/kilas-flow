@@ -6,6 +6,7 @@
 	"properties_node_configuration": "Konfigurasi node",
 	"properties_tab_parameters": "Parameter",
 	"properties_webhook_url": "URL webhook",
+	"properties_endpoint_url": "URL endpoint",
 	"properties_webhook_set_path": "Tetapkan path di bawah lalu simpan alur kerja — URL publiknya muncul di sini setelah disimpan.",
 	"properties_webhook_needs_save": "Simpan alur kerja untuk mendapatkan URL publik node ini. Node tidak boleh dinonaktifkan dan harus memiliki path.",
 	"properties_webhook_loading": "Mencari URL publik…",

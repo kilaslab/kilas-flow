@@ -1816,12 +1816,6 @@
 	}
 
 	/**
-	 * Selects a node and opens its inspector, as a double click does — the
-	 * embed protocol's `focusNode` command. False when no such node is on the
-	 * canvas, so the host's promise can say so instead of silently panning
-	 * nowhere.
-	 */
-	/**
 	 * "Debug in editor" (FEAT-ry8scj): loads a finished execution's node
 	 * outputs onto the canvas as pinned data and shows that run on it. The pins
 	 * are a draft edit like any other: nothing is saved until the user saves,
@@ -1844,9 +1838,19 @@
 		return true;
 	}
 
+	/** Whether the canvas shows a node with this id, for reports that link to nodes. */
+	export function hasNode(nodeID: string): boolean {
+		return (displayed.nodes ?? []).some((node) => node.id === nodeID);
+	}
+
+	/**
+	 * Selects a node and opens its inspector, as a double click does — the
+	 * embed protocol's `focusNode` command. False when no such node is on the
+	 * canvas, so the host's promise can say so instead of silently panning
+	 * nowhere.
+	 */
 	export function focusNode(nodeID: string): boolean {
-		const present = (displayed.nodes ?? []).some((node) => node.id === nodeID);
-		if (!present) return false;
+		if (!hasNode(nodeID)) return false;
 		openNode(nodeID, { view: false });
 		return true;
 	}
@@ -2734,7 +2738,7 @@
 	{/if}
 
 	{#if pasteReport}
-		<PasteReportSheet bind:open={pasteReportOpen} workflowName={draft.name} issues={pasteReport.issues} />
+		<PasteReportSheet bind:open={pasteReportOpen} workflowName={draft.name} issues={pasteReport.issues} onSelectNode={focusNode} canSelectNode={hasNode} />
 	{/if}
 
 	{#if canCreateCredentials}
