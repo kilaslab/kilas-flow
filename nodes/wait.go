@@ -184,6 +184,7 @@ func waitNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     WaitExecutorID,
+		FormPageWhen:   waitServesFormPage,
 		Validate:       validateWaitConfiguration,
 	}
 }
@@ -302,6 +303,12 @@ func waitSuspension(parameters map[string]any, now time.Time) (*engine.SuspendEr
 			// had fields here, and a workflow built on it must keep working.
 			waitMode = engine.WaitModeApproval
 			form := webhook.FormFromParameters(parameters)
+			if form.Title == "" {
+				// The node's own default, which a stored node need not
+				// carry: a page with no heading and no browser title
+				// otherwise.
+				form.Title = "Form"
+			}
 			if len(form.Fields) > 0 {
 				encoded, err := json.Marshal(webhook.FormPage{Form: form})
 				if err != nil {
@@ -416,4 +423,16 @@ func waitUnit(unit string) (time.Duration, error) {
 	default:
 		return 0, fmt.Errorf("wait unit %q is not supported", unit)
 	}
+}
+
+// waitServesFormPage reports whether a Wait, as stored, serves a hosted form
+// page: resume on a form, with fields of its own (or fields an expression
+// resolves when it runs). A form trigger in the same workflow then sends the
+// person on to it, as n8n's does — a field-less form Wait is the approval
+// page, which is somebody else's to answer.
+func waitServesFormPage(parameters map[string]any) bool {
+	if resume, _ := parameters["resume"].(string); resume != waitResumeForm {
+		return false
+	}
+	return len(webhook.FormFromParameters(parameters).Fields) > 0 || expression.IsExpression(parameters["formFields"])
 }

@@ -38,7 +38,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   declares (with a title, description and button label) at
   `$execution.resumeFormUrl` and passes the submission on as its items. A form
   Wait with no fields still resumes on the approval page. The n8n importer now
-  carries a form Wait's fields instead of noting them as lost.
+  carries a form Wait's fields instead of noting them as lost. As on n8n, a
+  Form Trigger sends the person on to a form Wait (with fields) in the same
+  browser, as it does to a Form page. A form page's token is refused by
+  `/resume/{token}`, and a hidden field on a page after the first submits the
+  value the run rendered, not what the browser posts.
 - Form fields gain n8n's checkbox, radio, password, hidden and Custom HTML
   types and the multi-select dropdown, on the Form Trigger as well.
 

@@ -1435,7 +1435,11 @@ func hasFormPages(catalog Catalog, document workflow.Document) bool {
 		if node.Disabled {
 			continue
 		}
-		if definition, found := catalog.Resolve(node.Type, node.TypeVersion); found && definition.FormPage {
+		definition, found := catalog.Resolve(node.Type, node.TypeVersion)
+		if !found {
+			continue
+		}
+		if definition.FormPage || (definition.FormPageWhen != nil && definition.FormPageWhen(node.Parameters)) {
 			return true
 		}
 	}

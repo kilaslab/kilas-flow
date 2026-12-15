@@ -202,9 +202,44 @@ func TestAFormWaitWithFieldsIsServedAsThatForm(t *testing.T) {
 	if limited.Mode != engine.WaitModeInterval || len(limitedPage.Form.Fields) != 1 {
 		t.Errorf("limited = %q %#v, want a timer with the page", limited.Mode, limitedPage)
 	}
+	// A stored node need not carry the title's default; the page still has one.
+	if limitedPage.Form.Title != "Form" {
+		t.Errorf("untitled form wait title = %q, want the node's default", limitedPage.Form.Title)
+	}
 
 	approval, approvalPage := suspendNode(t, nodes.WaitNodeType, map[string]any{"resume": "form"}, []workflow.Item{{JSON: map[string]any{}}})
 	if approval.Mode != engine.WaitModeApproval || len(approvalPage.Form.Fields) != 0 {
 		t.Errorf("no-field form wait = %q %#v, want the approval page", approval.Mode, approvalPage)
+	}
+}
+
+// A Wait counts as a hosted form page for its workflow's form trigger only
+// when it resumes on a form with fields of its own: that is when the trigger
+// sends the person on to it.
+func TestAWaitServesAFormPageOnlyAsAFormWithFields(t *testing.T) {
+	t.Parallel()
+	registry := node.NewRegistry()
+	if err := nodes.RegisterAll(registry); err != nil {
+		t.Fatalf("RegisterAll() error = %v", err)
+	}
+	definition, found := registry.Resolve(nodes.WaitNodeType, workflow.V(1))
+	if !found || definition.FormPageWhen == nil {
+		t.Fatalf("the Wait definition declares no form-page predicate")
+	}
+	fields := map[string]any{"values": []any{map[string]any{"fieldLabel": "Note"}}}
+	for name, testCase := range map[string]struct {
+		parameters map[string]any
+		want       bool
+	}{
+		"a form with fields":         {map[string]any{"resume": "form", "formFields": fields}, true},
+		"fields from an expression":  {map[string]any{"resume": "form", "formFields": map[string]any{"mode": "expression", "value": "{{ $json.fields }}"}}, true},
+		"a form with no fields":      {map[string]any{"resume": "form"}, false},
+		"a webhook wait":             {map[string]any{"resume": "webhook", "formFields": fields}, false},
+		"a timer":                    {map[string]any{"amount": float64(1)}, false},
+		"a mode named by expression": {map[string]any{"resume": map[string]any{"mode": "expression", "value": "{{ 'form' }}"}, "formFields": fields}, false},
+	} {
+		if got := definition.FormPageWhen(testCase.parameters); got != testCase.want {
+			t.Errorf("%s: FormPageWhen() = %v, want %v", name, got, testCase.want)
+		}
 	}
 }

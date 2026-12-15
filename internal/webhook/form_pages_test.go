@@ -370,3 +370,52 @@ func TestAFormPageKeepsItsHiddenValuesAndSendsNoReferrer(t *testing.T) {
 		t.Errorf("output = %s, want the visible field as submitted", output)
 	}
 }
+
+// formTriggerThenWait is a form trigger followed by a Wait set to resume on
+// a form: n8n's own two-page form, from before its Form node existed.
+func formTriggerThenWait(path string, waitFields []any) workflow.Document {
+	waitParameters := map[string]any{"resume": "form", "formTitle": "Second page"}
+	if len(waitFields) > 0 {
+		waitParameters["formFields"] = map[string]any{"values": waitFields}
+	}
+	document := webhookDocument("Trigger then wait", map[string]any{
+		"path": path, "formTitle": "First page",
+		"formFields": map[string]any{"values": []any{map[string]any{"fieldLabel": "Name"}}},
+	}, workflow.Node{ID: "wait", Name: "Ask", Type: nodes.WaitNodeType, TypeVersion: workflow.V(1), Parameters: waitParameters})
+	document.Nodes[0].Type = nodes.FormTriggerNodeType
+	return document
+}
+
+// n8n's form trigger counts a Wait that resumes on a form as its next page,
+// as it does a Form node, so the person who submitted the first page is sent
+// on to the Wait's form in the same browser and the submission is the Wait's
+// output. A form Wait with no fields is the approval page, somebody else's to
+// answer: the trigger acknowledges and sends nobody there.
+func TestAFormTriggerSendsThePersonOnToAFormWait(t *testing.T) {
+	h := newHarness(t)
+	site := newFormSite(t, h)
+
+	trigger := h.url(t, h.activate(t, formTriggerThenWait("two-pages", []any{map[string]any{"fieldLabel": "Age", "requiredField": true}})))
+	second := next(t, site.do(t, http.MethodPost, trigger, url.Values{"Name": {"Ada"}}))
+	page := site.do(t, http.MethodGet, second, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "Second page") {
+		t.Fatalf("wait page = %d %s", page.Code, page.Body)
+	}
+	executionID := h.lastExecution(t)
+	if answer := site.do(t, http.MethodPost, second, url.Values{"Age": {"36"}}); answer.Code != http.StatusOK {
+		t.Fatalf("second submission = %d %s, want the finished page", answer.Code, answer.Body)
+	}
+	record := waitForStatus(t, h, executionID, execution.StatusSucceeded)
+	if !strings.Contains(string(record.Output), `"Age":"36"`) {
+		t.Errorf("output = %s, want the Wait's form submission", record.Output)
+	}
+
+	approval := h.url(t, h.activate(t, formTriggerThenWait("approval-after", nil)))
+	answered := site.do(t, http.MethodPost, approval, url.Values{"Name": {"Ada"}})
+	if answered.Code == http.StatusSeeOther {
+		t.Fatalf("trigger before an approval Wait = 303 to %q, want an acknowledgement", answered.Header().Get("Location"))
+	}
+	if answered.Code >= 300 {
+		t.Fatalf("trigger before an approval Wait = %d %s", answered.Code, answered.Body)
+	}
+}

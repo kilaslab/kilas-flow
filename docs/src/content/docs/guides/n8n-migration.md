@@ -112,7 +112,8 @@ typeVersion 1. What differs:
   rendered, not whatever the browser posted back, so a person cannot change it.
 
 A Wait set to resume on a form now renders the fields it declares at
-`$execution.resumeFormUrl`, and the submission becomes its output items. A form
+`$execution.resumeFormUrl`, and the submission becomes its output items. A
+Form Trigger followed by such a Wait sends the person on to it, as n8n's does. A form
 Wait that declares no fields still resumes on the approval page, and the
 import says so.
 

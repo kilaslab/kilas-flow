@@ -258,8 +258,9 @@ the run resolved and evaluates nothing itself.
   refuses a form page's token (404, `wait.form_page`), so a form filler cannot
   skip the page's checks, replace what an ending passes on, or read the run's
   ids from it. A waiting run's `resumeUrl` in the API is its form page.
-- **One browser, one run.** When the workflow has Form pages, submitting the
-  trigger's page waits for the run to reach its first page (up to
+- **One browser, one run.** When the workflow has Form pages — or a Wait set
+  to resume on a form with fields of its own, which n8n's form trigger also
+  counts as its next page — submitting the trigger's page waits for the run to reach its first page (up to
   `webhook.response_timeout`) and answers with a `303` to it; each page's
   submission does the same for the next. A run still working when the bound
   passes answers with a page that reloads from the spent token, which follows
@@ -281,7 +282,9 @@ the run resolved and evaluates nothing itself.
 
 A Wait node set to resume on a form uses the same pages: with fields of its own
 it is served at `$execution.resumeFormUrl` and the submission becomes its
-output.
+output. A form trigger in the same workflow sends the person on to it; a form
+Wait meant for somebody else belongs in a workflow its own link reaches, not
+behind a form trigger, exactly as on n8n.
 
 ## Authentication on the way in
 
