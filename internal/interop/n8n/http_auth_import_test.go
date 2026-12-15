@@ -116,15 +116,15 @@ func TestPredefinedCredentialAndMultipartImportAsRunnable(t *testing.T) {
 func TestPredefinedCredentialKilasFlowLacksIsBlockedByName(t *testing.T) {
 	t.Parallel()
 	result := importFixture(t, httpFixture("4.2", `{
-	  "method": "POST", "url": "https://api.anthropic.com/v1/messages",
-	  "authentication": "predefinedCredentialType", "nodeCredentialType": "anthropicApi"
-	}`, `{"anthropicApi":{"id":"9","name":"Anthropic account"}}`))
+	  "method": "POST", "url": "https://api.stripe.com/v1/charges",
+	  "authentication": "predefinedCredentialType", "nodeCredentialType": "stripeApi"
+	}`, `{"stripeApi":{"id":"9","name":"Stripe account"}}`))
 	issue, found := issueOn(result, "nodeCredentialType")
 	if !found || issue.Severity != n8n.SeverityBlocking || !strings.Contains(issue.Reason, "no credential type") {
 		t.Fatalf("issue = %+v, want a blocking issue naming the missing type", issue)
 	}
 	bound, _ := issueOn(result, "credentials")
-	if !strings.Contains(bound.Reason, "KilasFlow has no anthropicApi credential type") {
+	if !strings.Contains(bound.Reason, "KilasFlow has no stripeApi credential type") {
 		t.Fatalf("credentials issue = %q", bound.Reason)
 	}
 }
