@@ -30,4 +30,4 @@ Running 24 tests using 2 workers
 [22/24] showcase/tour.spec.ts:488:1 › 26 an expression showing its result for an item of the last run
 [23/24] showcase/tour.spec.ts:498:1 › 27 the fields a node received, offered while typing an expression
 [24/24] showcase/tour.spec.ts:505:1 › 28 the node picker over a canvas coloured by what each node does
-  24 passed (46.8s)
+  24 passed (58.0s)
