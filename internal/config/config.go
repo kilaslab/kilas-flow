@@ -87,6 +87,9 @@ type Server struct {
 	// lease released. 0 cancels in-flight runs at once without waiting for
 	// them to settle: one still unwritten when the process exits keeps its
 	// lease until it expires and is then reclaimed, as after a crash.
+	// A webhook that holds its caller until the workflow answers keeps waiting
+	// through the drain, stopping a quarter of the window (at most one second)
+	// before it ends; a caller whose run has not answered by then gets 503.
 	// Env: KILASFLOW_SERVER_SHUTDOWN_TIMEOUT. Default: 15s.
 	ShutdownTimeout time.Duration `koanf:"shutdown_timeout"`
 

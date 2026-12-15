@@ -43,6 +43,8 @@ func TestAFixedHostCredentialIsConfinedToItsServiceByDefault(t *testing.T) {
 		{"whatsapp", credentials.Record{Type: "whatsAppApi", Fields: map[string]string{"accessToken": "t"}}, "graph.facebook.com"},
 		{"facebook graph", credentials.Record{Type: "facebookGraphApi", Fields: map[string]string{"accessToken": "t"}}, "graph.facebook.com"},
 		{"facebook graph video", credentials.Record{Type: "facebookGraphApi", Fields: map[string]string{"accessToken": "t"}}, "graph-video.facebook.com"},
+		// An OpenWeatherMap key reaches the data API's one host.
+		{"openweathermap", credentials.Record{Type: "openWeatherMapApi", Fields: map[string]string{"accessToken": "k"}}, "api.openweathermap.org"},
 		// The native model providers (FEAT-ppnetz).
 		{"anthropic", credentials.Record{Type: "anthropicApi", Fields: map[string]string{"apiKey": "sk-ant-1"}}, "api.anthropic.com"},
 		{"azure openai", credentials.Record{Type: "azureOpenAiApi", Fields: map[string]string{

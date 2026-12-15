@@ -23,6 +23,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/triggerfilter"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -204,6 +205,20 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusServiceUnavailable, "Webhook routing is not available.")
 		return
 	}
+	// A request that reached a stopping server — on a keep-alive connection
+	// opened before the signal — is turned away before it is routed. Routed on
+	// its ended context, it used to answer 404 "no active workflow", which can
+	// make a sender disable the webhook.
+	if handler.refuseEnded(w, r, "") {
+		return
+	}
+	// Routing only reads, so it runs on a context the signal does not end: a
+	// lookup cut short by the signal would be answered as a missing route.
+	// serveBinding decides whether a stopping server still accepts the
+	// request, from the request's own context.
+	released := r
+	r, release := unstopped(r)
+	defer release()
 
 	// A browser's preflight names the route but not the method it will use, so
 	// it is answered from the methods bound on that route rather than by
@@ -264,7 +279,7 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusNotFound, "No active workflow is bound to this webhook.")
 		return
 	}
-	handler.serveBinding(w, r, binding, params)
+	handler.serveBinding(w, released, binding, params)
 }
 
 // ServeEndpoint serves one request an API endpoint router has already matched
@@ -306,7 +321,22 @@ func ApplyCORS(w http.ResponseWriter, r *http.Request, binding repository.Webhoo
 }
 
 // serveBinding is the pipeline every request to a found binding goes through.
+//
+// r is the request as the server handed it over: its context ends when the
+// client leaves or the server starts to stop. Everything before the delivery
+// is claimed and queued only reads, and runs on a copy whose context the stop
+// does not end, so the stop cannot turn a good request into a refusal. Whether
+// the server still accepts the delivery is decided once, at accept, from r's
+// own context; past that point the claim and the queue run together to the end,
+// and the wait for the answer is awaitResponse's, which holds through the stop.
 func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, params map[string]any) {
+	if handler.refuseEnded(w, r, binding.TenantID) {
+		return
+	}
+	released := r
+	r, release := unstopped(r)
+	defer release()
+
 	if !handler.allow(w, r, binding.TenantID) {
 		return
 	}
@@ -423,6 +453,21 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		return
 	}
 
+	// The accept decision. Nothing has been written anywhere yet, so a server
+	// that started to stop while the request was read turns it away with a
+	// retry hint, and a client that left is answered nothing.
+	if handler.refuseEnded(w, released, binding.TenantID) {
+		return
+	}
+	// The claim and the queue are one step: a claim with no execution behind
+	// it swallows every retry of the delivery as a duplicate for the whole
+	// delivery window, so the delivery is lost. They used to run on the
+	// request's context, and a signal or a hang-up between them left exactly
+	// that. They run on a context neither ends, bounded by acceptTimeout so a
+	// store that hangs cannot hold the request past the shutdown window.
+	accept, cancelAccept := context.WithTimeout(context.WithoutCancel(r.Context()), acceptTimeout)
+	defer cancelAccept()
+
 	// A retried delivery must not run the workflow twice. WAHA retries fifteen
 	// times at two-second intervals, so a slow workflow that eventually
 	// succeeds could otherwise send fifteen WhatsApp replies.
@@ -435,7 +480,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		deliveryID, window = signed.id, max(window, signed.window)
 	}
 	if deliveryID != "" {
-		owner, claimed, err := handler.bindings.ClaimDelivery(r.Context(), binding.TenantID, binding.Route, deliveryID, "", window)
+		owner, claimed, err := handler.bindings.ClaimDelivery(accept, binding.TenantID, binding.Route, deliveryID, "", window)
 		if err != nil && replayGuarded {
 			// A retry dedupe may fail open; the replay guard may not, or a
 			// database hiccup would let a captured request run twice. The
@@ -456,7 +501,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		}
 	}
 
-	record, err := handler.runner.QueueWebhook(r.Context(), binding, payload)
+	record, err := handler.runner.QueueWebhook(accept, binding, payload)
 	if err == nil {
 		noteEndpointExecution(r, record.ID)
 	}
@@ -465,7 +510,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		// concurrent retries could not both pass it. Now that there is an
 		// execution to point at, record it — a later duplicate can then be
 		// answered with the original's outcome rather than a bare accept.
-		_ = handler.bindings.RecordDeliveryExecution(r.Context(), binding.TenantID, binding.Route, deliveryID, record.ID)
+		_ = handler.bindings.RecordDeliveryExecution(accept, binding.TenantID, binding.Route, deliveryID, record.ID)
 	}
 	if err != nil {
 		// Logged rather than only answered: the caller gets a generic 500 on
@@ -512,7 +557,42 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		handler.respondImmediate(w, r, binding, kind)
 		return
 	}
-	handler.awaitResponse(w, r, binding, record)
+	// The request's own context: the wait tells a stop from a hang-up by it.
+	handler.awaitResponse(w, released, binding, record)
+}
+
+// acceptTimeout bounds the claim and the queue once a delivery is accepted.
+// Both are single writes that take milliseconds on a healthy store; the bound
+// only keeps a hung one from holding the request past the default shutdown
+// window.
+const acceptTimeout = 5 * time.Second
+
+// unstopped is r on a context the shutdown signal does not end; see
+// shutdown.Unstopped.
+func unstopped(r *http.Request) (*http.Request, context.CancelFunc) {
+	ctx, release := shutdown.Unstopped(r.Context())
+	return r.WithContext(ctx), release
+}
+
+// refuseEnded answers a request whose context has ended before anything was
+// accepted for it, and reports whether it did.
+//
+// A server that is stopping answers 503 with Retry-After. Nothing was claimed or
+// queued, so the retry runs the delivery exactly once — the opposite of the 503
+// a held caller gets, which has no Retry-After because its run may still finish.
+// It is not logged: it is the stop doing its job, and a rolling deploy would
+// otherwise log one error per delivery in flight. A client that went away is
+// answered nothing, because nobody would read it.
+func (handler *Handler) refuseEnded(w http.ResponseWriter, r *http.Request, tenantID string) bool {
+	if r.Context().Err() == nil {
+		return false
+	}
+	handler.count(tenantID, metrics.WebhookRefused)
+	if shutdown.Stopping(r.Context()) {
+		w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
+		problem(w, http.StatusServiceUnavailable, shutdown.NotAcceptedDetail)
+	}
+	return true
 }
 
 type mode int
@@ -1137,6 +1217,15 @@ type stateReader interface {
 //
 // The durable record is still watched, because a run that fails before reaching
 // any Respond node has to be answered too, and the broker is optional.
+//
+// A done request context means one of two things, and they are answered
+// differently. The client went away: there is nobody to answer, so nothing is
+// written. The server is shutting down: the caller is still connected and
+// still owed an answer, so the wait carries on through shutdown.Hold, bounded
+// by the response timeout as before and now also by the shutdown window. If the
+// window closes first the caller gets 503 rather than nothing, because nothing
+// is what net/http sends as an empty 200 — a delivery the sender would record
+// as answered.
 func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, record execution.Record) {
 	var subscription *events.Subscription
 	if handler.events != nil {
@@ -1146,6 +1235,13 @@ func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, bi
 		defer subscription.Close()
 	}
 
+	ctx := r.Context()
+	held := false
+	// answer is a Respond node's response that arrived in the same instant the
+	// request context ended, kept until it is known whether anyone is still
+	// there to receive it. Dropping it would leave a responseNode caller
+	// waiting for the end of a run that already answered.
+	var answer *nodeResponse
 	deadline := time.Now().Add(handler.limits.ResponseTimeout)
 	ticker := time.NewTicker(25 * time.Millisecond)
 	defer ticker.Stop()
@@ -1159,27 +1255,86 @@ func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, bi
 					subscription = nil
 					continue
 				}
-				if response, found := responseFromEvent(event); found {
+				response, found := responseFromEvent(event)
+				if !found {
+					continue
+				}
+				if ctx.Err() == nil {
 					writeResponse(w, response)
 					return
 				}
-				continue
+				answer = &response
 			case <-ticker.C:
-			case <-r.Context().Done():
-				return
+			case <-ctx.Done():
 			}
 		} else {
 			select {
 			case <-ticker.C:
-			case <-r.Context().Done():
-				return
+			case <-ctx.Done():
 			}
 		}
 
-		if status, err := handler.executionStatus(r.Context(), tenant, record.ID); err == nil && terminal(status) {
-			finished, err := handler.runner.Get(r.Context(), tenant, record.ID)
+		// One check of the request context, then the hold decided on the
+		// context as it was. It used to be read twice — once to decide on the
+		// hold, once to decide on returning — and a signal landing between the
+		// two returned without a hold and without a write: the empty 200 this
+		// wait exists to prevent. A done context stays done, so nothing can
+		// change between the check and Hold.
+		if ctx.Err() != nil {
+			if !held {
+				if hold, release, ok := shutdown.Hold(ctx); ok {
+					defer release()
+					ctx, held = hold, true
+				}
+			}
+			if ctx.Err() != nil {
+				if shutdown.WindowClosed(ctx) {
+					if answer != nil {
+						writeResponse(w, *answer)
+					} else {
+						problem(w, http.StatusServiceUnavailable, shutdownDetail)
+					}
+				}
+				// Anything else is the client gone, before the signal or
+				// during the hold, and a response written now would reach
+				// nobody.
+				return
+			}
+		}
+		if answer != nil {
+			writeResponse(w, *answer)
+			return
+		}
+
+		status, err := handler.executionStatus(ctx, tenant, record.ID)
+		if ctx.Err() != nil {
+			// The read was cut short by the wait ending, not by the store: the
+			// top of the loop decides what that owes, and a timeout answered
+			// here could go to a client that has already left.
+			continue
+		}
+		if err == nil && terminal(status) {
+			finished, err := handler.runner.Get(ctx, tenant, record.ID)
 			if err != nil {
+				if ctx.Err() != nil {
+					continue
+				}
 				problem(w, http.StatusInternalServerError, "The execution could not be read.")
+				return
+			}
+			if held && finished.Status == execution.StatusCancelled {
+				// On a SIGTERM the engine interrupts its in-flight run and
+				// settles it as cancelled, so a run that ended cancelled while
+				// its caller was held is, almost always, this shutdown and not
+				// the workflow failing. The generic 500 would tell the sender
+				// the workflow broke, which most senders retry — the second
+				// run this 503 exists to avoid. A Respond node that answered
+				// before the interruption did answer, and still wins.
+				if response, found := findResponse(finished.NodeRuns); found {
+					writeResponse(w, response)
+				} else {
+					problem(w, http.StatusServiceUnavailable, shutdownCancelledDetail)
+				}
 				return
 			}
 			handler.respondFromExecution(w, binding, finished)
@@ -1191,6 +1346,25 @@ func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, bi
 		}
 	}
 }
+
+// shutdownDetail is the 503 a held caller gets when the server stops before the
+// workflow answers.
+//
+// It sends no Retry-After, deliberately. The delivery was accepted and its
+// execution queued, and that run may still finish — in this process before it
+// exits, or in another one — so a header inviting an automatic retry invites a
+// second run of the same delivery and every side effect it has. A sender that
+// sets a delivery identifier is protected by the duplicate check, but most do
+// not, and the server cannot tell which a caller is. Telling it to check the
+// outcome first is the honest instruction.
+const shutdownDetail = "The server is shutting down and the workflow did not answer before it had to stop waiting. " +
+	"The delivery was accepted and its execution may still finish: check its outcome before sending it again."
+
+// shutdownCancelledDetail is the 503 a held caller gets when the shutdown
+// interrupted the run before it answered. No Retry-After, for the same reason
+// as shutdownDetail: the nodes before the interruption have already run.
+const shutdownCancelledDetail = "The server is shutting down and stopped the workflow before it answered. " +
+	"The delivery was accepted and part of the workflow may already have run: check its execution before sending it again."
 
 // executionStatus reads just the status, through the cheap reader when the
 // runner offers one.

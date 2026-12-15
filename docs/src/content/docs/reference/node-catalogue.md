@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **115 distinct node types** across **122 type-and-version pairs**: 111 types (116 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **116 distinct node types** across **123 type-and-version pairs**: 112 types (117 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -89,6 +89,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.mysql`](#kilasflowmysql) | MySQL | 1, 2 | Database | builtin | `n8n-nodes-base.mySql` |
 | [`kilasflow.noOp`](#kilasflownoop) | No Operation | 1 | Flow | builtin | — |
 | [`kilasflow.openAi`](#kilasflowopenai) | OpenAI | 1 | AI | builtin | — |
+| [`kilasflow.openWeatherMap`](#kilasflowopenweathermap) | OpenWeatherMap | 1 | Core | builtin | `n8n-nodes-base.openWeatherMap` |
 | [`kilasflow.outputParser`](#kilasflowoutputparser) | Structured Output Parser | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.outputParserStructured` |
 | [`kilasflow.postgres`](#kilasflowpostgres) | PostgreSQL | 1, 2 | Database | builtin | `n8n-nodes-base.postgres` |
 | [`kilasflow.postgresTool`](#kilasflowpostgrestool) | PostgreSQL Tool | 2 | AI | builtin | — |
@@ -2203,6 +2204,34 @@ Parameters:
 | `options.temperature` | number | no | `0.7` |  |
 | `options.timeout` | number | no | `60000` | How long one request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
 | `options.topP` | number | no | `1` |  |
+
+## kilasflow.openWeatherMap
+
+Reads the current weather or the five-day forecast for a place from OpenWeatherMap.
+
+| | |
+| --- | --- |
+| Display name | OpenWeatherMap |
+| Category | Core (input) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `openWeatherMapApi` (required) |
+| n8n equivalent | `n8n-nodes-base.openWeatherMap` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `operation` | options | no | `currentWeather` | Current Weather is one reading now; 5 Day Forecast is a list of readings three hours apart. Options: `currentWeather`, `5DayForecast`. |
+| `format` | options | no | `metric` | The units temperatures and wind speeds come back in. Options: `imperial`, `metric`, `standard`. |
+| `locationSelection` | options | no | `cityName` | How the place is named. Options: `cityName`, `cityId`, `coordinates`, `zipCode`. |
+| `cityName` | string | yes | — | A city name, optionally followed by a comma and a two-letter country code, such as berlin,de. |
+| `cityId` | number | yes | `160001123` | OpenWeatherMap's numeric ID for the city, from the city list it publishes. |
+| `latitude` | string | yes | — | Decimal degrees, from -90 to 90, such as 52.52. |
+| `longitude` | string | yes | — | Decimal degrees, from -180 to 180, such as 13.39. |
+| `zipCode` | string | yes | — | A postal code, followed by a comma and a two-letter country code, such as 10115,de; without one the API assumes the United States. |
+| `language` | string | no | — | A language code for the weather descriptions, such as en, de or id. Empty leaves the API's own, English. |
 
 ## kilasflow.outputParser
 

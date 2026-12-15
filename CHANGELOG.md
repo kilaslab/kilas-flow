@@ -64,6 +64,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   output stays an error output). The
   status line says how many wires it could not keep, and one Undo brings the
   placeholder back.
+- **OpenWeatherMap node.** `kilasflow.openWeatherMap` reads the current
+  weather or the five-day forecast for a place named by city name, city ID,
+  coordinates or zip code, in metric, imperial or standard units and an
+  optional language, one answer per item, with an OpenWeatherMap API key
+  credential (`openWeatherMapApi`, sent as `appid` and held to
+  `api.openweathermap.org`). An empty or malformed place, or a place or
+  language that is a list or an object, fails its item before any call, and a refusal fails the item with the API's message and never the
+  key. n8n's OpenWeatherMap node imports from versions 1 and 1.1 with n8n's
+  defaults for what the file leaves out and exports back unchanged; an
+  operation, format or location the node does not run imports as blocking,
+  and a parameter it does not read is dropped and named.
 - **n8n Google Sheets steps from versions 1 and 2 import.** Older templates
   name the spreadsheet by its ID and the tab and cells with one A1 range;
   the importer now rewrites that shape onto the native node: the tab from
@@ -686,6 +697,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **Save is the editor toolbar's one filled button while there is something
+  to save.** It now carries its label and fills with the accent colour as
+  soon as the workflow has unsaved changes; once saved it drops back to an
+  outline, so the canvas Execute is the only filled control left. The back
+  arrow beside the workflow name shows a tooltip like the other icon buttons.
 - **The import report reads each cause once, and a node's name shows the
   node.** The report was a five-column table that put the reason past the
   right edge of the drawer, and a workflow with five nodes of one unsupported
@@ -788,6 +804,35 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **A webhook waiting for its workflow's answer no longer gets an empty
+  `200` when the server shuts down.** A trigger in `lastNode` or
+  `responseNode` mode (and an API endpoint that answers from the graph) used
+  to be released with every other request at the signal and returned without
+  writing, which net/http sent as an empty `200`, so the sender recorded a
+  delivery as answered. Such a caller now keeps waiting through the drain,
+  still bounded by `webhook.response_timeout` (`504`), and gets the run's
+  real answer if it finishes in time. It stops waiting a quarter of
+  `server.shutdown_timeout` (at most one second) before the window ends and
+  answers `503` with a problem body and no `Retry-After`, because the run may
+  still finish and an automatic retry would run it twice. A run the shutdown
+  itself interrupts (settled `cancelled`) is answered the same `503`, not the
+  generic `500` of a workflow that failed. A delivery the shutdown reaches
+  before it is accepted (arriving after the signal on an open connection, or
+  still being checked) no longer answers `404` "No active workflow is bound"
+  or `500` with an error logged: it gets `503` with `Retry-After: 5`, because
+  nothing was claimed or queued. A signal or a hang-up between the
+  duplicate-delivery claim and the queue can no longer leave a claim with no
+  execution, which answered every retry in the five-minute window as a
+  duplicate of a run that never existed. The same holds for API endpoints and
+  form submissions. A caller that hangs
+  up is still never written to, and event streams are still released at
+  the signal.
+- A webhook body nested more than 1,000 levels deep, XML elements or JSON
+  arrays and objects, is kept as text. A deeper body decoded to an item the
+  execution store wrote but could not read back, so the delivery never
+  became a run. An MCP Server Trigger tool call whose arguments nest that
+  deep is refused before a run is queued; it used to wait out the response
+  timeout.
 
 - A number column in a data table refuses `NaN`, `Inf` and `Infinity`, from
   CSV import and from every writer that sets a value. CSV import accepted
