@@ -2,7 +2,9 @@ package datastore
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -495,5 +497,35 @@ func TestPatternConditionsOnTypedColumns(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// NaN and the infinities bind on both drivers (SQLite turns NaN into NULL),
+// but no JSON encoder can write them, so one stored infinity broke every
+// listing of its table. CSV import could store one.
+func TestNonFiniteNumbersAreRefused(t *testing.T) {
+	for _, drv := range testDrivers() {
+		t.Run(drv.name, func(t *testing.T) {
+			eng, ds := mustCreateRowStore(t, drv, "finite", []ColumnInput{{Name: "score", Type: "number"}})
+			ctx := context.Background()
+			for _, value := range []any{math.Inf(1), math.Inf(-1), math.NaN(), float32(math.Inf(1))} {
+				if _, err := eng.Insert(ctx, "tenant-1", ds.ID, map[string]any{"score": value}); err == nil || !strings.Contains(err.Error(), `"score"`) {
+					t.Errorf("Insert(%v) err = %v, want a refusal naming the column", value, err)
+				}
+			}
+			if _, err := eng.Insert(ctx, "tenant-1", ds.ID, map[string]any{"score": 2.5}); err != nil {
+				t.Fatalf("Insert(2.5) = %v", err)
+			}
+			if _, err := eng.Update(ctx, "tenant-1", ds.ID, nil, map[string]any{"score": math.Inf(1)}, false); err == nil {
+				t.Errorf("Update to +Inf succeeded")
+			}
+			page, err := eng.List(ctx, "tenant-1", ds.ID, RowQuery{})
+			if err != nil || len(page.Rows) != 1 || page.Rows[0]["score"] != 2.5 {
+				t.Fatalf("List = %+v, %v; want the one finite row", page.Rows, err)
+			}
+			if _, err := json.Marshal(page.Rows); err != nil {
+				t.Errorf("rows do not encode as JSON: %v", err)
+			}
+		})
 	}
 }

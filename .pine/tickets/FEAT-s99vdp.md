@@ -140,7 +140,7 @@ NG-18 in `findings/node-gap.md` asks for a replacement-hint table in `placeholde
 - [ ] Every translator and connection issue carries the source type and version (no "v0")
 - [x] The Code placeholder panel shows the node's stored `replacement` text
 - [ ] The unsupported-node panel is a read-only summary: the original type and version, why it can't run, a replacement hint (a table shared with the importer), and a "Replace node" action. The capsule can't be edited
-- [ ] A wrapped template body (`{"workflow":{…}}`) is accepted by the UI import
+- [x] A wrapped template body (`{"workflow":{…}}`) is accepted by the UI import
 
 # Implementation Plan
 
@@ -163,6 +163,15 @@ original type and version, why it can't run, the capsule as read-only text
 and a "Replace node" action that keeps the node's place, name and wires as
 one undoable edit. Still open: the replacement hint table shared with the
 importer (Go side), so the panel can name a likely KilasFlow node.
+
+AC7: the import dialog unwraps a template record (`{id,name,workflow}`) and the
+API response around it (`{workflow:{…}}`) when the value has no `nodes` of its
+own, and names the workflow after the template unless a name is typed
+(`web/src/lib/dashboard/template-envelope.ts`). The importer endpoint is unchanged.
+
+AC4 (frontend part): the report shows no version for an issue with no type, so
+"v0" is gone. Still open: the importer stamping the source type and version on
+translator and connection issues (`withDefaultSeverity`, Go side).
 
 # Related Files
 

@@ -125,11 +125,14 @@ export const STUB_EXECUTED = [
 	'kilasflow.chatTrigger@1',
 	'kilasflow.documentLoader@1',
 	'kilasflow.textSplitter@1',
+	'kilasflow.characterTextSplitter@1',
+	'kilasflow.tokenTextSplitter@1',
 	// The error pair and the hosted form are exercised end-to-end by
 	// fixtures/error-form-nodes.ts, which n8n-compare.spec.ts calls below.
 	'kilasflow.errorTrigger@1',
 	'kilasflow.stopAndError@1',
 	'kilasflow.formTrigger@1',
+	'kilasflow.form@1',
 	'pack.telegram@1',
 	'pack.waha@202409',
 	'pack.waha@202502',

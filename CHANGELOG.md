@@ -26,6 +26,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **A workflow's Executions tab lists its runs beside the run picked.**
+  The tab used to open the workspace-wide executions page filtered to the
+  workflow, and reading another run meant a trip to its page and back. It
+  now opens `/app/workflows/{id}/executions`: the workflow's runs on the
+  left, newest first, each with its start time, status, duration and a
+  status-coloured edge, and the picked run on the right with its canvas,
+  Stop, Retry, Delete and Debug in editor. The run on screen is in the URL
+  (`?execution=`), a newer run joins the list without taking the pane, a
+  status filter narrows the list, a retry opens the new run and a delete
+  moves to the next older one. The workspace list filtered to one workflow
+  links the view. A clean reimplementation inspired by n8n's UX.
 - **An unsupported node from an import can be replaced in place.** Its
   panel used to list the importer's capsule (original type, version and the
   whole original node) as fields that could be edited, which changed what an
@@ -95,6 +106,62 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- Multi-page forms: the Form node (`kilasflow.form`, n8n's "Next Form Page"
+  and "Form Ending") continues a Form Trigger into further pages and an ending
+  within one execution. Each page is a durable wait served at
+  `/form-waiting/{token}` with the wait's own single-use token (exposed as
+  `$execution.resumeFormUrl`); a submission resumes the run and redirects the
+  browser to the next page. Pages are the server's own escaped markup under the
+  hosted-page policy; a Custom HTML field is shown as text only, and a redirect
+  ending follows only absolute http(s) addresses. n8n's `n8n-nodes-base.form`
+  imports and exports (typeVersion 1); template 2878's shape imports with no
+  blocking issue. Custom CSS is dropped and a file-returning ending is refused,
+  both by name.
+- Wait for a form: a Wait set to resume on a form renders the fields it
+  declares (with a title, description and button label) at
+  `$execution.resumeFormUrl` and passes the submission on as its items. A form
+  Wait with no fields still resumes on the approval page. The n8n importer now
+  carries a form Wait's fields instead of noting them as lost. As on n8n, a
+  Form Trigger sends the person on to a form Wait (with fields) in the same
+  browser, as it does to a Form page. A form page's token is refused by
+  `/resume/{token}`, and a hidden field on a page after the first submits the
+  value the run rendered, not what the browser posts.
+- Form fields gain n8n's checkbox, radio, password, hidden and Custom HTML
+  types and the multi-select dropdown, on the Form Trigger as well.
+
+- Gmail threads, drafts, labels, replies and attachments. The Gmail node
+  (`kilasflow.gmail`, and its agent tool) now replies to a message in its
+  thread, adds and removes labels, marks mail read or unread and deletes it;
+  gets, lists, replies to, labels, trashes, untrashes and deletes threads;
+  creates, reads, lists and deletes drafts and labels. A send, reply or draft
+  attaches the item's binary properties (`options.attachmentsUi`, up to
+  10 MiB each and 25 MiB in all) and takes Cc, Bcc, Reply-To and a sender
+  name; a read with
+  `options.downloadAttachments` stores each attachment as binary. Get Many
+  pages up to its limit (500 at most) and applies n8n's received-after,
+  received-before and spam/trash filters. n8n's Gmail nodes on these
+  resources and operations now import and export instead of blocking.
+- Google Shared Drives. The Google Drive node and trigger name
+  `supportsAllDrives` on every call and include shared drives' items in every
+  listing; a search, create, upload, copy or move takes a shared drive
+  (`driveId`, or a search's `filter.driveId`) and `corpora`, and a search
+  reads n8n's `searchMethod` and `filter` (folder, files or folders,
+  trashed). The new Shared Drive resource creates, gets, lists, updates and
+  deletes shared drives. The Drive Trigger runs n8n's other events: folder
+  created and updated, a specific file updated, the watched folder itself
+  updated, and changes anywhere in a drive, with an optional file type.
+  n8n's version-3 Delete File and Delete Folder (`folderNoRootId`) run too,
+  and, as in n8n, move the file or folder to the trash unless
+  `options.deletePermanently` is set; the node's own Delete still deletes
+  for good.
+- Character Text Splitter (`kilasflow.characterTextSplitter`) and Token
+  Splitter (`kilasflow.tokenTextSplitter`), sub-nodes of the Default Data
+  Loader. n8n's `textSplitterCharacterTextSplitter` and
+  `textSplitterTokenSplitter` import onto them and export back. The token
+  splitter estimates tokens (a word, up to three digits, a run of punctuation
+  or whitespace is one; a longer piece is one per four characters) rather than
+  counting them with `cl100k_base`, so chunk boundaries differ from n8n's; the
+  import reports that as lossy.
 - MCP Server Trigger (`kilasflow.mcpTrigger`): the tools attached to it are
   published as an MCP server at the trigger's webhook route, over the
   Streamable HTTP transport, for MCP clients to list and call. The endpoint is
@@ -558,6 +625,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `meta.warnings` and on stderr. The server keeps the first 32 names, each cut to 128
   bytes, on every trail.
 
+- The Google Drive Trigger's File Created and File Updated events no longer
+  fire for folders, as in n8n; Folder Created and Folder Updated do. File
+  Created now pages on the file's creation time.
 - `kilasflow mcp serve --http <port|host:port>` serves the same MCP tools
   over the streamable HTTP transport at `/mcp`, so a client that cannot start
   a process — including KilasFlow's own MCP Client Tool — can use them. It
@@ -677,6 +747,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   became a run. An MCP Server Trigger tool call whose arguments nest that
   deep is refused before a run is queued; it used to wait out the response
   timeout.
+
+- A number column in a data table refuses `NaN`, `Inf` and `Infinity`, from
+  CSV import and from every writer that sets a value. CSV import accepted
+  them: SQLite stored NaN as an empty value without a failure in the report,
+  and a stored infinity made every listing of the table's rows fail.
+- A data table with one column now exports a row whose value is empty or
+  unset as `""` rather than as a blank line. CSV readers skip blank lines, so
+  importing such an export, into this app or anywhere else, silently dropped
+  those rows.
+- **The import report no longer labels an issue "v0".** Issues the
+  importer raises about an expression or a connection carry no node type,
+  and the report showed their empty version as "v0". An entry with no type
+  now shows no version.
 - **Import n8n reads a template download as it is saved.** n8n's template
   site wraps a workflow in the template's own record, and the importer
   refused that file as a workflow with no nodes. The dialog takes the

@@ -51,6 +51,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.limit":            {"top", "first", "last", "max", "take", "head"},
 	"kilasflow.noOp":             {"no operation, do nothing", "noop", "do nothing", "pass through", "placeholder"},
 	"kilasflow.wait":             {"delay", "sleep", "pause", "timeout", "later"},
+	"kilasflow.form":             {"n8n form", "next form page", "form ending", "multi-page form", "multi-step form", "survey"},
 	"kilasflow.loop":             {"loop over items (split in batches)", "split in batches", "loop", "batch", "iterate", "for each", "foreach", "repeat"},
 	"kilasflow.executeWorkflow":  {"execute workflow", "sub-workflow", "subworkflow", "call workflow", "child workflow", "reuse"},
 	"kilasflow.stopAndError":     {"throw", "fail", "abort", "raise", "exception"},
@@ -124,6 +125,9 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.embeddings":           {"embeddings openai", "embeddings ollama", "embeddings google gemini", "ollama", "gemini", "vector", "embed", "semantic", "rag"},
 	"kilasflow.vectorStore":          {"simple vector store", "in-memory vector store", "vector", "rag", "semantic search", "similarity", "knowledge base"},
 	"kilasflow.vectorStorePGVector":  {"pgvector", "vector", "rag", "semantic search", "similarity"},
+	// Text splitters beside the recursive one
+	"kilasflow.characterTextSplitter": {"chunk", "split", "separator", "rag"},
+	"kilasflow.tokenTextSplitter":     {"chunk", "split", "tokens", "token splitter", "rag"},
 
 	// AI tools
 	"kilasflow.httpTool":         {"api", "rest", "url", "call"},
