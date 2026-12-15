@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **128 distinct node types** across **136 type-and-version pairs**: 124 types (130 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **129 distinct node types** across **137 type-and-version pairs**: 125 types (131 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -129,6 +129,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.unsupported`](#kilasflowunsupported) | Unsupported node | 1, 2, 4, 8 | Imported | builtin | — |
 | [`kilasflow.vectorStore`](#kilasflowvectorstore) | Vector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStorePGVector`](#kilasflowvectorstorepgvector) | Postgres PGVector Store | 1 | AI | builtin | — |
+| [`kilasflow.vectorStorePinecone`](#kilasflowvectorstorepinecone) | Pinecone Vector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStoreQdrant`](#kilasflowvectorstoreqdrant) | Qdrant Vector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStoreSupabase`](#kilasflowvectorstoresupabase) | Supabase Vector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStoreTool`](#kilasflowvectorstoretool) | Vector Store Tool | 1 | AI | builtin | — |
@@ -3475,6 +3476,36 @@ Parameters:
 | `toolDescription` | string | no | — |  |
 | `topK` | number | no | `4` |  |
 | `query` | string | no | — | Search text used with an embeddings sub-node in Get Many mode. |
+
+## kilasflow.vectorStorePinecone
+
+Inserts documents into and retrieves them from a Pinecone index you own. The index must already exist, with the dimension of the connected embeddings model.
+
+| | |
+| --- | --- |
+| Display name | Pinecone Vector Store |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `pineconeApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `mode` | options | no | `insert` |  Options: `insert`, `getMany`, `retrieve-as-tool`, `retrieve`. |
+| `pineconeIndex` | string | yes | — | The index's name. Its host is looked up on Pinecone's control plane on every run. |
+| `pineconeNamespace` | string | no | — | The namespace to write to or search. Empty is the index's default namespace. |
+| `clearNamespace` | boolean | no | `false` | Insert only: delete every record in the namespace before inserting. Needs a namespace; the default namespace is never cleared. |
+| `metadataFilter` | json | no | — | A Pinecone metadata filter every match must satisfy, for example {"genre": {"$eq": "drama"}}. |
+| `query` | string | no | — | Get Many: the text to search for. Empty reads each input item's text. |
+| `topK` | number | no | `4` | How many matches a search returns, from 1 to 100. |
+| `includeDocumentMetadata` | boolean | no | `true` | Get Many: whether each document carries its metadata. |
+| `embeddingBatchSize` | number | no | `200` | Insert: how many documents one embeddings request carries, from 1 to 2048. |
+| `toolName` | string | no | — |  |
+| `toolDescription` | string | no | — |  |
 
 ## kilasflow.vectorStoreQdrant
 
