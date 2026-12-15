@@ -391,7 +391,17 @@ export interface BinaryRef {
   size?: number;
 }
 
+export interface ItemRef {
+  index: number;
+  nodeId: string;
+  output: number;
+  port: string;
+  run: number;
+}
+
 export interface PairedItem {
+  /** @nullable */
+  from?: ItemRef[] | null;
   itemIndex: number;
   lost?: boolean;
   parent?: PairedItem;

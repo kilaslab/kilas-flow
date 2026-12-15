@@ -241,3 +241,43 @@ function isNavigableControl(target: EventTarget | null): boolean {
 	if (element.tagName === 'BUTTON' || element.tagName === 'A' || element.tagName === 'SUMMARY') return true;
 	return typeof element.closest === 'function' && element.closest(CONTROL_ROLES) !== null;
 }
+
+/**
+ * The keys a control's tooltip names for its action, where they differ from
+ * the help overlay's row: the overlay lists zoom in and out on one line, but
+ * each button names its own key.
+ */
+const CONTROL_KEYS: Partial<Record<CanvasShortcut, string>> = { 'zoom-in': '+', 'zoom-out': '-' };
+
+/** The keys for an action, as the help overlay spells them, or undefined. */
+function keysFor(action: CanvasShortcut): string | undefined {
+	return CONTROL_KEYS[action] ?? SHORTCUT_REFERENCE.find((entry) => entry.action === action)?.keys;
+}
+
+/**
+ * A control's tooltip: its name and, for an action with a key, that key the
+ * way this platform prints it, so `Undo (⌘Z)` on a Mac and `Undo (Ctrl+Z)`
+ * elsewhere. The accessible name stays the bare label; the key goes to
+ * `aria-keyshortcuts` (ariaKeyShortcuts).
+ */
+export function withShortcut(label: string, action: CanvasShortcut, mac: boolean): string {
+	const keys = keysFor(action);
+	return keys ? `${label} (${formatKeys(keys, mac)})` : label;
+}
+
+/**
+ * An action's keys in the form `aria-keyshortcuts` takes: modifiers spelled
+ * out (`Meta` on a Mac and `Control` elsewhere for Mod), `+` between the keys
+ * of a chord, and a space between alternatives. A bare `+` cannot be written
+ * there, since it is the separator, so zoom in names `=`, which the keymap
+ * takes as the same key.
+ */
+export function ariaKeyShortcuts(action: CanvasShortcut, mac: boolean): string | undefined {
+	const keys = keysFor(action);
+	if (!keys) return undefined;
+	const names: Record<string, string> = { Mod: mac ? 'Meta' : 'Control' };
+	return keys
+		.split(' / ')
+		.map((combo) => (combo === '+' ? '=' : combo.split('+').map((part) => names[part] ?? part).join('+')))
+		.join(' ');
+}
