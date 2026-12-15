@@ -18,6 +18,7 @@ import {
 	parseAccept,
 	parseOptions,
 	rowInputKind,
+	sortable,
 	typedCell,
 	uniqueAllowed,
 	wireType,
@@ -417,14 +418,22 @@ describe('columnFormFields', () => {
 		for (const label of COLUMN_TYPES) {
 			const fields = columnFormFields(label);
 			expect(fields.references, label).toBe(label === 'reference');
-			expect(fields.default, label).toBe(label !== 'reference');
+			expect(fields.default, label).toBe(label !== 'reference' && label !== 'file');
+		}
+	});
+
+	it('gives a file column its accepted types and no default, Required or Unique', () => {
+		expect(columnFormFields('file')).toEqual({ options: false, references: false, default: false, unique: false, required: false, accept: true });
+		for (const label of COLUMN_TYPES) {
+			expect(columnFormFields(label).accept, label).toBe(label === 'file');
+			expect(columnFormFields(label).required, label).toBe(label !== 'file');
 		}
 	});
 
 	it('hides the Unique box for boolean and json, and reads datetime as the wire date', () => {
 		expect(columnFormFields('boolean').unique).toBe(false);
 		expect(columnFormFields('json').unique).toBe(false);
-		expect(columnFormFields('datetime')).toEqual({ options: false, references: false, default: true, unique: true });
+		expect(columnFormFields('datetime')).toEqual({ options: false, references: false, default: true, unique: true, required: true, accept: false });
 	});
 });
 
@@ -458,5 +467,15 @@ describe('rowInputKind', () => {
 		expect(rowInputKind('decimal')).toBe('decimal');
 		expect(rowInputKind('string')).toBe('text');
 		expect(rowInputKind('text')).toBe('text');
+	});
+});
+
+describe('sortable', () => {
+	it('refuses the types the engine will not sort on: file and json', () => {
+		expect(sortable('file')).toBe(false);
+		expect(sortable('json')).toBe(false);
+		for (const type of ['', 'string', 'number', 'boolean', 'date', 'integer', 'decimal', 'dateOnly', 'options', 'reference']) {
+			expect(sortable(type), type).toBe(true);
+		}
 	});
 });

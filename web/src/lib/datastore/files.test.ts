@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { clearFileCell, downloadFileCell, fileCellURL, uploadFileCell } from './files';
+import { clearFileCell, downloadFileCell, fileCellActions, fileCellURL, uploadFileCell } from './files';
 
 const meta = { id: 'file_00000000-0000-0000-0000-000000000000', name: 'scan.pdf', size: 3, mimeType: 'application/pdf', sha256: '' };
 
@@ -88,5 +88,19 @@ describe('file cell requests', () => {
 		const [url, init] = fetchMock.mock.calls[0];
 		expect(url).toBe('/api/v1/datastores/datastore_1/rows/7/files/scan');
 		expect(init.method).toBe('DELETE');
+	});
+});
+
+describe('fileCellActions', () => {
+	it('downloads wherever the rows are read, and uploads or clears only where rows are written', () => {
+		// A read-only grid (an embed session with datastore:read alone).
+		expect(fileCellActions(false, true, false)).toEqual({ download: true, upload: false, clear: false });
+		expect(fileCellActions(false, false, true)).toEqual({ download: false, upload: false, clear: false });
+		// A grid that writes rows.
+		expect(fileCellActions(true, true, false)).toEqual({ download: true, upload: true, clear: true });
+		// An empty cell has nothing to clear or download, but takes an upload.
+		expect(fileCellActions(true, false, true)).toEqual({ download: false, upload: true, clear: false });
+		// A cell whose stored text is not a file opens nothing, yet can be cleared.
+		expect(fileCellActions(true, false, false)).toEqual({ download: false, upload: true, clear: true });
 	});
 });

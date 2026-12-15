@@ -43,3 +43,24 @@ export async function uploadFileCell(id: string, rowID: string | number, column:
 export async function clearFileCell(id: string, rowID: string | number, column: string): Promise<void> {
 	await clearDatastoreFile(id, Number(rowID), column);
 }
+
+/** What a grid offers on one file cell. */
+export interface FileCellActions {
+	/** Save the file: wherever the rows can be read, since the server lets every reader download. */
+	download: boolean;
+	/** Pick a file and put it in the cell, replacing any it holds. */
+	upload: boolean;
+	/** Empty the cell and delete its file. */
+	clear: boolean;
+}
+
+/**
+ * The file-cell actions a grid shows. Reading a file is part of reading the
+ * row, so a read-only grid (an embed session without datastore:write) still
+ * downloads; upload and clear are row writes and follow the grid's row-write
+ * gate, as the server's embed confinement does. What is hidden is a matter of
+ * what is worth showing: the server is what refuses.
+ */
+export function fileCellActions(canWriteRows: boolean, holdsFile: boolean, empty: boolean): FileCellActions {
+	return { download: holdsFile, upload: canWriteRows, clear: canWriteRows && !empty };
+}

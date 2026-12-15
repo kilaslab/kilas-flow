@@ -110,6 +110,15 @@ that rolls back keeps them.
 **Embedded editors.** A datastore session reaches the files of its own
 table only, with the scopes above: `datastore:read` downloads,
 `datastore:write` uploads and clears. Another table's file is answered 404.
+The embedded grid shows the same split: a read-only session sees each file's
+name and size and can download it, and only a session with
+`datastore:write` gets the upload and remove buttons.
+
+**In the grid.** A file cell shows the file's name and size; clicking it
+downloads the file. Upload replaces the cell's file and the remove button
+empties it. The Add row dialog leaves file columns out (upload once the row
+exists), the filter bar offers them only `is empty` and `is not empty`, and
+the search box never searches them.
 
 **In workflows.** The Data table node and the agent tool read a file cell's
 metadata like any other value, and filter it with the `isEmpty` and

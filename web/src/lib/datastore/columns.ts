@@ -310,6 +310,10 @@ export interface ColumnFormFields {
 	default: boolean;
 	/** The Unique box: every type the engine makes unique (uniqueAllowed). */
 	unique: boolean;
+	/** The Required box: every type but file, whose cells start empty and are filled by upload. */
+	required: boolean;
+	/** The accepted media types: a file column only. */
+	accept: boolean;
 }
 
 /** The type-dependent fields the Add column dialog shows for a dialog label (`datetime`, not `date`). */
@@ -318,9 +322,22 @@ export function columnFormFields(label: string): ColumnFormFields {
 	return {
 		options: wire === 'options',
 		references: wire === 'reference',
-		default: wire !== 'reference',
-		unique: uniqueAllowed(wire)
+		// A file column takes no default: a file is uploaded to a row, never declared.
+		default: wire !== 'reference' && wire !== 'file',
+		unique: uniqueAllowed(wire),
+		required: wire !== 'file',
+		accept: wire === 'file'
 	};
+}
+
+/**
+ * Whether the grid may sort on a column of this type. The engine refuses a
+ * sort on a file column (its text is metadata) and on a json column (two
+ * documents have no order a person would expect), and a refused sort would
+ * fail the whole row query, so the header offers none.
+ */
+export function sortable(type: string): boolean {
+	return type !== 'file' && type !== 'json';
 }
 
 /** The badges a user column's header carries, in the order they show: Required before Unique. */
