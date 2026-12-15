@@ -18,6 +18,7 @@
 	"properties_credential_needed": "This node needs a credential before it can run.",
 	"properties_credential_deleted": "Credential deleted — pick another",
 	"properties_credential_none": "None",
+	"properties_credential_added": "added {date}",
 	"properties_no_credential_yet": "No {type} credential yet — ",
 	"properties_add_one_under_credentials": "add one under Credentials",
 	"properties_credential_new_option": "New {type} credential…",

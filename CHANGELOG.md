@@ -483,6 +483,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **Editor controls name their keyboard shortcut.** Hovering Undo, Redo,
+  Tidy up, Save, Add step, Execute, Keyboard shortcuts and the canvas zoom and
+  fit buttons shows the key that does the same thing, printed for the
+  platform (`⌘Z` on a Mac, `Ctrl+Z` elsewhere; Undo and Redo used to show
+  `⌘` everywhere). Each also carries the key in `aria-keyshortcuts`, and the
+  canvas zoom buttons now ease like the zoom keys do.
 - **One tab style across the editor's side panels.** The node inspector's
   Parameters | Settings, the run panel's Node data | Console and the version
   history's Versions | Publish timeline now draw their tabs the same way:
@@ -582,6 +588,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   left its operation unset now writes the operation it runs (analyze or
   transcribe), since n8n would read the gap as generate, and a provider error
   that echoes the API key is scrubbed before it is shown.
+- **Credentials with the same name can be told apart in a node's picker.**
+  Each one carries the first detail that tells the group apart: the hosts it
+  may be sent to, the account it is connected as, or when it was added, and
+  failing all three a number in the order they were made. A long credential
+  name is cut short inside the picker, with the whole name on hover, instead
+  of pushing the inspector sideways.
 - **A node picker group heading sits flush with the top of the list.** While
   scrolling, a strip of the rows underneath used to show above the pinned
   heading.
