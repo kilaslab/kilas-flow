@@ -239,6 +239,68 @@ export function uniqueAllowed(type: string): boolean {
 	return type !== 'boolean' && type !== 'json';
 }
 
+/** Which of the Add column dialog's type-dependent fields show for a dialog label. */
+export interface ColumnFormFields {
+	/** The allowed values, one per line: an options column only. */
+	options: boolean;
+	/** The table it points into: a reference column only. */
+	references: boolean;
+	/** A default: every type but reference, which takes none. */
+	default: boolean;
+	/** The Unique box: every type the engine makes unique (uniqueAllowed). */
+	unique: boolean;
+}
+
+/** The type-dependent fields the Add column dialog shows for a dialog label (`datetime`, not `date`). */
+export function columnFormFields(label: string): ColumnFormFields {
+	const wire = wireType(label);
+	return {
+		options: wire === 'options',
+		references: wire === 'reference',
+		default: wire !== 'reference',
+		unique: uniqueAllowed(wire)
+	};
+}
+
+/** The badges a user column's header carries, in the order they show: Required before Unique. */
+export function columnBadges(column: GridColumn): ('required' | 'unique')[] {
+	if (column.system) return [];
+	const badges: ('required' | 'unique')[] = [];
+	if (column.required) badges.push('required');
+	if (column.unique) badges.push('unique');
+	return badges;
+}
+
+/** The Add row dialog's input for a column's wire type. */
+export type RowInputKind = 'boolean' | 'datetime' | 'number' | 'dateOnly' | 'options' | 'json' | 'decimal' | 'text';
+
+/**
+ * Which input the Add row dialog gives a column. integer and reference share
+ * the number input (stepped by 1), a calendar day gets a date picker rather
+ * than a datetime one, an options column a select of its values, and a json
+ * column a textarea; anything else, string included, is a plain text input.
+ */
+export function rowInputKind(wire: string): RowInputKind {
+	switch (wire) {
+		case 'boolean':
+			return 'boolean';
+		case 'date':
+		case 'datetime':
+			return 'datetime';
+		case 'number':
+		case 'integer':
+		case 'reference':
+			return 'number';
+		case 'dateOnly':
+		case 'options':
+		case 'json':
+		case 'decimal':
+			return wire;
+		default:
+			return 'text';
+	}
+}
+
 /** The fields of the Add column dialog, as typed. */
 export interface ColumnForm {
 	name: string;

@@ -6,12 +6,15 @@ import {
 	cellHover,
 	cellText,
 	coerceValue,
+	columnBadges,
+	columnFormFields,
 	columnNameProblem,
 	columnSpec,
 	displayType,
 	gridColumns,
 	isSystemColumn,
 	parseOptions,
+	rowInputKind,
 	uniqueAllowed,
 	wireType,
 	type ColumnForm
@@ -326,5 +329,58 @@ describe('cellText for a json column', () => {
 		const column = { name: 'meta', type: 'json', system: false };
 		expect(cellText({ a: [1] }, column)).toBe('{"a":[1]}');
 		expect(cellText('text', column)).toBe('"text"');
+	});
+});
+
+describe('columnFormFields', () => {
+	it('shows the allowed values only for an options column', () => {
+		for (const label of COLUMN_TYPES) expect(columnFormFields(label).options, label).toBe(label === 'options');
+	});
+
+	it('shows the table picker only for a reference column, which takes no default', () => {
+		for (const label of COLUMN_TYPES) {
+			const fields = columnFormFields(label);
+			expect(fields.references, label).toBe(label === 'reference');
+			expect(fields.default, label).toBe(label !== 'reference');
+		}
+	});
+
+	it('hides the Unique box for boolean and json, and reads datetime as the wire date', () => {
+		expect(columnFormFields('boolean').unique).toBe(false);
+		expect(columnFormFields('json').unique).toBe(false);
+		expect(columnFormFields('datetime')).toEqual({ options: false, references: false, default: true, unique: true });
+	});
+});
+
+describe('columnBadges', () => {
+	it('puts Required before Unique on a user column', () => {
+		expect(columnBadges({ name: 'sku', type: 'string', system: false, required: true, unique: true })).toEqual(['required', 'unique']);
+		expect(columnBadges({ name: 'sku', type: 'string', system: false, required: true })).toEqual(['required']);
+		expect(columnBadges({ name: 'sku', type: 'string', system: false })).toEqual([]);
+	});
+
+	it('gives a system column none', () => {
+		expect(columnBadges({ name: 'id', type: '', system: true, required: true })).toEqual([]);
+	});
+
+	it('reads required off the catalogue through gridColumns', () => {
+		const [, column] = gridColumns([{ name: 'title', type: 'string', required: true }]);
+		expect(columnBadges(column)).toEqual(['required']);
+	});
+});
+
+describe('rowInputKind', () => {
+	it('gives each wire type its Add row input', () => {
+		expect(rowInputKind('boolean')).toBe('boolean');
+		expect(rowInputKind('date')).toBe('datetime');
+		expect(rowInputKind('number')).toBe('number');
+		expect(rowInputKind('integer')).toBe('number');
+		expect(rowInputKind('reference')).toBe('number');
+		expect(rowInputKind('dateOnly')).toBe('dateOnly');
+		expect(rowInputKind('options')).toBe('options');
+		expect(rowInputKind('json')).toBe('json');
+		expect(rowInputKind('decimal')).toBe('decimal');
+		expect(rowInputKind('string')).toBe('text');
+		expect(rowInputKind('text')).toBe('text');
 	});
 });
