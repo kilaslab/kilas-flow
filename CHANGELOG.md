@@ -26,6 +26,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **An unsupported node from an import can be replaced in place.** Its
+  panel used to list the importer's capsule (original type, version and the
+  whole original node) as fields that could be edited, which changed what an
+  export to n8n gave back. It now says what the node was and that the
+  workflow cannot run until it is replaced, shows the original settings as
+  read-only text, and offers **Replace node**: the node picker puts the chosen
+  node in the same place with the same name, so expressions that read it
+  still resolve, and keeps every wire the new node has a port for (an error
+  output stays an error output). The
+  status line says how many wires it could not keep, and one Undo brings the
+  placeholder back.
 - **n8n Google Sheets steps from versions 1 and 2 import.** Older templates
   name the spreadsheet by its ID and the tab and cells with one A1 range;
   the importer now rewrites that shape onto the native node: the tab from

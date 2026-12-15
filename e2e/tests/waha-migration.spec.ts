@@ -286,7 +286,9 @@ test('an unmapped node arrives as a capsule that names itself and refuses activa
 	// The click lands on the SvelteFlow node wrapper: the tile's name label
 	// never receives pointer events.
 	await page.locator('[data-testid="workflow-canvas"] .svelte-flow__node').filter({ hasText: 'Mystery Box' }).first().click();
-	await expect(page.getByText('Original node type').first()).toBeVisible();
-	// The type is the value of its (read-back) field, not free text.
-	await expect(page.getByRole('textbox', { name: 'Original node type' }).first()).toHaveValue('n8n-nodes-base.mysteryBox');
+	// The panel names the original type and version as read-only text: the
+	// capsule is what an export gives n8n back, so it is not a field to edit.
+	const summary = page.locator('[data-unsupported-summary]');
+	await expect(summary.locator('[data-unsupported-origin]')).toContainText('n8n-nodes-base.mysteryBox, version 1');
+	await expect(page.getByRole('textbox', { name: 'Original node type' })).toHaveCount(0);
 });
