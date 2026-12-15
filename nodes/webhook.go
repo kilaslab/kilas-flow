@@ -348,7 +348,7 @@ func formTrigger() node.Definition {
 			Method:          http.MethodPost,
 		},
 		Credentials: authCredentials(WebhookAuthBasic, WebhookAuthHeader),
-		Outputs: mainOutput(),
+		Outputs:     mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "path", Label: "Path", Kind: node.PropertyString, Required: true,

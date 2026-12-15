@@ -39,7 +39,7 @@ func apiEndpointTrigger() node.Definition {
 		methodOptions = append(methodOptions, node.PropertyOption{Label: method, Value: method})
 	}
 	return node.Definition{
-		Type: APIEndpointNodeType,
+		Type:        APIEndpointNodeType,
 		Credentials: authCredentials(WebhookAuthBasic, WebhookAuthHeader, WebhookAuthJWT, WebhookAuthHMAC),
 		Version:     workflow.V(1),
 		DisplayName: "API Endpoint",
