@@ -256,6 +256,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   activated. The draft is also `GET /api/v1/datastores/{id}/endpoint-workflow`
   (SDK `getDatastoreEndpointWorkflow()`), which saves nothing. See
   [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#a-rest-api-from-a-data-table).
+- HMAC signatures for API endpoints. An API Endpoint node set to **HMAC
+  signature** checks a hex HMAC-SHA256 or HMAC-SHA512 of the exact request
+  body, keyed with the secret in a new **HMAC Signature** credential
+  (`hmacAuth`), before any run starts. By default the caller also sends the
+  time it signed (`X-Signature-Timestamp`) and signs `<timestamp>.<body>`, and
+  a request outside the tolerance (300 seconds unless set, at most an hour) is
+  refused as a replay; leave the timestamp header empty for senders that sign
+  the body alone. The signature may be bare or `sha256=`-prefixed. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#hmac-signatures).
 - API monitoring. The dashboard's new **API** page shows, for each route the
   workspace serves, its requests, `4xx` and `5xx` counts, median and 95th
   percentile time to answer and last call over the last hour, day or week,
@@ -534,6 +543,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **A node picker group heading sits flush with the top of the list.** While
+  scrolling, a strip of the rows underneath used to show above the pinned
+  heading.
 - **n8n agents and chains with the output-format switch on and no parser
   connected import ready to run.** n8n treats the parser input as optional
   and answers with the model's text, as the imported node does, so the
