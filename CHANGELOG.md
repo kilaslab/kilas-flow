@@ -147,6 +147,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   re-importing after export, and is seeded from the fixtures and test cases
   already in the repository; `make test` runs every seed. CONTRIBUTING.md
   says how to fuzz one.
+- An execution-queue load test for PostgreSQL. `make load-test` (with
+  `KILASFLOW_LOADTEST_ADMIN_DSN` naming a throwaway server) measures completed
+  executions per second, queue wait percentiles, fairness between a noisy
+  tenant and quiet ones, the per-tenant webhook allowance and the breaking
+  point; the numbers from one 4-core machine are on the new
+  [Queue limits](/operate/limits/) page: about 200 light runs a second
+  sustained, and at 812 offered a second the queue kept completing about 220
+  a second and finished the whole backlog 30 seconds after the flood
+  stopped. The admin URL must name this machine unless `-allow-remote-db`
+  is given.
 - n8n template coverage scoreboard. `make templates` fetches the most-viewed
   public templates from n8n.io (never committed, pinned by digest) and
   `make templates-check` reports how many import ready to run once you attach

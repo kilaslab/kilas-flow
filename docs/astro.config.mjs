@@ -121,6 +121,7 @@ const sidebar = [
 			{ label: 'Key rotation', slug: 'operate/key-rotation' },
 			{ label: 'Tenant deletion', slug: 'operate/tenant-deletion' },
 			{ label: 'Runtime benchmark vs n8n', slug: 'operate/benchmark' },
+			{ label: 'Queue limits (load test)', slug: 'operate/limits' },
 		],
 	},
 	// Starlight 0.39 removed the `{ label, autogenerate }` shorthand; a group now
