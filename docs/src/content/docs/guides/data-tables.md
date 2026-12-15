@@ -201,7 +201,9 @@ Whatever the format, the rules are the same. Every row is validated before
 any is written, the rows are written in one transaction, and a file with one
 refused row writes nothing. The report lists each refused row with the line
 it starts on, the column and the reason. The row ceiling of the table,
-including a tenant plan's own ceiling, applies to the whole file.
+including a tenant plan's own ceiling, applies to the whole file: a file
+holding more records than that ceiling is refused with `422` while it is
+read, before anything is queued, since no import of it could succeed.
 
 A JSON row names its own columns, matched without regard to case, so what a
 CSV header refuses for the whole file is refused for the row that does it:
@@ -247,8 +249,12 @@ curl -X POST "$KILASFLOW_URL/api/v1/datastores/$ID/rows/import?async=true&upsert
 A job whose server stopped before it finished reads `failed`, with a reason
 that says so; nothing from it was written, and the file can be sent again.
 Finished jobs are kept for 7 days. A tenant may have 3 imports pending at
-once; the next is refused with `429` until one ends.
+once, and one server holds at most 8 pending imports across every tenant,
+because each holds its file in memory until it ends; past either bound the
+next is refused with `429` until one ends.
 
 An embed session or scoped key needs `datastore:write` to import, and the
 same scope to read a job: the job reports the values it refused. A session
-reads only its own table's jobs; any other reads as not found.
+reads only its own table's jobs; any other reads as not found. A reference
+refusal an embed session sees names the column and the row id but not the
+referenced table, which the session is not told about.

@@ -97,7 +97,7 @@ func TestCSVExportRoundTripRestoresTheStoredValue(t *testing.T) {
 		records = append(records, csvExportRecord(header, nil, row))
 	}
 
-	decoded, skipped, failed, err := decodeCSVImport(csvTestBody(t, records), csvTestColumns(), 1<<20)
+	decoded, skipped, failed, err := decodeCSVImport(csvTestBody(t, records), csvTestColumns(), 1<<20, 1000)
 	if err != nil {
 		t.Fatalf("import the exported file: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestCSVImportAcceptsNeutralisedNumericCells(t *testing.T) {
 		{"'-5", "'-1.5", "true"},
 		{"'=1+1", "'+2", "false"},
 	})
-	decoded, _, failed, err := decodeCSVImport(body, csvTestColumns(), 1<<20)
+	decoded, _, failed, err := decodeCSVImport(body, csvTestColumns(), 1<<20, 1000)
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}

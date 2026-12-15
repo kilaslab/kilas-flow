@@ -302,14 +302,17 @@ func TestAsyncImportThatFailsWritesNothingAndKeepsItsReport(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SetLimits: %v", err)
 	}
+	// The file fits the ceiling on its own (a file past it is refused while
+	// it is read); the row the table already holds takes it past.
+	insertRow(t, handler, created.ID, map[string]any{"email": "held@example.com"})
 	job = startImportJob(t, handler, created.ID, "", "application/x-ndjson",
-		"{\"email\":\"a@example.com\"}\n{\"email\":\"b@example.com\"}\n{\"email\":\"c@example.com\"}\n")
+		"{\"email\":\"a@example.com\"}\n{\"email\":\"b@example.com\"}\n")
 	done = awaitImportJob(t, handler, created.ID, job.ID)
 	if done.State != "failed" || !strings.Contains(done.Error, "past the maximum 2") || !strings.Contains(done.Error, "no rows were imported") {
 		t.Fatalf("job past the ceiling = %+v, want failed naming the row ceiling", done)
 	}
-	if count := rowCount(t, handler, created.ID); count != 0 {
-		t.Fatalf("rows = %d, want 0: neither job wrote anything", count)
+	if count := rowCount(t, handler, created.ID); count != 1 {
+		t.Fatalf("rows = %d, want only the 1 held before: neither job wrote anything", count)
 	}
 
 	// A row the write itself refuses is reported by its file line too.
@@ -449,5 +452,82 @@ func TestEmbedSessionImportsAndReadsItsJobWithTheWriteScope(t *testing.T) {
 	foreign := datastoreToken(t, issuer, elsewhere.ID, embed.ScopeDatastoreWrite)
 	if got := embedRequest(t, handler, foreign, http.MethodGet, jobPath, nil); got.Code != http.StatusNotFound {
 		t.Errorf("other table's session job read = %d %s, want 404", got.Code, got.Body)
+	}
+}
+
+// A file with more records than the table may hold is refused while it is
+// read, in either mode, naming the ceiling: no import of it could succeed,
+// and an asynchronous one would otherwise hold it decoded until its turn.
+func TestImportRefusesMoreRecordsThanTheTableHolds(t *testing.T) {
+	handler, engine := newDatastoreAPI(t, "tenant-a")
+	if err := engine.SetLimits(datastore.Limits{
+		MaxDatastoresPerTenant: 10, MaxColumnsPerDatastore: 10, MaxRowsPerDatastore: 3, MaxValueBytes: 1 << 20,
+	}); err != nil {
+		t.Fatalf("SetLimits: %v", err)
+	}
+	created := createDatastoreWithColumns(t, handler, "Small", [2]string{"email", "string"})
+	files := map[string]string{
+		"text/csv":             "email\na\nb\nc\nd\n",
+		"application/json":     `[{"email":"a"},{"email":"b"},{"email":"c"},{"email":"d"}]`,
+		"application/x-ndjson": "{\"email\":\"a\"}\n{\"email\":\"b\"}\n{\"email\":\"c\"}\n{\"email\":\"d\"}\n",
+	}
+	for contentType, file := range files {
+		for _, query := range []string{"", "?async=true"} {
+			recorder := importBody(t, handler, created.ID, query, contentType, file)
+			if recorder.Code != http.StatusUnprocessableEntity || !strings.Contains(recorder.Body.String(), "more than 3 records") {
+				t.Errorf("%s%s with 4 records = %d %s, want 422 naming the ceiling", contentType, query, recorder.Code, recorder.Body)
+			}
+		}
+	}
+	// At the ceiling the file still imports.
+	if report := importReportOf(t, importBody(t, handler, created.ID, "", "text/csv", "email\na\nb\nc\n")); report.Inserted != 3 {
+		t.Errorf("3 records at a ceiling of 3 = %+v", report)
+	}
+}
+
+// An embed session is confined to its own table and is not told the names of
+// the others, so a reference refusal it sees names the column and the id but
+// not the referenced table — on a row write, a synchronous import and an
+// import job alike. The dashboard still sees the name.
+func TestEmbedSessionReferenceRefusalsLeaveOutTheReferencedTable(t *testing.T) {
+	issuer := embedIssuer(t)
+	handler := newDatastoreEmbedAPI(t, "tenant-a", issuer)
+	secret := createDatastoreWithColumns(t, handler, "Secret Accounts", [2]string{"name", "string"})
+	orders := requestJSON[datastoreResource](t, handler, http.MethodPost, "/api/v1/datastores", map[string]any{
+		"name":    "Orders",
+		"columns": []any{map[string]any{"name": "account", "type": "reference", "references": secret.ID}},
+	}, http.StatusCreated)
+	write := datastoreToken(t, issuer, orders.ID, embed.ScopeDatastoreWrite)
+	leaks := func(text string) bool { return strings.Contains(text, "Secret Accounts") }
+
+	row := embedRequest(t, handler, write, http.MethodPost, "/api/v1/datastores/"+orders.ID+"/rows",
+		map[string]any{"values": map[string]any{"account": 999}})
+	if row.Code != http.StatusUnprocessableEntity || leaks(row.Body.String()) || !strings.Contains(row.Body.String(), "account") {
+		t.Errorf("embed row write = %d %s, want 422 naming the column and not the table", row.Code, row.Body)
+	}
+	sync := embedRequest(t, handler, write, http.MethodPost, "/api/v1/datastores/"+orders.ID+"/rows/import",
+		[]map[string]any{{"account": 999}})
+	if sync.Code != http.StatusUnprocessableEntity || leaks(sync.Body.String()) || !strings.Contains(sync.Body.String(), "999") {
+		t.Errorf("embed sync import = %d %s, want 422 without the table's name", sync.Code, sync.Body)
+	}
+	started := embedRequest(t, handler, write, http.MethodPost, "/api/v1/datastores/"+orders.ID+"/rows/import?async=true",
+		[]map[string]any{{"account": 999}})
+	if started.Code != http.StatusAccepted {
+		t.Fatalf("embed async import = %d %s, want 202", started.Code, started.Body)
+	}
+	var job importJob
+	if err := json.Unmarshal(started.Body.Bytes(), &job); err != nil {
+		t.Fatalf("decode job: %v", err)
+	}
+	done := awaitImportJob(t, handler, orders.ID, job.ID)
+	encoded, _ := json.Marshal(done)
+	if done.State != "failed" || len(done.Failed) != 1 || done.Failed[0].Column != "account" || leaks(string(encoded)) {
+		t.Errorf("embed import job = %s, want failed on account without the table's name", encoded)
+	}
+
+	dashboard := doJSON(t, handler, http.MethodPost, "/api/v1/datastores/"+orders.ID+"/rows",
+		map[string]any{"values": map[string]any{"account": 999}})
+	if dashboard.Code != http.StatusUnprocessableEntity || !leaks(dashboard.Body.String()) {
+		t.Errorf("dashboard row write = %d %s, want 422 naming the referenced table", dashboard.Code, dashboard.Body)
 	}
 }

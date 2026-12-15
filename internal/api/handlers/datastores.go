@@ -1038,7 +1038,7 @@ func (handler *Datastores) problem(ctx context.Context, err error) error {
 		}
 	}
 	var dangling *datastore.ReferenceError
-	if errors.As(err, &dangling) {
+	if errors.As(confineReferenceError(ctx, err), &dangling) {
 		message := strings.TrimPrefix(dangling.Error(), "datastore: ")
 		return &huma.ErrorModel{
 			Status: http.StatusUnprocessableEntity, Title: "Unprocessable Entity", Detail: message,

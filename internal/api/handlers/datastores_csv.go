@@ -17,6 +17,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 )
 
@@ -308,15 +309,22 @@ func (handler *Datastores) ImportRows(ctx context.Context, input *importDatastor
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	maxValueBytes := handler.store.CurrentLimits().MaxValueBytes
+	limits, err := handler.store.TenantLimits(ctx, tenant)
+	if err != nil {
+		return nil, handler.problem(ctx, err)
+	}
+	// A file with more records than the table may hold can never import, so
+	// the readers stop at that count rather than hold the whole file
+	// decoded: a 16 MiB file of tiny rows decodes to hundreds of megabytes.
+	maxValueBytes, maxRecords := limits.MaxValueBytes, limits.MaxRowsPerDatastore
 	var rows []csvDecodedRow
 	var skipped int
 	var failed []CSVImportIssue
 	switch format {
 	case importFormatCSV:
-		rows, skipped, failed, err = decodeCSVImport(input.RawBody, definition.Columns, maxValueBytes)
+		rows, skipped, failed, err = decodeCSVImport(input.RawBody, definition.Columns, maxValueBytes, maxRecords)
 	default:
-		rows, skipped, failed, err = decodeJSONImport(input.RawBody, definition.Columns, maxValueBytes, format == importFormatNDJSON)
+		rows, skipped, failed, err = decodeJSONImport(input.RawBody, definition.Columns, maxValueBytes, maxRecords, format == importFormatNDJSON)
 	}
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
@@ -351,7 +359,7 @@ func (handler *Datastores) ImportRows(ctx context.Context, input *importDatastor
 	// nothing from the file is left behind.
 	inserted, err := handler.store.InsertAll(ctx, tenant, input.ID, values)
 	if err != nil {
-		return nil, csvWriteRefusal(err, rows)
+		return nil, csvWriteRefusal(ctx, err, rows)
 	}
 	return importReport(CSVImportReport{Inserted: inserted, Skipped: skipped, Failed: []CSVImportIssue{}}), nil
 }
@@ -375,7 +383,7 @@ func (handler *Datastores) importByKey(ctx context.Context, tenant, datastoreID 
 	}
 	count, err := handler.store.UpsertAllOnUnique(ctx, tenant, datastoreID, key.Name, values)
 	if err != nil {
-		return nil, csvWriteRefusal(err, rows)
+		return nil, csvWriteRefusal(ctx, err, rows)
 	}
 	return importReport(CSVImportReport{
 		Inserted: count.Inserted, Updated: count.Updated, Skipped: skipped, Failed: []CSVImportIssue{},
@@ -384,21 +392,65 @@ func (handler *Datastores) importByKey(ctx context.Context, tenant, datastoreID 
 
 // csvWriteRefusal turns a refused batch write into the 422 the import
 // answers: the file line of the refused row when the engine names one, and
-// in every case that nothing from the file was written.
-func csvWriteRefusal(err error, rows []csvDecodedRow) error {
-	return huma.Error422UnprocessableEntity(importRefusalMessage(err, rows))
+// in every case that nothing from the file was written. A failure underneath
+// the engine is a server fault, answered 500 without the driver's text, the
+// way problem answers it.
+func csvWriteRefusal(ctx context.Context, err error, rows []csvDecodedRow) error {
+	message, internal := importRefusalMessage(ctx, err, rows)
+	if internal {
+		return serverProblem(ctx, message, err)
+	}
+	return huma.Error422UnprocessableEntity(message)
 }
 
 // importRefusalMessage says why a batch write was refused: the file line of
 // the refused row when the engine names one, and in every case that nothing
-// from the file was written.
-func importRefusalMessage(err error, rows []csvDecodedRow) string {
+// from the file was written. internal is true for a failure underneath the
+// engine (a driver or connection error), whose text names physical tables and
+// is never the caller's to fix: the message is then generic and the caller
+// logs the cause. A reference refusal seen by an embed session leaves out the
+// referenced table's name, which that session is not told.
+func importRefusalMessage(ctx context.Context, err error, rows []csvDecodedRow) (string, bool) {
+	err = confineReferenceError(ctx, err)
+	if !importRefusalTyped(err) && internalFailure(err) {
+		return "the import could not be written; no rows were imported", true
+	}
 	var rowErr *datastore.BatchRowError
 	if errors.As(err, &rowErr) && rowErr.Index >= 0 && rowErr.Index < len(rows) {
 		return fmt.Sprintf("import refused at file line %d: %s; no rows were imported",
-			rows[rowErr.Index].line, strings.TrimPrefix(rowErr.Err.Error(), "datastore: "))
+			rows[rowErr.Index].line, strings.TrimPrefix(rowErr.Err.Error(), "datastore: ")), false
 	}
-	return fmt.Sprintf("import refused: %s; no rows were imported", strings.TrimPrefix(err.Error(), "datastore: "))
+	return fmt.Sprintf("import refused: %s; no rows were imported", strings.TrimPrefix(err.Error(), "datastore: ")), false
+}
+
+// importRefusalTyped reports whether a refused write is one of the engine's
+// own refusals about the rows, whose message is the caller's to read even
+// when the refusal wraps the driver's error.
+func importRefusalTyped(err error) bool {
+	var required *datastore.RequiredValueError
+	var dangling *datastore.ReferenceError
+	var repeat *datastore.UniqueViolationError
+	return errors.As(err, &required) || errors.As(err, &dangling) || errors.As(err, &repeat)
+}
+
+// confineReferenceError drops the referenced table's name from a reference
+// refusal when an embed session made the write: the session is confined to
+// one table and is not told the names of the others (problem holds the same
+// rule for a delete a reference refuses). A batch refusal keeps its row.
+func confineReferenceError(ctx context.Context, err error) error {
+	if _, embedded := middleware.EmbedSessionFrom(ctx); !embedded {
+		return err
+	}
+	var dangling *datastore.ReferenceError
+	if !errors.As(err, &dangling) || dangling.Table == "" {
+		return err
+	}
+	confined := &datastore.ReferenceError{Column: dangling.Column, Value: dangling.Value}
+	var rowErr *datastore.BatchRowError
+	if errors.As(err, &rowErr) {
+		return &datastore.BatchRowError{Index: rowErr.Index, Err: confined}
+	}
+	return confined
 }
 
 // importUpsertColumn resolves upsertOn to a column that can key an upsert:
@@ -620,7 +672,7 @@ func csvRenderCell(value any) string {
 // header, a reserved or unknown column — are errors; per-record failures are
 // issues, so the caller reports every bad row in one answer instead of the
 // first.
-func decodeCSVImport(body []byte, cols []datastore.ColumnDef, maxValueBytes int) ([]csvDecodedRow, int, []CSVImportIssue, error) {
+func decodeCSVImport(body []byte, cols []datastore.ColumnDef, maxValueBytes, maxRecords int) ([]csvDecodedRow, int, []CSVImportIssue, error) {
 	// Excel writes UTF-8 CSV with a leading byte-order mark that encoding/csv
 	// does not strip. Left in place it glues itself to the first header cell,
 	// which then matches no column and shifts every value one place — with no
@@ -697,6 +749,9 @@ func decodeCSVImport(body []byte, cols []datastore.ColumnDef, maxValueBytes int)
 			// every CSV tool does, trailing newline included.
 			skipped++
 			continue
+		}
+		if len(rows)+len(failed) >= maxRecords {
+			return nil, 0, nil, tooManyImportRecords(maxRecords)
 		}
 		values, issue := csvDecodeRecord(line, record, header, targets, maxValueBytes)
 		if issue != nil {
