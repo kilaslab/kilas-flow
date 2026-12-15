@@ -6,10 +6,11 @@
 //
 // The binary is the same artifact global-setup builds (`make build-all`);
 // only the database driver differs (KILASFLOW_DATABASE_DRIVER=postgres).
-// Auth stays off, so each instance is its own default tenant in the shared
-// Postgres database; tests isolate by unique datastore/workflow names and
-// ID-scoped assertions, never by assuming an empty catalogue. No fixed
-// sleeps: executions are awaited with expect.poll, UI with assertions.
+// Each instance runs against a database of its own on that server (see
+// startPostgresServer), so parallel tests never execute each other's runs;
+// tests still isolate by unique datastore/workflow names and ID-scoped
+// assertions, never by assuming an empty catalogue. No fixed sleeps:
+// executions are awaited with expect.poll, UI with assertions.
 import { test, expect } from '@playwright/test';
 
 import { startServer } from '../helpers/server';

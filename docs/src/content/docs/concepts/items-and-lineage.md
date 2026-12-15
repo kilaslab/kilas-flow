@@ -91,6 +91,15 @@ type PairedItem struct {
 	ItemIndex    int    `json:"itemIndex"`
 	Lost         bool   `json:"lost,omitempty"`
 	Parent       *PairedItem `json:"parent,omitempty"`
+	From         []ItemRef   `json:"from,omitempty"`
+}
+
+type ItemRef struct {
+	NodeID string `json:"nodeId"`
+	Port   string `json:"port"`
+	Output int    `json:"output"`
+	Run    int    `json:"run"`
+	Index  int    `json:"index"`
 }
 ```
 
@@ -151,30 +160,70 @@ is a node that failed as one call over its whole batch (the Code node in
 input item when there was one, and its lineage is lost when there were
 several, as for any node that changes the item count.
 
-### What reads it, and how far that has got
+### Hops: the exact item each one was handed
 
-`$('Node Name').item` in the [expression evaluator](/concepts/expressions/).
+The origin says where an item's lineage started; `From` says which item it was
+made from, one step back. When the runner delivers items along a connection it
+stamps each delivered copy with the address it was read from: the node that
+produced it, the port and output, that node's run, and the item's position in
+it. A node that hands its input on (IF, Switch, Filter, Sort, Limit, Merge in
+append or choose-branch mode, the Loop / Split in Batches node) copies the
+item's provenance, so each output item's `From` is the address of the input
+item it was. A one-to-one node such as Set gets the same from the runner's
+inference, and each item of a fan-out keeps the hop of the item it was split
+from. A Merge that combines items records every item it combined.
 
-Be precise about what it does today, because it is less than the name suggests.
-The runner checks that **every** item the named node emitted carries non-nil,
-non-`Lost` provenance, and then resolves `.item` only when that node produced
-**exactly one** item. Anything else yields a refusal that names the reason:
+`$('X').item` follows those addresses back through the runs this execution
+kept, hop by hop, until it reaches node X. Because every hop names a port and a
+run, two ports or two runs sharing one origin can no longer be mistaken for each
+other. The answer is:
 
-| Situation | What `.item` says |
+| What the walk finds | What `.item` says |
 | --- | --- |
-| the node set no provenance | "this node did not record where its items came from" |
-| any item is marked `Lost` | "node *X* changed the item correspondence, so there is no single item to pair with" |
-| the node produced nothing | "node *X* produced no items" |
-| the node produced several | "node *X* produced *n* items; use `.all()`, `.first()` or `.last()` to choose one" |
+| exactly one item of X, in the run of X that is kept | that item |
+| one item of X, but from an earlier run (a batch held behind a loop) | a refusal: only X's latest run is kept |
+| several items of X (a Merge that combined two of them) | a refusal naming how many; choose with `.all()`, `.first()` or `.last()` |
+| one item of X, but another combined parent's path stops before X with its lineage lost | a refusal: the item may descend from more than one item of X |
+| no item of X, and the path stops before X where lineage was lost | a refusal: lineage was lost after X |
+| no item of X, every path followed to its end, though X feeds the node the item came from (IF's other arm, Merge's other input) | a refusal: the item did not pass through X |
 
-So `.item` is currently "the named node's single item, when its provenance is
-intact" rather than "the ancestor of the item I am processing". Selecting among
-several needs a current-item context that the evaluator is not yet given — an
-executor that evaluated expressions once per item would supply it, and none does.
+A Merge item with two parents therefore pairs with the parent on the path from
+X; when both paths reach X it refuses rather than picking one. A path that
+never passed X is not counted against it, but an item none of whose paths
+passed X, though X lies upstream of where it came from, is refused: it came
+round X, and any item of X the origin comparison found for it — the one
+sharing a trigger item, or the one at the same position — would be one it does
+not descend from. When the walk reaches neither X nor a loss and X is not
+upstream at all (a node on another branch), or a path ended at an item whose
+hops were not recorded, the older origin comparison below answers, as it did
+before hops existed.
+Each walk reads one address per hop, so pairing a batch of items costs no search
+of X's output per item, and a walk is bounded so a pathological graph refuses
+rather than running on.
 
-What matters is that the gap is **reported rather than guessed**. There is no
-fallback to the first item, because the first item is the right answer only when
-every node processed exactly one, and confidently wrong otherwise.
+Hops point into this execution's own runs. Pinned data and a partial run's
+reused output carry no hops, since their addresses would name another
+execution, and sub-workflow results keep no lineage at all.
+
+**Executions suspended before hops existed.** `From` is omitted when empty, so
+a checkpoint or pending invocation written by an older version decodes with no
+hops at all, which reads as "not recorded" rather than as a hop to item zero.
+Such items pair exactly as they did before the upgrade: through the origin
+comparison and the pointers below, which refuse rather than guess. Items the
+resumed execution produces after the upgrade record hops and pair exactly.
+
+### The origin comparison, and when it answers
+
+When an item has no hops, or the walk could not settle it as above,
+`$('X').item` compares the item's origin with X's items, then each `Parent` in
+turn, as described above. An origin only one item of X shares pairs with that
+item. When several share it, or none does and every item of X records one, the
+item's own position pairs with X's item at the same position — n8n's answer for
+a same-order chain — and is refused when X has no item there. An origin marked
+`Lost`, or a node that recorded no provenance, is a refusal that names the
+reason. There is no fallback to the first item, because the first item is the
+right answer only when every node processed exactly one, and confidently wrong
+otherwise.
 
 ## Item counts and node runs
 

@@ -211,7 +211,7 @@
 						<div role="group" aria-labelledby={`node-category-${group.category}`}>
 							<!-- Sticky, so a long group still says which category the rows under
 							     the pointer belong to. -->
-							<h3 id={`node-category-${group.category}`} class="sticky top-0 z-10 bg-popover px-2 pb-1 pt-2 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">{group.category}</h3>
+							<h3 id={`node-category-${group.category}`} class="sticky -top-1 z-10 bg-popover px-2 pb-1 pt-2 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">{group.category}</h3>
 							{#each group.rows as row (row.id)}
 								{@const alias = matchedAlias(row.definition, query)}
 								<button

@@ -28,5 +28,6 @@
 	"nav_theme_current": "Tema: {theme}",
 	"nav_theme_system": "Sistem",
 	"nav_theme_light": "Terang",
-	"nav_theme_dark": "Gelap"
+	"nav_theme_dark": "Gelap",
+	"nav_endpoints": "API"
 }

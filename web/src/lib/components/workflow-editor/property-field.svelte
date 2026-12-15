@@ -30,7 +30,7 @@
 		type Assignment,
 		type AssignmentType
 	} from '#lib/workflow-editor/assignments.js';
-import { validateExpressionShape } from '#lib/workflow-editor/expression-grammar.js';
+import { unknownNodeReference, validateExpressionShape } from '#lib/workflow-editor/expression-grammar.js';
 import { assistKey, completionInsertion, expressionCompletions, type CompletionCandidate } from '#lib/workflow-editor/expression-assist.js';
 	import { needsEvaluation, previewScheduler, type ExpressionPreviewSource, type PreviewAnswer } from '#lib/workflow-editor/expression-preview.js';
 	import {
@@ -82,6 +82,7 @@ import { assistKey, completionInsertion, expressionCompletions, type CompletionC
 	} from '#lib/workflow-editor/collection.js';
 import { asExpression, asFixed, expressionFromTyping, expressionTemplate, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
 	import CodeEditor from './code-editor.svelte';
+	import { Switch } from '#lib/components/ui/switch/index.js';
 import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js';
 	import * as m from '#lib/paraglide/messages.js';
 
@@ -96,6 +97,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		ownerKey = '',
 		upstreamNodeNames = [],
 		upstreamFieldPaths = [],
+		workflowNodeNames = [],
 		preview,
 		missing = false
 	}: {
@@ -123,6 +125,12 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		upstreamNodeNames?: string[];
 		/** Dotted `$json` paths from the last run, for field completions. */
 		upstreamFieldPaths?: string[];
+		/**
+		 * Every node name in the workflow, so a `$('Name')` that names none of
+		 * them is flagged as it is typed. Empty when the host does not know them,
+		 * which flags nothing.
+		 */
+		workflowNodeNames?: string[];
 		/**
 		 * What an expression here can be previewed against: the items of the
 		 * node's last run and a way to evaluate a template for one of them, or
@@ -577,6 +585,18 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		return isExpression(row.value);
 	}
 
+	/**
+	 * A row's expression naming a node the workflow does not have, said the way
+	 * the field-level hint says it. Rows carry no other hint: the shape checks
+	 * belong to the field, but a wrong node name in one row of many is the
+	 * mistake a reader cannot find without being told which row.
+	 */
+	function assignmentNodeProblem(row: Assignment): string | null {
+		if (!assignmentIsExpression(row)) return null;
+		const missingNode = unknownNodeReference(assignmentText(row), workflowNodeNames);
+		return missingNode === null ? null : m.canvas_expression_unknown_node({ name: missingNode });
+	}
+
 	function toggleAssignmentExpression(index: number) {
 		const row = assignments[index];
 		const next = assignmentIsExpression(row) ? asFixed(row.value) : asExpression(row.value);
@@ -752,10 +772,15 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	 * Best-effort preview of what an expression references. The authoritative
 	 * evaluation happens on the server, so this reports shape problems only and
 	 * never claims a value. The check itself lives in expression-grammar next
-	 * to the served allowlist it reads, so there is exactly one copy.
+	 * to the served allowlist it reads, so there is exactly one copy. A node
+	 * name the workflow does not have is flagged after the shape, because a
+	 * template that does not parse has no reference worth naming yet.
 	 */
 	function expressionHint(text: string): string | null {
-		return validateExpressionShape(text);
+		const shape = validateExpressionShape(text);
+		if (shape) return shape;
+		const missingNode = unknownNodeReference(text, workflowNodeNames);
+		return missingNode === null ? null : m.canvas_expression_unknown_node({ name: missingNode });
 	}
 
 	function isObject(candidate: unknown): candidate is Record<string, unknown> {
@@ -780,6 +805,16 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
      column that holds an expression is edited as its template and stays an
      expression; the marker's own JSON in a text box was destroyed by the first
      keystroke. -->
+<!-- Fixed or Expression (or Fixed or Model): one switch drawn as two
+     segments, the side in force filled. It stays one button, so a click
+     anywhere flips it and assistive technology hears a switch and its state. -->
+{#snippet modeToggle(on: boolean, label: string, offText: string, onText: string, flip: () => void, tall = false)}
+	<button type="button" role="switch" aria-checked={on} aria-label={label} data-mode-toggle class="inline-flex {tall ? 'h-7' : 'h-6'} shrink-0 items-stretch overflow-hidden rounded-md border border-border bg-muted text-[0.6875rem] leading-none font-medium transition-colors hover:border-(--kf-border-hover)" onclick={flip}>
+		<span aria-hidden="true" data-segment="off" class="flex items-center px-2 transition-colors {on ? 'text-muted-foreground' : 'bg-background text-foreground'}">{offText}</span>
+		<span aria-hidden="true" data-segment="on" class="flex items-center px-2 transition-colors {on ? 'bg-(--kf-selection-row) text-(--kf-accent-text)' : 'text-muted-foreground'}">{onText}</span>
+	</button>
+{/snippet}
+
 {#snippet columnInput(column: MapperColumn)}
 	{#if columnControl(column.type) === 'boolean'}
 		<select aria-label={column.displayName} value={String(mapping.value[column.id] ?? 'false')} class="h-7 rounded border border-input bg-background px-1 text-[0.6875rem]" onchange={(event) => setColumn(column.id, event.currentTarget.value === 'true')}>
@@ -831,9 +866,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			<span id={`property-label-${fieldID}`} class="text-xs font-medium leading-tight">{property.label}{#if property.required}<span aria-hidden="true" class="text-destructive"> *</span>{/if}</span>
 		{/if}
 		{#if expressionCapable}
-			<button type="button" role="switch" aria-checked={expressionMode} aria-label={m.properties_expression_mode_aria({ label: property.label })} class="shrink-0 rounded border border-border px-1 py-0 font-mono text-[0.625rem] leading-4 text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-checked:border-(--kf-selection) aria-checked:bg-(--kf-selection-row) aria-checked:text-(--kf-accent-text)" onclick={toggleExpression}>
-				{expressionMode ? m.properties_mode_expr() : m.properties_mode_fixed()}
-			</button>
+			{@render modeToggle(expressionMode, m.properties_expression_mode_aria({ label: property.label }), m.properties_mode_fixed(), m.properties_mode_expr(), toggleExpression)}
 		{/if}
 	</div>
 	{#if expressionMode}
@@ -896,10 +929,12 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			{@render wholeExpressionNotice()}
 		{/if}
 	{:else if property.kind === 'boolean'}
-		<label class="flex h-7 items-center gap-2 rounded-md border border-input px-2 text-xs">
-			<input id={`property-${fieldID}`} type="checkbox" class="size-3.5" checked={Boolean(value)} onchange={(event) => onChange(event.currentTarget.checked)} />
+		<!-- A switch, as an on/off setting is drawn everywhere else in the
+		     product; the property's label above names it (for=). -->
+		<div class="flex h-7 items-center gap-2 text-xs">
+			<Switch id={`property-${fieldID}`} checked={Boolean(value)} onCheckedChange={(checked) => onChange(checked)} />
 			<span>{Boolean(value) ? m.properties_enabled() : m.properties_disabled()}</span>
-		</label>
+		</div>
 {:else if property.kind === 'number'}
 	<!-- Raw text while typing, coerced on blur: Number() on every keystroke
 	     turns a leading '-' into NaN (cloned to null), clearing the field
@@ -1018,6 +1053,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 							{ownerKey}
 							{upstreamNodeNames}
 							{upstreamFieldPaths}
+							{workflowNodeNames}
 							{preview}
 							onChange={(next: unknown) => updateGroupEntry(index, field.key, next)}
 							{loadOptions}
@@ -1058,6 +1094,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						{ownerKey}
 						{upstreamNodeNames}
 						{upstreamFieldPaths}
+						{workflowNodeNames}
 						{preview}
 						onChange={(next: unknown) => onChange(setOption(value, field.key, next))}
 						{loadOptions}
@@ -1118,9 +1155,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				<div class="grid gap-1 rounded border border-border/70 p-1">
 					<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
 						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={key} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-mono text-[0.6875rem]" onchange={(event) => renameKey(key, event.currentTarget.value)} />
-						<button type="button" role="switch" aria-checked={isExpression(item)} aria-label={m.properties_key_expression_mode_aria({ label: property.label, key })} class="shrink-0 rounded border border-border px-1 py-0 font-mono text-[0.625rem] text-muted-foreground transition-colors hover:bg-muted aria-checked:border-(--kf-selection) aria-checked:bg-(--kf-selection-row) aria-checked:text-(--kf-accent-text)" onclick={() => toggleKeyValueExpression(key)}>
-							{isExpression(item) ? m.properties_mode_expr() : m.properties_mode_fixed()}
-						</button>
+						{@render modeToggle(isExpression(item), m.properties_key_expression_mode_aria({ label: property.label, key }), m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleKeyValueExpression(key), true)}
 					</div>
 					<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-1">
 						{#if keyValueText(item).includes('\n')}
@@ -1141,6 +1176,8 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	{:else if property.kind === 'assignmentCollection'}
 		<div class="grid gap-2 rounded-md border border-input p-1">
 			{#each assignments as row, index (row.id)}
+				{@const nodeProblem = assignmentNodeProblem(row)}
+				{@const problemID = `property-${fieldID}-row-${index}-problem`}
 				<div class="grid gap-1 rounded border border-border/70 p-1">
 					<!-- Name and type on one line, the value with its Fixed/Expression
 					     switch on the next: the switch belongs to the value it changes,
@@ -1163,17 +1200,18 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						{:else if assignmentText(row).includes('\n')}
 							<!-- Same rule as top-level strings: a multi-line row value
 							     gets a textarea, never an input that would flatten it. -->
-							<textarea aria-label={m.properties_field_value_aria({ label: property.label })} value={assignmentText(row)} rows={Math.min(8, Math.max(2, assignmentText(row).split('\n').length))} class="h-7 min-w-0 rounded border border-input bg-background px-1 py-1 font-mono text-[0.6875rem]" oninput={(event) => assignmentInput(index, row, event)}></textarea>
+							<textarea aria-label={m.properties_field_value_aria({ label: property.label })} aria-describedby={nodeProblem ? problemID : undefined} aria-invalid={nodeProblem ? true : undefined} value={assignmentText(row)} rows={Math.min(8, Math.max(2, assignmentText(row).split('\n').length))} class="h-7 min-w-0 rounded border border-input bg-background px-1 py-1 font-mono text-[0.6875rem] aria-invalid:border-destructive" oninput={(event) => assignmentInput(index, row, event)}></textarea>
 						{:else}
-							<input aria-label={m.properties_field_value_aria({ label: property.label })} value={assignmentText(row)} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-mono text-[0.6875rem]" oninput={(event) => assignmentInput(index, row, event)} />
+							<input aria-label={m.properties_field_value_aria({ label: property.label })} aria-describedby={nodeProblem ? problemID : undefined} aria-invalid={nodeProblem ? true : undefined} value={assignmentText(row)} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-mono text-[0.6875rem] aria-invalid:border-destructive" oninput={(event) => assignmentInput(index, row, event)} />
 						{/if}
-						<button type="button" role="switch" aria-checked={assignmentIsExpression(row)} aria-label={m.properties_key_expression_mode_aria({ label: property.label, key: row.name || m.properties_field_fallback() })} class="h-7 shrink-0 rounded border border-border px-1 py-0 font-mono text-[0.625rem] text-muted-foreground transition-colors hover:bg-muted aria-checked:border-(--kf-selection) aria-checked:bg-(--kf-selection-row) aria-checked:text-(--kf-accent-text)" onclick={() => toggleAssignmentExpression(index)}>
-							{assignmentIsExpression(row) ? m.properties_mode_expr() : m.properties_mode_fixed()}
-						</button>
+						{@render modeToggle(assignmentIsExpression(row), m.properties_key_expression_mode_aria({ label: property.label, key: row.name || m.properties_field_fallback() }), m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleAssignmentExpression(index), true)}
 						<button type="button" aria-label={m.properties_remove_property({ label: row.name || m.properties_field_fallback() })} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeAssignment(index)}>
 							<X aria-hidden="true" class="size-3.5" />
 						</button>
 					</div>
+					{#if nodeProblem}
+						<p id={problemID} class="text-[0.6875rem] leading-4 text-destructive" data-assignment-problem>{nodeProblem}</p>
+					{/if}
 				</div>
 			{/each}
 			<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-[0.6875rem] transition-colors hover:bg-muted" onclick={addAssignment}>
@@ -1277,9 +1315,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						<div class="grid gap-1 text-[0.6875rem]">
 							<div class="flex items-baseline justify-between gap-2">
 								<span class="text-muted-foreground">{column.displayName}{column.required ? ' *' : ''}</span>
-								<button type="button" role="switch" aria-checked={modelFills} aria-label={m.properties_column_model_aria({ column: column.displayName })} class="shrink-0 rounded border border-border px-1 py-0 font-mono text-[0.625rem] leading-4 text-muted-foreground transition-colors hover:bg-muted aria-checked:border-(--kf-selection) aria-checked:bg-(--kf-selection-row) aria-checked:text-(--kf-accent-text)" onclick={() => flipSource(column)}>
-									{modelFills ? m.properties_mode_model() : m.properties_mode_fixed()}
-								</button>
+								{@render modeToggle(modelFills, m.properties_column_model_aria({ column: column.displayName }), m.properties_mode_fixed(), m.properties_mode_model(), () => flipSource(column))}
 							</div>
 							{#if modelFills}
 								<p class="rounded border border-dashed border-input px-2 py-1 leading-4 text-muted-foreground">{m.properties_column_model_hint()}</p>

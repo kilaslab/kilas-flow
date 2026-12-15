@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **103 distinct node types** across **110 type-and-version pairs**: 99 types (104 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **106 distinct node types** across **113 type-and-version pairs**: 102 types (107 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -74,6 +74,9 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.markdown`](#kilasflowmarkdown) | Markdown | 1 | Transform | builtin | — |
 | [`kilasflow.mcpClientTool`](#kilasflowmcpclienttool) | MCP Client Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.mcpClientTool` |
 | [`kilasflow.memoryBuffer`](#kilasflowmemorybuffer) | Simple Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryBufferWindow` |
+| [`kilasflow.memoryManager`](#kilasflowmemorymanager) | Chat Memory Manager | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryManager` |
+| [`kilasflow.memoryPostgresChat`](#kilasflowmemorypostgreschat) | Postgres Chat Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryPostgresChat` |
+| [`kilasflow.memoryRedisChat`](#kilasflowmemoryredischat) | Redis Chat Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryRedisChat` |
 | [`kilasflow.merge`](#kilasflowmerge) | Merge | 1 | Core | builtin | `n8n-nodes-base.merge` |
 | [`kilasflow.mysql`](#kilasflowmysql) | MySQL | 1, 2 | Database | builtin | `n8n-nodes-base.mySql` |
 | [`kilasflow.noOp`](#kilasflownoop) | No Operation | 1 | Flow | builtin | — |
@@ -180,7 +183,7 @@ Serves this workflow as one endpoint of your API, such as GET /v1/users/:id.
 | Versions | `1` |
 | Inputs | — |
 | Outputs | `main` (main) |
-| Credentials | `httpBasicAuth`, `httpHeaderAuth`, `jwtAuth` |
+| Credentials | `httpBasicAuth`, `httpHeaderAuth`, `jwtAuth`, `hmacAuth` |
 | n8n equivalent | — |
 
 Parameters:
@@ -191,7 +194,7 @@ Parameters:
 | `version` | string | no | `v1` | The first path segment, so v1 and v2 of one endpoint can be live together. Leave empty for none. |
 | `path` | string | yes | `/` | The path after the version. Name a variable segment with a colon, as in /users/:id; the workflow reads it as {{ $json.params.id }}. |
 | `summary` | string | no | — | One line describing the endpoint, shown in the endpoint list and the API docs. |
-| `authentication` | options | yes | `none` | API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as {{ $json.apiKey.name }}. Basic, header and JWT auth need a credential of the matching type attached before the workflow can be activated. Options: `none`, `apiKey`, `basicAuth`, `headerAuth`, `jwtAuth`. |
+| `authentication` | options | yes | `none` | API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as {{ $json.apiKey.name }}. HMAC signature checks a signature the caller computes over the request body with a shared secret, for machine-to-machine calls such as webhooks from another service. Basic, header, JWT and HMAC need a credential of the matching type attached before the workflow can be activated. Options: `none`, `apiKey`, `basicAuth`, `headerAuth`, `jwtAuth`, `hmacAuth`. |
 | `responseMode` | options | yes | `responseNode` |  Options: `responseNode`, `lastNode`, `immediate`. |
 | `responseData` | options | no | `firstEntryJson` |  Options: `firstEntryJson`, `allEntries`, `noData`. |
 | `options` | collection | no | — |  |
@@ -1085,7 +1088,7 @@ Parameters:
 | `options` | collection | no | — | An option you do not add is not sent, so the provider applies its own default. |
 | `options.frequencyPenalty` | number | no | `0` |  |
 | `options.maxTokens` | number | no | `-1` | How many tokens the completion may run to. -1 leaves it to the model. |
-| `options.maxRetries` | number | no | `2` | How many times a rate-limited or failed model request is sent again. A transcription is sent once. |
+| `options.maxRetries` | number | no | `2` | How many times a rate-limited or failed model request is sent again. A media request (an image, speech, a transcription) is sent once. |
 | `options.presencePenalty` | number | no | `0` |  |
 | `options.temperature` | number | no | `0.7` |  |
 | `options.timeout` | number | no | `60000` | How long one request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
@@ -1649,8 +1652,9 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `serverUrl` | string | yes | — | The MCP server's streamable HTTP endpoint. Supports expressions. |
+| `serverUrl` | string | yes | — | The MCP server's streamable HTTP endpoint (often ending in /mcp). The older SSE transport is not supported. Supports expressions. |
 | `tools` | string | no | — | Comma-separated server tool names to expose. Leave empty to expose every tool the server lists. |
+| `excludeTools` | string | no | — | Comma-separated server tool names the agent must not see, applied after Tools to expose. A name the server does not list is ignored. |
 | `requestTimeoutSeconds` | number | no | `30` | Time budget for listing the server's tools and for each tool call. It can only tighten the deployment's ceiling, never raise it. |
 
 ## kilasflow.memoryBuffer
@@ -1676,6 +1680,79 @@ Parameters:
 | `sessionId` | string | no | — | Kept for nodes saved before the session key modes existed. It is used only when no session key mode is stored; prefer Session Key instead. |
 | `maxMessages` | number | no | `40` | How many messages of the conversation are kept. A question and its answer are two messages; the window is trimmed to whole exchanges, so it never begins in the middle of one. |
 | `maxAgeMinutes` | number | no | `1440` |  |
+
+## kilasflow.memoryManager
+
+Reads, adds or deletes the messages of a conversation in the memory connected to it.
+
+| | |
+| --- | --- |
+| Display name | Chat Memory Manager |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | `main` (main), `memory` (ai_memory, Memory) |
+| Outputs | `main` (main) |
+| Credentials | — |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.memoryManager` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `mode` | options | no | `load` |  Options: `load`, `insert`, `delete`. |
+| `insertMode` | options | no | `insert` |  Options: `insert`, `override`. |
+| `messages` | fixedCollection | no | — | The messages to add, oldest first. |
+| `deleteMode` | options | no | `lastN` |  Options: `lastN`, `all`. |
+| `lastMessagesCount` | number | no | `2` | How many of the newest messages to delete. |
+| `simplifyOutput` | boolean | no | `true` | One {human, ai} object per exchange rather than each stored message in LangChain's serialised form. |
+| `options` | collection | no | — |  |
+| `options.groupMessages` | boolean | no | `true` | Return the conversation as one item's messages list rather than one item per entry. |
+
+## kilasflow.memoryPostgresChat
+
+Keeps an AI Agent's conversation in a PostgreSQL database you own, in the table n8n uses.
+
+| | |
+| --- | --- |
+| Display name | Postgres Chat Memory |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `memory` (ai_memory) |
+| Credentials | `postgres` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.memoryPostgresChat` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `sessionIdType` | options | no | `fromInput` | Take the session key from the incoming item, or define it with an expression. Options: `fromInput`, `customKey`. |
+| `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. |
+| `tableName` | string | no | `n8n_chat_histories` | Created with n8n's shape (id serial, session_id, message jsonb) if it does not exist, so n8n and this server can share it. Read in lower case, as PostgreSQL reads the unquoted name n8n uses. |
+| `contextWindowLength` | number | no | `5` | How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. At most 5000. Older messages stay stored. |
+
+## kilasflow.memoryRedisChat
+
+Keeps an AI Agent's conversation in a Redis server you own, under the list key n8n uses.
+
+| | |
+| --- | --- |
+| Display name | Redis Chat Memory |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `memory` (ai_memory) |
+| Credentials | `redis` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.memoryRedisChat` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `sessionIdType` | options | no | `fromInput` | Take the session key from the incoming item, or define it with an expression. Options: `fromInput`, `customKey`. |
+| `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. |
+| `sessionTTL` | number | no | `0` | How long Redis keeps a conversation after its last message. 0 keeps it until it is deleted. |
+| `contextWindowLength` | number | no | `5` | How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. At most 5000. Older messages stay stored. |
 
 ## kilasflow.merge
 
@@ -1761,7 +1838,7 @@ Passes items through unchanged. Useful as a join point or a label.
 
 ## kilasflow.openAi
 
-Calls OpenAI directly: message a model, have it read an image, or transcribe audio.
+Calls OpenAI directly: message a model, read or draw an image, transcribe, translate or speak audio.
 
 | | |
 | --- | --- |
@@ -1778,18 +1855,26 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | yes | `text` | Which kind of call to make. Options: `text`, `image`, `audio`. |
-| `operation` | options | no | — | What to do with the model. Left unset, the operation follows the resource. Options: `message`, `analyze`, `transcribe`. |
+| `operation` | options | no | — | What to do with the model. Generate draws with an image model such as gpt-image-1, or speaks with a voice model such as tts-1; transcribe and translate use whisper-1. Left unset, an image is analyzed and audio is transcribed. Options: `message`, `analyze`, `generate`, `transcribe`, `translate`. |
 | `modelId` | resourceLocator | yes | `{"__rl":true,"mode":"list","value":"gpt-4o-mini"}` | Choose from the provider's catalogue, or type a model name. Modes: `list`, `id`. |
 | `baseUrl` | string | no | `https://api.openai.com/v1` | Change this only to reach the provider through a gateway or a proxy. |
 | `messages` | fixedCollection | yes | — | The conversation sent to the model, in order. Each row's content supports expressions. |
 | `jsonOutput` | boolean | no | `false` | Ask the model for a JSON object. The parsed object is also written to the item's output field. |
-| `text` | string | yes | — | What to ask about the image. Supports expressions. |
+| `text` | string | yes | — | What to ask about the image, or the picture to draw. Supports expressions. |
 | `binaryInput` | string | no | `data` | The binary field of the incoming item holding the image, or the audio file. |
 | `language` | string | no | — | The spoken language of the audio, as an ISO-639-1 code such as en or nl. Leave it empty to auto-detect. |
+| `input` | string | yes | — | The text to speak. Supports expressions. |
+| `voice` | options | no | `alloy` | The voice the text is spoken in. Options: `alloy`, `ash`, `ballad`, `cedar`, `coral`, `echo`, `fable`, `marin`, `nova`, `onyx`, `sage`, `shimmer`, …. |
+| `audioFormat` | options | no | `mp3` | The encoding of the audio file. Options: `mp3`, `opus`, `aac`, `flac`, `wav`, `pcm`. |
+| `audioSpeed` | number | no | `1` | How fast the text is spoken, from 0.25 to 4. |
+| `imageCount` | number | no | `1` | How many pictures to draw. Each is its own item. |
+| `imageSize` | options | no | — | The picture's size. Left unset, the model picks. Options: `auto`, `1024x1024`, `1536x1024`, `1024x1536`. |
+| `imageQuality` | options | no | — | Higher quality takes longer and costs more. Left unset, the model picks. Options: `auto`, `low`, `medium`, `high`. |
+| `binaryOutput` | string | no | `data` | The binary field the produced file is written to. |
 | `options` | collection | no | — | An option you do not add is not sent, so the provider applies its own default. |
 | `options.frequencyPenalty` | number | no | `0` |  |
 | `options.maxTokens` | number | no | `-1` | How many tokens the completion may run to. -1 leaves it to the model. |
-| `options.maxRetries` | number | no | `2` | How many times a rate-limited or failed model request is sent again. A transcription is sent once. |
+| `options.maxRetries` | number | no | `2` | How many times a rate-limited or failed model request is sent again. A media request (an image, speech, a transcription) is sent once. |
 | `options.presencePenalty` | number | no | `0` |  |
 | `options.temperature` | number | no | `0.7` |  |
 | `options.timeout` | number | no | `60000` | How long one request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |

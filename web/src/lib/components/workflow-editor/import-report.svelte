@@ -25,7 +25,9 @@
 		workflowName,
 		webhooks = null,
 		nodeNames = null,
-		onOpenWorkflow = null
+		onOpenWorkflow = null,
+		onSelectNode = null,
+		canSelectNode = () => true
 	}: {
 		issues: ImportIssue[];
 		workflowName: string;
@@ -34,6 +36,9 @@
 		/** Node names for the addresses' labels, when the caller has a document to read them from. */
 		nodeNames?: Map<string, string> | null;
 		onOpenWorkflow?: (() => void) | null;
+		/** Shows a node on the canvas; given only where the report sits beside its workflow. */
+		onSelectNode?: ((nodeID: string) => void) | null;
+		canSelectNode?: (nodeID: string) => boolean;
 	} = $props();
 
 	const blocking = $derived(issues.filter((issue) => issue.severity === 'blocking').length);
@@ -68,7 +73,7 @@
 	}
 </script>
 
-<div class="grid gap-5">
+<div class="grid min-w-0 gap-5">
 	<!-- The single most consequential sentence first: whether this workflow
 	     can be activated as imported. Everything below is the evidence. -->
 	{#if blocking > 0}
@@ -131,6 +136,8 @@
 	<DiagnosticsSection
 		{issues}
 		emptyNote={m.workflows_import_empty_note()}
+		{onSelectNode}
+		{canSelectNode}
 	/>
 
 	{#if onOpenWorkflow}

@@ -108,7 +108,10 @@ func TestAWholeBatchNodeReportingItemOutcomesContinuesPastTheFailedItem(t *testi
 // for x0's second result and x2 for the error item, a confident wrong answer.
 // Stamped as runPerItem stamps, the error item pairs with x1, the item that
 // failed; the third item's one result pairs with x2; and the first item's two
-// results, which no stamp tells apart, are refused. None reads another item.
+// results pair with x0. Their origin cannot tell them apart, but each records
+// the hop to the one item its outcome was produced for (FEAT-9yr3tt), which is
+// n8n's pairing for an item a node made from one input item. None reads
+// another item.
 func TestDollarItemOnAWholeBatchNodesOutcomesPairsWithTheItemThatFailed(t *testing.T) {
 	for _, onError := range []string{"continueErrorOutput", "continueRegularOutput"} {
 		definition := stepType("test.each", "Each")
@@ -187,15 +190,15 @@ func TestDollarItemOnAWholeBatchNodesOutcomesPairsWithTheItemThatFailed(t *testi
 			t.Errorf("%s: $('Fan').item read another item: main %v, error output %v", onError, onMain.wrong, onErrorPort.wrong)
 		}
 		// The error item sits on the error output or in its place on main.
-		wantMain, wantErrorPort := "[x2]", "[x1]"
+		wantMain, wantErrorPort := "[x0 x0 x2]", "[x1]"
 		if onError == "continueRegularOutput" {
-			wantMain, wantErrorPort = "[x1 x2]", "[]"
+			wantMain, wantErrorPort = "[x0 x0 x1 x2]", "[]"
 		}
 		if got := fmt.Sprint(onErrorPort.paired); got != wantErrorPort || onErrorPort.refused != 0 {
 			t.Errorf("%s: the error output paired %s and refused %d, want %s and none refused", onError, got, onErrorPort.refused, wantErrorPort)
 		}
-		if got := fmt.Sprint(onMain.paired); got != wantMain || onMain.refused != 2 {
-			t.Errorf("%s: main paired %s and refused %d, want %s and x0's two results refused", onError, got, onMain.refused, wantMain)
+		if got := fmt.Sprint(onMain.paired); got != wantMain || onMain.refused != 0 {
+			t.Errorf("%s: main paired %s and refused %d, want %s and none refused", onError, got, onMain.refused, wantMain)
 		}
 	}
 }

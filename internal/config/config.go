@@ -66,6 +66,7 @@ type Config struct {
 	Log           Log           `koanf:"log"`
 	Sidecar       Sidecar       `koanf:"sidecar"`
 	Code          Code          `koanf:"code"`
+	AI            AI            `koanf:"ai"`
 }
 
 // Server holds HTTP listener settings.
@@ -604,6 +605,25 @@ type Branding struct {
 	// the editor shows no header at all.
 	// Env: KILASFLOW_BRANDING_LOGO. Default: "".
 	Logo string `koanf:"logo"`
+}
+
+// AI holds the deployment decisions the AI nodes need.
+//
+// The section name is one word for the reason History's is: the first
+// underscore of an environment variable separates the section from the key.
+type AI struct {
+	// MemoryStore is where a Simple Memory node keeps its conversations:
+	// "database" in this server's own database, where a conversation survives
+	// a restart and every worker process reads the same history, or "memory"
+	// in this process alone, where a restart forgets it and two processes keep
+	// two different histories of one session.
+	//
+	// Either way a conversation is bounded by the node's own Maximum messages
+	// and Maximum age, and in the database a background sweep deletes the
+	// turns whose age has passed even when the session never returns. A
+	// conversation is deleted with its workflow and with its tenant.
+	// Env: KILASFLOW_AI_MEMORY_STORE. Default: "database".
+	MemoryStore string `koanf:"memory_store"`
 }
 
 // Execution bounds workflow runs.
@@ -1194,6 +1214,13 @@ func Default() Config {
 			Port:        9090,
 			TenantLabel: "off",
 			TopTenants:  10,
+		},
+		AI: AI{
+			// Durable by default, unlike ratelimit.store: a conversation that
+			// vanishes on restart, or reads differently on each worker, looks
+			// like an agent that forgets for no reason, and the bounds are the
+			// node's own either way.
+			MemoryStore: "database",
 		},
 		RateLimit: RateLimit{
 			Store:            "memory",
@@ -1879,6 +1906,11 @@ func (c Config) Validate() error {
 	}
 	if err := validateRateLimit(c.RateLimit); err != nil {
 		return err
+	}
+	switch c.AI.MemoryStore {
+	case "database", "memory":
+	default:
+		return fmt.Errorf("ai.memory_store %q is not one of database, memory", c.AI.MemoryStore)
 	}
 	return nil
 }

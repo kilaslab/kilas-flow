@@ -249,6 +249,17 @@ export function message(error: unknown): string {
 }
 
 /**
+ * The status a failed request was answered with, or null when it got no
+ * answer (the network failed, or the rejection was not a request at all).
+ *
+ * For a component that acts differently on a status, such as hiding what a
+ * 403 says the caller may not use; wording the failure is still message()'s.
+ */
+export function errorStatus(error: unknown): number | null {
+	return error instanceof ApiError ? error.status : null;
+}
+
+/**
  * The refusals of a failed request that name a body field, keyed by that
  * field's path: `cron`, `name`, `columns[1].name`.
  *

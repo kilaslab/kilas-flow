@@ -265,7 +265,7 @@ func (request Request) ExpressionContext(item workflow.Item, input workflow.Node
 		// the one place every executor's expression context is built: an
 		// executor that forgot it would read `$('X').item` and the legacy
 		// `$node["X"].json` from the wrong item, silently.
-		NodeItems:    PairNodeItems(request.NodeItems, item, index),
+		NodeItems:    pairNodeItems(request.lineage, request.NodeItems, item, index),
 		NodeBranches: request.NodeBranches,
 		Workflow:     request.Workflow,
 		Env:          request.Env,

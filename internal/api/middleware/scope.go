@@ -512,10 +512,11 @@ func permits(subject subject, r *http.Request) (int, string) {
 		}
 		return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
 
-	case path == "/endpoints" || path == "/endpoints/openapi.json":
-		// The endpoint list, and the OpenAPI document built from it, name
-		// every workflow of the tenant that serves an API endpoint: a
-		// tenant-level read like the overview. An embedded
+	case path == "/endpoints" || path == "/endpoints/openapi.json" ||
+		path == "/endpoints/stats" || path == "/endpoints/requests":
+		// The endpoint list, the OpenAPI document built from it, and the
+		// request log's stats and listing name every workflow of the tenant
+		// that serves an API endpoint: a tenant-level read like the overview. An embedded
 		// editor learns its own workflow's address from that workflow's
 		// webhooks listing, which its session already reaches.
 		if subject.Kind() != kindKey || bound != "" {

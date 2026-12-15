@@ -637,6 +637,24 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-langchain.memoryBufferWindow", kilasType: "kilasflow.memoryBuffer", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.3, toKilas: memoryToKilas, toN8N: memoryToN8N,
 	},
+	// The durable chat memories and the manager that edits them
+	// (FEAT-mj2nek). Each reads and writes the same LangChain history n8n's
+	// does, so a workflow moved either way keeps its conversations.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.memoryPostgresChat", kilasType: "kilasflow.memoryPostgresChat", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.3, publishedVersions: []float64{1, 1.1, 1.2, 1.3},
+		toKilas: memoryPostgresChatToKilas, toN8N: memoryPostgresChatToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.memoryRedisChat", kilasType: "kilasflow.memoryRedisChat", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.5, publishedVersions: []float64{1, 1.1, 1.2, 1.3, 1.4, 1.5},
+		toKilas: memoryRedisChatToKilas, toN8N: memoryRedisChatToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.memoryManager", kilasType: "kilasflow.memoryManager", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1},
+		toKilas: memoryManagerToKilas, toN8N: memoryManagerToN8N,
+	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.toolHttpRequest", kilasType: "kilasflow.httpTool", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.1, toKilas: httpToolToKilas, toN8N: httpToolToN8N,
