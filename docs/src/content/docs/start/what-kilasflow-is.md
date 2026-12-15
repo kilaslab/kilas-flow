@@ -39,7 +39,7 @@ opt-in authentication, the n8n importer and exporter, and the embedded-editor
 session flow are all implemented and covered by tests.
 
 <!-- generated:catalogue-size -->
-A default install serves 106 distinct node types across 113 type-and-version pairs: 102 types (107 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
+A default install serves 114 distinct node types across 121 type-and-version pairs: 110 types (115 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
 <!-- /generated:catalogue-size -->
 
 [`GET /api/v1/node-types`](/reference/api/) is the list of record, and the

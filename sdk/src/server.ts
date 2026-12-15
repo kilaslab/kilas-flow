@@ -26,6 +26,7 @@ import type {
 	CSVImportReport,
 	DatastoreColumnInput,
 	DatastoreColumnResource,
+	DatastoreImportJobResource,
 	DatastoreEndpointWorkflowOutputBody,
 	DatastoreListOutputBody,
 	DatastoreResource,
@@ -288,19 +289,57 @@ function metadataFilter(metadata: Record<string, string | true> | undefined): st
 }
 
 /**
- * A datastore column's declared type, matching n8n's four wire values. The
- * server normalises on read — numbers arrive as JSON numbers, booleans as
- * JSON booleans (SQLite stores 0/1 underneath), dates as strings — so a host
- * never branches on the driver.
+ * A datastore column's declared type: n8n's four wire values, then the six
+ * typed columns KilasFlow adds. The server normalises on read so a host never
+ * branches on the driver:
+ *
+ * - `number` and `integer` arrive as JSON numbers (an integer is whole and
+ *   within ±2^53−1); `reference` as the referenced row's id, a JSON number.
+ * - `decimal` arrives as its canonical text (`"12.5"`), so no digit is lost
+ *   to a float; send it as text or a number.
+ * - `date` is an instant (`datetime` is accepted as an alias); `dateOnly` is
+ *   a calendar day, `YYYY-MM-DD`, that no time zone moves.
+ * - `options` holds one of the column's {@link DatastoreColumn.options}.
+ * - `json` holds any JSON document and arrives as that document.
  */
-export type DatastoreColumnType = 'string' | 'number' | 'boolean' | 'date';
+export type DatastoreColumnType =
+	| 'string'
+	| 'number'
+	| 'boolean'
+	| 'date'
+	| 'integer'
+	| 'decimal'
+	| 'dateOnly'
+	| 'options'
+	| 'json'
+	| 'reference';
 
-/** One column of a datastore create or add-column call. */
+/**
+ * One column of a datastore create or add-column call. Its type and
+ * constraints are set here and read back on {@link DatastoreResource}.
+ */
 export interface DatastoreColumn {
 	name: string;
 	type: DatastoreColumnType;
-	/** Refuse a second row with the same non-empty value. Not for boolean columns. */
+	/** Refuse a second row with the same non-empty value. Not for boolean or json columns. */
 	unique?: boolean;
+	/**
+	 * Every row must hold a value: an insert needs one (or the default) and no
+	 * write may set it to null. Adding a required column to a table that
+	 * already has rows needs a `default`.
+	 */
+	required?: boolean;
+	/** The value an inserted row takes when it gives none. Not for reference columns. */
+	default?: unknown;
+	/** The allowed values of an `options` column, 1 to 100. */
+	options?: string[];
+	/**
+	 * The id of the data table, in the same workspace, that a `reference`
+	 * column points into. Deleting a referenced row empties an optional
+	 * reference and is refused (409) while a required one points at it; a
+	 * referenced table cannot be deleted until the column is.
+	 */
+	references?: string;
 }
 
 /**
@@ -368,6 +407,26 @@ export function datastoreFilter(
  */
 type WithFilterObject<P extends { filter?: string }> = Omit<P, 'filter'> & { filter?: Filter | string };
 
+/** The formats importDatastoreRows sends, by the media type the server reads. */
+export type DatastoreImportFormat = 'csv' | 'json' | 'ndjson';
+
+/** Options for {@link KilasFlowClient.importDatastoreRows}. */
+export interface DatastoreImportOptions {
+	/** A unique column every row carries: each row upserts on it. */
+	upsertOn?: string;
+	/** The file's format; a string defaults to csv, an array of rows to json. */
+	format?: DatastoreImportFormat;
+	/** Answer with an import job and write in the background. */
+	async?: boolean;
+	signal?: AbortSignal;
+}
+
+const importMediaTypes: Record<DatastoreImportFormat, string> = {
+	csv: 'text/csv',
+	json: 'application/json',
+	ndjson: 'application/x-ndjson'
+};
+
 function isAbortSignal(value: unknown): value is AbortSignal {
 	return typeof AbortSignal !== 'undefined' && value instanceof AbortSignal;
 }
@@ -403,6 +462,18 @@ export async function* paginateCursor<T>(
 
 
 /**
+ * Whether a filter holds a condition at any level. The server's own test is
+ * recursive (a filter of nothing but groups still names rows), so this one is
+ * too: a groups-only filter is a real filter, and a filter of empty groups is
+ * as empty as `{filters: []}`.
+ */
+function filterHasCondition(filter: Filter | null | undefined): boolean {
+	if (!filter) return false;
+	if (Array.isArray(filter.filters) && filter.filters.length > 0) return true;
+	return Array.isArray(filter.groups) && filter.groups.some((group) => filterHasCondition(group));
+}
+
+/**
  * Refuses an empty row filter before it reaches the network. The server
  * answers an absent or empty filter with a 422 that removes nothing — an
  * empty filter never means "every row" — so the client rejects it first,
@@ -411,7 +482,7 @@ export async function* paginateCursor<T>(
  * throwing synchronously past a caller's `.catch()`.
  */
 function requireRowFilter(filter: Filter, operation: string): void {
-	if (!filter || !Array.isArray(filter.filters) || filter.filters.length === 0) {
+	if (!filterHasCondition(filter)) {
 		throw new Error(
 			`${operation} needs a filter with at least one condition; an empty filter matches nothing by refusal, never everything`
 		);
@@ -1576,8 +1647,8 @@ export class KilasFlowClient {
 
 	/**
 	 * Creates a datastore; columns may arrive with it or be added afterwards
-	 * through {@link addDatastoreColumn}. The column types are closed —
-	 * string, number, boolean or date — matching what the server stores.
+	 * through {@link addDatastoreColumn}. The column types are closed — see
+	 * {@link DatastoreColumnType} — matching what the server stores.
 	 */
 	createDatastore(input: { name: string; columns?: DatastoreColumn[] }, signal?: AbortSignal): Promise<DatastoreResource> {
 		const body: CreateDatastoreInputBody = {
@@ -1760,32 +1831,79 @@ export class KilasFlowClient {
 	}
 
 	/**
-	 * Imports rows from a CSV file with a header row naming user columns.
-	 * The file posts as raw text/csv rather than base64-in-JSON. The server
-	 * validates every record before writing any row: a file with a failed
-	 * row imports nothing, and the report names each failure with its line
-	 * number. Row contents stay in the request body — never in error
-	 * messages — so a refused import cannot leak row values into logs.
+	 * Imports rows from a CSV file with a header row naming user columns, a
+	 * JSON array of row objects, or NDJSON with one row object per line. The
+	 * file posts as its own media type rather than base64-in-JSON. An array
+	 * of row objects is sent as JSON; a string is sent as CSV unless `format`
+	 * says otherwise. The server validates every record before writing any
+	 * row: a file with a failed row imports nothing, and the report names
+	 * each failure with its line number. Row contents stay in the request
+	 * body — never in error messages — so a refused import cannot leak row
+	 * values into logs.
 	 *
 	 * `upsertOn` names a unique column the file carries: each row then
 	 * updates the row holding its value there, or is inserted when none
 	 * does, and the report counts `updated` beside `inserted`. A re-run of
 	 * the same file changes rows rather than repeating them.
+	 *
+	 * `async: true` answers before any row is written, with an import job
+	 * to poll through {@link getDatastoreImport}; it is the only way to send
+	 * a file over the synchronous 5 MiB limit.
 	 */
 	importDatastoreRows(
 		datastoreId: string,
-		csv: string,
-		options: AbortSignal | { upsertOn?: string; signal?: AbortSignal } = {}
-	): Promise<CSVImportReport> {
+		file: string | readonly Record<string, unknown>[],
+		options: DatastoreImportOptions & { async: true }
+	): Promise<DatastoreImportJobResource>;
+	importDatastoreRows(
+		datastoreId: string,
+		file: string | readonly Record<string, unknown>[],
+		options?: AbortSignal | (DatastoreImportOptions & { async?: false })
+	): Promise<CSVImportReport>;
+	importDatastoreRows(
+		datastoreId: string,
+		file: string | readonly Record<string, unknown>[],
+		options: AbortSignal | DatastoreImportOptions = {}
+	): Promise<CSVImportReport | DatastoreImportJobResource> {
 		// The third argument was the signal alone before upsertOn existed, and
 		// still may be.
-		const { upsertOn, signal } = isAbortSignal(options) ? { upsertOn: undefined, signal: options } : options;
+		const { upsertOn, format, async, signal } = isAbortSignal(options)
+			? { upsertOn: undefined, format: undefined, async: undefined, signal: options }
+			: options;
+		const structured = typeof file !== 'string';
+		const chosen = format ?? (structured ? 'json' : 'csv');
+		if (structured && chosen === 'csv') {
+			// Rows as objects have no CSV spelling the server would agree with
+			// (quoting, nulls, documents), so the mismatch is refused here
+			// rather than guessed at.
+			return Promise.reject(new TypeError('importDatastoreRows: an array of row objects is sent as json or ndjson, not csv'));
+		}
+		const body = !structured
+			? file
+			: chosen === 'ndjson'
+				? file.map((row) => JSON.stringify(row)).join('\n') + '\n'
+				: JSON.stringify(file);
 		return this.#transport.request('POST', `/datastores/${encodeURIComponent(datastoreId)}/rows/import`, {
-			body: csv,
-			contentType: 'text/csv',
-			query: { upsertOn },
+			body,
+			contentType: importMediaTypes[chosen],
+			query: { upsertOn, async: async || undefined },
 			signal
 		});
+	}
+
+	/**
+	 * Reads an asynchronous import's job: `state` is `queued` or `running`
+	 * while it is pending, `succeeded` once every row is written, and
+	 * `failed` when none was — with the same per-row report in `failed` a
+	 * synchronous import would have answered with. Needs the
+	 * `datastore:write` scope an import needs.
+	 */
+	getDatastoreImport(datastoreId: string, jobId: string, signal?: AbortSignal): Promise<DatastoreImportJobResource> {
+		return this.#transport.request(
+			'GET',
+			`/datastores/${encodeURIComponent(datastoreId)}/rows/import/${encodeURIComponent(jobId)}`,
+			{ signal }
+		);
 	}
 
 	/**

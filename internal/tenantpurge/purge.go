@@ -212,7 +212,7 @@ func (s *Service) steps() []step {
 		{name: "sessions", run: s.forgetSessions},
 		{
 			name:   "datastores",
-			tables: []string{"datastore_columns", "datastores"},
+			tables: []string{"datastore_import_jobs", "datastore_columns", "datastores"},
 			run:    s.purgeDatastores,
 		},
 		{
@@ -408,7 +408,8 @@ func (s *Service) purgeDatastores(ctx context.Context, tenant repository.TenantS
 	}
 	result.DatastoreTables = len(purged.Tables)
 	return map[string]int64{
-		"datastore_columns": int64(purged.Columns),
-		"datastores":        int64(purged.Datastores),
+		"datastore_import_jobs": int64(purged.ImportJobs),
+		"datastore_columns":     int64(purged.Columns),
+		"datastores":            int64(purged.Datastores),
 	}, nil
 }

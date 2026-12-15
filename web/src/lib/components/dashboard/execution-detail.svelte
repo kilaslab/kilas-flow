@@ -1,0 +1,328 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+
+	import { message } from '#lib/api/http.js';
+	import { cancelExecution, createGetExecution, createGetExecutionDocument } from '#lib/api/generated/executions/executions.js';
+	import { createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
+	import type { Definition, ExecutionDocumentResource, ExecutionResource } from '#lib/api/generated/models/index.js';
+	import ExecutionDeleteDialog from '#lib/components/dashboard/execution-delete-dialog.svelte';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
+	import * as Dropdown from '#lib/components/ui/dropdown-menu/index.js';
+	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
+	import ExecutionTrace from '#lib/components/workflow-editor/execution-trace.svelte';
+	import { deleteRun, retryRun } from '#lib/dashboard/execution-actions.js';
+	import { isFinishedStatus } from '#lib/dashboard/execution-list.js';
+	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
+	import { actorName } from '#lib/workflow-editor/version-history.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { executionEvents, isTerminalStatus, latestExecutionStatus } from '#lib/workflow-editor/event-stream.svelte.js';
+	import { executionDurationMs, formatDuration, formatTimestamp, statusLabel, waitingNotice } from '#lib/workflow-editor/execution.js';
+
+	/**
+	 * One run: its header (status, timings, Stop, Retry, Delete, Debug in
+	 * editor) over the read-only trace. The execution page shows it alone; a
+	 * workflow's Executions view shows it beside that workflow's run list, the
+	 * way n8n previews the run picked in its list. `pane` drops what the list
+	 * beside it already says (the workflow it belongs to) and links the full
+	 * page instead.
+	 */
+	let {
+		executionId,
+		variant = 'page',
+		onRetried,
+		onDeleted
+	}: {
+		executionId: string;
+		variant?: 'page' | 'pane';
+		/** The queued retry, which is the next thing to watch. */
+		onRetried: (id: string) => void;
+		onDeleted: () => void;
+	} = $props();
+	const pane = $derived(variant === 'pane');
+
+	const execution = createGetExecution<ExecutionResource>(() => executionId, () => ({
+		query: {
+			select: (response) => {
+				if (response.status !== 200) throw new Error(m.executions_unexpected_execution());
+				return response.data;
+			}
+		}
+	}));
+	const nodeTypes = createListNodeTypes<Definition[]>(() => ({
+		query: {
+			select: (response) => {
+				if (response.status !== 200) throw new Error(m.executions_unexpected_node_catalogue());
+				return response.data ?? [];
+			}
+		}
+	}));
+	// Replay the document this execution ran, not the workflow's current
+	// draft: the graph may have changed many times since the run. The server
+	// answers with the revision the execution pinned, or, for a run of an
+	// unsaved draft, with that draft, which no revision holds.
+	const version = createGetExecutionDocument<ExecutionDocumentResource>(
+		() => execution.data?.id ?? '',
+		() => ({
+			query: {
+				enabled: Boolean(execution.data),
+				select: (response) => {
+					if (response.status !== 200) throw new Error(m.executions_unexpected_workflow_revision());
+					return response.data;
+				}
+			}
+		})
+	);
+
+	let stopping = $state(false);
+	let stopError = $state<string | null>(null);
+
+	async function stop() {
+		if (stopping || !execution.data) return;
+		stopping = true;
+		stopError = null;
+		try {
+			const response = await cancelExecution(execution.data.id);
+			if (response.status !== 202 && response.status !== 200) throw new Error(m.executions_unexpected_cancel());
+			await execution.refetch();
+		} catch (error) {
+			stopError = message(error);
+		} finally {
+			stopping = false;
+		}
+	}
+
+	// Retry and delete act on a finished run only; the list offers the same two
+	// under the same rule (isFinishedStatus).
+	let retrying = $state(false);
+	let actionError = $state<string | null>(null);
+	let deleteOpen = $state(false);
+	let deleting = $state(false);
+	let deleteError = $state<string | null>(null);
+
+	async function retry(useCurrentRevision: boolean) {
+		if (retrying || !execution.data) return;
+		retrying = true;
+		actionError = null;
+		try {
+			const queued = await retryRun(execution.data.id, useCurrentRevision);
+			// The retry is a run of its own: watching it is the next thing to do.
+			onRetried(queued.id);
+		} catch (error) {
+			actionError = m.executions_retry_failed({ message: message(error) });
+		} finally {
+			retrying = false;
+		}
+	}
+
+	async function confirmDelete() {
+		if (deleting || !execution.data) return;
+		deleting = true;
+		deleteError = null;
+		try {
+			await deleteRun(execution.data.id);
+			deleteOpen = false;
+			onDeleted();
+		} catch (error) {
+			deleteError = message(error);
+		} finally {
+			deleting = false;
+		}
+	}
+
+	// The live feed advances what the fetched trace already showed. It never
+	// replaces it: a refresh and a live update converge on the same picture.
+	// Nothing is streamed before the trace arrives, and nothing at all for a
+	// trace that is already terminal — opening on mount put a request on the
+	// wire for every finished execution, whose stream was closed a moment later.
+	const live = executionEvents(
+		() => executionId,
+		() => Boolean(execution.data) && !isTerminalStatus(execution.data?.status)
+	);
+
+	const liveStatus = $derived(latestExecutionStatus(live.events));
+	const status = $derived(liveStatus ?? execution.data?.status ?? 'queued');
+	// Who queued a manual run or a retry; trigger-started runs name nobody.
+	const runActor = $derived(actorName(execution.data?.actorKind, execution.data?.actorLabel));
+	const stoppable = $derived(status === 'running' || status === 'queued' || status === 'waiting' || status === 'cancelling');
+	// Only an approval wait gets the approval page; a timer says when it resumes.
+	const waiting = $derived(waitingNotice(execution.data ?? {}));
+	const duration = $derived(execution.data ? executionDurationMs(execution.data) : null);
+
+	/**
+	 * Re-reads the durable trace once, the moment the live feed reports the run
+	 * ended.
+	 *
+	 * Once, because the effect used to read the whole query object while it
+	 * refetched, so every notify re-triggered it: a finished execution page sat
+	 * in a 200/abort loop at ~900 requests a second, and the constant
+	 * re-rendering is what kept a node click from ever opening the inspector.
+	 * `untrack` keeps the call out of the dependency set, and the flag makes
+	 * the false→true edge the only thing that fires it.
+	 */
+	let refetchedAfterFinish = false;
+	$effect(() => {
+		if (!live.finished) {
+			refetchedAfterFinish = false;
+			return;
+		}
+		if (refetchedAfterFinish) return;
+		refetchedAfterFinish = true;
+		untrack(() => void execution.refetch());
+	});
+</script>
+
+<div class="flex min-w-0 flex-col gap-3" data-testid="execution-detail">
+	{#if execution.isPending}
+		<p aria-live="polite" class="text-sm text-muted-foreground">{m.executions_loading_execution()}</p>
+	{:else if execution.isError && !execution.data}
+		<div class="max-w-xl rounded-lg border border-destructive/25 bg-destructive/5 p-3">
+			<!-- A run that is not there will not come back on a retry, so a 404
+			     says so and offers the way back instead. -->
+			{#if hasStatus(execution.error, 404)}
+				<h1 class="font-medium">{m.executions_not_found()}</h1>
+				<p class="mt-1 text-xs leading-5 text-muted-foreground">{m.executions_not_found_body()}</p>
+				{#if !pane}
+					<Button class="mt-4" href="/executions">
+						<ArrowLeft aria-hidden="true" class="size-3.5" />
+						{m.executions_back_to_executions()}
+					</Button>
+				{/if}
+			{:else}
+				<h1 class="font-medium">{m.common_load_failed({ label: m.executions_execution() })}</h1>
+				<p class="mt-1 text-xs leading-5 text-muted-foreground">{message(execution.error)}</p>
+				<Button class="mt-4" variant="outline" onclick={() => void execution.refetch()}>{m.common_try_again()}</Button>
+			{/if}
+		</div>
+	{:else if execution.data}
+		<!-- A refetch that fails once the trace is already on screen is a
+		     refresh failure, not a page failure: replacing the inspector with an
+		     error card throws away the only view of the run the user has. -->
+		{#if execution.isError}
+			<div role="alert" class="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/25 bg-destructive/5 p-3">
+				<p class="min-w-0 flex-1 text-xs leading-5 text-destructive">{m.executions_stale_refresh({ message: message(execution.error) })}</p>
+				<Button variant="outline" onclick={() => void execution.refetch()}>{m.executions_refresh()}</Button>
+			</div>
+		{/if}
+		<div class="flex flex-wrap items-start justify-between gap-3">
+			<div class="min-w-0">
+				<div class="flex flex-wrap items-center gap-2">
+					<svelte:element this={pane ? 'h2' : 'h1'} class="text-base font-semibold tracking-tight">{m.executions_execution()}</svelte:element>
+					<StatusBadge {status} />
+					{#if live.connected && !live.finished}
+						<span class="inline-flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
+							<span aria-hidden="true" class="size-1.5 animate-pulse rounded-full bg-info motion-reduce:animate-none"></span>
+							{m.executions_live()}
+						</span>
+					{/if}
+					{#if stoppable}
+						<Button variant="outline" onclick={() => void stop()} disabled={stopping}>
+							{stopping ? m.executions_stopping() : m.executions_stop()}
+						</Button>
+					{:else if isFinishedStatus(status)}
+						<Dropdown.Root>
+							<Dropdown.Trigger class={buttonVariants({ variant: 'outline' })} disabled={retrying} data-testid="retry-execution">
+								{retrying ? m.executions_retrying() : m.executions_retry()}
+								<ChevronDown aria-hidden="true" class="size-3.5" />
+							</Dropdown.Trigger>
+							<Dropdown.Content align="start" class="w-auto min-w-56">
+								<Dropdown.Item onclick={() => void retry(false)}>{m.executions_retry_original()}</Dropdown.Item>
+								<Dropdown.Item onclick={() => void retry(true)}>{m.executions_retry_current()}</Dropdown.Item>
+							</Dropdown.Content>
+						</Dropdown.Root>
+						<Button variant="ghost" class="text-destructive hover:text-destructive" onclick={() => { deleteError = null; deleteOpen = true; }} data-testid="delete-execution">{m.executions_delete()}</Button>
+					{/if}
+				</div>
+				<p class="mt-1 font-mono text-xs text-muted-foreground">{execution.data.id}</p>
+				{#if execution.data.retryOf}
+					<p class="mt-1 text-xs text-muted-foreground" data-testid="retry-of">
+						{m.executions_retry_of()}
+						<a class="rounded font-mono text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/executions/${execution.data.retryOf}`}>{execution.data.retryOf}</a>
+					</p>
+				{/if}
+				{#if pane}
+					<!-- Beside the workflow's own run list, the workflow goes without
+					     saying; the run's own page is the one place left to go. -->
+					<p class="mt-1 text-xs">
+						<a class="rounded text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/executions/${execution.data.id}`} data-testid="open-execution-page">{m.executions_open_full_page()}</a>
+						{#if execution.data.draft}<span class="text-muted-foreground"> · {m.executions_draft_run()}</span>{/if}
+					</p>
+				{:else}
+					<p class="mt-1 text-xs">
+						<a class="rounded text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/app/workflows/${execution.data.workflowId}`}>{m.executions_open_workflow()}</a>
+						<span class="text-muted-foreground"> · {version.data?.document.name ?? execution.data.workflowId}{#if execution.data.draft} · {m.executions_draft_run()}{/if}</span>
+					</p>
+				{/if}
+				{#if isFinishedStatus(status)}
+					<!-- The run's node outputs become pinned data on the canvas
+					     (FEAT-ry8scj); nothing is saved until the user saves. -->
+					<Button class="mt-2" variant="outline" href={`/app/workflows/${execution.data.workflowId}?debug=${encodeURIComponent(execution.data.id)}`} data-testid="debug-in-editor">{m.executions_debug_in_editor()}</Button>
+				{/if}
+				{#if stopError}<p role="alert" class="mt-1 text-xs text-destructive">{m.executions_stop_failed({ message: stopError })}</p>{/if}
+				{#if actionError}<p role="alert" class="mt-1 text-xs text-destructive">{actionError}</p>{/if}
+			</div>
+			<dl class="grid grid-cols-3 gap-x-6 gap-y-1 text-[0.8125rem]">
+				<div>
+					<dt class="text-xs text-muted-foreground">{m.executions_started()}</dt>
+					<dd class="mt-1">{formatTimestamp(execution.data.startedAt)}</dd>
+				</div>
+				<div>
+					<dt class="text-xs text-muted-foreground">{m.executions_duration()}</dt>
+					<dd class="mt-1 tabular-nums">{formatDuration(duration)}</dd>
+				</div>
+				<div>
+					<dt class="text-xs text-muted-foreground">{m.executions_trigger()}</dt>
+					<dd class="mt-1">{statusLabel(execution.data.trigger)}{#if runActor} · {runActor}{/if}</dd>
+				</div>
+			</dl>
+		</div>
+
+		{#if status === 'waiting'}
+			{#if waiting.kind === 'approval'}
+				<div class="rounded-xl border border-info/30 bg-(--kf-info-subtle) p-4">
+					<h2 class="text-sm font-medium">{m.executions_waiting_approval()}</h2>
+					<p class="mt-1 text-xs leading-5 text-muted-foreground">
+						{m.executions_waiting_approval_body()}
+					</p>
+					<div class="mt-3 flex flex-wrap gap-2">
+						<Button variant="outline" href={waiting.approvalUrl}>{m.executions_open_approval_page()}</Button>
+						{#if stoppable}
+							<Button variant="outline" onclick={() => void stop()} disabled={stopping}>
+								{stopping ? m.executions_stopping() : m.executions_stop_waiting()}
+							</Button>
+						{/if}
+					</div>
+				</div>
+			{:else}
+				<div class="rounded-xl border border-border bg-muted/40 p-4">
+					<h2 class="text-sm font-medium">
+						{waiting.kind === 'timer' ? m.executions_waiting_until({ time: formatTimestamp(waiting.resumeAt) }) : m.executions_waiting_resumes()}
+					</h2>
+					<p class="mt-1 text-xs leading-5 text-muted-foreground">
+						{waiting.kind === 'timer' ? m.executions_waiting_until_body() : m.executions_waiting_resumes_body()}
+						{#if stoppable}{m.executions_waiting_cancel_note()}{/if}
+					</p>
+					{#if stoppable}
+						<Button class="mt-3" variant="outline" onclick={() => void stop()} disabled={stopping}>
+							{stopping ? m.executions_stopping() : m.executions_stop_waiting()}
+						</Button>
+					{/if}
+				</div>
+			{/if}
+		{/if}
+
+		<ExecutionTrace
+			execution={execution.data}
+			document={version.data?.document}
+			definitions={nodeTypes.data}
+			graphPending={version.isPending}
+			graphError={version.isError ? version.error : nodeTypes.isError ? nodeTypes.error : null}
+			onRetryGraph={() => { void version.refetch(); void nodeTypes.refetch(); }}
+			events={live.events}
+			running={!isTerminalStatus(status)}
+		/>
+		<ExecutionDeleteDialog bind:open={deleteOpen} count={1} busy={deleting} error={deleteError} onConfirm={() => void confirmDelete()} />
+	{/if}
+</div>

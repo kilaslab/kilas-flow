@@ -1,0 +1,246 @@
+package webhook
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"sort"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/events"
+	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/mcp"
+	"github.com/kilaslab/kilas-flow/internal/metrics"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+)
+
+// An MCP Server Trigger's endpoint speaks the Model Context Protocol over the
+// Streamable HTTP transport: each POST carries one JSON-RPC message and is
+// answered with one JSON object.
+//
+// The endpoint is a webhook binding like any other, so it is published only
+// while its workflow is active, under the opaque per-tenant route activation
+// mints, behind the same rate limit, body limit and authentication. Only the
+// answering differs: the handshake, ping and notifications are answered here,
+// with no run, and tools/list and tools/call each queue one execution whose
+// trigger builds the workflow's attached tools and answers. Building them in a run is what makes a published tool the
+// agent's own tool — the same executors, the same outbound policy and the same
+// credential scopes — and makes every call an execution on the record.
+
+// MCPRequestKey is the key a run of an MCP Server Trigger finds its request
+// under, in the trigger's input item.
+const MCPRequestKey = "mcp"
+
+// The two methods that run the workflow.
+const (
+	MCPMethodList = "tools/list"
+	MCPMethodCall = "tools/call"
+)
+
+// MCPRequest is what one run of an MCP Server Trigger is asked to do.
+type MCPRequest struct {
+	Method    string         `json:"method"`
+	Name      string         `json:"name,omitempty"`
+	Arguments map[string]any `json:"arguments,omitempty"`
+}
+
+// MCPAnswer is what the trigger answers with: the body of the response its run
+// publishes under engine.ResponseEventName.
+type MCPAnswer struct {
+	// Tools answers tools/list.
+	Tools []mcp.Tool `json:"tools,omitempty"`
+	// Result answers a tools/call to a tool that exists, whether it ran or
+	// failed.
+	Result *mcp.Result `json:"result,omitempty"`
+	// UnknownTool answers a tools/call naming no attached tool, which the
+	// protocol refuses as invalid params rather than as a failed tool.
+	UnknownTool bool `json:"unknownTool,omitempty"`
+}
+
+// mcpServerInfo is how the endpoint introduces itself.
+var mcpServerInfo = mcp.Info{Name: "kilasflow-workflow", Title: "KilasFlow workflow tools", Version: "1.0.0"}
+
+// The errors a client is told, worded for a caller who is not the workflow's
+// author: like a webhook's "Error in workflow", they name no node and carry no
+// upstream text.
+var (
+	errMCPWorkflowFailed = errors.New("the workflow failed before it answered")
+	errMCPNoAnswer       = errors.New("the workflow finished without answering")
+	errMCPTimeout        = errors.New("the workflow did not answer before the response timeout")
+	errMCPQueue          = errors.New("the workflow could not be queued")
+	errMCPAnswerUnread   = errors.New("the workflow's answer could not be read")
+	errMCPTooDeep        = fmt.Errorf("the tool's arguments nest more than %d levels deep", maxBodyDepth)
+)
+
+// serveMCP answers one request to an MCP Server Trigger's endpoint. It is
+// reached after routing, the rate limit, CORS and authentication, and after
+// the body was read within the body limit.
+func (handler *Handler) serveMCP(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, delivery Delivery) {
+	if r.Method != http.MethodPost {
+		// GET opens a server-sent event stream in both of the protocol's HTTP
+		// transports: the legacy one (n8n's MCP trigger before version 2) and
+		// Streamable HTTP, where a server that offers no stream answers 405.
+		// This one has nothing to push, so the answer is 405 with the reason,
+		// which is also what tells a legacy client to move.
+		handler.count(binding.TenantID, metrics.WebhookRefused)
+		w.Header().Set("Allow", http.MethodPost)
+		problem(w, http.StatusMethodNotAllowed, "This MCP endpoint speaks the Streamable HTTP transport: POST one JSON-RPC message to it. "+
+			"The legacy HTTP+SSE transport is not supported.")
+		return
+	}
+	handler.count(binding.TenantID, metrics.WebhookAccepted)
+	tools := &mcpTools{handler: handler, ctx: r.Context(), binding: binding}
+	answer, answered := mcp.NewServer(mcpServerInfo, tools).Answer(delivery.RawBody)
+	if !answered {
+		// A notification takes no answer, and Streamable HTTP acknowledges
+		// one with 202 and no body.
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(answer)
+}
+
+// mcpTools is the workflow's tools as the MCP server sees them, for one HTTP
+// request: each list or call is a run.
+type mcpTools struct {
+	handler *Handler
+	ctx     context.Context
+	binding repository.WebhookBinding
+}
+
+var _ mcp.ToolLister = (*mcpTools)(nil)
+
+// Tools implements mcp.Handler; listing goes through ListTools.
+func (tools *mcpTools) Tools() []mcp.Tool {
+	listed, _ := tools.ListTools()
+	return listed
+}
+
+// ListTools runs the workflow to build its tools and list them.
+func (tools *mcpTools) ListTools() ([]mcp.Tool, error) {
+	answer, err := tools.handler.runMCP(tools.ctx, tools.binding, MCPRequest{Method: MCPMethodList})
+	if err != nil {
+		return nil, err
+	}
+	return answer.Tools, nil
+}
+
+// Call runs the workflow to call one of its tools.
+func (tools *mcpTools) Call(name string, arguments map[string]any) (mcp.Result, error) {
+	answer, err := tools.handler.runMCP(tools.ctx, tools.binding, MCPRequest{Method: MCPMethodCall, Name: name, Arguments: arguments})
+	if err != nil {
+		return mcp.Result{}, err
+	}
+	if answer.UnknownTool {
+		return mcp.Result{}, mcp.ErrUnknownTool
+	}
+	if answer.Result == nil {
+		return mcp.Result{}, errMCPAnswerUnread
+	}
+	return *answer.Result, nil
+}
+
+// runMCP queues one execution of the trigger's workflow and waits for the
+// trigger's answer.
+func (handler *Handler) runMCP(ctx context.Context, binding repository.WebhookBinding, request MCPRequest) (MCPAnswer, error) {
+	payload, err := json.Marshal(map[string]any{MCPRequestKey: request})
+	if err != nil {
+		return MCPAnswer{}, errMCPQueue
+	}
+	// Arguments nested near encoding/json's own limit encode, but the run
+	// could never read them back; refuse them before a run is queued.
+	if jsonDepth(payload) > maxBodyDepth {
+		return MCPAnswer{}, errMCPTooDeep
+	}
+	record, err := handler.runner.QueueWebhook(ctx, binding, payload)
+	if err != nil {
+		handler.logger.Error("an MCP request could not be queued",
+			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+		return MCPAnswer{}, errMCPQueue
+	}
+	response, err := handler.awaitMCPAnswer(ctx, binding, record)
+	if err != nil {
+		return MCPAnswer{}, err
+	}
+	var answer MCPAnswer
+	if err := json.Unmarshal([]byte(response.body), &answer); err != nil {
+		return MCPAnswer{}, errMCPAnswerUnread
+	}
+	return answer, nil
+}
+
+// awaitMCPAnswer waits for the trigger's answer the way awaitResponse waits for
+// a Respond node's: the live event when this process has the broker, the
+// answer recorded on the trigger's own run otherwise, bounded by the same
+// response timeout.
+func (handler *Handler) awaitMCPAnswer(ctx context.Context, binding repository.WebhookBinding, record execution.Record) (nodeResponse, error) {
+	var subscription *events.Subscription
+	if handler.events != nil {
+		subscription = handler.events.Subscribe(binding.TenantID, record.ID, 0)
+		defer subscription.Close()
+	}
+	deadline := time.Now().Add(handler.limits.ResponseTimeout)
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+	tenant := repository.TenantScope{ID: binding.TenantID}
+	for {
+		var stream <-chan events.Event
+		if subscription != nil {
+			stream = subscription.Events()
+		}
+		select {
+		case event, open := <-stream:
+			if !open {
+				subscription = nil
+				continue
+			}
+			if event.NodeID != "" && event.NodeID != binding.NodeID {
+				continue
+			}
+			if response, found := responseFromEvent(event); found {
+				return response, nil
+			}
+			continue
+		case <-ticker.C:
+		case <-ctx.Done():
+			return nodeResponse{}, ctx.Err()
+		}
+		if status, err := handler.executionStatus(ctx, tenant, record.ID); err == nil && terminal(status) {
+			finished, err := handler.runner.Get(ctx, tenant, record.ID)
+			if err != nil {
+				return nodeResponse{}, errMCPAnswerUnread
+			}
+			if response, found := triggerResponse(finished.NodeRuns, binding.NodeID); found {
+				return response, nil
+			}
+			if finished.Status != execution.StatusSucceeded {
+				return nodeResponse{}, errMCPWorkflowFailed
+			}
+			return nodeResponse{}, errMCPNoAnswer
+		}
+		if time.Now().After(deadline) {
+			return nodeResponse{}, fmt.Errorf("%w (%s)", errMCPTimeout, handler.limits.ResponseTimeout)
+		}
+	}
+}
+
+// triggerResponse is the answer the trigger node itself recorded, and no other
+// node's.
+func triggerResponse(runs []execution.NodeRun, nodeID string) (nodeResponse, bool) {
+	ordered := append([]execution.NodeRun(nil), runs...)
+	sort.SliceStable(ordered, func(left, right int) bool { return ordered[left].Sequence < ordered[right].Sequence })
+	for _, run := range ordered {
+		if run.NodeID != nodeID || len(run.Response) == 0 {
+			continue
+		}
+		if response, ok := parseResponse(run.Response); ok {
+			return response, true
+		}
+	}
+	return nodeResponse{}, false
+}

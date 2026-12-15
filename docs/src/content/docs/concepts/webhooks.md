@@ -93,6 +93,30 @@ to read the delivery, since the handler maps every error from that step to the
 same status. A workflow that does not finish inside the response timeout gets
 `504`; the execution keeps running, only the synchronous answer is abandoned.
 
+A caller held for the workflow's answer is not cut off when the server shuts
+down. Event streams and other requests are released at the signal, but a held
+webhook keeps waiting through `server.shutdown_timeout`, and gets the run's real
+answer if the run finishes in time. It stops waiting a quarter of that window
+(at most one second) before the window ends. If the run has not answered by
+then, or the shutdown interrupted it (it settles `cancelled`), the caller gets
+`503` with a problem body rather than the generic `500` of a failed run. A caller that hangs up is never
+answered. The `503` carries no `Retry-After`, because the delivery was accepted
+and its run may still finish: a sender that retried on its own would run the
+workflow a second time unless it sets a delivery ID.
+
+A delivery the shutdown reaches before it is accepted is answered the other way:
+`503` *with* `Retry-After: 5`. That is one that arrives after the signal on a
+connection that was already open, or one still being read and checked when the
+signal comes. Nothing was claimed or queued for it, so the retry, to another
+instance or to this one once it is back, runs it exactly once. Routing and
+authentication finish whatever the signal does, so a stop is never answered as a
+`404` for a route that exists or a `500`, and it is not logged as an error. A
+caller that hangs up before its delivery is accepted gets nothing, and nothing is
+kept for it. Once a delivery is accepted, its duplicate claim and its execution
+are written together, on a context neither the signal nor a hang-up can end: a
+claim never stands without the execution it points to, which would answer every
+retry in the window as a duplicate of a run that does not exist.
+
 The five-minute deduplication window is a constant rather than a setting because
 it has to outlast the *sender's* whole retry sequence, and those are known
 quantities: WAHA retries fifteen times at two-second intervals, so thirty seconds
@@ -242,11 +266,61 @@ inline stylesheet; and the one thing the sandbox grants is the form submission
 the page exists for, which arrives with `Origin: null` like any other post from
 a sandboxed page.
 
+## Multi-page forms
+
+A form trigger can be followed by Form nodes (`kilasflow.form`, n8n's "Next Form
+Page" and "Form Ending"). Each page suspends the run as a durable wait, and the
+page it rendered is stored with the wait, so the HTTP side serves exactly what
+the run resolved and evaluates nothing itself.
+
+- **One address per page.** A page is served at `/form-waiting/{token}`, where
+  the token is that wait's own single-use resume token: 128 random bits, stored
+  only as its SHA-256, scoped to the one execution and spent by the submission.
+  The run can read it as `$execution.resumeFormUrl`. A token that names any
+  other kind of wait — an approval, a webhook, a timer — answers 404, so the
+  address is not a way to probe for them. The reverse holds too: `/resume/{token}`
+  refuses a form page's token (404, `wait.form_page`), so a form filler cannot
+  skip the page's checks, replace what an ending passes on, or read the run's
+  ids from it. A waiting run's `resumeUrl` in the API is its form page.
+- **One browser, one run.** When the workflow has Form pages — or a Wait set
+  to resume on a form with fields of its own, which n8n's form trigger also
+  counts as its next page — submitting the trigger's page waits for the run to reach its first page (up to
+  `webhook.response_timeout`) and answers with a `303` to it; each page's
+  submission does the same for the next. A run still working when the bound
+  passes answers with a page that reloads from the spent token, which follows
+  to wherever the run stopped — until the spent page's own deadline, after
+  which it leads nowhere. The trigger's own first submission has no token to
+  reload from: if the run has not reached its first page within the bound, the
+  person sees the acknowledgement, and the page is reachable only at
+  `$execution.resumeFormUrl`. A run that ends without an ending answers with a
+  confirmation, or with "Problem submitting response" if it failed.
+- **Spent pages stay spent.** A second submission of a page (a double click,
+  the back button) resumes nothing; it is sent on to where the run is now.
+- **The ending.** An ending is shown once and the run then goes on with the
+  items that reached it. If nobody arrives to see it, it passes through after
+  five minutes, so an abandoned browser never fails a finished form. A redirect
+  ending follows only an absolute `http` or `https` address.
+- **The same page model.** Every page is KilasFlow's own markup under the
+  policy above, with every value escaped. A Custom HTML field is shown as its
+  text only: its tags are removed and the contents of `script` and `style` are
+  dropped. A hidden field on a page after the first submits the value the run
+  rendered, whatever the browser posts under its name. Pages send
+  `Referrer-Policy: no-referrer`, so a redirect ending's destination is not told
+  the page's address. A page is refused to an embed session, as `/resume` is.
+
+A Wait node set to resume on a form uses the same pages: with fields of its own
+it is served at `$execution.resumeFormUrl` and the submission becomes its
+output. A form trigger in the same workflow sends the person on to it; a form
+Wait meant for somebody else belongs in a workflow its own link reaches, not
+behind a form trigger, exactly as on n8n.
+
 ## Authentication on the way in
 
 A trigger may require basic auth, a fixed header, or a JSON Web Token, checked
 against a stored [credential](/concepts/credentials/) with a constant-time
-comparison. There is also HMAC signature verification for triggers that declare
+comparison. The [MCP Server Trigger](#mcp-server-trigger) also offers a bearer
+token (`bearerAuth`, an `httpBearerAuth` credential), which is what MCP clients
+send. There is also HMAC signature verification for triggers that declare
 it, with a missing or empty signature counting as a refusal.
 
 The JWT mode (`jwtAuth`) reads a `Bearer` token from `Authorization` and verifies
@@ -412,6 +486,53 @@ first, and re-activating a webhook trigger puts it back.
 Either way the bot token is a `telegramApi` credential. Its Base URL field is
 normally empty; set it only if you run [Telegram's own local Bot API
 server](https://core.telegram.org/bots/api#using-a-local-bot-api-server).
+
+## MCP Server Trigger
+
+**MCP Server Trigger** (`kilasflow.mcpTrigger`) publishes the tools attached to
+it as an [MCP](https://modelcontextprotocol.io) server, so an MCP client such as
+Claude Desktop, an IDE or another agent can list and call them. It takes tool
+sub-nodes on its Tools input, the same ones an AI Agent takes, and has no
+output.
+
+Its endpoint is the trigger's webhook route, `/webhook/<route>`, and it is a
+webhook in every way that protects the server: it exists only while the
+workflow is active, the route is opaque and per tenant, and a request faces the
+same rate limit, body limit, `webhook.require_auth` switch and authentication
+as any other delivery. Authentication is None, Bearer auth (the
+caller sends `Authorization: Bearer <token>`, checked against an
+`httpBearerAuth` credential's `token`) or Header auth (an `httpHeaderAuth`
+credential).
+
+The endpoint speaks the **Streamable HTTP** transport (MCP revisions 2025-03-26
+to 2025-11-25): each POST carries one JSON-RPC message and is answered with one
+JSON object, or `202` with no body for a notification; a message without an
+`id` is a notification whatever its method, so a `tools/call` sent without one
+runs nothing. It is stateless and
+issues no session id. A `GET`, which opens an event stream in both of the
+protocol's HTTP transports, is answered `405` naming the transport: the legacy
+HTTP+SSE transport that n8n's trigger served before its version 2 is not
+supported, so point clients at the trigger's own URL.
+
+What runs:
+
+- `initialize`, `ping` and notifications are answered by the endpoint, with no
+  execution.
+- `tools/list` and `tools/call` each queue **one execution** of the workflow,
+  started from the trigger. Its tools are built by the engine exactly as an AI
+  Agent's are and called through the same executors, so the outbound policy,
+  credential domain scopes and limits that hold for an agent hold here. The
+  execution is on the record like any webhook run, which makes every call a
+  client makes auditable; n8n records only calls, and listing here costs one
+  short execution too.
+- A tool that runs and fails is answered as a tool error (`isError: true`)
+  with its message, as an agent's model would see it. An unknown tool is
+  JSON-RPC invalid params. A workflow that fails before answering, or does not
+  answer within `webhook.response_timeout`, is an internal error with a generic
+  message that names no node.
+
+The answer travels the way a Respond to Webhook node's does, so a split
+api+worker deployment answers from the answer recorded on the trigger's run.
 
 ## Scheduling
 

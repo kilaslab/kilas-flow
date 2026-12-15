@@ -164,30 +164,12 @@ func datastoreNode() node.Definition {
 				Key: "filters", Label: "Conditions", Kind: node.PropertyFixedCollection,
 				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add condition"},
 				Description: "Which rows this acts on. Column is the column, condition defaults to equals, value supports expressions.",
-				Groups: []node.PropertyGroup{{
-					Key: "conditions", Label: "Condition",
-					Fields: []node.PropertyDefinition{
-						{Key: "keyName", Label: "Column", Kind: node.PropertyString, Required: true, Description: "A column name, never an expression."},
-						{Key: "condition", Label: "Condition", Kind: node.PropertyOptions, Default: string(datastore.CondEq),
-							Options: []node.PropertyOption{
-								{Label: "Equals", Value: string(datastore.CondEq)},
-								{Label: "Not equals", Value: string(datastore.CondNeq)},
-								{Label: "Contains (case-sensitive)", Value: string(datastore.CondLike)},
-								{Label: "Contains (case-insensitive)", Value: string(datastore.CondILike)},
-								{Label: "Greater than", Value: string(datastore.CondGt)},
-								{Label: "Greater than or equal", Value: string(datastore.CondGte)},
-								{Label: "Less than", Value: string(datastore.CondLt)},
-								{Label: "Less than or equal", Value: string(datastore.CondLte)},
-								{Label: "Is empty", Value: string(datastore.CondIsEmpty)},
-								{Label: "Is not empty", Value: string(datastore.CondIsNotEmpty)},
-							}},
-						{Key: "keyValue", Label: "Value", Kind: node.PropertyString, Description: "Supports expressions."},
-					},
-				}},
+				Groups:      datastoreConditionGroups(),
 				VisibleWhen: datastoreShownFor(DatastoreOperationGet, DatastoreOperationUpdate,
 					DatastoreOperationUpsert, DatastoreOperationIncrement, DatastoreOperationDelete,
 					DatastoreOperationIfExists, DatastoreOperationIfNotExists),
 			},
+			datastoreFilterGroupsProperty(2),
 			{
 				Key: "orderBy", Label: "Order By", Kind: node.PropertyFixedCollection,
 				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add sort key"},
@@ -223,6 +205,74 @@ func datastoreNode() node.Definition {
 		Validate:       validateDatastoreConfiguration,
 		PortsFor:       datastorePortsFor,
 	}
+}
+
+// datastoreConditionGroups is the one condition row the conditions panel
+// repeats, at the top level and inside every group alike, so a condition
+// reads the same wherever it sits.
+func datastoreConditionGroups() []node.PropertyGroup {
+	return []node.PropertyGroup{{
+		Key: "conditions", Label: "Condition",
+		Fields: []node.PropertyDefinition{
+			{Key: "keyName", Label: "Column", Kind: node.PropertyString, Required: true, Description: "A column name, never an expression."},
+			{Key: "condition", Label: "Condition", Kind: node.PropertyOptions, Default: string(datastore.CondEq),
+				Options: []node.PropertyOption{
+					{Label: "Equals", Value: string(datastore.CondEq)},
+					{Label: "Not equals", Value: string(datastore.CondNeq)},
+					{Label: "Contains (case-sensitive)", Value: string(datastore.CondLike)},
+					{Label: "Contains (case-insensitive)", Value: string(datastore.CondILike)},
+					{Label: "Greater than", Value: string(datastore.CondGt)},
+					{Label: "Greater than or equal", Value: string(datastore.CondGte)},
+					{Label: "Less than", Value: string(datastore.CondLt)},
+					{Label: "Less than or equal", Value: string(datastore.CondLte)},
+					{Label: "Is empty", Value: string(datastore.CondIsEmpty)},
+					{Label: "Is not empty", Value: string(datastore.CondIsNotEmpty)},
+				}},
+			{Key: "keyValue", Label: "Value", Kind: node.PropertyString, Description: "Supports expressions."},
+		},
+	}}
+}
+
+// datastoreFilterGroupsProperty declares the condition groups at one level
+// of nesting, depth counting the top-level panel as 1. Each group is the
+// engine's own filter shape — a join, conditions, and groups of its own — so
+// the node, the API, the SDK and the datastore tool all compile into one
+// datastore.Filter. The declaration stops at the engine's depth cap rather
+// than recursing, because a property tree is data the editor renders, and an
+// editor cannot offer a level the engine would refuse.
+func datastoreFilterGroupsProperty(depth int) node.PropertyDefinition {
+	fields := []node.PropertyDefinition{
+		{
+			Key: "match", Label: "Must Match", Kind: node.PropertyOptions, Default: "any",
+			Description: "Whether any or all of this group's conditions and groups must hold.",
+			Options: []node.PropertyOption{
+				{Label: "Any Condition", Value: "any"},
+				{Label: "All Conditions", Value: "all"},
+			},
+		},
+		{
+			Key: "filters", Label: "Conditions", Kind: node.PropertyFixedCollection,
+			TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add condition"},
+			Groups:      datastoreConditionGroups(),
+		},
+	}
+	if depth < datastore.MaxFilterDepth {
+		fields = append(fields, datastoreFilterGroupsProperty(depth+1))
+	}
+	property := node.PropertyDefinition{
+		Key: "filterGroups", Label: "Condition Groups", Kind: node.PropertyFixedCollection,
+		TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add group"},
+		Description: "Groups of conditions, each joined to the conditions beside it by that level's Must Match, " +
+			"for filters that mix any and all, such as status is open and (tier is pro or seats over 10). " +
+			fmt.Sprintf("Groups nest up to %d levels, counting the top, and hold at most %d conditions in all.", datastore.MaxFilterDepth, datastore.MaxFilterConditions),
+		Groups: []node.PropertyGroup{{Key: "groups", Label: "Group", Fields: fields}},
+	}
+	if depth == 2 {
+		property.VisibleWhen = datastoreShownFor(DatastoreOperationGet, DatastoreOperationUpdate,
+			DatastoreOperationUpsert, DatastoreOperationIncrement, DatastoreOperationDelete,
+			DatastoreOperationIfExists, DatastoreOperationIfNotExists)
+	}
+	return property
 }
 
 // datastorePortsFor gives the branch operations their second output. Every
@@ -332,7 +382,13 @@ func validateDatastoreConfiguration(n workflow.Node) error {
 		if err != nil {
 			return err
 		}
-		if len(conditions) == 0 {
+		// A group is refused when it is empty, so any group present holds
+		// a condition; the read is for the count alone.
+		groups, err := datastoreFilterGroups(n.Parameters["filterGroups"], "filterGroups", 2)
+		if err != nil {
+			return err
+		}
+		if len(conditions) == 0 && len(groups) == 0 {
 			return fmt.Errorf("%s needs at least one condition; a filterless %s addresses the whole table", operation, operation)
 		}
 	}
@@ -355,6 +411,9 @@ func refuseDatastoreColumnExpressions(parameters map[string]any) error {
 			"arriving from a webhook would choose which columns this reads or writes")
 	}
 	if _, err := datastoreFilterRows(filters); err != nil {
+		return err
+	}
+	if _, err := datastoreFilterGroups(parameters["filterGroups"], "filterGroups", 2); err != nil {
 		return err
 	}
 	if counter, present := parameters["counterColumn"]; present && counter != nil && expression.IsExpression(counter) {
@@ -383,6 +442,12 @@ func refuseDatastoreColumnExpressions(parameters map[string]any) error {
 // refuses it before anything resolves; anything else shaped wrong is refused
 // here rather than misread there.
 func datastoreFilterRows(value any) ([]datastore.NodeFilterCondition, error) {
+	return datastoreFilterRowsAt(value, "filters")
+}
+
+// datastoreFilterRowsAt is datastoreFilterRows for a conditions panel at any
+// path, so a refusal inside a group names the group's own slot.
+func datastoreFilterRowsAt(value any, path string) ([]datastore.NodeFilterCondition, error) {
 	if value == nil {
 		return nil, nil
 	}
@@ -391,7 +456,7 @@ func datastoreFilterRows(value any) ([]datastore.NodeFilterCondition, error) {
 	}
 	collection, ok := value.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("filters must be a conditions panel")
+		return nil, fmt.Errorf("%s must be a conditions panel", path)
 	}
 	raw, present := collection["conditions"]
 	if !present || raw == nil {
@@ -399,7 +464,7 @@ func datastoreFilterRows(value any) ([]datastore.NodeFilterCondition, error) {
 	}
 	list, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("filters.conditions must be a list of condition rows")
+		return nil, fmt.Errorf("%s.conditions must be a list of condition rows", path)
 	}
 	conditions := make([]datastore.NodeFilterCondition, 0, len(list))
 	for index, entry := range list {
@@ -407,24 +472,24 @@ func datastoreFilterRows(value any) ([]datastore.NodeFilterCondition, error) {
 		// shape check: read as a row, it has no keyName and passes as an
 		// equality, then resolves into whatever row the item spells.
 		if expression.IsExpression(entry) {
-			return nil, fmt.Errorf("filters.conditions[%d] is built from an expression, and a condition row cannot be: "+
+			return nil, fmt.Errorf("%s.conditions[%d] is built from an expression, and a condition row cannot be: "+
 				"an expression here resolves the row's column and operator from the incoming item, so a value "+
 				"arriving from a webhook would choose which rows this reads or writes; "+
-				"write the column and condition literally and keep the expression in the value", index)
+				"write the column and condition literally and keep the expression in the value", path, index)
 		}
 		fields, ok := entry.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("filters.conditions[%d] must be a condition row", index)
+			return nil, fmt.Errorf("%s.conditions[%d] must be a condition row", path, index)
 		}
 		if expression.IsExpression(fields["keyName"]) {
-			return nil, fmt.Errorf("filters.conditions[%d].keyName is built from an expression, and a column name cannot be: "+
-				"resolve the column to a literal name and keep the expression in the value", index)
+			return nil, fmt.Errorf("%s.conditions[%d].keyName is built from an expression, and a column name cannot be: "+
+				"resolve the column to a literal name and keep the expression in the value", path, index)
 		}
 		// The operator decides which rows match as much as the column does:
 		// eq turned into neq by the item addresses every other row.
 		if expression.IsExpression(fields["condition"]) {
-			return nil, fmt.Errorf("filters.conditions[%d].condition is built from an expression, and an operator cannot be: "+
-				"choose the condition from the list and keep the expression in the value", index)
+			return nil, fmt.Errorf("%s.conditions[%d].condition is built from an expression, and an operator cannot be: "+
+				"choose the condition from the list and keep the expression in the value", path, index)
 		}
 		keyName, _ := fields["keyName"].(string)
 		condition := datastore.CondEq
@@ -436,6 +501,86 @@ func datastoreFilterRows(value any) ([]datastore.NodeFilterCondition, error) {
 		})
 	}
 	return conditions, nil
+}
+
+// datastoreFilterGroups reads a Condition Groups panel into engine filter
+// groups: groups[i] carries its own Must Match, a conditions panel and, below
+// the depth cap, a Condition Groups panel of its own. depth is the level the
+// groups sit at, the top-level conditions being 1.
+//
+// The structure is the workflow author's, as a condition's column and
+// operator are: a group, its conditions panel or its Must Match built from an
+// expression would let the incoming item decide which rows a write touches —
+// "all" turned into "any" widens a delete as surely as eq turned into neq —
+// so each is refused. Values inside the conditions stay expression-capable.
+// A group with nothing in it is refused rather than compiled: it matches no
+// row the author could name, and the engine refuses it anyway.
+func datastoreFilterGroups(value any, path string, depth int) ([]datastore.Filter, error) {
+	if value == nil {
+		return nil, nil
+	}
+	if expression.IsExpression(value) {
+		return nil, fmt.Errorf("%s is built from an expression, and condition groups cannot be: "+
+			"an expression here resolves columns, operators and joins from the incoming item; "+
+			"write the groups literally and keep expressions in the values", path)
+	}
+	collection, ok := value.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("%s must be a condition groups panel", path)
+	}
+	raw, present := collection["groups"]
+	if !present || raw == nil {
+		return nil, nil
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("%s.groups must be a list of groups", path)
+	}
+	if len(list) > 0 && depth > datastore.MaxFilterDepth {
+		return nil, fmt.Errorf("%s nests deeper than %d levels, counting the top-level conditions", path, datastore.MaxFilterDepth)
+	}
+	groups := make([]datastore.Filter, 0, len(list))
+	for index, entry := range list {
+		at := fmt.Sprintf("%s.groups[%d]", path, index)
+		if expression.IsExpression(entry) {
+			return nil, fmt.Errorf("%s is built from an expression, and a group cannot be: "+
+				"write its conditions literally and keep the expression in a value", at)
+		}
+		fields, ok := entry.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("%s must be a group", at)
+		}
+		if expression.IsExpression(fields["match"]) {
+			return nil, fmt.Errorf("%s.match is built from an expression, and a group's Must Match cannot be: "+
+				"any or all decides which rows match as much as a column does; choose it from the list", at)
+		}
+		if expression.IsExpression(fields["filters"]) {
+			return nil, fmt.Errorf("%s.filters is built from an expression, and column names cannot be: "+
+				"write the conditions literally and keep the expression in the value", at)
+		}
+		conditions, err := datastoreFilterRowsAt(fields["filters"], at+".filters")
+		if err != nil {
+			return nil, err
+		}
+		nested, err := datastoreFilterGroups(fields["filterGroups"], at+".filterGroups", depth+1)
+		if err != nil {
+			return nil, err
+		}
+		match, _ := fields["match"].(string)
+		if strings.TrimSpace(match) == "" {
+			match = "any"
+		}
+		group, err := datastore.NodeConditionsToFilter(match, conditions)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", at, err)
+		}
+		group.Groups = nested
+		if group.IsEmpty() {
+			return nil, fmt.Errorf("%s has no conditions; add one or remove the group", at)
+		}
+		groups = append(groups, *group)
+	}
+	return groups, nil
 }
 
 // DatastoreStore is the slice of the row store the node may use: the tenant
@@ -877,10 +1022,14 @@ func (executor *DatastoreExecutor) datastoreSchema(ctx context.Context, tenant, 
 		{ID: "updatedAt", DisplayName: "updatedAt (date)", Type: "dateTime", ReadOnly: true, CanBeUsedToMatch: true},
 	}
 	for _, column := range definition.Columns {
-		fields = append(fields, property.MapperField{
+		field := property.MapperField{
 			ID: column.Name, DisplayName: column.Name + " (" + string(column.Type) + ")",
 			Type: datastoreMapperType(string(column.Type)), CanBeUsedToMatch: true,
-		})
+		}
+		for _, option := range column.Options {
+			field.Options = append(field.Options, property.PropertyOption{Label: option, Value: option})
+		}
+		fields = append(fields, field)
 	}
 	return fields, nil
 }
@@ -890,13 +1039,20 @@ func (executor *DatastoreExecutor) datastoreSchema(ctx context.Context, tenant, 
 // one serves the executor, which cannot import the editor's seam.
 func datastoreMapperType(wire string) string {
 	switch strings.ToLower(strings.TrimSpace(wire)) {
-	case "number":
+	case "number", "integer", "reference":
 		return "number"
 	case "boolean":
 		return "boolean"
 	case "date", "datetime":
 		return "dateTime"
+	case "options":
+		return "options"
+	case "json":
+		return "object"
 	default:
+		// string, and decimal and dateOnly: a decimal is typed as text so
+		// its digits survive the form exactly, and a calendar day as text so
+		// no time zone moves it.
 		return "string"
 	}
 }
@@ -908,11 +1064,30 @@ func datastoreItemFilter(parameters map[string]any) (*datastore.Filter, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(conditions) == 0 {
+	groups, err := datastoreFilterGroups(parameters["filterGroups"], "filterGroups", 2)
+	if err != nil {
+		return nil, err
+	}
+	if len(conditions) == 0 && len(groups) == 0 {
 		return nil, nil
 	}
 	match := textValue(parameters["match"], "any")
-	return datastore.NodeConditionsToFilter(match, conditions)
+	filter, err := datastore.NodeConditionsToFilter(match, conditions)
+	if err != nil {
+		return nil, err
+	}
+	filter.Groups = groups
+	return filter, nil
+}
+
+// DatastoreParametersFilter compiles a datastore node's stored conditions
+// panel and condition groups into the engine filter they run as, values left
+// unresolved. Nil means the parameters name no condition.
+//
+// Exported for the n8n adapter, which writes a filter back to n8n's flat
+// Data table node only when it has a flat equivalent.
+func DatastoreParametersFilter(parameters map[string]any) (*datastore.Filter, error) {
+	return datastoreItemFilter(parameters)
 }
 
 // datastoreOrderBy reads the Get operation's Order By panel into sort keys.
@@ -975,9 +1150,36 @@ func refuseEmptyNodeFilter(filter *datastore.Filter) error {
 func datastoreTableJSON(definition datastore.Datastore) map[string]any {
 	columns := make([]any, 0, len(definition.Columns))
 	for _, column := range definition.Columns {
-		columns = append(columns, map[string]any{"name": column.Name, "type": string(column.Type)})
+		columns = append(columns, datastoreColumnJSON(column))
 	}
 	return map[string]any{"id": definition.ID, "name": definition.Name, "columns": columns}
+}
+
+// datastoreColumnJSON renders one column with the constraints it carries,
+// in the API's own field names, leaving out the ones it does not have so a
+// four-type table renders exactly as it did before they existed.
+func datastoreColumnJSON(column datastore.ColumnDef) map[string]any {
+	out := map[string]any{"name": column.Name, "type": string(column.Type)}
+	if column.Unique {
+		out["unique"] = true
+	}
+	if column.Required {
+		out["required"] = true
+	}
+	if column.Default != nil {
+		out["default"] = datastore.OutputValue(column, column.Default)
+	}
+	if len(column.Options) > 0 {
+		options := make([]any, len(column.Options))
+		for i, option := range column.Options {
+			options[i] = option
+		}
+		out["options"] = options
+	}
+	if column.References != "" {
+		out["references"] = column.References
+	}
+	return out
 }
 
 // isTrue tolerates the forms a boolean parameter can arrive in.
@@ -1239,12 +1441,44 @@ func DatastoreToolStructureExpressions(parameters map[string]any) []string {
 				_, row := datastoreToolSegment(segments, 1).(int)
 				return len(segments) == 3 && segments[0] == "conditions" && row && segments[2] == "keyValue"
 			}
+		case "filterGroups":
+			// filterGroups.groups[i](.filterGroups.groups[j])*.filters.conditions[k].keyValue:
+			// the value one grouped condition compares, at any depth.
+			valueSlot = datastoreGroupValueSlot
 		default:
 			valueSlot = func([]any) bool { return false }
 		}
 		paths = datastoreToolExpressionsOutside(parameters[key], key, nil, valueSlot, paths)
 	}
 	return paths
+}
+
+// datastoreGroupValueSlot reports whether segments, read below
+// filterGroups, end at a grouped condition's value: groups[i], then any
+// number of filterGroups.groups[j], then filters.conditions[k].keyValue.
+// Nothing else under the groups is a value: a join, a column and an operator
+// are all structure.
+func datastoreGroupValueSlot(segments []any) bool {
+	rest := segments
+	for {
+		if len(rest) < 2 || rest[0] != "groups" {
+			return false
+		}
+		if _, ok := rest[1].(int); !ok {
+			return false
+		}
+		rest = rest[2:]
+		if len(rest) > 0 && rest[0] == "filterGroups" {
+			rest = rest[1:]
+			continue
+		}
+		break
+	}
+	if len(rest) != 4 || rest[0] != "filters" || rest[1] != "conditions" || rest[3] != "keyValue" {
+		return false
+	}
+	_, row := rest[2].(int)
+	return row
 }
 
 // datastoreToolSegment returns one path segment — a map key as a string, a
@@ -1365,6 +1599,13 @@ func refuseDatastoreToolStructureFromAI(parameters map[string]any) error {
 					}
 				}
 			}
+		case "filterGroups":
+			// The same rule at every depth: a grouped condition's value is
+			// the model's, and every join, column and operator around it is
+			// the author's.
+			if path := datastoreFromAIOutside(value, key, nil, datastoreGroupValueSlot, callsFromAI); path != "" {
+				return refuse(path)
+			}
 		default:
 			if callsFromAI(value) {
 				return refuse(key)
@@ -1372,6 +1613,43 @@ func refuseDatastoreToolStructureFromAI(parameters map[string]any) error {
 		}
 	}
 	return nil
+}
+
+// datastoreFromAIOutside walks one parameter and names the first slot
+// outside valueSlot's subtrees that calls $fromAI, or "" when none does. A
+// marker is checked whole, never walked into: it is one expression, and a
+// call anywhere in it shapes what the slot resolves to.
+func datastoreFromAIOutside(value any, path string, segments []any, valueSlot func([]any) bool, callsFromAI func(any) bool) string {
+	if valueSlot(segments) {
+		return ""
+	}
+	switch typed := value.(type) {
+	case map[string]any:
+		if expression.IsExpression(typed) {
+			if callsFromAI(typed) {
+				return path
+			}
+			return ""
+		}
+		for _, key := range sortedParameterKeys(typed) {
+			nested := append(segments[:len(segments):len(segments)], key)
+			if found := datastoreFromAIOutside(typed[key], path+"."+key, nested, valueSlot, callsFromAI); found != "" {
+				return found
+			}
+		}
+	case []any:
+		for index, entry := range typed {
+			nested := append(segments[:len(segments):len(segments)], index)
+			if found := datastoreFromAIOutside(entry, fmt.Sprintf("%s[%d]", path, index), nested, valueSlot, callsFromAI); found != "" {
+				return found
+			}
+		}
+	default:
+		if callsFromAI(value) {
+			return path
+		}
+	}
+	return ""
 }
 
 // sortedParameterKeys orders a map's keys, so a refusal names the same slot
@@ -1436,7 +1714,7 @@ func (executor *DatastoreToolExecutor) Execute(ctx context.Context, ir workflow.
 	}
 	columns := make([]any, 0, len(definition.Columns))
 	for _, column := range definition.Columns {
-		columns = append(columns, map[string]any{"name": column.Name, "type": string(column.Type)})
+		columns = append(columns, datastoreColumnJSON(column))
 	}
 	// The parameters travel as the workflow tool's do: a write substitutes
 	// the model's $fromAI arguments into them and runs the step executor.
@@ -1490,9 +1768,13 @@ func datastoreToolExecutorOf(settings executorSettings) engine.Executor {
 }
 
 // datastoreToolColumn is one frozen column the tool's schema enumerates.
+// Required and Options ride along so the description can tell the model what
+// a write must carry and which values an options column takes.
 type datastoreToolColumn struct {
-	Name string
-	Type string
+	Name     string
+	Type     string
+	Required bool
+	Options  []string
 }
 
 // datastoreToolColumns reads the frozen column list back out of a descriptor.
@@ -1514,7 +1796,16 @@ func datastoreToolColumns(value any) []datastoreToolColumn {
 			continue
 		}
 		columnType, _ := record["type"].(string)
-		columns = append(columns, datastoreToolColumn{Name: name, Type: columnType})
+		column := datastoreToolColumn{Name: name, Type: columnType}
+		column.Required, _ = record["required"].(bool)
+		if options, ok := record["options"].([]any); ok {
+			for _, option := range options {
+				if text, ok := option.(string); ok {
+					column.Options = append(column.Options, text)
+				}
+			}
+		}
+		columns = append(columns, column)
 	}
 	return columns
 }
@@ -1564,7 +1855,7 @@ func (tool *datastoreTool) Definition() ai.ToolDefinition {
 	}
 	description := tool.description
 	if tool.datastoreName != "" {
-		description += " Queries the " + strconv.Quote(tool.datastoreName) + " data table (columns: " + strings.Join(names, ", ") + ")."
+		description += " Queries the " + strconv.Quote(tool.datastoreName) + " data table (columns: " + tool.columnSummary() + ")."
 	}
 	conditionSchema := map[string]any{
 		"type": "object",
@@ -1633,7 +1924,7 @@ func (tool *datastoreTool) Definition() ai.ToolDefinition {
 						"properties": map[string]any{
 							"column": map[string]any{
 								"type":        "string",
-								"enum":        datastoreToolSortColumns(names),
+								"enum":        datastoreToolSortColumns(tool.sortableNames()),
 								"description": "The column to order by.",
 							},
 							"direction": map[string]any{
@@ -1672,7 +1963,7 @@ func (tool *datastoreTool) writeDefinition(names []string) ai.ToolDefinition {
 	parameters["additionalProperties"] = false
 	description := tool.description
 	if tool.datastoreName != "" {
-		table := strconv.Quote(tool.datastoreName) + " data table (columns: " + strings.Join(names, ", ") + ")"
+		table := strconv.Quote(tool.datastoreName) + " data table (columns: " + tool.columnSummary() + ")"
 		switch tool.operation {
 		case DatastoreOperationInsert:
 			description += " Inserts one row into the " + table + "."
@@ -1819,7 +2110,7 @@ func (tool *datastoreTool) Invoke(ctx context.Context, arguments json.RawMessage
 		limit = datastoreToolMaxLimit
 	}
 	sortable := map[string]bool{}
-	for _, name := range datastoreToolSortColumns(tool.columnNames()) {
+	for _, name := range datastoreToolSortColumns(tool.sortableNames()) {
 		sortable[name] = true
 	}
 	sortKeys := make([]datastore.SortKey, 0, len(args.Sort))
@@ -1983,6 +2274,48 @@ func checkDatastoreToolArgument(call ai.FromAIArgument, value any) error {
 		}
 	}
 	return nil
+}
+
+// columnSummary renders the frozen columns for the tool's description, each
+// with its type so the model sends a value of the right shape: a decimal as
+// text, a calendar day as YYYY-MM-DD, a reference as a row id, an options
+// column's allowed values, and which columns a new row must carry.
+func (tool *datastoreTool) columnSummary() string {
+	parts := make([]string, 0, len(tool.columns))
+	for _, column := range tool.columns {
+		detail := column.Type
+		switch column.Type {
+		case "decimal":
+			detail = "decimal, as text such as \"12.50\""
+		case "dateOnly":
+			detail = "dateOnly, as YYYY-MM-DD"
+		case "reference":
+			detail = "reference, a row id of another data table"
+		case "options":
+			detail = "options: " + strings.Join(column.Options, " | ")
+		}
+		if column.Required {
+			detail += ", required"
+		}
+		if detail == "" {
+			parts = append(parts, column.Name)
+			continue
+		}
+		parts = append(parts, column.Name+" ("+detail+")")
+	}
+	return strings.Join(parts, ", ")
+}
+
+// sortableNames lists the frozen columns a sort may name: every one but a
+// json column, which the engine refuses to order by.
+func (tool *datastoreTool) sortableNames() []string {
+	names := make([]string, 0, len(tool.columns))
+	for _, column := range tool.columns {
+		if column.Type != "json" {
+			names = append(names, column.Name)
+		}
+	}
+	return names
 }
 
 // columnNames lists the frozen columns for refusal messages, so a refused
