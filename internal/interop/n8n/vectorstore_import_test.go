@@ -210,14 +210,14 @@ func TestNativePGVectorStoresExportInAModeN8NReadsTheSameWay(t *testing.T) {
 	}
 
 	// Back in, each store keeps the mode it went out with: nothing comes back
-	// as n8n's default, retrieve.
+	// as n8n's default, retrieve, and load is Get Many again.
 	raw, err := json.Marshal(exported.Document)
 	if err != nil {
 		t.Fatalf("Marshal() error = %v", err)
 	}
 	reimported := importFixture(t, string(raw))
 	definition, _ := registry(t).Get(nodes.VectorStorePGVectorNodeType, workflow.V(1))
-	for name, want := range map[string]string{"Insert Store": "insert", "Search Store": "load"} {
+	for name, want := range map[string]string{"Insert Store": "insert", "Search Store": nodes.VectorModeGetMany} {
 		store := nodeByName(reimported.Document, name)
 		if store.Parameters["mode"] != want {
 			t.Errorf("%s re-imported with mode %#v, want %q", name, store.Parameters["mode"], want)

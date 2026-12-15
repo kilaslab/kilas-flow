@@ -777,6 +777,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **An imported n8n PGVector store keeps its column names and distance
+  strategy.** `options.columnNames` now sets the node's ID, Embedding,
+  Content and Metadata columns, where a template with custom columns used to
+  run against the default ones, and `options.distanceStrategy` (cosine,
+  inner product, Euclidean) now picks the pgvector operator a search ranks
+  and scores by, where every search used to rank by cosine. A strategy
+  outside those three is refused rather than run as cosine. n8n's load mode
+  imports as Get Many with its prompt as the query, and export writes the
+  columns and strategy back under `options` and Get Many's query as load's
+  prompt. n8n's collection table is carried but not honoured, and the
+  import report now says so.
 - A webhook body nested more than 1,000 levels deep, XML elements or JSON
   arrays and objects, is kept as text. A deeper body decoded to an item the
   execution store wrote but could not read back, so the delivery never
