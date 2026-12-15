@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -304,6 +305,16 @@ func blockedReason(ip net.IP) string {
 		if v4[0] >= 240 {
 			return "reserved"
 		}
+		// 0.0.0.0/8 is "this network": Linux dials 0.0.0.1 and friends to the
+		// local host, and only 0.0.0.0 itself is caught as unspecified.
+		if v4[0] == 0 {
+			return "this-network"
+		}
+		// 198.18.0.0/15 is for benchmarking interconnects and is routed to
+		// lab equipment, never to the internet.
+		if v4[0] == 198 && v4[1]&0xfe == 18 {
+			return "benchmarking"
+		}
 		return ""
 	}
 	// IPv4-mapped addresses were normalized by To4 above; what remains here is
@@ -315,8 +326,31 @@ func blockedReason(ip net.IP) string {
 		if ip[0] == 0x00 && ip[1] == 0x64 && ip[2] == 0xff && ip[3] == 0x9b {
 			return "NAT64"
 		}
+		address, _ := netip.AddrFromSlice(ip)
+		for _, prefix := range embeddedIPv4Prefixes {
+			if prefix.prefix.Contains(address) {
+				return prefix.reason
+			}
+		}
 	}
 	return ""
+}
+
+// embeddedIPv4Prefixes are the IPv6 ranges that carry an IPv4 address inside
+// them, so a host, a relay or a translator on the path may deliver a packet
+// to that IPv4 address, which can be 127.0.0.1 or 169.254.169.254. Go's net
+// package classifies none of them as private, and none is a place tenant
+// traffic has a reason to go, so each is refused whole rather than decoded
+// and judged by the address it hides: a range nobody uses legitimately is
+// cheaper to close than to parse correctly.
+var embeddedIPv4Prefixes = []struct {
+	prefix netip.Prefix
+	reason string
+}{
+	{netip.MustParsePrefix("2002::/16"), "6to4"},                  // RFC 3056
+	{netip.MustParsePrefix("2001::/32"), "Teredo"},                // RFC 4380
+	{netip.MustParsePrefix("::/96"), "IPv4-compatible"},           // deprecated, RFC 4291
+	{netip.MustParsePrefix("::ffff:0:0:0/96"), "IPv4-translated"}, // SIIT, RFC 2765
 }
 
 // NewClient builds an HTTP client that enforces the policy on every
@@ -376,7 +410,7 @@ func NewClient(policy Policy) *http.Client {
 		maxRedirects = 0
 	}
 	return &http.Client{
-		Transport: transport,
+		Transport: &policyTransport{policy: policy, base: transport},
 		Timeout:   policy.Timeout,
 		CheckRedirect: func(request *http.Request, via []*http.Request) error {
 			if len(via) > maxRedirects {
@@ -405,6 +439,42 @@ func NewClient(policy Policy) *http.Client {
 			return nil
 		},
 	}
+}
+
+// policyTransport applies CheckURL to every request the client sends, the
+// first one included, not only to redirect hops.
+//
+// Callers are meant to check a URL before they build a request, and most do.
+// The ones that did not (a credential test, a webhook's lifecycle call) still
+// reached hosts outside an operator's AllowedHosts, because the dial-time
+// guard checks addresses, not names, and CheckRedirect only sees hops. Checking
+// here makes AllowedHosts mean what it says, "the only set of hosts that may
+// be contacted at all", whichever code path built the request.
+type policyTransport struct {
+	policy Policy
+	base   *http.Transport
+}
+
+func (transport *policyTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	if err := transport.policy.CheckURL(request.URL); err != nil {
+		// RoundTrip owns the body once called, even when it refuses.
+		if request.Body != nil {
+			_ = request.Body.Close()
+		}
+		return nil, err
+	}
+	return transport.base.RoundTrip(request)
+}
+
+// CloseIdleConnections lets http.Client.CloseIdleConnections reach the pool.
+func (transport *policyTransport) CloseIdleConnections() {
+	transport.base.CloseIdleConnections()
+}
+
+// Base is the transport underneath, for a test that has to trust a test
+// server's certificate. Production code has no reason to reach past the check.
+func (transport *policyTransport) Base() *http.Transport {
+	return transport.base
 }
 
 // allowsHop reports whether a redirect may carry the credential on to next.

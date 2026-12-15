@@ -92,7 +92,7 @@ func trustOrigin(client *http.Client, origin *httptest.Server) {
 	if origin.TLS == nil {
 		return
 	}
-	transport := client.Transport.(*http.Transport)
+	transport := client.Transport.(interface{ Base() *http.Transport }).Base()
 	transport.TLSClientConfig = origin.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
 	transport.TLSClientConfig.MinVersion = tls.VersionTLS12
 }
