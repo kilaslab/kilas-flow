@@ -87,3 +87,22 @@ start/end in the calendar's zone, seen-list pruning, 410 rebaseline, and `.`/`..
 IDs. Open: a tick reads at most 20 pages (5000 events) and moves on; Docs'
 `drive.file` scope cannot create in a user-made folder; get `returnNextInstance`
 still imports as a placeholder.
+
+## Progress (2026-12-15, GitHub)
+
+GitHub shipped as a native node, `kilasflow.github`, rather than a pack: it
+signs with the `githubApi` credential (PR #148) through the outbound policy,
+so the token only reaches the credential's server (`api.github.com` or an
+Enterprise `/api/v3`). It runs every n8n v1/v1.1 operation: issue
+create/createComment/edit/get/lock, file create/edit/delete/get/list (binary
+or text, files over 1 MB through the raw media type), repository
+get/getIssues/getLicense/getProfile/getPullRequests/listPopularPaths/
+listReferrers, release create/delete/get/getAll/update, review
+create/get/getAll/update, user getRepositories/invite and organization
+getRepositories, with Link-header paging (cap 10,000). `n8n-nodes-base.github`
+imports onto it and exports back at 1.1; OAuth2 imports set to Access Token
+with a blocking issue. Remaining for GitHub: `githubTool` (agent-tool form)
+and `githubTrigger` are not mapped, the owner/repository have no list-mode
+picker, and the template coverage baseline was not regenerated (the n8n
+template fixtures cannot be synced here). Still open on this ticket: Notion,
+Supabase and HubSpot.

@@ -3,6 +3,7 @@ package expression
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -10,6 +11,16 @@ import (
 
 // fromAIRoot is the marker an AI agent fills in.
 const fromAIRoot = "$fromAI"
+
+// fromAISpellings are the spellings of `$fromAI` that n8n accepts, which an
+// imported workflow carries as its author typed them. The evaluator defines
+// each (globals.go), and Roots() lists each so the editor accepts what the
+// evaluator does.
+var fromAISpellings = []string{fromAIRoot, "$fromai", "$fromAi"}
+
+func isFromAISpelling(name string) bool {
+	return slices.Contains(fromAISpellings, name)
+}
 
 // nodeItemsKey is where a node's item list lives on the value the grammar sees.
 // It is the same word the function is called by, so `$('X').all()` and
@@ -164,6 +175,46 @@ type WorkflowContext struct {
 	// `DateTime.local()` read the clock in it, which is what n8n does; using
 	// UTC made `$today` fall on the wrong calendar day for most of the world.
 	Timezone string
+	// NodeNames is the name of every node in the workflow, run or not. It is
+	// not part of `$workflow`; it is what lets a read of a node with no output
+	// say which mistake it is: `$('Nope')` naming a node the workflow does
+	// not have, or `$('Yes')` naming one that did not run before this one.
+	// Nil means the names are not known here, and the error says only that
+	// the node has no output.
+	NodeNames []string
+}
+
+// hasNode reports whether the workflow has a node with this name, and whether
+// that is known at all.
+func (workflow WorkflowContext) hasNode(name string) (has, known bool) {
+	if workflow.NodeNames == nil {
+		return false, false
+	}
+	for _, candidate := range workflow.NodeNames {
+		if candidate == name {
+			return true, true
+		}
+	}
+	return false, true
+}
+
+// noOutputError is the error for a read of a node with no output in this
+// run, by the form that read it (`$('Name')`, `$items('Name')`).
+//
+// The two causes are told apart because they are fixed in different places:
+// a name the workflow does not have is a typo or a node renamed or deleted
+// since, fixed in the expression; a node that exists but did not run is on a
+// branch this run did not take or runs after this one, fixed in the graph.
+func noOutputError(form, name string, ctx Context) error {
+	has, known := ctx.Workflow.hasNode(name)
+	switch {
+	case !known:
+		return fmt.Errorf("%s names a node that has not produced output in this run", form)
+	case !has:
+		return fmt.Errorf("%s: no node named %q in this workflow", form, name)
+	default:
+		return fmt.Errorf("%s: node %q did not run before this one in this execution, so it has no output to read", form, name)
+	}
 }
 
 // FromAIRequest is what `$fromAI` resolves to: a marker that an agent fills
@@ -291,22 +342,18 @@ type lineageError struct{ reason string }
 // does not keep a second copy that drifts from this one. Keeping the list here
 // is what makes adding a root in Go require no client change.
 func Roots() []string {
-	return []string{
+	roots := []string{
 		"$json", "$input", "$node", "$env", "$execution", "$workflow",
 		"$itemIndex", "$runIndex", "$vars", "$now", "$today",
-		fromAIRoot, "$items", "$(",
 	}
+	roots = append(roots, fromAISpellings...)
+	return append(roots, "$items", "$(")
 }
 
 // IsCallableRoot reports a root that is a function rather than a value, so a
 // caller listing the surface does not have to keep its own copy of that set.
 func IsCallableRoot(root string) bool {
-	switch root {
-	case "$(", fromAIRoot, "$items":
-		return true
-	default:
-		return false
-	}
+	return root == "$(" || root == "$items" || isFromAISpelling(root)
 }
 
 func sortedStrings(values []string) []string {
@@ -376,9 +423,12 @@ func resolveRoot(name string, ctx Context) (any, error) {
 			fields[key] = value
 		}
 		return fields, nil
-	case fromAIRoot, "$items":
+	case "$items":
 		return nil, fmt.Errorf("%s is a function and has to be called: %s(…)", name, name)
 	default:
+		if isFromAISpelling(name) {
+			return nil, fmt.Errorf("%s is a function and has to be called: %s(…)", name, name)
+		}
 		return nil, fmt.Errorf("expression root %q is not supported", name)
 	}
 }
@@ -435,7 +485,7 @@ func nodeRootValue(name string, ctx Context) (any, error) {
 		// A node that has not run yet is a mistake in the workflow, not an
 		// absent field: naming a node that never produced anything cannot be
 		// what the author meant, so it fails rather than resolving to nothing.
-		return nil, fmt.Errorf("$('%s') names a node that has not produced output in this run", name)
+		return nil, noOutputError(fmt.Sprintf("$('%s')", name), name, ctx)
 	}
 	return nodeWrapper(name, item, ctx, ctx.NodeBranches[name]), nil
 }
@@ -453,7 +503,7 @@ func legacyItems(ctx Context, args []any) (any, error) {
 	name := jsString(args[0])
 	item, found := ctx.NodeItems[name]
 	if !found {
-		return nil, fmt.Errorf("$items('%s') names a node that has not produced output in this run", name)
+		return nil, noOutputError(fmt.Sprintf("$items('%s')", name), name, ctx)
 	}
 	output := 0
 	if len(args) > 1 && truthy(args[1]) {

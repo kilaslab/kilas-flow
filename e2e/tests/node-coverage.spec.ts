@@ -218,6 +218,12 @@ const EXCLUDED: Record<string, string> = {
 	// stand in for; unit-covered against a fake YouTube Data API, uploads
 	// included.
 	'kilasflow.youTube@1': 'calls the YouTube Data API on googleapis.com only; unit-covered in nodes/youtube_test.go',
+	// GitHub calls api.github.com, or the Enterprise server its credential
+	// names, which the harness has no GitHub to stand for; unit-covered
+	// against an in-process GitHub, and run end to end from an imported
+	// workflow.
+	'kilasflow.github@1':
+		'calls the GitHub REST API; unit-covered in nodes/github_test.go and nodes/github_run_test.go',
 	// The Facebook Graph API node calls graph.facebook.com and
 	// graph-video.facebook.com only, which the loopback stub cannot stand in
 	// for; unit-covered against a fake Graph server, and run end to end from
