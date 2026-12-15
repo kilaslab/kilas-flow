@@ -138,7 +138,7 @@
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import { chatHasMemory, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
-	import { executeIntent } from '#lib/workflow-editor/run-trigger.js';
+	import { executeIntent, isTriggerNode } from '#lib/workflow-editor/run-trigger.js';
 	import { defaultSampleInput, sampleInputTrigger, storedSampleInput, storeSampleInput } from '#lib/workflow-editor/sample-input.js';
 	import { canConnect, connectionForPickedNode, connectionFromCanvas, describeConnections, removeNodesReconnecting, resolvedPorts, staleConnections } from '#lib/workflow-editor/ports.js';
 	import { createPortSettler } from '#lib/workflow-editor/port-settle.js';
@@ -168,6 +168,7 @@
 	import NodeContextMenu from './node-context-menu.svelte';
 	import NodePicker from './node-picker.svelte';
 	import NodeRunData from './node-run-data.svelte';
+	import NodeView from './node-view.svelte';
 	import WorkflowViewTabs from './workflow-view-tabs.svelte';
 	import PropertiesPanel from './properties-panel.svelte';
 	import RunIssuesToast from './run-issues-toast.svelte';
@@ -384,6 +385,8 @@
 		'controls.fitView.ariaLabel': m.canvas_fit_view()
 	});
 	let propertyPanelOpen = $state(false);
+	/** The node view over the canvas (double click or Enter on a node, wide screens). */
+	let nodeViewOpen = $state(false);
 	let propertyDialog = $state<HTMLDivElement>();
 	let propertyCloseButton = $state<HTMLButtonElement>();
 	let propertyReturnFocus = $state<HTMLElement | null>(null);
@@ -478,7 +481,7 @@
 				}
 			: null
 	);
-	const showInspector = $derived(!narrow.current && Boolean(selectedNode && selectedDefinition));
+	const showInspector = $derived(!narrow.current && !nodeViewOpen && Boolean(selectedNode && selectedDefinition));
 	// The node whose pinned data is being edited, and what the editor opens on.
 	/** The webhook trigger Execute is waiting on a sample request for (FEAT-bfrkyk). */
 	let sampleEditor = $state<{ triggerID: string; name: string; initial: string } | null>(null);
@@ -486,7 +489,7 @@
 	// A surface that owns the keyboard while it is open. The canvas shortcuts
 	// must not act behind a dialog, and on a narrow screen the inspector *is* a
 	// modal.
-	const overlayOpen = $derived(shortcutsOpen || settingsOpen || pickerOpen || historyOpen || pinEditor !== null || nodeMenu !== null || (narrow.current && propertyPanelOpen));
+	const overlayOpen = $derived(nodeViewOpen || shortcutsOpen || settingsOpen || pickerOpen || historyOpen || pinEditor !== null || nodeMenu !== null || (narrow.current && propertyPanelOpen));
 
 	// Whether a step can be run from a node now. A locked canvas can still run:
 	// a read-only session with the run scope executes the saved revision.
@@ -925,10 +928,21 @@
 	}
 
 	/** A double click opens the node, the way it opens n8n's NDV; F2 renames. */
-	function openNode(nodeID: string) {
+	/** Selects a node and opens it. `view` is false for opens that come from
+	 * somewhere other than the canvas (a chat issue, a host's focusNode), which
+	 * keep the side inspector so the place they came from stays in sight. */
+	function openNode(nodeID: string, { view = true }: { view?: boolean } = {}) {
 		selectOnCanvas([nodeID]);
 		propertyPanelOpen = true;
+		// On a narrow screen the properties dialog is already the whole view.
+		if (view && !narrow.current) nodeViewOpen = true;
 	}
+
+	// The node view follows the selection: a node deleted under it, or one
+	// with no catalogue entry, closes it.
+	$effect(() => {
+		if (nodeViewOpen && (!selectedNode || !selectedDefinition || narrow.current)) nodeViewOpen = false;
+	});
 
 	/** Drops ids that no longer exist, after an undo or a delete. */
 	function forgetMissingSelection() {
@@ -1623,7 +1637,7 @@
 				return true;
 			case 'open-selection':
 				if (!selectedNodeID) return false;
-				propertyPanelOpen = true;
+				openNode(selectedNodeID);
 				return true;
 			case 'add-step':
 				if (locked) return false;
@@ -1718,7 +1732,7 @@
 	export function focusNode(nodeID: string): boolean {
 		const present = (displayed.nodes ?? []).some((node) => node.id === nodeID);
 		if (!present) return false;
-		openNode(nodeID);
+		openNode(nodeID, { view: false });
 		return true;
 	}
 
@@ -2432,6 +2446,27 @@
 					{/if}
 				</section>
 			</aside>
+		{/if}
+
+		{#if !narrow.current && selectedNode && selectedDefinition}
+			<NodeView
+				bind:open={nodeViewOpen}
+				name={selectedNode.name}
+				nodeKey={selectedNode.id}
+				run={selectedLastRun}
+				trigger={isTriggerNode(selectedNode, definitions)}
+				canRunStep={canRunStep}
+				onRunStep={() => selectedNode && void runStep(selectedNode.id, 'inclusive')}
+			>
+				{#snippet parameters()}
+					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} {credentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+				{/snippet}
+				{#snippet runPicker()}
+					{#if selectedNode && selectedLastRuns.length > 1}
+						<RunSelector name={selectedNode.name} index={lastRunIndex} total={selectedLastRuns.length} onSelect={(index) => (lastRunPick = index)} />
+					{/if}
+				{/snippet}
+			</NodeView>
 		{/if}
 
 		{#if narrow.current && propertyPanelOpen && selectedNode && selectedDefinition}

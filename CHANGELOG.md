@@ -27,6 +27,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
   embedding host keeps its own navigation.
+- Node view. A double click, Enter, or Open in a node's menu opens the node
+  over the canvas in three columns: Input on the left, its parameters in the
+  middle and Output on the right, all from the last run in this editor, with
+  an Execute step button and the run picker when the node ran more than once.
+  Drag a field from the Input schema onto a text parameter and it becomes a
+  `{{ $json.field }}` expression. A single click still opens the side rail,
+  and on narrow screens the properties dialog stays as it was.
 - Run data reads as a table, as JSON or as a schema. The Input and Output of
   a node run, in the editor's Last run and the execution inspector, now open
   on a switcher: Table (one row per item, one column per field, paged at
@@ -169,6 +176,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- The node picker opens as a full-height panel on the right edge of the
+  editor, with a visible title, instead of a centred box over a blurred
+  canvas, so the canvas stays in view while you choose the next step.
 - Fair claiming across tenants. A free worker takes the oldest queued run of
   the tenant with the fewest runs in progress, so one tenant's burst no longer
   holds every worker while others wait.

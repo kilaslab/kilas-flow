@@ -1,15 +1,16 @@
 ---
 id: FEAT-4jhtny
 title: "OIDC sign-in for the operator dashboard"
-status: todo
+status: done
 priority: low
 labels:
+    - dropped
     - saas
     - auth
     - oidc
 parent: EPIC-7c3ry9
 created: "2026-09-23T02:07:00Z"
-updated: "2026-09-23T02:07:00Z"
+updated: "2026-12-15T07:00:00Z"
 ---
 
 # Description
@@ -22,6 +23,8 @@ SaaS operator staff need access to the dashboard; end users do not.
 # Implementation Plan
 
 # Notes
+
+Dropped 2026-12-15 by the maintainer: the operator dashboard is not the embed surface. Hosts sign their users in with their own identity provider and hand KilasFlow embed sessions, and the admin surface refuses sessions by design; OIDC for a handful of operator accounts is not worth a new dependency now.
 
 Source: a 2026-09-23 review of a host SaaS application (a multi-tenant customer-messaging and CRM product) that plans to replace its in-house workflow engine and data tables by embedding KilasFlow. Written generically on purpose: any SaaS embedding KilasFlow hits the same gap.
 
