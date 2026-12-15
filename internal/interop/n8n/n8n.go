@@ -761,6 +761,11 @@ var mappings = []mapping{
 		toKilas: vectorStoreSupabaseToKilas, toN8N: vectorStoreSupabaseToN8N, refuseKilas: refuseSupabaseUpdateMode,
 	},
 	{
+		n8nType: "@n8n/n8n-nodes-langchain.vectorStorePinecone", kilasType: VectorStorePineconeNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: pineconeExportVersion, publishedVersions: pineconePublishedVersions, toKilas: vectorStorePineconeToKilas, toN8N: vectorStorePineconeToN8N,
+		refuseKilas: refusePineconeUpdateMode,
+	},
+	{
 		n8nType: "@n8n/n8n-nodes-langchain.toolVectorStore", kilasType: VectorStoreToolNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: toolVectorStoreToKilas, toN8N: toolVectorStoreToN8N,
 	},
