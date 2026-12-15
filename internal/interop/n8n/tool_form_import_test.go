@@ -406,7 +406,7 @@ func TestGmailImportsWithN8NsNamesAndDefaults(t *testing.T) {
 		t.Errorf("version 1 to = %#v, want the list joined", got)
 	}
 	for name, parameters := range map[string]string{
-		"an operation this node lacks": `{"operation":"sendAndWait","sendTo":"a@example.com","message":"approve?"}`,
+		"an operation this node lacks": `{"operation":"forward","sendTo":"a@example.com","message":"approve?"}`,
 		"a resource this node lacks":   `{"resource":"contact","operation":"getAll"}`,
 	} {
 		result := importFixture(t, gmailFixture("2.1", parameters))

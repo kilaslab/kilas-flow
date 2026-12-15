@@ -77,6 +77,9 @@ func TestGoogleDriveSearchUsesTheStub(t *testing.T) {
 
 func TestGmailPollerSkipsSeenMessageIDs(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if answerGmailMessage(w, r) {
+			return
+		}
 		_, _ = io.WriteString(w, `{"messages":[{"id":"m1","threadId":"t1"},{"id":"m2","threadId":"t2"}]}`)
 	}))
 	t.Cleanup(server.Close)
@@ -104,6 +107,17 @@ func TestGmailPollerSkipsSeenMessageIDs(t *testing.T) {
 	if !strings.Contains(next, "m2") {
 		t.Fatalf("cursor %s did not record m2", next)
 	}
+}
+
+// answerGmailMessage answers messages.get for any id with a minimal message
+// of that id, and reports whether the request was one.
+func answerGmailMessage(w http.ResponseWriter, r *http.Request) bool {
+	id, found := strings.CutPrefix(r.URL.Path, "/gmail/v1/users/me/messages/")
+	if !found || id == "" || strings.Contains(id, "/") {
+		return false
+	}
+	_, _ = io.WriteString(w, `{"id":"`+id+`","threadId":"t-`+id+`","snippet":"hello"}`)
+	return true
 }
 
 func TestGmailPollerRecordsSeenOnTheFirstTick(t *testing.T) {
@@ -342,6 +356,9 @@ func TestGoogleDriveMoveResolvesN8NFileLocator(t *testing.T) {
 
 func TestGmailPollerUsesHistoryAfterTheFirstTick(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if answerGmailMessage(w, r) {
+			return
+		}
 		if !strings.Contains(r.URL.Path, "/history") {
 			t.Errorf("path = %s, want history.list", r.URL.Path)
 			http.NotFound(w, r)
@@ -383,6 +400,9 @@ func TestGmailPollerFallsBackToMessagesWhenHistoryExpires(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/history") {
 			http.Error(w, "expired", http.StatusNotFound)
+			return
+		}
+		if answerGmailMessage(w, r) {
 			return
 		}
 		_, _ = io.WriteString(w, `{"messages":[{"id":"m1","threadId":"t1"},{"id":"m4","threadId":"t4"}]}`)

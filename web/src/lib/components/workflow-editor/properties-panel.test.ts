@@ -289,6 +289,19 @@ describe('credentials that share a name', () => {
 		expect(markup).toMatch(/class="grid grid-cols-\[minmax\(0,1fr\)\][^"]*"[^>]*data-credential-block/);
 		expect(markup).toMatch(/<select[^>]*class="[^"]*\bw-full\b[^"]*\btruncate\b[^"]*"[^>]*data-testid="credential-select"/);
 	});
+
+	it('truncates a name at the server cap and keeps it whole in the title and the option', () => {
+		// 120 characters, the most the server accepts for a new name.
+		const longName = `Production partner header auth ${'x'.repeat(89)}`;
+		expect(longName).toHaveLength(120);
+		const long = { ...first, name: longName } as CredentialResource;
+		const markup = html({ client: probed({ cred_live: 'present' }), definition: HTTP_DEFINITION, node: httpNode('cred_live'), credentials: [long] });
+
+		const select = markup.match(/<select[^>]*data-testid="credential-select"[^>]*>/)?.[0] ?? '';
+		expect(select).toMatch(/class="[^"]*\btruncate\b[^"]*"/);
+		expect(select).toContain(`title="${longName}"`);
+		expect(markup).toContain(`>${longName}</option>`);
+	});
 });
 
 describe('which credentials the panel asks the server about', () => {

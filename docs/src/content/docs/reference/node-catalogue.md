@@ -1229,7 +1229,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `message` |  Options: `message`, `thread`, `draft`, `label`. |
-| `operation` | options | no | `get` | Message: get, getAll, send, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, `delete`. |
+| `operation` | options | no | `get` | Message: get, getAll, send, sendAndWait, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, …. |
 | `messageId` | string | no | — | The message's ID; for a draft, the draft's ID. |
 | `threadId` | string | no | — |  |
 | `labelId` | string | no | — |  |
@@ -1240,11 +1240,13 @@ Parameters:
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
+| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), or a page with a text box. The run waits until they answer, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
+| `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
 | `q` | string | no | — |  |
 | `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
 | `limit` | number | no | `50` |  |
 | `filters` | collection | no | — | q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash. |
-| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. |
+| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. Send and wait: limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
 
 ## kilasflow.gmailTool
 
@@ -1267,7 +1269,7 @@ Parameters:
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `resource` | options | no | `message` |  Options: `message`, `thread`, `draft`, `label`. |
-| `operation` | options | no | `get` | Message: get, getAll, send, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, `delete`. |
+| `operation` | options | no | `get` | Message: get, getAll, send, sendAndWait, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, …. |
 | `messageId` | string | no | — | The message's ID; for a draft, the draft's ID. |
 | `threadId` | string | no | — |  |
 | `labelId` | string | no | — |  |
@@ -1278,15 +1280,17 @@ Parameters:
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
+| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), or a page with a text box. The run waits until they answer, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
+| `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
 | `q` | string | no | — |  |
 | `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
 | `limit` | number | no | `50` |  |
 | `filters` | collection | no | — | q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash. |
-| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. |
+| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. Send and wait: limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
 
 ## kilasflow.gmailTrigger
 
-Starts a workflow when a new email arrives in Gmail. Each email starts the workflow once.
+Starts a workflow when a new email arrives in Gmail. Each email starts the workflow once, with the whole message: simplified, or Gmail's own message when Simplify is off.
 
 | | |
 | --- | --- |
@@ -1302,9 +1306,10 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `simple` | boolean | no | `true` |  |
+| `simple` | boolean | no | `true` | On: the message's id, threadId, labels, headers, subject, text and html. Off: the whole message as Gmail returns it, with its payload and every part. |
 | `filters` | collection | no | — |  |
 | `q` | string | no | — |  |
+| `options` | collection | no | — | downloadAttachments (each attachment as a binary property when the run starts), dataPropertyAttachmentsPrefixName (default attachment_). |
 | `pollTimes` | collection | no | — |  |
 
 ## kilasflow.googleCalendar
