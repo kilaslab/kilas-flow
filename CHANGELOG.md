@@ -191,6 +191,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- A run data pane whose items carry no fields (a manual trigger's `{}`) says
+  so, instead of showing an empty schema or a table with only its # column.
 - A CSV import is one transaction. Rows used to be written one by one after
   validation, so a row refused while writing (a value another request had
   just taken in a unique column, or the row ceiling) left the rows above it

@@ -35,5 +35,6 @@
   "ndv_drag_hint": "Seret field dari Masukan ke parameter untuk memakai nilainya.",
   "views_aria": "Tampilan workflow",
   "views_editor": "Editor",
-  "views_executions": "Eksekusi"
+  "views_executions": "Eksekusi",
+  "ndv_only_empty": "{count}, masing-masing tanpa isian."
 }

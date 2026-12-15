@@ -103,6 +103,9 @@
 	const hasBinary = $derived(branch?.items.some((item) => item.binary.length > 0) ?? false);
 	const schema = $derived(branch ? schemaOf(matches.map((index) => branch.items[index])) : []);
 	const total = $derived(branches ? itemCount(branches) : 0);
+	// A trigger's item is often `{}`: a schema or table of it would be an empty
+	// box, so it says that the items are there and carry nothing.
+	const onlyEmpty = $derived(columns.columns.length === 0 && !columns.scalar && !hasBinary);
 
 	/** Payloads over this size are drawn as JSON only on request (it hung the tab). */
 	const LARGE_PAYLOAD_CHARS = 200_000;
@@ -245,6 +248,8 @@
 			</div>
 		{:else if matches.length === 0}
 			<p class="px-3 py-6 text-center text-xs text-muted-foreground">{m.ndv_no_match({ query: query.trim() })}</p>
+		{:else if onlyEmpty}
+			<p class="px-3 py-6 text-center text-xs text-muted-foreground" data-testid="run-only-empty">{m.ndv_only_empty({ count: itemsLabel(matches.length) })}</p>
 		{:else if mode === 'schema'}
 			<ul class="p-1" aria-label={m.ndv_mode_schema()}>{@render schemaRows(schema, 0)}</ul>
 		{:else}
