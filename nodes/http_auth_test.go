@@ -272,3 +272,122 @@ func TestHTTPRequestMultipartRefusesAMissingFileBeforeSending(t *testing.T) {
 		t.Fatalf("Execute() error = %v, called = %v", err, called)
 	}
 }
+
+// A part's name comes from an expression and a file's name and media type from
+// whatever wrote the binary, an upstream response or a form upload included.
+// None of them may end the part's header early and add one of its own, and a
+// well-formed media type with a quoted parameter is sent as it was stored.
+func TestHTTPRequestMultipartPartHeadersCannotBeInjected(t *testing.T) {
+	t.Parallel()
+	type part struct {
+		name, fileName string
+		header         map[string][]string
+		body           string
+	}
+	got := make(chan []part, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil {
+			t.Errorf("Content-Type = %q", r.Header.Get("Content-Type"))
+		}
+		reader := multipart.NewReader(r.Body, params["boundary"])
+		var parts []part
+		for {
+			next, err := reader.NextPart()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				t.Errorf("NextPart() error = %v", err)
+				break
+			}
+			contents, _ := io.ReadAll(next)
+			parts = append(parts, part{name: next.FormName(), fileName: next.FileName(), header: next.Header, body: string(contents)})
+		}
+		got <- parts
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer server.Close()
+
+	store := binaryStore(t)
+	quoted, err := store.Put("notes\r\nX-Injected: file.txt", `text/plain; charset="utf-8"`, strings.NewReader("hello"))
+	if err != nil {
+		t.Fatalf("Put() error = %v", err)
+	}
+	forged, err := store.Put("data.bin", "text/html\r\nX-Injected: type", strings.NewReader("payload"))
+	if err != nil {
+		t.Fatalf("Put() error = %v", err)
+	}
+	item := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"notes": quoted, "blob": forged}}
+	ir := multipartNode(server.URL,
+		map[string]any{"parameterType": nodes.HTTPFormText, "name": "field\r\nX-Injected: name", "value": "v"},
+		map[string]any{"parameterType": nodes.HTTPFormBinary, "name": "notes", "inputDataFieldName": "notes"},
+		map[string]any{"parameterType": nodes.HTTPFormBinary, "name": "blob", "inputDataFieldName": "blob"},
+	)
+	if _, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), ir,
+		workflow.NodeInput{"main": {item}}, engine.Request{Binaries: store}); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	parts := <-got
+	if len(parts) != 3 {
+		t.Fatalf("parts = %+v, want exactly the three the node lists", parts)
+	}
+	for _, sent := range parts {
+		for key := range sent.header {
+			if strings.EqualFold(key, "X-Injected") {
+				t.Fatalf("part %q carries an injected header: %v", sent.name, sent.header)
+			}
+		}
+	}
+	if parts[0].body != "v" || strings.ContainsAny(parts[0].name, "\r\n") {
+		t.Fatalf("text part = %+v", parts[0])
+	}
+	if parts[1].body != "hello" || strings.ContainsAny(parts[1].fileName, "\r\n") {
+		t.Fatalf("file part = %+v", parts[1])
+	}
+	if mediaType, params, err := mime.ParseMediaType(parts[1].header["Content-Type"][0]); err != nil || mediaType != "text/plain" || params["charset"] != "utf-8" {
+		t.Fatalf("file Content-Type = %q (%v), want the stored text/plain; charset=utf-8", parts[1].header["Content-Type"], err)
+	}
+	if parts[2].body != "payload" || parts[2].header["Content-Type"][0] != "application/octet-stream" {
+		t.Fatalf("a media type that is not one must be sent as application/octet-stream, got %+v", parts[2])
+	}
+}
+
+// Predefined mode signs with a type that has its own default hosts, and an
+// author who left Allowed hosts empty is held to them: an OpenAI key goes to
+// OpenAI, never to the URL the node happens to name. The secret must not
+// reach the server at all, so the request is refused before it is sent.
+func TestHTTPRequestPredefinedCredentialIsHeldToItsTypesDefaultHosts(t *testing.T) {
+	t.Parallel()
+	called := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer server.Close()
+	resolver := &stubCredentials{credential: engine.Credential{
+		ID: "cred-ai", Name: "OpenAI", Type: "openAiApi", Fields: map[string]string{"apiKey": "sk-test"},
+	}}
+	ir := httpNode(map[string]any{
+		"method": "GET", "url": server.URL,
+		"authentication": nodes.HTTPAuthPredefined, "nodeCredentialType": "openAiApi",
+	})
+	ir.Credentials = map[string]string{"openAiApi": "cred-ai"}
+	_, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), ir, workflow.NodeInput{}, engine.Request{Credentials: resolver})
+	if err == nil || !strings.Contains(err.Error(), "not allowed for host") || called {
+		t.Fatalf("Execute() error = %v, server called = %v; want the OpenAI key refused for a host outside api.openai.com", err, called)
+	}
+
+	// The same holds in generic mode when the named generic type is not the
+	// one attached: an error, never the attached credential of another type.
+	ir.Parameters = map[string]any{
+		"method": "GET", "url": server.URL,
+		"authentication": nodes.HTTPAuthGeneric, "genericAuthType": "httpHeaderAuth",
+	}
+	ir.Credentials = map[string]string{"httpBearerAuth": "cred-bearer"}
+	resolver.credential = engine.Credential{ID: "cred-bearer", Name: "Bearer", Type: "httpBearerAuth", Fields: map[string]string{"token": "t"}}
+	_, err = nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), ir, workflow.NodeInput{}, engine.Request{Credentials: resolver})
+	if err == nil || called {
+		t.Fatalf("Execute() error = %v, server called = %v; want no httpHeaderAuth credential reported", err, called)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
@@ -109,10 +110,7 @@ func newMultipartBody(parameters map[string]any, item workflow.Item, binaries en
 			if fileName == "" {
 				fileName = property
 			}
-			mediaType := strings.TrimSpace(multipartHeaderEscaper.Replace(reference.MediaType))
-			if mediaType == "" {
-				mediaType = "application/octet-stream"
-			}
+			mediaType := multipartMediaType(reference.MediaType)
 			header.Set("Content-Disposition", `form-data; name="`+multipartHeaderEscaper.Replace(name)+
 				`"; filename="`+multipartHeaderEscaper.Replace(fileName)+`"`)
 			header.Set("Content-Type", mediaType)
@@ -135,6 +133,20 @@ func newMultipartBody(parameters map[string]any, item workflow.Item, binaries en
 		body.length += int64(len(segment.prefix)) + segment.size
 	}
 	return body, nil
+}
+
+// multipartMediaType is a file part's Content-Type: the stored media type,
+// parsed and written out again, or application/octet-stream when it does not
+// parse. Escaping it like a quoted parameter would break a well-formed one —
+// `text/plain; charset="utf-8"` came out with backslashes no server reads —
+// and a value that does not parse, a line break included, is no media type.
+func multipartMediaType(stored string) string {
+	if parsed, params, err := mime.ParseMediaType(strings.TrimSpace(stored)); err == nil {
+		if formatted := mime.FormatMediaType(parsed, params); formatted != "" {
+			return formatted
+		}
+	}
+	return "application/octet-stream"
 }
 
 // storedSize opens a payload only to learn its size, and closes it again.
