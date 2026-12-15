@@ -4001,7 +4001,8 @@ func TestImportCarriesTheChainNode(t *testing.T) {
 		}
 	}
 	for field, severity := range map[string]n8n.IssueSeverity{
-		"hasOutputParser": n8n.SeverityBlocking,
+		// No parser was connected, so n8n answered unparsed too.
+		"hasOutputParser": n8n.SeverityDropped,
 		"needsFallback":   n8n.SeverityBlocking,
 		"batching":        n8n.SeverityDropped,
 	} {
@@ -4040,8 +4041,9 @@ func TestImportCarriesMemoryModes(t *testing.T) {
 // langchainFullFixture is the whole cluster in one workflow: an agent and a
 // chain, each with its own chat model, a memory and two tools on the agent —
 // one HTTP, one workflow — and a structured parser wired to the agent. The
-// chain names a parser it does not wire, so one hasOutputParser flag resolves
-// through its edge and the other stays a diagnostic.
+// chain has the parser switch on with nothing wired, so one hasOutputParser
+// flag resolves through its edge and the other is a note: n8n runs that
+// chain unparsed too.
 const langchainFullFixture = `{
   "name": "Assistant and summarisers",
   "nodes": [
@@ -4149,13 +4151,14 @@ func TestImportMapsTheWholeLangChainCluster(t *testing.T) {
 			flags[issue.NodeName+"/"+issue.Field] = issue.Severity
 		}
 	}
-	// The agent's flag resolved through its parser edge; the chain's parser
-	// never arrived, so its flag stays blocking.
+	// The agent's flag resolved through its parser edge. The chain had the
+	// switch on and no parser connected, which n8n runs as plain text (its
+	// parser input is optional), so its flag is only a note.
 	if _, present := flags["AI Agent/hasOutputParser"]; present {
 		t.Errorf("AI Agent/hasOutputParser still reported: %#v", result.Unsupported)
 	}
 	for field, severity := range map[string]n8n.IssueSeverity{
-		"Summarise/hasOutputParser":          n8n.SeverityBlocking,
+		"Summarise/hasOutputParser":          n8n.SeverityDropped,
 		"Answer Parser/customizeRetryPrompt": n8n.SeverityDropped,
 		"Answer Parser/prompt":               n8n.SeverityDropped,
 	} {
